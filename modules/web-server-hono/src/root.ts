@@ -11,6 +11,7 @@ import { currentVersion } from "@haibun/core/lib/adapters/current-version.js";
 import { unsignedRequest, whyNotSignedInOnly } from "./adapters/auth.js";
 import { stopProcessAfter } from "./adapters/process.js";
 import type { TServing } from "./pipelines/server-settings.js";
+import { startRecordingRelay, type TRecordingRelay } from "./adapters/recording-relay.js";
 
 /** The folder whose files a feature serves by a relative path: `files` in the process's starting directory. */
 const SERVED_FILES = "files";
@@ -44,3 +45,7 @@ export const whyNotSignedIn = (address: string): Promise<string | undefined> => 
 
 /** Ends this process once the response to the step that ends it is sent. */
 export const stopProcess = (): void => stopProcessAfter();
+
+/** Starts a recording relay on `port` that forwards each request to the origin `target`, and holds each exchange for a feature to read. */
+export const relayInFrontOf = (port: number, target: string): Promise<TRecordingRelay> => startRecordingRelay(port, target);
+export type { TRecordingRelay };
