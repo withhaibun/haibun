@@ -13,6 +13,7 @@ import { expectWithinBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { composeFiles, defaultFindings } from "./default-rules.js";
 import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
+import { packageSurfaceFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, linksAndParentPaths, optionAssignments, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
 import { constructorName } from "../domains/util.js";
@@ -61,6 +62,9 @@ export type TRepositoryRules = {
 	packages: TPackages;
 	/** Each module private to an adapter, such as a store's writer, with the modules that may import it. */
 	privateModules?: TPrivateModules;
+	/** Each package whose surface the repository closes: the files that import it, the values they import, and the members and options
+	 *  they don't name, such as a library's own HTTP client beside the path the repository guards. */
+	packageSurfaces?: TPackageSurfaces;
 	/** The roots of the steppers the step rules read. */
 	stepperRoots: readonly string[];
 	/** The steps whose pattern selects what they act on with a word a list operation also uses, each with why it isn't a list's. */
@@ -112,6 +116,12 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 						"each private module is a source the rules read",
 					).toEqual([]);
 					expect(privateImportFindings(repository, { sources, packages: rules.packages }, privateModules)).toEqual([]);
+				});
+
+			const { packageSurfaces } = rules;
+			if (packageSurfaces !== undefined)
+				it("uses each closed package in the files and through the values its surface names, and refuses each member and option its surface refuses", () => {
+					expect(described(packageSurfaceFindings(sources, packageSurfaces)), "use the package through a value its surface lists, in a file it names").toEqual([]);
 				});
 
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`, apart from what adapter-assertions.baseline.json records", async () => {
