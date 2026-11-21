@@ -1,7 +1,7 @@
 /**
- * The default values a repository's source states, read through the TypeScript parser, and the default values its compose
- * files state. A value that is absent is refused with a message that names what supplies it, or its type states it as
- * optional and the code reads its absence by name. A default replaces it with another value.
+ * The default values a repository's source states, read through the TypeScript parser. A value that is absent is refused
+ * with a message that names what supplies it, or its type states it as optional and the code reads its absence by name. A
+ * default replaces it with another value.
  *
  * A finding in a source file is one of these:
  * - `a ?? b`, `a ??= b`, `a || b` or `a ||= b` where `b` is a constant expression;
@@ -13,14 +13,8 @@
  * literal, a `new` expression, an upper-case name (`MAX_PAGE_ROWS`), a property of a name that starts with an upper-case
  * letter (`Access.public`), a const of the same file whose initializer is a constant expression, or a conditional whose two
  * branches are constant expressions. `null` and `undefined` aren't constant expressions, since each states the absence.
- *
- * A finding in a compose file is each `${VAR:-value}` and `${VAR-value}`.
  */
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import ts from "typescript";
-import { gitEnv } from "../adapters/listed-files.js";
 import type { TFound } from "./baseline.js";
 import { constInitializers, lineOf, unwrapped, type TSources } from "./repository-files.js";
 
@@ -29,7 +23,6 @@ export const FILLS_FALSY = "fills a falsy value with a constant through ||";
 export const PARAMETER_DEFAULT = "states a parameter's default value";
 export const DESTRUCTURED_DEFAULT = "states a destructured default value";
 export const SCHEMA_DEFAULT = "states a schema's default value through .default()";
-export const COMPOSE_DEFAULT = "states a compose variable's default value";
 
 const NULLISH_OPERATORS = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.QuestionQuestionEqualsToken]);
 const FALSY_OPERATORS = new Set([ts.SyntaxKind.BarBarToken, ts.SyntaxKind.BarBarEqualsToken]);
@@ -52,11 +45,8 @@ const CONSTANT_NAME = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
 const UPPER_INITIAL = /^[A-Z]/;
 const NUMBER_NAMES = new Set(["Infinity", "NaN"]);
 const SCHEMA_DEFAULT_METHOD = "default";
-/** A compose variable with a default value: `${VAR:-value}` or `${VAR-value}`. */
-const COMPOSE_VARIABLE_DEFAULT = /\$\{[A-Za-z_][A-Za-z0-9_]*:?-[^}]*\}/g;
 /** An empty set of const names. A read of an expression starts with it, and adds the name of each const it reads. */
 const NOT_READING: ReadonlySet<string> = new Set();
-const COMPOSE_FILES = ["*compose*.yml", "*compose*.yaml"];
 
 /** Whether a property access is a chain of names whose first name starts with an upper-case letter. */
 function constantProperty(node: ts.PropertyAccessExpression): boolean {
@@ -105,22 +95,7 @@ function sourceDefaults(file: string, source: ts.SourceFile): TFound[] {
 	return found;
 }
 
-/** The compose files git tracks in a repository, by their paths from the repository root. */
-export function composeFiles(repository: string): string[] {
-	return execFileSync("git", ["ls-files", "--", ...COMPOSE_FILES], { cwd: repository, encoding: "utf-8", env: gitEnv() })
-		.split("\n")
-		.filter((path) => path !== "")
-		.sort();
-}
-
-/** Each default value a compose file states, at its line. */
-function composeDefaults(repository: string, file: string): TFound[] {
-	return readFileSync(join(repository, file), "utf-8")
-		.split("\n")
-		.flatMap((text, at) => [...text.matchAll(COMPOSE_VARIABLE_DEFAULT)].map(() => ({ file, finding: COMPOSE_DEFAULT, line: at + 1 })));
-}
-
-/** The default values that `sources` and the `compose` files of the repository state, each at its line. */
-export function defaultFindings(repository: string, sources: TSources, compose: readonly string[]): TFound[] {
-	return [...[...sources].flatMap(([file, source]) => sourceDefaults(file, source)), ...compose.flatMap((file) => composeDefaults(repository, file))];
+/** The default values that `sources` state, each at its line. */
+export function defaultFindings(sources: TSources): TFound[] {
+	return [...sources].flatMap(([file, source]) => sourceDefaults(file, source));
 }

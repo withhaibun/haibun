@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { expectWithinBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
-import { composeFiles, defaultFindings } from "./default-rules.js";
+import { defaultFindings } from "./default-rules.js";
 import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
 import { packageSurfaceFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, linksAndParentPaths, optionAssignments, trackedFiles, untrackedRecords } from "./group-rules.js";
@@ -136,7 +136,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 
 			it("doesn't state a default value, apart from what defaults.baseline.json records (CR8)", async () => {
 				const fix = "refuse the absent value with a message that names what supplies it, or type it as optional and read its absence by name";
-				await expectWithinBaseline({ baselineFile: baseline("defaults"), found: defaultFindings(repository, sources, composeFiles(repository)), testFile, fix });
+				await expectWithinBaseline({ baselineFile: baseline("defaults"), found: defaultFindings(sources), testFile, fix });
 			});
 
 			it("names each compact IRI through the constant vocabularies.ts declares for it", () => {

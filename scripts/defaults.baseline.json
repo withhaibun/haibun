@@ -251,8 +251,5 @@
 	},
 	"modules/utils/src/vcapture/index.ts": {
 		"states a parameter's default value": 1
-	},
-	"modules/utils/vcapture/docker-compose.yml": {
-		"states a compose variable's default value": 3
 	}
 }
