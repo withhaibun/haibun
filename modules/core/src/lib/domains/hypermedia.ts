@@ -1145,7 +1145,7 @@ function assertBoundPrefixes(label: string, domainKey: string, topology: THyperm
 /** The vocabularies core itself binds: the standards every domain may name, without declaring them. A consumer's own
  *  prefixes are NOT here: each domain declares those in `topology.namespaces`. ONE source, so what is served and what
  *  `assertBoundPrefixes` accepts cannot drift: a prefix that resolves in the context is exactly one a type may use. */
-const SERVED_PREFIXES = ["as", "foaf", "dcterms", "prov", "sec", "did", "sosa", "schema", "oa", "skos", "cito", "earl", "ptr", "otel", "rdf", "rdfs", "owl"] as const;
+const SERVED_PREFIXES = ["as", "foaf", "dcterms", "prov", "sec", "did", "sosa", "schema", "oa", "skos", "cito", "earl", "ptr", "ldp", "otel", "rdf", "rdfs", "owl"] as const;
 /** Each prefix's namespace, as the served context binds it. */
 const namespacesOf = (prefixes: readonly (keyof typeof NAMESPACE)[]): Record<string, string> => Object.fromEntries(prefixes.map((prefix) => [prefix, NAMESPACE[prefix]]));
 // A pure call, so a page that doesn't serve a context leaves the namespaces out of its bundle.

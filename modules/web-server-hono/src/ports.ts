@@ -56,6 +56,9 @@ export interface IWebServer extends IRouteRegistry {
 	/** The shared secret verifying a trusted proxy's original-address header, or undefined when unset. */
 	readonly originalUrlSecret: string | undefined;
 	use(middleware: MiddlewareHandler): void;
+	/** The address of the connection a request arrived on, which the sender doesn't write, as a header could, or undefined where the
+	 *  connection doesn't state one. A limit by address reads it. */
+	remoteAddressOf(c: Context): string | undefined;
 	readonly app: Hono;
 	readonly port: number | undefined;
 }

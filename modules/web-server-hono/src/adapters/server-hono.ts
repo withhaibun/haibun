@@ -11,6 +11,7 @@ import { basicAuth } from "hono/basic-auth";
 import { every } from "hono/combine";
 import { serve, type ServerType } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { getConnInfo } from "@hono/node-server/conninfo";
 import { existsSync, statSync, readdirSync } from "fs";
 import { resolve, sep } from "path";
 import { esc } from "@haibun/core/lib/domains/document-content.js";
@@ -92,6 +93,10 @@ export class ServerHono implements IWebServer {
 	}
 	get port(): number | undefined {
 		return this._port;
+	}
+
+	remoteAddressOf(c: Context): string | undefined {
+		return getConnInfo(c).remote.address;
 	}
 
 	use(middleware: MiddlewareHandler): void {

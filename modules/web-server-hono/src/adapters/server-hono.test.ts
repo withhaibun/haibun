@@ -184,6 +184,14 @@ describe("ServerHono", () => {
 			expect(seen).toEqual({ step: "undefined", authorized: [], as: "undefined", read: expect.stringMatching(/^refused: .*requires a read action/) });
 		});
 
+		it("reads a request's address from its connection, which a header the sender writes doesn't change", async () => {
+			const port = await freePort();
+			server.addRoute("get", "/address", P, (c) => c.text(String(server.remoteAddressOf(c))));
+			await server.listen("test", port);
+			const answered = await fetch(`http://127.0.0.1:${port}/address`, { headers: { "x-forwarded-for": "203.0.113.9" } });
+			expect(await answered.text()).toBe("127.0.0.1");
+		});
+
 		it("runs a route whose purpose states a read as a reader at that level", async () => {
 			const port = await freePort();
 			server.addRoute("get", "/public", { ...P, reads: Access.public }, (c) => c.json({ read: readingAt(), authorized: inCall()?.held }));

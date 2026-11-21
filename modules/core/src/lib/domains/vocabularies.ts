@@ -26,6 +26,7 @@ export const NAMESPACE = {
 	sosa: "http://www.w3.org/ns/sosa/",
 	schema: "https://schema.org/",
 	oa: "http://www.w3.org/ns/oa#",
+	ldp: "http://www.w3.org/ns/ldp#",
 	skos: "http://www.w3.org/2004/02/skos/core#",
 	cito: "http://purl.org/spar/cito/",
 	earl: "http://www.w3.org/ns/earl#",
@@ -112,6 +113,7 @@ export const AS_NOTE = "as:Note" as const;
 export const AS_OBJECT = "as:object" as const;
 export const AS_ORDERED_COLLECTION = "as:OrderedCollection" as const;
 export const AS_PAGE = "as:Page" as const;
+export const AS_PREFERRED_USERNAME = "as:preferredUsername" as const;
 export const AS_PUBLIC = "as:Public" as const;
 export const AS_PUBLISHED = "as:published" as const;
 export const AS_SERVICE = "as:Service" as const;
@@ -120,6 +122,8 @@ export const AS_TARGET = "as:target" as const;
 export const AS_TO = "as:to" as const;
 export const AS_UPDATED = "as:updated" as const;
 export const AS_URL = "as:url" as const;
+/** The inbox of an ActivityPub actor, where other actors deliver activities to it. */
+export const LDP_INBOX = "ldp:inbox" as const;
 export const CITO_CITES = "cito:cites" as const;
 export const CITO_CITES_AS_EVIDENCE = "cito:citesAsEvidence" as const;
 export const CRED_BINDING = "cred:Binding" as const;
