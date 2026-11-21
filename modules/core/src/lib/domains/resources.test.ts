@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { errorDetail } from "./util.js";
 import {
+	type TAnchorSource,
 	LinkRelations,
 	REL_CONTEXT,
 	EdgePredicates,
@@ -799,7 +801,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		expect(await recordOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId)).toMatchObject({ [SOURCE_DIGEST]: digest });
 		await store.merge({ ...DOC, content: "Here is a passage of the document, edited." });
 		await expect(writeAnnotation(store, noLinkVocabulary, written, { ...note, quoted: { id: DOC.id, digest } })).rejects.toThrow(
-			'quotes the Body "doc-1" as it read before an edit',
+			'quotes the Body "doc-1" as the store doesn\'t hold it',
 		);
 	});
 
@@ -820,10 +822,17 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		expect(evidence[EVIDENCE_EDGE.rel], "a passage for each of the first eight occurrences").toHaveLength(8);
 	});
 
-	it("is refused for an anchor whose digest isn't the digest of the Body the store holds, or whose source the store doesn't hold", async () => {
+	it("refuses an anchor into an edited Body as it refuses one into a Body the store doesn't hold, so a refusal is the same whether a Body exists or not", async () => {
 		const store = await holdingDoc();
 		const part = { exact: "a passage" };
-		await expect(anchorPart(store, { id: DOC.id, digest: "the digest of an earlier text" }, part)).rejects.toThrow('quotes the Body "doc-1" as it read before an edit');
-		await expect(anchorPart(store, { id: "doc-2", digest: "a digest" }, part)).rejects.toThrow('quotes the Body "doc-2", which the store doesn\'t hold');
+		// The refusal names the anchor and the Body, which differ between the two writes, so each name is read as a placeholder.
+		const refusalOf = (source: TAnchorSource) =>
+			anchorPart(store, source, part).then(
+				() => "written",
+				(e: unknown) => errorDetail(e).replaceAll(/"[^"]*"/g, '"{name}"'),
+			);
+		const edited = await refusalOf({ id: DOC.id, digest: "the digest of an earlier text" });
+		expect(edited).toContain('quotes the Body "{name}" as the store doesn\'t hold it');
+		expect(await refusalOf({ id: "doc-2", digest: "a digest" }), "the refusal of a Body the store doesn't hold").toBe(edited);
 	});
 });

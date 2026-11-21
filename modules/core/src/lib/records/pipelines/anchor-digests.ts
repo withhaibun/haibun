@@ -95,7 +95,7 @@ export const anchorWrites = (unit: TUnitParts): TAnchorWrite[] =>
 
 /** Refuses each anchor `unit` writes whose source isn't a Body, whose source's digest differs from the Body's, or that is written
  *  without its source or without that digest: an anchor's source and digest are written together, so a write can't state a digest
- *  the check doesn't compare. A Body the unit writes states its digest in the unit, as its write stamped it, and each other Body is
+ *  the check doesn't compare. A source the store doesn't hold is refused as an edited one is. A Body the unit writes states its digest in the unit, as its write stamped it, and each other Body is
  *  read once, through `digestOf`, from the store that writes the unit. */
 export async function assertAnchorsCurrent(unit: TUnitParts, anchors: readonly TAnchorWrite[], digestOf: (bodyId: string) => Promise<string | undefined>): Promise<void> {
 	const sourced = anchors.map(({ part, source }) => {
@@ -112,8 +112,9 @@ export async function assertAnchorsCurrent(unit: TUnitParts, anchors: readonly T
 	for (const { part, source } of sourced) {
 		const stated = part.fields[SOURCE_DIGEST];
 		if (typeof stated !== "string") throw new Error(`the anchor "${part.id}" into the Body "${source.id}" is written without the Body's digest. State the digest its writer read`);
-		const digest = held.get(source.id);
-		if (digest === undefined) throw new Error(`the anchor "${part.id}" quotes the Body "${source.id}", which the store doesn't hold. Write the Body before an anchor into it`);
-		if (stated !== digest) throw new Error(`the anchor "${part.id}" quotes the Body "${source.id}" as it read before an edit. Read the Body again and anchor the passage in it`);
+		// A Body the store doesn't hold and a Body edited after its writer read it are refused alike, so a refusal is the same for a writer
+		// whether a Body it can't read exists or not.
+		if (stated !== held.get(source.id))
+			throw new Error(`the anchor "${part.id}" quotes the Body "${source.id}" as the store doesn't hold it. Read the Body again and anchor the passage in the Body it holds`);
 	}
 }
