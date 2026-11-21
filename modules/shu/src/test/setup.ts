@@ -15,7 +15,7 @@
  * what was missed.
  */
 
-import { EARL_ASSERTION_EDGE, EARL_LABEL, OUTCOME_OF_VERDICT } from "@haibun/core/lib/domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT } from "@haibun/core/lib/domains/earl.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import type { TRecordClaim } from "../page/domains/claims.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
@@ -306,18 +306,24 @@ export function makeEntityDispatch(over: {
 			const [subject, at] = String(params.id).split(" ");
 			const claim = subject === undefined ? undefined : claimsOf(subject)[Number(at)];
 			if (claim === undefined) throw new Error(`the test site doesn't hold the assertion ${String(params.id)}`);
-			const { test, field, verdict, proof, madeBy } = claim;
+			const { test, verdict, proof, madeBy } = claim;
 			return {
 				vertex: { id: params.id },
 				edges: [
 					{ type: EARL_ASSERTION_EDGE.test, direction: "out", target: { name: test } },
-					{
-						type: EARL_ASSERTION_EDGE.result,
-						direction: "out",
-						target: { outcome: OUTCOME_OF_VERDICT[verdict], info: proof, ...(field === undefined ? {} : { pointers: [field] }) },
-					},
+					{ type: EARL_ASSERTION_EDGE.result, direction: "out", target: { id: `${String(params.id)} result`, outcome: OUTCOME_OF_VERDICT[verdict], info: proof } },
 					{ type: EARL_ASSERTION_EDGE.wasGeneratedBy, direction: "out", target: { "@id": recordIri(HAIBUN_RECORD_NAMESPACE.prefix, madeBy.label, madeBy.id) } },
 				],
+				incomingCount: counted(0),
+			};
+		}
+		if (method === "GraphStepper-getIndividualWithEdges" && params.label === EARL_LABEL.testResult) {
+			const [subject, at] = String(params.id).split(" ");
+			const claim = subject === undefined ? undefined : claimsOf(subject)[Number(at)];
+			if (claim === undefined) throw new Error(`the test site doesn't hold the result ${String(params.id)}`);
+			return {
+				vertex: { id: params.id },
+				edges: claim.field === undefined ? [] : [{ type: EARL_RESULT_EDGE.pointer, direction: "out", target: { id: `${String(params.id)} pointer 0`, expression: claim.field } }],
 				incomingCount: counted(0),
 			};
 		}

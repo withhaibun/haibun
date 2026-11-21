@@ -22,14 +22,17 @@ import {
 	EARL_TEST_CASE,
 	EARL_TEST_RESULT,
 	EARL_TEST_SUBJECT,
+	NAMESPACE,
 	PROV_AGENT,
+	PTR_EXPRESSION,
+	PTR_POINTER,
 } from "./vocabularies.js";
 import { VERDICT } from "./protocol.js";
 import { z } from "zod";
-import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
+import { ACCESS_BROADEST_FIRST, Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
 
 /** The types the EARL classes are recorded as. */
-export const EARL_LABEL = { assertion: "Assertion", assertor: "Assertor", testSubject: "TestSubject", testCase: "TestCase", testResult: "TestResult" } as const;
+export const EARL_LABEL = { assertion: "Assertion", assertor: "Assertor", testSubject: "TestSubject", testCase: "TestCase", testResult: "TestResult", pointer: "Pointer" } as const;
 
 /** The outcomes EARL defines (earl:OutcomeValue). */
 export const EARL_OUTCOME = { passed: "passed", failed: "failed", cantTell: "cantTell", inapplicable: "inapplicable", untested: "untested" } as const;
@@ -56,13 +59,17 @@ export const TestCaseSchema = PersistedVertexSchema.extend({
 	tags: z.array(z.string()).optional(),
 	generatedAtTime: z.string(),
 });
+/** The edges a TestResult carries: where in the subject the result applies. */
+export const EARL_RESULT_EDGE = { pointer: "pointers" } as const;
+
+export const PointerSchema = PersistedVertexSchema.extend({ id: z.string(), expression: z.string(), generatedAtTime: z.string() });
+export type TPointer = z.infer<typeof PointerSchema>;
+
 export const TestResultSchema = PersistedVertexSchema.extend({
 	id: z.string(),
 	outcome: z.enum(EARL_OUTCOME),
 	/** What the assertor states about the result. */
 	info: z.string().optional(),
-	/** Where in the subject the result applies, as the assertor locates it. */
-	pointers: z.array(z.string()).optional(),
 	/** How severe the assertor rates the result, in its own terms. */
 	impact: z.string().optional(),
 	generatedAtTime: z.string(),
@@ -97,7 +104,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		topology: {
 			persistedAs: EARL_LABEL.testSubject,
 			observesActuality: true,
-			accessLevel: Access.private,
+			accessLevel: ACCESS_BROADEST_FIRST,
 			type: EARL_TEST_SUBJECT,
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, url: LinkRelations.URL.rel },
@@ -125,23 +132,37 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	},
 	{
+		selectors: ["earl-pointer"],
+		schema: PointerSchema,
+		description: "Where in a subject a test result applies, as a W3C Pointer.",
+		topology: {
+			persistedAs: EARL_LABEL.pointer,
+			observesActuality: true,
+			accessLevel: ACCESS_BROADEST_FIRST,
+			type: PTR_POINTER,
+			id: "id",
+			properties: { id: LinkRelations.IDENTIFIER.rel, expression: { rel: LinkRelations.CONTENT.rel, iri: PTR_EXPRESSION } },
+			displayLabel: "expression",
+		},
+	},
+	{
 		selectors: ["earl-test-result"],
 		schema: TestResultSchema,
 		description: "The result of a test: its outcome, where in the subject it applies, and what the assertor states about it.",
 		topology: {
 			persistedAs: EARL_LABEL.testResult,
 			observesActuality: true,
-			accessLevel: Access.private,
+			accessLevel: ACCESS_BROADEST_FIRST,
 			type: EARL_TEST_RESULT,
 			id: "id",
 			properties: {
 				id: LinkRelations.IDENTIFIER.rel,
 				// Grouped-as, so "the failed results" and "the serious results" are filters the type offers.
-				outcome: { rel: LinkRelations.CONTEXT.rel, iri: EARL_OUTCOME_PROPERTY },
+				outcome: { rel: LinkRelations.CONTEXT.rel, iri: EARL_OUTCOME_PROPERTY, vocab: NAMESPACE.earl },
 				info: { rel: LinkRelations.CONTENT.rel, iri: EARL_INFO },
-				pointers: { rel: LinkRelations.TAG.rel, iri: EARL_POINTER },
 				impact: LinkRelations.CONTEXT.rel,
 			},
+			edges: { [EARL_RESULT_EDGE.pointer]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_POINTER, range: EARL_LABEL.pointer, owns: true } },
 			displayLabel: "outcome",
 			sortColumns: { outcome: "TEXT", impact: "TEXT" },
 		},
@@ -153,10 +174,10 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		topology: {
 			persistedAs: EARL_LABEL.assertion,
 			observesActuality: true,
-			accessLevel: Access.private,
+			accessLevel: ACCESS_BROADEST_FIRST,
 			type: EARL_ASSERTION,
 			id: "id",
-			properties: { id: LinkRelations.IDENTIFIER.rel, mode: { rel: LinkRelations.CONTEXT.rel, iri: EARL_MODE_PROPERTY } },
+			properties: { id: LinkRelations.IDENTIFIER.rel, mode: { rel: LinkRelations.CONTEXT.rel, iri: EARL_MODE_PROPERTY, vocab: NAMESPACE.earl } },
 			edges: {
 				[EARL_ASSERTION_EDGE.assertedBy]: { rel: LinkRelations.ATTRIBUTED_TO.rel, iri: EARL_ASSERTED_BY, range: EARL_LABEL.assertor, roleNoun: "Assertor" },
 				[EARL_ASSERTION_EDGE.subject]: { rel: LinkRelations.TARGET.rel, iri: EARL_SUBJECT, range: EARL_LABEL.testSubject },
@@ -177,5 +198,5 @@ export type TEarlAssertions = {
 	mode: (typeof EARL_MODE)[keyof typeof EARL_MODE];
 	/** The record of the step that made the assertions, which names each of them. */
 	step: string;
-	results: { test: Omit<TTestCase, "generatedAtTime">; result: Omit<TTestResult, "id" | "generatedAtTime"> }[];
+	results: { test: Omit<TTestCase, "generatedAtTime">; result: Omit<TTestResult, "id" | "generatedAtTime"> & { pointers?: string[] } }[];
 };

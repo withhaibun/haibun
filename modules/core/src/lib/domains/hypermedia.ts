@@ -17,6 +17,7 @@ import {
 	BODY_LABEL,
 	getRelRange,
 	propertyIriOf,
+	propertyVocabOf,
 	isPersisted,
 	sortFieldOf,
 	type TPropertyDef,
@@ -1144,7 +1145,7 @@ function assertBoundPrefixes(label: string, domainKey: string, topology: THyperm
 /** The vocabularies core itself binds: the standards every domain may name, without declaring them. A consumer's own
  *  prefixes are NOT here: each domain declares those in `topology.namespaces`. ONE source, so what is served and what
  *  `assertBoundPrefixes` accepts cannot drift: a prefix that resolves in the context is exactly one a type may use. */
-const SERVED_PREFIXES = ["as", "foaf", "dcterms", "prov", "sec", "did", "sosa", "schema", "oa", "skos", "cito", "earl", "otel", "rdf", "rdfs", "owl"] as const;
+const SERVED_PREFIXES = ["as", "foaf", "dcterms", "prov", "sec", "did", "sosa", "schema", "oa", "skos", "cito", "earl", "ptr", "otel", "rdf", "rdfs", "owl"] as const;
 /** Each prefix's namespace, as the served context binds it. */
 const namespacesOf = (prefixes: readonly (keyof typeof NAMESPACE)[]): Record<string, string> => Object.fromEntries(prefixes.map((prefix) => [prefix, NAMESPACE[prefix]]));
 // A pure call, so a page that doesn't serve a context leaves the namespaces out of its bundle.
@@ -1217,11 +1218,11 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 	// The ontology it describes: the rdfs:subClassOf / rdfs:subPropertyOf axioms and haibun's own `hbn:rel` presentation
 	// hint: are NOT term-definition keywords, so they are emitted as real RDF nodes in a sibling `@graph`, keeping the
 	// context a valid JSON-LD 1.1 context while the same document still carries the vocabulary's ontology.
-	const topTerm = new Map<string, { node: Record<string, string>; consistent: boolean }>();
-	const offerTopTerm = (key: string, node: Record<string, string>): void => {
+	const topTerm = new Map<string, { node: Record<string, unknown>; consistent: boolean }>();
+	const offerTopTerm = (key: string, node: Record<string, unknown>): void => {
 		const prior = topTerm.get(key);
 		if (!prior) topTerm.set(key, { node, consistent: true });
-		else if (prior.node["@id"] !== node["@id"]) prior.consistent = false;
+		else if (JSON.stringify(prior.node) !== JSON.stringify(node)) prior.consistent = false;
 	};
 	const iriRef = (x: string | string[]): unknown => (Array.isArray(x) ? x.map((v) => ({ "@id": v })) : { "@id": x });
 	// One RDF Property node per vocabulary IRI: its rel-derived presentation hint (hbn:rel) and its rdfs:subPropertyOf axiom.
@@ -1259,7 +1260,7 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 			context[prefix] ??= iri;
 		}
 		const scoped: Record<string, unknown> = {};
-		const put = (key: string, node: Record<string, string>): void => {
+		const put = (key: string, node: Record<string, unknown>): void => {
 			scoped[key] = node;
 			offerTopTerm(key, node);
 		};
@@ -1269,8 +1270,14 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 			// share a rel stay apart.
 			const uri = fieldTermOf(topology, prop);
 			const linkRel = linkRelFromSemantic(rel);
-			const node: Record<string, string> = { "@id": uri };
-			if (linkRel === "item") node["@type"] = "@id";
+			const vocab = propertyVocabOf(def);
+			const node: Record<string, unknown> = { "@id": uri };
+			if (vocab !== undefined) {
+				node["@type"] = "@vocab";
+				node["@context"] = { "@vocab": vocab };
+			} else if (linkRel === "item") {
+				node["@type"] = "@id";
+			}
 			put(prop, node);
 			declareField(uri, linkRel, rel, undefined);
 		}

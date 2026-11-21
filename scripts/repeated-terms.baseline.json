@@ -437,9 +437,6 @@
 	"modules/shu/src/page/components/slot-extensions.ts": {
 		"writes a term more than once in place of a constant": 2
 	},
-	"modules/shu/src/page/controllers/read-controller.ts": {
-		"writes a term more than once in place of a constant": 1
-	},
 	"modules/shu/src/page/controllers/registry-controller.ts": {
 		"writes a term more than once in place of a constant": 1
 	},

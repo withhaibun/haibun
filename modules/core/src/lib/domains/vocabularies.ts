@@ -29,6 +29,7 @@ export const NAMESPACE = {
 	skos: "http://www.w3.org/2004/02/skos/core#",
 	cito: "http://purl.org/spar/cito/",
 	earl: "http://www.w3.org/ns/earl#",
+	ptr: "http://www.w3.org/2009/pointers#",
 	otel: "https://opentelemetry.io/schemas/",
 } as const;
 
@@ -151,6 +152,8 @@ export const EARL_TEST = "earl:test" as const;
 export const EARL_TEST_CASE = "earl:TestCase" as const;
 export const EARL_TEST_RESULT = "earl:TestResult" as const;
 export const EARL_TEST_SUBJECT = "earl:TestSubject" as const;
+export const PTR_POINTER = "ptr:Pointer" as const;
+export const PTR_EXPRESSION = "ptr:expression" as const;
 export const FOAF_PERSON = "foaf:Person" as const;
 export const HTTP_REQUEST = "http:Request" as const;
 export const OA_ANNOTATION = "oa:Annotation" as const;

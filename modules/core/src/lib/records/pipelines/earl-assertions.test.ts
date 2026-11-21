@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions, type TEarlAssertions } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_OUTCOME, EARL_RESULT_EDGE, earlDomainDefinitions, type TEarlAssertions } from "../../domains/earl.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
 import { buildConcernCatalog, getJsonLdContext, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { toRegisteredDomain } from "../../domains/domains.js";
@@ -20,7 +20,10 @@ import {
 	EARL_TEST_CASE,
 	EARL_TEST_RESULT,
 	EARL_TEST_SUBJECT,
+	NAMESPACE,
 	PROV_WAS_GENERATED_BY,
+	PTR_EXPRESSION,
+	PTR_POINTER,
 	RDFS_SUB_CLASS_OF,
 } from "../../domains/vocabularies.js";
 
@@ -71,11 +74,15 @@ describe("EARL types", () => {
 		});
 		const result = context[EARL_LABEL.testResult];
 		expect(superclassOf(EARL_LABEL.testResult)).toContainEqual({ "@id": EARL_TEST_RESULT });
-		expect([result?.["@context"].outcome?.["@id"], result?.["@context"].pointers?.["@id"], result?.["@context"].info?.["@id"]]).toEqual([
-			EARL_OUTCOME_PROPERTY,
-			EARL_POINTER,
-			EARL_INFO,
+		expect([result?.["@context"].outcome, result?.["@context"].pointers, result?.["@context"].info]).toEqual([
+			{ "@id": EARL_OUTCOME_PROPERTY, "@type": "@vocab", "@context": { "@vocab": NAMESPACE.earl } },
+			{ "@id": EARL_POINTER, "@type": "@id" },
+			{ "@id": EARL_INFO },
 		]);
+		expect(assertion?.["@context"].mode).toEqual({ "@id": "earl:mode", "@type": "@vocab", "@context": { "@vocab": NAMESPACE.earl } });
+		const pointer = context[EARL_LABEL.pointer];
+		expect(superclassOf(EARL_LABEL.pointer)).toContainEqual({ "@id": PTR_POINTER });
+		expect(pointer?.["@context"].expression?.["@id"]).toBe(PTR_EXPRESSION);
 		for (const [label, earl] of [
 			[EARL_LABEL.assertor, EARL_ASSERTOR],
 			[EARL_LABEL.testSubject, EARL_TEST_SUBJECT],
@@ -97,12 +104,11 @@ describe("writeEarlAssertions", () => {
 		expect(target(EARL_ASSERTION_EDGE.test)).toMatchObject({ object: IMAGE_ALT.id, objectType: EARL_LABEL.testCase });
 		expect(target(EARL_ASSERTION_EDGE.wasGeneratedBy)).toMatchObject({ object: STEP, objectType: SEQ_PATH_LABEL });
 		const resultId = String(target(EARL_ASSERTION_EDGE.result)?.object);
-		expect(await recordOf(store, EARL_LABEL.testResult, resultId)).toMatchObject({
-			outcome: EARL_OUTCOME.failed,
-			info: "Fix the image",
-			pointers: ["#hero img"],
-			impact: "critical",
-		});
+		expect(await recordOf(store, EARL_LABEL.testResult, resultId)).toMatchObject({ outcome: EARL_OUTCOME.failed, info: "Fix the image", impact: "critical" });
+		const resultEdges = await store.query({ subject: resultId, namedGraph: EARL_LABEL.testResult });
+		const pointerEdge = resultEdges.find((quad) => quad.predicate === EARL_RESULT_EDGE.pointer);
+		expect(pointerEdge).toMatchObject({ objectType: EARL_LABEL.pointer });
+		expect(await recordOf(store, EARL_LABEL.pointer, String(pointerEdge?.object))).toMatchObject({ expression: "#hero img" });
 		expect(await recordOf(store, EARL_LABEL.assertion, itemAt(ids, 0))).toMatchObject({ mode: EARL_MODE.automatic });
 	});
 	it("shares one record of a test case, an assertor and a subject among the assertions that name them", async () => {

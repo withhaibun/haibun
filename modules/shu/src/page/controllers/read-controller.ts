@@ -21,7 +21,16 @@ import { anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
 import { edgeRecordType } from "./catalog-controller.js";
 import { idOf, instanceLabel } from "./record-controller.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, TestCaseSchema, TestResultSchema, VERDICT_OF_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import {
+	EARL_ASSERTION_EDGE,
+	EARL_LABEL,
+	EARL_OUTCOME,
+	EARL_RESULT_EDGE,
+	PointerSchema,
+	TestCaseSchema,
+	TestResultSchema,
+	VERDICT_OF_OUTCOME,
+} from "@haibun/core/lib/domains/earl.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { pageConduit, pageHydration, pageRegistry, registryScope } from "../root.js";
@@ -99,7 +108,14 @@ export const incomingEdges = (label: string, id: string, window: Reads.TEdgeWind
 
 /** The records an EARL assertion's edges reach that the page reads of a claim: its test case's sentence, and its result. */
 const ClaimTestSchema = TestCaseSchema.pick({ name: true });
-const ClaimResultSchema = TestResultSchema.pick({ outcome: true, info: true, pointers: true });
+/** The record an edge of `edge`'s type points at from a read record's edges, where the record holds one. */
+const outgoingTarget = <T>(edges: readonly { type: string; direction?: string; target: T }[], edge: string): T | undefined =>
+	edges.find(({ type, direction }) => type === edge && direction === OUTGOING)?.target;
+/** The direction of an edge a read record holds to another record. */
+const OUTGOING = "out";
+
+const ClaimResultSchema = TestResultSchema.pick({ id: true, outcome: true, info: true });
+const ClaimPointerSchema = PointerSchema.pick({ expression: true });
 const AssertedSchema = z.looseObject({ id: z.string() });
 
 /** Returns the claims the reasoner made about the record `label` `id`: each EARL assertion whose subject is the record's typed
@@ -113,16 +129,19 @@ export async function recordClaims(label: string, id: string): Promise<TRecordCl
 	return Promise.all(
 		asserted.map(async (assertion): Promise<TRecordClaim> => {
 			const { edges: parts } = await readIndividual(EARL_LABEL.assertion, assertion, appAccessLevel());
-			const reached = (edge: string) => parts.find(({ type, direction }) => type === edge && direction === "out")?.target;
+			const reached = (edge: string) => outgoingTarget(parts, edge);
 			const { name } = ClaimTestSchema.parse(reached(EARL_ASSERTION_EDGE.test));
-			const { outcome, info, pointers } = ClaimResultSchema.parse(reached(EARL_ASSERTION_EDGE.result));
+			const { id: resultId, outcome, info } = ClaimResultSchema.parse(reached(EARL_ASSERTION_EDGE.result));
 			if (outcome !== EARL_OUTCOME.passed && outcome !== EARL_OUTCOME.failed && outcome !== EARL_OUTCOME.cantTell)
 				throw new Error(`the assertion ${assertion} states the outcome ${outcome}, which a claim's verdict doesn't state`);
 			if (info === undefined) throw new Error(`the assertion ${assertion} doesn't state the proof of its claim`);
+			const { edges: resultParts } = await readIndividual(EARL_LABEL.testResult, resultId, appAccessLevel());
+			const pointerTarget = outgoingTarget(resultParts, EARL_RESULT_EDGE.pointer);
+			const field = pointerTarget === undefined ? undefined : ClaimPointerSchema.parse(pointerTarget).expression;
 			const step = reached(LinkRelations.WAS_GENERATED_BY.rel);
 			if (step === undefined) throw new Error(`the assertion ${assertion} doesn't name the step that made its claim`);
 			const madeBy = { label: stepType, id: idOf(step), title: instanceLabel(step) };
-			return { test: name, ...(pointers?.[0] === undefined ? {} : { field: pointers[0] }), verdict: VERDICT_OF_OUTCOME[outcome], proof: info, madeBy };
+			return { test: name, ...(field === undefined ? {} : { field }), verdict: VERDICT_OF_OUTCOME[outcome], proof: info, madeBy };
 		}),
 	);
 }
@@ -147,7 +166,7 @@ export function recordEvidence(label: string, edges: readonly { type: string; di
 	return Promise.all(
 		cited.map(async (passage): Promise<TEvidence> => {
 			const { vertex, edges: parts } = await readIndividual(passageType, passage, appAccessLevel());
-			const reached = (edge: string) => parts.find(({ type, direction }) => type === edge && direction === "out")?.target;
+			const reached = (edge: string) => outgoingTarget(parts, edge);
 			const source = reached(LinkRelations.HAS_SOURCE.rel);
 			const label = source === undefined ? undefined : persistedTypeOf(source);
 			if (source === undefined || label === undefined) throw new Error(`the passage ${passage} doesn't name the typed record its source is`);

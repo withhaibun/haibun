@@ -733,7 +733,7 @@ type TContentPropertyDef = { rel: "content"; mediaType: string; kind?: string; i
  * instead of the placeholder IRI of a catch-all rel. For example, a consumer field `dueDate` maps to `ex:dueDate` under
  * the consumer's declared prefix. `iri` is a CURIE whose prefix the context declares (topology.namespaces).
  */
-export type TTermPropertyDef = { rel: TRel; iri: string };
+export type TTermPropertyDef = { rel: TRel; iri: string; vocab?: string };
 
 export type TPropertyDef = TRel | TContentPropertyDef | TTermPropertyDef;
 
@@ -762,6 +762,11 @@ export function topologyEdges({ properties, edges }: Pick<THypermediaTopology, "
 /** Returns the vocabulary IRI a property declares (TTermPropertyDef), or undefined where it doesn't declare one and its rel's IRI applies. */
 export function propertyIriOf(def: TPropertyDef | undefined): string | undefined {
 	return typeof def === "object" && def !== null && "iri" in def ? def.iri : undefined;
+}
+
+/** Returns the JSON-LD `@vocab` IRI a property declares for its string values (TTermPropertyDef), when its values name terms in that vocabulary. */
+export function propertyVocabOf(def: TPropertyDef | undefined): string | undefined {
+	return typeof def === "object" && def !== null && "vocab" in def ? def.vocab : undefined;
 }
 
 /** The IRI of a type's field or edge: the standard term it declares, its relation's term where the field is named for its

@@ -2,7 +2,7 @@
  * Records what an assertor states of a subject as EARL assertions (EARL 1.0, https://www.w3.org/TR/EARL10-Schema/): each result
  * an assertion the step made, linked to the assertor, the subject, the test case and the result.
  */
-import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, OUTCOME_OF_VERDICT, type TEarlAssertions } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT, type TEarlAssertions } from "../../domains/earl.js";
 import type { TAssumedClaim } from "../domains/claim.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { curieOf, referenceTo } from "../domains/unit.js";
@@ -13,7 +13,7 @@ import type { IQuadStore } from "../../steps/ports.js";
 export async function writeEarlAssertions(store: Pick<IQuadStore, "create" | "merge">, { assertor, subject, mode, step, results }: TEarlAssertions): Promise<string[]> {
 	await Promise.all([store.merge({ "@type": EARL_LABEL.assertor, ...assertor }), store.merge({ "@type": EARL_LABEL.testSubject, ...subject })]);
 	return await Promise.all(
-		results.map(async ({ test, result }) => {
+		results.map(async ({ test, result: { pointers, ...resultFields } }) => {
 			// One assertion states one subject's result against one test case in one step.
 			const id = `${step} ${subject.id} ${test.id}`;
 			// The assertion owns its result, so it is written with it in one unit, after the test case it names.
@@ -25,7 +25,13 @@ export async function writeEarlAssertions(store: Pick<IQuadStore, "create" | "me
 				[EARL_ASSERTION_EDGE.assertedBy]: referenceTo(EARL_LABEL.assertor, assertor.id),
 				[EARL_ASSERTION_EDGE.subject]: referenceTo(EARL_LABEL.testSubject, subject.id),
 				[EARL_ASSERTION_EDGE.test]: referenceTo(EARL_LABEL.testCase, test.id),
-				[EARL_ASSERTION_EDGE.result]: { ...result, id: `${id} result` },
+				[EARL_ASSERTION_EDGE.result]: {
+					...resultFields,
+					id: `${id} result`,
+					...(pointers && pointers.length > 0
+						? { [EARL_RESULT_EDGE.pointer]: pointers.map((expression, p) => ({ "@type": EARL_LABEL.pointer, id: `${id} pointer ${p}`, expression })) }
+						: {}),
+				},
 				[EARL_ASSERTION_EDGE.wasGeneratedBy]: referenceTo(SEQ_PATH_LABEL, step),
 			});
 		}),
