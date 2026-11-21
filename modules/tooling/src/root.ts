@@ -23,6 +23,11 @@ const presetUnder = (conditions: readonly string[]): THaibunConfig => ({
 	test: { globals: true, environment: "node" },
 });
 
+/** Vitest's `defineConfig`, from the install that types the presets, so a repository's config and the preset it spreads are typed by
+ *  one Vite. A repository that typed its config by its own install compared two copies of Vite's types, which differ where the two
+ *  installs hold different optional peers of Vite. */
+export { defineConfig } from "vitest/config";
+
 /** The shared config, which a repository's vitest.config.ts spreads: each package resolves to its build. */
 export const haibunPreset = presetUnder([]);
 
