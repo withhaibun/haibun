@@ -168,7 +168,7 @@ function parseServerError(error: unknown): { type: string; message: string; acti
 	const errorStr = String(error);
 
 	if (errorStr.includes("McpStepper: the runtime doesn't hold a webserver")) {
-		return { type: "config-error", message: "MCP requires WebServerStepper", action: "Add @haibun/web-server-hono/build/web-server-stepper to config" };
+		return { type: "config-error", message: "MCP requires WebServerStepper", action: "Add @haibun/web-server-hono/web-server-stepper to config" };
 	}
 
 	if (errorStr.includes("EADDRINUSE")) {
@@ -230,20 +230,13 @@ async function startClient(context: ExtensionContext) {
 
 	// PREPARE ENVIRONMENT
 	// The language server stays after its feature ends, until the editor stops it.
-	const env = { ...process.env, HAIBUN_STAY: "always" };
+	const env: NodeJS.ProcessEnv = { ...process.env, HAIBUN_STAY: "always" };
 	const mcpEnabled = config.get<boolean>("mcpEnabled") ?? false;
 
 	if (mcpEnabled) {
 		const mcpPort = config.get<number>("mcpPort") ?? 8765;
-		const mcpToken = config.get<string>("mcpAccessToken") || "";
-
-		if (mcpToken) {
-			env["HAIBUN_O_WEBSERVERSTEPPER_PORT"] = String(mcpPort);
-			env["HAIBUN_O_MCPSTEPPER_ACCESS_TOKEN"] = mcpToken;
-			configProvider.setMcpStatus("starting");
-		} else {
-			configProvider.setMcpStatus("error", "Access Token not set");
-		}
+		env["HAIBUN_O_WEBSERVERSTEPPER_PORT"] = String(mcpPort);
+		configProvider.setMcpStatus("starting");
 	} else {
 		configProvider.setMcpStatus("disabled");
 	}
@@ -251,11 +244,9 @@ async function startClient(context: ExtensionContext) {
 	// PREPARE STEPPERS
 	const steppersToAdd: Set<string> = new Set();
 
-	steppersToAdd.add("@haibun/lsp/build/monitor-json-rpc");
-
 	if (mcpEnabled) {
-		steppersToAdd.add("@haibun/web-server-hono/build/web-server-stepper");
-		steppersToAdd.add("@haibun/web-server-hono/build/mcp-stepper");
+		steppersToAdd.add("@haibun/web-server-hono/web-server-stepper");
+		steppersToAdd.add("@haibun/web-server-hono/mcp-stepper");
 	}
 
 	const userConfigSteppers: string[] = [];
@@ -325,6 +316,7 @@ async function startClient(context: ExtensionContext) {
 			{ scheme: "file", pattern: "**/*.feature.ts" },
 		],
 		synchronize: { fileEvents: workspace.createFileSystemWatcher("**/config.json") },
+		outputChannel,
 	};
 
 	client = new LanguageClient("haibun", "Haibun Language Server", serverOptions, clientOptions);

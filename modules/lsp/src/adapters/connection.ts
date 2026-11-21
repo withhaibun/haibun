@@ -33,5 +33,9 @@ function lspConnection(connection: Connection): TLspConnection {
 	};
 }
 
-/** The connection over the process's standard input and output, where the editor starts the server. */
-export const stdioConnection = (): TLspConnection => lspConnection(createConnection(process.stdin, process.stdout));
+/** The connection over the process's standard input and output, where the editor starts the server. Redirects console stdout methods to stderr so non-protocol output cannot corrupt LSP framing. */
+export const stdioConnection = (): TLspConnection => {
+	console.log = console.error;
+	console.info = console.error;
+	return lspConnection(createConnection(process.stdin, process.stdout));
+};
