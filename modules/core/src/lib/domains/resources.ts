@@ -99,6 +99,7 @@ import {
 	SOSA_PHENOMENON_TIME,
 	SOSA_RESULT_TIME,
 	DID_SERVICE,
+	AS_NOTE,
 } from "./vocabularies.js";
 import { z } from "zod";
 import { MEDIA_TYPE } from "./media-types.js";
@@ -1190,6 +1191,8 @@ export const PRINCIPAL_DOMAIN = "principal-individual";
  *  is its Body's text, and its keys derive its id. */
 export const COMMENT_TOPOLOGY: THypermediaTopology = {
 	persistedAs: COMMENT_LABEL,
+	// A comment is an ActivityStreams Note, which a federated message is, so a Note another server sends reads as a Comment.
+	type: AS_NOTE,
 	// A comment is written at its author's read ceiling, or at the level it states, which can be any level.
 	accessLevel: ACCESS_BROADEST_FIRST,
 	// A Comment carries oa:hasBody and oa:hasTarget in the W3C Web Annotation shape. The class relationship is an
@@ -1228,6 +1231,9 @@ export const COMMENT_TOPOLOGY: THypermediaTopology = {
 		// comment's subject.
 		// The store may not hold the addressee's record, as an external principal's isn't written.
 		[LinkRelations.ADDRESSED_TO.rel]: { rel: LinkRelations.ADDRESSED_TO.rel, range: RESOURCE_LABEL, reference: true },
+		// The group a comment is posted in (as:audience), as FEP-1b12 states it of a group's Note. The store may not hold the group's
+		// record, as a remote group's isn't written before its Notes.
+		[LinkRelations.AUDIENCE.rel]: { rel: LinkRelations.AUDIENCE.rel, range: RESOURCE_LABEL, reference: true },
 		// The record the comment carries: a change request carries the proposal it requests, and a measure carries its
 		// observation. The edge is declared so a view can follow it to the carried record. It is a reference, since a key reads
 		// it, and an import writes a comment with its key before the record it carries.
