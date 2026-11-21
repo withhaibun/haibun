@@ -24,7 +24,7 @@ export function locateQuoteOffsets(text: string, exact: string, prefix?: string,
 	const located = quoteOccurrences(text, exact).find(
 		({ start, end }) => (!prefix || text.slice(Math.max(0, start - prefix.length), start).endsWith(prefix)) && (!suffix || text.slice(end, end + suffix.length).startsWith(suffix)),
 	);
-	return located === undefined ? null : located;
+	return located ?? null;
 }
 
 /** Whether an anchor quotes its Body as the Body reads now: current where the digest it states is the Body's, and stale where the

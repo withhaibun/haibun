@@ -13,11 +13,15 @@ import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import { DOTENV, getConfigFromBase } from "./specl.js";
 
+/** How the options that take a value write it. */
+const SET_USAGE = `${GROUP_OPTIONS.set} set`;
+const ENVIRONMENTS_USAGE = `${GROUP_OPTIONS.environments} name[,name]`;
+
 /** What each option and word of a command that runs groups takes and does, which its help states. */
 const GROUP_HELP: readonly THelpEntry[] = [
-	{ name: `${GROUP_OPTIONS.set} set`, does: `runs the groups whose config states this set as "group.set", in place of the groups that don't state one` },
+	{ name: SET_USAGE, does: `runs the groups whose config states this set as "group.set", in place of the groups that don't state one` },
 	{
-		name: `${GROUP_OPTIONS.environments} name[,name]`,
+		name: ENVIRONMENTS_USAGE,
 		does: `names the external services this machine reaches, such as a model or a mail server. An environment is a name, which a config lists under "environments" for each service its features use. A group runs where the command names each of its environments, and reads their values from the ${DOTENV} file beside its config`,
 	},
 	{ name: GROUP_OPTIONS.list, does: "prints the selected configs in place of running them" },
@@ -40,16 +44,16 @@ export function groupArgs(args: readonly string[], exists: (at: string) => boole
 	let help = false;
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i];
-		const value = (): string => {
+		const value = (usage: string): string => {
 			const given = args[++i];
-			if (given === undefined || given.startsWith("-")) throw new Error(`${arg} takes a value: ${GROUP_HELP.find(({ name }) => name.startsWith(`${arg} `))?.name}`);
+			if (given === undefined || given.startsWith("-")) throw new Error(`${arg} takes a value: ${usage}`);
 			return given;
 		};
 		if (arg === GROUP_OPTIONS.groups) continue;
-		if (arg === GROUP_OPTIONS.set) selection.set = value();
-		else if (arg === GROUP_OPTIONS.environments) selection.environments = value().split(",");
+		if (arg === GROUP_OPTIONS.set) selection.set = value(SET_USAGE);
+		else if (arg === GROUP_OPTIONS.environments) selection.environments = value(ENVIRONMENTS_USAGE).split(",");
 		else if (arg === GROUP_OPTIONS.list) list = true;
-		else if (arg === GROUP_OPTIONS.help || arg === "-h") help = true;
+		else if (arg === GROUP_OPTIONS.help || arg === GROUP_OPTIONS.helpShort) help = true;
 		else if (arg?.startsWith("-")) forwarded.push(arg);
 		else if (arg !== undefined) {
 			const at = path.normalize(arg).replace(/\/$/, "");
@@ -58,15 +62,6 @@ export function groupArgs(args: readonly string[], exists: (at: string) => boole
 		}
 	}
 	return { selection, list, help, forwarded };
-}
-
-/** What a command line that runs groups gives, or why it is refused where an option doesn't take what follows it. */
-function argsOrRefusal(args: readonly string[], exists: (at: string) => boolean): ReturnType<typeof groupArgs> | string {
-	try {
-		return groupArgs(args, exists);
-	} catch (e) {
-		return errorDetail(e);
-	}
 }
 
 /** Each group among `files`, the paths of a repository's files from its root: a config that declares `group`, read with the config it
@@ -111,6 +106,8 @@ function withBefore(root: string, configs: readonly string[], fs: TConfigFiles):
 
 /** Whether a path is a config or a directory that holds it. */
 const within = (config: string, at: string): boolean => config === at || at === "." || config.startsWith(`${at}/`);
+/** Whether the paths `selection` names hold `config`: each config, where the list of its paths is empty. */
+const inSelection = (config: string, selection: TGroupSelection): boolean => selection.within.length === 0 || selection.within.some((at) => within(config, at));
 
 /** What a group needs of a command that `selection` doesn't give, as the command line states each: the group's set, and its
  *  environments where the selection doesn't name each of them. A selection selects a group where this list is empty. */
@@ -129,11 +126,7 @@ export function selectedGroups(groups: readonly TGroup[], selection: TGroupSelec
 	for (const group of groups)
 		for (const before of group.after)
 			if (!byConfig.has(before)) throw new Error(`${group.config} runs after ${before}, which doesn't declare a group. Name a config that declares one.`);
-	const chosen = groups.filter(
-		(group) =>
-			selection.within.includes(group.config) ||
-			(needs(group, selection).length === 0 && (selection.within.length === 0 || selection.within.some((at) => within(group.config, at)))),
-	);
+	const chosen = groups.filter((group) => selection.within.includes(group.config) || (needs(group, selection).length === 0 && inSelection(group.config, selection)));
 	const ordered: TGroup[] = [];
 	const visit = (group: TGroup, through: readonly string[]): void => {
 		if (ordered.includes(group)) return;
@@ -150,7 +143,7 @@ export function selectedGroups(groups: readonly TGroup[], selection: TGroupSelec
 
 /** Why `selection` doesn't select a group of `found`: each group within its paths with what it needs of the command, as `needs` states. */
 export function unselectedGroups(found: readonly TGroup[], selection: TGroupSelection): string {
-	const candidates = found.filter(({ config }) => selection.within.length === 0 || selection.within.some((at) => within(config, at)));
+	const candidates = found.filter(({ config }) => inSelection(config, selection));
 	if (candidates.length === 0) return `groups: ${selection.within.length === 0 ? "the repository" : selection.within.join(", ")} doesn't hold a group`;
 	return candidates.map((group) => `groups: ${group.config} needs ${needs(group, selection).join(" and ")}`).join("\n");
 }
@@ -186,9 +179,11 @@ export function groupsHelp(groups: readonly TGroup[], holds: (at: string) => boo
 export async function runGroups(args: readonly string[], { fs, groups: repository }: Pick<TCliPorts, "fs" | "groups">): Promise<number> {
 	const root = process.cwd();
 	const holds = (at: string): boolean => fs.existsSync(path.join(root, at));
-	const parsed = argsOrRefusal(args, holds);
-	if (typeof parsed === "string") {
-		console.error(`groups: ${parsed}`);
+	let parsed: ReturnType<typeof groupArgs>;
+	try {
+		parsed = groupArgs(args, holds);
+	} catch (e) {
+		console.error(`groups: ${errorDetail(e)}`);
 		return 1;
 	}
 	const { selection, list, help, forwarded } = parsed;

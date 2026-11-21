@@ -15,7 +15,8 @@ import {
 import { ShownApplicableStepsSchema, type TApplicableSteps } from "@haibun/core/lib/domains/goal-resolution.js";
 import { RelatedRecordsSchema } from "../domains/related-records.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
-import { BODY_DIGEST, BodySchema, EVIDENCE_EDGE, LinkRelations, QuoteAnchorSchema, SpecificResourceSchema } from "@haibun/core/lib/domains/resources.js";
+import { BodyDigestSchema } from "@haibun/core/lib/domains/body-digest.js";
+import { BODY_DIGEST, EVIDENCE_EDGE, LinkRelations, QuoteAnchorSchema, SOURCE_DIGEST, SpecificResourceSchema } from "@haibun/core/lib/domains/resources.js";
 import { anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
 import { edgeRecordType } from "./catalog-controller.js";
 import { idOf, instanceLabel } from "./record-controller.js";
@@ -127,8 +128,7 @@ export async function recordClaims(label: string, id: string): Promise<TRecordCl
 }
 
 /** What an evidence read reads of a passage and of its Body: the digest of the Body as the passage quoted it, and the Body's digest. */
-const PassageDigestSchema = SpecificResourceSchema.pick({ [LinkRelations.SOURCE_DIGEST.rel]: true });
-const BodyDigestSchema = BodySchema.pick({ [BODY_DIGEST]: true });
+const PassageDigestSchema = SpecificResourceSchema.pick({ [SOURCE_DIGEST]: true });
 
 /** Returns the passages a `label` record cites as evidence of its values, from its `edges`: each passage's quote by its selector,
  *  the Body its source is, whether the Body reads as the passage quoted it (`anchorStateOf`), and the step that generated it. A type whose catalog entry doesn't state the evidence edge reads as citing an empty list. */
@@ -152,7 +152,7 @@ export function recordEvidence(label: string, edges: readonly { type: string; di
 			const label = source === undefined ? undefined : persistedTypeOf(source);
 			if (source === undefined || label === undefined) throw new Error(`the passage ${passage} doesn't name the typed record its source is`);
 			const step = reached(LinkRelations.WAS_GENERATED_BY.rel);
-			const { [LinkRelations.SOURCE_DIGEST.rel]: stated } = PassageDigestSchema.parse(vertex);
+			const { [SOURCE_DIGEST]: stated } = PassageDigestSchema.parse(vertex);
 			const held = await heldDigest(label, idOf(source));
 			return {
 				quote: QuoteAnchorSchema.parse(reached(LinkRelations.HAS_SELECTOR.rel)),

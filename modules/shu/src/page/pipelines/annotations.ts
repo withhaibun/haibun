@@ -8,6 +8,7 @@ import {
 	BODY_LABEL,
 	COMMENT_LABEL,
 	LinkRelations,
+	SOURCE_DIGEST,
 	SPECIFIC_RESOURCE_LABEL,
 	TEXT_QUOTE_SELECTOR_LABEL,
 	type TAnnotationView,
@@ -55,7 +56,7 @@ export async function annotationsHeld(scope: TAnnotationScope, sources: Readonly
 		const source = String(edgeOf(quads, LinkRelations.HAS_SOURCE.rel));
 		const quote = sources.has(source) ? quoteOf(resourceId) : undefined;
 		if (quote === undefined) continue;
-		const sourceDigest = literalOf(quads, LinkRelations.SOURCE_DIGEST.rel);
+		const sourceDigest = literalOf(quads, SOURCE_DIGEST);
 		if (sourceDigest === undefined) throw new Error(`the passage ${resourceId} the page holds doesn't state the digest of the Body it quotes`);
 		for (const [commentId, commentQuads] of comments) {
 			if (edgeOf(commentQuads, LinkRelations.TARGET.rel) !== resourceId) continue;

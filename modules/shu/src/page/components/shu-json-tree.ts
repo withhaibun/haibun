@@ -10,8 +10,9 @@ import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js
 
 class ShuJsonTree extends ShuElement<typeof EmptyStateSchema> {
 	static domainSelector = SHU_TAG.JSON_TREE;
-	/** The value the text content stated, read once, since the render replaces the text. */
-	#value: { read: false } | { read: true; value: unknown } = { read: false };
+	/** The value the text content stated, read once, since the render replaces the text. JSON doesn't state `undefined`, so it is the
+	 *  value before the read. */
+	#value: unknown = undefined;
 
 	constructor() {
 		super(EmptyStateSchema, {});
@@ -23,10 +24,10 @@ class ShuJsonTree extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	protected override onConnected(): void {
-		if (this.#value.read) return;
+		if (this.#value !== undefined) return;
 		const text = this.textContent;
 		if (text === null || text === "") throw new Error(`<${SHU_TAG.JSON_TREE}> doesn't hold the JSON text of its value. Write the value as JSON in its text.`);
-		this.#value = { read: true, value: JSON.parse(text) };
+		this.#value = JSON.parse(text);
 		this.textContent = "";
 	}
 
@@ -36,8 +37,8 @@ class ShuJsonTree extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		if (!this.#value.read) throw new Error(`<${SHU_TAG.JSON_TREE}> renders before it read its text content`);
-		return jsonTpl(this.#value.value);
+		if (this.#value === undefined) throw new Error(`<${SHU_TAG.JSON_TREE}> renders before it read its text content`);
+		return jsonTpl(this.#value);
 	}
 }
 

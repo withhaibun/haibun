@@ -14,6 +14,7 @@ import {
 	type TPart as TQuotedPart,
 	type TQuotedBody,
 } from "../../domains/resources.js";
+import { heldBodyDigest } from "../../domains/body-digest.js";
 import { isFragment } from "../../domains/media-fragments.js";
 import { locateQuoteOffsets } from "../../domains/quote-anchor.js";
 import type { TRecordName } from "../domains/unit.js";
@@ -25,17 +26,6 @@ import type { TRecordReader } from "./record-reads.js";
 
 /** What a writer reads of a Body it quotes: its id, the digest of its forms, and their text. */
 const HeldBodySchema = BodySchema.pick({ id: true, content: true, mediaType: true, representations: true, [BODY_DIGEST]: true });
-/** The digest a held Body states. */
-const BodyDigestSchema = BodySchema.pick({ [BODY_DIGEST]: true });
-
-/** Returns the digest the fields of the held Body `bodyId` state. Throws where they don't state one, as a Body written before its write
- *  stamped digests doesn't. */
-export function heldBodyDigest(bodyId: string, fields: unknown): string {
-	const parsed = BodyDigestSchema.safeParse(fields);
-	if (!parsed.success) throw new Error(`the Body "${bodyId}" the store holds doesn't state its digest. Write the Body again, so its write stamps the digest`);
-	return parsed.data[BODY_DIGEST];
-}
-
 /** Returns the Body `body` that `record` holds as a writer quotes it, and the body's fields as its text. Throws where the Body doesn't
  *  state its digest or its text. */
 function heldBodyOf(record: TRecordName, body: unknown) {
@@ -76,12 +66,12 @@ export function bodyQuoting(record: TRecordName, bodies: readonly TQuotedBody[],
  *  `quoted`, with the digest of the Body as it showed it, which the store compares with the Body it holds as the anchor is written. */
 export function anchorSourceOf(record: TRecordName, bodies: readonly TQuotedBody[], part: TQuotedPart, quoted?: TAnchorSource): TAnchorSource {
 	if (quoted === undefined) return bodyQuoting(record, bodies, part);
-	const { id } = bodyQuoting(
+	bodyQuoting(
 		record,
-		bodies.filter((body) => body.id === quoted.id),
+		bodies.filter(({ id }) => id === quoted.id),
 		part,
 	);
-	return { id, digest: quoted.digest };
+	return quoted;
 }
 
 /** Returns the digest of the Body `bodyId` the store holds, or undefined where it doesn't hold the Body. */

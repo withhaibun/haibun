@@ -14,7 +14,7 @@ import {
 } from "../../steps/domains/stepper.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
 import { matchGwtaToAction } from "../../steps/derivations/named-vars.js";
-import { getActionable, dePolite, actionNotOK, asError, errorDetail } from "../../domains/util.js";
+import { getActionable, dePolite, actionNotOK, asError, errorDetail, Refused } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
 import { heldPerEntries } from "../../steps/derivations/held-per-entries.js";
@@ -40,7 +40,7 @@ const WITHOUT_SOURCE = "";
 export type TRefusedTerm = { name: string; domain: string; term: string; refusal: string };
 
 /** The error of a line that doesn't resolve because a domain refuses a term it writes, which names the term's domain. */
-export class TermRefused extends Error {
+export class TermRefused extends Refused {
 	constructor(
 		line: string,
 		readonly refused: TRefusedTerm,

@@ -4,7 +4,7 @@
  */
 import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
-import { BODY_DIGEST, BODY_LABEL, EVIDENCE_EDGE, LinkRelations, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { BODY_DIGEST, BODY_LABEL, EVIDENCE_EDGE, LinkRelations, SEQ_PATH_LABEL, SOURCE_DIGEST, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import type { TCatalogSpec } from "./catalog-fixture.js";
 
@@ -21,7 +21,7 @@ export const B1_DIGEST = "the digest of b1";
 export const quotedTaskReads = (stated: string) => (params: Record<string, unknown>) =>
 	params.label === SPECIFIC_RESOURCE_LABEL
 		? {
-				vertex: { "@id": heldRecordIri(SPECIFIC_RESOURCE_LABEL, "sr1"), [LinkRelations.SOURCE_DIGEST.rel]: stated },
+				vertex: { "@id": heldRecordIri(SPECIFIC_RESOURCE_LABEL, "sr1"), [SOURCE_DIGEST]: stated },
 				edges: [
 					{ type: LinkRelations.HAS_SELECTOR.rel, direction: "out", target: QUOTE },
 					{ type: LinkRelations.HAS_SOURCE.rel, direction: "out", target: { "@id": heldRecordIri(BODY_LABEL, "b1"), "@type": BODY_LABEL } },

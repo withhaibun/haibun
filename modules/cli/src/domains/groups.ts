@@ -3,7 +3,7 @@
  */
 
 /** The option that runs groups, and the options that select them, list them and state their help. */
-export const GROUP_OPTIONS = { groups: "--groups", set: "--set", environments: "--environments", list: "--list", help: "--help" } as const;
+export const GROUP_OPTIONS = { groups: "--groups", set: "--set", environments: "--environments", list: "--list", help: "--help", helpShort: "-h" } as const;
 
 /** The file name of a config, which the groups are found among. */
 export const CONFIG_FILE = /^config[^/]*\.json$/;

@@ -35,7 +35,7 @@ import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
 import { runGroups } from "./groups.js";
 
 const OPTION_CONFIG = "--config";
-const OPTION_HELP = GROUP_OPTIONS.help;
+const OPTION_CWD = "--cwd";
 const OPTION_SHOW_STEPPERS = "--show-steppers";
 const OPTION_WITH_STEPPERS = "--with-steppers";
 /** Gives a statement on the command line. Each statement becomes one line of a feature. The option can be repeated.
@@ -294,7 +294,7 @@ const RUN_OPTIONS_HELP: readonly THelpEntry[] = [
 		does: "the config a run reads, in place of the config.json of its first base, or of the working directory where a base doesn't hold one",
 	},
 	{ name: "--cwd directory", does: "the working directory of a run" },
-	{ name: OPTION_HELP, does: "prints this, with the variables the steppers of the config read" },
+	{ name: GROUP_OPTIONS.help, does: "prints this, with the variables the steppers of the config read" },
 	{ name: OPTION_SHOW_STEPPERS, does: "prints each step of the steppers the config lists" },
 	{ name: `${OPTION_WITH_STEPPERS} stepper[,stepper]`, does: "loads these steppers with those the config lists" },
 	{ name: `${OPTION_RUN_POLICY} place dir:access[,dir:access]`, does: "a run policy, which selects the features by their directories" },
@@ -329,7 +329,7 @@ export async function usage(specl: TSpecl, loaded: TCliPorts["steppers"], messag
 	return [
 		"",
 		`usage: ${CLI} ${terms(RUN_OPTIONS_HELP)} ${RUN_WORDS_HELP.map(({ name }) => name).join(" ")}`,
-		`   or: ${CLI} ${GROUP_OPTIONS.groups} …, which ${CLI} ${GROUP_OPTIONS.groups} ${OPTION_HELP} states`,
+		`   or: ${CLI} ${GROUP_OPTIONS.groups} …, which ${CLI} ${GROUP_OPTIONS.groups} ${GROUP_OPTIONS.help} states`,
 		"",
 		...columns([...RUN_OPTIONS_HELP, ...RUN_WORDS_HELP].map(({ name, does }) => [name, does])),
 		// A refused command reads its refusal last, without the variables a run that starts reads.
@@ -413,11 +413,11 @@ export function processArgs(args: string[]) {
 
 		if (cur === OPTION_CONFIG || cur === "-c") {
 			configLoc = args.shift()?.replace(/\/config.json$/, "");
-		} else if (cur === "--cwd") {
+		} else if (cur === OPTION_CWD) {
 			const dir = args.shift();
-			if (!dir) throw new Error("--cwd requires a working directory");
+			if (!dir) throw new Error(`${OPTION_CWD} requires a working directory`);
 			process.chdir(dir);
-		} else if (cur === OPTION_HELP || cur === "-h") {
+		} else if (cur === GROUP_OPTIONS.help || cur === GROUP_OPTIONS.helpShort) {
 			showHelp = true;
 		} else if (cur === OPTION_SHOW_STEPPERS) {
 			showSteppers = true;

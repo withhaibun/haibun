@@ -1,7 +1,7 @@
 /** The notes anchored in a record: parsed from the site's annotations step, or walked from the quads the page holds. */
 import { describe, expect, it } from "vitest";
 import { matchesQuadPattern, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { BODY_LABEL, COMMENT_LABEL, LinkRelations, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { BODY_LABEL, COMMENT_LABEL, LinkRelations, SOURCE_DIGEST, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { annotationsHeld, annotationsOnSite, type TAnnotationScope } from "./annotations.js";
 
 const quad = (namedGraph: string, subject: string, predicate: string, object: string, objectType?: string): TQuad => ({
@@ -17,7 +17,7 @@ const quad = (namedGraph: string, subject: string, predicate: string, object: st
 const HELD: TQuad[] = [
 	quad(SPECIFIC_RESOURCE_LABEL, "sr-1", LinkRelations.HAS_SOURCE.rel, "m-1-body", BODY_LABEL),
 	quad(SPECIFIC_RESOURCE_LABEL, "sr-1", LinkRelations.HAS_SELECTOR.rel, "sel-1", TEXT_QUOTE_SELECTOR_LABEL),
-	quad(SPECIFIC_RESOURCE_LABEL, "sr-1", LinkRelations.SOURCE_DIGEST.rel, "digest-1"),
+	quad(SPECIFIC_RESOURCE_LABEL, "sr-1", SOURCE_DIGEST, "digest-1"),
 	quad(TEXT_QUOTE_SELECTOR_LABEL, "sel-1", LinkRelations.EXACT.rel, "a passage"),
 	quad(TEXT_QUOTE_SELECTOR_LABEL, "sel-1", LinkRelations.PREFIX.rel, "before "),
 	quad(COMMENT_LABEL, "c-1", LinkRelations.TARGET.rel, "sr-1", SPECIFIC_RESOURCE_LABEL),
