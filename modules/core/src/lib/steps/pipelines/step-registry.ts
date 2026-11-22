@@ -6,7 +6,7 @@
 import { READING, type AStepper, type TStepperStep, type TFeatureStep } from "../domains/stepper.js";
 import { runSteppers, type TWorld } from "../../actuality/domains/world.js";
 import { ControlEvent, STEPS_CHANGED, type TActionResult, type TStepArgs } from "../../domains/protocol.js";
-import { actionNotOK, errorDetail } from "../../domains/util.js";
+import { actionNotOK, errorDetail, StatedRefusalError } from "../../domains/util.js";
 import { listQueries, listedProducts, type TListDeclaration, type TListStage } from "../../domains/lists.js";
 import { stepList } from "../derivations/step-hypermedia.js";
 import { mayCall } from "../../domains/actions.js";
@@ -277,7 +277,8 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			// where a refused call carries one. The code that presents the failure names the step, as an RPC response names
 			// its method.
 			const remedy = refusalCarried(caught)?.remedy;
-			return actionNotOK(`the step threw: ${errorDetail(caught)}`, remedy === undefined ? {} : { remedy });
+			const stated = caught instanceof StatedRefusalError ? { status: caught.status, message: caught.message } : undefined;
+			return actionNotOK(`the step threw: ${errorDetail(caught)}`, { ...(remedy === undefined ? {} : { remedy }), ...(stated === undefined ? {} : { stated }) });
 		}
 	};
 }

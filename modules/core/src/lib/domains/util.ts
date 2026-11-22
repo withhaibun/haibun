@@ -4,7 +4,7 @@ import type { TSpecl } from "../actuality/domains/actuality.js";
 import type { TWorld, TRuntime, TModuleOptions } from "../actuality/domains/world.js";
 import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, VERDICT } from "./protocol.js";
 import { IHasOptions, AStepper, CStepper, TFeatureStep } from "../steps/domains/stepper.js";
-import { TArtifactEvent, type TContractRefusal, type TJsonArtifact } from "./protocol.js";
+import { TArtifactEvent, type TContractRefusal, type TJsonArtifact, type TStatedRefusal } from "./protocol.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
 
 /** Returns `s` where it fits in `max` characters. Otherwise returns its first `max - 1` characters and an ellipsis.
@@ -20,9 +20,13 @@ export function getStepTerm(featureStep: TFeatureStep, key: string): string | un
 
 export const basesFrom = (s: string | undefined): string[] => (s === undefined ? [] : s.split(",").map((b) => b.trim()));
 
-export function actionNotOK(errorMessage: string, w?: { artifact?: TArtifactEvent; controlSignal?: TDebugSignal; remedy?: TRemedy; contract?: TContractRefusal }): TActionResult {
+export function actionNotOK(
+	errorMessage: string,
+	w?: { artifact?: TArtifactEvent; controlSignal?: TDebugSignal; remedy?: TRemedy; contract?: TContractRefusal; stated?: TStatedRefusal },
+): TActionResult {
 	const remedy = w?.remedy;
 	const contract = w?.contract;
+	const stated = w?.stated;
 	// The parameter is typed string. A caller can pass a caught Error through a cast or an `any` value.
 	// This converts an Error to its message and converts any other non-string with String().
 	// TActionResult declares errorMessage as a string, so each reader of a step's result reads a string.
@@ -35,7 +39,19 @@ export function actionNotOK(errorMessage: string, w?: { artifact?: TArtifactEven
 		controlSignal: w?.controlSignal,
 		...(remedy === undefined ? {} : { remedy }),
 		...(contract === undefined ? {} : { contract }),
+		...(stated === undefined ? {} : { stated }),
 	};
+}
+
+/** A refusal a step throws for a party outside the instance: its HTTP status and its own words, which the step's failed result
+ *  carries as `stated`, so a route returns them without reading the message. */
+export class StatedRefusalError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+	) {
+		super(message);
+	}
 }
 /** The result of a step whose claim the records don't prove: unknown, which isn't false in the open world. */
 export const actionUnknown = (errorMessage: string): TActionResult => ({ ...actionNotOK(errorMessage), verdict: VERDICT.unknown });

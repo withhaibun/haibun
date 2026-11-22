@@ -413,12 +413,16 @@ type TActionResultCarries = { products?: THypermediaProducts; controlSignal?: TD
 type TContractChecks = { checks: string; assumed?: readonly TAssumedClaim[] };
 /** The statement of a step's contract that refused a call, and the checks the call ran. */
 export type TContractRefusal = TContractChecks & { statement: TStatementRefusal };
+/** A refusal a step states for a party outside the instance, as a route returns it: the HTTP status, and the refusal's own words,
+ *  which leave out the step's internal detail. */
+export type TStatedRefusal = { status: number; message: string };
+
 /** A step passed or failed. A failure carries an `errorMessage` that states the reason, the remedy a caller can act on where one
- *  exists, as data a page renders as a control, and the contract's statement that refused the call where one did. A call whose
- *  contract holds carries the checks it ran. */
+ *  exists, as data a page renders as a control, the contract's statement that refused the call where one did, and the refusal the
+ *  step stated for a party outside the instance where it stated one. A call whose contract holds carries the checks it ran. */
 export type TActionResult =
 	| (TActionResultCarries & { ok: true; errorMessage?: undefined; contract?: TContractChecks })
-	| (TActionResultCarries & { ok: false; errorMessage: string; remedy?: TRemedy; contract?: TContractRefusal });
+	| (TActionResultCarries & { ok: false; errorMessage: string; remedy?: TRemedy; contract?: TContractRefusal; stated?: TStatedRefusal });
 
 export const OK: TActionResult = { ok: true };
 

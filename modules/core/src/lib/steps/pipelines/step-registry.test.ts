@@ -7,7 +7,7 @@ import { refusal } from "./gate.js";
 import { stepDefinitions, stepSummaries, steppersOf } from "./discover-steps.js";
 import { hostScopedMethodName } from "../domains/step-method.js";
 import { AStepper, type TFeatureStep } from "../domains/stepper.js";
-import { actionNotOK, actionOK } from "../../domains/util.js";
+import { StatedRefusalError, actionNotOK, actionOK } from "../../domains/util.js";
 import { RefusedCall } from "../../transport/domains/rpc-wire.js";
 import { typeCollectionRemedy } from "../../domains/typed-links.js";
 import { getDefaultWorld } from "../../test/lib.js";
@@ -277,6 +277,8 @@ describe("a step's refusal", () => {
 				exact: "throws a refusal",
 				action: () => Promise.reject(new RefusedCall({ error: "a call refused", remedy: { do: "request", action: "Pool:drain" } })),
 			},
+			throwsAStatedRefusal: { description: TEST_STEP, exact: "throws a stated refusal", action: () => Promise.reject(new StatedRefusalError("the invite ended", 410)) },
+			throwsAnError: { description: TEST_STEP, exact: "throws an error", action: () => Promise.reject(new Error("the parent capability urn:internal isn't recorded")) },
 		});
 	}
 
@@ -296,5 +298,19 @@ describe("a step's refusal", () => {
 			errorMessage: "the step threw: a call refused (request Pool:drain from a key that delegates it)",
 			remedy: { do: "request", action: "Pool:drain" },
 		});
+	});
+
+	it("carries the status and words of a refusal a step states for a party outside the instance, and leaves them out for an error it threw", async () => {
+		const world = getDefaultWorld();
+		const stepper = new RefusingStepper();
+		const featureStepOf = (name: keyof RefusingStepper["steps"]): TFeatureStep => ({
+			in: name,
+			seqPath: [0, 1],
+			action: { stepperName: "RefusingStepper", actionName: name, step: stepper.steps[name] },
+		});
+		const stated = await createStepHandler("RefusingStepper", "throwsAStatedRefusal", stepper.steps.throwsAStatedRefusal)(featureStepOf("throwsAStatedRefusal"), world);
+		expect(stated).toMatchObject({ ok: false, stated: { status: 410, message: "the invite ended" } });
+		const thrown = await createStepHandler("RefusingStepper", "throwsAnError", stepper.steps.throwsAnError)(featureStepOf("throwsAnError"), world);
+		expect(thrown.ok === false && thrown.stated).toBeUndefined();
 	});
 });
