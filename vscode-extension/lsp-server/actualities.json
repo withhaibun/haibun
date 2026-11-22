@@ -31,10 +31,10 @@
 				"status": "passed",
 				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "458bfb5dce77badadccf19542434d17c884b611614c323845e1967ed280c9049",
-					"modules/logic/src": "c8bc930c3b954ebee2ddbc098252cf8eaa54f07ec09d6232f8b3aea4b3d31aab",
-					"modules/lsp/src": "e0c3a7f7060ce0c850fc28550b787fae5524fd85eb345f2e83cb20508e2b900e",
-					"vscode-extension/lsp-server": "d551206d22fffaf8f4bff8d8a234b6c2d1d0fb2d3e359df0f107bd9dfe68c45c"
+					"modules/core/src": "58ff0e975b1e76da586ba229c02a9fb29176fee582568f62c5f6400c0d7135fe",
+					"modules/logic/src": "ffd198de8a35f09b3c7c37be233162c2e1bb9eba6cf20d299bbea618547e8763",
+					"modules/lsp/src": "3fffb7adc2a7fbc4e1411c7f0ef0f919a60d53ebbc18f3935b8bd5bee1cdcceb",
+					"vscode-extension/lsp-server": "2e32c63ff15e8e6b63930ff31d8b9c7c2dc477401b0c308122be09cc3ba0d326"
 				}
 			},
 			"features": {
