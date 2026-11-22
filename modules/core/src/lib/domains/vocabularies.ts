@@ -107,6 +107,8 @@ export const AS_CONTEXT = "as:context" as const;
 export const AS_DOCUMENT = "as:Document" as const;
 export const AS_GROUP = "as:Group" as const;
 export const AS_IN_REPLY_TO = "as:inReplyTo" as const;
+/** An offer to join a group, which its invitee redeems. */
+export const AS_INVITE = "as:Invite" as const;
 export const AS_MEDIA_TYPE = "as:mediaType" as const;
 export const AS_NAME = "as:name" as const;
 export const AS_NOTE = "as:Note" as const;
@@ -116,6 +118,8 @@ export const AS_PAGE = "as:Page" as const;
 export const AS_PREFERRED_USERNAME = "as:preferredUsername" as const;
 export const AS_PUBLIC = "as:Public" as const;
 export const AS_PUBLISHED = "as:published" as const;
+/** A relationship between two actors, such as a member of a group. */
+export const AS_RELATIONSHIP = "as:Relationship" as const;
 export const AS_SERVICE = "as:Service" as const;
 export const AS_TAG = "as:tag" as const;
 export const AS_TARGET = "as:target" as const;
