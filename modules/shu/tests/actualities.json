@@ -158,6 +158,67 @@
 				}
 			}
 		},
+		"243329cb6d8c34b1": {
+			"filter": "",
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 28700,
+				"digest": {
+					"modules/cli/src": "5209d917be48cc44347f1ad6786353c6cea72285aad54ece0fc54d1825881fe4",
+					"modules/core/src": "6c3dfb3330475cbcc446f467a9f7299e672d46271498955f4448c54ced4ce79b",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "c8bc930c3b954ebee2ddbc098252cf8eaa54f07ec09d6232f8b3aea4b3d31aab",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/shu/src": "9fb6f48a8c24562d262fa61ac710b12f2816274b05885765a8cac299b7508d0a",
+					"modules/shu/tests": "6c7cf3510df0cb038435272576641b45ff888d672930a50b805663a42f761fc8",
+					"modules/shu/waypoints": "02dc4bea3eff9f85a7e382f974b279e6f97d7a7a7c453e3a47c904d057efb4ce",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "16e45c5b668a4ee9a588f0243ec5f4db6df3f5616264ab8ae5039a0f579c8009",
+					"modules/web-playwright/waypoints": "4d7953120142845abfa81383ab649e98cebf54e01d9d46c9649714abd340a057",
+					"modules/web-server-hono/src": "af2edefa375685b2486479f2a3baea089851817ed724d3c0412b665667508635"
+				}
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "passed",
+					"tookMs": 900,
+					"steps": 224
+				},
+				"/features/federate.feature.ts": {
+					"text": "Federated graph reads from a sibling instance",
+					"status": "passed",
+					"tookMs": 1000,
+					"steps": 6
+				},
+				"/features/monitor-serves.feature.ts": {
+					"text": "The monitor serves shu on a port of its own",
+					"status": "passed",
+					"tookMs": 1000,
+					"steps": 216
+				},
+				"/features/monitor.feature.ts": {
+					"text": "Monitor view collects and displays actuality's events",
+					"status": "passed",
+					"tookMs": 20600,
+					"steps": 785
+				},
+				"/features/remote-store.feature.ts": {
+					"text": "A satellite instance keeps its records in the main instance's store",
+					"status": "passed",
+					"tookMs": 1300,
+					"steps": 8
+				},
+				"/features/voice-ui.feature.ts": {
+					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
+					"status": "passed",
+					"tookMs": 1500,
+					"steps": 226
+				}
+			}
+		},
 		"5ace49d73c7fa09b": {
 			"filter": "",
 			"actuality": {

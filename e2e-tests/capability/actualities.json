@@ -37,6 +37,44 @@
 				}
 			}
 		},
+		"19c29b2310392014": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
+				"status": "passed",
+				"tookMs": 500,
+				"digest": {
+					"e2e-tests/capability": "826ef887c3fcd4ede73b4a071151bafe7f7ed4a70cf0fbe79605524e75ed462d",
+					"e2e-tests/src": "260a250979e4596eb9a66444ac92d5a11114308f7484cc99662f8392171c2864",
+					"modules/cli/src": "5209d917be48cc44347f1ad6786353c6cea72285aad54ece0fc54d1825881fe4",
+					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
+					"modules/core/src": "6c3dfb3330475cbcc446f467a9f7299e672d46271498955f4448c54ced4ce79b",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "c8bc930c3b954ebee2ddbc098252cf8eaa54f07ec09d6232f8b3aea4b3d31aab",
+					"modules/monitor-otel/src": "126543b2148fce1111165488855c8522d4e0875fcce2bada2f6215aa60a48d9a",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
+					"modules/recorder/src": "3e8da166177b6ddfc78ca035e362db49f3ff50424de066bf22bd42f2b8717605",
+					"modules/shu/src": "9fb6f48a8c24562d262fa61ac710b12f2816274b05885765a8cac299b7508d0a",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/utils/src": "9858723462d1d5207467f4a105b09a266cf73882b379aae28f9be457dad643e5",
+					"modules/web-accessibility-axe/src": "6cc4eb4cf5788ba0d5ecceb7f790a531467d98c8cc37b25dfc8eab915490107d",
+					"modules/web-playwright/src": "16e45c5b668a4ee9a588f0243ec5f4db6df3f5616264ab8ae5039a0f579c8009",
+					"modules/web-playwright/waypoints": "4d7953120142845abfa81383ab649e98cebf54e01d9d46c9649714abd340a057",
+					"modules/web-server-hono/src": "af2edefa375685b2486479f2a3baea089851817ed724d3c0412b665667508635",
+					"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4"
+				}
+			},
+			"features": {
+				"/features/identity-and-capability.feature.ts": {
+					"text": "Identity and capability authorization",
+					"status": "passed",
+					"tookMs": 500,
+					"steps": 30
+				}
+			}
+		},
 		"54c691f804596d01": {
 			"filter": "",
 			"actuality": {

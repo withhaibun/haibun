@@ -333,6 +333,33 @@
 				}
 			}
 		},
+		"9b10e20c3a694c07": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"e2e-tests/policy-test": "926b6ca236fb5c169cbd325b1a019947d5e11622ce559212af1fad0aaa6146d6",
+					"modules/core/src": "6c3dfb3330475cbcc446f467a9f7299e672d46271498955f4448c54ced4ce79b",
+					"modules/logic/src": "c8bc930c3b954ebee2ddbc098252cf8eaa54f07ec09d6232f8b3aea4b3d31aab"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 12
+				}
+			}
+		},
 		"a3e326357be55878": {
 			"filter": "",
 			"actuality": {
@@ -343,6 +370,104 @@
 					"e2e-tests/policy-test": "926b6ca236fb5c169cbd325b1a019947d5e11622ce559212af1fad0aaa6146d6",
 					"modules/core/src": "aa743e26cb49fd359e569c3ab723e8107f87d493a47f81f6aacb0522644b6306",
 					"modules/logic/src": "c5bfd3ec3e35c15f60172efb44465b81c5b39143a973bb62fc4ab1c0a4029cea"
+				}
+			},
+			"features": {
+				"/features/api/a_profile.feature": {
+					"text": "/features/api/a_profile",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/api/w_create.feature": {
+					"text": "/features/api/w_create",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/smoke/a_auth_check.feature": {
+					"text": "/features/smoke/a_auth_check",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 11
+				},
+				"/features/smoke/w_write_check.feature": {
+					"text": "/features/smoke/w_write_check",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				}
+			}
+		},
+		"b501fdeab25f52ad": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "failed",
+				"error": "0.5.0.3: variable THIS_PLACE exists (the variable THIS_PLACE isn't set, and the environment doesn't hold it)",
+				"tookMs": 100,
+				"digest": {
+					"e2e-tests/policy-test": "926b6ca236fb5c169cbd325b1a019947d5e11622ce559212af1fad0aaa6146d6",
+					"modules/core/src": "6c3dfb3330475cbcc446f467a9f7299e672d46271498955f4448c54ced4ce79b",
+					"modules/logic/src": "c8bc930c3b954ebee2ddbc098252cf8eaa54f07ec09d6232f8b3aea4b3d31aab"
+				}
+			},
+			"features": {
+				"/features/api/a_profile.feature": {
+					"text": "/features/api/a_profile",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/api/w_create.feature": {
+					"text": "/features/api/w_create",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/smoke/a_auth_check.feature": {
+					"text": "/features/smoke/a_auth_check",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "failed",
+					"error": "0.5.0.3: variable THIS_PLACE exists (the variable THIS_PLACE isn't set, and the environment doesn't hold it)",
+					"tookMs": 0,
+					"steps": 3
+				}
+			}
+		},
+		"d1a579f9394ccdf5": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"e2e-tests/policy-test": "926b6ca236fb5c169cbd325b1a019947d5e11622ce559212af1fad0aaa6146d6",
+					"modules/core/src": "6c3dfb3330475cbcc446f467a9f7299e672d46271498955f4448c54ced4ce79b",
+					"modules/logic/src": "c8bc930c3b954ebee2ddbc098252cf8eaa54f07ec09d6232f8b3aea4b3d31aab"
 				}
 			},
 			"features": {
@@ -408,6 +533,33 @@
 					"status": "passed",
 					"tookMs": 0,
 					"steps": 12
+				}
+			}
+		},
+		"e3bd8c610cd7afac": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"e2e-tests/policy-test": "926b6ca236fb5c169cbd325b1a019947d5e11622ce559212af1fad0aaa6146d6",
+					"modules/core/src": "6c3dfb3330475cbcc446f467a9f7299e672d46271498955f4448c54ced4ce79b",
+					"modules/logic/src": "c8bc930c3b954ebee2ddbc098252cf8eaa54f07ec09d6232f8b3aea4b3d31aab"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 11
 				}
 			}
 		}

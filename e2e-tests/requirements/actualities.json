@@ -39,7 +39,7 @@
 					"tookMs": 100,
 					"steps": 42
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 100,
@@ -163,7 +163,7 @@
 					"tookMs": 300,
 					"steps": 59
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 200,
@@ -291,7 +291,7 @@
 					"tookMs": 300,
 					"steps": 59
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 200,
@@ -377,33 +377,33 @@
 				}
 			}
 		},
-		"ee283a2830434bf5": {
+		"ac4f6f7ce5eddc8d": {
 			"filter": "",
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 35700,
+				"tookMs": 36300,
 				"digest": {
-					"e2e-tests/requirements": "ddef58f69db8f6519151ff381b293959661019ebebec80b1fb21e976c250050e",
+					"e2e-tests/requirements": "2787e3b0df36cbee0cdfa0d8a5d3dcda49c2d5d14291443faaa29d772ae44a58",
 					"e2e-tests/src": "260a250979e4596eb9a66444ac92d5a11114308f7484cc99662f8392171c2864",
-					"modules/cli/src": "257e7df11cab87dbfa47e3f2b62a731babca0ef31c02921c4fd211361cb3c976",
-					"modules/cli/waypoints": "144eaad009dbf8f7307fd2a044cd1cb584f19ea03fd58de5b0aed30abcf752b3",
-					"modules/core/src": "aa743e26cb49fd359e569c3ab723e8107f87d493a47f81f6aacb0522644b6306",
-					"modules/core/waypoints": "f573c51de6e8154e49adbb5d98a25b3fd1872742dfdab0f3d6ec8f6164759860",
+					"modules/cli/src": "5209d917be48cc44347f1ad6786353c6cea72285aad54ece0fc54d1825881fe4",
+					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
+					"modules/core/src": "6c3dfb3330475cbcc446f467a9f7299e672d46271498955f4448c54ced4ce79b",
+					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "c5bfd3ec3e35c15f60172efb44465b81c5b39143a973bb62fc4ab1c0a4029cea",
-					"modules/logic/waypoints": "156399b8cca79a483d951d021c5c5ecab8aba6ae2fa90c56b054b3e31601801b",
+					"modules/logic/src": "c8bc930c3b954ebee2ddbc098252cf8eaa54f07ec09d6232f8b3aea4b3d31aab",
+					"modules/logic/waypoints": "a1be893537a9375430db811ea1015ffa83d7129e9fa199578c715086f521ba9a",
 					"modules/monitor-otel/src": "126543b2148fce1111165488855c8522d4e0875fcce2bada2f6215aa60a48d9a",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
 					"modules/recorder/src": "3e8da166177b6ddfc78ca035e362db49f3ff50424de066bf22bd42f2b8717605",
-					"modules/shu/src": "09658ede184eb6f6c476210fc08de86a4cac04b5387fc65e5d968d373dc4a152",
+					"modules/shu/src": "9fb6f48a8c24562d262fa61ac710b12f2816274b05885765a8cac299b7508d0a",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/utils/src": "9858723462d1d5207467f4a105b09a266cf73882b379aae28f9be457dad643e5",
 					"modules/web-accessibility-axe/src": "6cc4eb4cf5788ba0d5ecceb7f790a531467d98c8cc37b25dfc8eab915490107d",
-					"modules/web-playwright/src": "2c517fb477b2cbe6646e2c15a960bbefc998fe19991676af14bc2368740bfea0",
-					"modules/web-server-hono/src": "dfa559ed0aab39db2b51340d3bf709be2294028e3e2fb788c069bede03692b56"
+					"modules/web-playwright/src": "16e45c5b668a4ee9a588f0243ec5f4db6df3f5616264ab8ae5039a0f579c8009",
+					"modules/web-server-hono/src": "af2edefa375685b2486479f2a3baea089851817ed724d3c0412b665667508635"
 				}
 			},
 			"features": {
@@ -419,7 +419,113 @@
 					"tookMs": 300,
 					"steps": 59
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
+					"text": "Waypoints and ensure",
+					"status": "passed",
+					"tookMs": 200,
+					"steps": 69
+				},
+				"/features/04-combinators.feature.ts": {
+					"text": "Combinators and quantifiers",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 65
+				},
+				"/features/05-goals.feature.ts": {
+					"text": "Goals over producer rules",
+					"status": "passed",
+					"tookMs": 1200,
+					"steps": 41
+				},
+				"/features/06-world-and-products.feature.ts": {
+					"text": "The world's data and a step's products",
+					"status": "passed",
+					"tookMs": 300,
+					"steps": 21
+				},
+				"/features/07-records.feature.ts": {
+					"text": "Records, events and actualities",
+					"status": "passed",
+					"tookMs": 1200,
+					"steps": 33
+				},
+				"/features/08-timing.feature.ts": {
+					"text": "Time and concurrent callers",
+					"status": "passed",
+					"tookMs": 500,
+					"steps": 19
+				},
+				"/features/09-surfaces.feature.ts": {
+					"text": "One path for every surface",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 77
+				},
+				"/features/10-cli.feature.ts": {
+					"text": "The command line",
+					"status": "passed",
+					"tookMs": 700,
+					"steps": 11
+				},
+				"/features/11-performance.feature.ts": {
+					"text": "Performance",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 7
+				},
+				"/features/12-conversations.feature.ts": {
+					"text": "Conversations as features",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 6
+				},
+				"/features/13-conjunctions.feature.ts": {
+					"text": "Conjunctions",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 18
+				},
+				"/features/14-model-loop.feature.ts": {
+					"text": "A model proposes lines and the engine proves them",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 10
+				},
+				"/features/15-combined-statements.feature.ts": {
+					"text": "Combined statements",
+					"status": "passed",
+					"tookMs": 300,
+					"steps": 44
+				},
+				"/features/16-class-expressions.feature.ts": {
+					"text": "Class expressions",
+					"status": "passed",
+					"tookMs": 30100,
+					"steps": 93
+				}
+			}
+		},
+		"ee283a2830434bf5": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 35700
+			},
+			"features": {
+				"/features/01-prose-and-steps.feature.ts": {
+					"text": "Prose and steps",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 26
+				},
+				"/features/02-authority.feature.ts": {
+					"text": "Capabilities authorize every call",
+					"status": "passed",
+					"tookMs": 300,
+					"steps": 59
+				},
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 200,
@@ -549,7 +655,7 @@
 					"tookMs": 700,
 					"steps": 59
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 500,
@@ -715,7 +821,7 @@
 					"tookMs": 200,
 					"steps": 43
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 200,
@@ -837,7 +943,7 @@
 					"tookMs": 700,
 					"steps": 59
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 500,
@@ -967,7 +1073,7 @@
 					"tookMs": 400,
 					"steps": 59
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 300,
@@ -1095,7 +1201,7 @@
 					"tookMs": 500,
 					"steps": 59
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 400,
@@ -1225,7 +1331,7 @@
 					"tookMs": 300,
 					"steps": 43
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 200,
@@ -1347,7 +1453,7 @@
 					"tookMs": 600,
 					"steps": 59
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 400,
@@ -1475,7 +1581,7 @@
 					"tookMs": 300,
 					"steps": 43
 				},
-				"/features/03-activities.feature.ts": {
+				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
 					"tookMs": 300,

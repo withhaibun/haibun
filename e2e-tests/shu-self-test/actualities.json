@@ -94,6 +94,42 @@
 				}
 			}
 		},
+		"856774a6e9f0bdd5": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 41500,
+				"digest": {
+					"e2e-tests/shu-self-test": "bdef58e89502f4bca41aaff6ffb91211ff871819e7f537c64a035408cb79cb7a",
+					"modules/core/src": "6c3dfb3330475cbcc446f467a9f7299e672d46271498955f4448c54ced4ce79b",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "c8bc930c3b954ebee2ddbc098252cf8eaa54f07ec09d6232f8b3aea4b3d31aab",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/shu/src": "9fb6f48a8c24562d262fa61ac710b12f2816274b05885765a8cac299b7508d0a",
+					"modules/shu/waypoints": "02dc4bea3eff9f85a7e382f974b279e6f97d7a7a7c453e3a47c904d057efb4ce",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "16e45c5b668a4ee9a588f0243ec5f4db6df3f5616264ab8ae5039a0f579c8009",
+					"modules/web-playwright/waypoints": "4d7953120142845abfa81383ab649e98cebf54e01d9d46c9649714abd340a057",
+					"modules/web-server-hono/src": "af2edefa375685b2486479f2a3baea089851817ed724d3c0412b665667508635"
+				}
+			},
+			"features": {
+				"/features/shu-self-test.feature.ts": {
+					"text": "Shu SPA Self-Test",
+					"status": "passed",
+					"tookMs": 40600,
+					"steps": 717
+				},
+				"/features/z-post.feature.ts": {
+					"text": "Verify Shu Standalone Output Doesn't Hold Secrets",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 8
+				}
+			}
+		},
 		"c38f96088eca4491": {
 			"filter": "",
 			"actuality": {
