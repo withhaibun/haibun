@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { errorDetail } from "../../domains/util.js";
-import { readingAt } from "../../domains/capability-context.js";
+import { callWriteLevel, readingAt } from "../../domains/capability-context.js";
 import { parsedAnswer, provesNothing, readNdjson, readRpcAnswer, type TActualityId, type THandshake } from "../domains/rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, handshakeAt } from "./rpc-call.js";
@@ -95,7 +95,7 @@ export class RpcClient {
 		// The envelope carries this caller's read ceiling (`readingAt`), so the host doesn't respond wider than the reader may
 		// see. The host reads at the narrower of this ceiling and its own. The call is signed once before the first send. A
 		// signing refusal comes from this process and isn't a network fault, so only the send is retried.
-		const envelope = { id: `rpc-${Date.now()}`, method, params, under, readingAt: readingAt(), actualityId: await this.actualityId() };
+		const envelope = { id: `rpc-${Date.now()}`, method, params, under, readingAt: readingAt(), writingAt: callWriteLevel(), actualityId: await this.actualityId() };
 		const call = await buildRpcCall(this.baseUrl, envelope, this.proving(opts?.action));
 		const outcome = await this.withRetry(async (signal): Promise<{ answered: unknown } | RpcError> => {
 			const res = await this.send(call.url, { ...call.init, signal });
@@ -142,7 +142,7 @@ export class RpcClient {
 		try {
 			const call = await buildRpcCall(
 				this.baseUrl,
-				{ id: `rpc-stream-${Date.now()}`, method, params, under, stream: true, readingAt: readingAt(), actualityId: await this.actualityId() },
+				{ id: `rpc-stream-${Date.now()}`, method, params, under, stream: true, readingAt: readingAt(), writingAt: callWriteLevel(), actualityId: await this.actualityId() },
 				prove,
 			);
 			const res = await this.send(call.url, { ...call.init, signal: controller.signal });

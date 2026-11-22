@@ -72,7 +72,7 @@ import {
 	type TListing,
 	type TListQuery,
 } from "../lib/domains/lists.js";
-import { inCall, runInCall, shownTo } from "../lib/domains/capability-context.js";
+import { inCall, runInCall, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
 
@@ -274,7 +274,7 @@ class Haibun extends AStepper implements IHasCycles {
 				"Proves the statement with each record it writes stored at the access level stated, where the write doesn't state a level and the store doesn't hold the record. The record's type and the caller's capability still bound the level, so a statement isn't written wider than its caller may write.",
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
-			context: ({ accessLevel }) => Promise.resolve(<T>(run: () => Promise<T>) => runInCall({ ...inCall(), writeLevel: AccessLevelSchema.parse(accessLevel) }, run)),
+			context: ({ accessLevel }) => Promise.resolve(<T>(run: () => Promise<T>) => runWritingAt(AccessLevelSchema.parse(accessLevel), run)),
 		},
 		forEach: {
 			gwta: `for each {what: ${DOMAIN_VARIABLE_NAME}} of {list: ${DOMAIN_STATEMENT}}: {statement: ${DOMAIN_STATEMENT}}`,

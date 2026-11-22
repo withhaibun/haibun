@@ -36,7 +36,7 @@ export const ACTION_BEGIN = "action.begin";
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 8;
+export const RPC_PROTOCOL = 9;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -53,6 +53,9 @@ export const RpcEnvelopeSchema = z.object({
 	/** The access level at which the caller reads. A server bounds the call to the narrower of this level and its own ceiling.
 	 *  A caller can read at a narrower level than it holds and can't read at a wider one. */
 	readingAt: AccessLevelSchema.optional(),
+	/** The level at which the caller writes a record that doesn't state its level, where a combinator states one (`at access`). The
+	 *  server writes at it within the record's type's levels and the caller's write bound, so a caller doesn't write wider than it may. */
+	writingAt: AccessLevelSchema.optional(),
 	/** Whether the call requests a read or an action. A read doesn't leave a record in actuality. A server refuses a read
 	 *  of a method that doesn't declare itself a read. A call that doesn't state `asks` requests an action. */
 	asks: z.enum(["read", "act"]).optional(),

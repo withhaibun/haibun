@@ -78,6 +78,15 @@ const callStore = new AsyncLocalStorage<TCallContext>();
  *  where each record is written at the level its write or its type states. */
 export const callWriteLevel = (): AccessLevel | undefined => inCall()?.writeLevel;
 
+/** Runs `within` with each record it writes, that doesn't state its level and isn't held, written at `level`, where a combinator or a
+ *  call's envelope states one; outside that, in the call in force. The type's levels and the caller's write bound still apply. */
+export function runWritingAt<T>(level: AccessLevel | undefined, within: () => T): T {
+	if (level === undefined) return within();
+	const call = inCall();
+	if (call === undefined) throw new Error(`a write at ${level} is stated outside a call, and a call holds the actions that bound its writes. Run it inside a call`);
+	return runInCall({ ...call, writeLevel: level }, within);
+}
+
 /** Runs `within` as the call `call` states. */
 export function runInCall<T>(call: TCallContext, within: () => T): T {
 	return callStore.run(call, within);

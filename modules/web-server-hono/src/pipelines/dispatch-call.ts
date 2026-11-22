@@ -14,7 +14,7 @@ import { validatedFeatureStep } from "@haibun/core/lib/call-step.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import type { StepTool } from "@haibun/core/lib/step-registry.js";
 import { allocateCallPath } from "@haibun/core/lib/domains/host-id.js";
-import { callerAt, mayRun, runInCall, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { callerAt, mayRun, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { notARead } from "../domains/web-server.js";
 import { isRead } from "@haibun/core/lib/domains/actions.js";
@@ -61,7 +61,7 @@ function gatedOf(build: () => TFeatureStep): { gated?: TFeatureStep } {
 export async function recordedRefusal(within: DispatchContext, caller: TCaller, { refused, gated }: { refused: TRpcRefusal; gated?: TFeatureStep }): Promise<TRpcRefusal> {
 	if (gated === undefined) return refused;
 	try {
-		await dispatchCall(within, caller, gated);
+		await dispatchCall(within, caller, gated, {});
 	} catch (err) {
 		if (refusalCarried(err) === undefined) throw err;
 	}
@@ -69,8 +69,14 @@ export async function recordedRefusal(within: DispatchContext, caller: TCaller, 
 }
 
 /** Runs a call's step as whoever proved themselves at the boundary, holding only what the request presented, so what the step
- *  records names the reader who called it rather than the process that carried it out, reading at `readingAt` at most where the
+ *  records names the reader who called it rather than the process that carried it out, reading at `readingAt` at most and writing a
+ *  record that doesn't state its level at `writingAt`, where the
  *  call requests a level. The server was started inside a step of actuality, and a caller doesn't hold what that step held. */
-export function dispatchCall(within: DispatchContext, caller: TCaller, featureStep: TFeatureStep, readingAt?: AccessLevel): Promise<TStepResult> {
-	return runInCall(callerAt(caller), () => runReadingAt(readingAt, () => proveClaimed(within, featureStep)));
+export function dispatchCall(
+	within: DispatchContext,
+	caller: TCaller,
+	featureStep: TFeatureStep,
+	levels: { readingAt?: AccessLevel; writingAt?: AccessLevel },
+): Promise<TStepResult> {
+	return runInCall(callerAt(caller), () => runReadingAt(levels.readingAt, () => runWritingAt(levels.writingAt, () => proveClaimed(within, featureStep))));
 }

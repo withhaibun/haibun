@@ -9,7 +9,8 @@ import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
-import { LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { callWriteLevel } from "@haibun/core/lib/domains/capability-context.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { calledStep, dispatchCall, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -30,8 +31,12 @@ class RelayStepper extends AStepper {
 			context: () => Promise.resolve(<T>(run: () => Promise<T>) => run()),
 		},
 		guarded: { description: TEST_STEP, gwta: "guarded", capability: GUARDED, action: () => Promise.resolve(OK) },
+		notesItsWriteLevel: { description: TEST_STEP, gwta: "note the write level", capability: RELAY, action: () => (WRITTEN_AT.push(callWriteLevel()), Promise.resolve(OK)) },
 	});
 }
+
+/** The write level each call of the noting step read. */
+const WRITTEN_AT: Array<string | undefined> = [];
 
 const CALLER = "did:example:caller";
 const REVOKED = "urn:cap:revoked";
@@ -57,7 +62,7 @@ async function relayed(presented: string[], held: string[], restsOn?: TRestsOn) 
 	const { seqPath } = called.featureStep;
 	const fieldOf = (under: number[], field: string) =>
 		world.shared.getStore().get(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: [...seqPath, ...under] }), field, SEQ_PATH_LABEL);
-	return { result: await dispatchCall(within, caller, called.featureStep), fieldOf };
+	return { result: await dispatchCall(within, caller, called.featureStep, {}), fieldOf };
 }
 
 describe("a call's nested steps", () => {
@@ -91,5 +96,23 @@ describe("a call's nested steps", () => {
 		expect(await fieldOf([1], SEQ_PATH_FIELD.allowedAction)).toBe("*");
 		expect(await fieldOf([1], LinkRelations.PERFORMED_BY.rel)).toBe(CALLER);
 		expect(await fieldOf([1], SEQ_PATH_EDGE.delegation), "an edge to the record of the delegation").toBe("urn:cap:held");
+	});
+});
+
+describe("a call's write level", () => {
+	it("is the level its envelope states, which each record its step writes that doesn't state one is written at", async () => {
+		const world = getDefaultWorld();
+		world.runtime.backgrounds = [];
+		const stepper = new RelayStepper();
+		await stepper.setWorld(world, [stepper]);
+		const within = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
+		const caller: TCaller = { capabilityAction: [RELAY], held: ["*"], principal: CALLER, restsOn: undefined, delegate: CALLER };
+		WRITTEN_AT.length = 0;
+		for (const writingAt of [Access.opened, undefined]) {
+			const called = calledStep(within, { method: "RelayStepper-notesItsWriteLevel", params: {}, asks: undefined, under: undefined }, caller);
+			if ("refused" in called) throw new Error(called.refused.error);
+			expect((await dispatchCall(within, caller, called.featureStep, { writingAt })).ok).toBe(true);
+		}
+		expect(WRITTEN_AT).toEqual([Access.opened, undefined]);
 	});
 });
