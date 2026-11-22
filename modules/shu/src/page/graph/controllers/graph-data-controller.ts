@@ -13,7 +13,8 @@ import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js
 import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TSnapshotListener, type TViewContext } from "../domains/snapshot.js";
 import { getRels, getTitledBy } from "../../controllers/catalog-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
-import { incomingEdges, readIndividual } from "../../controllers/read-controller.js";
+import { incomingEdges, readIndividual, callStep } from "../../controllers/read-controller.js";
+import { StoreAccessPageSchema, storeAccessQueryJson, storeAccessToEntry, type TAccessEntry, type TRecentAccessParams } from "@haibun/core/lib/records/domains/access-ring.js";
 import { cachedGraph, servedGraph } from "../../client-cache/controllers/device-controller.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 
@@ -63,5 +64,14 @@ export class GraphDataController {
 		pinSubjects(pinned, this.scope);
 		mergeIntoSnapshots(quads);
 		return types;
+	}
+
+	/** Reads recent read/write activity from the store through `graphQuery` at the page's access level. */
+	async readRecentAccess(opts: TRecentAccessParams): Promise<TAccessEntry[]> {
+		const level = accessLevel();
+		const query = storeAccessQueryJson(opts, level);
+		const outcome = await callStep("graphQuery", { query }, "graph: read recent store activity", StoreAccessPageSchema);
+		if (!outcome.ok) throw new Error(outcome.refusal.error);
+		return outcome.value.vertices.map((vertex) => storeAccessToEntry(vertex, level));
 	}
 }

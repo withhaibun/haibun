@@ -497,9 +497,6 @@
 	"modules/shu/src/page/graph/components/shu-class-browser.ts": {
 		"writes a term more than once in place of a constant": 14
 	},
-	"modules/shu/src/page/graph/components/shu-clustered-graph-view.ts": {
-		"writes a term more than once in place of a constant": 1
-	},
 	"modules/shu/src/page/graph/components/shu-graph-filter.ts": {
 		"writes a term more than once in place of a constant": 1
 	},

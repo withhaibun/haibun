@@ -20,7 +20,8 @@ import { SubjectController } from "../../controllers/subject-controller.js";
 import { MAIN_GRAPH_SCOPE, ShuGraphFilter } from "./shu-graph-filter.js";
 import "./scene.js";
 import type { ShuGraphScene, GraphSceneModel } from "./scene.js";
-import { effectiveHiddenTypes } from "../derivations/graph-filter.js";
+import { accessKeysOf, effectiveHiddenTypes, filterQuadsByAccess, parseRecencyPreset, RECENCY_ALL, type TRecencyFilter } from "../derivations/graph-filter.js";
+import { ACCESS_SCOPE } from "@haibun/core/lib/records/domains/access-ring.js";
 import { ClockController } from "../../controllers/clock-controller.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 
@@ -29,6 +30,7 @@ const CURSOR_PAINT = "cursor-paint";
 
 /** The source the clustered graph view reports under. */
 const CLUSTERED_SOURCE = "clustered-graph-view";
+const LOG_WARN = "warn";
 
 const QuadFieldSchema = z.object({
 	subject: z.string(),
@@ -90,6 +92,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	// instrumentation's default-hidden is re-applied every load and a toggle is the only thing that sticks. A host reads them
 	// for a read of its own that hides what the reader hid.
 	protected filterOverrides: Record<string, boolean> = {};
+	private recencyFilter: TRecencyFilter = { preset: RECENCY_ALL, scope: ACCESS_SCOPE.both };
+	private activeAccessKeys: ReadonlySet<string> | null = null;
 
 	/** The persistence scope of this view's filter choices: the main graph's shared store by default; a scoped host
 	 *  (a class browser) overrides with its own name and sets the same value as `data-persist-scope` on its filter. */
@@ -168,7 +172,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 
 	/** Feed the scene the current data slice and refresh the filter's chip source (the filter is host-owned). */
 	protected pushSceneModel(): void {
-		this.filterEl?.setSource(this.knownClusters, this.cgState.quads);
+		this.filterEl?.setSource(this.knownClusters, this.cgState.quads, this.activeAccessKeys);
 		this.scene?.setModel(this.buildSceneModel());
 	}
 
@@ -205,7 +209,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	 * The ONE time pathway every clustered graph view renders from, never `state.quads` directly, so scrubbing
 	 * the shared timeline hides/restores the same objects in every view. */
 	protected get visibleQuads(): TQuad[] {
-		return this.timeline.shownBy(this.cgState.quads);
+		return filterQuadsByAccess(this.timeline.shownBy(this.cgState.quads), this.activeAccessKeys);
 	}
 
 	private lastTimeSync = 0;
@@ -241,11 +245,15 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		if (this.graphInitialized) return;
 		this.graphInitialized = true;
 
-		this.autoListen(this, SHU_EVENT.GRAPH_FILTER_CHANGE, ((e: CustomEvent<{ overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number }>) => {
+		this.autoListen(this, SHU_EVENT.GRAPH_FILTER_CHANGE, ((
+			e: CustomEvent<{ overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; recency?: TRecencyFilter }>,
+		) => {
 			// The filter reports the user's explicit overrides; hidden = those combined with each cluster's declared default.
 			this.filterOverrides = e.detail.overrides;
+			if (e.detail.recency) this.recencyFilter = e.detail.recency;
 			this.setGraphState({ hiddenPredicates: e.detail.hiddenPredicates });
 			this.commitOverrides(e.detail.perTypeLimit);
+			void this.refreshRecentAccess();
 		}) as EventListener);
 		this.autoListen(this, SHU_EVENT.GRAPH_CLUSTER_EXPAND, (() => {
 			// Raise the sample toward the SAME ceiling the filter slider expresses, never silently past it. The filter
@@ -263,6 +271,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		// shares the main graph's choices. hiddenGraphs is computed (defaults + overrides) as the data arrives.
 		const initial = ShuGraphFilter.getPersistedFilter(this.filterPersistScope);
 		this.filterOverrides = initial.overrides;
+		this.recencyFilter = initial.recency;
 		this.setGraphState({ hiddenPredicates: initial.hiddenPredicates });
 		if (this.usesExternalData) {
 			await this.onGraphConnected();
@@ -271,6 +280,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		}
 		await this.onGraphConnected();
 		await this.refetchSnapshot({ perTypeLimit: initial.perTypeLimit });
+		if (this.recencyFilter.preset !== RECENCY_ALL) await this.refreshRecentAccess();
 
 		if (this.hasAttribute(SHU_ATTR.SNAPSHOT_TIME)) return; // snapshot mode: one fetch, without live updates
 
@@ -285,6 +295,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 					// render→RPC→observe→render loop this once guarded against is gone: the overview now paints client-side
 					// (graphToSvg), so a repaint doesn't issue an RPC to re-observe. Frequent batches are coalesced by the paint debounce.
 					this.syncFromSnapshot();
+					if (this.recencyFilter.preset !== RECENCY_ALL) void this.refreshRecentAccess();
 				},
 				// What was written while the stream was down didn't arrive in a batch, so the snapshot is read again through the
 				// same commit a visibility change makes, at the view's own scope and its current limit.
@@ -339,6 +350,26 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		this.commitHidden(hidden, visibleTypes.length > 0 ? visibleTypes : undefined, perTypeLimit);
 	}
 
+	/** Refreshes the active `(label, id)` key set when a recency window or last-N filter is active. */
+	private async refreshRecentAccess(): Promise<void> {
+		if (this.usesExternalData) return;
+		const bounds = parseRecencyPreset(this.recencyFilter.preset, this.timeline.cursor ?? Date.now());
+		if (bounds === null) {
+			if (this.activeAccessKeys !== null) {
+				this.activeAccessKeys = null;
+				this.onGraphData();
+			}
+			return;
+		}
+		try {
+			const entries = await this.data.readRecentAccess({ ...bounds, scope: this.recencyFilter.scope });
+			this.activeAccessKeys = accessKeysOf(entries);
+			this.onGraphData();
+		} catch (err) {
+			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `recent store activity could not be read: ${errorDetail(err)}`);
+		}
+	}
+
 	/** Read the scope's snapshot again and draw it. */
 	protected async refetchSnapshot(opts: { perTypeLimit: number; types?: string[] }): Promise<void> {
 		try {
@@ -349,7 +380,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			this.setGraphState({ quads: snap.quads, clusters: snap.clusters, site: snap.site, perTypeLimit: opts.perTypeLimit, hiddenGraphs: this.hiddenForSnapshot(snap) });
 			this.onGraphData();
 		} catch (err) {
-			reportToRun("warn", CLUSTERED_SOURCE, `the graph snapshot could not be read again, so the view shows the one it holds: ${errorDetail(err)}`);
+			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the graph snapshot could not be read again, so the view shows the one it holds: ${errorDetail(err)}`);
 		}
 	}
 
@@ -380,7 +411,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		} catch (err) {
 			// Removed from the fetched set, so a later selection of the subject reads its neighborhood again.
 			this.fetchedSubjects.delete(subject);
-			reportToRun("warn", CLUSTERED_SOURCE, `the neighborhood of ${subject} could not be read: ${errorDetail(err)}`);
+			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the neighborhood of ${subject} could not be read: ${errorDetail(err)}`);
 		}
 	}
 }

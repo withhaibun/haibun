@@ -20,6 +20,7 @@ import type {
 	TRecordType,
 } from "./domains/quad-types.js";
 import type { TReadVersion, TRecordName, TWritePort } from "../records/domains/unit.js";
+import type { TAccessEntry, TRecentAccessOpts } from "../records/domains/access-ring.js";
 import type { TStepWrites } from "./domains/contract.js";
 
 /** A subscriber of the events hub. It receives each event once the hub has obscured its secrets and stated its level. */
@@ -115,6 +116,9 @@ export interface IQuadStore extends TWritePort {
 	 * it, so a view doesn't show a node its reader can't open.
 	 */
 	getClusteredQuads(opts: TClusteredQuadsOpts): Promise<TClusteredQuads>;
+
+	/** Returns recent read/write activity observed by this store, newest first, bounded by `opts.accessLevel` and the reader's bound. */
+	recentAccess?(opts: TRecentAccessOpts): Promise<TAccessEntry[]>;
 }
 
 /**

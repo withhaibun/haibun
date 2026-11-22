@@ -329,4 +329,20 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		const page = rows(nested.result.products);
 		expect({ ids: page.vertices.map(({ id }) => id), total: page.total }, "a call that states a combinator's call as its statement").toEqual({ ids: ["late"], total: 2 });
 	});
+
+	it("returns recent store reads and writes through graphQuery over StoreAccess bounded by access level", async () => {
+		const world = getTestWorldWithOptions();
+		const store = world.shared.getStore();
+		await store.merge({ "@type": "Comment", id: "priv-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.private });
+		await store.merge({ "@type": "Comment", id: "pub-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.public });
+		const pubLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.public })}`;
+		const writesLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.private, expression: 'accessKind value "write"' })}`;
+		const ran = await testWithWorld(world, `${pubLine}\n${writesLine}`, [Haibun, ResourcesStepper, GraphSourceStepper]);
+		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
+		const results = ran.world.runtime.stepResults as TStepResult[];
+		const pubResult = results.find((step) => step.in === pubLine)?.products as { vertices: Array<{ accessedLabel: string; accessedId: string }> };
+		expect(pubResult.vertices.map((entry) => entry.accessedId)).toEqual(["pub-1"]);
+		const writesResult = results.find((step) => step.in === writesLine)?.products as { vertices: Array<{ accessedLabel: string; accessedId: string }> };
+		expect(writesResult.vertices.filter((entry) => entry.accessedLabel === "Comment").map((entry) => entry.accessedId)).toEqual(["pub-1", "priv-1"]);
+	});
 });

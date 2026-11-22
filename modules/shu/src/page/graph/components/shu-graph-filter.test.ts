@@ -42,7 +42,7 @@ async function mount(schemaOnly: boolean, clusters: Map<string, TCluster> = CLUS
 	}
 	el.setAttribute("show-controls", "");
 	document.body.appendChild(el);
-	el.setSource(clusters, QUADS);
+	el.setSource(clusters, QUADS, null);
 	await flush();
 	return el;
 }
@@ -153,5 +153,26 @@ describe("a type chip's count", () => {
 		const group = Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).find((g) => g.getAttribute("name") === "types");
 		const count = group?.shadowRoot?.querySelector("label.chip .count")?.textContent;
 		expect(count).toBe(`(${statedTotal({ total: COUNT_CEILING, saturated: true })})`);
+	});
+
+	it("offers a recency window/last-N control and dispatches graph-filter-change with recency", async () => {
+		const el = await mount(false);
+		let detail: { recency?: { preset: string; scope: string } } | undefined;
+		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, ((e: CustomEvent) => {
+			detail = e.detail;
+		}) as EventListener);
+		const recency = el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.RECENCY}']`) as HTMLSelectElement;
+		expect(recency).not.toBeNull();
+		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.RECENCY_SCOPE}']`)).toBeNull();
+		recency.value = "last:20";
+		recency.dispatchEvent(new Event("change"));
+		await flush();
+		expect(detail?.recency).toEqual({ preset: "last:20", scope: "both" });
+		const scope = el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.RECENCY_SCOPE}']`) as HTMLSelectElement;
+		expect(scope).not.toBeNull();
+		scope.value = "reads";
+		scope.dispatchEvent(new Event("change"));
+		await flush();
+		expect(detail?.recency).toEqual({ preset: "last:20", scope: "reads" });
 	});
 });

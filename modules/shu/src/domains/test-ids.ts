@@ -70,7 +70,14 @@ export const SHU_TEST_IDS = {
 		PAGE_BUILD: "page-build",
 	},
 	/** The graph filter's own controls, beside its chips. */
-	GRAPH_FILTER: { SOLO: "graph-filter-solo", SCHEMA: "graph-filter-schema", LIMIT: "graph-filter-limit", LIMIT_VALUE: "graph-filter-limit-value" },
+	GRAPH_FILTER: {
+		SOLO: "graph-filter-solo",
+		SCHEMA: "graph-filter-schema",
+		LIMIT: "graph-filter-limit",
+		LIMIT_VALUE: "graph-filter-limit-value",
+		RECENCY: "graph-filter-recency",
+		RECENCY_SCOPE: "graph-filter-recency-scope",
+	},
 	/** HELD_TYPE: a link to the query of a type actuality holds, offered where the address names a type it doesn't hold: `query-held-type-{type}`. */
 	QUERY: { ROOT: "shu-query", TABLE: "query-table", FIRST_ROW: "query-row-first", ROW: "query-row", RESULTS: "query-results", HELD_TYPE: "query-held-type" },
 	QUAD_ITEM: { ROOT: "shu-quad-item" },

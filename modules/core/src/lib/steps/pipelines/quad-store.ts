@@ -31,7 +31,7 @@ import {
 	type TRecordType,
 } from "../domains/quad-types.js";
 import type { IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
-import { AccessLevelSchema, BODY_LABEL, HELD_BY, LinkRelations, withinAccess, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
+import { Access, AccessLevelSchema, AccessQuery, BODY_LABEL, HELD_BY, LinkRelations, withinAccess, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies, withOwnerLevels } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
@@ -87,6 +87,17 @@ import { contractChangesOf, type TPartChanges } from "../../records/derivations/
 import { withProvenance, type TProvenance } from "../../records/derivations/provenance.js";
 import { editedParts } from "../../records/derivations/record-edits.js";
 import { callWriteLevel } from "../../domains/capability-context.js";
+import {
+	ACCESS_KIND,
+	ACCESS_RING_CAPACITY,
+	ACCESS_SCOPE,
+	STORE_ACCESS_FIELD,
+	STORE_ACCESS_LABEL,
+	type TAccessEntry,
+	type TAccessScope,
+	type TRecentAccessOpts,
+} from "../../records/domains/access-ring.js";
+import { AccessRing } from "../../records/machines/access-ring.js";
 
 /**
  * The backing stores and federated peers that a chain of stores shares by reference. Each store of a scenario and a
@@ -100,10 +111,12 @@ type TStoreChain = {
 	/** The federated peers, which only getClusteredQuads reads: a peer serves its sample within an access level, and doesn't
 	 *  serve a write or a pattern read. */
 	federated: Set<TFederatedGraphSource>;
+	/** Bounded in-memory ring buffer of recent reads and writes on this store's own layer. */
+	accessRing: AccessRing;
 };
 
 /** A chain of stores without a backing store or a federated peer. The first store of actuality starts one. */
-export const newStoreChain = (): TStoreChain => ({ routing: new Map(), federated: new Set() });
+export const newStoreChain = (): TStoreChain => ({ routing: new Map(), federated: new Set(), accessRing: new AccessRing(ACCESS_RING_CAPACITY) });
 
 /** Throws where a fact a write sets on a record of a declared type isn't a field its schema parses or an edge its topology
  *  declares, so a fact set alone fits the type as a whole record's write does. */
@@ -499,9 +512,18 @@ export class QuadStore implements IQuadStore {
 	/** Applies changes in order, without an await between them. */
 	private apply(changes: readonly TChange[]): void {
 		const timestamp = Date.now();
+		const recorded = new Set<string>();
 		for (const { namedGraph, subject, replaces, holds } of changes) {
 			this.quads.removeWhere(this.quads.ofSubject(namedGraph, subject), replaces);
-			if (holds !== undefined) this.quads.add({ ...holds, timestamp });
+			if (holds !== undefined) {
+				this.quads.add({ ...holds, timestamp });
+				const key = `${namedGraph}\0${subject}`;
+				if (!recorded.has(key)) {
+					recorded.add(key);
+					const level = holds.accessLevel === undefined ? this.levels?.bound().ceiling : holds.accessLevel;
+					if (level !== undefined) this.chain.accessRing.record({ kind: ACCESS_KIND.write, label: namedGraph, id: subject, accessLevel: level, at: timestamp });
+				}
+			}
 		}
 	}
 
@@ -680,9 +702,39 @@ export class QuadStore implements IQuadStore {
 	 * record that another store holds from that store.
 	 */
 	async readRecords(query: TGraphQuery): Promise<TRecordsPage> {
+		if (query.label === STORE_ACCESS_LABEL) return await this.readStoreAccess(query);
 		const routed = this.routeOf(query);
 		if (routed) return await routed.readRecords(query);
 		return this.ownRecords(query, true);
+	}
+
+	/** Serves `StoreAccess` queries from the bounded in-memory access ring without recording self-reads. */
+	private async readStoreAccess(query: TGraphQuery): Promise<TRecordsPage> {
+		const filters = query.filters === undefined ? [] : query.filters;
+		let scope: TAccessScope = ACCESS_SCOPE.both;
+		let since: number | undefined;
+		for (const filter of filters) {
+			if (filter.predicate === STORE_ACCESS_FIELD.accessKind && filter.operator === "eq") {
+				if (filter.value === ACCESS_KIND.read) scope = ACCESS_SCOPE.reads;
+				else if (filter.value === ACCESS_KIND.write) scope = ACCESS_SCOPE.writes;
+			} else if (filter.predicate === STORE_ACCESS_FIELD.generatedAtTime && (filter.operator === "gte" || filter.operator === "gt")) {
+				const parsed = Date.parse(String(filter.value));
+				if (Number.isFinite(parsed)) since = filter.operator === "gt" ? parsed + 1 : parsed;
+			}
+		}
+		const limit = query.limit === undefined ? ACCESS_RING_CAPACITY : query.limit;
+		const accessLevel = query.accessLevel === undefined ? AccessQuery.all : query.accessLevel;
+		const entries = await this.recentAccess({ limit, since, scope, accessLevel });
+		const vertices = entries.map((entry, idx) => ({
+			"@type": STORE_ACCESS_LABEL,
+			[STORE_ACCESS_FIELD.id]: `${entry.kind}:${entry.label}:${entry.id}:${entry.at}:${idx}`,
+			[STORE_ACCESS_FIELD.accessKind]: entry.kind,
+			[STORE_ACCESS_FIELD.accessedLabel]: entry.label,
+			[STORE_ACCESS_FIELD.accessedId]: entry.id,
+			[STORE_ACCESS_FIELD.generatedAtTime]: new Date(entry.at).toISOString(),
+			[STORE_ACCESS_FIELD.accessLevel]: entry.accessLevel,
+		}));
+		return { vertices, total: vertices.length, saturated: false, order: [] };
 	}
 
 	/** Reads a page of this store's own layer. A held record crosses into code only where its type's schema parses it: here, where
@@ -705,7 +757,20 @@ export class QuadStore implements IQuadStore {
 				if (declaration?.schema !== undefined) schemaRecord(storedFieldsOf(declaration.schema, declaration.contents, label), label, fields, false);
 			}
 		const page = readFromRecords([...held, ...elsewhere], query, declared);
-		return { ...page, vertices: page.vertices.map((vertex) => withOfferedLinks(vertex, declared)) };
+		const vertices = page.vertices.map((vertex) => withOfferedLinks(vertex, declared));
+		if (parsed && query.label !== undefined) {
+			const now = Date.now();
+			const idField = this.idFieldOf(query.label);
+			for (const vertex of vertices) {
+				const id = vertex[idField];
+				if (typeof id !== "string" && typeof id !== "number") continue;
+				const rawLevel = vertex[LinkRelations.ACCESS_LEVEL.rel];
+				const level = AccessLevelSchema.safeParse(rawLevel);
+				const effective = level.success ? level.data : this.levels?.bound().ceiling;
+				if (effective !== undefined) this.chain.accessRing.record({ kind: ACCESS_KIND.read, label: query.label, id: String(id), accessLevel: effective, at: now });
+			}
+		}
+		return { ...page, vertices };
 	}
 
 	async readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel?: AccessQueryLevel): Promise<z.output<S> | undefined> {
@@ -713,7 +778,14 @@ export class QuadStore implements IQuadStore {
 		if (backing) return await backing.readRecord(type, id, accessLevel);
 		assertRegisteredSchema(this.declarations?.(), type);
 		const derived = this.derivedReaderOf(type.label);
-		return typedRecord(type, id, accessLevel, (query) => (derived ? derived.readRecords(query) : this.ownRecords(query, false)));
+		const record = await typedRecord(type, id, accessLevel, (query) => (derived ? derived.readRecords(query) : this.ownRecords(query, false)));
+		if (record !== undefined) {
+			const rawLevel = (record as Record<string, unknown>)[LinkRelations.ACCESS_LEVEL.rel];
+			const level = AccessLevelSchema.safeParse(rawLevel);
+			const effective = level.success ? level.data : this.levels?.bound().ceiling;
+			if (effective !== undefined) this.chain.accessRing.record({ kind: ACCESS_KIND.read, label: type.label, id, accessLevel: effective, at: Date.now() });
+		}
+		return record;
 	}
 
 	/**
@@ -818,5 +890,13 @@ export class QuadStore implements IQuadStore {
 		if (backing) return backing.distinctPropertyValues(label, property);
 		const quads = await this.query({ predicate: property, namedGraph: label });
 		return distinctOf(quads.map((q) => String(q.object)));
+	}
+
+	async recentAccess(opts: TRecentAccessOpts): Promise<TAccessEntry[]> {
+		const level = opts.accessLevel === AccessQuery.all ? this.levels?.bound().ceiling : this.levels ? seenAt(opts.accessLevel, this.levels.bound().ceiling) : opts.accessLevel;
+		const seeing = ([Access.private, Access.opened, Access.public] as const).filter((candidate) => level === undefined || withinAccess(candidate, level));
+		const own = this.chain.accessRing.recent({ limit: opts.limit, since: opts.since, scope: opts.scope, seeing });
+		const backing = await Promise.all(this.allStores.map((store) => (store.recentAccess ? store.recentAccess(opts) : Promise.resolve([]))));
+		return [...own, ...backing.flat()].sort((a, b) => b.at - a.at).slice(0, opts.limit);
 	}
 }

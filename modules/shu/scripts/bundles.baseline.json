@@ -1,14 +1,14 @@
 {
 	"build/assets/page/shu-bundle.js": {
-		"KiB": 784
+		"KiB": 787
 	},
 	"build/assets/page/shu-polymorphic-graph-view.js": {
-		"KiB": 2166
+		"KiB": 2171
 	},
 	"build/assets/shu-polymorphic-graph-view.js": {
-		"KiB": 2098
+		"KiB": 2103
 	},
 	"build/assets/shu-report-bundle.js": {
-		"KiB": 1312
+		"KiB": 1314
 	}
 }

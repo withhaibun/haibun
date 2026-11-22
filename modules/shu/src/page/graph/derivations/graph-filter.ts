@@ -18,11 +18,67 @@
  * `filterEl.setSource(...)`. The filter's render calls this pure function with them.
  */
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
+import type { TAccessEntry, TAccessScope } from "@haibun/core/lib/records/domains/access-ring.js";
+import { ACCESS_RING_CAPACITY } from "@haibun/core/lib/records/domains/access-ring.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { isEdgeQuad } from "../../../derivations/graph-model.js";
 
-export function projectFilterClusters(opts: { knownClusters: Map<string, TCluster>; allQuads: TQuad[]; visibleQuads: TQuad[]; timeCursor: number | null }): TCluster[] {
-	if (opts.timeCursor === null) {
+/** Recency preset value that disables recency filtering and shows every record. */
+export const RECENCY_ALL = "all";
+
+/** Recency preset prefixes for time-window and last-N filters. */
+const WINDOW_PREFIX = "window:";
+const LAST_PREFIX = "last:";
+
+/** Recency filter presets offered by `<shu-graph-filter>`: all, time windows, or last N reads/writes. */
+export const RECENCY_PRESETS = [
+	{ value: RECENCY_ALL, label: "All" },
+	{ value: `${WINDOW_PREFIX}300000`, label: "Last 5m" },
+	{ value: `${WINDOW_PREFIX}3600000`, label: "Last 1h" },
+	{ value: `${WINDOW_PREFIX}86400000`, label: "Last 24h" },
+	{ value: `${LAST_PREFIX}20`, label: "Last 20" },
+	{ value: `${LAST_PREFIX}50`, label: "Last 50" },
+	{ value: `${LAST_PREFIX}100`, label: "Last 100" },
+] as const;
+
+export type TRecencyFilter = { preset: string; scope: TAccessScope };
+
+/** Parses a recency preset string into store query bounds, or `null` when `RECENCY_ALL` is active. */
+export function parseRecencyPreset(preset: string, nowMs: number): { limit: number; since?: number } | null {
+	if (preset === RECENCY_ALL) return null;
+	if (preset.startsWith(WINDOW_PREFIX)) {
+		const ms = Number(preset.slice(WINDOW_PREFIX.length));
+		if (Number.isFinite(ms) && ms > 0) return { limit: ACCESS_RING_CAPACITY, since: Math.max(0, Math.floor(nowMs - ms)) };
+	}
+	if (preset.startsWith(LAST_PREFIX)) {
+		const count = Number(preset.slice(LAST_PREFIX.length));
+		if (Number.isInteger(count) && count > 0) return { limit: count };
+	}
+	return null;
+}
+
+/** Canonical key matching an access-ring entry `(label, id)` to a quad `(namedGraph, subject)`. */
+export const accessSubjectKey = (label: string, id: string): string => `${label}\0${id}`;
+
+/** Collects the active `(label, id)` keys from recent-access entries. */
+export function accessKeysOf(entries: readonly TAccessEntry[]): Set<string> {
+	return new Set(entries.map((entry) => accessSubjectKey(entry.label, entry.id)));
+}
+
+/** Filters `quads` to records whose `(namedGraph, subject)` appears in `activeKeys` (or returns `quads` when inactive). */
+export function filterQuadsByAccess(quads: TQuad[], activeKeys: ReadonlySet<string> | null): TQuad[] {
+	if (activeKeys === null) return quads;
+	return quads.filter((q) => activeKeys.has(accessSubjectKey(q.namedGraph, q.subject)));
+}
+
+export function projectFilterClusters(opts: {
+	knownClusters: Map<string, TCluster>;
+	allQuads: TQuad[];
+	visibleQuads: TQuad[];
+	timeCursor: number | null;
+	recencyActive?: boolean;
+}): TCluster[] {
+	if (opts.timeCursor === null && !opts.recencyActive) {
 		const seen = new Set<string>();
 		const merged: TCluster[] = [];
 		for (const c of opts.knownClusters.values()) {

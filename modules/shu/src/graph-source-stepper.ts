@@ -27,6 +27,7 @@ import { SHU_TAG } from "./domains/elements.js";
 import { POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
 import { openPeerGraphSource } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { storeAccessDomainDefinition } from "@haibun/core/lib/records/domains/access-ring.js";
 
 /** The values a filter offers for each field of a type that names one. */
 const ShuSelectValuesSchema = z.object({ values: z.record(z.string(), z.array(z.string())) });
@@ -113,6 +114,7 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 		schema: fromJsonText(GraphViewSchema),
 		description: "What a graph view shows: the records of each type it reads, the types and predicates it shows or hides, its prune and its time cursor",
 	},
+	storeAccessDomainDefinition,
 	{
 		selectors: [DOMAIN_GRAPH_AXIOMS],
 		schema: ViewAxiomsSchema,

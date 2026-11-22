@@ -29,7 +29,17 @@ import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.
 import { colorForType } from "../derivations/type-colors.js";
 import { storedFields } from "../../controllers/setting-controller.js";
 import { instrumentationTypes } from "../../controllers/catalog-controller.js";
-import { projectFilterClusters, effectiveHiddenTypes, derivePredicates, explicitlyHidden } from "../derivations/graph-filter.js";
+import {
+	projectFilterClusters,
+	effectiveHiddenTypes,
+	derivePredicates,
+	explicitlyHidden,
+	RECENCY_ALL,
+	RECENCY_PRESETS,
+	filterQuadsByAccess,
+	type TRecencyFilter,
+} from "../derivations/graph-filter.js";
+import { ACCESS_SCOPE, AccessScopeSchema } from "@haibun/core/lib/records/domains/access-ring.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import "./shu-chip-group.js";
@@ -50,11 +60,20 @@ const StateSchema = z.object({
 	// A predicate absent here is shown; only deliberate choices are stored, exactly as with the type overrides.
 	predicateOverrides: z.record(z.string(), z.boolean()),
 	perTypeLimit: z.number().int().positive(),
+	recency: z.string(),
+	recencyScope: AccessScopeSchema,
 	showControls: z.boolean(),
 });
 
 /** The filter's state before a reader chooses: every type and predicate follows its default, at the default sample limit (CA4D7). */
-const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = { overrides: {}, predicateOverrides: {}, perTypeLimit: DEFAULT_PER_TYPE_LIMIT, showControls: false };
+const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = {
+	overrides: {},
+	predicateOverrides: {},
+	perTypeLimit: DEFAULT_PER_TYPE_LIMIT,
+	recency: RECENCY_ALL,
+	recencyScope: ACCESS_SCOPE.both,
+	showControls: false,
+};
 
 /** The persistence scope of the main graph's choices, which every host without its own `data-persist-scope` shares. */
 export const MAIN_GRAPH_SCOPE = "";
@@ -97,7 +116,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	/** The hidden/limit choice persists across reloads (ShuElement.persistFields). The main graph's key is shared by every
 	 *  embedded filter of the main graph; a host whose choices must stay independent (a class browser scoped to the schema)
 	 *  sets `data-persist-scope`, giving its filter its own store. */
-	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit"] as const;
+	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit", "recency", "recencyScope"] as const;
 
 	protected override get persistKey(): string {
 		return persistScopeOf(this);
@@ -108,14 +127,20 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	 * combine these overrides with the instrumentation-default predicate via `effectiveHiddenTypes`: the default is
 	 * never persisted here. A field the store doesn't hold keeps its initial state; stored fields the schema refuses throw,
 	 * as the instance's own restore does. */
-	static getPersistedFilter(scope: string): { overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number } {
+	static getPersistedFilter(scope: string): { overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; recency: TRecencyFilter } {
 		const parsed = StateSchema.safeParse({ ...FILTER_INITIAL_STATE, ...storedFields(SHU_TAG.GRAPH_FILTER, scope) });
 		if (!parsed.success) throw new Error(`the fields stored for <${SHU_TAG.GRAPH_FILTER}> don't match its schema (${errorDetail(parsed.error)}). Remove its cookie.`);
-		return { overrides: parsed.data.overrides, hiddenPredicates: explicitlyHidden(parsed.data.predicateOverrides), perTypeLimit: parsed.data.perTypeLimit };
+		return {
+			overrides: parsed.data.overrides,
+			hiddenPredicates: explicitlyHidden(parsed.data.predicateOverrides),
+			perTypeLimit: parsed.data.perTypeLimit,
+			recency: { preset: parsed.data.recency, scope: parsed.data.recencyScope },
+		};
 	}
 
 	private knownClusters = new Map<string, TCluster>();
 	private quads: TQuad[] = [];
+	private activeAccessKeys: ReadonlySet<string> | null = null;
 	// Transient UI for the 1️⃣ tool: while it waits, the next chip press, a type or a property, shows ONLY that one
 	// instead of toggling it. One press's state, not a durable choice, so it is kept off persistFields.
 	private soloWaiting = false;
@@ -130,9 +155,10 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	 * arrives or the quad set changes; the filter takes it from there and
 	 * re-derives its legend on every TIME_SYNC.
 	 */
-	setSource(knownClusters: Map<string, TCluster>, quads: TQuad[]): void {
+	setSource(knownClusters: Map<string, TCluster>, quads: TQuad[], activeAccessKeys: ReadonlySet<string> | null): void {
 		this.knownClusters = knownClusters;
 		this.quads = quads;
+		this.activeAccessKeys = activeAccessKeys;
 		this.requestUpdate();
 	}
 
@@ -179,7 +205,12 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		// combine the overrides with the instrumentation-default predicate (effectiveHiddenTypes) to derive what renders.
 		this.dispatchEvent(
 			new CustomEvent(SHU_EVENT.GRAPH_FILTER_CHANGE, {
-				detail: { overrides: this.state.overrides, hiddenPredicates: this.hiddenPredicates(), perTypeLimit: this.state.perTypeLimit },
+				detail: {
+					overrides: this.state.overrides,
+					hiddenPredicates: this.hiddenPredicates(),
+					perTypeLimit: this.state.perTypeLimit,
+					recency: { preset: this.state.recency, scope: this.state.recencyScope },
+				},
 				bubbles: true,
 				composed: true,
 			}),
@@ -223,7 +254,13 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	}
 
 	private deriveClusters(visibleQuads: TQuad[]): TCluster[] {
-		return projectFilterClusters({ knownClusters: this.knownClusters, allQuads: this.quads, visibleQuads, timeCursor: this.#timeline.cursor });
+		return projectFilterClusters({
+			knownClusters: this.knownClusters,
+			allQuads: this.quads,
+			visibleQuads,
+			timeCursor: this.#timeline.cursor,
+			recencyActive: this.activeAccessKeys !== null,
+		});
 	}
 
 	private clampLimit(raw: string): number {
@@ -245,6 +282,18 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		this.dispatchChange();
 	};
 
+	private onRecencyChange = (e: Event): void => {
+		this.setState({ recency: (e.target as HTMLSelectElement).value });
+		this.dispatchChange();
+	};
+
+	private onRecencyScopeChange = (e: Event): void => {
+		const parsed = AccessScopeSchema.safeParse((e.target as HTMLSelectElement).value);
+		if (!parsed.success) return;
+		this.setState({ recencyScope: parsed.data });
+		this.dispatchChange();
+	};
+
 	/** A host-driven raise (the +N-more cluster expand) takes the SAME change path a slider release takes:
 	 *  the filter owns the limit, persists it, and its dispatch drives the host's one refetch handler. */
 	raiseLimitTo(perTypeLimit: number): void {
@@ -261,7 +310,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	};
 
 	render(): TemplateResult {
-		const visibleQuads = this.#timeline.shownBy(this.quads); // ONE time-filtered pass, shared by the clusters, the predicates and the count
+		const visibleQuads = filterQuadsByAccess(this.#timeline.shownBy(this.quads), this.activeAccessKeys); // ONE time- and recency-filtered pass, shared by clusters, predicates and count
 		const clusters = this.deriveClusters(visibleQuads)
 			.slice()
 			.sort((a, b) => a.type.localeCompare(b.type));
@@ -305,6 +354,20 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 				<shu-field label="per-type limit">
 					<input type="range" data-testid=${FILTER_IDS.LIMIT} min="10" max=${MAX_PER_TYPE_LIMIT} step="10" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
 					<span class="meta" data-testid=${FILTER_IDS.LIMIT_VALUE}>${this.state.perTypeLimit}</span>
+				</shu-field>
+				<shu-field label="activity">
+					<select data-testid=${FILTER_IDS.RECENCY} .value=${this.state.recency} @change=${this.onRecencyChange}>
+						${RECENCY_PRESETS.map((p) => html`<option value=${p.value} ?selected=${this.state.recency === p.value}>${p.label}</option>`)}
+					</select>
+					${
+						this.state.recency === RECENCY_ALL
+							? ""
+							: html`<select data-testid=${FILTER_IDS.RECENCY_SCOPE} .value=${this.state.recencyScope} @change=${this.onRecencyScopeChange}>
+								<option value=${ACCESS_SCOPE.both} ?selected=${this.state.recencyScope === ACCESS_SCOPE.both}>reads &amp; writes</option>
+								<option value=${ACCESS_SCOPE.writes} ?selected=${this.state.recencyScope === ACCESS_SCOPE.writes}>writes</option>
+								<option value=${ACCESS_SCOPE.reads} ?selected=${this.state.recencyScope === ACCESS_SCOPE.reads}>reads</option>
+							</select>`
+					}
 				</shu-field>
 				<span class="quad-count">${visibleQuads.length} quads</span>`,
 		]);
