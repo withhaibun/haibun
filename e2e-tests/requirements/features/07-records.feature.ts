@@ -4,6 +4,7 @@ import { steps } from "@haibun/logic/waypoints/backgrounds/steps.feature.ts";
 import { RPC_ROUTE } from "@haibun/core/lib/rpc-wire.js";
 import { DEFAULT_PORT } from "@haibun/web-server-hono/domains/web-server.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
+import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 const { feature, scenario } = withAction(new Haibun());
 const RPC = `${localOrigin(DEFAULT_PORT)}${RPC_ROUTE}`;
@@ -27,7 +28,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A proof writes its nodes as records under the line that requested it" }),
 		"Essential, for the monitor and graph view.",
-		"Activity: Count a visit",
+		wayfareHeading("Count a visit"),
 		'set visits to "1"',
 		'waypoint Visits are counted with variable visits is "1"',
 		'set nodes from show derivation of "ensure Visits are counted"',

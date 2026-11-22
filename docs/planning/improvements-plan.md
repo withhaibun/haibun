@@ -85,7 +85,7 @@ Types are defined with Haibun compound statements and sets in place of raw JSON.
 ### 4.2. Self-Description Plan
 **Goal:** Haibun should describe itself.
 **Plan:**
-1.  **Foundation:** Ensure that unit tests cover the core code of [LogicStepper](file:///home/vid/Private/D/dev/withhaibun/haibun.zod/modules/core/src/steps/logic-stepper.ts#7-153) and [ActivitiesStepper](file:///home/vid/Private/D/dev/withhaibun/haibun.zod/modules/core/src/steps/activities-stepper.ts#24-456).
+1.  **Foundation:** Ensure that unit tests cover the core code of [LogicStepper](file:///home/vid/Private/D/dev/withhaibun/haibun.zod/modules/core/src/steps/logic-stepper.ts#7-153) and [ActivitiesStepper](file:///home/vid/Private/D/dev/withhaibun/haibun.zod/modules/core/src/steps/wayfare-stepper.ts#24-456).
 2.  **Core Logic Feature:** Create `features/self/logic.feature`.
     -   Scenario: "Testing the `whenever` loop"
     -   Steps: Define a variable, run a `whenever` loop that increments it, verify it stops.

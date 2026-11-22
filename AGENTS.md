@@ -48,7 +48,7 @@ Variables and domains have Feature scope. They are maintained between activities
 
     set v to 1
 
-    Activity: Demonstrate scoping
+    Wayfare: Demonstrate scoping
     set v to 2
     waypoint Variable changed by waypoint
 
@@ -379,7 +379,7 @@ NB Activities in a feature are definitions and do not run inline. They are only 
 
 Activities represent high-level goals or workflows.
 
-    Activity: Initialize System
+    Wayfare: Initialize System
     set system_ready to "false"
     set system_ready to "true"
     waypoint System is ready with variable system_ready is "true"
@@ -388,7 +388,7 @@ Activities represent high-level goals or workflows.
 
 Waypoints define verifiable goals with proof steps.
 
-    Activity: Setup Database
+    Wayfare: Setup Database
     set db_ready to "false"
     set db_ready to "true"
     waypoint Database is initialized with variable db_ready is "true"
@@ -414,7 +414,7 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
     ordered set of Ticket states is ["open", "assigned", "resolved", "closed"]
     set ticket as Ticket states to "open"
 
-    Activity: Process ticket
+    Wayfare: Process ticket
     whenever variable ticket is less than "closed", increment ticket
     waypoint Ticket is closed with variable ticket is "closed"
 
@@ -425,7 +425,7 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
     set API Endpoint to "api.staging.example.com"
     set API Timeout as number to 5000
 
-    Activity: API health check
+    Wayfare: API health check
     set API Status to "false"
     set API Status to "true"
     waypoint API responds with variable API Status is "true"
@@ -436,7 +436,7 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
 
 ### Pattern 1: Idempotent setup
 
-    Activity: Environment setup
+    Wayfare: Environment setup
     set Environment configured to "false"
     set Environment configured to "true"
     waypoint Environment is configured with variable Environment configured is "true"
@@ -448,7 +448,7 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
     ordered set of Approval stages is ["draft", "reviewed", "approved"]
     set Document stage as Approval stages to "draft"
 
-    Activity: Approve document
+    Wayfare: Approve document
     whenever variable Document stage is less than "approved", increment Document stage
     waypoint Document is at least reviewed with variable Document stage is more than "draft"
 
@@ -459,7 +459,7 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
 
 ### Pattern 3: Parameterized workflows
 
-    Activity: Publish article
+    Wayfare: Publish article
     set published to article
     waypoint Article {article} is published with variable published is article
 
@@ -471,12 +471,12 @@ A talent agency can have different types of clients, including artists and venue
 
     ordered set of client status is ["negotiating", "agreed"]
     
-    Activity: Engage a client
+    Wayfare: Engage a client
     set {name}/signed as client status to "negotiating"
     set {name}/popular as client status to "negotiating"
     waypoint Engaged {name} with variable {name}/signed exists
     
-    Activity: Foster a client
+    Wayfare: Foster a client
     increment {name}/{concern}
     waypoint {name} is past negotiating on {concern} with variable {name}/{concern} is more than "negotiating"
     

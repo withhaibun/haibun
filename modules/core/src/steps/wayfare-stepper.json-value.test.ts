@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
-import { ActivitiesStepper } from "./activities-stepper.js";
+import { ActivitiesStepper } from "./wayfare-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import { AStepper, type IStepperCycles, declareSteps } from "../lib/steps/domains/stepper.js";
@@ -15,6 +15,7 @@ import { fromJsonText } from "../lib/domains/json-text.js";
 import { passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
+import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 
 const PersonSchema = z.object({ did: z.url(), name: z.string() }).strict();
 
@@ -49,7 +50,7 @@ describe("parameterized activity body composes a typed composite from its argume
 	it("invokes the typed step with the composite the body built from the slot value", async () => {
 		const feature = {
 			path: "/features/parameterized-composite.feature",
-			content: `Activity: Person registered {name}
+			content: `${FEATURE_HEADING.wayfare}: Person registered {name}
 compose {name} as person-input with {"did":"did:example:{name}","name":"{name}"}
 register person \`{name}\`
 waypoint Person registered {name} with variable {name} exists

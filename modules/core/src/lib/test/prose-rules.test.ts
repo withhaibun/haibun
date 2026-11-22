@@ -16,6 +16,7 @@ import {
 	type TProseViolation,
 	violationsIn,
 } from "./prose-rules.js";
+import { FEATURE_HEADING } from "../domains/feature-headings.js";
 
 const MARKDOWN = "notes.md";
 const SOURCE = "source.ts";
@@ -427,7 +428,7 @@ describe("feature text", () => {
 			`export const features = {
 	Walk: [
 		'set nothing to "x"',
-		"Activity: Nothing queues",
+		"${FEATURE_HEADING.wayfare}: Nothing queues",
 		"waypoint Nothing waits with variable n is 0",
 		"Nothing waits",
 		"Nothing queues",
@@ -445,7 +446,7 @@ describe("feature text", () => {
 	});
 
 	it("leaves an activity heading whose name a waypoint declares", () => {
-		const content = "Activity: Knows about data\\nwaypoint Knows about data with variable d exists\\nensure Knows about data";
+		const content = `${FEATURE_HEADING.wayfare}: Knows about data\\nwaypoint Knows about data with variable d exists\\nensure Knows about data`;
 		expect(violationsIn(SOURCE, `const feature = { path: "/f.feature", content: "${content}" };`)).toEqual([]);
 	});
 

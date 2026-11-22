@@ -2,7 +2,7 @@
 	"group": { "bases": [".", "@haibun/web-playwright/waypoints", "@haibun/shu/waypoints"] },
 	"extends": "@haibun/cli/config.base.json",
 	"steppers": [
-		"activities-stepper",
+		"wayfare-stepper",
 		"@haibun/web-playwright/web-playwright",
 		"@haibun/web-server-hono/web-server-stepper",
 		"@haibun/shu/shu-stepper",

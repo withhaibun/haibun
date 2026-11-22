@@ -9,7 +9,7 @@ import { statementList, UNTIL_RETRY_MS } from "./domains/readings.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/activities-stepper.js";
+import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -18,6 +18,7 @@ import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { AStepper, READING, untilWithoutDuration, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
+import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 
 const STEPPERS = [Haibun, TestSteps, VariablesStepper, ActivitiesStepper, LogicStepper];
 
@@ -109,23 +110,23 @@ const READINGS: [string, string, boolean][] = [
 	["until is refuted where its statement doesn't hold in time", 'set ready to "yes"\ndidn\'t until variable ready is "never" within 300ms', true],
 	[
 		"ensure runs the activity where the proof is refuted",
-		'Activity: Count\nset runs to "1"\nwaypoint Counted with variable runs is "1"\nensure Counted\nvariable runs is "1"',
+		`${FEATURE_HEADING.wayfare}: Count\nset runs to "1"\nwaypoint Counted with variable runs is "1"\nensure Counted\nvariable runs is "1"`,
 		true,
 	],
 	[
 		"ensure is unknown where the activity doesn't prove the proof",
-		'Activity: Unset\nset left to "no"\nwaypoint It is set with variable left is "yes"\nset outcome from maybe ensure It is set\nvariable outcome.verdict is "unknown"',
+		`${FEATURE_HEADING.wayfare}: Unset\nset left to "no"\nwaypoint It is set with variable left is "yes"\nset outcome from maybe ensure It is set\nvariable outcome.verdict is "unknown"`,
 		true,
 	],
 	[
 		"ensure binds a waypoint's placeholder",
-		'Activity: Greet\nset greeted to {who}\nwaypoint Greeted {who} with variable greeted is {who}\nensure Greeted "Ada"\nvariable greeted is "Ada"',
+		`${FEATURE_HEADING.wayfare}: Greet\nset greeted to {who}\nwaypoint Greeted {who} with variable greeted is {who}\nensure Greeted "Ada"\nvariable greeted is "Ada"`,
 		true,
 	],
 	["ensure of a line that isn't a waypoint", "didn't ensure passes", true],
 	["an alternative whose quoted term holds a comma", 'set pair to "a,b"\nany of variable pair is "a,b", fails', true],
 	["an alternative that quotes a combinator holding a comma", 'any of fails, "at least 1, show steps"', true],
-	["a waypoint applied below itself with the same arguments is unknown", "Activity: Loop\nensure Looped\nwaypoint Looped with fails\nensure Looped", false],
+	["a waypoint applied below itself with the same arguments is unknown", `${FEATURE_HEADING.wayfare}: Loop\nensure Looped\nwaypoint Looped with fails\nensure Looped`, false],
 ];
 
 describe("the readings of the logic engine", () => {

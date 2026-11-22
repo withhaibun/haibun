@@ -3,9 +3,10 @@ import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import TestSteps from "../lib/test/TestSteps.js";
 import { itemAt } from "../lib/domains/item-at.js";
-import ActivitiesStepper from "./activities-stepper.js";
+import ActivitiesStepper from "./wayfare-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
+import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 
 describe("ActivitiesStepper with after every hook", () => {
 	it("after every hook triggers during waypoint proof verification (substeps)", async () => {
@@ -13,7 +14,7 @@ describe("ActivitiesStepper with after every hook", () => {
 			path: "/features/test.feature",
 			content: `
 set counter as number to 0
-Activity: Setup test
+${FEATURE_HEADING.wayfare}: Setup test
 set verifyCount as number to 0
 waypoint Test is ready with set verifyCount as number to 1
 
@@ -33,7 +34,7 @@ variable verifyCount is 1
 	it("after every hook triggers while an ensure outcome's substeps run", async () => {
 		const feature = {
 			path: "/features/test.feature",
-			content: `Activity: Setup
+			content: `${FEATURE_HEADING.wayfare}: Setup
 set counter as number to 0
 waypoint Is ready with variable counter exists
 
@@ -51,7 +52,7 @@ ensure Is ready`,
 	it("after every hook should trigger for top-level steps AND substeps, but not its own actions", async () => {
 		const feature = {
 			path: "/features/test.feature",
-			content: `Activity: Setup
+			content: `${FEATURE_HEADING.wayfare}: Setup
 set counter as number to "0"
 waypoint Ready with set counter as number to "1"
 

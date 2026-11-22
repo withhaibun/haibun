@@ -16,7 +16,7 @@ import { DOMAIN_DOMAIN_GOAL } from "@haibun/logic/domains/logic.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/activities-stepper.js";
+import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import UrakataStepper from "@haibun/core/steps/urakata-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";

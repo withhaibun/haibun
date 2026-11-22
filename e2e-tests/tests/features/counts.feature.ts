@@ -1,4 +1,5 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
+import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 
 export const features: TKirejiExport = {
 	"Counts feature": [
@@ -8,7 +9,7 @@ export const features: TKirejiExport = {
 		`
 Background:
 set counter as number to 0
-Activity: Increment count
+${FEATURE_HEADING.wayfare}: Increment count
 increment counter
 waypoint Count to {num} with variable counter is {num}
 

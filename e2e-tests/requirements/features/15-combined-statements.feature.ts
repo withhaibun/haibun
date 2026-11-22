@@ -1,5 +1,6 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 const { feature, scenario } = withAction(new Haibun());
 
@@ -17,8 +18,8 @@ export const features: TKirejiExport = {
 		'variable lunch is "cooked"',
 
 		scenario({ scenario: "A named Activity combines the statements its waypoint ensures" }),
-		"Essential, for people and models. Source: activities-stepper.ts.",
-		"Activity: Serve dinner",
+		"Essential, for people and models. Source: wayfare-stepper.ts.",
+		wayfareHeading("Serve dinner"),
 		'set served to "yes"',
 		'set plated to "yes"',
 		'waypoint Dinner is served with variable served is "yes"',

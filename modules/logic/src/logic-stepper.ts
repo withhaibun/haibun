@@ -15,7 +15,7 @@ import {
 import { actionNotOK, actionOK, actionOKWithProducts, errorDetail, getStepperOption } from "@haibun/core/lib/domains/util.js";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
-import { ACTIVITIES_STEPPER } from "@haibun/core/steps/domains/activities-actions.js";
+import { ACTIVITIES_STEPPER } from "@haibun/core/steps/domains/wayfare-actions.js";
 import { z } from "zod";
 import { Access, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";

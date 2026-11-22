@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
-import ActivitiesStepper from "@haibun/core/steps/activities-stepper.js";
+import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
@@ -16,6 +16,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
+import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 const PNG_ONE_PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", "base64");
 const PDF_SAMPLE = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n", "utf-8");
@@ -84,7 +85,7 @@ describe("HTTP requests without a browser", () => {
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
 		const lines = [
-			"Activity: Generate workflow image",
+			wayfareHeading("Generate workflow image"),
 			`set prompt response from make an HTTP POST to "http://127.0.0.1:${port}/prompt" with {"prompt": {"3": {"class_type": "KSampler", "inputs": {"seed": 7}}, "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "out"}}}}`,
 			"variable prompt response.status is 200",
 			'variable prompt response.json.prompt_id is "job-42"',

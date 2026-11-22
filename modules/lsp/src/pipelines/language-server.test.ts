@@ -13,7 +13,7 @@ import { openRunRegistry } from "@haibun/core/lib/step-registry.js";
 import { registerDomains, registerStepperNames } from "@haibun/core/lib/domains.js";
 import { constructorName } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import ActivitiesStepper from "@haibun/core/steps/activities-stepper.js";
+import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
 import { savedWaypointDomainDefinition } from "@haibun/core/lib/domains/saved-waypoint.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
@@ -22,6 +22,7 @@ import type { TLspConnection, TLspHandlers, TLspLog, TWorkspace, TWorkspaces } f
 import { LanguageServer } from "./language-server.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 
 class SampleStepper extends AStepper {
 	description = "Steps that set a variable and take one argument, for the language server to resolve.";
@@ -126,9 +127,9 @@ describe("the language server's documents", () => {
 		const other = featureDocument("/tmp/features/other.feature", "waypoint Bar");
 		const { server, later, sent } = serverOver([stepper], { open: [other] });
 		const path = "/tmp/backgrounds/test.bg.feature";
-		await server.processDocument(featureDocument(path, "Activity: MyActivity\nwaypoint Foo"));
+		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: MyActivity\nwaypoint Foo`));
 		expect(heads(stepper)).toContain("Foo");
-		await server.processDocument(featureDocument(path, "Activity: MyActivity\nwaypoint Bar"));
+		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: MyActivity\nwaypoint Bar`));
 		expect(heads(stepper)).toEqual(["Bar"]);
 		const sentBefore = sent.length;
 		for (const task of later) task();
@@ -147,9 +148,9 @@ describe("the language server's completion", () => {
 		world.runtime.steppers = steppers;
 		openRunRegistry(world, steppers);
 		await stepper.saveWaypoint("Knocked twice", ['set knocks to "2"'], "a saved waypoint");
-		const document = featureDocument("/tmp/features/dinner.feature", "Activity: Cook\nwaypoint {m:meal} is ready with set meal to m");
+		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint {m:meal} is ready with set meal to m`);
 		const { server, registered } = serverOver(steppers, { open: [document], world });
-		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", "Activity: Lay\nwaypoint Table is laid"));
+		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint Table is laid`));
 		await server.processDocument(document);
 		const labels = registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: 0 } }).map(({ label }) => label);
 		expect(labels).toEqual(expect.arrayContaining(["Knocked twice", "Table is laid", "{m:meal} is ready", "set {name} to {value}"]));
@@ -165,7 +166,7 @@ describe("the language server's hover", () => {
 		const path = "/tmp/features/hover.feature.ts";
 		const document = TextDocument.create(`file://${path}`, "typescript", 1, 'const steps: TKirejiStep = ["The table is laid"];');
 		const { server, registered } = serverOver([stepper], { open: [document] });
-		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", "Activity: Lay\nwaypoint The table is laid"));
+		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint The table is laid`));
 		await server.processDocument(document);
 		const hover = registered[0]?.hover({ textDocument: { uri: document.uri }, position: { line: 0, character: 30 } });
 		expect(hover?.contents).toMatchObject({ value: expect.stringContaining("`table is laid`") });
@@ -173,7 +174,7 @@ describe("the language server's hover", () => {
 
 	it("hovers over a feature's line that applies a waypoint with the waypoint's head, and paints that line as the call", async () => {
 		const stepper = await activities();
-		const document = featureDocument("/tmp/features/dinner.feature", "Activity: Cook\nwaypoint dinner is ready\n\ndinner is ready");
+		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint dinner is ready\n\ndinner is ready`);
 		const { server, registered } = serverOver([stepper], { open: [document] });
 		await server.processDocument(document);
 		const hover = registered[0]?.hover({ textDocument: { uri: document.uri }, position: { line: 3, character: 0 } });

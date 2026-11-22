@@ -309,16 +309,10 @@ describe("getConfigFromBase with extends", () => {
 	});
 
 	it("extends a config named by its package's export, which it finds from its own directory", () => {
-		const dir = group({ extends: "@haibun/cli/config.base.json", steppers: ["activities-stepper"] });
+		const dir = group({ extends: "@haibun/cli/config.base.json", steppers: ["wayfare-stepper"] });
 		mkdirSync(join(dir, "node_modules", "@haibun"), { recursive: true });
 		symlinkSync(join(import.meta.dirname, "..", ".."), join(dir, "node_modules", "@haibun", "cli"));
-		expect(getConfigFromBase([dir], fileSystem).steppers).toEqual([
-			"variables-stepper",
-			"resources-stepper",
-			"@haibun/logic/logic-stepper",
-			"haibun-stepper",
-			"activities-stepper",
-		]);
+		expect(getConfigFromBase([dir], fileSystem).steppers).toEqual(["variables-stepper", "resources-stepper", "@haibun/logic/logic-stepper", "haibun-stepper", "wayfare-stepper"]);
 	});
 
 	it("refuses a config that extends itself", () => {

@@ -27,7 +27,7 @@ Feature: Auth-basic Authentication
 
 
     A resource is deleted at the address its id names under the resource route, whose response is empty.
-    Activity: Delete the resource
+    Wayfare: Delete the resource
     compose Deleted Resource with {Resource API}/{resource.id}
     set deleted response from make an HTTP DELETE to Deleted Resource
     variable deleted response.status is 204

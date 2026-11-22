@@ -36,7 +36,7 @@
 		"./lib/machine.js": { "haibun-source": "./src/lib/machines/machine.js", "default": "./build/lib/machines/machine.js" },
 		"./lib/record-blip.js": { "haibun-source": "./src/lib/pipelines/record-blip.js", "default": "./build/lib/pipelines/record-blip.js" },
 		"./lib/principal.js": { "haibun-source": "./src/lib/pipelines/principal.js", "default": "./build/lib/pipelines/principal.js" },
-		"./steps/activities-actions.js": { "haibun-source": "./src/steps/domains/activities-actions.js", "default": "./build/steps/domains/activities-actions.js" },
+		"./steps/wayfare-actions.js": { "haibun-source": "./src/steps/domains/wayfare-actions.js", "default": "./build/steps/domains/wayfare-actions.js" },
 		"./lib/hypermedia.js": { "haibun-source": "./src/lib/domains/hypermedia.js", "default": "./build/lib/domains/hypermedia.js" },
 		"./lib/domains.js": { "haibun-source": "./src/lib/domains/domains.js", "default": "./build/lib/domains/domains.js" },
 		"./lib/typed-links.js": { "haibun-source": "./src/lib/domains/typed-links.js", "default": "./build/lib/domains/typed-links.js" },

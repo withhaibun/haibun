@@ -7,7 +7,7 @@
 	},
 	"extends": "@haibun/cli/config.base.json",
 	"steppers": [
-		"activities-stepper",
+		"wayfare-stepper",
 		"@haibun/web-server-hono/web-server-stepper",
 		"@haibun/web-playwright/web-playwright",
 		"@haibun/storage-fs/storage-fs",

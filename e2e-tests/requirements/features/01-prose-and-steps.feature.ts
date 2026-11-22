@@ -1,5 +1,6 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 const { feature, scenario } = withAction(new Haibun());
 
@@ -34,8 +35,8 @@ export const features: TKirejiExport = {
 		'the line "set greeting to \\"hello\\"" renders from its term as written',
 
 		scenario({ scenario: "A waypoint whose name starts with a leading word resolves" }),
-		"Essential. dePolite removes the leading word of the ensured statement and of the waypoint's name, so the names match. Source: resolver.ts:255, activities-stepper.ts:731 and util.ts:336.",
-		"Activity: Lay the table",
+		"Essential. dePolite removes the leading word of the ensured statement and of the waypoint's name, so the names match. Source: resolver.ts:255, wayfare-stepper.ts:731 and util.ts:336.",
+		wayfareHeading("Lay the table"),
 		'set laid to "yes"',
 		'waypoint The table is laid with variable laid is "yes"',
 		"ensure The table is laid",

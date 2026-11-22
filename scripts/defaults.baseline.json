@@ -79,9 +79,6 @@
 		"fills an absent value with a constant through ??": 3,
 		"states a schema's default value through .default()": 2
 	},
-	"modules/core/src/steps/activities-stepper.ts": {
-		"fills an absent value with a constant through ??": 1
-	},
 	"modules/core/src/steps/authority-stepper.ts": {
 		"fills an absent value with a constant through ??": 1
 	},
@@ -93,6 +90,9 @@
 	},
 	"modules/core/src/steps/variables-stepper.ts": {
 		"fills an absent value with a constant through ??": 4
+	},
+	"modules/core/src/steps/wayfare-stepper.ts": {
+		"fills an absent value with a constant through ??": 1
 	},
 	"modules/monitor-otel/src/monitor-otel-stepper.ts": {
 		"fills an absent value with a constant through ??": 2

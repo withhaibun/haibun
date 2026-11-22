@@ -2,9 +2,10 @@ import { describe, it, expect } from "vitest";
 import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
 import TestSteps from "../lib/test/TestSteps.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
-import { ActivitiesStepper } from "./activities-stepper.js";
+import { ActivitiesStepper } from "./wayfare-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
+import { wayfareHeading } from "../lib/domains/feature-headings.js";
 
 describe("ActivitiesStepper runs the steps after an ensure", () => {
 	const steppers = [Haibun, VariablesStepper, ActivitiesStepper, LogicStepper];
@@ -12,11 +13,11 @@ describe("ActivitiesStepper runs the steps after an ensure", () => {
 	it("should run steps following an immediately satisfied ensure", async () => {
 		// Defines "Precondition" activity that satisfies "Precondition met"
 		const bg = [
-			"Activity: Satisfy Precondition",
+			wayfareHeading("Satisfy Precondition"),
 			'set pre to "done"',
 			'waypoint Precondition met with variable pre is "done"',
 			"",
-			"Activity: Main Flow",
+			wayfareHeading("Main Flow"),
 			"ensure Precondition met",
 			'set ran_steps to "yes"',
 			'waypoint Main Flow Done with variable ran_steps is "yes"',
@@ -37,18 +38,18 @@ describe("ActivitiesStepper runs the steps after an ensure", () => {
 	});
 
 	it.each(["The table is laid", "A table is laid"])("ensures a waypoint whose name starts with a leading word dePolite removes: %s", async (name) => {
-		const content = ["Activity: Lay the table", 'set laid to "yes"', `waypoint ${name} with variable laid is "yes"`, `ensure ${name}`].join("\n");
+		const content = [wayfareHeading("Lay the table"), 'set laid to "yes"', `waypoint ${name} with variable laid is "yes"`, `ensure ${name}`].join("\n");
 		const result = await passWithDefaults([{ path: "/features/test.feature", content }], steppers);
 		expect(result.ok, result.failure?.error?.message).toBe(true);
 	});
 
 	it("should run steps following a satisfied ensure (when remediation ran)", async () => {
 		const bg = [
-			"Activity: Satisfy Precondition",
+			wayfareHeading("Satisfy Precondition"),
 			'set pre to "done"',
 			'waypoint Precondition met with variable pre is "done"',
 			"",
-			"Activity: Main Flow",
+			wayfareHeading("Main Flow"),
 			"ensure Precondition met",
 			'set ran_steps to "yes"',
 			'waypoint Main Flow Done with variable ran_steps is "yes"',
@@ -67,7 +68,7 @@ describe("ActivitiesStepper runs the steps after an ensure", () => {
 
 	it("holds where a line of the activity fails and the proof then holds, and is refuted with the line's failure where it doesn't", async () => {
 		const activity = (proof: string) =>
-			["Activity: Lay the table", 'set laid to "yes"', "fails", `waypoint The table is laid with ${proof}`, "ensure The table is laid"].join("\n");
+			[wayfareHeading("Lay the table"), 'set laid to "yes"', "fails", `waypoint The table is laid with ${proof}`, "ensure The table is laid"].join("\n");
 		const held = await passWithDefaults([{ path: "/features/test.feature", content: activity('variable laid is "yes"') }], [...steppers, TestSteps]);
 		expect(held.ok, held.failure?.error?.message).toBe(true);
 		const refuted = await failWithDefaults([{ path: "/features/test.feature", content: activity('variable laid is "no"') }], [...steppers, TestSteps]);

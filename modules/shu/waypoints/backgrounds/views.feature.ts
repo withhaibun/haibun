@@ -4,6 +4,7 @@ import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
+import { FEATURE_HEADING, wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 /** A waypoint's placeholder for the view whose page it reads, which a feature names by its tag, quoted. */
 const VIEW = "{view}";
@@ -33,7 +34,7 @@ const DIMMED = `:has-text(", ${READ_STATE.dimmed})")`;
 /** An activity that presses a toggle of `view` that `selector` locates while it states `from`, and waits for it to state the
  *  other, stated as the waypoint `head`. A press that doesn't reach the toggle fails the activity. */
 const toggled = (activity: string, selector: string, from: boolean, head: string): string[] => [
-	`Activity: ${activity}`,
+	wayfareHeading(`${activity}`),
 	`compose ${TARGET} as page-locator with ${selector}[aria-pressed="${from}"]`,
 	`in {view}, click ${TARGET}`,
 	`compose ${TARGET} as page-locator with ${selector}[aria-pressed="${!from}"]`,
@@ -128,7 +129,7 @@ const onTarget = (step: TOnTarget): string => {
 /** An activity that composes a locator from `selector` and runs `step` on it within `view`, or within the page, stated as the
  *  waypoint `head`. */
 const within = (activity: string, view: string, selector: string, step: TOnTarget, head: string): string[] => [
-	`Activity: ${activity}`,
+	wayfareHeading(`${activity}`),
 	`compose ${TARGET} as page-locator with ${selector}`,
 	view === PAGE ? onTarget(step) : `in ${view}, ${onTarget(step)}`,
 	`waypoint ${head}`,
@@ -140,27 +141,27 @@ const lastStepForm = (suffix: string): string => `${SHU_TAG.STEP_CALLER}:last-of
 export const backgrounds: TKirejiExport = {
 	"Shu views": [
 		"The actions bar's step input takes a whole statement, such as set greeting to hello. It opens the form of the step the statement names, with the statement's values in its inputs, and the form runs that step.",
-		"Activity: Enter a statement in the step input",
+		wayfareHeading("Enter a statement in the step input"),
 		`compose ${TARGET} as page-locator with ${testId(SHU_TEST_IDS.APP.STEP_SELECT)}`,
 		`enter {statement} into ${TARGET}`,
 		'press "Enter"',
 		`compose ${TARGET} as page-locator with ${lastStepForm("step-run")}`,
 		`wait for ${TARGET}`,
 		`waypoint ${views.enterInStepInput("{statement}")}`,
-		"Activity: Run the last step form",
+		wayfareHeading("Run the last step form"),
 		`compose ${TARGET} as page-locator with ${lastStepForm("step-run")}`,
 		`click ${TARGET}`,
 		`compose ${TARGET} as page-locator with ${lastStepForm("step-result")}`,
 		`wait for ${TARGET}`,
 		`waypoint ${views.runLastStepForm()}`,
-		"Activity: Run the last step form to its refusal",
+		wayfareHeading("Run the last step form to its refusal"),
 		`compose ${TARGET} as page-locator with ${lastStepForm("step-run")}`,
 		`click ${TARGET}`,
 		`compose ${TARGET} as page-locator with ${lastStepForm("step-error")}`,
 		`wait for ${TARGET}`,
 		`waypoint ${views.runLastStepFormRefused()}`,
 		"A refused step, a step's result and a step's record offer why, which opens the proof actuality recorded for the step as frames in the axioms pane: each record of the proof with its line, its verdict and the actions that allowed it.",
-		"Activity: Ask why",
+		wayfareHeading("Ask why"),
 		`compose ${TARGET} as page-locator with ${testId(SHU_TEST_IDS.WHY)} >> nth=-1`,
 		`in {view}, click ${TARGET}`,
 		`compose ${TARGET} as page-locator with ${AXIOM_LINES} [role="option"][data-name^="${FRAME_KIND.individual} "] >> nth=0`,
@@ -178,15 +179,15 @@ export const backgrounds: TKirejiExport = {
 		...within("Read the rail's position", "{view}", `[role="scrollbar"][aria-valuenow="${RAIL_POSITION_MAX}"]`, "wait for", views.isAtItsEnd(VIEW)),
 
 		"A reader presses the rail's position glyphs to reach the column's first or last row.",
-		"Activity: Press the rail's start",
+		`${FEATURE_HEADING.wayfare}: Press the rail's start`,
 		`in {view}, click "${RAIL_EDGE_TITLE.start}" by title`,
 		`waypoint ${views.scrollToStart(VIEW)}`,
-		"Activity: Press the rail's end",
+		`${FEATURE_HEADING.wayfare}: Press the rail's end`,
 		`in {view}, click "${RAIL_EDGE_TITLE.end}" by title`,
 		`waypoint ${views.scrollToEnd(VIEW)}`,
 
 		"A reader grabs the rail's thumb to drag it, so a press at its middle reaches the thumb and not a mark drawn over it.",
-		"Activity: Press the rail's thumb",
+		`${FEATURE_HEADING.wayfare}: Press the rail's thumb`,
 		`in {view}, click "${SHU_TEST_IDS.SCROLLBAR.THUMB}" by test id`,
 		`waypoint ${views.railThumbTakesAPress(VIEW)}`,
 
@@ -198,7 +199,7 @@ export const backgrounds: TKirejiExport = {
 		...within("Read a screenshot", DOCUMENT, `:nth-match(${FRAME}.thumb img[src], {ordinal})`, "wait for", views.documentShowsScreenshot("{ordinal}")),
 		...within("Expand a screenshot", DOCUMENT, `${FRAME}.thumb img >> nth=0`, "click", views.expandFirstScreenshot()),
 		...within("Read the expanded caption", DOCUMENT, `${FRAME}.fullscreen .step-caption`, "wait for", views.expandedScreenshotShowsItsStep()),
-		"Activity: Move to the next screenshot",
+		wayfareHeading("Move to the next screenshot"),
 		`press "ArrowRight"`,
 		`compose ${TARGET} as page-locator with ${FRAME}.fullscreen:not([data-frame-ordinal$=":0"])`,
 		`in ${DOCUMENT}, wait for ${TARGET}`,
@@ -212,7 +213,7 @@ export const backgrounds: TKirejiExport = {
 		"Every view shows in a column of the strip, which its address segment names. A press on a column's label makes it the active column, and its close control removes it from the strip.",
 		...within("Read the active column", PAGE, `${PANE}[active][data-column-key*="{match}"]`, "wait for", views.columnIsActive("{match}")),
 		...within("Press a column's label", PAGE, `${PANE}[data-column-key*="{match}"] ${testId(SHU_TEST_IDS.COLUMN_PANE.LABEL)} >> nth=0`, "click", views.activateColumn("{match}")),
-		"Activity: Close a column",
+		wayfareHeading("Close a column"),
 		`compose ${TARGET} as page-locator with ${PANE}[data-column-key*="{match}"] ${testId(SHU_TEST_IDS.COLUMN_PANE.LABEL)} >> nth=0`,
 		`click "${SHU_TEST_IDS.TAP_ACTIONS.CLOSE}" by test id`,
 		`click ${TARGET}`,
@@ -223,7 +224,7 @@ export const backgrounds: TKirejiExport = {
 		...within("Read a listed individual", PAGE, `[data-persisted-as="{type}"][data-individual-id="{id}"]`, "wait for", views.queryLists("{type}", "{id}")),
 
 		"A graph view opens the axioms of what it shows in a pane of their own, in Manchester syntax with their DL notation, a frame for each class, property and record, through the step that describes the graph on the server. The graph view stays whole beside it.",
-		"Activity: Open a graph's axioms in a pane",
+		`${FEATURE_HEADING.wayfare}: Open a graph's axioms in a pane`,
 		`in {view}, click "${GRAPH.AXIOMS}" by test id`,
 		`compose ${TARGET} as page-locator with ${AXIOM_LINES} [role="option"] >> nth=0`,
 		`wait for ${TARGET}`,
@@ -240,12 +241,12 @@ export const backgrounds: TKirejiExport = {
 		...within("Read a node of a graph", "{view}", ENTRY, "wait for", views.graphListsNode(VIEW, "{id}")),
 		...within("Read that a graph doesn't draw a node", "{view}", ENTRY, "wait until gone", views.graphDoesntListNode(VIEW, "{id}")),
 		...within("Read how many nodes a graph draws", "{view}", `:nth-match(${READING} ol > li > [data-node-id], {count})`, "wait for", views.graphListsNodes(VIEW, "{count}")),
-		"Activity: Show a graph's reading",
+		`${FEATURE_HEADING.wayfare}: Show a graph's reading`,
 		`in {view}, click "${GRAPH.READ}" by test id`,
 		`compose ${TARGET} as page-locator with ${READING}[data-shown]`,
 		`in {view}, wait for ${TARGET}`,
 		`waypoint ${views.showGraphReading(VIEW)}`,
-		"Activity: Put a graph's reading away",
+		`${FEATURE_HEADING.wayfare}: Put a graph's reading away`,
 		`in {view}, click "${GRAPH.READ}" by test id`,
 		`compose ${TARGET} as page-locator with ${READING}[data-shown]`,
 		`in {view}, wait until ${TARGET} is gone`,
@@ -277,7 +278,7 @@ export const backgrounds: TKirejiExport = {
 		...Object.values(SETTINGS_GROUP).flatMap(settingsGroup),
 
 		"A graph's scenes group saves the way the graph is set up under a name, offers each scene saved anywhere, and returns the graph to the one a reader picks. The graph states the scene it was returned to once the return lands.",
-		"Activity: Save a graph's scene",
+		`${FEATURE_HEADING.wayfare}: Save a graph's scene`,
 		`compose ${TARGET} as page-locator with ${testId(GRAPH.SCENE_NAME)}`,
 		`in {view}, enter "{name}" into ${TARGET}`,
 		`in {view}, click "${GRAPH.SCENE_SAVE}" by test id`,
@@ -285,7 +286,7 @@ export const backgrounds: TKirejiExport = {
 		`in {view}, wait for ${TARGET}`,
 		`waypoint ${views.saveGraphScene(VIEW, "{name}")}`,
 		...within("Read a scene a graph offers", "{view}", SCENE_OFFERED, "wait for", views.graphOffersScene(VIEW, "{name}")),
-		"Activity: Return a graph to a scene",
+		wayfareHeading("Return a graph to a scene"),
 		`compose ${TARGET} as page-locator with ${testId(GRAPH.SCENE_PICKER)}`,
 		`in {view}, enter "{name}" into ${TARGET}`,
 		`compose ${TARGET} as page-locator with ${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}[${SHU_ATTR.SCENE}="{name}"]`,
@@ -301,7 +302,7 @@ export const backgrounds: TKirejiExport = {
 
 		"A reader who scrolls back through the chat's history leaves its newest turn, and the control that states what arrived meanwhile returns them to it and hides once they are there.",
 		...within("Scroll the history back", PAGE, SHU_TAG.ACTIVITY_HISTORY, "scroll up a screen", views.readAnEarlierTurn()),
-		"Activity: Read the newest turn",
+		wayfareHeading("Read the newest turn"),
 		`compose ${TARGET} as page-locator with ${testId(SHU_TEST_IDS.APP.CHAT_ARRIVED)}`,
 		`wait until ${TARGET} is gone`,
 		`waypoint ${views.chatShowsItsNewestTurn()}`,

@@ -6,13 +6,13 @@ Feature: Patient Rights and Hospital Journey
   A set of Care Team is ["Nurse Rached", "Dr. Kildare", "Patient Advocate"]
   A set of Fundamental Rights is ["Privacy", "Informed Consent", "Dignity"]
 
-  Activity: Hospital Admission
+  Wayfare: Hospital Admission
   
   The admissions team registers the patient and activates their department status.
   set {department} status to "Active"
   waypoint Patient is admitted to {department} with variable {department} status is "Active"
 
-  Activity: Care Standards
+  Wayfare: Care Standards
   
   Staff record their commitment to a patient right that needs to be upheld. This activity sets the right's status to Respected.
   set {right} status to "Respected"
@@ -22,7 +22,7 @@ Feature: Patient Rights and Hospital Journey
   set {member} status to "Present"
   waypoint Staff {member} is attending with variable {member} status is "Present"
 
-  Activity: Patient Safety
+  Wayfare: Patient Safety
   
   Patient safety requires that every fundamental right is upheld.
   waypoint Patient is safe with every right in Fundamental Rights is Right to {right} is upheld
@@ -33,7 +33,7 @@ Feature: Patient Rights and Hospital Journey
   A waypoint can state a precondition. This waypoint checks that a care team member is attending only when the emergency department is open.
   waypoint Emergency response is covered with where variable Emergency status is "Active", some member in Care Team is Staff {member} is attending
 
-  Activity: Environmental Hygiene
+  Wayfare: Environmental Hygiene
   
   Housekeeping is dispatched to an area that isn't clean.
   set {location} status to "Clean"

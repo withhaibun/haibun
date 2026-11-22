@@ -3,8 +3,9 @@ import { passWithDefaults } from "./test/lib.js";
 import { LogicStepper } from "./test/logic-stepper.js";
 import Haibun from "../steps/haibun-stepper.js";
 import VariablesSteppers from "../steps/variables-stepper.js";
-import ActivitiesStepper from "../steps/activities-stepper.js";
+import ActivitiesStepper from "../steps/wayfare-stepper.js";
 import { DEF_PROTO_OPTIONS } from "./test/lib.js";
+import { FEATURE_HEADING } from "./domains/feature-headings.js";
 
 describe("Logic system - steps that run on their dependencies (waypoint/ensure)", () => {
 	it("should only execute the requested Activity from multiple in one background", async () => {
@@ -12,15 +13,15 @@ describe("Logic system - steps that run on their dependencies (waypoint/ensure)"
 		const multipleOutcomes = {
 			path: "/backgrounds/outcomes.feature",
 			content: `
-Activity: Login as admin
+${FEATURE_HEADING.wayfare}: Login as admin
 set loginType to "admin"
 waypoint Is logged in as admin with variable loginType is "admin"
 
-Activity: Login as user
+${FEATURE_HEADING.wayfare}: Login as user
 set loginType to "user"
 waypoint Is logged in as user with variable loginType is "user"
 
-Activity: Login as guest
+${FEATURE_HEADING.wayfare}: Login as guest
 set loginType to "guest"
 waypoint Is logged in as guest with variable loginType is "guest"
 `,
@@ -47,7 +48,7 @@ variable loginType is "user"
 		const loginRecipe = {
 			path: "/backgrounds/login-recipe.feature",
 			content: `
-Activity: Login
+${FEATURE_HEADING.wayfare}: Login
 set loggedIn to "true"
 waypoint Is logged in as {user} with variable loggedIn is "true"
 `,
@@ -56,7 +57,7 @@ waypoint Is logged in as {user} with variable loggedIn is "true"
 		const createWidgetRecipe = {
 			path: "/backgrounds/create-widget-recipe.feature",
 			content: `
-Activity: Create widget
+${FEATURE_HEADING.wayfare}: Create widget
 set widgetCreated to "true"
 waypoint Created widget {widgetName} that is {width} by {height} with variable widgetCreated is "true"
 `,
@@ -65,7 +66,7 @@ waypoint Created widget {widgetName} that is {width} by {height} with variable w
 		const deleteWidgetRecipe = {
 			path: "/backgrounds/delete-widget-recipe.feature",
 			content: `
-Activity: Delete widget
+${FEATURE_HEADING.wayfare}: Delete widget
 set "widgetDeleted" to "true"
 waypoint Deleted widget {widgetName} with variable widgetDeleted is "true"
 `,
@@ -98,7 +99,7 @@ variable widgetDeleted is "true"
 	it("should handle multiple variable bindings correctly", async () => {
 		const loginRecipe = {
 			path: "/backgrounds/login-recipe.feature",
-			content: `Activity: Login tracking
+			content: `${FEATURE_HEADING.wayfare}: Login tracking
 set lastUser to "{user}"
 waypoint Is logged in as {user} with variable lastUser is "{user}"`,
 		};
@@ -125,7 +126,7 @@ describe("outcomes between features", () => {
 	it("background outcomes available in all features", async () => {
 		const background = {
 			path: "/backgrounds/shared.feature",
-			content: `Activity: Shared setup
+			content: `${FEATURE_HEADING.wayfare}: Shared setup
 set shared to "value"
 waypoint Shared outcome with variable shared is "value"`,
 		};
@@ -142,7 +143,7 @@ waypoint Shared outcome with variable shared is "value"`,
 describe("multiple waypoint", () => {
 	const background = {
 		path: "/backgrounds/multi.feature",
-		content: `Activity: Multi waypoint test
+		content: `${FEATURE_HEADING.wayfare}: Multi waypoint test
 set step1 to "1"
 set first to "1"
 waypoint First outcome with variable first is "1"

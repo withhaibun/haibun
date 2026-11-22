@@ -11,13 +11,14 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/activities-stepper.js";
+import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
 import { AStepper, type IHasCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { CONTINUE_AFTER_ERROR, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
+import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import { DIFFERENT_BUILDS, EFFECT } from "../domains/logic.js";
 import type { TLogicEngine } from "../ports.js";
 import { logicEngine, reasoner } from "../root.js";
@@ -26,7 +27,7 @@ import { proverOf } from "./prove.js";
 const HEAD = "Variable changed by waypoint";
 /** The line that opens its node and then requests the waypoint's head. */
 const LINE = `maybe ${HEAD}`;
-const SCOPING = `set v to 1\nActivity: Demonstrate scoping\nset v to 2\nwaypoint ${HEAD}\n${LINE}\nvariable v is 2`;
+const SCOPING = `set v to 1\n${FEATURE_HEADING.wayfare}: Demonstrate scoping\nset v to 2\nwaypoint ${HEAD}\n${LINE}\nvariable v is 2`;
 
 /** The engine of the process, which yields until's wait at the line's position once the line that reads as maybe opens its node. */
 function waitingAt(engine: TLogicEngine): TLogicEngine {

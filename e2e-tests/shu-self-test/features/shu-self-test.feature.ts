@@ -12,8 +12,9 @@ import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID } from "@haibun/web-playwright
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { ACTIVITIES_STEPPER } from "@haibun/core/steps/activities-actions.js";
+import { ACTIVITIES_STEPPER } from "@haibun/core/steps/wayfare-actions.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
+import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 const wp = new WebPlaywright();
 const { click, gotoPage, reloadPage, inElement, setValue } = withAction(wp);
@@ -172,7 +173,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Ensure on a waypoint whose head holds a placeholder takes the placeholder's value" }),
 		"A waypoint's head can hold a placeholder. The waypoint's Ensure opens the ensure form with the head as a sentence and an input for the placeholder. The form calls ensure with the head and the value entered, and the waypoint's activity runs for that value.",
-		"Activity: Greet someone",
+		wayfareHeading("Greet someone"),
 		"set greeted to {who}",
 		"waypoint Greeted {who} with variable greeted is {who}",
 		"The reader puts the actions bar away, so the waypoints it would cover stand clear, and presses the waypoint's Ensure.",

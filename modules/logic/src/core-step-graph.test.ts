@@ -7,7 +7,7 @@ import { describe, it } from "vitest";
 import path from "node:path";
 import { expectStepGraphAsRecorded } from "@haibun/logic/test/step-graph-baseline.js";
 import { RemoteStepperProxy } from "@haibun/core/lib/transport/remote-proxy-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/activities-stepper.js";
+import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import ConsoleMonitorStepper from "@haibun/core/steps/console-monitor-stepper.js";

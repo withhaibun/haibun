@@ -3,15 +3,16 @@ import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import VariablesSteppers from "./variables-stepper.js";
-import ActivitiesStepper from "./activities-stepper.js";
+import ActivitiesStepper from "./wayfare-stepper.js";
 import { DEF_PROTO_OPTIONS } from "../lib/test/lib.js";
+import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 
 describe("Activities ensure flow", () => {
 	it("should execute activity body then verify proof when proof initially fails", async () => {
 		const background = {
 			path: "/backgrounds/test.feature",
 			content: `
-Activity: Set up Wikipedia
+${FEATURE_HEADING.wayfare}: Set up Wikipedia
 set enWikipedia to "https://en.wikipedia.org/wiki/"
 set haibunUrl to "https://en.wikipedia.org/wiki/Haibun"
 waypoint Knows about Wikipedia with variable "enWikipedia" exists
@@ -55,7 +56,7 @@ variable haibunUrl is "https://en.wikipedia.org/wiki/Haibun"
 		const background = {
 			path: "/backgrounds/test.feature",
 			content: `
-Activity: Set up Wikipedia
+${FEATURE_HEADING.wayfare}: Set up Wikipedia
 set enWikipedia to "https://en.wikipedia.org/wiki/"
 set counter to "0"
 waypoint Knows about Wikipedia with variable enWikipedia exists
@@ -81,7 +82,7 @@ ensure Knows about Wikipedia
 		const background = {
 			path: "/backgrounds/test.feature",
 			content: `
-Activity: Broken setup
+${FEATURE_HEADING.wayfare}: Broken setup
 set wrongVariable to "something"
 waypoint Needs correct variable with variable correctVariable exists
 `,
@@ -106,7 +107,7 @@ ensure Needs correct variable
 		const background = {
 			path: "/backgrounds/test.feature",
 			content: `
-Activity: Knows about Wikipedia
+${FEATURE_HEADING.wayfare}: Knows about Wikipedia
 set enWikipedia to "https://en.wikipedia.org/wiki/"
 set haibunUrl to "https://en.wikipedia.org/wiki/Haibun"
 waypoint Knows about Wikipedia with variable enWikipedia exists

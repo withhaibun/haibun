@@ -7,6 +7,7 @@
  */
 import { basename, extname } from "node:path";
 import ts from "typescript";
+import { PROSE_FEATURE_HEADING, WAYFARE_HEADING_LINE } from "../domains/feature-headings.js";
 
 export type TProseKind = "comment" | "string" | "markdown";
 export type TLine = { line: number; text: string };
@@ -129,13 +130,13 @@ const SHELL_ECHO = /\becho\s+"((?:[^"\\]|\\.)*)"/g;
 /** A feature line the resolver reads as prose (Resolver.ts): a sentence, which starts with a capital and ends with punctuation. */
 const FEATURE_SENTENCE = /^\p{Lu}.*[.!?:;]$/u;
 /** A heading line, whose title is prose however it ends. */
-const FEATURE_HEADING = /^(?:Feature|Scenario|Activity|Backgrounds?):/;
+const FEATURE_HEADING = PROSE_FEATURE_HEADING;
 /** A line that opens with markup, a quoted sentence of four or more words, or code followed by a lower-case word: prose where a step doesn't match it. */
 const FEATURE_MARKUP = /^(?:\*\*|\[|#|>|\(|\d+[.)]\s|["“][^"”\s]+(?:\s+[^"”\s]+){3}|`[^`]+`\s+\p{Ll})/u;
 /** A step's quoted argument, read as prose where it holds a sentence of four or more words. */
 const QUOTED_ARGUMENT = /"([^"]+)"/g;
 const QUOTED_SENTENCE = /^\S+(?:\s+\S+){3,}.*[.?!]$/;
-const ACTIVITY_LINE = /^Activity:\s*(.+)$/i;
+const ACTIVITY_LINE = WAYFARE_HEADING_LINE;
 const WAYPOINT_LINE = /^waypoint\s+(.+)$/i;
 const WAYPOINT_RESOLVES = /^(.+?)\s+resolves\s+\S+$/i;
 const WAYPOINT_PROOF = " with ";

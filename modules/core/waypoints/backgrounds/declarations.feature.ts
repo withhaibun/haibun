@@ -1,5 +1,6 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { SHOW_STEPS_LINE } from "@haibun/core/lib/step-discovery.js";
+import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 /** The heads of core's waypoints, which a feature states and each waypoint below declares. */
 export const declarations = {
@@ -9,7 +10,7 @@ export const declarations = {
 export const backgrounds: TKirejiExport = {
 	"Actuality's declarations": [
 		"What actuality declares, read through its steps' own reads and the list combinators.",
-		"Activity: List the steps that show something",
+		wayfareHeading("List the steps that show something"),
 		`ordered by "pattern", matching "show ", ${SHOW_STEPS_LINE}`,
 		`waypoint ${declarations.shows}`,
 	],

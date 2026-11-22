@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { withAction } from "./derivations/withAction.js";
 import { toBdd } from "../lib/actuality/adapters/feature-files.js";
-import { ActivitiesStepper } from "../steps/activities-stepper.js";
+import { ActivitiesStepper } from "../steps/wayfare-stepper.js";
 import VariablesStepper from "../steps/variables-stepper.js";
 import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import Haibun from "../steps/haibun-stepper.js";
+import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 
 describe("kireji activities", () => {
 	it("should convert multi-line proof template strings to BDD format correctly", () => {
@@ -38,7 +39,7 @@ set z to 3`,
 	it("should handle single-line proofs in a feature that runs", async () => {
 		const background = {
 			path: "/backgrounds/setup.feature",
-			content: `Activity: Setup
+			content: `${FEATURE_HEADING.wayfare}: Setup
 set xy to "12"
 waypoint Has setup with variable xy is "12"`,
 		};
@@ -67,7 +68,7 @@ variable xy is "12"`,
 	it("should execute a simple single-line proof", async () => {
 		const background = {
 			path: "/backgrounds/multi.feature",
-			content: `Activity: Navigate to page
+			content: `${FEATURE_HEADING.wayfare}: Navigate to page
 set fullUrl to "https://example.com/home"
 waypoint On homepage with variable fullUrl is "https://example.com/home"`,
 		};

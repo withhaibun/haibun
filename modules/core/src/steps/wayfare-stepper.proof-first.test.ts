@@ -1,16 +1,17 @@
 import { describe, it, expect } from "vitest";
 
-import { ActivitiesStepper } from "./activities-stepper.js";
+import { ActivitiesStepper } from "./wayfare-stepper.js";
 import { passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
+import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 
-describe("activities-stepper proves the proof first", () => {
+describe("wayfare-stepper proves the proof first", () => {
 	it("should execute activity body when proof fails", async () => {
 		const feature = `Feature: Activity body runs when proof fails
 
-    Activity: Knows about data
+    ${FEATURE_HEADING.wayfare}: Knows about data
         set myVariable to "fromActivity"
         waypoint Knows about data with variable myVariable is "fromActivity"
 
@@ -33,7 +34,7 @@ The activity body set the variable.
 	it("should not execute activity body when proof already passes", async () => {
 		const feature = `Feature: Proof already passes
 
-    Activity: Knows about data
+    ${FEATURE_HEADING.wayfare}: Knows about data
         set myVariable to "fromActivity"
         waypoint Knows about data with variable myVariable is "initialValue"
 
@@ -57,7 +58,7 @@ Running the activity body would set myVariable to "fromActivity" and fail the la
 	it("should prevent recursion when activity body contains waypoint", async () => {
 		const feature = `Feature: Ensure doesn't recurse when the activity block contains its waypoint
 
-    Activity: Recursive activity
+    ${FEATURE_HEADING.wayfare}: Recursive activity
         set counter to "1"
         waypoint Recursive activity with variable counter is "1"
 

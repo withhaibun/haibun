@@ -24,7 +24,7 @@ The set of asserted facts is the **ABox** (assertion box, from Description Logic
 
 The declared vocabulary of domains, predicates and rules is the **TBox** (terminological box) or *signature*. Haibun doesn't name the whole TBox. The closest published form is the `ConcernCatalog` that `step.list` returns.
 
-A **rule** has a head and a body. The body's facts together let the head be derived: `Ready(m) ← Cooked(m) ∧ Plated(m)`. In haibun, a rule is a `waypoint` with a goal-shaped proof inside an `Activity:` block.
+A **rule** has a head and a body. The body's facts together let the head be derived: `Ready(m) ← Cooked(m) ∧ Plated(m)`. In haibun, a rule is a `waypoint` with a goal-shaped proof inside an `Wayfare:` block.
 
 Inference happens in two directions. **Backward chaining** starts from a goal and searches the rules for facts that support it, binding variables along the way. **Forward chaining** starts from facts and rules and derives every new fact those entail. The substitution that makes a rule's head match a goal is a **unifier**.
 
@@ -66,7 +66,7 @@ The verb in a using line selects assert or query. `assert dinner is "ready"` wri
 A rule is a parameterised waypoint with a goal-shaped proof:
 
 ```
-Activity: Get a meal ready
+Wayfare: Get a meal ready
 waypoint {m:meal} is "ready" with {m} is "cooked" and {m} is "plated"
 ```
 
@@ -150,7 +150,7 @@ A function declaration `function {name}({parts}) → D` registers a domain-typed
   absent {statement}
   {a} is the same as {b}
 
-✓ Activity: name
+✓ Wayfare: name
 ✓ waypoint {head} with {body conjuncts}
   for every {x:D} where {body}, {head}                 (rule form)
 ✓ ensure {goal}                                        (one-hop; chained after phase 3)
@@ -232,7 +232,7 @@ set of meal is ["dinner", "lunch", "breakfast"]
 set of meal-state is ["raw", "cooked", "plated", "ready"]
 predicate {m:meal} is {s:meal-state}
 
-Activity: Get a meal ready
+Wayfare: Get a meal ready
 waypoint {m:meal} is "ready" with {m} is "cooked" and {m} is "plated"
 
 assert dinner is "cooked"
@@ -256,7 +256,7 @@ predicate {c:VerifiableCredential} is signed by {i:Issuer}
 predicate {i:Issuer} controls {k:VerificationMethod}
 predicate {c:VerifiableCredential} is valid
 
-Activity: Validate a credential
+Wayfare: Validate a credential
 waypoint {c:VerifiableCredential} is valid with {c} is signed by {i} and {i} controls {k} and the signature of {c} verifies under {k}
 
 ensure credential is valid
@@ -271,7 +271,7 @@ predicate {p:Person} may {a:Action} at {v:Venue}
 predicate {i:Issuer} delegates to {p:Person} for {a:Action} at {v:Venue}
 predicate {p:Person} holds a capability issued by {i:Issuer}
 
-Activity: Authorize at a venue
+Wayfare: Authorize at a venue
 waypoint {p:Person} may {a:Action} at {v:Venue} with {p} holds a capability issued by {i} and {i} delegates to {p} for {a} at {v}
 
 ensure "child" may "swim" at "pool"

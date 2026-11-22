@@ -6,6 +6,7 @@ import { BASIC_AUTH_OPTION, basicAuthUsers } from "@haibun/core/lib/domains/basi
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
+import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { SHU_TEST_IDS } from "../domains/test-ids.js";
 import { CHAT_MESSAGE_MATCH, SHU_TAG } from "../domains/elements.js";
 
@@ -27,7 +28,7 @@ export function signedInAddress(address: string): string {
 
 /** Wrap steps as an activity: they run as hidden substeps, surfaced as the single line `as` (a lowercase declarative outcome like "the recipe is created", unique per feature, shown after the steps run). Spread `setup` before the scenarios, `call` at the point of use. */
 export function activity(as: string, ...steps: TKirejiStep[]): { setup: TKirejiStep[]; call: TKirejiStep[] } {
-	return { setup: [`Activity: ${as}`, ...steps, `waypoint ${as}`], call: [as] };
+	return { setup: [wayfareHeading(as), ...steps, `waypoint ${as}`], call: [as] };
 }
 
 /** Every leaf id string of a test-id set, at any depth. */

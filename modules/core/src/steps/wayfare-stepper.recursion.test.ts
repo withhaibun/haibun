@@ -4,15 +4,16 @@ import { passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import VariablesSteppers from "./variables-stepper.js";
-import ActivitiesStepper from "./activities-stepper.js";
+import ActivitiesStepper from "./wayfare-stepper.js";
 import { DEF_PROTO_OPTIONS } from "../lib/test/lib.js";
+import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 
 describe("Activities recursion test", () => {
 	it("should not infinitely recurse when activity includes waypoint", async () => {
 		const background = {
 			path: "/backgrounds/test.feature",
 			content: `
-Activity: Setup
+${FEATURE_HEADING.wayfare}: Setup
 set counter as number to 0
 waypoint Setup complete with variable counter is 0
 `,

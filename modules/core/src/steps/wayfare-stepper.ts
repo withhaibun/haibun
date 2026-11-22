@@ -10,11 +10,12 @@ import type { TWaypointEntry } from "../lib/domains/goal-resolution.js";
 import { stepMethodName } from "../lib/steps/domains/step-method.js";
 import { phraseParts } from "../lib/steps/domains/phrase.js";
 import { refDomainKey } from "../lib/domains/domains.js";
-import { ACTIVITIES_ACTIONS, ACTIVITIES_STEPPER } from "./domains/activities-actions.js";
+import { ACTIVITIES_ACTIONS, ACTIVITIES_STEPPER } from "./domains/wayfare-actions.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { packageOf } from "./root.js";
+import { FEATURE_HEADING, FEATURE_HEADING_LINE, WAYFARE_HEADING_LINE } from "../lib/domains/feature-headings.js";
 import { itemAt } from "../lib/domains/item-at.js";
 
 /** The source path a saved waypoint holds where the step that saves it doesn't have a source path. */
@@ -23,22 +24,19 @@ const SAVED_WAYPOINT_SOURCE = "a saved waypoint";
 const SAVED = "saved";
 /** The directory of the backgrounds. A waypoint a background states applies in every feature. */
 const BACKGROUNDS = "backgrounds/";
-/** The line that opens an activity, the line that states a waypoint with its head and its proof, and a heading, which ends
- *  an activity. */
-const ACTIVITY_LINE = /^Activity:\s*(.*)$/i;
+/** The line that states a waypoint with its head and its proof. */
 const WAYPOINT_LINE = /^waypoint\s+(.+)$/i;
 const WAYPOINT_PROOF = " with ";
 /** The line that states a universal rule. */
 const UNIVERSAL_LINE = new RegExp(`^for every ${UNIVERSAL.source.slice(1)}`);
-const HEADING_LINE = /^(Feature|Scenario|Pending scenario|Background|Activity):/i;
 /** The step that ensures a waypoint, which the affordances offer for each waypoint. */
 const ENSURE = stepMethodName(ACTIVITIES_STEPPER, "ensure");
 
-/** An activity's lines by their index: its `Activity:` line, the waypoint lines that state its rules, and its last line. */
+/** A wayfare's lines by their index: its `Wayfare:` line, the waypoint lines that state its rules, and its last line. */
 type TActivityBlock = { start: number; waypoints: number[]; end: number };
 const blocksOfLines = new WeakMap<readonly string[], TActivityBlock[]>();
 
-/** Each activity that a feature's lines state, read once for each list of lines. An activity runs from its `Activity:` line to
+/** Each wayfare that a feature's lines state, read once for each list of lines. A wayfare runs from its `Wayfare:` line to
  *  its last waypoint, or to the line before the next heading where it doesn't state a waypoint. */
 function activityBlocks(lines: readonly string[]): TActivityBlock[] {
 	const held = blocksOfLines.get(lines);
@@ -52,9 +50,9 @@ function activityBlocks(lines: readonly string[]): TActivityBlock[] {
 	};
 	for (const [at, raw] of lines.entries()) {
 		const line = getActionable(raw);
-		if (HEADING_LINE.test(line)) {
+		if (FEATURE_HEADING_LINE.test(line)) {
 			close(at - 1);
-			if (ACTIVITY_LINE.test(line)) open = { start: at, waypoints: [] };
+			if (WAYFARE_HEADING_LINE.test(line)) open = { start: at, waypoints: [] };
 		} else if (open !== undefined && WAYPOINT_LINE.test(line)) open.waypoints.push(at);
 	}
 	close(lines.length - 1);
@@ -149,8 +147,8 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 			},
 		},
 		activity: {
-			gwta: `Activity: {activity: ${DOMAIN_TITLE}}`,
-			description: "Marks an activity heading. Its lines define the activity of each waypoint it states, and don't run where the feature reaches the heading.",
+			gwta: `${FEATURE_HEADING.wayfare}: {activity: ${DOMAIN_TITLE}}`,
+			description: "Marks a wayfare heading. Its lines define the steps of each waypoint it states, and don't run where the feature reaches the heading.",
 			contract: { changes: [] },
 			action: () => OK,
 			// An activity's lines are the activity of each waypoint it states, and don't run where the feature reaches them.
@@ -290,10 +288,10 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 		const written = proofIndex === -1 ? declared.trim() : declared.slice(0, proofIndex).trim();
 		const proof = proofIndex === -1 ? undefined : declared.slice(proofIndex + WAYPOINT_PROOF.length).trim();
 		const source = actualSourcePath === undefined ? path : actualSourcePath;
-		const titled = stating === undefined ? ACTIVITY_LINE.exec(getActionable(itemAt(lines, start)))?.[1]?.trim() : stating;
+		const titled = stating === undefined ? WAYFARE_HEADING_LINE.exec(getActionable(itemAt(lines, start)))?.[1]?.trim() : stating;
 		if (titled === undefined || titled === "")
 			throw new Error(
-				`the waypoint "${written}" at ${source}:${at + 1} is under an activity without a title, which is its description. Title the activity's line, as Activity: {what the activity does}.`,
+				`the waypoint "${written}" at ${source}:${at + 1} is under a wayfare without a title, which is its description. Title the wayfare's line, as ${FEATURE_HEADING.wayfare}: {what it does}.`,
 			);
 		const activity = lines.slice(start + 1, at).flatMap((raw, offset) => {
 			const statement = getActionable(raw);

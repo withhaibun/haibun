@@ -11,10 +11,11 @@ import { expectWithinBaseline, REPOSITORY_SCAN_MS, type TFound } from "@haibun/c
 import { importsOf, parsedSource, sourceFiles, TEST_MODULE } from "@haibun/core/lib/test/repository-files.js";
 import { asExpandedFeatures } from "@haibun/core/lib/test/resolver-features.js";
 import { createSteppers } from "@haibun/core/lib/domains/util.js";
+import { FEATURE_HEADING, WAYPOINT_KEYWORD } from "@haibun/core/lib/domains/feature-headings.js";
 import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/activities-stepper.js";
+import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import WebPlaywright from "@haibun/web-playwright";
 import { backgrounds } from "../waypoints/backgrounds/views.feature.ts";
@@ -33,7 +34,7 @@ const INSPECT_CALL = /\.inspect\(\)/g;
 /** The steppers whose steps a waypoint of shu's views calls: core's and web-playwright's. */
 const GENERIC_STEPPERS = [Haibun, VariablesStepper, ActivitiesStepper, LogicStepper, WebPlaywright];
 /** The lines of an activity that are its own and not a step it calls: its heading and the waypoint it states. */
-const NOT_A_CALL = /^(Activity:|waypoint )/;
+const NOT_A_CALL = new RegExp(`^(${FEATURE_HEADING.wayfare}:|${WAYPOINT_KEYWORD} )`);
 /** A line written as a sentence, which is prose. */
 const PROSE = /^[A-Z].*[.!?:;]$/;
 

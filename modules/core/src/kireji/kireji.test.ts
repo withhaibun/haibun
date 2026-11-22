@@ -5,8 +5,9 @@ import { itemAt } from "../lib/domains/item-at.js";
 import { Resolver } from "../lib/actuality/pipelines/resolver.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { OK } from "../lib/domains/protocol.js";
-import { ActivitiesStepper } from "../steps/activities-stepper.js";
+import { ActivitiesStepper } from "../steps/wayfare-stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
+import { FEATURE_HEADING, wayfareHeading } from "../lib/domains/feature-headings.js";
 
 /**
  * Convert a BDD-formatted string back into a kireji feature object, resolving each step's prose
@@ -151,10 +152,10 @@ describe("withAction", () => {
 	});
 
 	it("should handle ensure", () => {
-		const executor = ensure({ outcome: "Activity: deploy release v1.2.0" });
+		const executor = ensure({ outcome: wayfareHeading("deploy release v1.2.0") });
 		const action = executor();
 		expect(action.actionName).toBe("ensure");
-		expect(action.gwta).toBe("ensure Activity: deploy release v1.2.0");
+		expect(action.gwta).toBe(`ensure ${FEATURE_HEADING.wayfare}: deploy release v1.2.0`);
 	});
 	it('should handle the "prose" step generically', () => {
 		const executor = prose({ prose: "this is a test" });
@@ -171,10 +172,10 @@ describe("withAction", () => {
 	});
 
 	it("should handle ensure", () => {
-		const executor = ensure({ outcome: "Activity: deploy release v1.2.0" });
+		const executor = ensure({ outcome: wayfareHeading("deploy release v1.2.0") });
 		const action = executor();
 		expect(action.actionName).toBe("ensure");
-		expect(action.gwta).toBe("ensure Activity: deploy release v1.2.0");
+		expect(action.gwta).toBe(`ensure ${FEATURE_HEADING.wayfare}: deploy release v1.2.0`);
 	});
 });
 
@@ -323,15 +324,15 @@ describe("fromBdd", () => {
 
 		if (false as boolean) {
 			// @ts-expect-error ensure only accepts { outcome }
-			ensure({ basket: "Activity: deploy release v1.2.0" });
+			ensure({ basket: wayfareHeading("deploy release v1.2.0") });
 		}
 		const feature = {
 			"Complex activities and outcomes": [
 				activity({ activity: "prepare environment for staging" }),
 				set({ what: "plan", value: "database migration" }),
 				activity({ activity: "deploy release v1.2.0" }),
-				ensure({ outcome: "Activity: deploy release v1.2.0" }),
-				not({ statement: "Activity: deploy release v1.2.0" }),
+				ensure({ outcome: wayfareHeading("deploy release v1.2.0") }),
+				not({ statement: wayfareHeading("deploy release v1.2.0") }),
 				activity({ activity: "validate metrics for staging" }),
 				prose({ prose: "outcomes orchestrate multi-step activities" }),
 				doSomething({}),
@@ -340,12 +341,12 @@ describe("fromBdd", () => {
 		const bdd = toBdd(feature);
 		expect(lineTrimmed(bdd.content)).toBe(
 			lineTrimmed(`Feature: Complex activities and outcomes
-		  Activity: prepare environment for staging
+		  ${FEATURE_HEADING.wayfare}: prepare environment for staging
 		  set plan to database migration
-		  Activity: deploy release v1.2.0
-		  ensure Activity: deploy release v1.2.0
-		  not Activity: deploy release v1.2.0
-		  Activity: validate metrics for staging
+		  ${FEATURE_HEADING.wayfare}: deploy release v1.2.0
+		  ensure ${FEATURE_HEADING.wayfare}: deploy release v1.2.0
+		  not ${FEATURE_HEADING.wayfare}: deploy release v1.2.0
+		  ${FEATURE_HEADING.wayfare}: validate metrics for staging
 		  prose: outcomes orchestrate multi-step activities
 		  do something
 		`),
@@ -353,12 +354,12 @@ describe("fromBdd", () => {
 		const featureFromBdd = await fromBdd(bdd.content, [...steppers]);
 		const results = executedSteps(featureFromBdd, "Complex activities and outcomes");
 		expect(results).toEqual([
-			{ actionName: "activity", args: { activity: "prepare environment for staging" }, gwta: "Activity: prepare environment for staging" },
+			{ actionName: "activity", args: { activity: "prepare environment for staging" }, gwta: wayfareHeading("prepare environment for staging") },
 			{ actionName: "set", args: { what: "plan", value: "database migration" }, gwta: "set plan to database migration" },
-			{ actionName: "activity", args: { activity: "deploy release v1.2.0" }, gwta: "Activity: deploy release v1.2.0" },
-			{ actionName: "ensure", args: { outcome: "Activity: deploy release v1.2.0" }, gwta: "ensure Activity: deploy release v1.2.0" },
-			{ actionName: "not", args: { statement: "Activity: deploy release v1.2.0" }, gwta: "not Activity: deploy release v1.2.0" },
-			{ actionName: "activity", args: { activity: "validate metrics for staging" }, gwta: "Activity: validate metrics for staging" },
+			{ actionName: "activity", args: { activity: "deploy release v1.2.0" }, gwta: wayfareHeading("deploy release v1.2.0") },
+			{ actionName: "ensure", args: { outcome: wayfareHeading("deploy release v1.2.0") }, gwta: `ensure ${FEATURE_HEADING.wayfare}: deploy release v1.2.0` },
+			{ actionName: "not", args: { statement: wayfareHeading("deploy release v1.2.0") }, gwta: `not ${FEATURE_HEADING.wayfare}: deploy release v1.2.0` },
+			{ actionName: "activity", args: { activity: "validate metrics for staging" }, gwta: wayfareHeading("validate metrics for staging") },
 			{ actionName: "prose", args: { prose: "outcomes orchestrate multi-step activities" }, gwta: "prose: outcomes orchestrate multi-step activities" },
 			{ actionName: "doSomething", args: {}, gwta: "do something" },
 		]);

@@ -7,7 +7,7 @@
 		"authority-stepper",
 		"@haibun/core/lib/test/fake-authority",
 		"blips-stepper",
-		"activities-stepper",
+		"wayfare-stepper",
 		"@haibun/web-server-hono/web-server-stepper",
 		"@haibun/web-playwright/web-playwright",
 		"@haibun/storage-fs/storage-fs",

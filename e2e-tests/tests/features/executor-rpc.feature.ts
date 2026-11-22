@@ -11,7 +11,7 @@ import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.j
 import { withAction } from "@haibun/core/kireji/derivations/withAction.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/activities-stepper.js";
+import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
 
 const { feature, scenario } = withAction(new Haibun());
 const { set, is } = withAction(new VariablesStepper());

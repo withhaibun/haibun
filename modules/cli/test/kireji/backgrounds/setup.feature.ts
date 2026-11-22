@@ -1,5 +1,5 @@
 import { withAction } from "@haibun/core/kireji/derivations/withAction.js";
-import ActivitiesStepper from "@haibun/core/steps/activities-stepper.js";
+import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
 
 const activitiesStepper = new ActivitiesStepper();
 

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { AStepper, READING, type TStepperSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { actionOK } from "@haibun/core/lib/domains/util.js";
 import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
-import ActivitiesStepper from "@haibun/core/steps/activities-stepper.js";
+import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import DebuggerStepper from "@haibun/core/steps/debugger-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";

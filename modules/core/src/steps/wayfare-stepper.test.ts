@@ -1,12 +1,13 @@
 import { describe, it, expect } from "vitest";
 
-import { ActivitiesStepper } from "./activities-stepper.js";
+import { ActivitiesStepper } from "./wayfare-stepper.js";
 import { getDefaultWorld, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import { DOMAIN_WAYPOINT_ARGUMENT } from "../lib/domains/domains.js";
 import { Resolver } from "../lib/actuality/pipelines/resolver.js";
+import { FEATURE_HEADING, wayfareHeading } from "../lib/domains/feature-headings.js";
 
 describe("ActivitiesStepper", () => {
 	/** An activities stepper set in a world, as a run sets it. */
@@ -25,7 +26,7 @@ describe("ActivitiesStepper", () => {
 	describe("a waypoint's rule", () => {
 		it("holds its head, its description, its pattern, in which each placeholder that doesn't name a domain takes a waypoint argument, its proof, its activity and its line", async () => {
 			const stepper = await activities();
-			new Resolver([stepper], [background(["Activity: Log in", 'set loggedIn to "true"', 'waypoint Is logged in as {user} with variable loggedIn is "true"'])]);
+			new Resolver([stepper], [background([wayfareHeading("Log in"), 'set loggedIn to "true"', 'waypoint Is logged in as {user} with variable loggedIn is "true"'])]);
 			const source = { path: "/backgrounds/login.feature" };
 			expect(stepper.steps.apply.rules()).toEqual([
 				{
@@ -41,21 +42,24 @@ describe("ActivitiesStepper", () => {
 		});
 
 		it("applies in the feature that states it, so two features state the same head", async () => {
-			const feature = (path: string) => ({ path, content: ["Activity: Set it", 'set it to "yes"', 'waypoint It is set with variable it is "yes"', "ensure It is set"].join("\n") });
+			const feature = (path: string) => ({
+				path,
+				content: [wayfareHeading("Set it"), 'set it to "yes"', 'waypoint It is set with variable it is "yes"', "ensure It is set"].join("\n"),
+			});
 			const result = await passWithDefaults([feature("/features/a.feature"), feature("/features/b.feature")], [VariablesStepper, ActivitiesStepper, LogicStepper]);
 			expect(result.ok, result.failure?.error?.message).toBe(true);
 		});
 
 		it("is refused where its activity's title, which is its description, is empty", async () => {
 			const stepper = await activities();
-			expect(() => new Resolver([stepper], [background(["Activity:", "waypoint Logged in"])])).toThrow(
-				'the waypoint "Logged in" at /backgrounds/login.feature:2 is under an activity without a title, which is its description. Title the activity',
+			expect(() => new Resolver([stepper], [background([`${FEATURE_HEADING.wayfare}:`, "waypoint Logged in"])])).toThrow(
+				'the waypoint "Logged in" at /backgrounds/login.feature:2 is under a wayfare without a title, which is its description. Title the wayfare',
 			);
 		});
 
 		it("is refused where two lines state its head", async () => {
 			const stepper = await activities();
-			const twice = ["Activity: Log in", "waypoint Logged in", "Activity: Log in again", "waypoint Logged in"];
+			const twice = [wayfareHeading("Log in"), "waypoint Logged in", wayfareHeading("Log in again"), "waypoint Logged in"];
 			expect(() => new Resolver([stepper], [background(twice)])).toThrow('the waypoint "Logged in" is stated at /backgrounds/login.feature:2 and at /backgrounds/login.feature:4');
 		});
 	});
@@ -66,7 +70,7 @@ describe("ActivitiesStepper", () => {
 		it("should execute outcome on first ensure", async () => {
 			const background = {
 				path: "/backgrounds/test.feature",
-				content: `Activity: Test
+				content: `${FEATURE_HEADING.wayfare}: Test
 waypoint Task completed with set result to "done"`,
 			};
 
@@ -87,12 +91,12 @@ variable result is "done"`,
 				path: "/features/test.feature",
 				content: `ordered set of client status is ["negotiating" "agreed"]
 
-Activity: Engage a client
+${FEATURE_HEADING.wayfare}: Engage a client
 set {name}/signed as client status to "negotiating"
 set {name}/popular as client status to "negotiating"
 waypoint Engaged {name} with variable {name}/signed exists
 
-Activity: Foster a client
+${FEATURE_HEADING.wayfare}: Foster a client
 increment {name}/{concern}
 waypoint {name} is past negotiating on {concern} with variable {name}/{concern} is more than "negotiating"
 
@@ -112,7 +116,7 @@ variable Le Artiste/signed is "agreed"`,
 		it("binds a waypoint argument to the quoted text its placeholder matches, or to the value of the variable it refers to", async () => {
 			const feature = {
 				path: "/features/test.feature",
-				content: `Activity: Greet a guest
+				content: `${FEATURE_HEADING.wayfare}: Greet a guest
 set {who} greeted to "yes"
 waypoint Greeted {who} with variable {who} greeted is "yes"
 
@@ -130,7 +134,7 @@ variable Ada greeted is "yes"`,
 		it("reads an argument as its value where a variable has that value as its name, and reads that variable where the line names it in backticks", async () => {
 			const feature = {
 				path: "/features/test.feature",
-				content: `Activity: Note a guest
+				content: `${FEATURE_HEADING.wayfare}: Note a guest
 set noted to {who}
 set held to \`{who}\`
 waypoint Noted {who} with variable noted is {who}
