@@ -32,6 +32,7 @@ import {
 	DOMAIN_VARIABLE_VALUE,
 	DOMAIN_TEMPLATE,
 	DOMAIN_HYPERMEDIA_DECLARATION,
+	DOMAIN_LINK,
 	DOMAIN_SET_VALUES,
 	parseQuotedOrWordList,
 	normalizeDomainKey,
@@ -40,6 +41,7 @@ import {
 	registerDomains,
 	registeredDomain,
 } from "../lib/domains/domains.js";
+import { DOMAIN_URL_PARTS, ParsedUrlSchema, UrlPartsSchema } from "../lib/domains/url-parts.js";
 import { fromJsonText } from "../lib/domains/json-text.js";
 import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
 import { HypermediaContextSchema, hypermediaDomainFromContext, type THypermediaContext } from "../lib/domains/hypermedia.js";
@@ -78,6 +80,7 @@ const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 		domains: [
 			{ selectors: [DOMAIN_VARS_SNAPSHOT], schema: VarsSnapshotSchema, description: "Snapshot of feature variables", ui: { summary: varsSummary } },
 			{ selectors: [DOMAIN_VAR_SNAPSHOT], schema: VarSnapshotSchema, description: "Snapshot of a single variable", ui: { summary: varSummary } },
+			{ selectors: [DOMAIN_URL_PARTS], schema: UrlPartsSchema, description: "A URL's parts, as the URL Standard names them, with each query parameter by its name" },
 		],
 	}),
 });
@@ -165,6 +168,16 @@ class VariablesStepper extends AStepper implements IHasCycles {
 					{ term: what, value: result.value, domain: DOMAIN_STRING, origin: Origin.var, secret: result.secret },
 					provenanceFromFeatureStep(featureStep),
 				);
+			},
+		},
+		parseUrl: {
+			gwta: `parse URL {url: ${DOMAIN_LINK}}`,
+			description:
+				"Reads a URL into its parts, as the URL Standard names them: its href, origin, protocol, host, hostname, port, pathname, search and hash, and each query parameter by its name. `set {what} from` holds them, so a line reads a parameter a redirect carries. Refuses text that isn't a URL.",
+			contract: { products: DOMAIN_URL_PARTS, changes: [] },
+			action: ({ url }) => {
+				const parsed = ParsedUrlSchema.safeParse(url);
+				return parsed.success ? actionOKWithProducts(parsed.data) : actionNotOK(`${url} isn't a URL, so it isn't read into its parts`);
 			},
 		},
 		setFromStatement: {

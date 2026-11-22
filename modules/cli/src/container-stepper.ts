@@ -1,0 +1,56 @@
+/**
+ * ContainerStepper starts a service a feature reaches on the host's network, such as a peer instance, from its image: it starts the
+ * container with its environment, waits until a GET of the step's address returns a success status, runs commands in it without a
+ * shell, and removes each container it started as the feature closes, with its storage.
+ */
+import { AStepper, type IHasCycles, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
+import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
+import { DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
+import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { CONTAINER_CAPABILITIES, CONTAINER_DOMAIN, containerDomainDefinitions } from "./domains/containers.js";
+import { commandIn, removeContainers, startContainer } from "./pipelines/containers.js";
+import { containerPorts } from "./root.js";
+import type { TContainerPorts } from "./ports.js";
+
+export default class ContainerStepper extends AStepper implements IHasCycles {
+	description = "Starts containers on the host's network from their images, runs commands in them, and removes them as the feature closes";
+
+	/** Protected so a test subclass holds containers without `docker`. */
+	protected ports: TContainerPorts = containerPorts();
+	/** The containers this feature started, which it removes as it closes. */
+	private readonly started = new Set<string>();
+
+	cycles: IStepperCycles = {
+		getConcerns: () => ({ domains: containerDomainDefinitions }),
+		endFeature: async (endFeature?: TEndFeature) => {
+			if (!endFeature?.shouldClose) return;
+			await removeContainers(this.ports, this.started);
+			this.started.clear();
+		},
+	};
+
+	steps = declareSteps({
+		startContainer: {
+			gwta: `start container {name: ${CONTAINER_DOMAIN.name}} from image {image: ${CONTAINER_DOMAIN.image}} on the host's network with {environment: ${CONTAINER_DOMAIN.environment}} once {ready: ${DOMAIN_LINK}} answers`,
+			description:
+				"Starts a container from the image, on the host's network with the environment, and waits until a GET of the address returns a success status. The feature removes the container, with its storage, as it closes. Fails where the image doesn't start, a container of the name exists, or a GET of the address fails until the time runs out, which removes the container.",
+			capability: CONTAINER_CAPABILITIES.start,
+			contract: { products: CONTAINER_DOMAIN.started, changes: [] },
+			action: async ({ name, image, environment, ready }) => {
+				await startContainer(this.ports, { name, image, environment, ready });
+				this.started.add(name);
+				return actionOKWithProducts({ name, image, ready });
+			},
+		},
+		runInContainer: {
+			gwta: `run {command: ${CONTAINER_DOMAIN.command}} in container {name: ${CONTAINER_DOMAIN.name}}`,
+			description: "Runs the command, given as its arguments, in a container this feature started, and returns what it wrote to its output. Fails where the command fails.",
+			capability: CONTAINER_CAPABILITIES.run,
+			contract: { products: CONTAINER_DOMAIN.output, changes: [] },
+			action: async ({ command, name }) => {
+				if (!this.started.has(name)) return actionNotOK(`the container ${name} wasn't started by this feature, so a command isn't run in it`);
+				return actionOKWithProducts(await commandIn(this.ports, name, command));
+			},
+		},
+	});
+}

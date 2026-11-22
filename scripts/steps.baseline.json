@@ -1,6 +1,9 @@
 {
 	".": {
-		"declares steps": 203
+		"declares steps": 206
+	},
+	"modules/cli/src/container-stepper.ts": {
+		"has at most one call site: ContainerStepper.runInContainer": 1
 	},
 	"modules/cli/src/instance-stepper.ts": {
 		"has at most one call site: InstanceStepper.reachInstance": 1,
@@ -46,6 +49,7 @@
 		"has at most one call site: UrakataStepper.urakataIsRunning": 1
 	},
 	"modules/core/src/steps/variables-stepper.ts": {
+		"has at most one call site: VariablesStepper.parseUrl": 1,
 		"has at most one call site: VariablesStepper.unset": 1
 	},
 	"modules/core/src/steps/wayfare-stepper.ts": {

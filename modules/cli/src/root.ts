@@ -15,7 +15,8 @@ import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 import * as actualities from "./adapters/actualities.js";
 import { fileSystem, processes } from "./adapters/processes.js";
 import { groupPorts } from "./adapters/groups.js";
-import type { TCliPorts, THosts, TSupervisorPorts } from "./ports.js";
+import { dockerContainers } from "./adapters/docker-containers.js";
+import type { TCliPorts, TContainerPorts, THosts, TSupervisorPorts } from "./ports.js";
 import path from "node:path";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
 
@@ -47,3 +48,6 @@ export const supervisorPorts: TSupervisorPorts = { fs: fileSystem, actualities, 
 
 /** The directory a base names, by its path from `from` or by a package's export, which is found from `from` as Node finds a package. */
 export const locatedBase = (named: string, from: string): string => (namesPackage(named) ? supervisorPorts.fs.packageLocation(named, from) : path.resolve(from, named));
+
+/** The containers a feature starts, through `docker`, and the clock that times their readiness. */
+export const containerPorts = (): TContainerPorts => ({ containers: dockerContainers, clock: actualityClock() });

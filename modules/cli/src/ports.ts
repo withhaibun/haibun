@@ -14,6 +14,7 @@ import type { THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js"
 import type { TRemoteSteps } from "@haibun/core/lib/transport/ports.js";
 import type * as actualities from "./adapters/actualities.js";
 import type { TGroup } from "./domains/groups.js";
+import type { TContainerSpec } from "./domains/containers.js";
 import type { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 
 /** A group's actualities file: an actuality's place in it, the outcome it records, and the records it writes and clears. */
@@ -51,3 +52,17 @@ export type THosts = { begin(origin: string): Promise<THandshake>; steps(origin:
 
 /** The ports that fork the instances and runs of a supervisor, read their configurations and actualities, and call their hosts. */
 export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities"> & { processes: TProcesses; hosts: THosts };
+
+/** The containers a feature starts on the host's network: a start from an image, a command run in one, its removal, the labels of a
+ *  container a name holds, and whether a GET of an address returns a success status. */
+export type TContainers = {
+	start(spec: Omit<TContainerSpec, "ready">): Promise<void>;
+	exec(name: string, command: string[]): Promise<{ stdout: string }>;
+	remove(name: string): Promise<void>;
+	/** The labels of the container `name` holds: null for one without labels, and undefined where the name doesn't hold one. */
+	labelsOf(name: string): Promise<Record<string, string> | null | undefined>;
+	succeeds(url: string): Promise<boolean>;
+};
+
+/** The containers a feature starts, and the clock that times their readiness. */
+export type TContainerPorts = { containers: TContainers; clock: Pick<TClock, "now" | "wait"> };

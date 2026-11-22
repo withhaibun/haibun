@@ -607,3 +607,23 @@ describe("a source property compared at the source", () => {
 		expect(growth, "a thousand reads of a four-megabyte text hold its bytes at most a few times over").toBeLessThan(64 * 1024 * 1024);
 	});
 });
+
+describe("parse URL", () => {
+	const steppers = [VariablesStepper, Haibun];
+	it("reads a URL into its parts, which `set from` holds, so a line reads a query parameter a redirect carries", async () => {
+		const content = [
+			'set "authorized" from parse URL "http://127.0.0.1:8090/oauth/oob?code=ABC123&state=s#done"',
+			'variable authorized.searchParams.code is "ABC123"',
+			'variable authorized.origin is "http://127.0.0.1:8090"',
+			'variable authorized.pathname is "/oauth/oob"',
+			'variable authorized.hash is "#done"',
+		].join("\n");
+		const res = await passWithDefaults(content, steppers);
+		expect(res.ok, res.failure?.error.message).toBe(true);
+	});
+
+	it("refuses text that isn't a URL", async () => {
+		const res = await failWithDefaults('set "authorized" from parse URL "not a url"', steppers);
+		expect(res.failure?.error.message).toContain("isn't a URL");
+	});
+});
