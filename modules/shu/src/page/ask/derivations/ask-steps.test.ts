@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { ASK_PARAM, CONVERSATION_DOMAIN, CONVERSATION_LINK, CONVERSATION_MODEL_CLASS, SESSION_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { hostScopedMethodName, stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { persistedTypeDefinition, stepsShown } from "../../../test/setup.js";
 import { stepListOf } from "../../machines/registry.js";
 import { CHAT_DOMAINS } from "../components/chat-pane.test-fake.js";
@@ -72,6 +72,13 @@ describe("the conversations a page offers", () => {
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")]));
 		const list = stepListOf(stepsShown([...["ModelStepper", "GroupStepper"].flatMap(conversationSteps), keepsFile], CHAT_DOMAINS, catalog));
 		expect(conversationsOf(list, catalog).map(({ steps }) => steps.file?.method)).toEqual([keepsFile.method, keepsFile.method]);
+	});
+
+	it("takes a conversation's steps from its own host, apart from another host's stepper of the same name", () => {
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Group", "GroupStepper")]));
+		const remote = conversationSteps("GroupStepper").map((step) => ({ ...step, method: hostScopedMethodName(12, step.method) }));
+		const list = stepListOf(stepsShown([...conversationSteps("GroupStepper"), ...remote], CHAT_DOMAINS, catalog));
+		expect(conversationsOf(list, catalog).map(({ steps }) => [steps.ask.method, steps.session?.method])).toEqual([["GroupStepper-ask", "GroupStepper-session"]]);
 	});
 
 	it("leaves out a target type whose step the page doesn't hold", () => {

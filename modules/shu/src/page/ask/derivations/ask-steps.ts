@@ -2,13 +2,14 @@
  * The conversations a page offers, found through core's conversation contract rather than by the names a stepper gives its methods:
  * each type that states itself a conversation target (`CONVERSATION_MODEL_CLASS`) names, by its `converse` link, the step that sends its
  * records a turn, which takes a question and returns a response; and the steps of that step's stepper that return a session, the
- * sessions and a turn's key are that conversation's. A question's file is the question's, whichever target it is sent to, so the one
- * step the page holds that keeps a file is each conversation's. A deployment offers one conversation for each target type, a model's
+ * sessions and a turn's key are that conversation's, on its host. A question's file is the question's, whichever target it is sent to, so
+ * the one step of the conversation's host that keeps a file is each conversation's. A deployment offers one conversation for each target type, a model's
  * and a group's among them.
  */
 import { CONVERSATION_DOMAIN, CONVERSATION_LINK, CONVERSATION_MODEL_CLASS } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import { hostOfMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TStepList } from "../../machines/registry.js";
 import { stepsJoining } from "../../derivations/steps.js";
 
@@ -26,10 +27,10 @@ function onePage(steps: TStepDefinition[], what: string): TStepDefinition | unde
 	return first;
 }
 
-/** Returns the one step of `steps` that `stepper` declares, or undefined where its steps leave it out. Throws where it declares more than one. */
-function ofStepper(steps: TStepDefinition[], stepper: string, what: string): TStepDefinition | undefined {
-	const declared = steps.filter((step) => step.stepperName === stepper);
-	return onePage(declared, what);
+/** Whether `step` runs on the host the conversation's `ask` runs on: this page's own instance, or the one another host's method names. A conversation's
+ *  steps are those of its own host, since another host's stepper of the same name holds another instance's sessions. */
+function onHostOf(ask: TStepDefinition, step: TStepDefinition): boolean {
+	return hostOfMethodName(step.method) === hostOfMethodName(ask.method);
 }
 
 /** Returns the conversation of `targetType`, whose `converse` link names `method`, or undefined where the page doesn't hold the step or
@@ -40,11 +41,13 @@ function conversationOf(list: TStepList, targetType: string, method: string): TC
 	const answers = stepsJoining(list, CONVERSATION_DOMAIN.RESPONSE).returning;
 	if (!stepsJoining(list, CONVERSATION_DOMAIN.QUESTION).taking.includes(ask) || !answers.includes(ask))
 		throw new Error(`${targetType}'s ${CONVERSATION_LINK} link names ${method}, which doesn't take ${CONVERSATION_DOMAIN.QUESTION} and return ${CONVERSATION_DOMAIN.RESPONSE}`);
-	const returning = (domain: string): TStepDefinition | undefined => ofStepper(stepsJoining(list, domain).returning, ask.stepperName, `return ${domain}`);
+	const onHost = (step: TStepDefinition): boolean => onHostOf(ask, step);
+	const ofAsk = (step: TStepDefinition): boolean => onHost(step) && step.stepperName === ask.stepperName;
+	const returning = (domain: string): TStepDefinition | undefined => onePage(stepsJoining(list, domain).returning.filter(ofAsk), `return ${domain}`);
 	const session = returning(CONVERSATION_DOMAIN.SESSION);
 	const sessions = returning(CONVERSATION_DOMAIN.SESSIONS);
 	const turnKey = returning(CONVERSATION_DOMAIN.TURN_KEY);
-	const file = onePage(stepsJoining(list, CONVERSATION_DOMAIN.FILE).returning, `return ${CONVERSATION_DOMAIN.FILE}`);
+	const file = onePage(stepsJoining(list, CONVERSATION_DOMAIN.FILE).returning.filter(onHost), `return ${CONVERSATION_DOMAIN.FILE}`);
 	const steps: TAskSteps = { ask, ...(session ? { session } : {}), ...(sessions ? { sessions } : {}), ...(turnKey ? { turnKey } : {}), ...(file ? { file } : {}) };
 	return { targetType, steps };
 }

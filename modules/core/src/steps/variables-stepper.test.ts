@@ -1,3 +1,5 @@
+import v8 from "node:v8";
+import { runInNewContext } from "node:vm";
 import { it, expect, describe } from "vitest";
 
 import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults } from "../lib/test/lib.js";
@@ -23,6 +25,16 @@ import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
 import { runAuthorizedWith } from "../lib/domains/capability-context.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];
+
+/** The heap the process holds after a full collection, so a measure counts what code retains and not garbage a collection
+ *  hasn't reached yet, which grows in a loaded parallel run. The collector is exposed for this read alone. */
+function retainedHeap(): number {
+	v8.setFlagsFromString("--expose-gc");
+	const collect: unknown = runInNewContext("gc");
+	if (typeof collect !== "function") throw new Error("V8 didn't expose its collector, so the retained heap isn't measured");
+	collect();
+	return process.memoryUsage().heapUsed;
+}
 
 describe("vars", () => {
 	it("assigns", async () => {
@@ -588,10 +600,10 @@ describe("a source property compared at the source", () => {
 		const read = 'set f as file-path to "big.txt"\nvariable f.text contains "x"';
 		const feature = [{ path: "/features/heap.feature", content: `${read}\n`.repeat(1_001) }];
 		await passWithDefaults(feature, withStorage);
-		const before = process.memoryUsage().heapUsed;
+		const before = retainedHeap();
 		const res = await passWithDefaults(feature, withStorage);
 		expect(res.ok).toBe(true);
-		const growth = process.memoryUsage().heapUsed - before;
+		const growth = retainedHeap() - before;
 		expect(growth, "a thousand reads of a four-megabyte text hold its bytes at most a few times over").toBeLessThan(64 * 1024 * 1024);
 	});
 });
