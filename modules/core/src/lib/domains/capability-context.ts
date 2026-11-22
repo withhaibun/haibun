@@ -16,7 +16,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
-import { Access, narrowerCeiling, type AccessLevel, type TTypeLevels } from "./resources.js";
+import { Access, AccessLevelSchema, narrowerCeiling, type AccessLevel, type TTypeLevels } from "./resources.js";
 import { capabilityAllows, EVERY_ACTION, lackedAction, readAction, readCeilingOf, writtenAt, type TAccessBound, type TCalled } from "./actions.js";
 import { RestsOnSchema, type TActingFor, type TRestsOn } from "./authority-types.js";
 import type { THaibunLogLevel } from "./protocol.js";
@@ -62,6 +62,8 @@ const CallContextSchema = z
 		readScope: z.custom<TReadScope>().optional(),
 		stated: z.object({ scope: z.custom<TReadScope>().optional() }).optional(),
 		asOf: z.array(z.number()).readonly().optional(),
+		/** The level each record the call writes is stored at where the write doesn't state one and the store doesn't hold the record. */
+		writeLevel: AccessLevelSchema.optional(),
 		ask: z.string().optional(),
 		shown: ActionsSchema,
 		step: z.custom<TStepInFlight>().optional(),
@@ -71,6 +73,10 @@ const CallContextSchema = z
 export type TCallContext = z.infer<typeof CallContextSchema>;
 
 const callStore = new AsyncLocalStorage<TCallContext>();
+
+/** The level the call in progress writes its records at, where a combinator states it (`at {accessLevel}, {statement}`), or undefined
+ *  where each record is written at the level its write or its type states. */
+export const callWriteLevel = (): AccessLevel | undefined => inCall()?.writeLevel;
 
 /** Runs `within` as the call `call` states. */
 export function runInCall<T>(call: TCallContext, within: () => T): T {

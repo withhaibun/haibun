@@ -34,6 +34,7 @@
 	"GraphSourceStepper.graphQuery": "Read:public",
 	"GraphSourceStepper.showAxioms": "Read:public",
 	"Haibun.asOf": "Read:public",
+	"Haibun.atAccess": "Haibun:atAccess",
 	"Haibun.atLeast": "Read:public",
 	"Haibun.backgrounds": "Haibun:backgrounds",
 	"Haibun.before": "Read:public",

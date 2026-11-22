@@ -1,0 +1,64 @@
+/**
+ * An edit of a record core's store holds: with levels, the store holds its records as their record and runs the edit specification;
+ * without them, it holds each record as it was served, and doesn't stamp it. A type that states its edits or names its records from a
+ * text is refused where its schema doesn't hold the fields they write.
+ */
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import {
+	Access,
+	EDIT_REVISIONS,
+	HAIBUN_RECORD_NAMESPACE,
+	LinkRelations,
+	PersistedVertexSchema,
+	REVISION_LABEL,
+	type TDomainDefinition,
+	type THypermediaTopology,
+} from "../../domains/resources.js";
+import { mapDefinitionsToDomains } from "../../domains/domains.js";
+import { accessBound, writeBound } from "../../domains/capability-context.js";
+import { readDeclarationsOf } from "../../records/derivations/read-records.js";
+import { UPDATED } from "../../records/derivations/record-edits.js";
+import { DRAFT, DraftSchema, draftDefinition, EDITS_DOMAINS, describeStoreEdits, WRITTEN, type TEditClock } from "../../test/store-edits-conformance.js";
+import type { TStoreLevels } from "../ports.js";
+import { newStoreChain, QuadStore } from "./quad-store.js";
+
+/** Each type a case writes, written at public. */
+const declared = (type: string) => ({ type, levels: [Access.public] });
+/** A store's levels whose clock reads `clock`, so each write's time is the one a case states. */
+/** The step a case's write runs in, and the writes it may make, each unstated, since a case writes outside a step. */
+const outsideStep = () => undefined;
+const levelsAt = (clock: TEditClock): TStoreLevels => ({
+	bound: accessBound,
+	writeBound,
+	declared,
+	stepWrites: outsideStep,
+	currentStep: outsideStep,
+	recordTime: () => clock.now,
+});
+
+describeStoreEdits("in memory, with levels", (domains, clock) => new QuadStore(newStoreChain(), levelsAt(clock), () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE)));
+
+describe("a record a store without levels holds", () => {
+	it("is held as it was served, without a stamp or a Revision", async () => {
+		const store = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(EDITS_DOMAINS, HAIBUN_RECORD_NAMESPACE));
+		await store.merge({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN });
+		await store.merge({ "@type": DRAFT, id: "d1", title: "Second" });
+		expect((await store.readRecord({ label: DRAFT, schema: DraftSchema }, "d1"))?.updated).toBeUndefined();
+		expect(await store.query({ namedGraph: REVISION_LABEL })).toEqual([]);
+	});
+});
+
+describe("a type that states its edits or names its records from a text", () => {
+	const shaped = (fields: z.ZodRawShape, topology: Pick<THypermediaTopology, "edits" | "nameFrom">): TDomainDefinition => ({
+		...draftDefinition,
+		schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), ...fields }),
+		topology: { persistedAs: DRAFT, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel }, ...topology },
+	});
+
+	it("is refused where its schema doesn't hold the field an edit is stamped on, or the fields a name is read from and written to", () => {
+		expect(() => mapDefinitionsToDomains([shaped({}, { edits: { revisions: EDIT_REVISIONS.replaced } })])).toThrow(`doesn't hold ${UPDATED}`);
+		expect(() => mapDefinitionsToDomains([shaped({ text: z.string() }, { nameFrom: "text" })])).toThrow("name, which its text states");
+		expect(() => mapDefinitionsToDomains([shaped({ name: z.string() }, { nameFrom: "text" })])).toThrow("text, which names its records");
+	});
+});

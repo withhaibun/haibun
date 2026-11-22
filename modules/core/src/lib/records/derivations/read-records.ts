@@ -47,6 +47,7 @@ import {
 	type TRecordKey,
 	type TRecordNamespace,
 	type TRegisteredDomain,
+	type TEditRevisions,
 } from "../../domains/resources.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { recordIri } from "./record-iri.js";
@@ -82,6 +83,10 @@ export type TReadDeclaration = {
 	links?: Readonly<Record<string, TOfferedCall>>;
 	/** Set where the type's records record what actuality did, which a step's contract doesn't list. */
 	observesActuality?: true;
+	/** How an edit of a record is kept, where the type states it. */
+	edits?: { revisions: TEditRevisions };
+	/** The content field whose text names each record, where the type states it. */
+	nameFrom?: string;
 };
 
 /** Returns the links of the calls a record offers: under each call's rel, its step's method, the parameter that takes the record by
@@ -117,7 +122,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 	const declarationOf = (label: string): TReadDeclaration | undefined => {
 		const domain = persistedDomainOf(domains, label);
 		if (!domain) return undefined;
-		const { id, heldBy, digests, keys, links, observesActuality } = domain.topology;
+		const { id, heldBy, digests, keys, links, observesActuality, edits, nameFrom } = domain.topology;
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
 		const contents = contentFieldsOf(domain.topology.properties);
@@ -135,6 +140,8 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 			...(contents.length === 0 ? {} : { contents }),
 			...(links === undefined || Object.keys(links).length === 0 ? {} : { links }),
 			...(observesActuality === undefined ? {} : { observesActuality }),
+			...(edits === undefined ? {} : { edits }),
+			...(nameFrom === undefined ? {} : { nameFrom }),
 		};
 	};
 	const declarations: TReadDeclarations = {

@@ -5,8 +5,12 @@
  */
 import { fromJsonText } from "../../domains/json-text.js";
 import {
+	BODY_LABEL,
+	BodySchema,
 	COMMENT_LABEL,
 	LinkRelations,
+	withinAccess,
+	type AccessLevel,
 	READING_LABEL,
 	ReadingSchema,
 	SEQ_PATH_LABEL,
@@ -14,7 +18,7 @@ import {
 	StatedRecordSchema,
 	anchorPart,
 	assertCommentGrounded,
-	commentName,
+	textName,
 	type TDiscourseStore,
 	type TPart,
 	type TQuoteAnchor,
@@ -27,6 +31,7 @@ import type { TLinkVocabulary, TTypedLinkFact } from "../../domains/typed-links.
 import { recordOf, type TRecordReader } from "./record-reads.js";
 import { anchorSourceOf, quotedBodiesOf } from "./anchor-digests.js";
 import type { IQuadStore } from "../../steps/ports.js";
+import { callWriteLevel } from "../../domains/capability-context.js";
 import { referenceTo } from "../domains/unit.js";
 
 /** The store a reading writes and reads: the discourse writes and the read of records. */
@@ -147,11 +152,21 @@ export async function createComment(
 		body: text,
 		...(stated?.start ? { startedAtTime: stated.start } : {}),
 		...(stated?.end ? { endedAtTime: stated.end } : {}),
-		name: commentName(text),
 		...stated?.edges,
 	});
 	await readTypedLinks(store, vocab, { label: COMMENT_LABEL, id: commentId }, text, provenance);
 	return commentId;
+}
+
+/** Refuses a note at `level` that quotes `source`, a Body held at a narrower level, since its anchor would carry the Body's passage to
+ *  readers the Body doesn't reach. */
+async function assertQuotedWithin(store: Pick<IQuadStore, "readRecord">, source: TAnchorSource, level: AccessLevel): Promise<void> {
+	const held = await store.readRecord({ label: BODY_LABEL, schema: BodySchema }, source.id);
+	if (held === undefined) throw new Error(`the Body ${source.id} an annotation quotes isn't held, so its level isn't read`);
+	if (!withinAccess(held.accessLevel, level))
+		throw new Error(
+			`an annotation at ${level} quotes the Body ${source.id}, which is ${held.accessLevel}: its anchor would carry the passage further than the Body reaches. Write the annotation at ${held.accessLevel}, or narrower`,
+		);
 }
 
 /** Writes a W3C Web Annotation anchored in (label, id): the anchor passage (oa:hasTarget), the note and, for a linking
@@ -171,10 +186,19 @@ export async function writeAnnotation(
 	// A part's own fields, without the note's, are what its anchor's selector states.
 	const part = { exact: a.exact, ...(a.prefix === undefined ? {} : { prefix: a.prefix }), ...(a.suffix === undefined ? {} : { suffix: a.suffix }) };
 	const bodies = await quotedBodiesOf(store, a);
-	const { specificResourceId } = await anchorPart(store, anchorSourceOf(a, bodies, part, a.quoted), part, { label: commentName(a.text) });
+	const sources = [part, ...(a.links === undefined ? [] : a.links)].map((quoted) => anchorSourceOf(a, bodies, quoted, a.quoted));
+	// A note written at a level its call states (`at access {level}, …`) doesn't carry a passage further than its Body reaches.
+	const level = callWriteLevel();
+	if (level !== undefined) for (const source of sources) await assertQuotedWithin(store, source, level);
+	const [source, ...linked] = sources;
+	if (source === undefined) throw new Error(`the annotation of ${a.label} "${a.id}" doesn't state the passage it anchors`);
+	const { specificResourceId } = await anchorPart(store, source, part, { label: textName(a.text) });
 	const linkedSpecificResourceIds: string[] = [];
-	for (const link of a.links === undefined ? [] : a.links)
-		linkedSpecificResourceIds.push((await anchorPart(store, anchorSourceOf(a, bodies, link, a.quoted), link)).specificResourceId);
+	for (const [at, link] of (a.links === undefined ? [] : a.links).entries()) {
+		const linkSource = linked[at];
+		if (linkSource === undefined) throw new Error(`the annotation of ${a.label} "${a.id}" doesn't read the Body of its link ${at}`);
+		linkedSpecificResourceIds.push((await anchorPart(store, linkSource, link)).specificResourceId);
+	}
 	const reference = (id: string) => referenceTo(SPECIFIC_RESOURCE_LABEL, id);
 	const links = linkedSpecificResourceIds.length === 0 ? {} : { [LinkRelations.LINKS_TO.rel]: linkedSpecificResourceIds.map(reference) };
 	const edges = { [LinkRelations.TARGET.rel]: reference(specificResourceId), ...links };

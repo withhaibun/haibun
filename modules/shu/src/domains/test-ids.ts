@@ -158,7 +158,7 @@ export const SHU_TEST_IDS = {
 	},
 	/** An action, by the steps this page may call that it allows. */
 	/** A thread's cards: each card's type and who sent it. */
-	THREAD: { ITEM_TYPE: "thread-item-type", SENDER: "thread-sender", UNREPLIED: "thread-unreplied" },
+	THREAD: { ITEM_TYPE: "thread-item-type", SENDER: "thread-sender", UNREPLIED: "thread-unreplied", EDITED: "thread-edited" },
 	ACTION_COLUMN: { ROOT: "action-column", STEP: "action-column-step", REQUIRER: "action-column-requirer", HOLDS: "action-column-holds" },
 	/** A step as actuality declares it: its line, the domain of each argument and of what it returns, and its choice. */
 	STEP_DEFINITION: {

@@ -148,6 +148,7 @@ export const DCTERMS_CONFORMS_TO = "dcterms:conformsTo" as const;
 export const DCTERMS_DESCRIPTION = "dcterms:description" as const;
 export const DCTERMS_IDENTIFIER = "dcterms:identifier" as const;
 export const DCTERMS_REPLACES = "dcterms:replaces" as const;
+export const DCTERMS_IS_VERSION_OF = "dcterms:isVersionOf" as const;
 export const DCTERMS_REQUIRES = "dcterms:requires" as const;
 export const EARL_ASSERTED_BY = "earl:assertedBy" as const;
 export const EARL_ASSERTION = "earl:Assertion" as const;

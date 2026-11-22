@@ -12,7 +12,16 @@ import { MEDIA_TYPE } from "../domains/media-types.js";
 import { mediaTypeForPath } from "../domains/media-type-extensions.js";
 import { storageFilesOf } from "../domains/storage-port.js";
 import { RDFS_DATATYPE } from "../domains/vocabularies.js";
-import { Access, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, type TCoercionSite, type TDomainDefinition } from "../domains/resources.js";
+import {
+	Access,
+	AccessLevelSchema,
+	AccessQueryLevelSchema,
+	DOMAIN_PERSISTED_TYPE,
+	HELD_BY,
+	LinkRelations,
+	type TCoercionSite,
+	type TDomainDefinition,
+} from "../domains/resources.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import type { TStepValue } from "../domains/protocol.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema } from "../domains/typed-links.js";
@@ -36,6 +45,8 @@ import {
 	DOMAIN_PERSISTED_TYPES,
 	DOMAIN_BACKGROUND_NAMES,
 	DOMAIN_STEP_PATH,
+	DOMAIN_ACCESS_LEVEL,
+	DOMAIN_WRITE_LEVEL,
 	DOMAIN_DURATION,
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_STEP_METHOD,
@@ -58,6 +69,7 @@ import {
 	mapDefinitionsToDomains,
 	recordIdInputSchema,
 	NameSchema,
+	createEnumDomainDefinition,
 } from "../domains/domains.js";
 import { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema } from "../domains/value-schemas.js";
 import { findFeatureStepsFromStatement } from "../actuality/pipelines/resolver.js";
@@ -211,6 +223,14 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		schema: StepPathSchema,
 		description: "A step's place in actuality: its dot-joined sequence path, such as 0.1.5.3, or an id that begins with one, as an event's does.",
 	},
+	// A line names a level by its word, as written. A read at `all` returns records at every level; a record is stored at a level, so a
+	// write takes DOMAIN_WRITE_LEVEL, which refuses `all`.
+	createEnumDomainDefinition({
+		name: DOMAIN_ACCESS_LEVEL,
+		values: [...AccessQueryLevelSchema.options],
+		description: "The access level of a read: a storage level (private, public, opened), or all of them.",
+	}),
+	createEnumDomainDefinition({ name: DOMAIN_WRITE_LEVEL, values: [...AccessLevelSchema.options], description: "The level a record is written at: public, opened or private." }),
 	{ selectors: [DOMAIN_DURATION], schema: DurationSchema, description: "A length of time, given as seconds or milliseconds, such as 2s or 30 ms, read as milliseconds." },
 	{
 		selectors: [DOMAIN_FIELD_COMPARISON],

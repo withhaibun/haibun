@@ -34,6 +34,9 @@ import {
 	BODY_LABEL,
 	SOURCE_DIGEST,
 	type TDiscourseStore,
+	Access,
+	ACCESS_BROADEST_FIRST,
+	type AccessLevel,
 } from "./resources.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import type { QuadStore } from "../steps/pipelines/quad-store.js";
@@ -49,6 +52,8 @@ import { recordOf } from "../records/pipelines/record-reads.js";
 import { RelSchema, getJsonLdContext, buildConcernCatalog } from "./hypermedia.js";
 import { mapDefinitionsToDomains } from "./domains.js";
 import { writeAnnotation } from "../records/pipelines/discourse-writes.js";
+import { callerAt, runInCall } from "./capability-context.js";
+import { EVERY_ACTION } from "./actions.js";
 import {
 	AS_AUDIENCE,
 	AS_TO,
@@ -792,6 +797,22 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		await store.merge({ ...DOC, content: "Here is a passage of the document, edited." });
 		const edited = await writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.3") }, note);
 		expect(edited.specificResourceId, "an anchor into the edited text").not.toBe(first.specificResourceId);
+	});
+
+	it("writes a note and its anchor at the level its call states, and refuses a level broader than the quoted Body's", async () => {
+		const leveled = storeOfDomains([commentDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition], {
+			...TEST_LEVELS,
+			declared: (type) => ({ type, levels: ACCESS_BROADEST_FIRST }),
+		});
+		await leveled.merge({ ...DOC, accessLevel: Access.opened });
+		const atLevel = <T>(writeLevel: AccessLevel, write: () => Promise<T>) => runInCall({ ...callerAt({ held: [EVERY_ACTION], principal: undefined }), writeLevel }, write);
+		const { commentId, specificResourceId } = await atLevel(Access.opened, () => writeAnnotation(leveled, noLinkVocabulary, written, note));
+		expect((await recordOf(leveled, COMMENT_LABEL, commentId))?.accessLevel).toBe(Access.opened);
+		expect((await recordOf(leveled, SPECIFIC_RESOURCE_LABEL, specificResourceId))?.accessLevel).toBe(Access.opened);
+		await expect(
+			atLevel(Access.public, () => writeAnnotation(leveled, noLinkVocabulary, written, note)),
+			"a public note of an opened Body",
+		).rejects.toThrow("further than the Body reaches");
 	});
 
 	it("anchors a note in the Body its writer showed, and refuses it where the Body changed after the writer showed it", async () => {

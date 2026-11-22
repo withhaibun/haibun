@@ -39,6 +39,7 @@ import {
 	DCTERMS_CONFORMS_TO,
 	DCTERMS_IDENTIFIER,
 	DCTERMS_REPLACES,
+	DCTERMS_IS_VERSION_OF,
 	DCTERMS_REQUIRES,
 	EARL_OUTCOME_PROPERTY,
 	OA_ANNOTATION,
@@ -293,6 +294,13 @@ export const OWNED_BODY = { rel: HAS_BODY_EDGE, range: BODY_LABEL, owns: true } 
 export const READING_LABEL = "Reading";
 
 /**
+ * A Revision is an earlier state of a part of a record whose type keeps its revisions (`THypermediaTopology.edits`): the part's
+ * fields as the store held them before an edit changed them, at the part's level, naming the part by `revisionOf`
+ * (`dcterms:isVersionOf`). A store writes it in the unit of the edit, so an edit and its Revision are written together or not at all.
+ */
+export const REVISION_LABEL = "Revision";
+
+/**
  * A SeqPath is the hierarchical step identifier reified as a graph node.
  *
  * `featureStep.seqPath: number[]` is the hierarchical id within an actuality feature, such as [0,1,2,10] → "0.1.2.10". Step dispatch
@@ -335,7 +343,9 @@ export type TDiscourseRel = (typeof DISCOURSE_RELS)[number];
  *
  * Reply and conversation semantics use per-entry `subPropertyOf: "inReplyTo"`, and ancestry checks walk the chain through `isSubPropertyOf`.
  */
-export type TRelRange = "iri" | "literal" | "container";
+/** What a relation reaches: a record by its IRI, a literal value, or a container of records. Each relation names its range through it. */
+export const REL_RANGE = { iri: "iri", literal: "literal", container: "container" } as const;
+export type TRelRange = (typeof REL_RANGE)[keyof typeof REL_RANGE];
 
 /**
  * The section of a resource's presentation that renders a property carrying this rel. The rel declares its bucket and
@@ -359,180 +369,180 @@ type TRelPresentation = "summary" | "body" | "governance";
  */
 
 export const LinkRelations = {
-	NAME: { rel: "name", uri: AS_NAME, range: "literal", presentation: "summary" as TRelPresentation },
+	NAME: { rel: "name", uri: AS_NAME, range: REL_RANGE.literal, presentation: "summary" as TRelPresentation },
 	// schema.org: the ordered steps of a HowTo. A saved waypoint's activity holds the lines it runs in this rel.
-	STEP: { rel: "step", uri: SCHEMA_STEP, range: "container" },
-	PUBLISHED: { rel: "published", uri: AS_PUBLISHED, range: "literal", subPropertyOf: "ganttStart" },
-	ATTRIBUTED_TO: { rel: "attributedTo", uri: AS_ATTRIBUTED_TO, range: "iri", subPropertyOf: "fromActor", rolePriority: 10 },
+	STEP: { rel: "step", uri: SCHEMA_STEP, range: REL_RANGE.container },
+	PUBLISHED: { rel: "published", uri: AS_PUBLISHED, range: REL_RANGE.literal, subPropertyOf: "ganttStart" },
+	ATTRIBUTED_TO: { rel: "attributedTo", uri: AS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: "fromActor", rolePriority: 10 },
 	// The addressee of an act: a message's recipients, a question's addressee, or the requester to whom a decision responds.
 	// It is a toActor member, so an addressed act reads as a message from its attributed agent to its addressee.
-	ADDRESSED_TO: { rel: "addressedTo", uri: AS_TO, range: "iri", subPropertyOf: "toActor", rolePriority: 45 },
+	ADDRESSED_TO: { rel: "addressedTo", uri: AS_TO, range: REL_RANGE.iri, subPropertyOf: "toActor", rolePriority: 45 },
 	// The actors to which an object is relevant, which ActivityStreams states as `audience` apart from the addressee: the group in
 	// which a message is posted, or the verifier for which a presentation is made. It is a toActor member, after the addressee.
-	AUDIENCE: { rel: "audience", uri: AS_AUDIENCE, range: "iri", subPropertyOf: "toActor", rolePriority: 46 },
-	CONTEXT: { rel: "groupedAs", uri: AS_CONTEXT, range: "container" },
-	UPDATED: { rel: "updated", uri: AS_UPDATED, range: "literal" },
-	CONTENT: { rel: "content", uri: AS_CONTENT, range: "literal", presentation: "body" as TRelPresentation },
-	HAS_BODY: { rel: "hasBody", uri: OA_HAS_BODY, range: "iri", presentation: "body" as TRelPresentation },
-	TARGET: { rel: "hasTarget", uri: OA_HAS_TARGET, range: "iri" },
-	MEDIA_TYPE: { rel: "mediaType", uri: AS_MEDIA_TYPE, range: "literal" },
+	AUDIENCE: { rel: "audience", uri: AS_AUDIENCE, range: REL_RANGE.iri, subPropertyOf: "toActor", rolePriority: 46 },
+	CONTEXT: { rel: "groupedAs", uri: AS_CONTEXT, range: REL_RANGE.container },
+	UPDATED: { rel: "updated", uri: AS_UPDATED, range: REL_RANGE.literal },
+	CONTENT: { rel: "content", uri: AS_CONTENT, range: REL_RANGE.literal, presentation: "body" as TRelPresentation },
+	HAS_BODY: { rel: "hasBody", uri: OA_HAS_BODY, range: REL_RANGE.iri, presentation: "body" as TRelPresentation },
+	TARGET: { rel: "hasTarget", uri: OA_HAS_TARGET, range: REL_RANGE.iri },
+	MEDIA_TYPE: { rel: "mediaType", uri: AS_MEDIA_TYPE, range: REL_RANGE.literal },
 	/** The SHA-256 of a Body's forms, which an anchor into the Body's record states as the text it quoted. */
-	CONTENT_DIGEST: { rel: "contentDigest", uri: SCHEMA_SHA256, range: "literal" },
+	CONTENT_DIGEST: { rel: "contentDigest", uri: SCHEMA_SHA256, range: REL_RANGE.literal },
 	/** The digest of the Bodies of an anchor's source as the anchor's writer read them, which a store compares with the Bodies it holds. */
-	SOURCE_DIGEST: { rel: "sourceDigest", uri: "hbn:sourceDigest", range: "literal" },
-	IN_REPLY_TO: { rel: "inReplyTo", uri: AS_IN_REPLY_TO, range: "iri" },
-	ATTACHMENT: { rel: "attachment", uri: AS_ATTACHMENT, range: "iri" },
-	TAG: { rel: "tag", uri: AS_TAG, range: "literal" },
-	IDENTIFIER: { rel: "identifier", uri: DCTERMS_IDENTIFIER, range: "iri" },
-	URL: { rel: "url", uri: AS_URL, range: "literal" },
+	SOURCE_DIGEST: { rel: "sourceDigest", uri: "hbn:sourceDigest", range: REL_RANGE.literal },
+	IN_REPLY_TO: { rel: "inReplyTo", uri: AS_IN_REPLY_TO, range: REL_RANGE.iri },
+	ATTACHMENT: { rel: "attachment", uri: AS_ATTACHMENT, range: REL_RANGE.iri },
+	TAG: { rel: "tag", uri: AS_TAG, range: REL_RANGE.literal },
+	IDENTIFIER: { rel: "identifier", uri: DCTERMS_IDENTIFIER, range: REL_RANGE.iri },
+	URL: { rel: "url", uri: AS_URL, range: REL_RANGE.literal },
 	// schema.org: a work references an entity it names but doesn't describe (schema:mentions). A body-bearing individual,
 	// such as an email or a document, has this edge to each person, place, organization or other entity extracted from it.
 	// An untyped link also states this rel. A link whose text doesn't name a property type still indicates that the text refers to its target.
-	MENTIONS: { rel: "mentions", uri: SCHEMA_MENTIONS, range: "iri" },
+	MENTIONS: { rel: "mentions", uri: SCHEMA_MENTIONS, range: REL_RANGE.iri },
 	// CiTO (Citation Typing Ontology): one work cites another. The refinement states that the citing work offers the cited
 	// passage as evidence for its statements. A feature that cites the requirement it exercises states the refinement, so
 	// "which requirements are evidenced" is a query over stored facts and not a naming convention.
-	CITES: { rel: "cites", uri: CITO_CITES, range: "iri" },
-	CITES_AS_EVIDENCE: { rel: "citesAsEvidence", uri: CITO_CITES_AS_EVIDENCE, range: "iri", subPropertyOf: "cites" },
+	CITES: { rel: "cites", uri: CITO_CITES, range: REL_RANGE.iri },
+	CITES_AS_EVIDENCE: { rel: "citesAsEvidence", uri: CITO_CITES_AS_EVIDENCE, range: REL_RANGE.iri, subPropertyOf: "cites" },
 	// W3C Web Annotation (oa:) anchors an annotation inside its source. An annotating Comment's hasTarget points at an
 	// oa:SpecificResource. The SpecificResource names the whole document (hasSource) and the anchored segment
 	// (hasSelector). The segment is a TextQuoteSelector whose exact, prefix and suffix quote the text, so the anchor
 	// remains valid after re-import and re-rendering.
-	HAS_SOURCE: { rel: "hasSource", uri: OA_HAS_SOURCE, range: "iri" },
-	HAS_SELECTOR: { rel: "hasSelector", uri: OA_HAS_SELECTOR, range: "iri" },
-	EXACT: { rel: "exact", uri: OA_EXACT, range: "literal", presentation: "summary" as TRelPresentation },
-	PREFIX: { rel: "prefix", uri: OA_PREFIX, range: "literal" },
-	SUFFIX: { rel: "suffix", uri: OA_SUFFIX, range: "literal" },
+	HAS_SOURCE: { rel: "hasSource", uri: OA_HAS_SOURCE, range: REL_RANGE.iri },
+	HAS_SELECTOR: { rel: "hasSelector", uri: OA_HAS_SELECTOR, range: REL_RANGE.iri },
+	EXACT: { rel: "exact", uri: OA_EXACT, range: REL_RANGE.literal, presentation: "summary" as TRelPresentation },
+	PREFIX: { rel: "prefix", uri: OA_PREFIX, range: REL_RANGE.literal },
+	SUFFIX: { rel: "suffix", uri: OA_SUFFIX, range: REL_RANGE.literal },
 	// A FragmentSelector locates a part of a document or media by a fragment of its address (rdf:value), in the form the
 	// specification it names (dcterms:conformsTo) defines: a PDF's page, a span of audio or video, a region of an image.
-	VALUE: { rel: "value", uri: RDF_VALUE, range: "literal", presentation: "summary" as TRelPresentation },
-	CONFORMS_TO: { rel: "conformsTo", uri: DCTERMS_CONFORMS_TO, range: "iri" },
+	VALUE: { rel: "value", uri: RDF_VALUE, range: REL_RANGE.literal, presentation: "summary" as TRelPresentation },
+	CONFORMS_TO: { rel: "conformsTo", uri: DCTERMS_CONFORMS_TO, range: REL_RANGE.iri },
 	// A linking annotation (oa:motivation oa:linking) is a cross-reference. The note anchored at one passage points at
 	// another passage in the same source. It is an edge from the annotating Comment to the linked SpecificResource, so a
 	// reader who follows the note reaches the section it references.
-	LINKS_TO: { rel: "linksTo", uri: OA_HAS_BODY, range: "iri" },
+	LINKS_TO: { rel: "linksTo", uri: OA_HAS_BODY, range: REL_RANGE.iri },
 	// PROV-O: provenance and lineage
 	// Entity → the responsible Agent: the party a node is attributed to, or the instance that produced it. It is the
 	// provenance attribution edge. It is a role attribution through fromActor, and fromActor is a sub-property of the
 	// broad role super-property inRoleOf below. The polymorphic view's HypermediaRole grouping axis therefore derives it
 	// (see roleRels).
-	WAS_ATTRIBUTED_TO: { rel: "wasAttributedTo", uri: PROV_WAS_ATTRIBUTED_TO, range: "iri", subPropertyOf: "fromActor", rolePriority: 20 },
-	WAS_GENERATED_BY: { rel: "wasGeneratedBy", uri: PROV_WAS_GENERATED_BY, range: "iri" },
+	WAS_ATTRIBUTED_TO: { rel: "wasAttributedTo", uri: PROV_WAS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: "fromActor", rolePriority: 20 },
+	WAS_GENERATED_BY: { rel: "wasGeneratedBy", uri: PROV_WAS_GENERATED_BY, range: REL_RANGE.iri },
 	// The record from whose content a record was derived: the document or the message that names a person.
-	WAS_DERIVED_FROM: { rel: "wasDerivedFrom", uri: PROV_WAS_DERIVED_FROM, range: "iri" },
+	WAS_DERIVED_FROM: { rel: "wasDerivedFrom", uri: PROV_WAS_DERIVED_FROM, range: REL_RANGE.iri },
 	// What an activity read to do its work. A Reading names the text whose links it turned into statements.
-	USED: { rel: "used", uri: PROV_USED, range: "iri" },
+	USED: { rel: "used", uri: PROV_USED, range: REL_RANGE.iri },
 	// The statements a reading asserted. A later reading of the same source retracts these statements.
-	STATED: { rel: "stated", uri: "hbn:stated", range: "container" },
-	WAS_INFORMED_BY: { rel: "wasInformedBy", uri: PROV_WAS_INFORMED_BY, range: "iri", subPropertyOf: "inReplyTo" },
-	INVALIDATED: { rel: "invalidated", uri: PROV_INVALIDATED, range: "iri", subPropertyOf: "inReplyTo" },
-	WAS_STARTED_BY: { rel: "wasStartedBy", uri: PROV_WAS_STARTED_BY, range: "iri", subPropertyOf: "inReplyTo" },
+	STATED: { rel: "stated", uri: "hbn:stated", range: REL_RANGE.container },
+	WAS_INFORMED_BY: { rel: "wasInformedBy", uri: PROV_WAS_INFORMED_BY, range: REL_RANGE.iri, subPropertyOf: "inReplyTo" },
+	INVALIDATED: { rel: "invalidated", uri: PROV_INVALIDATED, range: REL_RANGE.iri, subPropertyOf: "inReplyTo" },
+	WAS_STARTED_BY: { rel: "wasStartedBy", uri: PROV_WAS_STARTED_BY, range: REL_RANGE.iri, subPropertyOf: "inReplyTo" },
 	// The activity that ended another: the step of a start-up that ended a record an interrupted actuality left without an end.
-	WAS_ENDED_BY: { rel: "wasEndedBy", uri: PROV_WAS_ENDED_BY, range: "iri", subPropertyOf: "inReplyTo" },
-	STARTED_AT_TIME: { rel: "startedAtTime", uri: PROV_STARTED_AT_TIME, range: "literal", subPropertyOf: "ganttStart" },
-	ENDED_AT_TIME: { rel: "endedAtTime", uri: PROV_ENDED_AT_TIME, range: "literal", subPropertyOf: "ganttEnd" },
+	WAS_ENDED_BY: { rel: "wasEndedBy", uri: PROV_WAS_ENDED_BY, range: REL_RANGE.iri, subPropertyOf: "inReplyTo" },
+	STARTED_AT_TIME: { rel: "startedAtTime", uri: PROV_STARTED_AT_TIME, range: REL_RANGE.literal, subPropertyOf: "ganttStart" },
+	ENDED_AT_TIME: { rel: "endedAtTime", uri: PROV_ENDED_AT_TIME, range: REL_RANGE.literal, subPropertyOf: "ganttEnd" },
 	// The time the system generated this entity's representation. Every persisted object requires it. as:published holds the content's own time.
-	GENERATED_AT_TIME: { rel: "generatedAtTime", uri: PROV_GENERATED_AT_TIME, range: "literal" },
+	GENERATED_AT_TIME: { rel: "generatedAtTime", uri: PROV_GENERATED_AT_TIME, range: REL_RANGE.literal },
 	/** The time a record was written, or last rewritten. A reader following actuality orders its records by this time. */
-	RECORDED_AT_TIME: { rel: "recordedAtTime", uri: "hbn:recordedAtTime", range: "literal" },
+	RECORDED_AT_TIME: { rel: "recordedAtTime", uri: "hbn:recordedAtTime", range: REL_RANGE.literal },
 	// SOSA / W3C SSN, observation and sensing
-	PHENOMENON_TIME: { rel: "phenomenonTime", uri: SOSA_PHENOMENON_TIME, range: "literal" },
-	RESULT_TIME: { rel: "resultTime", uri: SOSA_RESULT_TIME, range: "literal" },
-	HAS_RESULT: { rel: "hasResult", uri: SOSA_HAS_RESULT, range: "container" },
-	MADE_BY_SENSOR: { rel: "madeBySensor", uri: SOSA_MADE_BY_SENSOR, range: "iri", subPropertyOf: "inReplyTo" },
-	OBSERVED_PROPERTY: { rel: "observedProperty", uri: SOSA_OBSERVED_PROPERTY, range: "literal" },
+	PHENOMENON_TIME: { rel: "phenomenonTime", uri: SOSA_PHENOMENON_TIME, range: REL_RANGE.literal },
+	RESULT_TIME: { rel: "resultTime", uri: SOSA_RESULT_TIME, range: REL_RANGE.literal },
+	HAS_RESULT: { rel: "hasResult", uri: SOSA_HAS_RESULT, range: REL_RANGE.container },
+	MADE_BY_SENSOR: { rel: "madeBySensor", uri: SOSA_MADE_BY_SENSOR, range: REL_RANGE.iri, subPropertyOf: "inReplyTo" },
+	OBSERVED_PROPERTY: { rel: "observedProperty", uri: SOSA_OBSERVED_PROPERTY, range: REL_RANGE.literal },
 	// schema.org: action outcomes
-	SCHEMA_OBJECT: { rel: "schemaObject", uri: SCHEMA_OBJECT, range: "literal" },
-	SCHEMA_RESULT: { rel: "schemaResult", uri: SCHEMA_RESULT, range: "literal" },
+	SCHEMA_OBJECT: { rel: "schemaObject", uri: SCHEMA_OBJECT, range: REL_RANGE.literal },
+	SCHEMA_RESULT: { rel: "schemaResult", uri: SCHEMA_RESULT, range: REL_RANGE.literal },
 	// schema.org: the reason an action failed, stated on that action.
-	ERROR: { rel: "error", uri: SCHEMA_ERROR, range: "literal" },
-	REPLACEE: { rel: "replacee", uri: SCHEMA_REPLACEE, range: "literal" },
-	REPLACEMENT: { rel: "replacement", uri: SCHEMA_REPLACEMENT, range: "literal" },
-	ACTION_STATUS: { rel: "actionStatus", uri: SCHEMA_ACTION_STATUS, range: "literal" },
-	PART_OF: { rel: "isPartOf", uri: SCHEMA_IS_PART_OF, range: "iri" },
-	PRECEDED_BY: { rel: "precededBy", uri: "hbn:precededBy", range: "iri" },
+	ERROR: { rel: "error", uri: SCHEMA_ERROR, range: REL_RANGE.literal },
+	REPLACEE: { rel: "replacee", uri: SCHEMA_REPLACEE, range: REL_RANGE.literal },
+	REPLACEMENT: { rel: "replacement", uri: SCHEMA_REPLACEMENT, range: REL_RANGE.literal },
+	ACTION_STATUS: { rel: "actionStatus", uri: SCHEMA_ACTION_STATUS, range: REL_RANGE.literal },
+	PART_OF: { rel: "isPartOf", uri: SCHEMA_IS_PART_OF, range: REL_RANGE.iri },
+	PRECEDED_BY: { rel: "precededBy", uri: "hbn:precededBy", range: REL_RANGE.iri },
 	// Scheduling and Gantt rels for task timing, effort and dependencies. Concrete rels declare a gantt-* upper concept as
 	// their parent, so a paint recognises schedulable data through isSubPropertyOf. The concrete vocabulary (PROV, schema,
 	// hbn) that supplied each field doesn't matter.
-	GANTT_START: { rel: "ganttStart", uri: "hbn:ganttStart", range: "literal" },
-	GANTT_END: { rel: "ganttEnd", uri: "hbn:ganttEnd", range: "literal" },
-	GANTT_DURATION: { rel: "ganttDuration", uri: "hbn:ganttDuration", range: "literal" },
-	GANTT_EFFORT: { rel: "ganttEffort", uri: "hbn:ganttEffort", range: "literal" },
-	GANTT_DEPENDS: { rel: "ganttDepends", uri: "hbn:ganttDependsOn", range: "iri" },
-	DURATION: { rel: "duration", uri: SCHEMA_DURATION, range: "literal", subPropertyOf: "ganttDuration" },
-	EFFORT: { rel: "effort", uri: "hbn:effort", range: "literal", subPropertyOf: "ganttEffort" },
-	DEPENDS_ON: { rel: "dependsOn", uri: "hbn:dependsOn", range: "iri", subPropertyOf: "ganttDepends" },
+	GANTT_START: { rel: "ganttStart", uri: "hbn:ganttStart", range: REL_RANGE.literal },
+	GANTT_END: { rel: "ganttEnd", uri: "hbn:ganttEnd", range: REL_RANGE.literal },
+	GANTT_DURATION: { rel: "ganttDuration", uri: "hbn:ganttDuration", range: REL_RANGE.literal },
+	GANTT_EFFORT: { rel: "ganttEffort", uri: "hbn:ganttEffort", range: REL_RANGE.literal },
+	GANTT_DEPENDS: { rel: "ganttDepends", uri: "hbn:ganttDependsOn", range: REL_RANGE.iri },
+	DURATION: { rel: "duration", uri: SCHEMA_DURATION, range: REL_RANGE.literal, subPropertyOf: "ganttDuration" },
+	EFFORT: { rel: "effort", uri: "hbn:effort", range: REL_RANGE.literal, subPropertyOf: "ganttEffort" },
+	DEPENDS_ON: { rel: "dependsOn", uri: "hbn:dependsOn", range: REL_RANGE.iri, subPropertyOf: "ganttDepends" },
 	// haibun-native discourse speech acts. Each is a sub-property of inReplyTo.
-	MEASURE: { rel: "measure", uri: "hbn:measure", range: "iri", subPropertyOf: "inReplyTo", label: "Measure", icon: "📊" },
-	NARRATE: { rel: "narrate", uri: "hbn:narrate", range: "iri", subPropertyOf: "inReplyTo", label: "Narrate", icon: "💬" },
-	QUESTION: { rel: "question", uri: "hbn:question", range: "iri", subPropertyOf: "inReplyTo", label: "Question", icon: "❓" },
-	PLAY: { rel: "play", uri: "hbn:play", range: "iri", subPropertyOf: "inReplyTo", label: "Play", icon: "▶️" },
-	CHANGE_REQUEST: { rel: "changeRequest", uri: "hbn:changeRequest", range: "iri", subPropertyOf: "inReplyTo", label: "Change request", icon: "🙋" },
-	GRANT: { rel: "grant", uri: "hbn:grant", range: "iri", subPropertyOf: "inReplyTo", label: "Grant", icon: "🪪" },
-	DENY: { rel: "deny", uri: "hbn:deny", range: "iri", subPropertyOf: "inReplyTo", label: "Deny", icon: "⛔" },
-	INVOKE: { rel: "invoke", uri: "hbn:invoke", range: "iri", subPropertyOf: "inReplyTo", label: "Invoke", icon: "⚡" },
-	REVOKE: { rel: "revoke", uri: "hbn:revoke", range: "iri", subPropertyOf: "inReplyTo", label: "Revoke", icon: "↩️" },
+	MEASURE: { rel: "measure", uri: "hbn:measure", range: REL_RANGE.iri, subPropertyOf: "inReplyTo", label: "Measure", icon: "📊" },
+	NARRATE: { rel: "narrate", uri: "hbn:narrate", range: REL_RANGE.iri, subPropertyOf: "inReplyTo", label: "Narrate", icon: "💬" },
+	QUESTION: { rel: "question", uri: "hbn:question", range: REL_RANGE.iri, subPropertyOf: "inReplyTo", label: "Question", icon: "❓" },
+	PLAY: { rel: "play", uri: "hbn:play", range: REL_RANGE.iri, subPropertyOf: "inReplyTo", label: "Play", icon: "▶️" },
+	CHANGE_REQUEST: { rel: "changeRequest", uri: "hbn:changeRequest", range: REL_RANGE.iri, subPropertyOf: "inReplyTo", label: "Change request", icon: "🙋" },
+	GRANT: { rel: "grant", uri: "hbn:grant", range: REL_RANGE.iri, subPropertyOf: "inReplyTo", label: "Grant", icon: "🪪" },
+	DENY: { rel: "deny", uri: "hbn:deny", range: REL_RANGE.iri, subPropertyOf: "inReplyTo", label: "Deny", icon: "⛔" },
+	INVOKE: { rel: "invoke", uri: "hbn:invoke", range: REL_RANGE.iri, subPropertyOf: "inReplyTo", label: "Invoke", icon: "⚡" },
+	REVOKE: { rel: "revoke", uri: "hbn:revoke", range: REL_RANGE.iri, subPropertyOf: "inReplyTo", label: "Revoke", icon: "↩️" },
 	// Other haibun-native rels
-	SEQ_PATH: { rel: "seqPath", uri: "hbn:seqPath", range: "iri" },
+	SEQ_PATH: { rel: "seqPath", uri: "hbn:seqPath", range: REL_RANGE.iri },
 	// The feature document a step was written in, as a path a reader can open. It is a literal location and not the
 	// step's identity. The step's identity is its seqPath id. A second `identifier` on one record would state that the
 	// record has two names.
-	SOURCE_PATH: { rel: "sourcePath", uri: "hbn:sourcePath", range: "literal" },
+	SOURCE_PATH: { rel: "sourcePath", uri: "hbn:sourcePath", range: REL_RANGE.literal },
 	// The stepper and action that ran for a step, as `Stepper.action`. The step's text states the request, and this rel states the call.
-	CALLED: { rel: "called", uri: "hbn:called", range: "literal" },
-	HOST_ID: { rel: "hostId", uri: "hbn:hostId", range: "literal" },
+	CALLED: { rel: "called", uri: "hbn:called", range: REL_RANGE.literal },
+	HOST_ID: { rel: "hostId", uri: "hbn:hostId", range: REL_RANGE.literal },
 	/** Whether a step ran in this process or on another host. */
-	RAN_VIA: { rel: "ranVia", uri: "hbn:ranVia", range: "literal" },
+	RAN_VIA: { rel: "ranVia", uri: "hbn:ranVia", range: REL_RANGE.literal },
 	/** The host that ran a step when another host ran it. */
-	RAN_ON: { rel: "ranOn", uri: "hbn:ranOn", range: "literal" },
-	ACCESS_LEVEL: { rel: "accessLevel", uri: "hbn:accessLevel", range: "literal", presentation: "governance" as TRelPresentation },
-	MEASUREMENT_KIND: { rel: "measurementKind", uri: "hbn:measurementKind", range: "literal" },
-	SHAPE_DIGEST: { rel: "shapeDigest", uri: "hbn:shapeDigest", range: "container" },
+	RAN_ON: { rel: "ranOn", uri: "hbn:ranOn", range: REL_RANGE.literal },
+	ACCESS_LEVEL: { rel: "accessLevel", uri: "hbn:accessLevel", range: REL_RANGE.literal, presentation: "governance" as TRelPresentation },
+	MEASUREMENT_KIND: { rel: "measurementKind", uri: "hbn:measurementKind", range: REL_RANGE.literal },
+	SHAPE_DIGEST: { rel: "shapeDigest", uri: "hbn:shapeDigest", range: REL_RANGE.container },
 	/** A digest of a text field, by which a store indexes a text too long for an index entry. */
-	TEXT_DIGEST: { rel: "textDigest", uri: "hbn:textDigest", range: "literal" },
-	OUTCOME_REASON: { rel: "outcomeReason", uri: "hbn:outcomeReason", range: "literal" },
+	TEXT_DIGEST: { rel: "textDigest", uri: "hbn:textDigest", range: REL_RANGE.literal },
+	OUTCOME_REASON: { rel: "outcomeReason", uri: "hbn:outcomeReason", range: REL_RANGE.literal },
 	// EARL: how a test or a goal ended. A record states its goal's verdict in this rel.
-	OUTCOME: { rel: "outcome", uri: EARL_OUTCOME_PROPERTY, range: "literal" },
+	OUTCOME: { rel: "outcome", uri: EARL_OUTCOME_PROPERTY, range: REL_RANGE.literal },
 	// RDFS terms. Property nodes describe rels with them.
-	SUB_PROPERTY_OF: { rel: "subPropertyOf", uri: RDFS_SUB_PROPERTY_OF, range: "iri" },
-	SUB_CLASS_OF: { rel: "subClassOf", uri: RDFS_SUB_CLASS_OF, range: "iri" },
+	SUB_PROPERTY_OF: { rel: "subPropertyOf", uri: RDFS_SUB_PROPERTY_OF, range: REL_RANGE.iri },
+	SUB_CLASS_OF: { rel: "subClassOf", uri: RDFS_SUB_CLASS_OF, range: REL_RANGE.iri },
 	// OWL and RDFS terms a standard vocabulary states of its classes: two classes without a common member, and the vocabulary
 	// that defines a class.
-	DISJOINT_WITH: { rel: "disjointWith", uri: OWL_DISJOINT_WITH, range: "iri" },
-	IS_DEFINED_BY: { rel: "isDefinedBy", uri: RDFS_IS_DEFINED_BY, range: "iri" },
-	LABEL: { rel: "label", uri: RDFS_LABEL, range: "literal" },
-	DESCRIPTION: { rel: "description", uri: RDFS_COMMENT, range: "literal" },
+	DISJOINT_WITH: { rel: "disjointWith", uri: OWL_DISJOINT_WITH, range: REL_RANGE.iri },
+	IS_DEFINED_BY: { rel: "isDefinedBy", uri: RDFS_IS_DEFINED_BY, range: REL_RANGE.iri },
+	LABEL: { rel: "label", uri: RDFS_LABEL, range: REL_RANGE.literal },
+	DESCRIPTION: { rel: "description", uri: RDFS_COMMENT, range: REL_RANGE.literal },
 	// schema.org's domainIncludes and rangeIncludes list the classes a property connects as a union. Several rdfs:domain
 	// statements would state their intersection.
-	DOMAIN: { rel: "domain", uri: SCHEMA_DOMAIN_INCLUDES, range: "iri" },
-	RANGE: { rel: "range", uri: SCHEMA_RANGE_INCLUDES, range: "iri" },
-	ICON: { rel: "icon", uri: "hbn:icon", range: "literal" },
-	PRESENTATION: { rel: "presentation", uri: "hbn:presentation", range: "literal" },
+	DOMAIN: { rel: "domain", uri: SCHEMA_DOMAIN_INCLUDES, range: REL_RANGE.iri },
+	RANGE: { rel: "range", uri: SCHEMA_RANGE_INCLUDES, range: REL_RANGE.iri },
+	ICON: { rel: "icon", uri: "hbn:icon", range: REL_RANGE.literal },
+	PRESENTATION: { rel: "presentation", uri: "hbn:presentation", range: REL_RANGE.literal },
 	// W3C Security (sec:): controllers, delegation, key material and proofs (DID and zcap-LD vocabulary)
-	CONTROLLER: { rel: "controller", uri: SEC_CONTROLLER_PROPERTY, range: "iri" },
+	CONTROLLER: { rel: "controller", uri: SEC_CONTROLLER_PROPERTY, range: REL_RANGE.iri },
 	/** An endpoint a principal publishes. A reader reaches the deployment through it. DID Core states a controller's
 	 *  services this way. */
-	SERVICE: { rel: "service", uri: DID_SERVICE, range: "iri" },
-	ALLOWED_ACTION: { rel: "allowedAction", uri: SEC_ALLOWED_ACTION, range: "literal", presentation: "governance" as TRelPresentation },
-	CAPABILITY_ACTION: { rel: "capabilityAction", uri: SEC_CAPABILITY_ACTION, range: "literal", presentation: "governance" as TRelPresentation },
+	SERVICE: { rel: "service", uri: DID_SERVICE, range: REL_RANGE.iri },
+	ALLOWED_ACTION: { rel: "allowedAction", uri: SEC_ALLOWED_ACTION, range: REL_RANGE.literal, presentation: "governance" as TRelPresentation },
+	CAPABILITY_ACTION: { rel: "capabilityAction", uri: SEC_CAPABILITY_ACTION, range: REL_RANGE.literal, presentation: "governance" as TRelPresentation },
 	/** The capability an act was performed under, as ZCAP-LD's invocation names it. */
-	CAPABILITY: { rel: "capability", uri: SEC_CAPABILITY_PROPERTY, range: "iri", presentation: "governance" as TRelPresentation },
-	PUBLIC_KEY: { rel: "publicKey", uri: SEC_PUBLIC_KEY_MULTIBASE, range: "literal" },
-	EXPIRES: { rel: "expires", uri: SEC_EXPIRATION, range: "literal" },
-	REVOKED: { rel: "revoked", uri: SEC_REVOKED, range: "literal", presentation: "governance" as TRelPresentation },
-	PROOF: { rel: "proof", uri: SEC_PROOF, range: "iri" },
+	CAPABILITY: { rel: "capability", uri: SEC_CAPABILITY_PROPERTY, range: REL_RANGE.iri, presentation: "governance" as TRelPresentation },
+	PUBLIC_KEY: { rel: "publicKey", uri: SEC_PUBLIC_KEY_MULTIBASE, range: REL_RANGE.literal },
+	EXPIRES: { rel: "expires", uri: SEC_EXPIRATION, range: REL_RANGE.literal },
+	REVOKED: { rel: "revoked", uri: SEC_REVOKED, range: REL_RANGE.literal, presentation: "governance" as TRelPresentation },
+	PROOF: { rel: "proof", uri: SEC_PROOF, range: REL_RANGE.iri },
 	// A record's validity window in general haibun-native terms. Any record can carry one, such as a permit, an offer or a
 	// certificate. A consumer whose standard names its own validity terms keeps these rels for behaviour and overrides
 	// the served IRI per field (TTermPropertyDef).
-	VALID_FROM: { rel: "validFrom", uri: "hbn:validFrom", range: "literal" },
-	VALID_UNTIL: { rel: "validUntil", uri: "hbn:validUntil", range: "literal" },
+	VALID_FROM: { rel: "validFrom", uri: "hbn:validFrom", range: REL_RANGE.literal },
+	VALID_UNTIL: { rel: "validUntil", uri: "hbn:validUntil", range: REL_RANGE.literal },
 	// The role attribution super-property. It is the broad term over every predicate that names the party to which a node is
 	// attributed. It is broader than prov:wasAttributedTo because a role target need not be a prov:Agent. An artifact
 	// published to a registry groups under that registry, which is a publication target and not an agent. So
 	// prov:wasAttributedTo is a sub-property of inRoleOf and not the reverse. The role grouping axis derives its predicate
 	// set from every rel declared subPropertyOf inRoleOf (roleRels below) and every consumer edge declared with an actor
 	// rel. The ontology determines the set, and a hand-kept array doesn't.
-	IN_ROLE_OF: { rel: "inRoleOf", uri: "hbn:inRoleOf", range: "iri", abstract: true },
+	IN_ROLE_OF: { rel: "inRoleOf", uri: "hbn:inRoleOf", range: REL_RANGE.iri, abstract: true },
 	// Directional actor super-properties under inRoleOf. A sequence needs the direction, and the grouping axis doesn't.
 	// fromActor is the source actor of an entity: its creator, sender or responsible agent. toActor is the destination
 	// actor: its subject, recipient, addressee, audience or registry. Both are sub-properties of inRoleOf, so every concrete actor rel
@@ -542,26 +552,28 @@ export const LinkRelations = {
 	// Both are abstract. Each is a classification target like inRoleOf and never a written edge label. A consumer's domain
 	// declaration uses them as upper ontology pointers. An edge declared `{ rel: "fromActor", iri: "<its own term>" }`
 	// classifies under the pointer and serves its own vocabulary IRI, so consumer vocabularies don't appear here.
-	FROM_ACTOR: { rel: "fromActor", uri: "hbn:fromActor", range: "iri", subPropertyOf: "inRoleOf", abstract: true },
-	TO_ACTOR: { rel: "toActor", uri: "hbn:toActor", range: "iri", subPropertyOf: "inRoleOf", abstract: true },
+	FROM_ACTOR: { rel: "fromActor", uri: "hbn:fromActor", range: REL_RANGE.iri, subPropertyOf: "inRoleOf", abstract: true },
+	TO_ACTOR: { rel: "toActor", uri: "hbn:toActor", range: REL_RANGE.iri, subPropertyOf: "inRoleOf", abstract: true },
 	// Concrete general actor rels. The graph edge label a stepper writes is the rel string, because the role merge
 	// matches the quad predicate against the edge label. Each rel declares its direction (fromActor for the source,
 	// toActor for the destination) and its rolePriority. The highest-priority role edge names a node's container or lane
 	// when the node carries several. Consumer-declared edges share this view ordering and carry their own rolePriority
 	// in their domain declarations.
-	PERFORMED_BY: { rel: "performedBy", uri: PROV_WAS_ASSOCIATED_WITH, range: "iri", subPropertyOf: "fromActor", rolePriority: 40 },
-	AUTHOR: { rel: "author", uri: SCHEMA_AUTHOR, range: "iri", subPropertyOf: "fromActor", rolePriority: 30 },
+	PERFORMED_BY: { rel: "performedBy", uri: PROV_WAS_ASSOCIATED_WITH, range: REL_RANGE.iri, subPropertyOf: "fromActor", rolePriority: 40 },
+	AUTHOR: { rel: "author", uri: SCHEMA_AUTHOR, range: REL_RANGE.iri, subPropertyOf: "fromActor", rolePriority: 30 },
 	// The general destination actor: the party or point that receives an activity, such as the endpoint a request calls.
 	// Consumers declare their own `toActor` rels (recipient, …). A sequence reads it as the lifeline that
 	// receives a message.
-	AS_TARGET: { rel: "target", uri: AS_TARGET, range: "iri", subPropertyOf: "toActor", rolePriority: 40 },
+	AS_TARGET: { rel: "target", uri: AS_TARGET, range: REL_RANGE.iri, subPropertyOf: "toActor", rolePriority: 40 },
 	// The direct object of an act, such as an edit's file. addressedTo holds the act's addressee and target holds its
 	// destination.
-	AS_OBJECT: { rel: "object", uri: AS_OBJECT, range: "iri", subPropertyOf: "toActor", rolePriority: 50 },
-	SAME_AS: { rel: "sameAs", uri: SCHEMA_SAME_AS, range: "iri" },
-	REQUIRES: { rel: "requires", uri: DCTERMS_REQUIRES, range: "iri", subPropertyOf: "ganttDepends" },
-	REPLACES: { rel: "replaces", uri: DCTERMS_REPLACES, range: "iri" },
-	IS_RELATED_TO: { rel: "isRelatedTo", uri: SCHEMA_IS_RELATED_TO, range: "iri" },
+	AS_OBJECT: { rel: "object", uri: AS_OBJECT, range: REL_RANGE.iri, subPropertyOf: "toActor", rolePriority: 50 },
+	SAME_AS: { rel: "sameAs", uri: SCHEMA_SAME_AS, range: REL_RANGE.iri },
+	REQUIRES: { rel: "requires", uri: DCTERMS_REQUIRES, range: REL_RANGE.iri, subPropertyOf: "ganttDepends" },
+	REPLACES: { rel: "replaces", uri: DCTERMS_REPLACES, range: REL_RANGE.iri },
+	// A revision's record: the earlier state of a record, which an edit of a type that keeps its revisions writes.
+	REVISION_OF: { rel: "revisionOf", uri: DCTERMS_IS_VERSION_OF, range: REL_RANGE.iri },
+	IS_RELATED_TO: { rel: "isRelatedTo", uri: SCHEMA_IS_RELATED_TO, range: REL_RANGE.iri },
 } as const;
 
 /** Every declared relation, keyed by its rel. It is built once because every projected property of every record looks
@@ -977,7 +989,21 @@ export type THypermediaTopology = {
 	 * summary.
 	 */
 	links?: Record<string, TOfferedCall>;
+	/**
+	 * How an edit of a record of this type is kept: a store stamps `updated` (`as:updated`) on each write that changes a record it
+	 * holds, so a reader reads that the record was edited, and where the revisions are kept, it writes the earlier state of each part
+	 * the write changes as a `Revision` in the same unit. A type that states it declares `updated` in its schema. Absent means a
+	 * write replaces what the store holds without a stamp.
+	 */
+	edits?: { revisions: TEditRevisions };
+	/** The content field whose text names each record, which a write states as the record's `name`, so an edit of the text renames
+	 *  the record. */
+	nameFrom?: string;
 };
+
+/** How a type keeps its edits (`THypermediaTopology.edits`): each earlier state kept as a Revision, or replaced. */
+export const EDIT_REVISIONS = { kept: "kept", replaced: "replaced" } as const;
+export type TEditRevisions = (typeof EDIT_REVISIONS)[keyof typeof EDIT_REVISIONS];
 
 /** Where core holds the records of a type that core writes or derives (`THypermediaTopology.heldBy`). */
 export const HELD_BY = { inMemoryStore: "in-memory store", declarations: "declarations" } as const;
@@ -1160,6 +1186,8 @@ export const CommentSchema = PersistedVertexSchema.extend({
 	endedAtTime: z.string().optional(),
 	seqPath: z.string().optional(),
 	body: z.string().optional(),
+	/** When the note's text was last edited, which a store stamps on an edit. Absent means the note holds its first text. */
+	updated: z.string().optional(),
 	/** A short display name: the note's own text, truncated. The body is partitioned into a Body sub-resource, so a
 	 *  Comment node without `name` is titled by its id. `name` lets a graph view show the note's text. */
 	name: z.string().optional(),
@@ -1187,6 +1215,9 @@ export const PRINCIPAL_LABEL = "Principal";
 /** The domain selector. It differs from the runtime "principal" key (see lib/principal.ts) to avoid a collision. */
 export const PRINCIPAL_DOMAIN = "principal-individual";
 
+/** The field of a Comment that holds its text, which its Body holds and which names it. */
+export const COMMENT_TEXT_FIELD = "body";
+
 /** The Comment's topology. It uses existing LinkRelations for every property and doesn't introduce rels. A Comment's `body` field
  *  is its Body's text, and its keys derive its id. */
 export const COMMENT_TOPOLOGY: THypermediaTopology = {
@@ -1211,6 +1242,7 @@ export const COMMENT_TOPOLOGY: THypermediaTopology = {
 		endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
 		seqPath: LinkRelations.SEQ_PATH.rel,
 		body: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.markdown },
+		updated: LinkRelations.UPDATED.rel,
 		unverified: LinkRelations.TAG.rel,
 		// The conversation a comment is part of, by the id of its first question. A read of a conversation filters
 		// comments by this field.
@@ -1245,6 +1277,9 @@ export const COMMENT_TOPOLOGY: THypermediaTopology = {
 		...Object.fromEntries(DISCOURSE_RELS.map((r) => [r, { rel: r, subPropertyOf: LinkRelations.IN_REPLY_TO.rel, range: RESOURCE_LABEL, reference: true }])),
 	},
 	sortColumns: { author: "TEXT", seqPath: "TEXT" },
+	// A note shows that it was edited, and its earlier text isn't kept.
+	edits: { revisions: EDIT_REVISIONS.replaced },
+	nameFrom: COMMENT_TEXT_FIELD,
 };
 
 /** The Comment domain definition. Register it in a stepper's `getConcerns().domains` to expose Comment as a graph node. */
@@ -1415,6 +1450,14 @@ export const ReadingSchema = PersistedVertexSchema.extend({
 });
 export type TReading = z.infer<typeof ReadingSchema>;
 
+export const RevisionSchema = PersistedVertexSchema.extend({
+	id: z.string(),
+	generatedAtTime: z.string(),
+	/** The part's fields as the store held them before the edit, as JSON. */
+	fields: z.string(),
+});
+export type TRevision = z.infer<typeof RevisionSchema>;
+
 // ============================================================================
 // Scene: a named view, saved and applied
 // ============================================================================
@@ -1449,11 +1492,13 @@ export type TAnchorSource = { readonly id: string; readonly digest: string };
 /** A Body a writer quotes, with the text of each of its forms: its text first, then each representation. */
 export type TQuotedBody = TAnchorSource & { readonly forms: readonly string[] };
 
-/** The maximum length of a Comment's display name. The name is the note text on one line, truncated, so a graph view titles the Comment by its text and not its id. */
-const COMMENT_NAME_MAX = 60;
-export function commentName(text: string): string {
+/** The maximum length of a name read from a text. The name is the text on one line, truncated, so a graph view titles the record by
+ *  its text and not its id. */
+const TEXT_NAME_MAX = 60;
+/** The name a text gives the record it is the text of (`THypermediaTopology.nameFrom`): the text on one line, truncated. */
+export function textName(text: string): string {
 	const oneLine = text.replace(/\s+/g, " ").trim();
-	return oneLine.length > COMMENT_NAME_MAX ? `${oneLine.slice(0, COMMENT_NAME_MAX - 1)}…` : oneLine;
+	return oneLine.length > TEXT_NAME_MAX ? `${oneLine.slice(0, TEXT_NAME_MAX - 1)}…` : oneLine;
 }
 
 /** Returns the selector record that locates a part and the text the part reads as. A quoted passage gets a

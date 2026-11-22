@@ -1,6 +1,6 @@
 {
 	".": {
-		"declares steps": 202
+		"declares steps": 203
 	},
 	"modules/cli/src/instance-stepper.ts": {
 		"has at most one call site: InstanceStepper.reachInstance": 1,
@@ -16,10 +16,6 @@
 		"has at most one call site: TestRunnerStepper.readTestRun": 1,
 		"has at most one call site: TestRunnerStepper.runTest": 1,
 		"has at most one call site: TestRunnerStepper.stopTestRun": 1
-	},
-	"modules/core/src/steps/activities-stepper.ts": {
-		"has at most one call site: ActivitiesStepper.runSavedWaypoint": 1,
-		"has at most one call site: ActivitiesStepper.saveWaypoint": 1
 	},
 	"modules/core/src/steps/authority-stepper.ts": {
 		"has at most one call site: AuthorityStepper.holdingCapability": 1,
@@ -51,6 +47,10 @@
 	},
 	"modules/core/src/steps/variables-stepper.ts": {
 		"has at most one call site: VariablesStepper.unset": 1
+	},
+	"modules/core/src/steps/wayfare-stepper.ts": {
+		"has at most one call site: ActivitiesStepper.runSavedWaypoint": 1,
+		"has at most one call site: ActivitiesStepper.saveWaypoint": 1
 	},
 	"modules/logic/src/logic-stepper.ts": {
 		"has at most one call site: LogicStepper.advancePlan": 1

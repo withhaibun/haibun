@@ -6,7 +6,7 @@ import { Resolver } from "../lib/actuality/pipelines/resolver.js";
 import TestSteps from "../lib/test/TestSteps.js";
 import Haibun from "./haibun-stepper.js";
 import VariablesSteppers from "./variables-stepper.js";
-import { ActivitiesStepper } from "./activities-stepper.js";
+import { ActivitiesStepper } from "./wayfare-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionOK } from "../lib/domains/util.js";
 import { itemAt } from "../lib/domains/item-at.js";
@@ -16,8 +16,10 @@ import { STEPS_CHANGED, type THaibunEvent } from "../lib/domains/protocol.js";
 import { readStepDefinitions, readStepSummaries, SHOW_STEPS_LINE, SHOW_STEPS_METHOD, type TStepSummaries } from "../lib/steps/domains/step-discovery.js";
 import type { TStepResult } from "../lib/domains/protocol.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
-import { inCall, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
+import { callWriteLevel, inCall, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
+import { Access } from "../lib/domains/resources.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
+import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 
 describe("until", () => {
 	it("passes once its statements pass", async () => {
@@ -248,6 +250,21 @@ describe("show steps", () => {
 		expect(read).toEqual([[0, 1], undefined]);
 	});
 
+	it("proves a statement at an access level, which each write of it reads, and refuses a level a record isn't stored at", async () => {
+		const levels: Array<string | undefined> = [];
+		class WritesAtLevel extends AStepper {
+			description = "Records the level a write of the call reads.";
+			steps = declareSteps({
+				writesAtLevel: { description: TEST_STEP, gwta: "write at the call's level", action: () => (levels.push(callWriteLevel()), Promise.resolve(actionOK())) },
+			});
+		}
+		const result = await passWithDefaults("at access opened, write at the call's level\nwrite at the call's level", [Haibun, WritesAtLevel, LogicStepper]);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		expect(levels).toEqual([Access.opened, undefined]);
+		const refused = await failWithDefaults("at access all, write at the call's level", [Haibun, WritesAtLevel, LogicStepper]);
+		expect(refused.ok).toBe(false);
+	});
+
 	it("proves a statement for each item of a statement's list, with the item and its values bound, and refuses the products of a reading", async () => {
 		const noted: string[] = [];
 		class Notes extends AStepper {
@@ -435,7 +452,10 @@ describe("backgrounds", () => {
 	});
 
 	it("activity block steps have correct lineNumber and folder path", async () => {
-		const background = { path: "/backgrounds/bg.feature", content: 'Activity: Test Activity\n    set x to "1"\n    waypoint Test Activity with variable x is "1"' };
+		const background = {
+			path: "/backgrounds/bg.feature",
+			content: `${FEATURE_HEADING.wayfare}: Test Activity\n    set x to "1"\n    waypoint Test Activity with variable x is "1"`,
+		};
 		const feature = { path: "/features/test.feature", content: "Backgrounds: bg\nScenario: Run Activity\n    ensure Test Activity" };
 
 		const result = await passWithDefaults([feature], [Haibun, ActivitiesStepper, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);

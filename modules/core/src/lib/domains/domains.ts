@@ -2,6 +2,8 @@ import { itemAt } from "./item-at.js";
 import { z } from "zod";
 import {
 	AccessLevelSchema,
+	type AccessLevel,
+	type AccessQueryLevel,
 	DeclaredLevelsSchema,
 	DOMAIN_PERSISTED_TYPE,
 	PRINCIPAL_DOMAIN,
@@ -25,6 +27,9 @@ import type { TWorld } from "../actuality/domains/world.js";
 
 /** What a reference domain's key adds to the key of the type it references. */
 const REF_SUFFIX = "-ref";
+/** The field that holds an edit's stamp, and the field that holds a name read from a text. */
+const UPDATED_FIELD = LinkRelations.UPDATED.rel;
+const NAME_FIELD = LinkRelations.NAME.rel;
 
 export const DOMAIN_STATEMENT = "statement";
 export const DOMAIN_STRING = "string";
@@ -76,6 +81,10 @@ export const DOMAIN_FILE_PATH = "file-path";
 export const DOMAIN_ROUTE = "route";
 /** A step's place in actuality: its dot-joined sequence path, such as `0.1.5.3`, or an id that begins with one. */
 export const DOMAIN_STEP_PATH = "step-path";
+/** The level a read reaches: a storage level, or all of them. */
+export const DOMAIN_ACCESS_LEVEL = "access-level";
+/** The level a record is written at: public, opened or private. */
+export const DOMAIN_WRITE_LEVEL = "write-level";
 /** A length of time, given as seconds or milliseconds, such as `2s` or `30 ms`, read as milliseconds. */
 export const DOMAIN_DURATION = "duration";
 /** A comparison of a field's value with a value, which `whose` keeps an item by: matches, is, is more than or is less than, then the value. */
@@ -122,6 +131,8 @@ export interface DomainTypes {
 	[DOMAIN_DATE]: z.output<typeof DateSchema>;
 	[DOMAIN_DURATION]: z.output<typeof DurationSchema>;
 	[DOMAIN_STEP_PATH]: z.output<typeof StepPathSchema>;
+	[DOMAIN_ACCESS_LEVEL]: AccessQueryLevel;
+	[DOMAIN_WRITE_LEVEL]: AccessLevel;
 	[DOMAIN_VARIABLE_NAME]: z.output<typeof NameSchema>;
 	[DOMAIN_DOMAIN_NAME]: z.output<typeof NameSchema>;
 	[DOMAIN_GLOB]: z.output<typeof NameSchema>;
@@ -403,6 +414,14 @@ export const toRegisteredDomain = (definition: TDomainDefinition): TRegisteredDo
 		const punned = Object.keys(topology.edges === undefined ? {} : topology.edges).filter((key) => key in topology.properties);
 		if (punned.length > 0)
 			throw new Error(`the type ${topology.persistedAs} declares ${punned.join(", ")} as a property and as an edge. Declare each key once, as an edge or as a property.`);
+		const shape = unwrapToShape(definition.schema);
+		// An edit is stamped on the record, and a name read from a text is written as the record's name, so the schema holds each.
+		const unheld = [
+			...(topology.edits !== undefined && shape?.[UPDATED_FIELD] === undefined ? [`${UPDATED_FIELD}, which an edit is stamped on`] : []),
+			...(topology.nameFrom !== undefined && shape?.[NAME_FIELD] === undefined ? [`${NAME_FIELD}, which its ${topology.nameFrom} states`] : []),
+			...(topology.nameFrom !== undefined && shape?.[topology.nameFrom] === undefined ? [`${topology.nameFrom}, which names its records`] : []),
+		];
+		if (unheld.length > 0) throw new Error(`the type ${topology.persistedAs}'s schema doesn't hold ${unheld.join(", or ")}. Declare the field in the schema`);
 	}
 	return {
 		...definition,

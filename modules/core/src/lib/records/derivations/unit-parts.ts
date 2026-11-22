@@ -27,7 +27,10 @@ import {
 	type TWriteVerb,
 } from "../domains/unit.js";
 import { contentAddress, contentHash } from "../../domains/content-address.js";
-import { LinkRelations, SEQ_PATH_LABEL, type TRecordKey } from "../../domains/resources.js";
+import { LinkRelations, SEQ_PATH_LABEL, textName, type TRecordKey } from "../../domains/resources.js";
+
+/** The field that names a record, which a type that names its records from a text states from it. */
+const NAME = LinkRelations.NAME.rel;
 
 /** An edge a part writes from its record: the relation, the type and the id of the record it reaches, whether that record is held
  *  or a reference, and whether the edge replaces the record's earlier edges of the relation. */
@@ -246,6 +249,14 @@ function partsOf(
 		const text = part.fields[field];
 		if (typeof text === "string") part.fields[digest] = contentHash(text);
 	}
+	const named = declaration?.nameFrom === undefined ? undefined : node[declaration.nameFrom];
+	if (typeof named === "string") {
+		const name = textName(named);
+		// An export states the name a record's text gave it, so an import that restates it is admitted, and another name is refused.
+		if (part.fields[NAME] !== undefined && part.fields[NAME] !== name)
+			throw new Error(`a ${label} is named by its ${declaration?.nameFrom}, and this one states another ${NAME}. Leave it out`);
+		part.fields[NAME] = name;
+	}
 	return { part, owned };
 }
 
@@ -322,12 +333,16 @@ export function partDeclarationOf({
 	digests,
 	contents,
 	observesActuality,
-}: Pick<TReadDeclaration, "id" | "keys" | "schema" | "edges" | "digests" | "contents" | "observesActuality">): TPartDeclaration {
+	edits,
+	nameFrom,
+}: Pick<TReadDeclaration, "id" | "keys" | "schema" | "edges" | "digests" | "contents" | "observesActuality" | "edits" | "nameFrom">): TPartDeclaration {
 	const digested = {
 		...(digests === undefined ? {} : { digests }),
 		...(keys === undefined ? {} : { keys }),
 		...(contents === undefined ? {} : { contents }),
 		...(observesActuality === undefined ? {} : { observesActuality }),
+		...(edits === undefined ? {} : { edits }),
+		...(nameFrom === undefined ? {} : { nameFrom }),
 	};
 	if (schema === undefined) return { id, fields: undefined, lists: new Set(), edges, ...digested };
 	let held = schemaFields.get(schema);

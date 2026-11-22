@@ -42,6 +42,7 @@ import { quotedBodiesOf } from "../lib/records/pipelines/anchor-digests.js";
 import {
 	annotationNoteDomainDefinition,
 	bodyDomainDefinition,
+	revisionDomainDefinition,
 	readingDomainDefinition,
 	principalDomainDefinition,
 	sceneDomainDefinition,
@@ -115,6 +116,7 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 	getConcerns: () => ({
 		domains: [
 			bodyDomainDefinition,
+			revisionDomainDefinition,
 			commentDomainDefinition,
 			{ selectors: [DOMAIN_CITATIONS_CHECKED], schema: CitationsCheckedSchema, description: "How many citations a check read" },
 			{ selectors: [DOMAIN_STATEMENTS], schema: StatementsSchema, list: listOf(StatementsSchema, "statements"), description: "The statements made with a predicate" },

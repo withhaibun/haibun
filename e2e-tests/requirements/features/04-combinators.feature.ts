@@ -1,5 +1,6 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 const { feature, scenario } = withAction(new Haibun());
 
@@ -44,9 +45,16 @@ export const features: TKirejiExport = {
 		'didn\'t variable course is "salad"',
 		'set salad status from maybe variable course is "salad"',
 		'variable salad status.verdict is "refuted"',
-		"Activity: Prepare a course",
+		wayfareHeading("Prepare a course"),
 		'waypoint {course} is raw with variable course is "raw"',
 		"set soup status from maybe ensure soup is raw",
 		'variable soup status.verdict is "unknown"',
+
+		scenario({ scenario: "A statement writes its records at the access level a combinator states" }),
+		"Essential, for a record shared wider than its writer's own level, such as a reply in a group. Each record the statement writes that doesn't state its level, and that the store doesn't hold, is written at the level stated, within what its type declares and its caller may write, so the combinator doesn't widen a caller's authority. Source: capability-context.ts, callWriteLevel, and quad-store.ts.",
+		'at access public, set shared to "1"',
+		'variable shared is "1"',
+		'at access private, set kept to "1"',
+		'variable kept is "1"',
 	],
 };

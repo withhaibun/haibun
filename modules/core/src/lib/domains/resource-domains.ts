@@ -6,7 +6,7 @@
  * module of their own that page bundles don't include.
  */
 import { z } from "zod";
-import { OA_FRAGMENT_SELECTOR, OA_SPECIFIC_RESOURCE, OA_TEXT_QUOTE_SELECTOR, PROV_ACTIVITY, PROV_AGENT, SCHEMA_ENCODING, SEC_CONTROLLER } from "./vocabularies.js";
+import { OA_FRAGMENT_SELECTOR, OA_SPECIFIC_RESOURCE, OA_TEXT_QUOTE_SELECTOR, PROV_ACTIVITY, PROV_AGENT, PROV_ENTITY, SCHEMA_ENCODING, SEC_CONTROLLER } from "./vocabularies.js";
 import { fromJsonText } from "./json-text.js";
 import {
 	Access,
@@ -27,6 +27,8 @@ import {
 	QuoteAnchorSchema,
 	READING_LABEL,
 	ReadingSchema,
+	REVISION_LABEL,
+	RevisionSchema,
 	RESOURCE_LABEL,
 	SCENE_LABEL,
 	SPECIFIC_RESOURCE_LABEL,
@@ -38,6 +40,9 @@ import {
 
 const BODY_DOMAIN = "body";
 const READING_DOMAIN = "reading";
+/** The SQL types of the sort columns the types below declare: a text, and a time. */
+const [TEXT_COLUMN, TIME_COLUMN] = ["TEXT", "TIMESTAMPTZ"];
+const REVISION_DOMAIN = "revision";
 
 /**
  * The Principal domain definition. Register it in a stepper's `getConcerns().domains` to expose Principal as a graph
@@ -66,7 +71,7 @@ export const principalDomainDefinition: TDomainDefinition = {
 		accessLevel: [Access.public, Access.private],
 		properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, controller: LinkRelations.CONTROLLER.rel, publicKey: LinkRelations.PUBLIC_KEY.rel },
 		edges: { service: { rel: LinkRelations.SERVICE.rel, range: ENDPOINT_LABEL } },
-		sortColumns: { name: "TEXT", controller: "TEXT", generatedAtTime: "TIMESTAMPTZ" },
+		sortColumns: { name: TEXT_COLUMN, controller: TEXT_COLUMN, generatedAtTime: TIME_COLUMN },
 	},
 };
 
@@ -88,7 +93,7 @@ export const bodyDomainDefinition: TDomainDefinition = {
 		},
 		// The declared query surface for the one-path graph-store. Callers can filter or sort Body rows by mediaType,
 		// such as "all PDF bodies", or by generatedAtTime.
-		sortColumns: { mediaType: "TEXT", generatedAtTime: "TIMESTAMPTZ" },
+		sortColumns: { mediaType: TEXT_COLUMN, generatedAtTime: TIME_COLUMN },
 	},
 };
 
@@ -108,7 +113,8 @@ export const textQuoteSelectorDomainDefinition: TDomainDefinition = {
 	description: "The quoted text that anchors an annotation at one place inside a document, with optional surrounding text that disambiguates the match.",
 	topology: {
 		persistedAs: TEXT_QUOTE_SELECTOR_LABEL,
-		accessLevel: Access.private,
+		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Comment's.
+		accessLevel: ACCESS_BROADEST_FIRST,
 		type: OA_TEXT_QUOTE_SELECTOR,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, exact: LinkRelations.EXACT.rel, prefix: LinkRelations.PREFIX.rel, suffix: LinkRelations.SUFFIX.rel },
@@ -117,7 +123,7 @@ export const textQuoteSelectorDomainDefinition: TDomainDefinition = {
 		// The quote is the labelling property and isn't mapped to CONTENT.rel. The selector doesn't have content, and
 		// stating the quote as its content would serialize a false statement.
 		displayLabel: "exact",
-		sortColumns: { exact: "TEXT" },
+		sortColumns: { exact: TEXT_COLUMN },
 	},
 };
 
@@ -129,13 +135,14 @@ export const fragmentSelectorDomainDefinition: TDomainDefinition = {
 	description: "The fragment of a document's or media's address that locates a part of it: a PDF's page, a span of audio or video, a region of an image.",
 	topology: {
 		persistedAs: FRAGMENT_SELECTOR_LABEL,
-		accessLevel: Access.private,
+		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Comment's.
+		accessLevel: ACCESS_BROADEST_FIRST,
 		type: OA_FRAGMENT_SELECTOR,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, value: LinkRelations.VALUE.rel, conformsTo: LinkRelations.CONFORMS_TO.rel },
 		edges: { wasGeneratedBy: GENERATED_BY_READING },
 		displayLabel: "value",
-		sortColumns: { value: "TEXT" },
+		sortColumns: { value: TEXT_COLUMN },
 	},
 };
 
@@ -147,7 +154,8 @@ export const specificResourceDomainDefinition: TDomainDefinition = {
 	description: "A place inside a document: the document and the selection that locates the place. A note can point at one passage instead of the whole document.",
 	topology: {
 		persistedAs: SPECIFIC_RESOURCE_LABEL,
-		accessLevel: Access.private,
+		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Comment's.
+		accessLevel: ACCESS_BROADEST_FIRST,
 		type: OA_SPECIFIC_RESOURCE,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, label: LinkRelations.LABEL.rel, [SOURCE_DIGEST]: LinkRelations.SOURCE_DIGEST.rel },
@@ -174,7 +182,24 @@ export const readingDomainDefinition: TDomainDefinition = {
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, seqPath: LinkRelations.SEQ_PATH.rel, stated: LinkRelations.STATED.rel },
 		edges: { used: { rel: LinkRelations.USED.rel, range: RESOURCE_LABEL } },
-		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
+		sortColumns: { generatedAtTime: TIME_COLUMN },
+	},
+};
+
+export const revisionDomainDefinition: TDomainDefinition = {
+	selectors: [REVISION_DOMAIN],
+	schema: RevisionSchema,
+	description: "An earlier state of a record that was edited, kept where the record's type keeps its revisions. It names the record whose earlier state it holds.",
+	topology: {
+		persistedAs: REVISION_LABEL,
+		// A Revision is written at the level of the part it keeps, which can be any level.
+		accessLevel: ACCESS_BROADEST_FIRST,
+		type: PROV_ENTITY,
+		id: "id",
+		properties: { id: LinkRelations.IDENTIFIER.rel, fields: LinkRelations.VALUE.rel },
+		// The record whose earlier state a Revision keeps. A reference, since a Revision of a Body names a part its record owns.
+		edges: { [LinkRelations.REVISION_OF.rel]: { rel: LinkRelations.REVISION_OF.rel, range: RESOURCE_LABEL, reference: true } },
+		sortColumns: { generatedAtTime: TIME_COLUMN },
 	},
 };
 
@@ -199,7 +224,7 @@ export const sceneDomainDefinition: TDomainDefinition = {
 		// Its id is its name.
 		displayLabel: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, state: LinkRelations.SCHEMA_OBJECT.rel },
-		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
+		sortColumns: { generatedAtTime: TIME_COLUMN },
 	},
 };
 

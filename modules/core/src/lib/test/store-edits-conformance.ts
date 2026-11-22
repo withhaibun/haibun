@@ -1,0 +1,136 @@
+/**
+ * The specification of an edit, which each store that holds its records as their record runs: core's store with levels, and a
+ * consumer's graph engine. A write that changes a held record of a type that states its edits stamps `updated`, a type named from its
+ * text is renamed, a type that keeps its revisions keeps each earlier state as a Revision at the record's level, a write that restates
+ * what the store holds isn't an edit, and the later of two edits from one read is refused.
+ */
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import {
+	Access,
+	commentDomainDefinition,
+	COMMENT_LABEL,
+	CommentSchema,
+	EDIT_REVISIONS,
+	LinkRelations,
+	PersistedVertexSchema,
+	REVISION_LABEL,
+	RevisionSchema,
+	SEQ_PATH_LABEL,
+	type TDomainDefinition,
+	type TRegisteredDomain,
+} from "../domains/resources.js";
+import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
+import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
+import { mapDefinitionsToDomains } from "../domains/domains.js";
+import type { IQuadStore } from "../steps/ports.js";
+import { readVersioned } from "../records/pipelines/record-versions.js";
+import { readUpTo } from "../records/pipelines/record-reads.js";
+import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
+import { ChangedSinceRead, referenceTo } from "../records/domains/unit.js";
+
+export const [WRITTEN, EDITED] = ["2026-11-22T08:00:00.000Z", "2026-11-22T09:00:00.000Z"];
+
+/** A type whose edits keep each earlier state. */
+export const DRAFT = "Draft";
+export const DraftSchema = PersistedVertexSchema.extend({ id: z.string(), title: z.string(), generatedAtTime: z.string(), updated: z.string().optional() });
+export const draftDefinition: TDomainDefinition = {
+	selectors: ["draft"],
+	schema: DraftSchema,
+	description: "A draft whose earlier states are kept",
+	topology: {
+		persistedAs: DRAFT,
+		id: "id",
+		accessLevel: Access.public,
+		properties: { id: LinkRelations.IDENTIFIER.rel, title: LinkRelations.NAME.rel, updated: LinkRelations.UPDATED.rel },
+		edits: { revisions: EDIT_REVISIONS.kept },
+		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
+	},
+};
+/** The declarations every store under the suite holds: a Comment, whose edits replace its text, with its Body; a Draft, whose edits
+ *  keep each earlier state; the Revision that keeps it; and the step a Comment names as its writer. */
+export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains([
+	commentDomainDefinition,
+	bodyDomainDefinition,
+	revisionDomainDefinition,
+	seqPathDomainDefinition,
+	draftDefinition,
+]);
+
+const COMMENT = { label: COMMENT_LABEL, schema: CommentSchema };
+const DRAFT_TYPE = { label: DRAFT, schema: DraftSchema };
+/** The author of a Comment the suite writes, and the step that writes it, which its key reads. */
+export const WRITER = { author: "did:example:a", [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "actuality-1:0.1") };
+
+/** The clock of a store under the suite, whose time a case sets. */
+export type TEditClock = { now: string };
+
+/** Runs the specification against one store. `make` returns a store over `EDITS_DOMAINS` whose write time reads `clock`, empty. */
+export function describeStoreEdits(
+	name: string,
+	make: (domains: Record<string, TRegisteredDomain>, clock: TEditClock) => IQuadStore | Promise<IQuadStore>,
+	done?: () => Promise<void>,
+): void {
+	describe(`an edit of a record (${name})`, () => {
+		const opened = async () => {
+			const clock = { now: WRITTEN };
+			return { clock, store: await make(EDITS_DOMAINS, clock) };
+		};
+		const revisionsIn = async (store: IQuadStore) => (await readUpTo(store, { label: REVISION_LABEL }, MAX_PAGE_ROWS)).map((record) => RevisionSchema.parse(record));
+
+		it("stamps a Comment's edit and renames it from its text, without keeping the earlier text", async () => {
+			const { clock, store } = await opened();
+			const id = await store.create({ "@type": COMMENT_LABEL, ...WRITER, body: "The first text" });
+			const written = await store.readRecord(COMMENT, id);
+			expect([written?.name, written?.updated], "a written Comment is named from its text, and isn't stamped").toEqual(["The first text", undefined]);
+			clock.now = EDITED;
+			const { version } = await readVersioned(store, COMMENT, id);
+			await store.update({ "@type": COMMENT_LABEL, "@id": id, body: "The edited text" }, version);
+			const edited = await store.readRecord(COMMENT, id);
+			expect([edited?.name, edited?.updated, edited?.generatedAtTime]).toEqual(["The edited text", EDITED, WRITTEN]);
+			expect(await revisionsIn(store), "a Comment's edit replaces its text").toEqual([]);
+			await done?.();
+		});
+
+		it("doesn't stamp a write that restates what the store holds, or changes the record's level alone", async () => {
+			const { store } = await opened();
+			await store.create({ "@type": DRAFT, id: "d1", title: "Held" });
+			await store.merge({ "@type": DRAFT, id: "d1", title: "Held" });
+			await store.merge({ "@type": DRAFT, id: "d1", accessLevel: Access.public });
+			expect((await store.readRecord(DRAFT_TYPE, "d1"))?.updated).toBeUndefined();
+			expect(await revisionsIn(store)).toEqual([]);
+			await done?.();
+		});
+
+		it("keeps each earlier state of a type that keeps its revisions, at the record's level, naming the record", async () => {
+			const { clock, store } = await opened();
+			await store.create({ "@type": DRAFT, id: "d1", title: "First" });
+			clock.now = EDITED;
+			await store.merge({ "@type": DRAFT, id: "d1", title: "Second" });
+			const revisions = await revisionsIn(store);
+			expect(revisions.map(({ accessLevel, generatedAtTime }) => [accessLevel, generatedAtTime])).toEqual([[Access.public, EDITED]]);
+			expect(JSON.parse(revisions[0]?.fields ?? "{}")).toMatchObject({ title: "First" });
+			const [named] = await store.query({ subject: revisions[0]?.id, predicate: LinkRelations.REVISION_OF.rel, namedGraph: REVISION_LABEL });
+			expect(String(named?.object)).toContain("d1");
+			expect((await store.readRecord(DRAFT_TYPE, "d1"))?.updated).toBe(EDITED);
+			await done?.();
+		});
+
+		it("refuses the later of two edits from one read", async () => {
+			const { store } = await opened();
+			const id = await store.create({ "@type": COMMENT_LABEL, ...WRITER, body: "The first text" });
+			const { version } = await readVersioned(store, COMMENT, id);
+			await store.update({ "@type": COMMENT_LABEL, "@id": id, body: "One edit" }, version);
+			await expect(store.update({ "@type": COMMENT_LABEL, "@id": id, body: "Another edit" }, version)).rejects.toThrow(ChangedSinceRead);
+			await done?.();
+		});
+
+		it("admits a record that restates the name its text gives, as an export states it, and refuses another name", async () => {
+			const { store } = await opened();
+			await expect(store.create({ "@type": COMMENT_LABEL, ...WRITER, body: "Text", name: "Another name" })).rejects.toThrow("states another name");
+			const id = await store.create({ "@type": COMMENT_LABEL, ...WRITER, body: "Text", name: "Text" });
+			expect((await store.readRecord(COMMENT, id))?.name).toBe("Text");
+			await done?.();
+		});
+	});
+}

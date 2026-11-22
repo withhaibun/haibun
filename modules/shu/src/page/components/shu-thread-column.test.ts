@@ -4,11 +4,11 @@
  * so the column leads on where it doesn't have a reply to show.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
-import { declareRegistry } from "../../test/catalog-fixture.js";
+import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ShuThreadColumn } from "./shu-thread-column.js";
 import "./shu-ref-element.js";
@@ -58,5 +58,29 @@ describe("a thread without replies", () => {
 		view.openItems([], EMAIL);
 		await view.updateComplete;
 		expect(unrepliedRef(view)).toEqual({ kind: REF_DENOTES.type, target: { domain: EMAIL } });
+	});
+});
+
+describe("a thread's edited record", () => {
+	const NOTE = "Note";
+	const EDITED = "2026-11-22T09:00:00.000Z";
+	let handle: TShuTestHandle;
+	beforeEach(() => {
+		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? SHOWN : { items: [] }) });
+		declareRegistry(SHOWN);
+		declareSpec({ types: [NOTE], rels: { [NOTE]: { updated: LinkRelations.UPDATED.rel } } });
+	});
+	afterEach(() => {
+		handle.teardown();
+		document.body.innerHTML = "";
+	});
+
+	it("shows that a record was edited, and when, where its type stamps an edit, and leaves a record that holds its first text unmarked", async () => {
+		const view = document.body.appendChild(new ShuThreadColumn());
+		const note = (id: string, updated?: string) => ({ id, name: id, generatedAtTime: "2026-11-22T08:00:00.000Z", ...(updated === undefined ? {} : { updated }), "@type": NOTE });
+		view.openItems([note("edited", EDITED), note("first")], NOTE);
+		await view.updateComplete;
+		const marks = [...(view.shadowRoot?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.THREAD.EDITED}"]`) ?? [])].map((mark) => mark.textContent);
+		expect(marks).toEqual([`edited ${EDITED}`]);
 	});
 });

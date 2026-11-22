@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { TFeatures } from "../lib/actuality/domains/actuality.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { OK } from "../lib/domains/protocol.js";
+import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 import {
 	AStepper,
 	IHasCycles,
@@ -27,6 +28,7 @@ import {
 	DOMAIN_PERSISTED_TYPES,
 	DOMAIN_STATEMENT,
 	DOMAIN_STEP_PATH,
+	DOMAIN_WRITE_LEVEL,
 	DOMAIN_TEXT,
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_TITLE,
@@ -72,7 +74,7 @@ import {
 } from "../lib/domains/lists.js";
 import { inCall, runInCall, shownTo } from "../lib/domains/capability-context.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
-import { Access } from "../lib/domains/resources.js";
+import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
 
 /** The store `use store at` mounts: the site that serves it, and the types routed to it. */
 const StoreInUseSchema = z.object({ site: z.string(), types: z.array(z.string()) });
@@ -85,6 +87,9 @@ const SHOW_STEP_DEFINITIONS_DESCRIPTION = `Lists the definition of every step ac
 
 /** A step's path as its domain reads it: the integers of its place. */
 const StepPathValueSchema = z.array(z.number().int()).min(1);
+
+/** The products of a combinator: those of the statement it proves. */
+const STATEMENT_PRODUCTS = { of: "statement" } as const;
 
 /** How `ends with` ends a feature. */
 const DOMAIN_ENDING = "ending";
@@ -156,7 +161,7 @@ class Haibun extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta,
 			description,
-			contract: { read: true, products: { of: "statement" } },
+			contract: { read: true, products: STATEMENT_PRODUCTS },
 			...stage,
 			action: ({ statement }: { statement: TFeatureStep[] }, featureStep: TFeatureStep) => proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement),
 		} as const satisfies TStepperStep;
@@ -186,7 +191,7 @@ class Haibun extends AStepper implements IHasCycles {
 		onHost: {
 			gwta: `on host {hostId: number}, {statement:${DOMAIN_STATEMENT}}`,
 			description: "Proves the statement with its steps routed to the host by the host's id, so they run against that host. It returns the statement's products.",
-			contract: { products: { of: "statement" }, changes: [] },
+			contract: { products: STATEMENT_PRODUCTS, changes: [] },
 			action: ({ hostId, statement }, featureStep) => proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement, hostId),
 		},
 
@@ -259,9 +264,17 @@ class Haibun extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta: `as of {asOf: ${DOMAIN_STEP_PATH}}, {statement: ${DOMAIN_STATEMENT}}`,
 			description: "Proves the statement as of a step of actuality, so a read the statement makes that reads actuality at a step, such as the affordances, reads it at that step.",
-			contract: { read: true, products: { of: "statement" } },
+			contract: { read: true, products: STATEMENT_PRODUCTS },
 			reading: READING.within,
 			context: ({ asOf }) => Promise.resolve(<T>(run: () => Promise<T>) => runInCall({ ...inCall(), asOf: StepPathValueSchema.parse(asOf) }, run)),
+		},
+		atAccess: {
+			gwta: `at access {accessLevel: ${DOMAIN_WRITE_LEVEL}}, {statement: ${DOMAIN_STATEMENT}}`,
+			description:
+				"Proves the statement with each record it writes stored at the access level stated, where the write doesn't state a level and the store doesn't hold the record. The record's type and the caller's capability still bound the level, so a statement isn't written wider than its caller may write.",
+			contract: { products: STATEMENT_PRODUCTS, changes: [] },
+			reading: READING.within,
+			context: ({ accessLevel }) => Promise.resolve(<T>(run: () => Promise<T>) => runInCall({ ...inCall(), writeLevel: AccessLevelSchema.parse(accessLevel) }, run)),
 		},
 		forEach: {
 			gwta: `for each {what: ${DOMAIN_VARIABLE_NAME}} of {list: ${DOMAIN_STATEMENT}}: {statement: ${DOMAIN_STATEMENT}}`,
@@ -345,7 +358,7 @@ class Haibun extends AStepper implements IHasCycles {
 		prose: { prose: true, description: "Matches a prose line, a sentence that a step's pattern doesn't match, and passes.", action: () => OK },
 
 		feature: {
-			gwta: `Feature: {feature: ${DOMAIN_TITLE}}`,
+			gwta: `${FEATURE_HEADING.feature}: {feature: ${DOMAIN_TITLE}}`,
 			description: "Heads a feature, setting its title in actuality so the lines that follow are part of it.",
 			contract: { changes: [] },
 			action: ({ feature }) => {

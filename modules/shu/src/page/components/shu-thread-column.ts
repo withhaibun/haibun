@@ -95,6 +95,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			.thread-card .type-badge { display: inline-block; font-size: var(--shu-font-sm); color: var(--shu-fg); background: var(--shu-bg-soft); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); padding: 0 var(--shu-space-2); margin-bottom: var(--shu-space-1); }
 			.thread-card .meta { display: flex; gap: var(--shu-space-4); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); }
 			.thread-card .sender { color: var(--shu-fg); font-weight: 500; }
+			.thread-card .edited { font-style: italic; }
 			.thread-card .subject { color: var(--shu-fg-muted); margin-top: var(--shu-space-1); }
 			.thread-card .preview { color: var(--shu-fg-muted); margin-top: var(--shu-space-1); font-size: var(--shu-font-md); overflow: hidden; text-overflow: ellipsis;
 				white-space: nowrap; }
@@ -258,14 +259,25 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const title = instanceLabel(v);
 		const timeField = getValidTimeField(label);
 		const date = String(v[timeField] ?? "");
+		// A record its type stamps on each edit states when it was last edited, which the card shows beside its time.
+		const editedField = Object.keys(v).find((field) => getFieldRel(label, field) === LinkRelations.UPDATED.rel);
+		const editedAt = editedField === undefined ? undefined : v[editedField];
+		const edited = typeof editedAt === "string" ? editedAt : "";
 		const bodyLiterals = extractBodyLiterals(v, label);
 		const preview = String(v[CARRIED_TEXT] ?? Object.values(bodyLiterals)[0] ?? "");
-		const shown = new Set([...(senderField ? [senderField] : []), ...titleFields(label), timeField, CARRIED_TEXT, ...Object.keys(bodyLiterals)]);
+		const shown = new Set([
+			...(senderField ? [senderField] : []),
+			...(editedField ? [editedField] : []),
+			...titleFields(label),
+			timeField,
+			CARRIED_TEXT,
+			...Object.keys(bodyLiterals),
+		]);
 		const hasKnownContent = !!(sender || date || preview);
 		const extraFields = Object.entries(v).filter(([k, val]) => !isProjectionKey(k) && !shown.has(k) && val !== undefined && val !== null && val !== "");
 		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label} @click=${this.onCardClick(id, label)}>
 			${label ? html`<span class="type-badge">${typeRef(label, SHU_TEST_IDS.THREAD.ITEM_TYPE)}</span>` : ""}
-			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, SHU_TEST_IDS.THREAD.SENDER) : isCommentType(label) ? label : ""}</span><span>${date}</span></div>` : ""}
+			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, SHU_TEST_IDS.THREAD.SENDER) : isCommentType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-testid=${SHU_TEST_IDS.THREAD.EDITED} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
 			<div class="subject">${title}</div>
 			${preview ? html`<div class="preview">${ellipsize(preview, 120)}</div>` : ""}
 			${

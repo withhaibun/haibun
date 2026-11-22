@@ -85,6 +85,8 @@ import { RecordVersions } from "../../records/pipelines/record-versions.js";
 import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { withProvenance, type TProvenance } from "../../records/derivations/provenance.js";
+import { editedParts } from "../../records/derivations/record-edits.js";
+import { callWriteLevel } from "../../domains/capability-context.js";
 
 /**
  * The backing stores and federated peers that a chain of stores shares by reference. Each store of a scenario and a
@@ -377,8 +379,21 @@ export class QuadStore implements IQuadStore {
 				parts.map(({ part }) => this.partChanges(part)),
 				this.levels.stepWrites(),
 			);
+		// A store with levels holds its records as their record, and stamps their edits. A store without them, a page's or another
+		// instance's copy, holds each record as it was served.
+		const { levels } = this;
+		const edited =
+			levels === undefined
+				? parts
+				: editedParts(unit.record, parts, {
+						declarationOf: this.partDeclaration,
+						heldFieldsOf: ({ part, held }) => (held ? this.heldFields(part) : undefined),
+						levelOf: ({ part }) => part.fields[LinkRelations.ACCESS_LEVEL.rel] ?? this.writtenLevelOf(part),
+						unheld: (part) => ({ part, held: false }),
+						at: () => levels.recordTime(),
+					});
 		const provenance: TProvenance | undefined = this.levels && { generatedAtTime: this.levels.recordTime(), step: this.levels.currentStep() };
-		const changes = parts.map(({ part, held }) => {
+		const changes = edited.map(({ part, held }) => {
 			const stated = provenance === undefined ? part : withProvenance(part, held, this.timeFieldOf(part.label), provenance);
 			return { name: { label: part.label, id: part.id }, changes: this.changesOf(stated, held) };
 		});
@@ -411,18 +426,18 @@ export class QuadStore implements IQuadStore {
 	 *  value, and each relation of an edge the layer doesn't hold. */
 	private partChanges(part: TPart): TPartChanges {
 		const held = [...this.quads.ofSubject(part.label, part.id)];
-		const fields = Object.fromEntries(held.filter((q) => !q.objectType).map((q) => [q.predicate, q.object]));
+		const fields = this.heldFields(part);
 		const edges = part.edges.filter(({ rel, id }) => !held.some((q) => q.objectType !== undefined && q.predicate === rel && q.object === id)).map(({ rel }) => rel);
 		return contractChangesOf(part, [...changedFields(part, held.length === 0 ? undefined : fields, this.idFieldOf(part.label)), ...edges], this.partDeclaration);
 	}
 
 	/** Returns the level of a part's record as this store writes it: the level the part states, else the level of the record this
-	 *  store's own layer holds, else the level its type declares within the caller's write bound. A store without levels doesn't
+	 *  store's own layer holds, else the level the call writes at, else the level its type declares, within the caller's write bound. A store without levels doesn't
 	 *  state one. */
 	private writtenLevelOf(part: TPart): AccessLevel | undefined {
 		const stated = part.fields.accessLevel;
 		const [held] = this.quads.ofSubject(part.label, part.id);
-		const level = stated === undefined || stated === null ? held?.accessLevel : AccessLevelSchema.parse(stated);
+		const level = stated === undefined || stated === null ? (held?.accessLevel ?? callWriteLevel()) : AccessLevelSchema.parse(stated);
 		return this.levels ? writtenAt(level, this.levels.declared(part.label), this.levels.writeBound()) : level;
 	}
 
@@ -472,6 +487,11 @@ export class QuadStore implements IQuadStore {
 
 	/** Returns whether this store's own layer holds the record `name` names: a field of it. A subject of which the layer holds
 	 *  only edges is a reference, which a write of the record replaces, as a store that keeps edges strictly holds one. */
+	/** The fields this store's own layer holds of a part's record. */
+	private heldFields({ label, id }: TRecordName): Record<string, unknown> {
+		return Object.fromEntries([...this.quads.ofSubject(label, id)].filter((q) => !q.objectType).map((q) => [q.predicate, q.object]));
+	}
+
 	private holds({ label, id }: TRecordName): boolean {
 		return [...this.quads.ofSubject(label, id)].some(({ objectType }) => objectType === undefined);
 	}
@@ -513,7 +533,8 @@ export class QuadStore implements IQuadStore {
 		const fields = wholeFields(part, this.idFieldOf(label));
 		const declared = this.levels?.declared(label);
 		const parsedLevel = fields.accessLevel === undefined || fields.accessLevel === null ? undefined : AccessLevelSchema.parse(fields.accessLevel);
-		const accessLevel = this.levels ? writtenAt(parsedLevel, declared, this.levels.writeBound()) : parsedLevel;
+		// A record this layer doesn't hold that doesn't state its level is written at the level its call writes at, where a call states one.
+		const accessLevel = this.levels ? writtenAt(parsedLevel ?? callWriteLevel(), declared, this.levels.writeBound()) : parsedLevel;
 		const stated = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null));
 		const leveled = declared ? { ...stated, accessLevel } : stated;
 		const declaration = this.declarations?.().of(label);
