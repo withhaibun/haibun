@@ -23,14 +23,14 @@ const validTimeFieldFor = (type: string): string => ({ Email: "dateReceived", Fi
 
 const quad = (subject: string, namedGraph: string, predicate: string, object: string): TQuad => ({ subject, namedGraph, predicate, object, timestamp: 0 });
 
-/** Snapshot-shaped quads: an old email indexed today, a file modified last week indexed today, a comment with only its record time. */
+/** Snapshot-shaped quads: an old email indexed today, a file modified last week indexed today, a note with only its record time. */
 const snapshotQuads = (): TQuad[] => [
 	quad("e1", "Email", "subject", "an old email, indexed today"),
 	quad("e1", "Email", "dateReceived", YEAR_AGO),
 	quad("e1", "Email", GENERATED, TODAY),
 	quad("f1", "File", "dateModified", LAST_WEEK),
 	quad("f1", "File", GENERATED, TODAY),
-	quad("c1", "Comment", GENERATED, TODAY),
+	quad("c1", "Note", GENERATED, TODAY),
 ];
 
 const pipelineWith = (basis: "valid" | "indexed", quads: TQuad[] = snapshotQuads()): DataPipeline =>
@@ -52,10 +52,10 @@ describe("polymorphic valid-time placement from snapshot quads", () => {
 	});
 
 	it("reports when EVERY subject was written down, including one whose valid field is generatedAtTime itself", () => {
-		// The guide reads in creation order from this map. A comment's one time quad settles both questions: its valid
+		// The guide reads in creation order from this map. A note's one time quad settles both questions: its valid
 		// time and its written-down time, and dropping it from `indexed` left the reading ordered only by the names.
 		const { indexed } = pipelineWith("valid").extractTimes();
-		expect(indexed.get("c1"), "the comment is in the creation order").toEqual({ ms: Date.parse(TODAY), field: GENERATED });
+		expect(indexed.get("c1"), "the note is in the creation order").toEqual({ ms: Date.parse(TODAY), field: GENERATED });
 		expect(indexed.get("e1"), "alongside the types with a valid field of their own").toEqual({ ms: Date.parse(TODAY), field: GENERATED });
 		expect(indexed.get("f1")).toEqual({ ms: Date.parse(TODAY), field: GENERATED });
 	});
@@ -99,7 +99,7 @@ const placementDeps = (over: Partial<DataPipelineDeps>): DataPipelineDeps =>
 		quads: () => [],
 		visibleQuads: () => [],
 		hiddenGraphs: () => [],
-		visibleModel: () => ({ nodes: [{ id: "n1", type: "Comment" }], edges: [] }) as unknown as ReturnType<DataPipelineDeps["visibleModel"]>,
+		visibleModel: () => ({ nodes: [{ id: "n1", type: "Note" }], edges: [] }) as unknown as ReturnType<DataPipelineDeps["visibleModel"]>,
 		lastModelHash: () => 1,
 		timeCursor: () => null,
 		zBasis: () => "valid",

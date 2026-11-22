@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * Derived from Playwright 7b4b3b0828, packages/extension/src/relayConnection.ts. Changed: formatted to haibun's style;
- * its comments rewritten; the connection talks through a `TRelayChannel` (the `relay.attach` and `relay.send` calls)
+ * its notes rewritten; the connection talks through a `TRelayChannel` (the `relay.attach` and `relay.send` calls)
  * where upstream takes a WebSocket; the chrome.* API, the clock and the tabs' statuses are the ones it takes, where
  * upstream reads the global and holds sets of its own; it attaches the debugger only to a tab the person chose and the
  * tabs opened from those, where upstream attaches any tab the relay names; its close states its cause; `debugLog` is the

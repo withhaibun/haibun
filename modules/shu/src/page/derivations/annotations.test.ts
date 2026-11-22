@@ -9,7 +9,7 @@ import type { TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
 const placedIn = (text: string) => (quote: TQuoteAnchor) => renderedQuote(alignTexts(text, text), quote);
 
 const view = (over: Partial<TAnnotationView>): TAnnotationView => ({
-	commentId: "c1",
+	noteId: "c1",
 	specificResourceId: "sr1",
 	exact: "the quote",
 	source: "b1",
@@ -49,9 +49,9 @@ describe("toW3CAnnotations, anchoring shape for the annotator library", () => {
 });
 
 describe("notesIn, the notes of the Body a view shows", () => {
-	const note = (commentId: string, source: string, sourceDigest: string): TAnnotationView => ({
-		commentId,
-		specificResourceId: `sr-${commentId}`,
+	const note = (noteId: string, source: string, sourceDigest: string): TAnnotationView => ({
+		noteId,
+		specificResourceId: `sr-${noteId}`,
 		exact: "a passage",
 		source,
 		sourceDigest,
@@ -60,9 +60,9 @@ describe("notesIn, the notes of the Body a view shows", () => {
 	it("holds a note on the Body as it reads current, a note on an earlier text of it stale, and leaves out a note on another Body", () => {
 		const shown = { id: "b-1", digest: "now" };
 		const { current, stale } = notesIn([note("c-1", "b-1", "now"), note("c-2", "b-1", "before"), note("c-3", "b-2", "now")], shown);
-		expect(current.map(({ commentId }) => commentId)).toEqual(["c-1"]);
+		expect(current.map(({ noteId }) => noteId)).toEqual(["c-1"]);
 		expect(
-			stale.map(({ commentId }) => commentId),
+			stale.map(({ noteId }) => noteId),
 			"the Body changed after the note quoted it",
 		).toEqual(["c-2"]);
 	});

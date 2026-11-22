@@ -190,8 +190,8 @@ describe("RemoteStepperProxy", () => {
 
 	it("carries a call's object argument to the host as the object, not as its text", async () => {
 		const tool = await hostTool("echoLabel");
-		const result = await tool.handler(buildFeatureStepForTransport(tool, { query: { label: "Comment" } }, [0, 1]), world);
-		expect(result.products).toMatchObject({ label: "Comment" });
+		const result = await tool.handler(buildFeatureStepForTransport(tool, { query: { label: "Note" } }, [0, 1]), world);
+		expect(result.products).toMatchObject({ label: "Note" });
 	});
 
 	it("sends the value a variable holds where the statement was written, not the variable's name", async () => {

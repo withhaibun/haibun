@@ -84,7 +84,7 @@ export type TRepositoryRules = {
 	/** The documents a contributor reads first. */
 	firstRead: readonly string[];
 	/** The directories of the declarations the repository's build writes, which another project's check reads: a declaration the read
-	 *  holds, which shows the build ran, and each file allowed to declare `any`, with the reason its declaration's comment states. */
+	 *  holds, which shows the build ran, and each file allowed to declare `any`, with the reason its declaration's note states. */
 	declarations: { roots: readonly string[]; sample: string; allowedAny: Readonly<Record<string, string>> };
 	/** Each step, as `Stepper.step`, that a key calls with its own root, before the instance delegates it an action, with the
 	 *  reason the step admits it: a key without a delegation reaches these steps alone. */

@@ -128,24 +128,24 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 
 	it("titles a body-backed subject by its linked body when both arrive in one merge (create-time)", () => {
 		mergeIntoSnapshots([
-			{ subject: "cmt-1", predicate: "id", object: "cmt-1", namedGraph: "Comment", timestamp: 1 },
-			{ subject: "cmt-1", predicate: "seqPath", object: "0.-1.26", namedGraph: "Comment", timestamp: 1 },
-			{ subject: "cmt-1", predicate: "hasBody", object: "body-cmt-1", namedGraph: "Comment", objectType: BODY_LABEL, timestamp: 1 },
+			{ subject: "cmt-1", predicate: "id", object: "cmt-1", namedGraph: "Note", timestamp: 1 },
+			{ subject: "cmt-1", predicate: "seqPath", object: "0.-1.26", namedGraph: "Note", timestamp: 1 },
+			{ subject: "cmt-1", predicate: "hasBody", object: "body-cmt-1", namedGraph: "Note", objectType: BODY_LABEL, timestamp: 1 },
 			{ subject: "body-cmt-1", predicate: "content", object: "Lawrence vouches for this neighbour", namedGraph: BODY_LABEL, timestamp: 1 },
 		]);
-		const label = currentSnapshot("").clusters.find((c) => c.type === "Comment")?.displayLabels["cmt-1"];
+		const label = currentSnapshot("").clusters.find((c) => c.type === "Note")?.displayLabels["cmt-1"];
 		expect(label).toContain("Lawrence vouches");
 		expect(label).not.toContain("seqPath");
 	});
 
 	it("relabels the parent when its linked body arrives in a later merge (the body is emitted before the hasBody edge)", () => {
 		mergeIntoSnapshots([
-			{ subject: "cmt-2", predicate: "id", object: "cmt-2", namedGraph: "Comment", timestamp: 1 },
+			{ subject: "cmt-2", predicate: "id", object: "cmt-2", namedGraph: "Note", timestamp: 1 },
 			{ subject: "body-cmt-2", predicate: "content", object: "a later body", namedGraph: BODY_LABEL, timestamp: 1 },
 		]);
-		// The hasBody edge (emitted after the body) touches the comment, so it is relabelled with the body now present.
-		mergeIntoSnapshots([{ subject: "cmt-2", predicate: "hasBody", object: "body-cmt-2", namedGraph: "Comment", objectType: BODY_LABEL, timestamp: 2 }]);
-		const label = currentSnapshot("").clusters.find((c) => c.type === "Comment")?.displayLabels["cmt-2"];
+		// The hasBody edge (emitted after the body) touches the note, so it is relabelled with the body now present.
+		mergeIntoSnapshots([{ subject: "cmt-2", predicate: "hasBody", object: "body-cmt-2", namedGraph: "Note", objectType: BODY_LABEL, timestamp: 2 }]);
+		const label = currentSnapshot("").clusters.find((c) => c.type === "Note")?.displayLabels["cmt-2"];
 		expect(label).toBe("a later body");
 	});
 
@@ -218,8 +218,8 @@ describe("the graph a page caches, without a server to query", () => {
 	it("groups what it caches by type, as the site would have", async () => {
 		const store = new QuadStore(newStoreChain());
 		await store.setMany([
-			{ subject: "c1", predicate: "content", object: "one", namedGraph: "Comment", timestamp: 1 },
-			{ subject: "c2", predicate: "content", object: "two", namedGraph: "Comment", timestamp: 2 },
+			{ subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 },
+			{ subject: "c2", predicate: "content", object: "two", namedGraph: "Note", timestamp: 2 },
 		]);
 		installGraph(store);
 		const snapshot = await new GraphDataController("carried").readSnapshot(10, undefined);

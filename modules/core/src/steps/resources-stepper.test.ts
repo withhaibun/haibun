@@ -11,7 +11,7 @@ import { type TWorld } from "../lib/actuality/domains/world.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { registerDomains } from "../lib/domains/domains.js";
 
-describe("ResourcesStepper comment (reply-threaded)", () => {
+describe("ResourcesStepper note (reply-threaded)", () => {
 	let stepper: ResourcesStepper;
 	let world: TWorld;
 
@@ -20,30 +20,30 @@ describe("ResourcesStepper comment (reply-threaded)", () => {
 		world = getDefaultWorld() as TWorld;
 		setPrincipal(world, "did:site:0");
 		await stepper.setWorld(world, [stepper]);
-		// The world declares the stepper's types, as a run does, so its store reads the records a comment writes.
+		// The world declares the stepper's types, as a run does, so its store reads the records a note writes.
 		registerDomains(world, [stepper.cycles.getConcerns?.().domains ?? []]);
 	});
 
-	it("comment creates an individual and a narrate (reply) edge that grounds it", async () => {
+	it("note creates an individual and a narrate (reply) edge that grounds it", async () => {
 		const store = world.shared.getStore();
 		await store.merge({ "@type": "Letter", id: "letter-1", subject: "Test", accessLevel: Access.private });
 
-		const result = await inTestStep("0.1", () => stepper.steps.comment.action({ label: "Letter", id: "letter-1", text: "A note" }));
+		const result = await inTestStep("0.1", () => stepper.steps.note.action({ label: "Letter", id: "letter-1", text: "A note" }));
 		expect(result.ok).toBe(true);
-		const commentId = result.products?.commentId as string;
-		expect(commentId).toBeTruthy();
+		const noteId = result.products?.noteId as string;
+		expect(noteId).toBeTruthy();
 
-		// narrate is a sub-property of inReplyTo: it grounds the comment and threads it on its subject.
-		const replyQuads = await store.query({ subject: commentId, predicate: LinkRelations.NARRATE.rel });
+		// narrate is a sub-property of inReplyTo: it grounds the note and threads it on its subject.
+		const replyQuads = await store.query({ subject: noteId, predicate: LinkRelations.NARRATE.rel });
 		expect(replyQuads.length).toBe(1);
 		expect(itemAt(replyQuads, 0).object).toBe("letter-1");
 	});
 
-	it("a top-level comment's conversation root is the subject it is about", async () => {
+	it("a top-level note's conversation root is the subject it is about", async () => {
 		const store = world.shared.getStore();
 		await store.merge({ "@type": "Letter", id: "letter-1", subject: "Test", accessLevel: Access.private });
 
-		const result = await inTestStep("0.1", () => stepper.steps.comment.action({ label: "Letter", id: "letter-1", text: "A note" }));
+		const result = await inTestStep("0.1", () => stepper.steps.note.action({ label: "Letter", id: "letter-1", text: "A note" }));
 		expect(result.products?.contextRoot).toBe("letter-1");
 	});
 
@@ -51,8 +51,8 @@ describe("ResourcesStepper comment (reply-threaded)", () => {
 		const store = world.shared.getStore();
 		await store.merge({ "@type": "Letter", id: "root-letter", subject: "Root", accessLevel: Access.private });
 
-		const first = await inTestStep("0.1", () => stepper.steps.comment.action({ label: "Letter", id: "root-letter", text: "First" }));
-		const reply = await inTestStep("0.2", () => stepper.steps.comment.action({ label: "Comment", id: first.products?.commentId as string, text: "A reply to the first" }));
+		const first = await inTestStep("0.1", () => stepper.steps.note.action({ label: "Letter", id: "root-letter", text: "First" }));
+		const reply = await inTestStep("0.2", () => stepper.steps.note.action({ label: "Note", id: first.products?.noteId as string, text: "A reply to the first" }));
 		expect(reply.products?.contextRoot).toBe("root-letter");
 	});
 });

@@ -861,7 +861,7 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
  * explicit label deliberately overrides the entity's name. WEAK rels (seqPath, schemaObject,
  * context) are provenance pointers, returned prefixed (`field: value`) since the value alone
  * isn't self-describing: they only label a node that doesn't have a better title. `composeDisplayLabel`
- * slots the linked-body preview BETWEEN them: a body-backed node (e.g. a Comment with a
+ * slots the linked-body preview BETWEEN them: a body-backed node (e.g. a Note with a
  * seqPath) is titled by its body, never by its seqPath. Shared by every cluster producer so
  * priorities can't drift.
  */
@@ -948,7 +948,7 @@ function shortestBody(values: ReadonlyArray<string | null | undefined>): string 
  * views. Priority: the reader's explicit rdfs:label → the type's own declared labeling
  * property (`topology.displayLabel`) → the shared headline (NAME/CONTENT) → the shortest
  * linked-body preview → a weak provenance pointer (seqPath/schemaObject/context) → the
- * subject id. The body outranks the weak pointers so a body-backed node (e.g. a Comment
+ * subject id. The body outranks the weak pointers so a body-backed node (e.g. a Note
  * carrying a seqPath) is titled by its body, not "seqPath: …". Always returns a non-empty,
  * length-bounded string.
  *

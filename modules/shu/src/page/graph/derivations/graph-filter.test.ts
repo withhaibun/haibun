@@ -6,7 +6,7 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { factDomainDefinition } from "@haibun/core/lib/records/domains/facts.js";
-import { COMMENT_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL, commentDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { projectFilterClusters, effectiveHiddenTypes, parseRecencyPreset, filterQuadsByAccess, accessKeysOf } from "./graph-filter.js";
 import { getTitledBy, instrumentationTypes } from "../../controllers/catalog-controller.js";
@@ -129,16 +129,16 @@ describe("effectiveHiddenTypes (instrumentation default + user overrides)", () =
 
 describe("declared labeling property (topology.displayLabel) reaches the browser", () => {
 	const concerns = buildConcernCatalog(
-		mapDefinitionsToDomains([commentDomainDefinition, principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition]),
+		mapDefinitionsToDomains([noteDomainDefinition, principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition]),
 	);
-	const types = [COMMENT_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL];
+	const types = [NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL];
 
 	beforeEach(() => declareCatalog(concerns));
 
 	it("serves each type's labeling property, and doesn't serve one for a type titled by the shared headline", () => {
 		expect(getTitledBy(TEXT_QUOTE_SELECTOR_LABEL)).toEqual({ key: "exact", through: false });
 		expect(getTitledBy(SPECIFIC_RESOURCE_LABEL)).toEqual({ key: "hasSelector", through: true });
-		expect(getTitledBy(COMMENT_LABEL)).toBeUndefined();
+		expect(getTitledBy(NOTE_LABEL)).toBeUndefined();
 		expect(getTitledBy(PRINCIPAL_LABEL)).toBeUndefined();
 	});
 

@@ -237,6 +237,20 @@ export const SEC_CAPABILITY_PROPERTY = "sec:capability" as const;
 export const SEC_CONTROLLER = "sec:Controller" as const;
 export const SEC_CONTROLLER_PROPERTY = "sec:controller" as const;
 export const SEC_DATA_INTEGRITY_PROOF = "sec:DataIntegrityProof" as const;
+/** The terms the ActivityStreams 2.0 context binds that an activity's JSON states as a `type`, unprefixed under that context: the
+ *  activities a federation sends and receives, and the objects they carry. */
+export const AS_TERM = {
+	create: "Create",
+	update: "Update",
+	follow: "Follow",
+	join: "Join",
+	accept: "Accept",
+	reject: "Reject",
+	undo: "Undo",
+	note: "Note",
+	group: "Group",
+} as const;
+
 /** The Data Integrity context document, and the compact terms it binds that a proof states: its type, the cryptosuite of an
  *  Ed25519 proof over a document's canonical JSON (eddsa-jcs-2022), and the purpose of an assertion. */
 export const DATA_INTEGRITY = {

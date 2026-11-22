@@ -422,21 +422,21 @@ describe("examining a finished test run", () => {
 	describe("calling a step of a standing test run", () => {
 		it("parses name=value pairs, JSON, and a bare value for a step that takes one parameter", () => {
 			const text = { type: "string" };
-			expect(askParams("domain=comment"), "the form a model writes").toEqual({ domain: "comment" });
+			expect(askParams("domain=note"), "the form a model writes").toEqual({ domain: "note" });
 			expect(askParams("perTypeLimit=300, accessLevel=private"), "several pairs with each value parsed to its type").toEqual({ perTypeLimit: 300, accessLevel: "private" });
-			expect(askParams('{"domain": "comment"}'), "JSON from a caller that can write it").toEqual({ domain: "comment" });
-			expect(askParams("comment", { domain: text }), "a bare value where the step takes one parameter").toEqual({ domain: "comment" });
-			expect(askParams("comment", { domain: text, sort: text }), "a bare value isn't accepted where the step takes more than one parameter").toEqual({});
+			expect(askParams('{"domain": "note"}'), "JSON from a caller that can write it").toEqual({ domain: "note" });
+			expect(askParams("note", { domain: text }), "a bare value where the step takes one parameter").toEqual({ domain: "note" });
+			expect(askParams("note", { domain: text, sort: text }), "a bare value isn't accepted where the step takes more than one parameter").toEqual({});
 			expect(askParams(""), "an empty string parses to empty parameters").toEqual({});
 		});
 
 		it("parses an object parameter written bare or as JSON text", () => {
 			const query = { type: "object" };
-			expect(askParams('{"label": "Comment", "limit": 1}', { query }), "an object is a bare value for a step that takes one parameter").toEqual({
-				query: { label: "Comment", limit: 1 },
+			expect(askParams('{"label": "Note", "limit": 1}', { query }), "an object is a bare value for a step that takes one parameter").toEqual({
+				query: { label: "Note", limit: 1 },
 			});
-			expect(askParams('{"query": {"label": "Comment"}}', { query }), "JSON that names the parameter sets that parameter").toEqual({ query: { label: "Comment" } });
-			expect(askParams('{"query": "{\\"label\\": \\"Comment\\"}"}', { query }), "an object written as JSON text parses to the object").toEqual({ query: { label: "Comment" } });
+			expect(askParams('{"query": {"label": "Note"}}', { query }), "JSON that names the parameter sets that parameter").toEqual({ query: { label: "Note" } });
+			expect(askParams('{"query": "{\\"label\\": \\"Note\\"}"}', { query }), "an object written as JSON text parses to the object").toEqual({ query: { label: "Note" } });
 		});
 
 		it("matches a bare step name when a single step at the host has that name", () => {

@@ -6,7 +6,7 @@
  * The pane sends a question from the active record and the conversation, and shows beside its input why a question is
  * refused. The history renders the transcript, so the conversation outlives the pane the actions bar removes when it
  * closes. A session is read back from the store, a new conversation leaves it, and the view hash addresses it. A turn of
- * the conversation activates the actions bar's scope with each comment it records.
+ * the conversation activates the actions bar's scope with each note it records.
  */
 import { fileDataParts } from "@haibun/core/lib/domains/media-object.js";
 import { DENOTES } from "@haibun/core/lib/domains/typed-links.js";
@@ -92,14 +92,14 @@ function aTurn(params: Record<string, unknown>): DrivenStream {
 		stream.signal = signal;
 		if (refusedBeforeRecording) return send({ error: refusedBeforeRecording });
 		await recording;
-		send({ recorded: { persistedAs: "Comment", id: question(turn) } });
+		send({ recorded: { persistedAs: "Note", id: question(turn) } });
 		for (const chunk of stated) send(chunk);
 		if (streamFails) return send({ error: streamFails });
 		// A case finishes the stream with the reply text.
 		await new Promise<void>((resolve) => {
 			stream.piece = (text) => send({ text });
 			stream.finish = () => {
-				send({ recorded: { persistedAs: "Comment", id: answer(turn) } });
+				send({ recorded: { persistedAs: "Note", id: answer(turn) } });
 				send({ text: "an answer" });
 				resolve();
 			};
@@ -549,14 +549,14 @@ describe("the ask and the active record", () => {
 		keptFiles.length = 0;
 	});
 
-	it("activates each comment its turn records with the turn's bundle, and the comment leads while the bar is open", async () => {
+	it("activates each note its turn records with the turn's bundle, and the note leads while the bar is open", async () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
 		mergeHashParams({ access: EMAIL.bundle.accessLevel });
 		const { pane } = await aPage();
 		await submit(pane, "what does this say");
-		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)).toEqual({ record: { id: "question-0.1.2", label: "Comment" }, turn: "question-0.1.2", bundle: EMAIL.bundle });
-		expect(currentSubject(currentSubjectState.get())).toEqual({ id: "question-0.1.2", label: "Comment" });
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)).toEqual({ record: { id: "question-0.1.2", label: "Note" }, turn: "question-0.1.2", bundle: EMAIL.bundle });
+		expect(currentSubject(currentSubjectState.get())).toEqual({ id: "question-0.1.2", label: "Note" });
 		dispatchSubjectEvent({ type: "close", scope: SCOPE.actionsBar });
 		expect(currentSubject(currentSubjectState.get()), "the bar closed: the page's record again").toEqual(EMAIL.record);
 	});
@@ -571,7 +571,7 @@ describe("the ask and the active record", () => {
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)).toMatchObject({ record: { id: "tcall-1", label: "ToolCall" }, turn: "question-0.1.2" });
 	});
 
-	it("is sent at the level at which the address reads, narrowed since the record was activated, and its comments activate at that level", async () => {
+	it("is sent at the level at which the address reads, narrowed since the record was activated, and its notes activate at that level", async () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
 		mergeHashParams({ access: "public" });
@@ -584,18 +584,14 @@ describe("the ask and the active record", () => {
 	it("replies to the bar's turn and carries its bundle, with the active pane's view data, so a selected earlier message branches there", async () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		dispatchSubjectEvent({
-			type: "activate",
-			scope: SCOPE.actionsBar,
-			entry: { record: { id: "response-0.1.1", label: "Comment" }, turn: "question-0.1.1", bundle: OTHER.bundle },
-		});
+		dispatchSubjectEvent({ type: "activate", scope: SCOPE.actionsBar, entry: { record: { id: "response-0.1.1", label: "Note" }, turn: "question-0.1.1", bundle: OTHER.bundle } });
 		conversationState.set({ status: "open", session: "question-0.1.1", turns: [], asked: null });
 		const { pane } = await aPage();
 		await submit(pane, "and what came of it");
 		expect(sent.at(-1)).toMatchObject({ session: "question-0.1.1", inReplyTo: "question-0.1.1", patterns: OTHER.bundle.patterns, viewLd: VIEW_DATA });
 	});
 
-	it("selecting a message makes its comment the active record, and marks that message alone current", async () => {
+	it("selecting a message makes its note the active record, and marks that message alone current", async () => {
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
 		const { pane, history } = await aPage();
 		await submit(pane, "what does this say");
@@ -604,7 +600,7 @@ describe("the ask and the active record", () => {
 		const question = history.querySelector(":scope > shu-chat-message[data-record='question-0.1.2']") as HTMLElement;
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		inside<HTMLElement>(question, ".msg").click();
-		expect(currentSubject(currentSubjectState.get())).toEqual({ id: "question-0.1.2", label: "Comment" });
+		expect(currentSubject(currentSubjectState.get())).toEqual({ id: "question-0.1.2", label: "Note" });
 		expect(question.getAttribute("aria-current")).toBe("true");
 		expect(history.querySelectorAll("[aria-current]")).toHaveLength(1);
 	});
@@ -644,7 +640,7 @@ describe("a conversation", () => {
 		const { pane, history } = await aPage();
 		pickSession(pane, RESTORED);
 		await answerTheSessionRead();
-		expect(currentSubject(currentSubjectState.get())).toEqual({ id: answer(RESTORED_TURN), label: "Comment" });
+		expect(currentSubject(currentSubjectState.get())).toEqual({ id: answer(RESTORED_TURN), label: "Note" });
 		expect(activeEntry(currentSubjectState.get())?.bundle.patterns).toEqual([RESTORED_RECORD]);
 		expect(onHistory(history).map((el) => el.message.text)).toEqual([`asked ${RESTORED_TURN}`, `answered ${RESTORED_TURN}`]);
 		expect(hashParam(CONVERSATION_PARAM)).toBe(RESTORED);
@@ -657,13 +653,13 @@ describe("a conversation", () => {
 		const opening = openConversation(RESTORED, "update");
 		await answerTheSessionRead();
 		await opening;
-		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record).toEqual({ id: answer(RESTORED_TURN), label: "Comment" });
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record).toEqual({ id: answer(RESTORED_TURN), label: "Note" });
 		expect(currentSubject(currentSubjectState.get())).toEqual(EMAIL.record);
 		await submit(pane, "and what came of it");
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, session: RESTORED, patterns: EMAIL.bundle.patterns });
 	});
 
-	it("picked while a turn of another session runs, leaves that turn running, and the comments it records don't activate a record", async () => {
+	it("picked while a turn of another session runs, leaves that turn running, and the notes it records don't activate a record", async () => {
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
 		const { pane, history } = await aPage();
 		await submit(pane, "what do these have in common");
@@ -672,7 +668,7 @@ describe("a conversation", () => {
 		stream.finish?.();
 		await settle();
 		expect(stream.signal?.aborted).toBe(false);
-		expect(currentSubject(currentSubjectState.get()), "the session the reader picked still leads").toEqual({ id: answer(RESTORED_TURN), label: "Comment" });
+		expect(currentSubject(currentSubjectState.get()), "the session the reader picked still leads").toEqual({ id: answer(RESTORED_TURN), label: "Note" });
 		expect(turnsShown(history), "and its transcript is the picked session's").toEqual([RESTORED]);
 	});
 
@@ -778,7 +774,7 @@ describe("the transcript of a conversation that branches", () => {
 		const { history } = await onTheBranchedSession();
 		otherBranchOn(history, "0.1.1")?.click();
 		expect(turnsShown(history)).toEqual([question("0.1.1"), question("0.1.3"), question("0.1.4")]);
-		expect(currentSubject(currentSubjectState.get())).toEqual({ id: "response-0.1.4", label: "Comment" });
+		expect(currentSubject(currentSubjectState.get())).toEqual({ id: "response-0.1.4", label: "Note" });
 		await settle();
 		expect(otherBranchOn(history, "0.1.1")).not.toBeNull();
 	});
@@ -802,11 +798,7 @@ describe("a question from the history sent again", () => {
 	const elsewhere = () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: OTHER });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		dispatchSubjectEvent({
-			type: "activate",
-			scope: SCOPE.actionsBar,
-			entry: { record: { id: answer("0.1.4"), label: "Comment" }, turn: question("0.1.4"), bundle: OTHER.bundle },
-		});
+		dispatchSubjectEvent({ type: "activate", scope: SCOPE.actionsBar, entry: { record: { id: answer("0.1.4"), label: "Note" }, turn: question("0.1.4"), bundle: OTHER.bundle } });
 		conversationState.set({ status: "open", session: RESTORED, turns: [], asked: null });
 	};
 

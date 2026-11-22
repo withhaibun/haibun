@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Body sub-resources MUST always render when present. Selecting a file, comment, document, etc. shows its
+// Body sub-resources MUST always render when present. Selecting a file, note, document, etc. shows its
 // content (one iframe per active type, a switcher when several types exist), even when the entity has few scalar
 // fields, which previously misclassified it as a "stub" and dropped the content. Regression guard for that.
 import { bodyRendered, newPage } from "../../test/setup.js";
@@ -79,8 +79,8 @@ describe("entity body content renders for every type and view that should show i
 		expect(html).not.toContain('class="content-switcher"');
 	});
 
-	it("comment with a markdown body shows its content", async () => {
-		const html = await render("Comment", { id: "c1", attributedTo: "did:web:x" }, [{ id: "cb", content: "looks good", mediaType: "text/markdown" }]);
+	it("note with a markdown body shows its content", async () => {
+		const html = await render("Note", { id: "c1", attributedTo: "did:web:x" }, [{ id: "cb", content: "looks good", mediaType: "text/markdown" }]);
 		expect(html).toContain('data-testid="email-body-iframe"');
 	});
 
@@ -146,9 +146,7 @@ describe("the reading a record shows, chosen from a listing that doesn't carry t
 				{ id: "b-md", mediaType: "text/markdown", content: "**hiking** this weekend", digest: "digest-md" },
 			],
 		});
-		(el as unknown as { annotationsList: unknown[] }).annotationsList = [
-			{ commentId: "c1", exact: "hiking this weekend", body: "a note", source: "b-md", sourceDigest: "digest-md" },
-		];
+		(el as unknown as { annotationsList: unknown[] }).annotationsList = [{ noteId: "c1", exact: "hiking this weekend", body: "a note", source: "b-md", sourceDigest: "digest-md" }];
 		(el as unknown as { setState(p: Record<string, unknown>): void }).setState({ showAnnotations: true });
 		await el.updateComplete;
 		const annotated = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATED_BODY}"]`) as unknown as { mediaType: string } | null;
@@ -193,7 +191,7 @@ describe("annotate toggle button", () => {
 	});
 
 	it("gains has-annotations (colour) when the document carries notes", async () => {
-		const btn = button(await openWithAnnotatableBody([{ commentId: "c1", exact: "body", body: "a note", source: "fb", sourceDigest: "digest-fb" }]));
+		const btn = button(await openWithAnnotatableBody([{ noteId: "c1", exact: "body", body: "a note", source: "fb", sourceDigest: "digest-fb" }]));
 		expect(btn?.classList.contains("has-annotations")).toBe(true);
 	});
 });

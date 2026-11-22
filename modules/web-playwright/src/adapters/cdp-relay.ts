@@ -15,7 +15,7 @@
  *
  * Derived from Playwright 7b4b3b0828, packages/playwright-core/src/tools/mcp/cdpRelay.ts: the dispatch of
  * `CDPRelayServer` (`_handlePlaywrightMessage`, `_sendToCDPClient`, with `_handleCDPCommand` in the protocol's table) and of `ExtensionConnection`
- * (its commands and their results). Changed: formatted to haibun's style; its comments rewritten; the WebSocket server,
+ * (its commands and their results). Changed: formatted to haibun's style; its notes rewritten; the WebSocket server,
  * its two endpoints, the spawn of a local Chrome, the connect page, the browser registry, the connection timeout and
  * `debug` are dropped. Playwright's side is a `ConnectOverCDPTransport` in the instance's process, and the extension's side
  * is the call that holds it (`attach`) and the calls that carry its results (`receive`). `any` is typed as `unknown`.

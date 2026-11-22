@@ -9,7 +9,7 @@ import { edge, holds, parameter, RELATION_NAMESPACE, type TContractChecking, typ
 import { LOG } from "@haibun/core/lib/domains/vocabularies.js";
 import { declaredFieldIri, iriIn, namespacesOfType } from "@haibun/core/lib/domains/hypermedia.js";
 import { bodyDomainDefinition, specificResourceDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
-import { BODY_DIGEST, commentDomainDefinition, isPersisted, LinkRelations, SOURCE_DIGEST, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { BODY_DIGEST, noteDomainDefinition, isPersisted, LinkRelations, SOURCE_DIGEST, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 
 /** The stored type a definition declares, whose fields an anchor's relation reads. */
 function storedTopology(definition: TDomainDefinition) {
@@ -30,7 +30,7 @@ const HELD = fieldOf(bodyDomainDefinition, BODY_DIGEST);
 
 /** The relations by which a record quotes through anchors: a note's target, and the passages a record cites as evidence of its
  *  values, which any type that cites passages declares under one IRI. */
-const QUOTING = [fieldOf(commentDomainDefinition, LinkRelations.TARGET.rel), `<${iriIn(namespacesOfType({}), LinkRelations.CITES_AS_EVIDENCE.uri)}>`];
+const QUOTING = [fieldOf(noteDomainDefinition, LinkRelations.TARGET.rel), `<${iriIn(namespacesOfType({}), LinkRelations.CITES_AS_EVIDENCE.uri)}>`];
 
 /** The name of the relation, and of the facts its rules derive on the way: an anchor whose Body changed after it quoted the Body, and
  *  an anchor a record quotes through by any of `QUOTING`, so one rule reads every anchor of a record, whatever relation reaches it. */
@@ -52,7 +52,7 @@ export const ANCHOR_CURRENT: TRelation = {
  *  relation states them complete, with the edge by which a record of its own type cites passages, where it cites them. */
 export const ANCHOR_COMPLETE: readonly TField[] = [
 	edge({ topology: storedTopology(specificResourceDomainDefinition) }, LinkRelations.HAS_SOURCE.rel),
-	edge({ topology: storedTopology(commentDomainDefinition) }, LinkRelations.TARGET.rel),
+	edge({ topology: storedTopology(noteDomainDefinition) }, LinkRelations.TARGET.rel),
 ];
 
 /** The relations a contract or a claim states over anchors. */

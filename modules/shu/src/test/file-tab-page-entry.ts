@@ -15,7 +15,7 @@ const HELD = 500;
 serveThePage();
 const failures: string[] = [];
 const quads = deviceQuads(`file-tab-${crypto.randomUUID()}`);
-const facts = Array.from({ length: HELD }, (_, n) => ({ subject: `s${n}`, predicate: "content", object: `text ${n}`, namedGraph: "Comment", timestamp: n }));
+const facts = Array.from({ length: HELD }, (_, n) => ({ subject: `s${n}`, predicate: "content", object: `text ${n}`, namedGraph: "Note", timestamp: n }));
 let reads = 0;
 Object.defineProperty(globalThis, FILE_TAB_PAGE.reads, { get: () => reads });
 Object.assign(globalThis, { [FILE_TAB_PAGE.failures]: failures });

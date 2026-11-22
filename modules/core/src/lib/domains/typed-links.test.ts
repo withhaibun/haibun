@@ -15,7 +15,7 @@ import {
 import { LinkRelations } from "./resources.js";
 import { FRAGMENT_SPEC, assertFragmentReads } from "./media-fragments.js";
 
-const TYPES = new Set(["Document", "Comment", "FieldReport"]);
+const TYPES = new Set(["Document", "Note", "FieldReport"]);
 /** The declared ontology as a consumer's registration would supply it: core rels plus one consumer edge. */
 const vocab: TLinkVocabulary = {
 	relRange: (rel) => (rel === "permitHolder" ? "iri" : Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range),

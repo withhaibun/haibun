@@ -5,7 +5,7 @@
  * fields. It removes a record with what it owns, or one of its edges.
  */
 import { describe, expect, it } from "vitest";
-import { Access, BODY_LABEL, COMMENT_LABEL, LinkRelations, commentDomainDefinition } from "../../domains/resources.js";
+import { Access, BODY_LABEL, NOTE_LABEL, LinkRelations, noteDomainDefinition } from "../../domains/resources.js";
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { ChangedSinceRead, referenceTo } from "../../records/domains/unit.js";
@@ -38,9 +38,9 @@ const edgesOf = async (store: QuadStore, label: string, id: string, rel: string)
 
 describe("a unit the in-memory store writes", () => {
 	it("holds the text of a content field as a Body its record owns, its record and its edge to the Body, and returns the id of its record", async () => {
-		const store = storeOfDomains([commentDomainDefinition, bodyDomainDefinition], TEST_LEVELS);
-		const id = await inTestStep("0.1", () => store.create({ "@type": COMMENT_LABEL, author: "did:example:a", accessLevel: Access.private, body: "the note" }));
-		const edges = await edgesOf(store, COMMENT_LABEL, id, LinkRelations.HAS_BODY.rel);
+		const store = storeOfDomains([noteDomainDefinition, bodyDomainDefinition], TEST_LEVELS);
+		const id = await inTestStep("0.1", () => store.create({ "@type": NOTE_LABEL, author: "did:example:a", accessLevel: Access.private, body: "the note" }));
+		const edges = await edgesOf(store, NOTE_LABEL, id, LinkRelations.HAS_BODY.rel);
 		expect(
 			edges.map(([, label]) => label),
 			"one Body",
@@ -50,7 +50,7 @@ describe("a unit the in-memory store writes", () => {
 			mediaType: "text/markdown",
 			accessLevel: Access.private,
 		});
-		expect(await recordOf(store, COMMENT_LABEL, id), "the record doesn't hold the text as a field").not.toHaveProperty("body");
+		expect(await recordOf(store, NOTE_LABEL, id), "the record doesn't hold the text as a field").not.toHaveProperty("body");
 	});
 
 	it("writes the edges of a node that names a record the store doesn't hold by its id alone, without the provenance of a record", async () => {
@@ -65,11 +65,11 @@ describe("a unit the in-memory store writes", () => {
 	});
 
 	it("refuses a unit whose owned record its type's schema refuses, and doesn't hold the record that owns it", async () => {
-		const store = storeOfDomains([commentDomainDefinition, bodyDomainDefinition], TEST_LEVELS);
+		const store = storeOfDomains([noteDomainDefinition, bodyDomainDefinition], TEST_LEVELS);
 		await expect(
-			inTestStep("0.1", () => store.create({ "@type": COMMENT_LABEL, author: "did:example:a", body: "the note", [LinkRelations.HAS_BODY.rel]: { id: "body-c1", content: 7 } })),
+			inTestStep("0.1", () => store.create({ "@type": NOTE_LABEL, author: "did:example:a", body: "the note", [LinkRelations.HAS_BODY.rel]: { id: "body-c1", content: 7 } })),
 		).rejects.toThrow();
-		expect(await store.query({ namedGraph: COMMENT_LABEL }), "the Comment").toEqual([]);
+		expect(await store.query({ namedGraph: NOTE_LABEL }), "the Note").toEqual([]);
 	});
 
 	it("refuses a record embedded under an edge its owner's type doesn't declare owns, and doesn't hold either record", async () => {

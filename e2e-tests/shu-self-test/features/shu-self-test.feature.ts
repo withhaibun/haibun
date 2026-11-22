@@ -7,7 +7,7 @@ import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { SHU_TAG } from "@haibun/shu/domains/elements.js";
 import { createStepUI, paneOfComponent, registerTestIds, tapPane } from "@haibun/shu/test/step-ui.js";
-import { COMMENT_DOMAIN, COMMENT_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
@@ -20,7 +20,7 @@ const wp = new WebPlaywright();
 const { click, gotoPage, reloadPage, inElement, setValue } = withAction(wp);
 const { serveShuApp } = withAction(new ShuStepper());
 const { set, setAs, exists, setFromStatement } = withAction(new VariablesStepper());
-const { comment } = withAction(new ResourcesStepper());
+const { note } = withAction(new ResourcesStepper());
 const { feature, scenario } = withAction(new Haibun());
 const { enterStepMode, passesStepForm, chooseGraphLabel, collapseActionsBar } = createStepUI(wp);
 
@@ -82,20 +82,20 @@ export const features: TKirejiExport = {
 		...testIdSetup,
 		...stepIdSetup,
 
-		scenario({ scenario: "Start the server and write sample variables and comments" }),
+		scenario({ scenario: "Start the server and write sample variables and notes" }),
 
-		"A haibun server serves the SPA and exposes each stepper step as an RPC method. This scenario sets variables and writes comments for the later scenarios to read.",
+		"A haibun server serves the SPA and exposes each stepper step as an RPC method. This scenario sets variables and writes notes for the later scenarios to read.",
 		'saves shu to "/tmp/shu.html"',
 		serveShuApp({ path: '"/haibun"' }),
 		`webserver is listening for "shu-self-test"`,
-		"The set steps write variables. Each comment step writes a Comment record and asserts a fact of its products domain. The graph view and the column browser show the Comment records. The affordances panel shows a goal as satisfied where the store holds a fact of the goal's domain.",
+		"The set steps write variables. Each note step writes a Note record and asserts a fact of its products domain. The graph view and the column browser show the Note records. The affordances panel shows a goal as satisfied where the store holds a fact of the goal's domain.",
 		set({ what: "secret-password", value: `"${SECRETS.TEST_PASSWORD}"` }),
 		set({ what: "test-subject-1", value: '"Haibun test subject"' }),
 		set({ what: "test-subject-2", value: '"Second test subject"' }),
-		comment({ label: `"${COMMENT_LABEL}"`, id: '"test-subject-1"', text: '"First comment"' }),
-		comment({ label: `"${COMMENT_LABEL}"`, id: '"test-subject-1"', text: '"Second comment"' }),
-		comment({ label: `"${COMMENT_LABEL}"`, id: '"test-subject-2"', text: '"Comment on second subject"' }),
-		comment({ label: `"${COMMENT_LABEL}"`, id: '"test-subject-2"', text: '"Final comment"' }),
+		note({ label: `"${NOTE_LABEL}"`, id: '"test-subject-1"', text: '"First note"' }),
+		note({ label: `"${NOTE_LABEL}"`, id: '"test-subject-1"', text: '"Second note"' }),
+		note({ label: `"${NOTE_LABEL}"`, id: '"test-subject-2"', text: '"Note on second subject"' }),
+		note({ label: `"${NOTE_LABEL}"`, id: '"test-subject-2"', text: '"Final note"' }),
 
 		scenario({ scenario: "Open the SPA in a browser and confirm it loads" }),
 
@@ -149,17 +149,17 @@ export const features: TKirejiExport = {
 		waitId(IDS.MONITOR.LOG_STREAM),
 		waitId(IDS.SCROLLBAR.CURSOR),
 
-		scenario({ scenario: "Open the graph view and confirm the comments render" }),
+		scenario({ scenario: "Open the graph view and confirm the notes render" }),
 
-		"The graph view draws each individual of a shown type as a node in a scene that a person can rotate. It hides instrumentation types and schema types by default. The comments written above give the view records to draw. The scene on the page shows that the view requested the store's records from the server, read the response and drew the records. The graph view is a separate bundle. The page fetches that bundle from the server, so the scene on the page also shows that the server serves it.",
+		"The graph view draws each individual of a shown type as a node in a scene that a person can rotate. It hides instrumentation types and schema types by default. The notes written above give the view records to draw. The scene on the page shows that the view requested the store's records from the server, read the response and drew the records. The graph view is a separate bundle. The page fetches that bundle from the server, so the scene on the page also shows that the server serves it.",
 		"show polymorphic graph view",
 		waitId(IDS.POLYMORPHIC_VIEW.ROOT),
 		waitId(IDS.POLYMORPHIC_VIEW.SCENE),
 
-		scenario({ scenario: "Browse the comments in the column browser" }),
+		scenario({ scenario: "Browse the notes in the column browser" }),
 
-		"The column browser lists the stored records of a chosen type. Choosing the Comment type queries the store. The browser shows the comments written earlier in a table with one row for each comment. Every store returns this query's result in one shape, so the browser doesn't hold code for a particular type.",
-		...chooseGraphLabel(COMMENT_LABEL),
+		"The column browser lists the stored records of a chosen type. Choosing the Note type queries the store. The browser shows the notes written earlier in a table with one row for each note. Every store returns this query's result in one shape, so the browser doesn't hold code for a particular type.",
+		...chooseGraphLabel(NOTE_LABEL),
 		waitId(IDS.QUERY.TABLE),
 		waitId(IDS.QUERY.FIRST_ROW),
 
@@ -275,8 +275,8 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Domain inspection: the Domain records hold every registered domain" }),
 
-		"Each stepper can register domains at boot through its concerns, and the declarations derive a Domain record for each. The records hold the domains this feature depends on: Comment, page-test-id and the views.",
-		domains.hold(q(COMMENT_DOMAIN)),
+		"Each stepper can register domains at boot through its concerns, and the declarations derive a Domain record for each. The records hold the domains this feature depends on: Note, page-test-id and the views.",
+		domains.hold(q(NOTE_DOMAIN)),
 		domains.hold(q(DOMAIN_PAGE_TEST_ID)),
 		domains.viewOf(q(SHU_TAG.MONITOR_COLUMN), q(SHU_TAG.MONITOR_COLUMN)),
 

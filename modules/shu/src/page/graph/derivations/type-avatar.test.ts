@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMENT_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { AVATAR_MAX_CHARS, typeAvatar } from "./type-avatar.js";
 
 describe("typeAvatar", () => {
@@ -7,7 +7,7 @@ describe("typeAvatar", () => {
 		expect(typeAvatar(PRINCIPAL_LABEL)).toBe("P");
 		expect(typeAvatar(SPECIFIC_RESOURCE_LABEL)).toBe("SR");
 		expect(typeAvatar(TEXT_QUOTE_SELECTOR_LABEL)).toBe("TQS");
-		expect(typeAvatar(COMMENT_LABEL)).toBe("C");
+		expect(typeAvatar(NOTE_LABEL)).toBe("N");
 	});
 
 	it("reads a separator-delimited or lowercase type, so an instrumentation graph avatars too", () => {

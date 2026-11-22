@@ -183,7 +183,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: false }) accessor revealTarget: TQuoteAnchor | null = null;
 
 	@state() private accessor placedCards: PlacedCard[] = [];
-	@state() private accessor selectedCommentId = "";
+	@state() private accessor selectedNoteId = "";
 	/** False only while a LARGE body is being rendered inline and anchored: that render blocks the thread for seconds, so
 	 *  a "preparing" indicator is painted first in place of a blank view. A small body mounts inline without an indicator
 	 *  (stays true throughout), so an ordinary annotated note never flashes it. */
@@ -302,7 +302,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 		// The notes split by their state once for each change of them, which each highlight, card and rail mark reads.
 		if (changed.has("annotations") || changed.has("quoted")) {
 			this.#held = this.quoted === null ? { current: [], stale: [] } : notesIn(this.annotations, this.quoted);
-			this.#staleIds = new Set(this.#held.stale.map(({ commentId }) => commentId));
+			this.#staleIds = new Set(this.#held.stale.map(({ noteId }) => noteId));
 		}
 	}
 
@@ -402,7 +402,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 		this.annotator.setAnnotations(toW3CAnnotations(this.#placed(), this.sourceId, locate));
 		const unplaced = this.#held.stale.filter((note) => locate(note) === null);
 		// A render follows only where the list of notes the text doesn't place changed.
-		if (unplaced.map(({ commentId }) => commentId).join() !== this.unplacedStale.map(({ commentId }) => commentId).join()) this.unplacedStale = unplaced;
+		if (unplaced.map(({ noteId }) => noteId).join() !== this.unplacedStale.map(({ noteId }) => noteId).join()) this.unplacedStale = unplaced;
 		this.annotator.setVisible(this.show);
 		this.placeCards();
 	}
@@ -422,7 +422,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 			const raw: PlacedCard[] = [];
 			// Rail marks are in the scroll region's pixel space (offset down its content), so a mark is placed where the reader
 			// scrolls to reach the note; the card idealTop stays in the layout's own space for the margin stack.
-			const located: { commentId: string; offset: number; label: string }[] = [];
+			const located: { noteId: string; offset: number; label: string }[] = [];
 			const scrollTop = this.#scrollEl?.getBoundingClientRect().top ?? 0;
 			const scrollScroll = this.#scrollEl?.scrollTop ?? 0;
 			for (const a of this.#placed()) {
@@ -432,7 +432,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 				if (!range) continue;
 				const rectTop = range.getBoundingClientRect().top;
 				raw.push({ annotation: a, idealTop: rectTop - layoutTop, top: rectTop - layoutTop });
-				if (this.#scrollEl) located.push({ commentId: a.commentId, offset: rectTop - scrollTop + scrollScroll, label: a.body || a.exact });
+				if (this.#scrollEl) located.push({ noteId: a.noteId, offset: rectTop - scrollTop + scrollScroll, label: a.body || a.exact });
 			}
 			this.#railMarkers = railMarks(located, "var(--shu-accent, #0080ff)");
 			if (this.#scrollEl) this.#syncRailWindow();
@@ -452,10 +452,10 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Selects a note: marks its card, and reveals its passage within shu's document, as a highlight press and a card press
 	 *  both do. The annotator's own scroll would scroll a page that embeds shu too. */
-	private selectCard(commentId: string): void {
-		this.selectedCommentId = commentId;
-		const note = this.#placed().find((a) => a.commentId === commentId);
-		if (note === undefined) throw new Error(`<shu-annotated-body> selects the note ${commentId}, which it doesn't hold`);
+	private selectCard(noteId: string): void {
+		this.selectedNoteId = noteId;
+		const note = this.#placed().find((a) => a.noteId === noteId);
+		if (note === undefined) throw new Error(`<shu-annotated-body> selects the note ${noteId}, which it doesn't hold`);
 		this.revealQuote(note);
 	}
 
@@ -521,11 +521,11 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 		this.drafting = false;
 		this.draft = null;
 		const placeholderId = `pending-${this.sourceId}-${draft.exact}-${text}`;
-		const placeholder = { commentId: placeholderId, specificResourceId: "", exact: draft.exact, prefix: draft.prefix, suffix: draft.suffix, body: text };
+		const placeholder = { noteId: placeholderId, specificResourceId: "", exact: draft.exact, prefix: draft.prefix, suffix: draft.suffix, body: text };
 		this.pending = [...this.pending, { ...placeholder, source: quoted.id, sourceDigest: quoted.digest }];
 		this.rootSelection()?.removeAllRanges();
 		const res = await this.annotate({ exact: draft.exact, prefix: draft.prefix, suffix: draft.suffix, text, quoted });
-		if (!res.ok) this.pending = this.pending.filter((p) => p.commentId !== placeholderId);
+		if (!res.ok) this.pending = this.pending.filter((p) => p.noteId !== placeholderId);
 	}
 
 	private onDraftKeydown(e: KeyboardEvent): void {
@@ -595,14 +595,14 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 						: html`<div class="annotation-rail" data-testid="annotation-rail">
 					${cards.map(
 						({ annotation: a, top }) => html`<div
-							class="annotation-card ${this.selectedCommentId === a.commentId ? "selected" : ""}"
+							class="annotation-card ${this.selectedNoteId === a.noteId ? "selected" : ""}"
 							data-testid="annotation-card"
-							data-comment-id=${a.commentId}
+							data-note-id=${a.noteId}
 							style="top: ${Math.round(top)}px"
-							@click=${() => this.selectCard(a.commentId)}
+							@click=${() => this.selectCard(a.noteId)}
 						>
 							<div class="annotation-card-quote">“${a.exact}”</div>
-							${this.#staleIds.has(a.commentId) ? this.modifiedMark(a) : nothing}
+							${this.#staleIds.has(a.noteId) ? this.modifiedMark(a) : nothing}
 							${a.body ? html`<div class="annotation-card-body">${unsafeHTML(sanitizeInlineBody(renderContentHtml(a.body, MEDIA_TYPE.markdown, refContext)))}</div>` : html``}
 							${a.author ? html`<div class="annotation-card-author">${recordRef(principalAddress(a.author), a.author)}</div>` : html``}
 							${(a.links ?? []).map(
@@ -664,7 +664,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 		return [...this.#held.current, ...this.#held.stale, ...this.pending];
 	}
 
-	/** The notes of the Body the view shows, by their state, and the comments of the stale ones, as `willUpdate` splits them. */
+	/** The notes of the Body the view shows, by their state, and the notes of the stale ones, as `willUpdate` splits them. */
 	#held: TNotesIn = { current: [], stale: [] };
 	#staleIds: ReadonlySet<string> = new Set();
 
@@ -687,7 +687,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 			<h4>Notes on an earlier text</h4>
 			<ul>${stale.map(
 				(a) =>
-					html`<li data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE} data-comment-id=${a.commentId}>${staleMarkTpl(ANCHOR_STATE.stale, STALE_SENTENCE)} “${a.exact}”${a.body ? html` ${a.body}` : nothing}</li>`,
+					html`<li data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE} data-note-id=${a.noteId}>${staleMarkTpl(ANCHOR_STATE.stale, STALE_SENTENCE)} “${a.exact}”${a.body ? html` ${a.body}` : nothing}</li>`,
 			)}</ul>
 		</section>`;
 	}

@@ -3,7 +3,7 @@
  * turn a reader holds, and the other branch that leaves each turn on it.
  */
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { COMMENT_LABEL, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TChatMessage } from "../components/shu-chat-message.js";
 import type { TBundle } from "../../../domains/schemas.js";
 import { PENDING_TURN, SENDING, inFlight, type TConversationState, type TTurn } from "../domains/conversation.js";
@@ -82,7 +82,7 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 		const askedAt = Number.isFinite(asked) ? asked : undefined;
 		const running = inFlight(status);
 		const otherBranch = others.get(key);
-		const common = { turn: askId ?? undefined, inReplyTo, bundle: turn.bundle, spinnerSpinning: running, recordType: COMMENT_LABEL };
+		const common = { turn: askId ?? undefined, inReplyTo, bundle: turn.bundle, spinnerSpinning: running, recordType: NOTE_LABEL };
 		return [
 			{
 				shown,

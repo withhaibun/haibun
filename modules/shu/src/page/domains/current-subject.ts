@@ -7,7 +7,7 @@ import { DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import type { TBundle, TPageContext } from "../../domains/schemas.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 
-/** A record: what a pane shows, or a comment of a conversation. */
+/** A record: what a pane shows, or a note of a conversation. */
 export type TRecord = { id: string; label: string };
 
 /** The record an individual's address names. */

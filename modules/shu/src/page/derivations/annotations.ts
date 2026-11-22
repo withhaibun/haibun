@@ -1,6 +1,6 @@
 /**
  * The notes anchored in a record, as the annotator library reads them, and the reads of the quads that describe a note.
- * A note is a Comment whose `oa:hasTarget` is a SpecificResource that points back at the record (`oa:hasSource`) through a
+ * A note is a Note whose `oa:hasTarget` is a SpecificResource that points back at the record (`oa:hasSource`) through a
  * TextQuoteSelector (`oa:hasSelector`).
  */
 import { ANCHOR_STATE, anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
@@ -46,7 +46,7 @@ export function toW3CAnnotations(annotations: TAnnotationView[], source: string,
 		if (!pos) continue;
 		out.push({
 			"@context": ANNOTATION_CONTEXT,
-			id: a.commentId,
+			id: a.noteId,
 			type: "Annotation",
 			...(a.body ? { body: [{ type: "TextualBody" as const, value: a.body, format: MEDIA_TYPE.markdown }] } : {}),
 			target: {

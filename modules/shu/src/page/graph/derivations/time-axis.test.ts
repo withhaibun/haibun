@@ -71,7 +71,7 @@ describe("subject valid times: an object places by when it happened, not when it
 			quad("e1", "Email", "dateReceived", "2025-04-05T10:00:00.000Z"),
 			quad("e1", "Email", "generatedAtTime", "2026-07-04T00:00:00.000Z"),
 			quad("e2", "Email", "generatedAtTime", "2026-07-04T00:00:00.000Z"),
-			quad("c1", "Comment", "generatedAtTime", "2026-01-01T00:00:00.000Z"),
+			quad("c1", "Note", "generatedAtTime", "2026-01-01T00:00:00.000Z"),
 		];
 		const { times, indexed } = subjectValidTimes(quads, fieldFor, "generatedAtTime");
 		expect(times.get("e1")).toEqual({ ms: Date.parse("2025-04-05T10:00:00.000Z"), field: "dateReceived" });

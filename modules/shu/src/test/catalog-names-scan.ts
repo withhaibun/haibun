@@ -10,7 +10,7 @@ import type { TFound } from "@haibun/core/lib/test/baseline.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { lineOf, parsedSource, resolvedSource, type TPackages } from "@haibun/core/lib/test/repository-files.js";
 
-/** A word in the form of a type's label, such as `Comment` or `SeqPath`. */
+/** A word in the form of a type's label, such as `Note` or `SeqPath`. */
 const LABEL_FORM = /^[A-Z][a-z\d]+(?:[A-Z][a-z\d]*)*$/;
 /** The modules whose functions read a type by its label. */
 const TYPE_READERS = /controllers\/(catalog|registry)-controller\.js$/;

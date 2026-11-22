@@ -18,6 +18,6 @@ export function railTotalAndWindow(scrollEl: HTMLElement): { total: number; wind
 /** Returns one rail mark per located annotation, at its pixel offset in the scroll content. It is pure over the located
  *  annotations the component computes. An annotation absent from the current text doesn't have an offset, so `located`
  *  doesn't include it. */
-export function railMarks(located: ReadonlyArray<{ commentId: string; offset: number; label: string }>, color: string): TScrollMarker[] {
-	return located.map((a) => ({ index: Math.round(a.offset), id: a.commentId, icon: ANNOTATION_GLYPH, color, label: a.label }));
+export function railMarks(located: ReadonlyArray<{ noteId: string; offset: number; label: string }>, color: string): TScrollMarker[] {
+	return located.map((a) => ({ index: Math.round(a.offset), id: a.noteId, icon: ANNOTATION_GLYPH, color, label: a.label }));
 }

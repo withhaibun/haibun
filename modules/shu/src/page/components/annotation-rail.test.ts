@@ -17,7 +17,7 @@ describe("railTotalAndWindow", () => {
 
 describe("railMarks", () => {
 	it("maps each located annotation to a mark at its rounded pixel offset", () => {
-		const marks = railMarks([{ commentId: "c1", offset: 120.4, label: "a note" }], "#08f");
+		const marks = railMarks([{ noteId: "c1", offset: 120.4, label: "a note" }], "#08f");
 		expect(marks).toEqual([{ index: 120, id: "c1", icon: ANNOTATION_GLYPH, color: "#08f", label: "a note" }]);
 	});
 	it("is empty when an annotation isn't located", () => {

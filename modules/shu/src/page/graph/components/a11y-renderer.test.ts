@@ -12,9 +12,9 @@ import type { FGLink, FGNode } from "../domains/graph-types.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 
 const nodes: FGNode[] = [
-	{ id: "c1", name: "a comment", type: "Comment", z: 36 },
+	{ id: "c1", name: "a note", type: "Note", z: 36 },
 	{ id: "p1", name: "the agent", type: "Principal", z: 0 },
-	{ id: "c2", name: "a reply", type: "Comment", z: 72 },
+	{ id: "c2", name: "a reply", type: "Note", z: 72 },
 ];
 const links: FGLink[] = [{ source: "c1", target: "p1", predicate: "attributedTo" }];
 
@@ -33,9 +33,9 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		// A reading is a script, not a filing: the same events grouped into piles left a reader to reassemble them, and
 		// what a reader wants is what happened, in order.
 		const dated: FGNode[] = [
-			{ id: "c2", name: "a reply", type: "Comment", __created: 300 },
+			{ id: "c2", name: "a reply", type: "Note", __created: 300 },
 			{ id: "p1", name: "the agent", type: "Principal", __created: 100 },
-			{ id: "c1", name: "a comment", type: "Comment", __created: 200 },
+			{ id: "c1", name: "a note", type: "Note", __created: 200 },
 		];
 		const bars = [
 			{ id: "p1", label: "the agent", nodeIds: ["c1", "c2"] },
@@ -103,7 +103,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect(
 			acting.map((b) => b.textContent),
 			"one for each drawn node, named with its type; undated records read by name",
-		).toEqual(["a comment (Comment)", "a reply (Comment)", "the agent (Principal)"]);
+		).toEqual(["a note (Note)", "a reply (Note)", "the agent (Principal)"]);
 		expect(
 			acting.every((b) => b.hasAttribute("data-node-id")),
 			"and each states which node it opens",
@@ -151,9 +151,9 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		const { renderer, region } = harness();
 		renderer.draw({ nodes, links });
 		const status = region.querySelector('[role="status"]');
-		expect(status?.textContent).toBe("3 nodes (2 Comment, 1 Principal) and 1 links");
+		expect(status?.textContent).toBe("3 nodes (2 Note, 1 Principal) and 1 links");
 		renderer.draw({ nodes: [...nodes, { id: "p2", name: "a second agent", type: "Principal", z: 10 }], links });
-		expect(status?.textContent).toBe("1 added, 0 removed, 4 nodes (2 Comment, 2 Principal) and 1 links");
+		expect(status?.textContent).toBe("1 added, 0 removed, 4 nodes (2 Note, 2 Principal) and 1 links");
 	});
 
 	it("a repaint keeps the reader's place: the focused entry is focused again on the new document", () => {
@@ -202,34 +202,30 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		});
 		renderer.draw({ nodes, links });
 		const entry = (id: string) => region.querySelector(`ol > li > [data-node-id="${id}"]`)?.textContent;
-		expect(entry("c2")).toBe(`a reply (Comment, ${READ_STATE.dimmed})`);
+		expect(entry("c2")).toBe(`a reply (Note, ${READ_STATE.dimmed})`);
 		expect(entry("p1")).toBe(`the agent (Principal, ${READ_STATE.pinned})`);
-		expect(entry("c1")).toBe("a comment (Comment)");
+		expect(entry("c1")).toBe("a note (Note)");
 		[dimmed, pinned] = [new Set(), new Set()];
 		renderer.mark();
-		expect([entry("c2"), entry("p1")]).toEqual(["a reply (Comment)", "the agent (Principal)"]);
+		expect([entry("c2"), entry("p1")]).toEqual(["a reply (Note)", "the agent (Principal)"]);
 	});
 
 	it("states the node the ego overlay shows, and the neighbours it shows at the viewport's edge", () => {
 		const { renderer, region } = harness({ marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, ego: { center: "c1", neighbours: new Set(["p1"]) } }) });
 		renderer.draw({ nodes, links });
 		const entry = (id: string) => region.querySelector(`ol > li > [data-node-id="${id}"]`)?.textContent;
-		expect([entry("c1"), entry("p1"), entry("c2")]).toEqual([
-			`a comment (Comment, ${READ_STATE.egoCenter})`,
-			`the agent (Principal, ${READ_STATE.egoNeighbour})`,
-			"a reply (Comment)",
-		]);
+		expect([entry("c1"), entry("p1"), entry("c2")]).toEqual([`a note (Note, ${READ_STATE.egoCenter})`, `the agent (Principal, ${READ_STATE.egoNeighbour})`, "a reply (Note)"]);
 	});
 
 	it("names each node by what its chip reads, which is the value that places its depth where chips read that", () => {
 		const { renderer, region } = harness({ labelOf: (n) => `${n.z}` });
 		renderer.draw({ nodes, links });
-		expect([...region.querySelectorAll("ol > li > [data-node-id]")].map((b) => b.textContent)).toEqual(["36 (Comment)", "72 (Comment)", "0 (Principal)"]);
+		expect([...region.querySelectorAll("ol > li > [data-node-id]")].map((b) => b.textContent)).toEqual(["36 (Note)", "72 (Note)", "0 (Principal)"]);
 		expect(region.querySelector("ol ul li")?.textContent, "and the way to a node names it the same").toBe("attributedTo → 0");
 	});
 
 	it("states the title of each box the picture draws around a group, and doesn't state a title while the view doesn't group", () => {
-		let groups = ["Comment", "Principal"];
+		let groups = ["Note", "Principal"];
 		const { renderer, region } = harness({ groups: () => groups });
 		renderer.draw({ nodes, links });
 		const titles = () => [...region.querySelectorAll(`[data-testid="${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_GROUPS}"] li`)].map((li) => li.textContent);

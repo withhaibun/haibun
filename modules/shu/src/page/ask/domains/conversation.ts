@@ -6,7 +6,7 @@
  * question opens a conversation without a session. Actuality's record of that question then names the session.
  *
  * The page's turn has the status `asking` until actuality starts its step. Its status is then `running`. The request
- * stream carries the running turn's text, its status lines and the comments it records. The turn ends as completed,
+ * stream carries the running turn's text, its status lines and the notes it records. The turn ends as completed,
  * failed or stopped. One turn of this page is in flight at a time, whatever conversation is open.
  */
 import type { TAction } from "@haibun/core/lib/domains/actions.js";

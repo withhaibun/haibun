@@ -1,9 +1,9 @@
 /**
  * ResourcesStepper implements generic graph-resource steps.
  *
- * It implements `comment on …` and the `annotate …` steps over any graph resource, and the `get annotations for …` read.
+ * It implements `note on …` and the `annotate …` steps over any graph resource, and the `get annotations for …` read.
  * The `annotate …` steps quote a passage or link one passage to another, and `annotate note …` states a passage with its context.
- * records/pipelines/discourse-writes.ts implements the writes (createComment, writeAnnotation), so other callers reuse them with any store.
+ * records/pipelines/discourse-writes.ts implements the writes (createNote, writeAnnotation), so other callers reuse them with any store.
  *
  * It also implements the reads of what a text states. It reads a feature's prose as facts, checks that every cited
  * passage still resolves, and reads the statements made with a predicate.
@@ -17,7 +17,7 @@ import { AStepper, IHasCycles, IStepperCycles, type TBeforeStep, declareSteps } 
 import { actionNotOK, actionOKWithProducts } from "../lib/domains/util.js";
 import { requirePrincipal } from "../lib/pipelines/principal.js";
 import {
-	COMMENT_LABEL,
+	NOTE_LABEL,
 	FRAGMENT_SELECTOR_LABEL,
 	READING_LABEL,
 	SEQ_PATH_LABEL,
@@ -26,9 +26,9 @@ import {
 	SPECIFIC_RESOURCE_LABEL,
 	TEXT_QUOTE_SELECTOR_LABEL,
 	ANNOTATION_NOTE_DOMAIN,
-	commentDomainDefinition,
+	noteDomainDefinition,
 	conversationRoot,
-	assertCommentGrounded,
+	assertNoteGrounded,
 	TextQuoteSelectorSchema,
 	AnnotationListSchema,
 	type TQuoteAnchor,
@@ -53,7 +53,7 @@ import {
 import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { bodiesByMediaType, unitBodiesOf } from "../lib/records/pipelines/body-reads.js";
-import { createComment, readProseLinks, writeAnnotation } from "../lib/records/pipelines/discourse-writes.js";
+import { createNote, readProseLinks, writeAnnotation } from "../lib/records/pipelines/discourse-writes.js";
 import { DOMAIN_LINK_REL, DOMAIN_RECORD_ID, DOMAIN_TEXT, linkVocabularyFor } from "../lib/domains/domains.js";
 import { actualityFeatureOf, formatRecordName } from "../lib/actuality/domains/seq-path.js";
 import { stepRecordWriting } from "../lib/actuality/domains/step-in-flight.js";
@@ -63,10 +63,10 @@ import { statementsWith, type TStatementRow } from "../lib/steps/pipelines/state
 import { referenceTo } from "../lib/records/domains/unit.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 
-/** The records each comment and annotate step writes beyond its products: the note, the anchor of each passage it states,
+/** The records each note and annotate step writes beyond its products: the note, the anchor of each passage it states,
  *  each selector that resolves an anchor, and the Reading that records the statements its links state. */
 const DISCOURSE_CHANGES = [
-	recordChange(COMMENT_LABEL),
+	recordChange(NOTE_LABEL),
 	recordChange(READING_LABEL),
 	recordChange(SPECIFIC_RESOURCE_LABEL),
 	recordChange(TEXT_QUOTE_SELECTOR_LABEL),
@@ -99,13 +99,13 @@ const AnnotationsListSchema = AnnotationListSchema.extend(CountedFields);
 /** Product domains of this stepper's steps. */
 const DOMAIN_CITATIONS_CHECKED = "citations-checked";
 const DOMAIN_STATEMENTS = "statements";
-const DOMAIN_COMMENT_CREATED = "comment-created";
+const DOMAIN_NOTE_CREATED = "note-created";
 const DOMAIN_ANNOTATION_CREATED = "annotation-created";
 const DOMAIN_ANNOTATIONS = "annotations";
 const CitationsCheckedSchema = z.object({ checked: z.number() });
-const CommentCreatedSchema = z.object({ commentId: z.string(), contextRoot: z.string() });
+const NoteCreatedSchema = z.object({ noteId: z.string(), contextRoot: z.string() });
 const AnnotationCreatedSchema = z.object({
-	commentId: z.string(),
+	noteId: z.string(),
 	specificResourceId: z.string(),
 	linkedSpecificResourceIds: z.array(z.string()).optional(),
 	contextRoot: z.string(),
@@ -117,10 +117,10 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 		domains: [
 			bodyDomainDefinition,
 			revisionDomainDefinition,
-			commentDomainDefinition,
+			noteDomainDefinition,
 			{ selectors: [DOMAIN_CITATIONS_CHECKED], schema: CitationsCheckedSchema, description: "How many citations a check read" },
 			{ selectors: [DOMAIN_STATEMENTS], schema: StatementsSchema, list: listOf(StatementsSchema, "statements"), description: "The statements made with a predicate" },
-			{ selectors: [DOMAIN_COMMENT_CREATED], schema: CommentCreatedSchema, description: "A comment a step wrote" },
+			{ selectors: [DOMAIN_NOTE_CREATED], schema: NoteCreatedSchema, description: "A note a step wrote" },
 			{ selectors: [DOMAIN_ANNOTATION_CREATED], schema: AnnotationCreatedSchema, description: "An annotation a step anchored in a record" },
 			{ selectors: [DOMAIN_ANNOTATIONS], schema: AnnotationsListSchema, list: listOf(AnnotationsListSchema, "annotations"), description: "The annotations anchored in a record" },
 			readingDomainDefinition,
@@ -137,7 +137,7 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 });
 
 class ResourcesStepper extends AStepper implements IHasCycles {
-	description = "Graph-resource steps: comment on vertices, annotate passages, get annotations, check citations and read statements";
+	description = "Graph-resource steps: note on vertices, annotate passages, get annotations, check citations and read statements";
 
 	cycles = cycles(this);
 
@@ -159,17 +159,17 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		await readProseLinks(this.getWorld().shared.getStore(), this.linkVocabulary, { label: SEQ_PATH_LABEL, id: named }, text, named);
 	}
 
-	/** Returns who writes a comment of a step in progress: the instance's principal, and the record name of the step. */
-	private commentWriter(): { author: string; step: string } {
+	/** Returns who writes a note of a step in progress: the instance's principal, and the record name of the step. */
+	private noteWriter(): { author: string; step: string } {
 		const world = this.getWorld();
-		return { author: requirePrincipal(world), step: stepRecordWriting(actualityFeatureOf(world.tag), "A comment") };
+		return { author: requirePrincipal(world), step: stepRecordWriting(actualityFeatureOf(world.tag), "A note") };
 	}
 
 	/** Writes the annotation of every `annotate` step, resolves its conversation root, and returns both. Each step only
 	 *  shapes the passage and link argument. The principal, store and threading are the same for each step. */
 	private async runAnnotate(a: Parameters<typeof writeAnnotation>[3]) {
 		const store = this.getWorld().shared.getStore();
-		const written = await writeAnnotation(store, this.linkVocabulary, this.commentWriter(), a);
+		const written = await writeAnnotation(store, this.linkVocabulary, this.noteWriter(), a);
 		const contextRoot = await conversationRoot(store, a.id);
 		return actionOKWithProducts({ ...written, contextRoot });
 	}
@@ -229,27 +229,27 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 				return actionOKWithProducts({ statements, ...counted(statements.length) });
 			},
 		},
-		comment: {
-			gwta: `comment on {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} with {text: ${DOMAIN_TEXT}}`,
+		note: {
+			gwta: `note on {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} with {text: ${DOMAIN_TEXT}}`,
 			kaname: true,
 			description:
-				"Writes a comment holding the text on the record, authored by the instance's principal, and links it to the record with a narrate edge. It returns the comment's id and the record's conversation root.",
+				"Writes a note holding the text on the record, authored by the instance's principal, and links it to the record with a narrate edge. It returns the note's id and the record's conversation root.",
 			recordIds: { id: "label" },
-			contract: { products: DOMAIN_COMMENT_CREATED, changes: DISCOURSE_CHANGES },
+			contract: { products: DOMAIN_NOTE_CREATED, changes: DISCOURSE_CHANGES },
 			action: async ({ label, id, text }) => {
 				const store = this.getWorld().shared.getStore();
-				// The comment's narrate edge reaches its subject. narrate is a sub-property of inReplyTo, so the edge grounds the comment and threads it.
-				const commentId = await createComment(store, this.linkVocabulary, this.commentWriter(), text, { edges: { [LinkRelations.NARRATE.rel]: referenceTo(label, id) } });
-				await assertCommentGrounded(store, commentId);
+				// The note's narrate edge reaches its subject. narrate is a sub-property of inReplyTo, so the edge grounds the note and threads it.
+				const noteId = await createNote(store, this.linkVocabulary, this.noteWriter(), text, { edges: { [LinkRelations.NARRATE.rel]: referenceTo(label, id) } });
+				await assertNoteGrounded(store, noteId);
 				const contextRoot = await conversationRoot(store, id);
-				return actionOKWithProducts({ commentId, contextRoot });
+				return actionOKWithProducts({ noteId, contextRoot });
 			},
 		},
 		annotate: {
 			gwta: `annotate {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} quoting {exact: ${DOMAIN_TEXT}} with {text: ${DOMAIN_TEXT}}`,
 			kaname: true,
 			description:
-				"Writes an annotation that quotes the passage in the record and holds the note as its body, resolving the quote to one occurrence by an optional prefix and suffix. It returns the comment's id, the anchor's specific resource, and the record's conversation root.",
+				"Writes an annotation that quotes the passage in the record and holds the note as its body, resolving the quote to one occurrence by an optional prefix and suffix. It returns the note's id, the anchor's specific resource, and the record's conversation root.",
 			recordIds: { id: "label" },
 			contract: { products: DOMAIN_ANNOTATION_CREATED, changes: DISCOURSE_CHANGES },
 			// The gwta binds label, id, exact and text. UI authoring calls this action over RPC with optional link passages
@@ -262,7 +262,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			// steps stay unambiguous.
 			gwta: `annotate {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} linking {exact: ${DOMAIN_TEXT}} to {linkExact: ${DOMAIN_TEXT}} with {text: ${DOMAIN_TEXT}}`,
 			description:
-				"Writes an annotation that anchors on the passage and cross-references the linked passage in the record, with the note as its body. It returns the comment's id, the anchor's specific resource, the linked passage, and the record's conversation root.",
+				"Writes an annotation that anchors on the passage and cross-references the linked passage in the record, with the note as its body. It returns the note's id, the anchor's specific resource, the linked passage, and the record's conversation root.",
 			recordIds: { id: "label" },
 			contract: { products: DOMAIN_ANNOTATION_CREATED, changes: DISCOURSE_CHANGES },
 			action: async ({ label, id, exact, linkExact, text }) => this.runAnnotate({ label, id, exact, text, links: [{ exact: linkExact }] }),
@@ -273,7 +273,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			// time-placed views (gantt) show it at that time. Each link renders as a cross-reference a reader can follow in the document.
 			gwta: `annotate note {data: ${ANNOTATION_NOTE_DOMAIN}}`,
 			description:
-				"Writes an annotation from the note value, which states the anchored passage, the body, the period, and the cross-referenced passages in one value. It returns the comment's id, the anchor's specific resource, the linked passages, and the record's conversation root.",
+				"Writes an annotation from the note value, which states the anchored passage, the body, the period, and the cross-referenced passages in one value. It returns the note's id, the anchor's specific resource, the linked passages, and the record's conversation root.",
 			contract: { products: DOMAIN_ANNOTATION_CREATED, changes: DISCOURSE_CHANGES },
 			action: async ({ data }) => this.runAnnotate(data),
 		},
@@ -281,7 +281,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta: `get annotations for {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}`,
 			kaname: true,
-			description: "Returns the annotations anchored in the record, each with the comment's body, its author and times, and the passages it cross-references.",
+			description: "Returns the annotations anchored in the record, each with the note's body, its author and times, and the passages it cross-references.",
 			recordIds: { id: "label" },
 			contract: { read: true, products: DOMAIN_ANNOTATIONS },
 			action: async ({ label, id }) => {
@@ -289,7 +289,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 				// Walks the W3C Web Annotation chain backward from the annotated individual's Bodies, each read keyed by the record it
 				// starts from, so the walk reads the records of this individual's annotations and not every record of a type.
 				// SpecificResource: hasSource → a Body of the individual, hasSelector → TextQuoteSelector.
-				// Comment: hasTarget → SpecificResource, and optionally linksTo → another SpecificResource.
+				// Note: hasTarget → SpecificResource, and optionally linksTo → another SpecificResource.
 				const anchoring = await Promise.all(
 					(await unitBodiesOf(store, label, id)).map(async (body) =>
 						(await store.query({ predicate: LinkRelations.HAS_SOURCE.rel, object: body.id, namedGraph: SPECIFIC_RESOURCE_LABEL })).map(
@@ -307,14 +307,12 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 				const targeting = await Promise.all(
 					srIds.map(async (srId) => ({
 						srId,
-						comments: (await store.query({ predicate: LinkRelations.TARGET.rel, object: srId, namedGraph: COMMENT_LABEL })).map((q) => String(q.subject)),
+						notes: (await store.query({ predicate: LinkRelations.TARGET.rel, object: srId, namedGraph: NOTE_LABEL })).map((q) => String(q.subject)),
 					})),
 				);
-				const targetingIds = [...new Set(targeting.flatMap(({ comments }) => comments))];
-				const linkSrsOfComment = new Map(
-					await Promise.all(targetingIds.map(async (comment) => [comment, await objectsOf(comment, LinkRelations.LINKS_TO.rel, COMMENT_LABEL)] as const)),
-				);
-				const quotedSrIds = [...new Set([...srIds, ...[...linkSrsOfComment.values()].flat()])];
+				const targetingIds = [...new Set(targeting.flatMap(({ notes }) => notes))];
+				const linkSrsOfNote = new Map(await Promise.all(targetingIds.map(async (note) => [note, await objectsOf(note, LinkRelations.LINKS_TO.rel, NOTE_LABEL)] as const)));
+				const quotedSrIds = [...new Set([...srIds, ...[...linkSrsOfNote.values()].flat()])];
 				const selectorOfSr = new Map(
 					(await Promise.all(quotedSrIds.map(async (srId) => [srId, await objectsOf(srId, LinkRelations.HAS_SELECTOR.rel, SPECIFIC_RESOURCE_LABEL)] as const))).flatMap(
 						([srId, selectors]) => (selectors.length === 0 ? [] : [[srId, itemAt(selectors, 0)] as const]),
@@ -333,30 +331,30 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 						...(sel.suffix !== undefined ? { suffix: String(sel.suffix) } : {}),
 					};
 				};
-				const anchored = targeting.flatMap(({ srId, comments }) => {
+				const anchored = targeting.flatMap(({ srId, notes }) => {
 					// A target without a selector doesn't anchor a passage.
 					const quote = quoteOf(srId);
-					return quote ? comments.map((commentId) => ({ commentId, specificResourceId: srId, quote })) : [];
+					return quote ? notes.map((noteId) => ({ noteId, specificResourceId: srId, quote })) : [];
 				});
 				if (anchored.length === 0) return actionOKWithProducts({ annotations: [], ...counted(0) });
-				const commentIds = [...new Set(anchored.map(({ commentId }) => commentId))];
-				const [comments, noteTexts] = await Promise.all([
-					readUpTo(store, { label: COMMENT_LABEL, named: commentIds }, commentIds.length),
-					bodiesByMediaType(store, COMMENT_LABEL, commentIds, MEDIA_TYPE.markdown),
+				const noteIds = [...new Set(anchored.map(({ noteId }) => noteId))];
+				const [notes, noteTexts] = await Promise.all([
+					readUpTo(store, { label: NOTE_LABEL, named: noteIds }, noteIds.length),
+					bodiesByMediaType(store, NOTE_LABEL, noteIds, MEDIA_TYPE.markdown),
 				]);
-				const commentById = new Map(comments.map((comment) => [String(comment.id), comment]));
-				const annotations = anchored.flatMap(({ commentId, specificResourceId, quote }) => {
-					const comment = commentById.get(commentId);
-					if (!comment) return [];
-					const noteText = noteTexts.get(commentId);
-					const links = (linkSrsOfComment.get(commentId) ?? []).map((srId) => quoteOf(srId)).filter((l): l is NonNullable<typeof l> => l !== undefined);
+				const noteById = new Map(notes.map((note) => [String(note.id), note]));
+				const annotations = anchored.flatMap(({ noteId, specificResourceId, quote }) => {
+					const note = noteById.get(noteId);
+					if (!note) return [];
+					const noteText = noteTexts.get(noteId);
+					const links = (linkSrsOfNote.get(noteId) ?? []).map((srId) => quoteOf(srId)).filter((l): l is NonNullable<typeof l> => l !== undefined);
 					return [
 						{
-							commentId,
-							...(comment.author !== undefined ? { author: String(comment.author) } : {}),
-							...(comment.generatedAtTime !== undefined ? { generatedAtTime: String(comment.generatedAtTime) } : {}),
-							...(comment.startedAtTime !== undefined ? { startedAtTime: String(comment.startedAtTime) } : {}),
-							...(comment.endedAtTime !== undefined ? { endedAtTime: String(comment.endedAtTime) } : {}),
+							noteId,
+							...(note.author !== undefined ? { author: String(note.author) } : {}),
+							...(note.generatedAtTime !== undefined ? { generatedAtTime: String(note.generatedAtTime) } : {}),
+							...(note.startedAtTime !== undefined ? { startedAtTime: String(note.startedAtTime) } : {}),
+							...(note.endedAtTime !== undefined ? { endedAtTime: String(note.endedAtTime) } : {}),
 							...(noteText !== undefined ? { body: noteText } : {}),
 							...quote,
 							specificResourceId,

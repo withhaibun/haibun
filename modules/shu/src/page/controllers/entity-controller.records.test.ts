@@ -28,7 +28,7 @@ const BODY_ID = "e1-body";
 const LINKED_BODY = { id: BODY_ID, mediaType: MEDIA_TYPE.plain };
 const withBody = (read: ReturnType<typeof entity>) => ({ ...read, vertex: { ...read.vertex, [HAS_BODY_EDGE]: [LINKED_BODY] } });
 /** A note on the record's body, as the annotations step returns it with the body's digest as the note quoted it. */
-const note = (commentId: string, body: string) => ({ commentId, specificResourceId: `sr-${commentId}`, exact: "a passage", body, source: BODY_ID, sourceDigest: "digest-1" });
+const note = (noteId: string, body: string) => ({ noteId, specificResourceId: `sr-${noteId}`, exact: "a passage", body, source: BODY_ID, sourceDigest: "digest-1" });
 
 const quadEvent = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TEvent =>
 	quadObservation(`${subject}.q`, 1, [{ subject, predicate, object, namedGraph, ...(objectType ? { objectType } : {}), timestamp: 1 }]) as unknown as TEvent;

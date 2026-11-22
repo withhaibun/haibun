@@ -6,12 +6,12 @@
  * import node built-ins, so it runs in a browser.
  *
  * Contents:
- *   - Resource identity (id/type), Access levels, Comment vocabulary
+ *   - Resource identity (id/type), Access levels, Note vocabulary
  *   - LinkRelations + EdgePredicates: semantic labels for properties and edges (ActivityStreams / JSON-LD)
  *   - TRel / TPropertyDef / TEdgeDef / TDomainTopology: the shape of a node-type declaration
  *   - TDomainDefinition / TRegisteredDomain: how steppers register a domain
  *   - Helpers: getRelRange, getRelPresentation, edgeRel, isSubPropertyOf, isReplyEdge
- *   - Write helpers over a quad store: comments, annotations, and the facts a text's links state
+ *   - Write helpers over a quad store: notes, annotations, and the facts a text's links state
  *
  * The model follows JSON-LD, ActivityStreams and RDF. A node label is a local handle. `type` is the RDF class URI that
  * JSON-LD emits. `id` is the IRI.
@@ -254,22 +254,22 @@ export function narrowerCeiling(inForce: AccessLevel | undefined, asked: AccessL
 }
 
 // ============================================================================
-// Comment vocabulary
+// Note vocabulary
 // ============================================================================
 
 /**
- * A free-text annotation attached to any Resource. Comments thread through IN_REPLY_TO.
+ * A free-text annotation attached to any Resource. Notes thread through IN_REPLY_TO.
  * The discourse edge predicate expresses the speech act as a sub-property of inReplyTo and not as the bare
- * superproperty. `CommentSchema` and `commentDomainDefinition` near the end of this file declare the full Zod schema
+ * superproperty. `NoteSchema` and `noteDomainDefinition` near the end of this file declare the full Zod schema
  * and domain definition.
  */
-export const COMMENT_LABEL = "Comment";
-/** Whether records of `label` are comments: notes about another record, which a thread shows as replies. */
-export const isCommentType = (label: string): boolean => label === COMMENT_LABEL;
-export const COMMENT_DOMAIN = "comment";
+export const NOTE_LABEL = "Note";
+/** Whether records of `label` are notes: notes about another record, which a thread shows as replies. */
+export const isNoteType = (label: string): boolean => label === NOTE_LABEL;
+export const NOTE_DOMAIN = "note";
 
-/** Web Annotation node labels for the target side of an annotation (a Comment anchored inside a source). They are
- *  declared here so the Comment topology can carry a `linksTo` edge to a SpecificResource. Their schemas and domain
+/** Web Annotation node labels for the target side of an annotation (a Note anchored inside a source). They are
+ *  declared here so the Note topology can carry a `linksTo` edge to a SpecificResource. Their schemas and domain
  *  definitions follow below. */
 export const SPECIFIC_RESOURCE_LABEL = "SpecificResource";
 export const TEXT_QUOTE_SELECTOR_LABEL = "TextQuoteSelector";
@@ -318,7 +318,7 @@ export const PROPERTY_LABEL = "Property";
 
 /**
  * The discourse rels. Each speech act is a sub-property of `inReplyTo`.
- * The discourse value is the edge predicate, as in (comment, narrate, parent).
+ * The discourse value is the edge predicate, as in (note, narrate, parent).
  * Writing a discourse edge also writes inReplyTo, which materializes the entailment.
  */
 export const DISCOURSE_RELS = ["measure", "narrate", "question", "play", "changeRequest", "grant", "deny", "invoke", "revoke"] as const;
@@ -404,7 +404,7 @@ export const LinkRelations = {
 	// "which requirements are evidenced" is a query over stored facts and not a naming convention.
 	CITES: { rel: "cites", uri: CITO_CITES, range: REL_RANGE.iri },
 	CITES_AS_EVIDENCE: { rel: "citesAsEvidence", uri: CITO_CITES_AS_EVIDENCE, range: REL_RANGE.iri, subPropertyOf: "cites" },
-	// W3C Web Annotation (oa:) anchors an annotation inside its source. An annotating Comment's hasTarget points at an
+	// W3C Web Annotation (oa:) anchors an annotation inside its source. An annotating Note's hasTarget points at an
 	// oa:SpecificResource. The SpecificResource names the whole document (hasSource) and the anchored segment
 	// (hasSelector). The segment is a TextQuoteSelector whose exact, prefix and suffix quote the text, so the anchor
 	// remains valid after re-import and re-rendering.
@@ -418,7 +418,7 @@ export const LinkRelations = {
 	VALUE: { rel: "value", uri: RDF_VALUE, range: REL_RANGE.literal, presentation: "summary" as TRelPresentation },
 	CONFORMS_TO: { rel: "conformsTo", uri: DCTERMS_CONFORMS_TO, range: REL_RANGE.iri },
 	// A linking annotation (oa:motivation oa:linking) is a cross-reference. The note anchored at one passage points at
-	// another passage in the same source. It is an edge from the annotating Comment to the linked SpecificResource, so a
+	// another passage in the same source. It is an edge from the annotating Note to the linked SpecificResource, so a
 	// reader who follows the note reaches the section it references.
 	LINKS_TO: { rel: "linksTo", uri: OA_HAS_BODY, range: REL_RANGE.iri },
 	// PROV-O: provenance and lineage
@@ -824,7 +824,7 @@ export type TEdgeDef = {
 	roleNoun?: string;
 	/** Set where the edge's target may be absent when a record is written. A store writes such an edge to a reference. */
 	reference?: boolean;
-	/** Set where the edge's target is part of the record, such as a Comment's Body. A node embeds each record it owns under the
+	/** Set where the edge's target is part of the record, such as a Note's Body. A node embeds each record it owns under the
 	 *  edge, and a store writes the record and what it owns in one operation, and removes them together. */
 	owns?: true;
 	/** Set where a record reaches at most one target by the edge (`owl:FunctionalProperty`), so a write of the edge replaces the
@@ -1158,23 +1158,23 @@ export type TDomainMembers = { indexed?: readonly string[]; read: (world: TWorld
 export type TRegisteredDomain = TDomainDefinition & { coerce: TDomainCoercer };
 
 // ============================================================================
-// Comment schema + domain definition
+// Note schema + domain definition
 // ============================================================================
 
 /**
- * A Comment is a free-text annotation attached to any Resource. COMMENT_LABEL and COMMENT_DOMAIN near the top of this
+ * A Note is a free-text annotation attached to any Resource. NOTE_LABEL and NOTE_DOMAIN near the top of this
  * file declare its vocabulary consts.
  *
  * The edge predicate expresses the speech act as a discourse rel (a sub-property of inReplyTo), and the node doesn't
  * carry a `discourse` property.
  *
- * `author` identifies who made the comment. It is a required URI string such as "user:alice", "stepper:llm" or
- * "llm:gpt-x", so every Comment is attributed. Structured-Actor hydration is a query-time projection and isn't stored.
+ * `author` identifies who made the note. It is a required URI string such as "user:alice", "stepper:llm" or
+ * "llm:gpt-x", so every Note is attributed. Structured-Actor hydration is a query-time projection and isn't stored.
  */
 // Persisted schemas don't use strict mode, so they accept extra fields. Callers attach edge-construction rels
 // (`discourse`, `inReplyTo`, …) that the store's write partitions into edges and not into the individual's
 // properties. Strict mode would reject those fields before the partition runs.
-export const CommentSchema = PersistedVertexSchema.extend({
+export const NoteSchema = PersistedVertexSchema.extend({
 	id: z.string(),
 	author: z.string(),
 	generatedAtTime: z.string(),
@@ -1189,12 +1189,18 @@ export const CommentSchema = PersistedVertexSchema.extend({
 	/** When the note's text was last edited, which a store stamps on an edit. Absent means the note holds its first text. */
 	updated: z.string().optional(),
 	/** A short display name: the note's own text, truncated. The body is partitioned into a Body sub-resource, so a
-	 *  Comment node without `name` is titled by its id. `name` lets a graph view show the note's text. */
+	 *  Note node without `name` is titled by its id. `name` lets a graph view show the note's text. */
 	name: z.string().optional(),
 	/** The handles the note states that its source records don't hold, such as records a model response names that the
 	 *  model wasn't sent. A reader of the note treats those records as the note's own and not as records the graph holds. */
 	unverified: z.array(z.string()).optional(),
 });
+
+/** A Note, as its schema reads it. */
+export type TNote = z.output<typeof NoteSchema>;
+
+/** A Note as a store reads it. */
+export const NoteRecord = { label: NOTE_LABEL, schema: NoteSchema } satisfies TRecordType<z.ZodType>;
 
 /** A registered route as a graph vertex. The web server persists it at mount. Observed requests target it, and the
  *  principal that serves it publishes it. */
@@ -1215,23 +1221,23 @@ export const PRINCIPAL_LABEL = "Principal";
 /** The domain selector. It differs from the runtime "principal" key (see lib/principal.ts) to avoid a collision. */
 export const PRINCIPAL_DOMAIN = "principal-individual";
 
-/** The field of a Comment that holds its text, which its Body holds and which names it. */
-export const COMMENT_TEXT_FIELD = "body";
+/** The field of a Note that holds its text, which its Body holds and which names it. */
+export const NOTE_TEXT_FIELD = "body";
 
-/** The Comment's topology. It uses existing LinkRelations for every property and doesn't introduce rels. A Comment's `body` field
+/** The Note's topology. It uses existing LinkRelations for every property and doesn't introduce rels. A Note's `body` field
  *  is its Body's text, and its keys derive its id. */
-export const COMMENT_TOPOLOGY: THypermediaTopology = {
-	persistedAs: COMMENT_LABEL,
-	// A comment is an ActivityStreams Note, which a federated message is, so a Note another server sends reads as a Comment.
+export const NOTE_TOPOLOGY: THypermediaTopology = {
+	persistedAs: NOTE_LABEL,
+	// A note is an ActivityStreams Note, which a federated message is, so a Note another server sends reads as a Note.
 	type: AS_NOTE,
-	// A comment is written at its author's read ceiling, or at the level it states, which can be any level.
+	// A note is written at its author's read ceiling, or at the level it states, which can be any level.
 	accessLevel: ACCESS_BROADEST_FIRST,
-	// A Comment carries oa:hasBody and oa:hasTarget in the W3C Web Annotation shape. The class relationship is an
+	// A Note carries oa:hasBody and oa:hasTarget in the W3C Web Annotation shape. The class relationship is an
 	// RDFS axiom and doesn't make @type multi-valued. A comment is a PROV entity, so PROV-O's disjointness of entities and
 	// activities applies to it.
 	subClassOf: [OA_ANNOTATION, PROV_ENTITY],
 	id: "id",
-	// A comment that carries a record, as a measure carries its observation, is the one comment that carries it. Another comment is
+	// A note that carries a record, as a measure carries its observation, is the one note that carries it. Another note is
 	// the one its author wrote with its text in the step that wrote it.
 	keys: [{ address: [LinkRelations.ATTACHMENT.rel] }, { address: [LinkRelations.WAS_GENERATED_BY.rel, "author", "body"] }],
 	properties: {
@@ -1244,50 +1250,50 @@ export const COMMENT_TOPOLOGY: THypermediaTopology = {
 		body: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.markdown },
 		updated: LinkRelations.UPDATED.rel,
 		unverified: LinkRelations.TAG.rel,
-		// The conversation a comment is part of, by the id of its first question. A read of a conversation filters
+		// The conversation a note is part of, by the id of its first question. A read of a conversation filters
 		// comments by this field.
 		[LinkRelations.CONTEXT.rel]: LinkRelations.CONTEXT.rel,
 	},
 	edges: {
 		[HAS_BODY_EDGE]: OWNED_BODY,
-		// The author as a navigable edge to that agent. A comment links to the person, service or model that wrote it
+		// The author as a navigable edge to that agent. A note links to the person, service or model that wrote it
 		// and doesn't only name it in a string. The edge reaches any type, since an author is a Principal or a model's
 		// record that responds, as the addressee is. The property with the same rel remains because author is a sort
 		// and filter column. The store may not hold the author's record, as an external principal's isn't written.
 		[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: RESOURCE_LABEL, reference: true },
-		// The comment's subject: any Resource, such as an entity or another Comment in a thread.
+		// The note's subject: any Resource, such as an entity or another Note in a thread.
 		[LinkRelations.TARGET.rel]: { rel: LinkRelations.TARGET.rel, range: RESOURCE_LABEL },
-		// The comment's addressee (as:to, the rel an email's recipients carry). A question addresses the agent expected
+		// The note's addressee (as:to, the rel an email's recipients carry). A question addresses the agent expected
 		// to respond. A response addresses the person who asked. A decision addresses the party that requested it. This
 		// edge and attributedTo let a view read a discourse as messages between agents. oa:hasTarget holds the
 		// comment's subject.
 		// The store may not hold the addressee's record, as an external principal's isn't written.
 		[LinkRelations.ADDRESSED_TO.rel]: { rel: LinkRelations.ADDRESSED_TO.rel, range: RESOURCE_LABEL, reference: true },
-		// The group a comment is posted in (as:audience), as FEP-1b12 states it of a group's Note. The store may not hold the group's
+		// The group a note is posted in (as:audience), as FEP-1b12 states it of a group's Note. The store may not hold the group's
 		// record, as a remote group's isn't written before its Notes.
 		[LinkRelations.AUDIENCE.rel]: { rel: LinkRelations.AUDIENCE.rel, range: RESOURCE_LABEL, reference: true },
-		// The record the comment carries: a change request carries the proposal it requests, and a measure carries its
+		// The record the note carries: a change request carries the proposal it requests, and a measure carries its
 		// observation. The edge is declared so a view can follow it to the carried record. It is a reference, since a key reads
-		// it, and an import writes a comment with its key before the record it carries.
+		// it, and an import writes a note with its key before the record it carries.
 		[LinkRelations.ATTACHMENT.rel]: { rel: LinkRelations.ATTACHMENT.rel, range: RESOURCE_LABEL, reference: true },
 		// A linking annotation's cross-reference: the note points at another SpecificResource (a section) in the source.
 		[LinkRelations.LINKS_TO.rel]: { rel: LinkRelations.LINKS_TO.rel, range: SPECIFIC_RESOURCE_LABEL },
-		// A reply reaches the record it replies to: a Comment of its thread, or the record that starts the thread. The store may
+		// A reply reaches the record it replies to: a Note of its thread, or the record that starts the thread. The store may
 		// not hold it, as a turn whose model failed doesn't write its response, and a reply to that turn holds its thread.
 		...Object.fromEntries(DISCOURSE_RELS.map((r) => [r, { rel: r, subPropertyOf: LinkRelations.IN_REPLY_TO.rel, range: RESOURCE_LABEL, reference: true }])),
 	},
 	sortColumns: { author: "TEXT", seqPath: "TEXT" },
 	// A note shows that it was edited, and its earlier text isn't kept.
 	edits: { revisions: EDIT_REVISIONS.replaced },
-	nameFrom: COMMENT_TEXT_FIELD,
+	nameFrom: NOTE_TEXT_FIELD,
 };
 
-/** The Comment domain definition. Register it in a stepper's `getConcerns().domains` to expose Comment as a graph node. */
-export const commentDomainDefinition: TDomainDefinition = {
-	selectors: [COMMENT_DOMAIN],
-	schema: CommentSchema,
+/** The Note domain definition. Register it in a stepper's `getConcerns().domains` to expose Note as a graph node. */
+export const noteDomainDefinition: TDomainDefinition = {
+	selectors: [NOTE_DOMAIN],
+	schema: NoteSchema,
 	description: "A note about another record. It links to its subject and to any replies, so a conversation stays attached to its subject.",
-	topology: COMMENT_TOPOLOGY,
+	topology: NOTE_TOPOLOGY,
 };
 
 // ============================================================================
@@ -1296,12 +1302,12 @@ export const commentDomainDefinition: TDomainDefinition = {
 
 /**
  * A Principal is a standards-based identity in the graph (W3C DID and the Security `sec:` vocabulary). The acting
- * identity is a DID string, such as a Comment's `author` or an artifact's creator. A Principal node is its persisted
+ * identity is a DID string, such as a Note's `author` or an artifact's creator. A Principal node is its persisted
  * public descriptor. A principal's permissions aren't a property of it. The delegations that name it as controller
  * grant them, and a consumer records those delegations as its own capabilities.
  *
- * Comment→Principal authorship uses a shared DID: `Comment.author` (a string) equals `Principal.id`, and
- * a read of the Principal named `comment.author` returns it. The Comment topology also declares an attributedTo edge to
+ * Note→Principal authorship uses a shared DID: `Note.author` (a string) equals `Principal.id`, and
+ * a read of the Principal named `note.author` returns it. The Note topology also declares an attributedTo edge to
  * the Principal.
  *
  * Only public material persists, and the schema doesn't have a private-key field.
@@ -1357,7 +1363,7 @@ export const SOURCE_DIGEST = LinkRelations.SOURCE_DIGEST.rel;
  * A Body's `content` is its text in `mediaType`: the form a reader reads first. `representations`
  * holds each other form of the same text, such as the HTML part of an email whose text is the markdown converted from it.
  * A search indexes the text of every form, and a reader that forwards the text sends its maximal text (`body-text.ts`).
- * A Body without `representations` holds one form. The Body schema has the same constraint as Comment: parent nodes supply
+ * A Body without `representations` holds one form. The Body schema has the same constraint as Note: parent nodes supply
  * content fields that the partition step extracts before persistence.
  */
 export const BodySchema = PersistedVertexSchema.extend({
@@ -1388,7 +1394,7 @@ export type TQuoteAnchor = z.infer<typeof QuoteAnchorSchema>;
 /** A note anchored in a record, as the annotations step returns it: the quote that locates it, its body, its provenance,
  *  and the quotes of the sections a linking note links. */
 const AnnotationViewSchema = z.object({
-	commentId: z.string(),
+	noteId: z.string(),
 	author: z.string().optional(),
 	generatedAtTime: z.string().optional(),
 	startedAtTime: z.string().optional(),
@@ -1413,11 +1419,14 @@ export type TPart = z.infer<typeof PartSchema>;
 
 export const TextQuoteSelectorSchema = QuoteAnchorSchema.extend({ ...PersistedVertexSchema.shape, id: z.string(), generatedAtTime: z.string() });
 
+/** A TextQuoteSelector as a store reads it: the passage an anchor quotes. */
+export const TextQuoteSelectorRecord = { label: TEXT_QUOTE_SELECTOR_LABEL, schema: TextQuoteSelectorSchema } satisfies TRecordType<z.ZodType>;
+
 export const FragmentSelectorSchema = FragmentSchema.extend({ ...PersistedVertexSchema.shape, id: z.string(), generatedAtTime: z.string() });
 
 /**
  * A SpecificResource is the part of a document an annotation describes (W3C Web Annotation "Specific Resource").
- * oa:hasSource names the whole document and oa:hasSelector names the segment. An annotating Comment's oa:hasTarget
+ * oa:hasSource names the whole document and oa:hasSelector names the segment. An annotating Note's oa:hasTarget
  * points at it instead of at the whole document. The document isn't edited, annotations attach from outside, and a view
  * resolves the selector against the document's content when it renders.
  *
@@ -1435,6 +1444,9 @@ export const SpecificResourceSchema = PersistedVertexSchema.extend({
 	label: z.string().optional(),
 	[SOURCE_DIGEST]: z.string().describe("The digest of the source's Bodies as the anchor's writer read them, which a store compares with the Bodies it holds."),
 });
+
+/** A SpecificResource as a store reads it: the anchor of a passage in a source. */
+export const SpecificResourceRecord = { label: SPECIFIC_RESOURCE_LABEL, schema: SpecificResourceSchema } satisfies TRecordType<z.ZodType>;
 
 // ============================================================================
 // Reading: the record of one reading of a text
@@ -1476,7 +1488,7 @@ export const SCENE_LABEL = "Scene";
 export const ANNOTATION_NOTE_DOMAIN = "annotation-note";
 
 // ============================================================================
-// Discourse write helpers, comment and annotation acts over a quad store
+// Discourse write helpers, note and annotation acts over a quad store
 // ============================================================================
 
 /** The store surface the discourse write helpers call: the writes and the removal of units, and the read of quads. Every
@@ -1521,7 +1533,7 @@ async function digestOf(text: string): Promise<string> {
 /** Anchors a part inside `source`, the Body whose text the part quotes, in one unit: a SpecificResource that names the Body and the
  *  digest of its forms as the writer read them, and owns the selector that locates the part. The store refuses an anchor whose
  *  digest differs from the Body it holds. A quote's optional prefix and suffix let a short or repeated quote resolve
- *  to one occurrence. Returns the ids it wrote and the selector's type. A Comment's oa:hasTarget (anchor) or oa:hasBody linksTo
+ *  to one occurrence. Returns the ids it wrote and the selector's type. A Note's oa:hasTarget (anchor) or oa:hasBody linksTo
  *  (cross-reference) points at the SpecificResource. The selector id lets a caller that owns the anchor retract the pair. `label`
  *  is the name a reader gave this part where it was referenced, so it reads as more than its selector, and `generatedBy` names the
  *  record that generated the anchor, such as the reading of a text. Both ids are the digest of what the anchor states, its source's
@@ -1593,21 +1605,21 @@ const surround = (text: string, at: { start: number; end: number }): { prefix?: 
 	...(at.end < text.length ? { suffix: text.slice(at.end, at.end + AROUND_LENGTH) } : {}),
 });
 
-/** Rels that ground a Comment in its subject: an oa:hasTarget subject or an attachment. Reply-family rels also ground
+/** Rels that ground a Note in its subject: an oa:hasTarget subject or an attachment. Reply-family rels also ground
  *  it. They are inReplyTo and its sub-properties, such as narrate, and isReplyEdge checks them. */
 const GROUNDING_RELS = new Set<string>([LinkRelations.TARGET.rel, LinkRelations.ATTACHMENT.rel]);
 
-/** Throws unless a Comment references its subject through an oa:hasTarget subject, an attachment, or the comment it
- *  replies to in a thread. The comment's edges are read from the Comment type alone, so the read doesn't look for it in
+/** Throws unless a Note references its subject through an oa:hasTarget subject, an attachment, or the note it
+ *  replies to in a thread. The note's edges are read from the Note type alone, so the read doesn't look for it in
  *  every type. A conversation root without a subject is a general question and its own origin, so callers
  *  skip the check there. */
-export async function assertCommentGrounded(store: TDiscourseStore, commentId: string): Promise<void> {
-	const quads = await store.query({ subject: commentId, namedGraph: COMMENT_LABEL });
+export async function assertNoteGrounded(store: TDiscourseStore, noteId: string): Promise<void> {
+	const quads = await store.query({ subject: noteId, namedGraph: NOTE_LABEL });
 	const grounded = quads.some((q) => GROUNDING_RELS.has(q.predicate) || isReplyEdge(q.predicate));
-	if (!grounded) throw new Error(`Comment "${commentId}" is not grounded: every comment must reference its subject through hasTarget, attachment or a reply edge.`);
+	if (!grounded) throw new Error(`Note "${noteId}" is not grounded: every note must reference its subject through hasTarget, attachment or a reply edge.`);
 }
 
-/** Walks reply-family edges upward from an individual to its conversation root, so a comment groups under the same root
+/** Walks reply-family edges upward from an individual to its conversation root, so a note groups under the same root
  *  as its subject. Stops at the first individual without a reply parent, so a top-level subject is its own root. */
 export async function conversationRoot(store: TDiscourseStore, id: string): Promise<string> {
 	let root = id;

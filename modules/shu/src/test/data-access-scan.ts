@@ -4,7 +4,7 @@
  * directories and its own list of views that may only shrink, so each repository holds its views to one rule.
  *
  * The scan matches imports. A view reaches a primitive only by importing it, and an import match finds an alias or a
- * wrapped reference without matching a comment or a string that names one. The request modules also export helpers a
+ * wrapped reference without matching a note or a string that names one. The request modules also export helpers a
  * view may read, so the scan matches only the primitives' names, and a namespace import of a request module.
  */
 import { readdirSync, readFileSync } from "node:fs";

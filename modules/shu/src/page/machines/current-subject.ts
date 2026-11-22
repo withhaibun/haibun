@@ -2,7 +2,7 @@
  * The active record on the page, tracked in one place.
  *
  * A scope is a named part of the page that activates records: the panes activate records in the `page` scope, and the
- * actions bar's conversation activates its comments in the `actions-bar` scope. Each scope keeps its latest entry: a
+ * actions bar's conversation activates its notes in the `actions-bar` scope. Each scope keeps its latest entry: a
  * record, the conversation turn it is part of where it is one, and the bundle that goes with it. A scope is open or
  * closed, and the active entry is the entry of the open scope activated most recently. Closing a scope returns to the entry of the scope
  * activated before it, and opening it again returns to its own entry unless another scope was activated since.

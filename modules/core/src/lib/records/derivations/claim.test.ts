@@ -20,12 +20,12 @@ describe("a claim's entailment", () => {
 	});
 
 	it("reads `every E1 is a E2` over a named class as a subsumption check of SubClassOf(E1 E2), with its Manchester frame", () => {
-		expect(entailmentOf({ sub: parsed("SeqPath"), sup: parsed("Comment") })).toEqual({
+		expect(entailmentOf({ sub: parsed("SeqPath"), sup: parsed("Note") })).toEqual({
 			task: REASONING_TASK.subsumption,
-			functional: "SubClassOf(SeqPath Comment)",
-			manchester: "Class: SeqPath SubClassOf: Comment",
-			entails: "K ⊨ SubClassOf(SeqPath Comment)",
-			dl: "K ⊨ SeqPath ⊑ Comment",
+			functional: "SubClassOf(SeqPath Note)",
+			manchester: "Class: SeqPath SubClassOf: Note",
+			entails: "K ⊨ SubClassOf(SeqPath Note)",
+			dl: "K ⊨ SeqPath ⊑ Note",
 		});
 	});
 
@@ -39,10 +39,10 @@ describe("a claim's entailment", () => {
 	});
 
 	it("reads `some E` as an instance retrieval, which doesn't check an axiom", () => {
-		expect(entailmentOf({ some: parsed("inverse isPartOf some SeqPath or Comment") })).toEqual({
+		expect(entailmentOf({ some: parsed("inverse isPartOf some SeqPath or Note") })).toEqual({
 			task: REASONING_TASK.retrieval,
-			entails: "∃a. K ⊨ ClassAssertion(ObjectUnionOf(ObjectSomeValuesFrom(ObjectInverseOf(isPartOf) SeqPath) Comment) a)",
-			dl: "∃a. K ⊨ a ∈ ∃isPartOf⁻.SeqPath ⊔ Comment",
+			entails: "∃a. K ⊨ ClassAssertion(ObjectUnionOf(ObjectSomeValuesFrom(ObjectInverseOf(isPartOf) SeqPath) Note) a)",
+			dl: "∃a. K ⊨ a ∈ ∃isPartOf⁻.SeqPath ⊔ Note",
 		});
 	});
 
@@ -57,18 +57,18 @@ describe("a claim's entailment", () => {
 });
 
 describe("a claim's result", () => {
-	const entailment = entailmentOf({ individual: "SeqPath:s1", type: parsed("Comment") });
+	const entailment = entailmentOf({ individual: "SeqPath:s1", type: parsed("Note") });
 
 	it("passes where the claim holds, and its products and record state the task, the entailment, the verdict and the proof", () => {
 		const result = claimResult(entailment, VERDICT.proved, "the reasoner entails it");
 		expect(result.ok).toBe(true);
-		expect(entailmentRecorded(result.products)).toEqual({ entailment: "instance check · K ⊨ ClassAssertion(Comment SeqPath:s1) · holds · the reasoner entails it" });
+		expect(entailmentRecorded(result.products)).toEqual({ entailment: "instance check · K ⊨ ClassAssertion(Note SeqPath:s1) · holds · the reasoner entails it" });
 	});
 
 	it("is unknown where K doesn't entail the axiom and doesn't contradict it, and keeps its own products", () => {
 		const result = claimResult(entailment, VERDICT.unknown, UNDETERMINED, { witness: "w" });
 		expect([result.ok, result.verdict, result.products?.witness]).toEqual([false, VERDICT.unknown, "w"]);
-		expect(result.errorMessage).toBe(`instance check · K ⊨ ClassAssertion(Comment SeqPath:s1) · unknown · ${UNDETERMINED}`);
+		expect(result.errorMessage).toBe(`instance check · K ⊨ ClassAssertion(Note SeqPath:s1) · unknown · ${UNDETERMINED}`);
 	});
 
 	it("is refuted where the axiom contradicts the knowledge", () => {

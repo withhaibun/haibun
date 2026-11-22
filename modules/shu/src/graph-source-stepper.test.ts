@@ -8,7 +8,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import type { TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { Access, AccessLevelSchema, CLASS_LABEL, FACT_LABEL, LinkRelations, PROPERTY_LABEL, SEQ_PATH_LABEL, commentDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessLevelSchema, CLASS_LABEL, FACT_LABEL, LinkRelations, PROPERTY_LABEL, SEQ_PATH_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
@@ -58,12 +58,12 @@ describe("the values a filter offers", () => {
 		await stepper.setWorld(getDefaultWorld(), []);
 	});
 
-	it("offers the conversation of a Comment as its one filter value", async () => {
+	it("offers the conversation of a Note as its one filter value", async () => {
 		const world = stepper.getWorld();
-		world.domains = { ...world.domains, ...mapDefinitionsToDomains([commentDomainDefinition]) };
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([noteDomainDefinition]) };
 		world.shared.getStore = vi.fn(() => mockQuadStore());
 
-		const result = await stepper.steps.getSelectValues.action({ label: "Comment" });
+		const result = await stepper.steps.getSelectValues.action({ label: "Note" });
 		expect(result.ok).toBe(true);
 		expect(selectProducts(result).values).toEqual({ [LinkRelations.CONTEXT.rel]: [] });
 	});
@@ -272,10 +272,10 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 	it("keeps the rows of a graph query written at or after a time, or before it", async () => {
 		const world = getTestWorldWithOptions();
 		const store = world.shared.getStore();
-		const comment = (id: string, generatedAtTime: string) => ({ id, author: "did:site:0", generatedAtTime, accessLevel: Access.public });
-		await store.merge({ "@type": "Comment", ...comment("early", "2026-01-01T00:00:00.000Z") });
-		await store.merge({ "@type": "Comment", ...comment("late", "2026-03-01T00:00:00.000Z") });
-		const query = JSON.stringify({ label: "Comment" });
+		const note = (id: string, generatedAtTime: string) => ({ id, author: "did:site:0", generatedAtTime, accessLevel: Access.public });
+		await store.merge({ "@type": "Note", ...note("early", "2026-01-01T00:00:00.000Z") });
+		await store.merge({ "@type": "Note", ...note("late", "2026-03-01T00:00:00.000Z") });
+		const query = JSON.stringify({ label: "Note" });
 		const lines = [`since "2026-02-01", graph query ${query}`, `before "2026-02-01", graph query ${query}`];
 		const ran = await testWithWorld(world, lines.join("\n"), [Haibun, ResourcesStepper, GraphSourceStepper, LogicStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
@@ -291,13 +291,13 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 	it("reads the rows of a graph query in the order, from the offset and to the limit its list combinators state, where the query doesn't state them", () => {
 		const { takesListQuery } = new GraphSourceStepper().steps.graphQuery;
 		const order = { field: "generatedAtTime", descending: true };
-		expect(takesListQuery({ query: { label: "Comment" } }, { order, skip: 1, limit: 2 })).toEqual({
-			query: { label: "Comment", sortBy: "generatedAtTime", sortOrder: "desc", offset: 1, limit: 2 },
+		expect(takesListQuery({ query: { label: "Note" } }, { order, skip: 1, limit: 2 })).toEqual({
+			query: { label: "Note", sortBy: "generatedAtTime", sortOrder: "desc", offset: 1, limit: 2 },
 		});
-		expect(takesListQuery({ query: { label: "Comment", limit: 5 } }, { limit: 2 }), "a query's own page stays its list").toBeUndefined();
-		expect(takesListQuery({ query: { label: "Comment", sortBy: "name" } }, { order }), "a query's own order stays its list").toBeUndefined();
-		expect(takesListQuery({ query: { label: "Comment", named: ["a"] } }, { order }), "a named read orders by its names").toBeUndefined();
-		expect(takesListQuery({ query: { label: "Comment" } }, { limit: 0 }), "a page holds a record at least").toBeUndefined();
+		expect(takesListQuery({ query: { label: "Note", limit: 5 } }, { limit: 2 }), "a query's own page stays its list").toBeUndefined();
+		expect(takesListQuery({ query: { label: "Note", sortBy: "name" } }, { order }), "a query's own order stays its list").toBeUndefined();
+		expect(takesListQuery({ query: { label: "Note", named: ["a"] } }, { order }), "a named read orders by its names").toBeUndefined();
+		expect(takesListQuery({ query: { label: "Note" } }, { limit: 0 }), "a page holds a record at least").toBeUndefined();
 	});
 
 	it("limits and orders the rows at the store, with the store's count of every row, as a line, as a call that states its statement as a call, and as calls nested", async () => {
@@ -307,14 +307,14 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 			["early", "2026-01-01T00:00:00.000Z"],
 			["late", "2026-03-01T00:00:00.000Z"],
 		])
-			await store.merge({ "@type": "Comment", id, author: "did:site:0", generatedAtTime, accessLevel: Access.public });
-		const line = `limited to 1, ordered by "generatedAtTime", graph query ${JSON.stringify({ label: "Comment" })}`;
+			await store.merge({ "@type": "Note", id, author: "did:site:0", generatedAtTime, accessLevel: Access.public });
+		const line = `limited to 1, ordered by "generatedAtTime", graph query ${JSON.stringify({ label: "Note" })}`;
 		const ran = await testWithWorld(world, line, [Haibun, ResourcesStepper, GraphSourceStepper, LogicStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		const rows = (products: unknown) => z.object({ vertices: z.array(z.object({ id: z.string() })), total: z.number() }).parse(products);
 		const lined = rows((ran.world.runtime.stepResults as TStepResult[]).find((step) => step.in === line)?.products);
 		expect({ ids: lined.vertices.map(({ id }) => id), total: lined.total }).toEqual({ ids: ["early"], total: 2 });
-		const statement = { method: "GraphSourceStepper-graphQuery", params: { query: { label: "Comment" } } };
+		const statement = { method: "GraphSourceStepper-graphQuery", params: { query: { label: "Note" } } };
 		const called = await runAuthorizedWith(RUN_AUTHORITY, () =>
 			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, "Haibun-limitedTo", { count: 1, statement }),
 		);
@@ -333,8 +333,8 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 	it("returns recent store reads and writes through graphQuery over StoreAccess bounded by access level", async () => {
 		const world = getTestWorldWithOptions();
 		const store = world.shared.getStore();
-		await store.merge({ "@type": "Comment", id: "priv-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.private });
-		await store.merge({ "@type": "Comment", id: "pub-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.public });
+		await store.merge({ "@type": "Note", id: "priv-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.private });
+		await store.merge({ "@type": "Note", id: "pub-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.public });
 		const pubLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.public })}`;
 		const writesLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.private, expression: 'accessKind value "write"' })}`;
 		const ran = await testWithWorld(world, `${pubLine}\n${writesLine}`, [Haibun, ResourcesStepper, GraphSourceStepper]);
@@ -343,6 +343,6 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		const pubResult = results.find((step) => step.in === pubLine)?.products as { vertices: Array<{ accessedLabel: string; accessedId: string }> };
 		expect(pubResult.vertices.map((entry) => entry.accessedId)).toEqual(["pub-1"]);
 		const writesResult = results.find((step) => step.in === writesLine)?.products as { vertices: Array<{ accessedLabel: string; accessedId: string }> };
-		expect(writesResult.vertices.filter((entry) => entry.accessedLabel === "Comment").map((entry) => entry.accessedId)).toEqual(["pub-1", "priv-1"]);
+		expect(writesResult.vertices.filter((entry) => entry.accessedLabel === "Note").map((entry) => entry.accessedId)).toEqual(["pub-1", "priv-1"]);
 	});
 });

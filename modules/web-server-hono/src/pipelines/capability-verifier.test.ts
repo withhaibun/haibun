@@ -20,7 +20,7 @@ import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 
 const READER = "did:key:zReader";
-const ACTION = "comment.grant";
+const ACTION = "note.grant";
 
 /** Stands for whatever a deployment registers: this one accepts a request naming the reader, and refuses the rest. */
 const readerVerifier = (): IAuthorityVerifier =>
@@ -31,7 +31,7 @@ const readerVerifier = (): IAuthorityVerifier =>
 			if (invoked?.includes(DELEGATIONS_READ_ACTION))
 				return Promise.resolve({ ok: true, principal: READER, allowedAction: [DELEGATIONS_READ_ACTION], invoked: DELEGATIONS_READ_ACTION });
 			return Promise.resolve(
-				invoked?.includes(ACTION) ? { ok: true, principal: READER, allowedAction: [ACTION, "comment.deny"], invoked: ACTION } : { ok: false, error: "not this one" },
+				invoked?.includes(ACTION) ? { ok: true, principal: READER, allowedAction: [ACTION, "note.deny"], invoked: ACTION } : { ok: false, error: "not this one" },
 			);
 		},
 	});
@@ -56,7 +56,7 @@ describe("what a request carries to a boundary", () => {
 		authority.registerVerifier(readerVerifier());
 		const carried = await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(authority), NOBODY);
 		expect(carried.allowedAction, "the action the request invoked, and not another its delegation allows").toEqual([ACTION]);
-		expect(carried.held, "what the delegation the request proved allows, which bounds the call").toEqual([ACTION, "comment.deny"]);
+		expect(carried.held, "what the delegation the request proved allows, which bounds the call").toEqual([ACTION, "note.deny"]);
 		expect(carried.principal, "and who proved it, which is who acted").toBe(READER);
 	});
 
@@ -69,7 +69,7 @@ describe("what a request carries to a boundary", () => {
 	it("refuses a request whose proof fails, without granting an action or naming a principal", async () => {
 		const authority = new SessionAuthority(actualityClock());
 		authority.registerVerifier(readerVerifier());
-		const carried = await grantedCapabilityForRequest(signedRequest("comment.revoke"), runtimeWith(authority), PUBLIC_SITE);
+		const carried = await grantedCapabilityForRequest(signedRequest("note.revoke"), runtimeWith(authority), PUBLIC_SITE);
 		expect(carried.refused, "the request is refused, with the verifier's reason").toBe("the presented authority failed verification: not this one");
 		expect(carried.allowedAction, "a refused proof doesn't allow an action, even one that doesn't need a delegation").toEqual([]);
 		expect(carried.principal, "and a refusal doesn't name an acting principal").toBeUndefined();
@@ -131,7 +131,7 @@ describe("the address a proof covers", () => {
 	it("verifies the proof against the attested address where the signature matches the deployment's secret", async () => {
 		const carried = await grantedCapabilityForRequest(attestation(PROXY_URL, attested(PROXY_URL, "shared")), runtimeTracking(), SHARED);
 		expect(covered.at(-1), "the proof is covered by the address the caller used, not the one the proxy forwarded").toBe(PROXY_URL);
-		expect(carried.held).toEqual([ACTION, "comment.deny"]);
+		expect(carried.held).toEqual([ACTION, "note.deny"]);
 		expect(carried.principal).toBe(READER);
 	});
 
@@ -161,7 +161,7 @@ describe("the address a proof covers", () => {
 		const forwarded = signedRequest(ACTION);
 		const carried = await grantedCapabilityForRequest(forwarded, runtimeTracking(), SHARED);
 		expect(covered.at(-1), "without an attestation, what the proxy forwarded is what the proof covers").toBe(forwarded.url);
-		expect(carried.held).toEqual([ACTION, "comment.deny"]);
+		expect(carried.held).toEqual([ACTION, "note.deny"]);
 	});
 });
 
@@ -188,7 +188,7 @@ describe("a route that requires an action", () => {
 		expect(await ownKeyOnly.json(), "a key without a delegated action receives the refusal of a caller without a proof").toEqual({
 			error: "/held/one: not a call this caller may make",
 		});
-		const failed = await held([])(signedRequest("comment.revoke").headers);
+		const failed = await held([])(signedRequest("note.revoke").headers);
 		expect(failed.status).toBe(REFUSED_INVOCATION);
 		expect(await failed.json()).toEqual({ error: "/held/one: the presented authority failed verification: not this one", remedy: RELOAD.authority });
 	});

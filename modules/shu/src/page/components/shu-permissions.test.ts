@@ -14,7 +14,7 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 const PAGE = "did:key:zDnaePage";
 const held: TAuthority = {
 	controller: PAGE,
-	holds: [ActionSchema.parse("Instance:read"), ActionSchema.parse("comment.grant")],
+	holds: [ActionSchema.parse("Instance:read"), ActionSchema.parse("note.grant")],
 	grantedBy: {},
 	principals: [{ id: "did:site:0" }, { id: "did:site:0:kihan-session" }],
 };
@@ -36,7 +36,7 @@ describe("what a reader may do here", () => {
 	it("shows what this reader holds, so a refusal is explicable", async () => {
 		const el = await mounted();
 		expect(el.shadowRoot?.textContent).toContain("Instance:read");
-		expect(el.shadowRoot?.textContent, "and the rest of them").toContain("comment.grant");
+		expect(el.shadowRoot?.textContent, "and the rest of them").toContain("note.grant");
 	});
 
 	it("shows the key this page signs as, which is what a holder delegates to", async () => {
@@ -46,17 +46,17 @@ describe("what a reader may do here", () => {
 
 	it("opens what a reader holds as the record of the delegation that granted it, which leads on to what that was delegated from", async () => {
 		const delegation = { persistedAs: "Capability", id: "urn:uuid:page-delegation" };
-		const el = await mounted({ ...held, grantedBy: { "Instance:read": delegation, "comment.grant": delegation } });
+		const el = await mounted({ ...held, grantedBy: { "Instance:read": delegation, "note.grant": delegation } });
 		const link = Array.from(el.shadowRoot?.querySelectorAll("shu-ref") ?? []).find((r) => r.getAttribute("text") === "Instance:read");
 		expect(link?.getAttribute("kind"), "the ordinary way a record opens here").toBe("entity");
 		expect(link?.getAttribute("linkTarget"), "the delegation the reader acts under").toContain("urn:uuid:page-delegation");
-		expect(refTexts(el, "entity"), "and every action it holds leads there").toEqual(expect.arrayContaining(["Instance:read", "comment.grant"]));
+		expect(refTexts(el, "entity"), "and every action it holds leads there").toEqual(expect.arrayContaining(["Instance:read", "note.grant"]));
 	});
 
 	it("links an action without a record here, such as one allowed without a delegation, to what it allows rather than to a record", async () => {
 		const el = await mounted();
-		expect(refTexts(el, "entity"), "the records don't account for what it holds").not.toContain("comment.grant");
-		expect(refTexts(el, "action"), "so it opens the steps it allows").toContain("comment.grant");
+		expect(refTexts(el, "entity"), "the records don't account for what it holds").not.toContain("note.grant");
+		expect(refTexts(el, "action"), "so it opens the steps it allows").toContain("note.grant");
 	});
 
 	it("shows what awaits the reader's decision when the count arrives after the panel opened, with the way to read them", async () => {

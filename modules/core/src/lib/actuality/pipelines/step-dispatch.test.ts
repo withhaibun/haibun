@@ -18,7 +18,7 @@ import { LogicStepper } from "../../test/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "../../test/test-domains.js";
 import { DOMAIN_DOMAIN_KEY, DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_RECORD_ID, DOMAIN_STATEMENT, DOMAIN_STRING, individualRefDomain, registerDomains } from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
-import { Access, COMMENT_LABEL, DOMAIN_PERSISTED_TYPE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
+import { Access, NOTE_LABEL, DOMAIN_PERSISTED_TYPE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, formatRecordName } from "../domains/seq-path.js";
 import { readUpTo, equalTo } from "../../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
@@ -664,7 +664,7 @@ describe("step-dispatch", () => {
 			const caller = { registry, world, steppers };
 			const delegated = { capabilityAction: RUN_AUTHORITY, held: RUN_AUTHORITY, delegation: { label: "Capability", id: "urn:uuid:a-delegation" }, attributedTo: "a-model" };
 			const greeting = buildFeatureStepForTransport(toolOf("PlainStepper-greet"), { name: "Ada" }, [0, 30, 1]);
-			const ask = await world.shared.getStore().create({ "@type": COMMENT_LABEL, id: "question-1", author: "did:example:asker", accessLevel: Access.public, body: "greet Ada" });
+			const ask = await world.shared.getStore().create({ "@type": NOTE_LABEL, id: "question-1", author: "did:example:asker", accessLevel: Access.public, body: "greet Ada" });
 			await runReadingAt(Access.public, () => runInCall({ ...inCall(), ...delegated, ask }, () => dispatchStep(caller, greeting)));
 			expect(await bodyOf([0, 30, 1], MEDIA_TYPE.json), "the call's parameters").toBe('{"name":"Ada"}');
 			expect(await fieldOf([0, 30, 1], SEQ_PATH_EDGE.askedIn), "the ask it ran under").toBe(ask);
@@ -691,7 +691,7 @@ describe("step-dispatch", () => {
 						action: async () => {
 							const refusal = await world.shared
 								.getStore()
-								.merge({ "@type": "Note", id: "note-1", says: "outside" })
+								.merge({ "@type": "Memo", id: "memo-1", says: "outside" })
 								.then(
 									() => undefined,
 									(err: unknown) => err,
@@ -707,7 +707,7 @@ describe("step-dispatch", () => {
 			if (!tool) throw new Error("Expected the step to be registered");
 			expect((await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, buildFeatureStepForTransport(tool, {}, [0, 31, 1])))).ok).toBe(true);
 			const fieldOf = (field: string) => world.shared.getStore().get(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: [0, 31, 1] }), field, SEQ_PATH_LABEL);
-			expect(await fieldOf(SEQ_PATH_FIELD.refusedWrites), "each refused write").toEqual(["Note.says"]);
+			expect(await fieldOf(SEQ_PATH_FIELD.refusedWrites), "each refused write").toEqual(["Memo.says"]);
 		});
 
 		it("writes the type a parameter names where its contract states that it changes that type, and refuses a write of another type", async () => {
@@ -721,7 +721,7 @@ describe("step-dispatch", () => {
 						action: async ({ label }) => {
 							const store = world.shared.getStore();
 							await store.merge({ "@type": label, id: "named-1", author: "did:example:writer", accessLevel: Access.public, body: "the named type" });
-							const other = await store.merge({ "@type": "Note", id: "note-2", says: "another type" }).then(
+							const other = await store.merge({ "@type": "Memo", id: "memo-2", says: "another type" }).then(
 								() => undefined,
 								(err: unknown) => err,
 							);
@@ -734,13 +734,11 @@ describe("step-dispatch", () => {
 			const registry = new StepRegistry(steppers, world);
 			const tool = registry.get("WritesNamed-writeNamed");
 			if (!tool) throw new Error("Expected the step to be registered");
-			const done = await runAuthorizedWith(RUN_AUTHORITY, () =>
-				dispatchStep({ registry, world, steppers }, buildFeatureStepForTransport(tool, { label: COMMENT_LABEL }, [0, 32, 1])),
-			);
+			const done = await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, buildFeatureStepForTransport(tool, { label: NOTE_LABEL }, [0, 32, 1])));
 			expect(done.ok, "the write of the type the parameter names passes").toBe(true);
-			expect(await world.shared.getStore().get("named-1", "body", COMMENT_LABEL)).toBe("the named type");
+			expect(await world.shared.getStore().get("named-1", "body", NOTE_LABEL)).toBe("the named type");
 			const fieldOf = (field: string) => world.shared.getStore().get(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: [0, 32, 1] }), field, SEQ_PATH_LABEL);
-			expect(await fieldOf(SEQ_PATH_FIELD.refusedWrites), "the write of another type is refused").toEqual(["Note.says"]);
+			expect(await fieldOf(SEQ_PATH_FIELD.refusedWrites), "the write of another type is refused").toEqual(["Memo.says"]);
 		});
 
 		describe("what the caller holds", () => {

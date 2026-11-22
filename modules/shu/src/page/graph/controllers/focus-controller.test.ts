@@ -29,7 +29,7 @@ function stubVisual(): NodeVisual & { burns: number } {
 
 function harness(selected: string | null = null, decorates = true) {
 	const visual = stubVisual();
-	const n: FGNode = { id: "n1", name: "n1", type: "Comment", __visual: visual };
+	const n: FGNode = { id: "n1", name: "n1", type: "Note", __visual: visual };
 	const deps = { selectedId: () => selected, nodeMap: () => new Map([[n.id, n]]), glowRamp: () => ["#ffffff", "#ffcc88"], decorates: () => decorates } as unknown as FocusDeps;
 	return { focus: new PolymorphicFocus(deps), n, visual };
 }
@@ -90,7 +90,7 @@ describe("the focus magnify", () => {
 		const scaled: number[][] = [];
 		const n = {
 			id: "n1",
-			type: "Comment",
+			type: "Note",
 			x: 0,
 			y: 0,
 			z: 0,

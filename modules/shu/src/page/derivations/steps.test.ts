@@ -91,9 +91,7 @@ describe("stepVerb", () => {
 	});
 
 	it("derives verb phrases with several remaining placeholders", () => {
-		expect(stepVerb("grant change request {commentId: comment-ref} for action {action: text} with {reason: text}", "commentId", "Comment")).toBe(
-			"grant change request for action … with …",
-		);
+		expect(stepVerb("grant change request {noteId: note-ref} for action {action: text} with {reason: text}", "noteId", "Note")).toBe("grant change request for action … with …");
 		expect(stepVerb("get annotations for {label} {id}", ["label", "id"], "Permit")).toBe("get annotations");
 	});
 });

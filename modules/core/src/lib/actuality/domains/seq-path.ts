@@ -22,7 +22,7 @@ import {
 	ACCESS_BROADEST_FIRST,
 	type TTypeLevels,
 	AccessLevelSchema,
-	COMMENT_LABEL,
+	NOTE_LABEL,
 	LinkRelations,
 	PersistedVertexSchema,
 	PRINCIPAL_LABEL,
@@ -285,7 +285,7 @@ export const SEQ_PATH_EDGE = {
 	/** The principal whose capability allowed this step, where one did. It is an actor edge, so a sequence view draws
 	 *  the step on that principal's lifeline and not as a step that references the principal. */
 	performedBy: "performedBy",
-	/** The Comment that holds the ask under which an actuality started, where one did. Its rel is `as:inReplyTo`. */
+	/** The Note that holds the ask under which an actuality started, where one did. Its rel is `as:inReplyTo`. */
 	askedIn: "askedIn",
 	/** The record of the delegation under which the call was made, where its caller states one. The edge reaches the
 	 *  deployment's record of the capability, so a reader walks from a capability to each step it authorized in one hop. */
@@ -295,7 +295,7 @@ export const SEQ_PATH_EDGE = {
 // Non-strict: emitSeqPathStart writes isPartOf, precededBy and performedBy in the
 // same upsert as the individual properties. The topology declares them as edges,
 // and the start record inlines them. Strict mode would reject those keys before
-// the store's write routes them. CommentSchema and BodySchema are non-strict for
+// the store's write routes them. NoteSchema and BodySchema are non-strict for
 // the same reason.
 /** Where a step ran: in this process, or on another host. */
 const RAN_VIA = ["local", "remote"] as const;
@@ -454,7 +454,7 @@ export const seqPathDomainDefinition: TDomainDefinition = {
 			[SEQ_PATH_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL },
 			[SEQ_PATH_EDGE.precededBy]: { rel: LinkRelations.PRECEDED_BY.rel, range: SEQ_PATH_LABEL },
 			[SEQ_PATH_EDGE.performedBy]: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL },
-			[SEQ_PATH_EDGE.askedIn]: { rel: LinkRelations.IN_REPLY_TO.rel, range: COMMENT_LABEL },
+			[SEQ_PATH_EDGE.askedIn]: { rel: LinkRelations.IN_REPLY_TO.rel, range: NOTE_LABEL },
 			// The deployment declares the type of its capability records, so the edge reaches a record of any type, which the store
 			// may not hold where the delegation is the root of its chain.
 			[SEQ_PATH_EDGE.delegation]: { rel: LinkRelations.CAPABILITY.rel, range: RESOURCE_LABEL, reference: true },

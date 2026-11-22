@@ -338,7 +338,7 @@ describe("a step that only states other steps", () => {
 			[
 				"steps = {",
 				'	openStore: { action: () => findFeatureStepsFromStatement("show the store", steppers, world) },',
-				'	openKey: { action: (_: unknown) => this.steps.readStore.action({ label: "Comment" }) },',
+				'	openKey: { action: (_: unknown) => this.steps.readStore.action({ label: "Note" }) },',
 				"	watchEvery: { action: ({ seconds }) => findFeatureStepsFromStatement(`watch ${seconds}`, steppers, world) },",
 				"	readStore: { action: () => OK },",
 				"};",

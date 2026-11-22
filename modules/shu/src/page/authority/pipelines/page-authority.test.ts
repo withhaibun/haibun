@@ -70,7 +70,7 @@ describe("the key a page controls", () => {
 		expect(proof?.[SIGNATURE_HEADER], "signed by the page's key").toContain(authority.controller);
 		expect(pageHolds()).toEqual(["Read:public", "Read:private"]);
 		expect(pageMay("Read:opened"), "a private read allows a narrower one").toBe(true);
-		expect(pageMay("ResourcesStepper:comment"), "and doesn't allow a call it wasn't given").toBe(false);
+		expect(pageMay("ResourcesStepper:note"), "and doesn't allow a call it wasn't given").toBe(false);
 		expect(pageAuthority()?.records, "and where each delegation is recorded").toEqual(records);
 	});
 
@@ -125,8 +125,8 @@ describe("what a page sends", () => {
 	});
 
 	it("doesn't sign where the delegations don't allow the call, which is sent unsigned, and the deployment may allow it without a delegation", async () => {
-		await opened([delegatedReading], ["ResourcesStepper:comment"]);
-		expect(await signedHeaders(call("ResourcesStepper:comment"))).toBeUndefined();
+		await opened([delegatedReading], ["ResourcesStepper:note"]);
+		expect(await signedHeaders(call("ResourcesStepper:note"))).toBeUndefined();
 		expect(await signedHeaders({ ...call("Read:private"), url: "http://elsewhere.example/rpc/x" }), "nor a call to another instance").toBeUndefined();
 	});
 

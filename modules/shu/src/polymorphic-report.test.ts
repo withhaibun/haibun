@@ -158,7 +158,7 @@ describe("a report opens on the type the reader was looking at", () => {
 	const viewHash = (html: string): string | undefined => (reportHydration(html) as unknown as { viewHash?: string }).viewHash;
 
 	it("opens on the type the last query named, whichever step served it", async () => {
-		expect(viewHash(await generateReport([], 1, [queryEvent("MonitorStepper", "Comment")]))).toContain("label=Comment");
+		expect(viewHash(await generateReport([], 1, [queryEvent("MonitorStepper", "Note")]))).toContain("label=Note");
 		expect(viewHash(await generateReport([], 1, [queryEvent("GraphStepper", "Email")]))).toContain("label=Email");
 	});
 

@@ -16,7 +16,7 @@ import { ChatMessageSchema, FORK_CONTROLS, ShuChatMessage } from "./shu-chat-mes
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
 import { SHU_EVENT } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
-import { COMMENT_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES, markdownRef } from "@haibun/core/lib/domains/typed-links.js";
 import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
 import { followPaneRequests } from "../../../test/pane-requests.js";
@@ -32,7 +32,7 @@ const SETTLED = {
 	spinnerVisible: false,
 	spinnerSpinning: false,
 	bundle: { patterns: [], accessLevel: "private" },
-	recordType: COMMENT_LABEL,
+	recordType: NOTE_LABEL,
 };
 
 async function rendered(message: Record<string, unknown>): Promise<HTMLElement> {
@@ -96,7 +96,7 @@ describe("what a question carries", () => {
 		opened.stop();
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar), "the question is not selected").toBeNull();
 		(el.querySelector(".chat-prompt") as HTMLElement).click();
-		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record, "a click on the question itself selects it").toEqual({ id: "question-0.1.2", label: "Comment" });
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record, "a click on the question itself selects it").toEqual({ id: "question-0.1.2", label: "Note" });
 	});
 });
 
@@ -136,9 +136,9 @@ describe("the records a message names", () => {
 
 	beforeEach(() => {
 		declareSpec({
-			types: [COMMENT_LABEL, TOOL_CALL],
-			idFields: { [COMMENT_LABEL]: "id", [TOOL_CALL]: "id" },
-			rels: { [COMMENT_LABEL]: {}, [TOOL_CALL]: {} },
+			types: [NOTE_LABEL, TOOL_CALL],
+			idFields: { [NOTE_LABEL]: "id", [TOOL_CALL]: "id" },
+			rels: { [NOTE_LABEL]: {}, [TOOL_CALL]: {} },
 			edgeRanges: {},
 			queryable: {},
 			validTimeFields: {},
@@ -146,16 +146,16 @@ describe("the records a message names", () => {
 		});
 	});
 
-	it("links the Comment actuality recorded for it from its label", async () => {
+	it("links the Note actuality recorded for it from its label", async () => {
 		const el = await rendered({ id: "q1", role: "user", text: "what is this", recordId: "ask-1" });
 		const label = el.querySelector(`[data-testid="${SHU_TEST_IDS.APP.CHAT_RECORD}"]`);
-		expect(label && JSON.parse(label.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: COMMENT_LABEL, id: "ask-1" });
+		expect(label && JSON.parse(label.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: NOTE_LABEL, id: "ask-1" });
 	});
 
 	it("links each call to its record, marked as a handed-out call is, and each context line to what it is about, and its spinner shows the words that name a record", async () => {
 		const line = markdownRef(CALLED, TOOL_CALL, CALL_ID);
 		const calls = [true, false].map((ok) => ({ name: CALLED, ok, record: { persistedAs: TOOL_CALL, id: CALL_ID } }));
-		const context = [markdownRef("ask-1 -> self -> the question", COMMENT_LABEL, "ask-1")];
+		const context = [markdownRef("ask-1 -> self -> the question", NOTE_LABEL, "ask-1")];
 		const el = await rendered({ id: "a1", role: "llm", status: "running", context, calls, spinnerStatus: line, spinnerVisible: true });
 		const within = (id: string) => el.querySelector(`[data-testid="${id}"]`) as ParentNode;
 		expect(refs(within(SHU_TEST_IDS.APP.CHAT_CALLS))).toEqual(calls.map(() => [REF_DENOTES.individual, { persistedAs: TOOL_CALL, id: CALL_ID }]));
@@ -163,7 +163,7 @@ describe("the records a message names", () => {
 			`${ICON_STEP_COMPLETED} ${CALLED}`,
 			`${RETURNED_TO_CALLER} ${CALLED}`,
 		]);
-		expect(refs(within(SHU_TEST_IDS.APP.CHAT_CONTEXT))).toEqual([[REF_DENOTES.individual, { persistedAs: COMMENT_LABEL, id: "ask-1" }]]);
+		expect(refs(within(SHU_TEST_IDS.APP.CHAT_CONTEXT))).toEqual([[REF_DENOTES.individual, { persistedAs: NOTE_LABEL, id: "ask-1" }]]);
 		expect((el.querySelector("shu-spinner") as HTMLElement & { status?: string }).status).toBe(CALLED);
 	});
 });

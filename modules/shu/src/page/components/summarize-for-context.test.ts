@@ -17,10 +17,10 @@ describe("summarizeForContext, enriched view projections", () => {
 		expect(el.summarizeForContext()).toBeNull(); // empty thread
 		el.openItems(
 			[
-				{ "@id": "c1", "@type": "Comment", body: "root" },
-				{ "@id": "c2", "@type": "Comment", body: "reply", _edges: [{ type: "inReplyTo", targetId: "c1" }] },
+				{ "@id": "c1", "@type": "Note", body: "root" },
+				{ "@id": "c2", "@type": "Note", body: "reply", _edges: [{ type: "inReplyTo", targetId: "c1" }] },
 			],
-			"Comment",
+			"Note",
 		);
 		const s = el.summarizeForContext() as { "@type": string; totalItems: number; items: Array<Record<string, unknown>> };
 		expect(s["@type"]).toBe(AS_ORDERED_COLLECTION);
@@ -37,7 +37,7 @@ describe("summarizeForContext, enriched view projections", () => {
 		el.sourceId = "file:1";
 		el.sourceLabel = "Notes";
 		el.annotations = [
-			{ commentId: "a1", specificResourceId: "sr1", exact: "body", body: "a note", author: "vid", links: [{ exact: "elsewhere" }], source: "b1", sourceDigest: "digest-1" },
+			{ noteId: "a1", specificResourceId: "sr1", exact: "body", body: "a note", author: "vid", links: [{ exact: "elsewhere" }], source: "b1", sourceDigest: "digest-1" },
 		];
 		const s = el.summarizeForContext() as { "@id": string; "@type": string; content: string; annotations: Array<Record<string, unknown>> };
 		expect(s["@id"]).toBe("file:1");

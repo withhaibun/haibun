@@ -22,7 +22,7 @@ const authorityActionSchema = z
 	.min(1, "action is required")
 	.refine((value) => value === "*" || value.includes(":") || value.includes("."), "action must be * or namespaced like Stepper:scope or type.action")
 	.regex(/^\S+$/, "action must not contain whitespace")
-	.describe("Allowed action label such as GraphStepper:read, comment.grant, or Namespace:*.");
+	.describe("Allowed action label such as GraphStepper:read, note.grant, or Namespace:*.");
 
 /** The domain of the delegations this instance recorded to a key. */
 const DOMAIN_DELEGATIONS = "delegations";

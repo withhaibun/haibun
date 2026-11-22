@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LayoutTween } from "./layout-tween.js";
 import type { FGNode, XYZ } from "../domains/graph-types.js";
 
-const node = (id: string, x: number, y: number): FGNode => ({ id, name: id, type: "Comment", x, y, z: 7 });
+const node = (id: string, x: number, y: number): FGNode => ({ id, name: id, type: "Note", x, y, z: 7 });
 const linear = (share: number): number => share;
 const byId = (nodes: FGNode[]) => (id: string) => nodes.find((n) => n.id === id);
 
@@ -42,6 +42,6 @@ describe("a layout tween", () => {
 	});
 
 	it("refuses a node the layout didn't place", () => {
-		expect(() => new LayoutTween(100, linear).begin(0, new Map(), [{ id: "a", name: "a", type: "Comment" }], null)).toThrow(/lacks a position/);
+		expect(() => new LayoutTween(100, linear).begin(0, new Map(), [{ id: "a", name: "a", type: "Note" }], null)).toThrow(/lacks a position/);
 	});
 });

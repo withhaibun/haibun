@@ -82,14 +82,14 @@ describe("the page strip", () => {
 		pageTrail.set("Email");
 		stripPanes.set([
 			{ key: "query", label: "", query: true, docked: false },
-			{ key: "cmt-1", label: "Comment", query: false, docked: false },
+			{ key: "cmt-1", label: "Note", query: false, docked: false },
 			{ key: "actions", label: "Actions", query: false, docked: true },
 			{ key: "cmt-2", label: "Reply", query: false, docked: false },
 		]);
 		activePane.set("cmt-2");
 		await strip.updateComplete;
 		expect(trailOf(strip).queryLabel).toBe("Email");
-		expect(trailOf(strip).columns, "the breadcrumb names each column after the query").toEqual(["Comment", "Reply"]);
+		expect(trailOf(strip).columns, "the breadcrumb names each column after the query").toEqual(["Note", "Reply"]);
 		expect(trailOf(strip).activeIndex, "and the one the reader is on, counted from the query").toBe(2);
 	});
 

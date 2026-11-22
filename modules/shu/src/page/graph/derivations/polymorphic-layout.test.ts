@@ -11,7 +11,7 @@ import { forceLayout } from "./polymorphic-layout.js";
 import type { ForceContext } from "./force-layout.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 
-const node = (id: string, at?: { x: number; y: number; z: number }): FGNode => ({ id, name: id, type: "Comment", ...at });
+const node = (id: string, at?: { x: number; y: number; z: number }): FGNode => ({ id, name: id, type: "Note", ...at });
 const context = (nodes: FGNode[], over: Partial<ForceContext> = {}): ForceContext => ({
 	grouped: false,
 	suppressesGrouping: false,

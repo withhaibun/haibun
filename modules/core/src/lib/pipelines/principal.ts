@@ -1,5 +1,5 @@
 /**
- * The principal is the identity that performs the current action, such as a comment's author or an artifact's creator.
+ * The principal is the identity that performs the current action, such as a note's author or an artifact's creator.
  * These functions read it from the active context, and callers don't pass it. The ZCAP and delegation layer
  * establishes it by running a statement under a call record that states the principal (`runInCall`). Core doesn't implement capability signing
  * or verification.

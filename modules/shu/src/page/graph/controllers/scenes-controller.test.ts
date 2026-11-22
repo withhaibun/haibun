@@ -92,13 +92,13 @@ describe("the scene every deployment has", () => {
 	/** A site that declares just enough: a request naming who performed it, a step naming what allowed it, and the
 	 *  types those name. The site doesn't list scene members; the scene reads the declarations. */
 	const site = {
-		types: ["HttpRequest", "Endpoint", "SeqPath", "Principal", "Comment", "Email", "Body"],
+		types: ["HttpRequest", "Endpoint", "SeqPath", "Principal", "Note", "Email", "Body"],
 		idFields: {},
 		rels: {
 			HttpRequest: { performedBy: "performedBy", url: "identifier" },
 			SeqPath: { allowedAction: "allowedAction", stepText: "content" },
 			Principal: { publicKey: "publicKey" },
-			Comment: { attributedTo: "attributedTo" },
+			Note: { attributedTo: "attributedTo" },
 			Email: { subject: "name" },
 		},
 		edgeRanges: { HttpRequest: { target: ["Endpoint"], hasBody: ["Body"] }, SeqPath: { performedBy: ["Principal"] } },
@@ -111,7 +111,7 @@ describe("the scene every deployment has", () => {
 		declareSpec(site);
 		const types = networkSceneTypes();
 		expect(types, "what declares who acted or what allowed it, and what those point at").toEqual(["Endpoint", "HttpRequest", "Principal", "SeqPath"]);
-		expect(types, "a record merely attributed to someone is not part of the exchange").not.toContain("Comment");
+		expect(types, "a record merely attributed to someone is not part of the exchange").not.toContain("Note");
 		expect(types, "nor is what a record carries, as against who it came from and what it was aimed at").not.toContain("Body");
 		expect(types, "nor is an ordinary record").not.toContain("Email");
 	});
@@ -122,7 +122,7 @@ describe("the scene every deployment has", () => {
 		expect(scene.id).toBe(NETWORK_SCENE);
 		expect(scene.state["shu-polymorphic-graph-view"], "an exchange reads as a sequence").toEqual({ viewType: "sequence" });
 		expect(scene.state["shu-graph-filter"], "the exchange shown and everything else hidden, so the scene is the exchange rather than the graph with it added").toEqual({
-			overrides: { Endpoint: true, HttpRequest: true, Principal: true, SeqPath: true, Comment: false, Email: false, Body: false },
+			overrides: { Endpoint: true, HttpRequest: true, Principal: true, SeqPath: true, Note: false, Email: false, Body: false },
 		});
 	});
 

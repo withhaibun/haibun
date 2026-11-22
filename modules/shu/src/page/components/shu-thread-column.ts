@@ -20,7 +20,7 @@ import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { LinkRelations, isCommentType, isReplyEdge } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, isNoteType, isReplyEdge } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { extractBodyLiterals, idOf, instanceLabel, titleFields } from "../controllers/record-controller.js";
 import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
@@ -75,7 +75,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		// The item's @type, so a mixed thread (a Comment replying to a File, etc.) reads its kinds at a glance.
+		// The item's @type, so a mixed thread (a Note replying to a File, etc.) reads its kinds at a glance.
 		// The badge's background is a THEME surface, not a type-colour swatch, so its text is the ordinary foreground: the swatch
 		// colour is dark in both themes and would be dark-on-dark here.
 		css`
@@ -277,7 +277,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const extraFields = Object.entries(v).filter(([k, val]) => !isProjectionKey(k) && !shown.has(k) && val !== undefined && val !== null && val !== "");
 		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label} @click=${this.onCardClick(id, label)}>
 			${label ? html`<span class="type-badge">${typeRef(label, SHU_TEST_IDS.THREAD.ITEM_TYPE)}</span>` : ""}
-			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, SHU_TEST_IDS.THREAD.SENDER) : isCommentType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-testid=${SHU_TEST_IDS.THREAD.EDITED} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
+			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, SHU_TEST_IDS.THREAD.SENDER) : isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-testid=${SHU_TEST_IDS.THREAD.EDITED} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
 			<div class="subject">${title}</div>
 			${preview ? html`<div class="preview">${ellipsize(preview, 120)}</div>` : ""}
 			${

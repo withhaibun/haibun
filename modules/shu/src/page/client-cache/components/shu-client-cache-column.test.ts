@@ -185,7 +185,7 @@ describe("the graph the device holds", () => {
 		// The site's declarations of an actuality's types, which state how the device's graph reads an actuality's records.
 		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS))));
 		const database = servedDatabase();
-		await deviceGraph(database).setMany([{ subject: "c1", predicate: "content", object: "hello", namedGraph: "Comment", timestamp: 1 }]);
+		await deviceGraph(database).setMany([{ subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 }]);
 		const view = document.body.appendChild(new ShuClientCacheColumn());
 		await new Promise((r) => setTimeout(r, 300));
 		const value = (id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(`[data-testid="${id}"]`)?.textContent?.trim();

@@ -50,7 +50,7 @@ describe("parseClassExpression", () => {
 	});
 
 	it("refuses a mix of and and or without parentheses, a name it expects, and a word after the end, with the remedy", () => {
-		expect(() => parseClassExpression("Note and Step or Comment")).toThrow(/mixes `and` and `or` without parentheses at word 4. Write a named class/);
+		expect(() => parseClassExpression("Note and Step or Note")).toThrow(/mixes `and` and `or` without parentheses at word 4. Write a named class/);
 		expect(() => parseClassExpression("Note and")).toThrow(/expects a name at word 3/);
 		expect(() => parseClassExpression("(Note")).toThrow(/doesn't close a parenthesis/);
 		expect(() => parseClassExpression("Note Step")).toThrow(/holds a word after the expression ends/);

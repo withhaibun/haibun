@@ -99,7 +99,7 @@
 	"ResourcesStepper.annotateNote": "ResourcesStepper:annotateNote",
 	"ResourcesStepper.annotations": "Read:public",
 	"ResourcesStepper.checkCitations": "Read:private",
-	"ResourcesStepper.comment": "ResourcesStepper:comment",
+	"ResourcesStepper.note": "ResourcesStepper:note",
 	"ResourcesStepper.statements": "Read:private",
 	"ShuStepper.getGraphLayout": "Read:public",
 	"ShuStepper.serveShuApp": "ShuStepper:serveShuApp",

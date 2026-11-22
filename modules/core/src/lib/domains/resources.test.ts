@@ -10,9 +10,9 @@ import {
 	isReplyEdge,
 	isSubPropertyOf,
 	DISCOURSE_RELS,
-	CommentSchema,
-	commentDomainDefinition,
-	COMMENT_LABEL,
+	NoteSchema,
+	noteDomainDefinition,
+	NOTE_LABEL,
 	getPropertyDefinitions,
 	PRINCIPAL_LABEL,
 	SpecificResourceSchema,
@@ -25,7 +25,7 @@ import {
 	toActorRels,
 	HAIBUN_NS,
 	haibunNsForHost,
-	assertCommentGrounded,
+	assertNoteGrounded,
 	isPersisted,
 	anchorPart,
 	quotedEvidence,
@@ -501,41 +501,41 @@ describe("Discourse rels", () => {
 	});
 });
 
-describe("CommentSchema", () => {
-	const baseComment = { id: "c1", body: "hello", generatedAtTime: new Date().toISOString() };
+describe("NoteSchema", () => {
+	const baseNote = { id: "c1", body: "hello", generatedAtTime: new Date().toISOString() };
 
-	it("accepts a minimal valid Comment without a discourse property", () => {
-		expect(() => CommentSchema.parse({ id: "c1", author: "stepper:llm", generatedAtTime: new Date().toISOString() })).not.toThrow();
+	it("accepts a minimal valid Note without a discourse property", () => {
+		expect(() => NoteSchema.parse({ id: "c1", author: "stepper:llm", generatedAtTime: new Date().toISOString() })).not.toThrow();
 	});
 
 	it("accepts an author", () => {
-		const withAuthor = { ...baseComment, author: "stepper:llm" };
-		const parsed = CommentSchema.parse(withAuthor);
+		const withAuthor = { ...baseNote, author: "stepper:llm" };
+		const parsed = NoteSchema.parse(withAuthor);
 		expect(parsed.author).toBe("stepper:llm");
 	});
 
-	it("requires an author: every Comment is attributed", () => {
-		expect(() => CommentSchema.parse({ id: "c1", generatedAtTime: new Date().toISOString() })).toThrow();
+	it("requires an author: every Note is attributed", () => {
+		expect(() => NoteSchema.parse({ id: "c1", generatedAtTime: new Date().toISOString() })).toThrow();
 	});
 });
 
-describe("commentDomainDefinition", () => {
+describe("noteDomainDefinition", () => {
 	it("has the expected topology shape without a discourse property", () => {
-		const t = commentDomainDefinition.topology;
-		if (!isPersisted(t)) throw new Error("commentDomainDefinition must declare a persisted topology");
-		expect(t.persistedAs).toBe(COMMENT_LABEL);
+		const t = noteDomainDefinition.topology;
+		if (!isPersisted(t)) throw new Error("noteDomainDefinition must declare a persisted topology");
+		expect(t.persistedAs).toBe(NOTE_LABEL);
 		expect(t.id).toBe("id");
 		expect((t.properties as Record<string, unknown>).discourse).toBeUndefined();
 		expect(t.properties.author).toBe(LinkRelations.ATTRIBUTED_TO.rel);
 	});
 
 	it("passes buildConcernCatalog validation", () => {
-		const cat = buildConcernCatalog(mapDefinitionsToDomains([commentDomainDefinition]));
-		expect(cat.persisted[COMMENT_LABEL]).toBeDefined();
+		const cat = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition]));
+		expect(cat.persisted[NOTE_LABEL]).toBeDefined();
 	});
 
-	it("declares Comment a subclass of oa:Annotation: it carries oa:hasBody and oa:hasTarget", () => {
-		const domains = mapDefinitionsToDomains([commentDomainDefinition]);
+	it("declares Note a subclass of oa:Annotation: it carries oa:hasBody and oa:hasTarget", () => {
+		const domains = mapDefinitionsToDomains([noteDomainDefinition]);
 		const out = getJsonLdContext(domains) as { "@graph": Array<Record<string, unknown>> };
 		const classNode = out["@graph"].find((n) => n[RDFS_SUB_CLASS_OF] !== undefined && JSON.stringify(n).includes(OA_ANNOTATION));
 		expect(classNode?.[RDFS_SUB_CLASS_OF]).toContainEqual({ "@id": OA_ANNOTATION });
@@ -738,32 +738,32 @@ const noLinkVocabulary = { relRange: () => undefined, isType: () => false };
 
 /** A minimal in-memory store that holds each record by its type and id, and each edge of a unit as a quad. Its read of
  *  records reads named records alone, and throws for another read. */
-describe("assertCommentGrounded: every comment is grounded", () => {
+describe("assertNoteGrounded: every note is grounded", () => {
 	const withEdges = (predicates: string[]) =>
 		({ query: () => Promise.resolve(predicates.map((predicate) => ({ subject: "c1", predicate, object: "x" }))) }) as unknown as TDiscourseStore;
 	it("passes for an oa:hasTarget edge (about a subject)", async () => {
-		await expect(assertCommentGrounded(withEdges([LinkRelations.TARGET.rel]), "c1")).resolves.toBeUndefined();
+		await expect(assertNoteGrounded(withEdges([LinkRelations.TARGET.rel]), "c1")).resolves.toBeUndefined();
 	});
 	it("passes for a reply-family edge (narrate is a sub-property of inReplyTo)", async () => {
-		await expect(assertCommentGrounded(withEdges([LinkRelations.NARRATE.rel]), "c1")).resolves.toBeUndefined();
+		await expect(assertNoteGrounded(withEdges([LinkRelations.NARRATE.rel]), "c1")).resolves.toBeUndefined();
 	});
 	it("passes for an attachment edge", async () => {
-		await expect(assertCommentGrounded(withEdges([LinkRelations.ATTACHMENT.rel]), "c1")).resolves.toBeUndefined();
+		await expect(assertNoteGrounded(withEdges([LinkRelations.ATTACHMENT.rel]), "c1")).resolves.toBeUndefined();
 	});
-	it("throws when only hasBody and seqPath are present, because content and position don't ground a comment in a subject", async () => {
-		await expect(assertCommentGrounded(withEdges([LinkRelations.HAS_BODY.rel, LinkRelations.SEQ_PATH.rel]), "c1")).rejects.toThrow(/not grounded/);
+	it("throws when only hasBody and seqPath are present, because content and position don't ground a note in a subject", async () => {
+		await expect(assertNoteGrounded(withEdges([LinkRelations.HAS_BODY.rel, LinkRelations.SEQ_PATH.rel]), "c1")).rejects.toThrow(/not grounded/);
 	});
-	it("reads the comment's edges from the Comment type, so the read doesn't look for it in every type", async () => {
+	it("reads the note's edges from the Note type, so the read doesn't look for it in every type", async () => {
 		const patterns: unknown[] = [];
 		const store = { query: (pattern: unknown) => (patterns.push(pattern), Promise.resolve([{ subject: "c1", predicate: LinkRelations.TARGET.rel, object: "x" }])) };
-		await assertCommentGrounded(store as unknown as TDiscourseStore, "c1");
-		expect(patterns).toEqual([{ subject: "c1", namedGraph: COMMENT_LABEL }]);
+		await assertNoteGrounded(store as unknown as TDiscourseStore, "c1");
+		expect(patterns).toEqual([{ subject: "c1", namedGraph: NOTE_LABEL }]);
 	});
 });
 
 describe("writeAnnotation, self-contained on a store of the discourse types", () => {
 	const discourseStore = () =>
-		storeOfDomains([commentDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition], TEST_LEVELS);
+		storeOfDomains([noteDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition], TEST_LEVELS);
 	/** The Body the note annotates, and the store holding it. */
 	const DOC = { "@type": BODY_LABEL, id: "doc-1", content: "Here is a passage of the document.", mediaType: MEDIA_TYPE.plain, generatedAtTime: "2026-07-01T00:00:00.000Z" };
 	const holdingDoc = async () => {
@@ -775,11 +775,11 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 	const written = { author: "did:site:0", step: testStepRecord("0.1") };
 	const edgeOf = async (store: QuadStore, label: string, subject: string, predicate: string) => (await store.query({ subject, predicate, namedGraph: label })).at(0)?.object;
 
-	it("writes a grounded Comment, hasTarget→ SpecificResource, hasSource→ the Body and hasSelector→ TextQuoteSelector without editing the Body", async () => {
+	it("writes a grounded Note, hasTarget→ SpecificResource, hasSource→ the Body and hasSelector→ TextQuoteSelector without editing the Body", async () => {
 		const store = await holdingDoc();
 		const before = await store.query({ subject: DOC.id, namedGraph: BODY_LABEL });
-		const { commentId, specificResourceId } = await writeAnnotation(store, noLinkVocabulary, written, note);
-		expect(await edgeOf(store, COMMENT_LABEL, commentId, LinkRelations.TARGET.rel)).toBe(specificResourceId);
+		const { noteId, specificResourceId } = await writeAnnotation(store, noLinkVocabulary, written, note);
+		expect(await edgeOf(store, NOTE_LABEL, noteId, LinkRelations.TARGET.rel)).toBe(specificResourceId);
 		expect(await edgeOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId, LinkRelations.HAS_SOURCE.rel), "the SpecificResource points at the Body").toBe(DOC.id);
 		expect(await recordOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId), "it states the digest of the Body it quoted").toMatchObject({
 			[SOURCE_DIGEST]: (await recordOf(store, BODY_LABEL, DOC.id))?.[BODY_DIGEST],
@@ -800,14 +800,14 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 	});
 
 	it("writes a note and its anchor at the level its call states, and refuses a level broader than the quoted Body's", async () => {
-		const leveled = storeOfDomains([commentDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition], {
+		const leveled = storeOfDomains([noteDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition], {
 			...TEST_LEVELS,
 			declared: (type) => ({ type, levels: ACCESS_BROADEST_FIRST }),
 		});
 		await leveled.merge({ ...DOC, accessLevel: Access.opened });
 		const atLevel = <T>(writeLevel: AccessLevel, write: () => Promise<T>) => runInCall({ ...callerAt({ held: [EVERY_ACTION], principal: undefined }), writeLevel }, write);
-		const { commentId, specificResourceId } = await atLevel(Access.opened, () => writeAnnotation(leveled, noLinkVocabulary, written, note));
-		expect((await recordOf(leveled, COMMENT_LABEL, commentId))?.accessLevel).toBe(Access.opened);
+		const { noteId, specificResourceId } = await atLevel(Access.opened, () => writeAnnotation(leveled, noLinkVocabulary, written, note));
+		expect((await recordOf(leveled, NOTE_LABEL, noteId))?.accessLevel).toBe(Access.opened);
 		expect((await recordOf(leveled, SPECIFIC_RESOURCE_LABEL, specificResourceId))?.accessLevel).toBe(Access.opened);
 		await expect(
 			atLevel(Access.public, () => writeAnnotation(leveled, noLinkVocabulary, written, note)),

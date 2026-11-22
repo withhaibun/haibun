@@ -11,7 +11,7 @@ import { getDefaultWorld, testWithWorld } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { resolveSitePrincipal } from "../lib/domains/host-id.js";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "../lib/steps/domains/stepper.js";
-import { Access, COMMENT_LABEL, LinkRelations, type TDomainDefinition } from "../lib/domains/resources.js";
+import { Access, NOTE_LABEL, LinkRelations, type TDomainDefinition } from "../lib/domains/resources.js";
 import { getAuthority } from "../lib/domains/session-authority.js";
 import { readAction } from "../lib/domains/actions.js";
 import type { TAuthorityEvidence } from "../lib/domains/authority-types.js";
@@ -63,10 +63,10 @@ class StubVerifierStepper extends AStepper implements IHasCycles {
 
 const SUBKEY_DID = "did:site:0:alice";
 const CAP_JSON = JSON.stringify({
-	id: "urn:zcap:alice-comment",
+	id: "urn:zcap:alice-note",
 	controller: SUBKEY_DID,
 	invocationTarget: "urn:res:1",
-	allowedAction: ["ResourcesStepper:comment", readAction(Access.public)],
+	allowedAction: ["ResourcesStepper:note", readAction(Access.public)],
 	parentCapability: "urn:zcap:root:res:1",
 	proof: { type: "DataIntegrityProof", verificationMethod: `${SUBKEY_DID}#key-1`, proofValue: "z-stub-signature" },
 });
@@ -83,7 +83,7 @@ describe("AuthorityStepper signed-capability path", () => {
 			path: "/features/authority-signed-capability.feature",
 			content: `
 set cap as json to ${CAP_JSON}
-holding capability cap at "urn:res:1", comment on "${TEST_NODE_LABEL}" "node-1" with "hi from the capability holder"
+holding capability cap at "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" with "hi from the capability holder"
 `,
 		};
 
@@ -95,15 +95,15 @@ holding capability cap at "urn:res:1", comment on "${TEST_NODE_LABEL}" "node-1" 
 		expect(result.ok).toBe(true);
 
 		const store = world.shared.getStore();
-		const comments = await readUpTo(store, { label: COMMENT_LABEL }, MAX_PAGE_ROWS);
-		expect(comments.length).toBe(1);
-		expect(itemAt(comments, 0).author).toBe(SUBKEY_DID);
+		const notes = await readUpTo(store, { label: NOTE_LABEL }, MAX_PAGE_ROWS);
+		expect(notes.length).toBe(1);
+		expect(itemAt(notes, 0).author).toBe(SUBKEY_DID);
 
 		const evidence = verifierState.lastEvidence;
 		if (evidence?.kind !== "document") throw new Error("the verifier didn't receive a document to verify");
 		expect(evidence.action, "the evidence doesn't name an action, so the verifier checks the document for every action the document allows").toBeUndefined();
 		expect(evidence.target, "the evidence names the invocation target").toBe("urn:res:1");
-		expect(evidence.document.id, "the evidence holds the parsed document").toBe("urn:zcap:alice-comment");
+		expect(evidence.document.id, "the evidence holds the parsed document").toBe("urn:zcap:alice-note");
 		expect(evidence.presenter, "the evidence names the root as the presenter, and a verifier checks the presenter against the document's controller").toEqual({ root: true });
 	});
 
@@ -115,14 +115,14 @@ holding capability cap at "urn:res:1", comment on "${TEST_NODE_LABEL}" "node-1" 
 			path: "/features/authority-signed-capability-elsewhere.feature",
 			content: `
 set cap as json to ${CAP_JSON}
-holding capability cap at "urn:res:2", comment on "${TEST_NODE_LABEL}" "node-1" with "should never be written"
+holding capability cap at "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" with "should never be written"
 `,
 		};
 		const result = await testWithWorld(world, [feature], STEPPERS);
 		expect(result.ok).toBe(false);
 		const refusals = result.featureResults?.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage]))) ?? [];
 		expect(refusals.join("\n")).toContain("its use exceeds the capability by target urn:res:2");
-		expect(await readUpTo(world.shared.getStore(), { label: COMMENT_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
+		expect(await readUpTo(world.shared.getStore(), { label: NOTE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
 
 	it("fails the step and doesn't write a record when the registered verifier rejects the signed capability", async () => {
@@ -134,7 +134,7 @@ holding capability cap at "urn:res:2", comment on "${TEST_NODE_LABEL}" "node-1" 
 			path: "/features/authority-signed-capability-fail.feature",
 			content: `
 set cap as json to ${CAP_JSON}
-holding capability cap at "urn:res:1", comment on "${TEST_NODE_LABEL}" "node-1" with "should never be written"
+holding capability cap at "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" with "should never be written"
 `,
 		};
 
@@ -142,7 +142,7 @@ holding capability cap at "urn:res:1", comment on "${TEST_NODE_LABEL}" "node-1" 
 		expect(result.ok).toBe(false);
 
 		const store = world.shared.getStore();
-		const comments = await readUpTo(store, { label: COMMENT_LABEL }, MAX_PAGE_ROWS);
-		expect(comments.length).toBe(0);
+		const notes = await readUpTo(store, { label: NOTE_LABEL }, MAX_PAGE_ROWS);
+		expect(notes.length).toBe(0);
 	});
 });

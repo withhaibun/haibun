@@ -4,7 +4,7 @@
  * page holds a turn that a reader sends on another page. Following the conversation activates each record of the page's
  * turn in the actions bar's scope, and writes the session to the view hash.
  */
-import { COMMENT_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CONVERSATION_DOMAIN, SESSION_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { SessionReadSchema, type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
@@ -141,11 +141,11 @@ const entryIn = (scope: TConversationScope, record: TRecord, askId: string, patt
 function latestEntry(scope: TConversationScope, conversation: TConversationState): TEntry | null {
 	const latest = conversation.turns.at(-1);
 	if (!latest?.askId) return null;
-	return entryIn(scope, { id: latest.sayId === undefined ? latest.askId : latest.sayId, label: COMMENT_LABEL }, latest.askId, latest.bundle);
+	return entryIn(scope, { id: latest.sayId === undefined ? latest.askId : latest.sayId, label: NOTE_LABEL }, latest.askId, latest.bundle);
 }
 
-/** Follows each move so the actions bar's scope holds the conversation's newest record. It activates each comment and
- *  each call the page's turn records in the open conversation, and the newest comment of another page's turn once a read
+/** Follows each move so the actions bar's scope holds the conversation's newest record. It activates each note and
+ *  each call the page's turn records in the open conversation, and the newest note of another page's turn once a read
  *  returns it. It writes the session to the view hash. A turn's records don't activate a conversation that is still
  *  opening, since the read that opens it activates its latest turn. Returns a function that stops following. */
 export function followConversation(scope: TConversationScope): () => void {

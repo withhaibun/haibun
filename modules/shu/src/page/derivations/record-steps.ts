@@ -93,7 +93,7 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 		const hasLabelParam = paramEntries.some(([name, domain]) => name === "label" && (domain === "persisted-type" || domain === "string"));
 		const hasIdParam = paramEntries.some(([name, domain]) => name === "id" && (domain === "record-id" || domain === "string"));
 
-		// A step that takes any record by its type and id, such as a comment, isn't a kaname step of this type, whatever it states.
+		// A step that takes any record by its type and id, such as a note, isn't a kaname step of this type, whatever it states.
 		const anyRecord = hasLabelParam && hasIdParam;
 		if (anyRecord) {
 			bound.label = label;

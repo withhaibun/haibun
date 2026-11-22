@@ -8,9 +8,9 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
 	Access,
-	commentDomainDefinition,
-	COMMENT_LABEL,
-	CommentSchema,
+	noteDomainDefinition,
+	NOTE_LABEL,
+	NoteRecord,
 	EDIT_REVISIONS,
 	LinkRelations,
 	PersistedVertexSchema,
@@ -47,19 +47,18 @@ export const draftDefinition: TDomainDefinition = {
 		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
 	},
 };
-/** The declarations every store under the suite holds: a Comment, whose edits replace its text, with its Body; a Draft, whose edits
- *  keep each earlier state; the Revision that keeps it; and the step a Comment names as its writer. */
+/** The declarations every store under the suite holds: a Note, whose edits replace its text, with its Body; a Draft, whose edits
+ *  keep each earlier state; the Revision that keeps it; and the step a Note names as its writer. */
 export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains([
-	commentDomainDefinition,
+	noteDomainDefinition,
 	bodyDomainDefinition,
 	revisionDomainDefinition,
 	seqPathDomainDefinition,
 	draftDefinition,
 ]);
 
-const COMMENT = { label: COMMENT_LABEL, schema: CommentSchema };
 const DRAFT_TYPE = { label: DRAFT, schema: DraftSchema };
-/** The author of a Comment the suite writes, and the step that writes it, which its key reads. */
+/** The author of a Note the suite writes, and the step that writes it, which its key reads. */
 export const WRITER = { author: "did:example:a", [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "actuality-1:0.1") };
 
 /** The clock of a store under the suite, whose time a case sets. */
@@ -78,17 +77,17 @@ export function describeStoreEdits(
 		};
 		const revisionsIn = async (store: IQuadStore) => (await readUpTo(store, { label: REVISION_LABEL }, MAX_PAGE_ROWS)).map((record) => RevisionSchema.parse(record));
 
-		it("stamps a Comment's edit and renames it from its text, without keeping the earlier text", async () => {
+		it("stamps a Note's edit and renames it from its text, without keeping the earlier text", async () => {
 			const { clock, store } = await opened();
-			const id = await store.create({ "@type": COMMENT_LABEL, ...WRITER, body: "The first text" });
-			const written = await store.readRecord(COMMENT, id);
-			expect([written?.name, written?.updated], "a written Comment is named from its text, and isn't stamped").toEqual(["The first text", undefined]);
+			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "The first text" });
+			const written = await store.readRecord(NoteRecord, id);
+			expect([written?.name, written?.updated], "a written Note is named from its text, and isn't stamped").toEqual(["The first text", undefined]);
 			clock.now = EDITED;
-			const { version } = await readVersioned(store, COMMENT, id);
-			await store.update({ "@type": COMMENT_LABEL, "@id": id, body: "The edited text" }, version);
-			const edited = await store.readRecord(COMMENT, id);
+			const { version } = await readVersioned(store, NoteRecord, id);
+			await store.update({ "@type": NOTE_LABEL, "@id": id, body: "The edited text" }, version);
+			const edited = await store.readRecord(NoteRecord, id);
 			expect([edited?.name, edited?.updated, edited?.generatedAtTime]).toEqual(["The edited text", EDITED, WRITTEN]);
-			expect(await revisionsIn(store), "a Comment's edit replaces its text").toEqual([]);
+			expect(await revisionsIn(store), "a Note's edit replaces its text").toEqual([]);
 			await done?.();
 		});
 
@@ -118,18 +117,18 @@ export function describeStoreEdits(
 
 		it("refuses the later of two edits from one read", async () => {
 			const { store } = await opened();
-			const id = await store.create({ "@type": COMMENT_LABEL, ...WRITER, body: "The first text" });
-			const { version } = await readVersioned(store, COMMENT, id);
-			await store.update({ "@type": COMMENT_LABEL, "@id": id, body: "One edit" }, version);
-			await expect(store.update({ "@type": COMMENT_LABEL, "@id": id, body: "Another edit" }, version)).rejects.toThrow(ChangedSinceRead);
+			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "The first text" });
+			const { version } = await readVersioned(store, NoteRecord, id);
+			await store.update({ "@type": NOTE_LABEL, "@id": id, body: "One edit" }, version);
+			await expect(store.update({ "@type": NOTE_LABEL, "@id": id, body: "Another edit" }, version)).rejects.toThrow(ChangedSinceRead);
 			await done?.();
 		});
 
 		it("admits a record that restates the name its text gives, as an export states it, and refuses another name", async () => {
 			const { store } = await opened();
-			await expect(store.create({ "@type": COMMENT_LABEL, ...WRITER, body: "Text", name: "Another name" })).rejects.toThrow("states another name");
-			const id = await store.create({ "@type": COMMENT_LABEL, ...WRITER, body: "Text", name: "Text" });
-			expect((await store.readRecord(COMMENT, id))?.name).toBe("Text");
+			await expect(store.create({ "@type": NOTE_LABEL, ...WRITER, body: "Text", name: "Another name" })).rejects.toThrow("states another name");
+			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "Text", name: "Text" });
+			expect((await store.readRecord(NoteRecord, id))?.name).toBe("Text");
 			await done?.();
 		});
 	});

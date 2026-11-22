@@ -231,7 +231,7 @@ export const SHU_ATTR = {
 	IS_LAST: "is-last",
 	SHOW_CONTROLS: "data-show-controls",
 	COLUMN_TYPE: "column-type",
-	/** Reflected by a chat message from the message it renders: its role, turn status, turn seqPath and recorded comment. */
+	/** Reflected by a chat message from the message it renders: its role, turn status, turn seqPath and recorded note. */
 	DATA_ROLE: "data-role",
 	DATA_STATUS: "data-status",
 	DATA_RECORD: "data-record",

@@ -1,5 +1,5 @@
 /**
- * Writes the discourse records whose writes read records: a Comment with its markdown body, a W3C Web Annotation, and the
+ * Writes the discourse records whose writes read records: a Note with its markdown body, a W3C Web Annotation, and the
  * statements a text's typed links state, as a Reading of the text that undoes the previous Reading of the same text. Reads
  * the previous Reading and each link's target through the read of records.
  */
@@ -7,7 +7,7 @@ import { fromJsonText } from "../../domains/json-text.js";
 import {
 	BODY_LABEL,
 	BodySchema,
-	COMMENT_LABEL,
+	NOTE_LABEL,
 	LinkRelations,
 	withinAccess,
 	type AccessLevel,
@@ -17,7 +17,7 @@ import {
 	SPECIFIC_RESOURCE_LABEL,
 	StatedRecordSchema,
 	anchorPart,
-	assertCommentGrounded,
+	assertNoteGrounded,
 	textName,
 	type TDiscourseStore,
 	type TPart,
@@ -133,11 +133,11 @@ export async function readProseLinks(store: TReadingStore, vocab: TLinkVocabular
 	await readTypedLinks(store, vocab, source, prose, { seqPath: step, facts });
 }
 
-/** Creates a Comment individual that owns its markdown body as a Body, with the period it describes and the edges `stated` adds,
- *  and returns its id. `step` is the record name of the step that writes it, which with its author and its text is the Comment's
- *  key. The `comment` and `annotate` acts both call it. `name` titles the node by the truncated note text and not by its id. The
- *  note is markdown, so readTypedLinks derives the facts its links state with the Comment as their subject. */
-export async function createComment(
+/** Creates a Note individual that owns its markdown body as a Body, with the period it describes and the edges `stated` adds,
+ *  and returns its id. `step` is the record name of the step that writes it, which with its author and its text is the Note's
+ *  key. The `note` and `annotate` acts both call it. `name` titles the node by the truncated note text and not by its id. The
+ *  note is markdown, so readTypedLinks derives the facts its links state with the Note as their subject. */
+export async function createNote(
 	store: TReadingStore,
 	vocab: TLinkVocabulary,
 	written: { author: string; step: string },
@@ -145,8 +145,8 @@ export async function createComment(
 	stated?: { start?: string; end?: string; edges?: Readonly<Record<string, unknown>> },
 	provenance?: { seqPath?: string },
 ): Promise<string> {
-	const commentId = await store.create({
-		"@type": COMMENT_LABEL,
+	const noteId = await store.create({
+		"@type": NOTE_LABEL,
 		author: written.author,
 		[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, written.step),
 		body: text,
@@ -154,8 +154,8 @@ export async function createComment(
 		...(stated?.end ? { endedAtTime: stated.end } : {}),
 		...stated?.edges,
 	});
-	await readTypedLinks(store, vocab, { label: COMMENT_LABEL, id: commentId }, text, provenance);
-	return commentId;
+	await readTypedLinks(store, vocab, { label: NOTE_LABEL, id: noteId }, text, provenance);
+	return noteId;
 }
 
 /** Refuses a note at `level` that quotes `source`, a Body held at a narrower level, since its anchor would carry the Body's passage to
@@ -177,11 +177,11 @@ export async function writeAnnotation(
 	vocab: TLinkVocabulary,
 	written: { author: string; step: string },
 	a: { label: string; id: string; exact: string; prefix?: string; suffix?: string; text: string; at?: string; until?: string; links?: TQuoteAnchor[]; quoted?: TAnchorSource },
-): Promise<{ commentId: string; specificResourceId: string; linkedSpecificResourceIds?: string[] }> {
+): Promise<{ noteId: string; specificResourceId: string; linkedSpecificResourceIds?: string[] }> {
 	// `at` and `until` bound the period the note describes, such as a milestone's week. They are stored as
 	// startedAtTime and endedAtTime so time-placed views such as gantt show the note over its period. `generatedAtTime`
 	// holds the time the record was written. The two are different facts.
-	// The anchored passage is titled by the note's text, by the same rule that titles a Comment. Every view then shows
+	// The anchored passage is titled by the note's text, by the same rule that titles a Note. Every view then shows
 	// the anchor as the note's statement and not as the bare quote.
 	// A part's own fields, without the note's, are what its anchor's selector states.
 	const part = { exact: a.exact, ...(a.prefix === undefined ? {} : { prefix: a.prefix }), ...(a.suffix === undefined ? {} : { suffix: a.suffix }) };
@@ -202,7 +202,7 @@ export async function writeAnnotation(
 	const reference = (id: string) => referenceTo(SPECIFIC_RESOURCE_LABEL, id);
 	const links = linkedSpecificResourceIds.length === 0 ? {} : { [LinkRelations.LINKS_TO.rel]: linkedSpecificResourceIds.map(reference) };
 	const edges = { [LinkRelations.TARGET.rel]: reference(specificResourceId), ...links };
-	const commentId = await createComment(store, vocab, written, a.text, { start: a.at, end: a.until, edges });
-	await assertCommentGrounded(store, commentId);
-	return { commentId, specificResourceId, ...(linkedSpecificResourceIds.length > 0 ? { linkedSpecificResourceIds } : {}) };
+	const noteId = await createNote(store, vocab, written, a.text, { start: a.at, end: a.until, edges });
+	await assertNoteGrounded(store, noteId);
+	return { noteId, specificResourceId, ...(linkedSpecificResourceIds.length > 0 ? { linkedSpecificResourceIds } : {}) };
 }

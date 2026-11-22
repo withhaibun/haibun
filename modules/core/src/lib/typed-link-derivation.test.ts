@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import type { QuadStore } from "./steps/pipelines/quad-store.js";
 import {
 	BODY_LABEL,
-	COMMENT_LABEL,
-	commentDomainDefinition,
+	NOTE_LABEL,
+	noteDomainDefinition,
 	FRAGMENT_SELECTOR_LABEL,
 	READING_LABEL,
 	LinkRelations,
@@ -17,7 +17,7 @@ import {
 	specificResourceDomainDefinition,
 	textQuoteSelectorDomainDefinition,
 } from "./domains/resource-domains.js";
-import { createComment, readTypedLinks, readingIdFor } from "./records/pipelines/discourse-writes.js";
+import { createNote, readTypedLinks, readingIdFor } from "./records/pipelines/discourse-writes.js";
 import { bodyIdOf, DEFAULT_BODY_KIND } from "./records/derivations/bodies.js";
 import { MEDIA_TYPE } from "./domains/media-types.js";
 import { readUpTo, recordOf } from "./records/pipelines/record-reads.js";
@@ -33,12 +33,12 @@ import { referenceTo } from "./records/domains/unit.js";
 const REPORT = "FieldReport";
 /** The content field that holds a report's text. */
 const REPORT_TEXT = { field: "text", mediaType: MEDIA_TYPE.markdown };
-const TYPES = new Set([REPORT, COMMENT_LABEL, BODY_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL, READING_LABEL]);
+const TYPES = new Set([REPORT, NOTE_LABEL, BODY_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL, READING_LABEL]);
 /** The types the derivation writes and reads, declared so the store reads their records: core's as core declares them, and the
  *  fixture type with the relations its links state. */
 const DECLARED = Object.fromEntries([
 	...[
-		commentDomainDefinition,
+		noteDomainDefinition,
 		bodyDomainDefinition,
 		specificResourceDomainDefinition,
 		textQuoteSelectorDomainDefinition,
@@ -156,18 +156,18 @@ describe("a note's own links", () => {
 		const store = storeDeclaring(DECLARED, TEST_LEVELS);
 		await store.merge({ "@type": REPORT, id: "spec-1", generatedAtTime: "2026-07-01T00:00:00.000Z", text: REPORT_BODY });
 		const link = "Contradicts [a later clause:linksTo](#FieldReport:spec-1:~:text=a%20later%20clause).";
-		const commentId = await createComment(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1") }, link);
-		const anchorId = itemAt(await edgesOf(store, commentId, LinkRelations.LINKS_TO.rel), 0);
+		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1") }, link);
+		const anchorId = itemAt(await edgesOf(store, noteId, LinkRelations.LINKS_TO.rel), 0);
 		expect(await edgesOf(store, anchorId, LinkRelations.HAS_SOURCE.rel)).toEqual([reportBody("spec-1")]);
 	});
 });
 
-describe("a Comment's Body", () => {
+describe("a Note's Body", () => {
 	it("is named by the rule that names a record's Body from its declaration", async () => {
 		const store = storeDeclaring(DECLARED, TEST_LEVELS);
-		const commentId = await createComment(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1") }, "A *note*.");
-		const bodyId = `body-${commentId}-${DEFAULT_BODY_KIND}-text-markdown`;
-		expect(await edgesOf(store, commentId, LinkRelations.HAS_BODY.rel)).toEqual([bodyId]);
+		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1") }, "A *note*.");
+		const bodyId = `body-${noteId}-${DEFAULT_BODY_KIND}-text-markdown`;
+		expect(await edgesOf(store, noteId, LinkRelations.HAS_BODY.rel)).toEqual([bodyId]);
 		expect(await recordOf(store, BODY_LABEL, bodyId)).toMatchObject({ content: "A *note*.", mediaType: MEDIA_TYPE.markdown });
 	});
 });

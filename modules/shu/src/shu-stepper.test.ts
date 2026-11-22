@@ -8,7 +8,7 @@ import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { LinkRelations, commentDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import ShuStepper from "./shu-stepper.js";
 import { buildSpaHtml } from "./derivations/page-html.js";
@@ -220,7 +220,7 @@ describe("what a deployment's shu reads of itself", () => {
 			["Read:public"],
 		);
 		await stepper.setWorld(world, []);
-		registerDomains(world, [[...(stepper.cycles.getConcerns().domains ?? []), commentDomainDefinition]]);
+		registerDomains(world, [[...(stepper.cycles.getConcerns().domains ?? []), noteDomainDefinition]]);
 	});
 
 	it("lists the path of each app it serves", async () => {

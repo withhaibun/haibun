@@ -412,7 +412,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		}
 
 		const fields = extractFieldEntries(this.vertex, persistedAs);
-		// Renderable body sub-resources (email/file/comment content) make this a full view, never a stub: the
+		// Renderable body sub-resources (email/file/note content) make this a full view, never a stub: the
 		// body is the substance even when there are few scalar fields, so it must always reach renderContentIframe.
 		const contentIframe = this.renderContentIframe();
 		// Literal body-presentation content (a SeqPath's stepText → content): the field table drops body-presentation
@@ -607,7 +607,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	/**
 	 * Renders the readings of the linked Body sub-resources (`vertex.hasBody`), each form of each Body, as one content iframe
-	 * with a switcher where there are several. Each reading renders by its media type, for a Comment's markdown, an Email's
+	 * with a switcher where there are several. Each reading renders by its media type, for a Note's markdown, an Email's
 	 * markdown, plain text and HTML, a Proposal's rationale and a File's markdown alike.
 	 */
 	private renderContentIframe(): TemplateResult | undefined {

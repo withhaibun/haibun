@@ -12,11 +12,11 @@ import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 
 /** The Body the view shows, as it reads now. */
 const SHOWN = { id: "b-1", digest: "now" };
-const note = (commentId: string, sourceDigest: string): TAnnotationView => ({
-	commentId,
-	specificResourceId: `sr-${commentId}`,
+const note = (noteId: string, sourceDigest: string): TAnnotationView => ({
+	noteId,
+	specificResourceId: `sr-${noteId}`,
 	exact: "hiking",
-	body: `note ${commentId}`,
+	body: `note ${noteId}`,
 	source: SHOWN.id,
 	sourceDigest,
 });
@@ -45,8 +45,8 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		vi.advanceTimersByTime(80);
 		await el.updateComplete;
 		const cards = [...el.querySelectorAll(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_CARD}"]`)];
-		expect(cards.map((card) => card.getAttribute("data-comment-id")).sort()).toEqual(["c-1", "c-2"]);
-		const modified = (id: string) => el?.querySelector(`[data-comment-id="${id}"] [data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_CARD_MODIFIED}"]`);
+		expect(cards.map((card) => card.getAttribute("data-note-id")).sort()).toEqual(["c-1", "c-2"]);
+		const modified = (id: string) => el?.querySelector(`[data-note-id="${id}"] [data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_CARD_MODIFIED}"]`);
 		expect(modified("c-1"), "a current note isn't marked").toBeNull();
 		expect(modified("c-2")?.textContent).toContain("The text was modified after this note quoted it.");
 		const details = modified("c-2")?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_CARD_DETAILS}"]`);
@@ -63,7 +63,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		vi.advanceTimersByTime(80);
 		await el.updateComplete;
 		const stale = [...el.querySelectorAll(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE}"]`)];
-		expect(stale.map((item) => item.getAttribute("data-comment-id"))).toEqual(["c-2"]);
+		expect(stale.map((item) => item.getAttribute("data-note-id"))).toEqual(["c-2"]);
 		expect(stale[0]?.querySelector(".anchor-stale")?.textContent).toBe(ANCHOR_STATE.stale);
 		expect(stale[0]?.textContent).toContain("“hiking”");
 	});

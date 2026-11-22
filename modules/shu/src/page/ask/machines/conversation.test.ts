@@ -9,7 +9,7 @@
  * `onTurn` to the newest leaf below `onTurn`. It offers the newest other branch at each turn where other branches leave.
  */
 import { describe, expect, it } from "vitest";
-import { COMMENT_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { TTurnStatus } from "../../../domains/schemas.js";
 import { type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { type TChatStatus } from "@haibun/core/lib/conversation/domains/turn-status.js";
@@ -41,8 +41,8 @@ const SESSION = question(FIRST);
 const EMAIL = anIndividual("Email", "a@test.com");
 const LEVEL = "private";
 /** The records actuality writes for the page's turn. Actuality writes the question record first and the response record second. */
-const QUESTION: TRecord = { id: question("0.1.2"), label: COMMENT_LABEL };
-const ANSWER: TRecord = { id: answer("0.1.2"), label: COMMENT_LABEL };
+const QUESTION: TRecord = { id: question("0.1.2"), label: NOTE_LABEL };
+const ANSWER: TRecord = { id: answer("0.1.2"), label: NOTE_LABEL };
 
 /** A turn of the session as the store returns it. Its bundle names the email. */
 const readBack = (turn: string, inReplyTo?: string): TSessionTurn => aReadBack(turn, inReplyTo, [EMAIL]);
@@ -395,11 +395,11 @@ describe("the transcript", () => {
 	});
 
 	it("offers a branch by its latest turn's question when that turn stopped before its response was recorded", () => {
-		const stopped = after(BRANCHED, EVENT.ask, EVENT.started, { type: "recorded", record: { id: question("0.1.6"), label: COMMENT_LABEL } }, EVENT.stop, EVENT.erred);
+		const stopped = after(BRANCHED, EVENT.ask, EVENT.started, { type: "recorded", record: { id: question("0.1.6"), label: NOTE_LABEL } }, EVENT.stop, EVENT.erred);
 		expect(answerIn(transcript(stopped, question("0.1.4"), LEVEL), SESSION)?.otherBranch).toMatchObject({ recordId: question("0.1.6"), turn: question("0.1.6"), count: 2 });
 	});
 
-	it("gives each message its comment record, its turn's bundle and its `inReplyTo` turn, and gives each response its turn's status and error", () => {
+	it("gives each message its note record, its turn's bundle and its `inReplyTo` turn, and gives each response its turn's status and error", () => {
 		const failed = transition(BRANCHED, {
 			type: "read",
 			session: SESSION,

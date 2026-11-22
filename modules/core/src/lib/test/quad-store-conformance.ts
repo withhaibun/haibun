@@ -3,7 +3,7 @@
  * and a consumer's graph engine. A view reads the graph through `IQuadStore` and doesn't depend on the store under it, so
  * each store runs these cases. Core exports the suite, since the contract is core's. A consumer runs it against its own store.
  *
- * The suite declares the types `Comment` and `Issue`, with two relations from a comment to an issue and one from an issue
+ * The suite declares the types `Memo` and `Issue`, with two relations from a memo to an issue and one from an issue
  * to the issue that contains it, and builds each store over those declarations. A type states `generatedAtTime`, the time every
  * persisted type states, and `status`. The density cases group records by `status`.
  *
@@ -20,12 +20,12 @@ import { ChangedSinceRead, NotUnique, referenceTo } from "../records/domains/uni
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 
 /** The types the suite declares. */
-export const CONFORMANCE_TYPES = { comment: "Comment", issue: "Issue" } as const;
-/** The relations from a comment to an issue, and from an issue to the issue that contains it. A comment reaches its issue
+export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue" } as const;
+/** The relations from a note to an issue, and from an issue to the issue that contains it. A note reaches its issue
  *  through one or both. */
 export const CONFORMANCE_RELATIONS = { about: EDGE.hasTarget, mentions: EDGE.mentions, partOf: EDGE.isPartOf } as const;
 
-const COMMENT = CONFORMANCE_TYPES.comment;
+const MEMO = CONFORMANCE_TYPES.memo;
 const ISSUE = CONFORMANCE_TYPES.issue;
 const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF } = CONFORMANCE_RELATIONS;
 
@@ -68,7 +68,7 @@ const domainOf = (persistedAs: string, edges: Record<string, { range: string; re
 
 /** The declarations every store under the suite holds. */
 export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
-	"conformance-comment": domainOf(COMMENT, { [ABOUT]: { range: ISSUE }, [MENTIONS]: { range: ISSUE } }),
+	"conformance-memo": domainOf(MEMO, { [ABOUT]: { range: ISSUE }, [MENTIONS]: { range: ISSUE } }),
 	"conformance-issue": domainOf(ISSUE, { [PART_OF]: { range: ISSUE, reference: true } }, [["author", "status"]]),
 };
 
@@ -100,7 +100,7 @@ export function describeQuadStore(
 	make: (domains: Record<string, TRegisteredDomain>) => IQuadStore | Promise<IQuadStore>,
 	hooks: { prepare?: () => Promise<void> | void; done?: () => Promise<void> | void; nature?: TStoreNature } = {},
 ): void {
-	const GRAPH = COMMENT;
+	const GRAPH = MEMO;
 	const OTHER = ISSUE;
 	const discards = hooks.nature?.discards !== false;
 	const keyed = hooks.nature?.keyed === true;
@@ -214,10 +214,10 @@ export function describeQuadStore(
 
 		it("reads the records whose relation reaches a record, by that record's id", async () => {
 			await store.merge({ "@type": ISSUE, id: "i1", accessLevel: Access.public });
-			await store.merge({ "@type": COMMENT, id: "c1", content: "about it", accessLevel: Access.public });
-			await store.merge({ "@type": COMMENT, id: "c2", content: "about something else", accessLevel: Access.public });
-			await store.merge({ "@type": COMMENT, "@id": "c1", [ABOUT]: referenceTo(ISSUE, "i1") });
-			expect((await store.query({ predicate: ABOUT, object: "i1", namedGraph: COMMENT })).map((q) => q.subject)).toEqual(["c1"]);
+			await store.merge({ "@type": MEMO, id: "c1", content: "about it", accessLevel: Access.public });
+			await store.merge({ "@type": MEMO, id: "c2", content: "about something else", accessLevel: Access.public });
+			await store.merge({ "@type": MEMO, "@id": "c1", [ABOUT]: referenceTo(ISSUE, "i1") });
+			expect((await store.query({ predicate: ABOUT, object: "i1", namedGraph: MEMO })).map((q) => q.subject)).toEqual(["c1"]);
 		});
 
 		describe("how many records fall in each division of a span", () => {
@@ -310,15 +310,15 @@ export function describeQuadStore(
 					await partOf(part, "whole");
 					for (const minute of leaves) await partOf(`leaf-${minute}`, part);
 				}
-				for (const minute of [1, 2, 3, 4, 5]) await hold(COMMENT, `c${minute}`, minute);
+				for (const minute of [1, 2, 3, 4, 5]) await hold(MEMO, `c${minute}`, minute);
 				const { clusters } = await store.getClusteredQuads({ perTypeLimit: 4, accessLevel: Access.public });
 				expect(
 					clusters.find((cluster) => cluster.type === ISSUE),
 					"the whole, its parts by the declared sort, then the latest leaf",
 				).toMatchObject({ sampledSubjects: ["whole", "part-2", "part-1", "leaf-8"], omittedCount: 5, omittedUnder: { "part-1": 3, "part-2": 2 } });
-				const comments = clusters.find((cluster) => cluster.type === COMMENT);
-				expect(comments, "a type without parts in its declared sort, the latest first").toMatchObject({ sampledSubjects: ["c5", "c4", "c3", "c2"], omittedCount: 1 });
-				expect(comments?.omittedUnder).toBeUndefined();
+				const notes = clusters.find((cluster) => cluster.type === MEMO);
+				expect(notes, "a type without parts in its declared sort, the latest first").toMatchObject({ sampledSubjects: ["c5", "c4", "c3", "c2"], omittedCount: 1 });
+				expect(notes?.omittedUnder).toBeUndefined();
 			});
 
 			it("holds an issue whose containment doesn't reach an issue the store holds, or returns to itself, after every issue of the held hierarchy", async () => {
@@ -335,30 +335,30 @@ export function describeQuadStore(
 
 		describe("reads records through readRecords", () => {
 			const TIME = "2026-01-01T00:00:00.000Z";
-			/** Writes comments that state one time and the issue they reach. A comment is public unless `privately` names it. */
-			const held = async (comments: readonly string[], privately: readonly string[] = []): Promise<void> => {
+			/** Writes notes that state one time and the issue they reach. A note is public unless `privately` names it. */
+			const held = async (notes: readonly string[], privately: readonly string[] = []): Promise<void> => {
 				await store.merge({ "@type": ISSUE, id: "i1", generatedAtTime: TIME, accessLevel: Access.public });
-				for (const id of comments)
-					await store.merge({ "@type": COMMENT, id, generatedAtTime: TIME, status: "open", accessLevel: privately.includes(id) ? Access.private : Access.public });
+				for (const id of notes)
+					await store.merge({ "@type": MEMO, id, generatedAtTime: TIME, status: "open", accessLevel: privately.includes(id) ? Access.private : Access.public });
 			};
-			/** Writes an edge from a comment to the issue. */
-			const relate = (from: string, relation: string): Promise<string> => store.merge({ "@type": COMMENT, "@id": from, [relation]: referenceTo(ISSUE, "i1") });
+			/** Writes an edge from a note to the issue. */
+			const relate = (from: string, relation: string): Promise<string> => store.merge({ "@type": MEMO, "@id": from, [relation]: referenceTo(ISSUE, "i1") });
 
 			it("rejects a limit or a perType of 0 and of MAX_PAGE_ROWS + 1, and a count ceiling above COUNT_CEILING", async () => {
 				for (const size of [0, MAX_PAGE_ROWS + 1]) {
 					const rejected = `readRecords rejects a limit of ${size} rows: a page holds 1 to ${MAX_PAGE_ROWS} rows`;
-					await expect(store.readRecords(query({ label: COMMENT, limit: size }))).rejects.toThrow(rejected);
-					await expect(store.readRecords(query({ label: COMMENT, perType: size }))).rejects.toThrow(rejected);
+					await expect(store.readRecords(query({ label: MEMO, limit: size }))).rejects.toThrow(rejected);
+					await expect(store.readRecords(query({ label: MEMO, perType: size }))).rejects.toThrow(rejected);
 				}
-				await expect(store.readRecords(query({ label: COMMENT, countTo: COUNT_CEILING + 1 }))).rejects.toThrow(`readRecords rejects a count ceiling of ${COUNT_CEILING + 1}`);
+				await expect(store.readRecords(query({ label: MEMO, countTo: COUNT_CEILING + 1 }))).rejects.toThrow(`readRecords rejects a count ceiling of ${COUNT_CEILING + 1}`);
 			});
 
 			it("states saturated where the count stops at countTo, and the page's count with skipCount", async () => {
 				await held(["c1", "c2", "c3"]);
-				const stopped = await store.readRecords(query({ label: COMMENT, countTo: 2 }));
+				const stopped = await store.readRecords(query({ label: MEMO, countTo: 2 }));
 				expect({ total: stopped.total, saturated: stopped.saturated }).toEqual({ total: 2, saturated: true });
 				expect(stopped.vertices.length, "the count doesn't bound the page").toBe(3);
-				const skipped = await store.readRecords(query({ label: COMMENT, limit: 2, skipCount: true }));
+				const skipped = await store.readRecords(query({ label: MEMO, limit: 2, skipCount: true }));
 				expect({ total: skipped.total, saturated: skipped.saturated }).toEqual({ total: 2, saturated: true });
 			});
 
@@ -371,17 +371,17 @@ export function describeQuadStore(
 
 			it("refuses a filter and a sort on a field the type doesn't compare, and names the fields it compares", async () => {
 				const compared = `It compares accessLevel, generatedAtTime, status, ${ABOUT}, ${MENTIONS}.`;
-				await expect(store.readRecords(query({ label: COMMENT, filters: [{ predicate: "author", operator: "eq", value: "a" }] }))).rejects.toThrow(
-					`readRecords(Comment) doesn't compare author. ${compared}`,
+				await expect(store.readRecords(query({ label: MEMO, filters: [{ predicate: "author", operator: "eq", value: "a" }] }))).rejects.toThrow(
+					`readRecords(${MEMO}) doesn't compare author. ${compared}`,
 				);
-				await expect(store.readRecords(query({ label: COMMENT, sortBy: "author" }))).rejects.toThrow(
-					"readRecords(Comment) doesn't compare author. It compares accessLevel, generatedAtTime, status.",
+				await expect(store.readRecords(query({ label: MEMO, sortBy: "author" }))).rejects.toThrow(
+					`readRecords(${MEMO}) doesn't compare author. It compares accessLevel, generatedAtTime, status.`,
 				);
 			});
 
 			it("refuses a relation compared by an operator other than eq or in, and a relation the store doesn't hold", async () => {
-				const compared = query({ label: COMMENT, filters: [{ predicate: ABOUT, operator: "gt", value: "i1" }] });
-				await expect(store.readRecords(compared)).rejects.toThrow(`Comment.${ABOUT} is a relation: a filter names the record at its other end with eq or in, not gt`);
+				const compared = query({ label: MEMO, filters: [{ predicate: ABOUT, operator: "gt", value: "i1" }] });
+				await expect(store.readRecords(compared)).rejects.toThrow(`${MEMO}.${ABOUT} is a relation: a filter names the record at its other end with eq or in, not gt`);
 				await expect(store.readRecords(query({ references: { label: ISSUE, id: "i1", via: ["unheld"] } }))).rejects.toThrow(
 					`a relation named "unheld" doesn't reach a record in this graph`,
 				);
@@ -389,8 +389,8 @@ export function describeQuadStore(
 
 			if (hooks.nature?.searches !== true)
 				it("refuses a term, and names the filter, relation and id routes that reach the type", async () => {
-					await expect(store.readRecords(query({ label: COMMENT, textQuery: "open" }))).rejects.toThrow(
-						`readRecords(Comment): this store doesn't search text. Compared by a filter: accessLevel, generatedAtTime, status. A filter names by its id the record at the other end of: ${ABOUT} (Issue), ${MENTIONS} (Issue). Addressed by: id.`,
+					await expect(store.readRecords(query({ label: MEMO, textQuery: "open" }))).rejects.toThrow(
+						`readRecords(${MEMO}): this store doesn't search text. Compared by a filter: accessLevel, generatedAtTime, status. A filter names by its id the record at the other end of: ${ABOUT} (Issue), ${MENTIONS} (Issue). Addressed by: id.`,
 					);
 				});
 
@@ -399,7 +399,7 @@ export function describeQuadStore(
 				const walk = async (): Promise<unknown[]> => {
 					const ids: unknown[] = [];
 					for (const offset of [0, 1, 2]) {
-						const page = await store.readRecords(query({ label: COMMENT, sortOrder: "asc", limit: 1, offset }));
+						const page = await store.readRecords(query({ label: MEMO, sortOrder: "asc", limit: 1, offset }));
 						expect(page.order.at(-1), "the last key orders by the record's id").toEqual({ key: "@id", order: "asc" });
 						ids.push(...idsOf(page.vertices));
 					}
@@ -411,7 +411,7 @@ export function describeQuadStore(
 
 			it("walks two pages with readInPages and returns every record once, with the last page's count", async () => {
 				await held(["c2", "c3", "c1"]);
-				const read = (from: number, to: number) => store.readRecords(query({ label: COMMENT, sortOrder: "asc", offset: from, limit: to - from }));
+				const read = (from: number, to: number) => store.readRecords(query({ label: MEMO, sortOrder: "asc", offset: from, limit: to - from }));
 				const walked = await readInPages(read, 0, MAX_PAGE_ROWS, 2);
 				expect(idsOf(walked.vertices)).toEqual(["c1", "c2", "c3"]);
 				expect({ total: walked.total, saturated: walked.saturated }).toEqual({ total: 3, saturated: false });
@@ -419,7 +419,7 @@ export function describeQuadStore(
 
 			it("reads named records in the order named, and leaves out an id it doesn't hold", async () => {
 				await held(["c1", "c2", "c3"]);
-				const page = await store.readRecords(query({ label: COMMENT, named: ["c3", "absent", "c1"] }));
+				const page = await store.readRecords(query({ label: MEMO, named: ["c3", "absent", "c1"] }));
 				expect(idsOf(page.vertices)).toEqual(["c3", "c1"]);
 				expect(page.order.map(({ key }) => key)).toEqual(["named", "@id"]);
 			});
@@ -435,7 +435,7 @@ export function describeQuadStore(
 				expect(referencing.vertices.map((vertex) => vertex[VIA_FIELD])).toEqual([[ABOUT, MENTIONS], [ABOUT]]);
 				const through = await store.readRecords(query({ references: { label: ISSUE, id: "i1", via: [MENTIONS] } }));
 				expect(idsOf(through.vertices)).toEqual(["c1"]);
-				const referenced = await store.readRecords(query({ referencedBy: { label: COMMENT, id: "c1" } }));
+				const referenced = await store.readRecords(query({ referencedBy: { label: MEMO, id: "c1" } }));
 				expect(idsOf(referenced.vertices)).toEqual(["i1"]);
 				expect(referenced.vertices[0]?.[VIA_FIELD]).toEqual([ABOUT, MENTIONS]);
 			});
@@ -443,13 +443,13 @@ export function describeQuadStore(
 			it("compares a relation filter by the id at the relation's other end", async () => {
 				await held(["c1", "c2"]);
 				await relate("c1", MENTIONS);
-				const page = await store.readRecords(query({ label: COMMENT, filters: [{ predicate: MENTIONS, operator: "eq", value: "i1" }] }));
+				const page = await store.readRecords(query({ label: MEMO, filters: [{ predicate: MENTIONS, operator: "eq", value: "i1" }] }));
 				expect(idsOf(page.vertices)).toEqual(["c1"]);
 			});
 
 			it("doesn't return a private record to a read at the public level", async () => {
 				await held(["c1", "c2"], ["c2"]);
-				const page = await store.readRecords(query({ label: COMMENT, accessLevel: Access.public }));
+				const page = await store.readRecords(query({ label: MEMO, accessLevel: Access.public }));
 				expect(idsOf(page.vertices)).toEqual(["c1"]);
 			});
 		});

@@ -3,8 +3,8 @@ import { propertyAxioms, unionMembers } from "./axioms.js";
 
 describe("a property's axioms", () => {
 	it("states each class of its domain's and its range's union once, though several types name it", () => {
-		const { dl, manchester } = propertyAxioms("attributedTo", ["SeqPath", "Comment", "SeqPath"], ["Principal", "Principal", "Person", "Principal"], []);
-		expect(dl).toBe("∃attributedTo.⊤ ⊑ (SeqPath ⊔ Comment) · ⊤ ⊑ ∀attributedTo.(Principal ⊔ Person)");
+		const { dl, manchester } = propertyAxioms("attributedTo", ["SeqPath", "Note", "SeqPath"], ["Principal", "Principal", "Person", "Principal"], []);
+		expect(dl).toBe("∃attributedTo.⊤ ⊑ (SeqPath ⊔ Note) · ⊤ ⊑ ∀attributedTo.(Principal ⊔ Person)");
 		expect(manchester).toContain("Range: Principal or Person");
 	});
 

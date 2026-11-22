@@ -6,7 +6,7 @@ import type { z } from "zod";
 import {
 	AnnotationListSchema,
 	BODY_LABEL,
-	COMMENT_LABEL,
+	NOTE_LABEL,
 	LinkRelations,
 	SOURCE_DIGEST,
 	SPECIFIC_RESOURCE_LABEL,
@@ -37,11 +37,11 @@ export async function annotationsOnSite(scope: TAnnotationScope, label: string, 
 type TBySubject = Map<string, TQuad[]>;
 
 /** Returns the notes anchored in the Bodies `sources` names, a record's, from the quads the page holds, with one read of each type a
- *  note holds: each SpecificResource whose source is one of the Bodies, its selector, and each Comment that targets it, with its
+ *  note holds: each SpecificResource whose source is one of the Bodies, its selector, and each Note that targets it, with its
  *  body. */
 export async function annotationsHeld(scope: TAnnotationScope, sources: ReadonlySet<string>): Promise<TAnnotationView[]> {
 	const held = async (namedGraph: string): Promise<TBySubject> => bySubject(await scope.quads({ namedGraph }));
-	const [resources, selectors, comments, bodies] = await Promise.all([held(SPECIFIC_RESOURCE_LABEL), held(TEXT_QUOTE_SELECTOR_LABEL), held(COMMENT_LABEL), held(BODY_LABEL)]);
+	const [resources, selectors, notes, bodies] = await Promise.all([held(SPECIFIC_RESOURCE_LABEL), held(TEXT_QUOTE_SELECTOR_LABEL), held(NOTE_LABEL), held(BODY_LABEL)]);
 	const quoteOf = (resourceId: string): TQuoteAnchor | undefined => {
 		const resource = resources.get(resourceId);
 		const selector = resource === undefined ? undefined : selectors.get(String(edgeOf(resource, LinkRelations.HAS_SELECTOR.rel)));
@@ -58,16 +58,16 @@ export async function annotationsHeld(scope: TAnnotationScope, sources: Readonly
 		if (quote === undefined) continue;
 		const sourceDigest = literalOf(quads, SOURCE_DIGEST);
 		if (sourceDigest === undefined) throw new Error(`the passage ${resourceId} the page holds doesn't state the digest of the Body it quotes`);
-		for (const [commentId, commentQuads] of comments) {
-			if (edgeOf(commentQuads, LinkRelations.TARGET.rel) !== resourceId) continue;
-			const links = commentQuads
+		for (const [noteId, noteQuads] of notes) {
+			if (edgeOf(noteQuads, LinkRelations.TARGET.rel) !== resourceId) continue;
+			const links = noteQuads
 				.filter((q) => q.predicate === LinkRelations.LINKS_TO.rel && q.objectType !== undefined)
 				.flatMap((q) => [quoteOf(String(q.object))].filter((linked) => linked !== undefined));
-			const author = literalOf(commentQuads, LinkRelations.ATTRIBUTED_TO.rel);
-			const generatedAtTime = literalOf(commentQuads, LinkRelations.GENERATED_AT_TIME.rel);
-			const body = bodyOf(bodies, commentQuads);
+			const author = literalOf(noteQuads, LinkRelations.ATTRIBUTED_TO.rel);
+			const generatedAtTime = literalOf(noteQuads, LinkRelations.GENERATED_AT_TIME.rel);
+			const body = bodyOf(bodies, noteQuads);
 			out.push({
-				commentId,
+				noteId,
 				specificResourceId: resourceId,
 				source,
 				sourceDigest,
@@ -82,8 +82,8 @@ export async function annotationsHeld(scope: TAnnotationScope, sources: Readonly
 	return out;
 }
 
-/** Returns the markdown body of a Comment: the content of the Body its `hasBody` edge reaches. */
-function bodyOf(bodies: TBySubject, commentQuads: TQuad[]): string | undefined {
-	const body = bodies.get(String(edgeOf(commentQuads, LinkRelations.HAS_BODY.rel)));
+/** Returns the markdown body of a Note: the content of the Body its `hasBody` edge reaches. */
+function bodyOf(bodies: TBySubject, noteQuads: TQuad[]): string | undefined {
+	const body = bodies.get(String(edgeOf(noteQuads, LinkRelations.HAS_BODY.rel)));
 	return body === undefined ? undefined : literalOf(body, LinkRelations.CONTENT.rel);
 }

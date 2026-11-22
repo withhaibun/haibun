@@ -31,7 +31,7 @@ export const SHU_TEST_IDS = {
 		CHAT_TEXT: "app-chat-text",
 		CHAT_CONTEXT: "app-chat-context",
 		CHAT_CALLS: "app-chat-calls",
-		/** A message's link to the Comment actuality recorded for it. */
+		/** A message's link to the Note actuality recorded for it. */
 		CHAT_RECORD: "app-chat-record",
 		/** On a view whose reader scrolled away from the end: the control that states what arrived and returns them to it. */
 		CHAT_ARRIVED: "app-chat-arrived",

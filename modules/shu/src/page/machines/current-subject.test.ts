@@ -9,7 +9,7 @@
  * module and the history must select the same active entry for any order of events.
  */
 import { describe, expect, it } from "vitest";
-import { COMMENT_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { anIndividual, aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { pickWith, runSequences } from "@haibun/core/lib/test/machine-table.js";
 import { INITIAL_SUBJECT, SUBJECT_EVENTS, transition, type TSubjectEvent, type TSubjectState } from "./current-subject.js";
@@ -18,8 +18,8 @@ import { activeEntry, activeScope, currentSubject, scopeEntry } from "../derivat
 
 const EMAIL = entryOf([anIndividual("Email", "a@test.com")], "private");
 const OTHER = entryOf([anIndividual("Email", "b@test.com")], "private");
-const QUESTION: TEntry = { record: { id: "question-0.-1.3", label: COMMENT_LABEL }, turn: "question-0.-1.3", bundle: EMAIL.bundle };
-const ANSWER: TEntry = { record: { id: "response-0.-1.3", label: COMMENT_LABEL }, turn: "question-0.-1.3", bundle: EMAIL.bundle };
+const QUESTION: TEntry = { record: { id: "question-0.-1.3", label: NOTE_LABEL }, turn: "question-0.-1.3", bundle: EMAIL.bundle };
+const ANSWER: TEntry = { record: { id: "response-0.-1.3", label: NOTE_LABEL }, turn: "question-0.-1.3", bundle: EMAIL.bundle };
 const NOTHING = entryOf([], "private");
 
 const run = (...events: TSubjectEvent[]): TSubjectState => events.reduce(transition, INITIAL_SUBJECT);
@@ -87,7 +87,7 @@ describe("the active entry", () => {
 		expect(currentSubject(INITIAL_SUBJECT)).toBeNull();
 	});
 
-	it("is the comment the conversation activated while the bar is open", () => {
+	it("is the note the conversation activated while the bar is open", () => {
 		const state = run(activate(SCOPE.page, EMAIL), open(SCOPE.actionsBar), activate(SCOPE.actionsBar, QUESTION), activate(SCOPE.actionsBar, ANSWER));
 		expect(activeScope(state)).toBe(SCOPE.actionsBar);
 		expect(currentSubject(state)).toEqual(ANSWER.record);
@@ -104,7 +104,7 @@ describe("the active entry", () => {
 		expect(currentSubject(state)).toEqual(OTHER.record);
 	});
 
-	it("follows a comment the conversation records while the bar is closed only once the bar opens", () => {
+	it("follows a note the conversation records while the bar is closed only once the bar opens", () => {
 		const closed = run(activate(SCOPE.page, EMAIL), activate(SCOPE.actionsBar, ANSWER));
 		expect(currentSubject(closed), "a closed scope is never active").toEqual(EMAIL.record);
 		expect(currentSubject(transition(closed, open(SCOPE.actionsBar)))).toEqual(ANSWER.record);

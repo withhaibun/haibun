@@ -21,7 +21,7 @@ import { heldRecordIri, servedTypes } from "@haibun/core/lib/test/declared-types
 import { ChangedSinceRead } from "@haibun/core/lib/records/domains/unit.js";
 
 /** The types these tests write, declared so the device store reads their records. */
-const declared = () => servedTypes({ Email: { filters: ["folder"] }, Comment: {}, SeqPath: {} });
+const declared = () => servedTypes({ Email: { filters: ["folder"] }, Note: {}, SeqPath: {} });
 
 /** The device's graph of the actuality the page reads, reading the types these tests declare. */
 const servedGraph = (): DeviceGraph => new DeviceGraph(deviceQuads(servedDatabase()), declared);
@@ -37,7 +37,7 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 		await store.clear();
 		await store.merge({ "@type": "Email", "@id": heldRecordIri("Email", "a"), folder: "INBOX", subject: "one", accessLevel: Access.public });
 		await store.merge({ "@type": "Email", "@id": heldRecordIri("Email", "b"), folder: "Sent", subject: "two", accessLevel: Access.public });
-		await store.merge({ "@type": "Comment", "@id": heldRecordIri("Comment", "c"), content: "hello", accessLevel: Access.public });
+		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c"), content: "hello", accessLevel: Access.public });
 	});
 
 	it("returns a read at the level it was made at, not everything it happens to hold", async () => {
@@ -53,8 +53,8 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 	it("returns what points at an individual by its id, and a value that is not an id the same way", async () => {
 		// An id is looked up; a value that cannot be a key is matched after the widest read. Both return the same quads.
 		await store.merge({ "@type": "Email", "@id": heldRecordIri("Email", "e"), inReplyTo: "a", flagged: true, tags: ["x", "y"] });
-		await store.merge({ "@type": "Comment", "@id": heldRecordIri("Comment", "d"), inReplyTo: "a" });
-		expect((await store.query({ object: "a" })).map((q) => `${q.namedGraph}:${q.subject}`).sort()).toEqual(["Comment:d", "Email:e"]);
+		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "d"), inReplyTo: "a" });
+		expect((await store.query({ object: "a" })).map((q) => `${q.namedGraph}:${q.subject}`).sort()).toEqual(["Email:e", "Note:d"]);
 		expect((await store.query({ object: true })).map((q) => q.subject)).toEqual(["e"]);
 		expect((await store.query({ object: ["x", "y"], namedGraph: "Email" })).map((q) => q.predicate)).toEqual(["tags"]);
 		expect((await store.query({ object: "nothing points here" })).length).toBe(0);
@@ -62,9 +62,9 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 
 	it("groups what it caches by type, with each type's total", async () => {
 		const clustered = await store.getClusteredQuads(access);
-		expect(clustered.clusters.map((c) => c.type).sort()).toEqual(["Comment", "Email"]);
+		expect(clustered.clusters.map((c) => c.type).sort()).toEqual(["Email", "Note"]);
 		expect(clustered.clusters.find((c) => c.type === "Email")?.totalCount).toBe(2);
-		expect((await store.getClusteredQuads({ ...access, types: ["Comment"] })).clusters.map((c) => c.type)).toEqual(["Comment"]);
+		expect((await store.getClusteredQuads({ ...access, types: ["Note"] })).clusters.map((c) => c.type)).toEqual(["Note"]);
 	});
 
 	it("keeps a type's sample within the limit, and reports how many it left out", async () => {
@@ -111,17 +111,17 @@ describe("an individual in the page's cache", () => {
 
 	it("caches a record by the id its record IRI states, reads it back with its type, replaces it in place and deletes it", async () => {
 		const store = servedGraph();
-		await store.merge({ "@type": "Comment", "@id": heldRecordIri("Comment", "c1"), content: "hello", author: "did:example:a" });
-		expect(await recordOf(store, "Comment", "c1")).toMatchObject({ "@id": heldRecordIri("Comment", "c1"), "@type": "Comment", content: "hello", author: "did:example:a" });
-		await store.merge({ "@type": "Comment", "@id": heldRecordIri("Comment", "c1"), content: "changed" });
-		expect(await recordOf(store, "Comment", "c1")).toMatchObject({ content: "changed", author: "did:example:a" });
-		await store.remove({ label: "Comment", id: "c1" });
-		expect(await recordOf(store, "Comment", "c1")).toBeUndefined();
+		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "hello", author: "did:example:a" });
+		expect(await recordOf(store, "Note", "c1")).toMatchObject({ "@id": heldRecordIri("Note", "c1"), "@type": "Note", content: "hello", author: "did:example:a" });
+		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "changed" });
+		expect(await recordOf(store, "Note", "c1")).toMatchObject({ content: "changed", author: "did:example:a" });
+		await store.remove({ label: "Note", id: "c1" });
+		expect(await recordOf(store, "Note", "c1")).toBeUndefined();
 	});
 
 	it("does not write again a fact the device holds as it is, and writes one that changed", async () => {
 		const store = servedGraph();
-		const fact = (object: unknown, timestamp: number) => ({ subject: "c1", predicate: "content", object, namedGraph: "Comment", timestamp });
+		const fact = (object: unknown, timestamp: number) => ({ subject: "c1", predicate: "content", object, namedGraph: "Note", timestamp });
 		await store.setMany([fact({ text: "hello" }, 1)]);
 		await store.setMany([fact({ text: "hello" }, 2)]);
 		expect(await store.query({ subject: "c1" }), "held as it was, so not written again").toMatchObject([{ object: { text: "hello" }, timestamp: 1 }]);
@@ -131,21 +131,21 @@ describe("an individual in the page's cache", () => {
 
 	it("keeps a change the site served over a write of a version the page read before it, and refuses that write", async () => {
 		const store = servedGraph();
-		await store.create({ "@type": "Comment", "@id": heldRecordIri("Comment", "c1"), content: "first" });
-		const read = await store.versionOf({ label: "Comment", id: "c1" });
-		await store.setMany([{ subject: "c1", predicate: "content", object: "from the site", namedGraph: "Comment", timestamp: Date.now() }]);
-		await expect(store.update({ "@type": "Comment", "@id": heldRecordIri("Comment", "c1"), content: "stale" }, read)).rejects.toThrow(ChangedSinceRead);
-		expect(await store.get("c1", "content", "Comment")).toBe("from the site");
+		await store.create({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "first" });
+		const read = await store.versionOf({ label: "Note", id: "c1" });
+		await store.setMany([{ subject: "c1", predicate: "content", object: "from the site", namedGraph: "Note", timestamp: Date.now() }]);
+		await expect(store.update({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "stale" }, read)).rejects.toThrow(ChangedSinceRead);
+		expect(await store.get("c1", "content", "Note")).toBe("from the site");
 	});
 
 	it("refuses a record that doesn't state an identity, since a view can't read it again", async () => {
-		await expect(servedGraph().merge({ "@type": "Comment", content: "no id" })).rejects.toThrow(/a Comment record is identified by its "id" field or its "@id"/);
+		await expect(servedGraph().merge({ "@type": "Note", content: "no id" })).rejects.toThrow(/a Note record is identified by its "id" field or its "@id"/);
 	});
 
 	it("holds a record by the identity it states, whether that is its record IRI or the id it records", async () => {
 		const store = servedGraph();
-		await store.merge({ "@type": "Comment", "@id": heldRecordIri("Comment", "c1"), content: "served" });
-		expect(await recordOf(store, "Comment", "c1"), "what a site serves names itself by its record IRI").toMatchObject({ content: "served" });
+		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "served" });
+		expect(await recordOf(store, "Note", "c1"), "what a site serves names itself by its record IRI").toMatchObject({ content: "served" });
 		await store.merge({ "@type": "SeqPath", id: "1700000000000-1.0.1", stepText: "a step" });
 		expect(await recordOf(store, "SeqPath", "1700000000000-1.0.1"), "what an actuality records names itself id").toMatchObject({ stepText: "a step" });
 	});
@@ -171,10 +171,10 @@ describe("a clustered read of named types", () => {
 		const store = servedGraph();
 		await store.clear();
 		await store.merge({ "@type": "Email", "@id": heldRecordIri("Email", "a"), folder: "INBOX", accessLevel: Access.public });
-		await store.merge({ "@type": "Comment", "@id": heldRecordIri("Comment", "c"), content: "hello", accessLevel: Access.public });
+		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c"), content: "hello", accessLevel: Access.public });
 		const everyQuad = vi.spyOn(IDBObjectStore.prototype, "getAll");
-		const clustered = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Comment"], accessLevel: Access.public });
-		expect(clustered.clusters.map((c) => c.type)).toEqual(["Comment"]);
+		const clustered = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Note"], accessLevel: Access.public });
+		expect(clustered.clusters.map((c) => c.type)).toEqual(["Note"]);
 		expect(
 			everyQuad.mock.calls.filter((args) => args.length === 0 || args[0] === undefined),
 			"a read of every quad without a key",
@@ -188,7 +188,7 @@ const boundedQuads = (bound: number) =>
 	new IndexedDbQuads(deviceDatabase(`bound-${crypto.randomUUID()}`, { opened: new Map(), report: { warn: () => undefined, failure: () => undefined } }), bound);
 /** The shape of a database an earlier build wrote. */
 const EARLIER_SHAPE = "an earlier shape";
-const fact = (n: number) => ({ subject: `s${n}`, predicate: "content", object: `text ${n}`, namedGraph: "Comment", timestamp: 1000 + n });
+const fact = (n: number) => ({ subject: `s${n}`, predicate: "content", object: `text ${n}`, namedGraph: "Note", timestamp: 1000 + n });
 
 describe("the bound of a database's graph", () => {
 	it("drops the oldest quads past its bound, and states how full it is and how many it dropped", async () => {
@@ -227,7 +227,7 @@ describe("the transactions of a database's graph", () => {
 		await quads.setMany([{ ...fact(1), object: "text 1, again" }]);
 		await quads.change({ removes: [], adds: [fact(4)] });
 		await quads.change({ removes: [{ subject: "s2" }], adds: [] });
-		await quads.clear("Comment");
+		await quads.clear("Note");
 		const saturation = await quads.saturation();
 		vi.restoreAllMocks();
 		expect(waits).toEqual([]);

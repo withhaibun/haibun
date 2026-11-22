@@ -11,7 +11,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { compositeRenderer, graphSummary, RecordingRenderer, samePlacement, threeRenderer } from "./renderer.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 
-const nodes = (places: Array<[string, number, number, number]>): FGNode[] => places.map(([id, x, y, z]) => ({ id, name: id, type: "Comment", x, y, z }));
+const nodes = (places: Array<[string, number, number, number]>): FGNode[] => places.map(([id, x, y, z]) => ({ id, name: id, type: "Note", x, y, z }));
 const links = (pairs: Array<[string, string]>): FGLink[] => pairs.map(([source, target]) => ({ source, target, predicate: "narrate" }));
 
 describe("what a renderer was given", () => {
@@ -108,7 +108,7 @@ describe("what a renderer was given", () => {
 	});
 
 	it("describes a drawn graph in one sentence with per-type counts: the text every medium shares", () => {
-		expect(graphSummary({ nodes: nodes([["a", 0, 0, 0]]), links: [] })).toBe("1 nodes (1 Comment) and 0 links");
+		expect(graphSummary({ nodes: nodes([["a", 0, 0, 0]]), links: [] })).toBe("1 nodes (1 Note) and 0 links");
 		expect(graphSummary({ nodes: [], links: [] })).toBe("0 nodes and 0 links");
 	});
 });

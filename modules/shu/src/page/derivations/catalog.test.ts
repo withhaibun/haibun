@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { commentDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { catalogOf, rangeOf, type TCatalogSource } from "./catalog.js";
 import { catalogOf as specCatalog } from "../../test/catalog-fixture.js";
 
@@ -44,13 +44,13 @@ describe("the range of a field (HM17)", () => {
 
 describe("one derivation per catalog (SH27)", () => {
 	it("derives a catalog once across 1,000 reads", () => {
-		const source = sourceOf(buildConcernCatalog(mapDefinitionsToDomains([commentDomainDefinition])));
+		const source = sourceOf(buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition])));
 		const first = catalogOf(source);
 		for (let read = 0; read < 1000; read++) expect(catalogOf(source)).toBe(first);
 	});
 
 	it("derives a new catalog again, by being new", () => {
-		const concerns = buildConcernCatalog(mapDefinitionsToDomains([commentDomainDefinition]));
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition]));
 		expect(catalogOf(sourceOf(concerns))).not.toBe(catalogOf(sourceOf(concerns)));
 	});
 });

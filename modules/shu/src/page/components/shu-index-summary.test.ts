@@ -51,7 +51,7 @@ describe("the index's spine summary", () => {
 	});
 
 	// What a reader would see, and only that. jsdom doesn't have adoptedStyleSheets, so lit puts the component's CSS in a
-	// <style> inside the shadow root, and lit's own bookkeeping is held there as comment markers; reading the root's text
+	// <style> inside the shadow root, and lit's own bookkeeping is held there as note markers; reading the root's text
 	// whole would read both, and every assertion below would be about the stylesheet.
 	const shown = () =>
 		Array.from(summary.shadowRoot?.childNodes ?? [])

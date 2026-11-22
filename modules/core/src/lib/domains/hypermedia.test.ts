@@ -4,7 +4,7 @@ import { buildConcernCatalog, composeDisplayLabel, composeTitle, digestedFilters
 import { contentHash } from "./content-address.js";
 import type { TDomainDefinition, THypermediaTopology } from "./resources.js";
 import { mapDefinitionsToDomains } from "./domains.js";
-import { Access, isPersisted, LinkRelations, commentDomainDefinition } from "./resources.js";
+import { Access, isPersisted, LinkRelations, noteDomainDefinition } from "./resources.js";
 import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, principalDomainDefinition } from "./resource-domains.js";
 import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT } from "./vocabularies.js";
 
@@ -33,7 +33,7 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 		expect(composeDisplayLabel({ rels, getProperty: props({ text: "inline note" }), bodyContents: [], id: "n1" })).toBe("inline note");
 	});
 
-	it("uses the linked-body preview over a seqPath, as a Comment carries both", () => {
+	it("uses the linked-body preview over a seqPath, as a Note carries both", () => {
 		const rels = { seqPath: LinkRelations.SEQ_PATH.rel, author: LinkRelations.ATTRIBUTED_TO.rel };
 		const label = composeDisplayLabel({ rels, getProperty: props({ seqPath: "0.-1.26", author: "did:x" }), bodyContents: ["Lawrence vouches for this"], id: "response-0.-1.26" });
 		expect(label).toBe("Lawrence vouches for this");
@@ -100,8 +100,8 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 		};
 		expect(topologyOf(textQuoteSelectorDomainDefinition).displayLabel).toBe("exact");
 		expect(topologyOf(specificResourceDomainDefinition).displayLabel).toBe("hasSelector");
-		// A Comment is titled by its own note text (as:name or content), so it doesn't declare a vocabulary-specific title.
-		expect(topologyOf(commentDomainDefinition).displayLabel).toBeUndefined();
+		// A Note is titled by its own note text (as:name or content), so it doesn't declare a vocabulary-specific title.
+		expect(topologyOf(noteDomainDefinition).displayLabel).toBeUndefined();
 		expect(topologyOf(principalDomainDefinition).displayLabel).toBeUndefined();
 	});
 

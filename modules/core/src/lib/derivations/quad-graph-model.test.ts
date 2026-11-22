@@ -51,16 +51,16 @@ describe("QuadGraphModel", () => {
 
 	it("keeps the title a seeded snapshot gave a subject, and titles only what the seed left untitled", () => {
 		// The view refetches only the visible types when a reader hides a type. That merge doesn't carry the Body quads that
-		// store a record's text. A title computed from the remaining quads would replace a comment's text with its seqPath.
+		// store a record's text. A title computed from the remaining quads would replace a note's text with its seqPath.
 		const m = new QuadGraphModel(10, noRels, noTitles);
 		m.seed({
-			quads: [q("cmt-1", "seqPath", "0.1.2", "Comment")],
-			clusters: [{ type: "Comment", totalCount: 1, sampledCount: 1, omittedCount: 0, sampledSubjects: ["cmt-1"], displayLabels: { "cmt-1": "what the comment states" } }],
+			quads: [q("cmt-1", "seqPath", "0.1.2", "Note")],
+			clusters: [{ type: "Note", totalCount: 1, sampledCount: 1, omittedCount: 0, sampledSubjects: ["cmt-1"], displayLabels: { "cmt-1": "what the note states" } }],
 			site: "did:site:0",
 		});
-		m.merge([q("cmt-1", "seqPath", "0.1.2", "Comment"), q("cmt-2", "seqPath", "0.1.3", "Comment")]);
-		const c = m.clusters.find((c) => c.type === "Comment");
-		expect(c?.displayLabels["cmt-1"]).toBe("what the comment states");
+		m.merge([q("cmt-1", "seqPath", "0.1.2", "Note"), q("cmt-2", "seqPath", "0.1.3", "Note")]);
+		const c = m.clusters.find((c) => c.type === "Note");
+		expect(c?.displayLabels["cmt-1"]).toBe("what the note states");
 		expect(typeof c?.displayLabels["cmt-2"]).toBe("string"); // the merge titles a subject the seed doesn't contain
 	});
 

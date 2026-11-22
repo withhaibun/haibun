@@ -7,7 +7,7 @@
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { CHAT_STEP, answer, chatDispatch, question, readBack as aReadBack } from "../components/chat-pane.test-fake.js";
-import { COMMENT_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { INITIAL_SUBJECT } from "../../machines/current-subject.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { scopeEntry } from "../../derivations/current-subject.js";
@@ -88,14 +88,14 @@ describe("the page follows actuality's turns in the open conversation", () => {
 		await vi.waitFor(() => expect(conversationState.get().turns).toHaveLength(2));
 	});
 
-	it("activates the newest comment of another page's turn once a read returns it", async () => {
+	it("activates the newest note of another page's turn once a read returns it", async () => {
 		followRunningTurns();
 		// A report names the step that sends a turn, which the page reads from actuality's steps first.
 		await getAvailableSteps();
 		read.turns = [aReadBack("0.1.1"), aReadBack("0.1.2", SESSION)];
 		t.emit(reportOf("end"));
-		await vi.waitFor(() => expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record).toEqual({ id: answer("0.1.2"), label: COMMENT_LABEL }));
-		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.turn, "and the entry names that comment's turn").toBe(question("0.1.2"));
+		await vi.waitFor(() => expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record).toEqual({ id: answer("0.1.2"), label: NOTE_LABEL }));
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.turn, "and the entry names that note's turn").toBe(question("0.1.2"));
 	});
 
 	it("`gainedSince` returns the number of turns a session gained since this page last read it, and returns 0 once the reader opens it", async () => {

@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * Derived from Playwright 7b4b3b0828, packages/playwright-core/src/tools/mcp/browserModel.ts. Changed: formatted to
- * haibun's style; its comments rewritten; `any` typed as `unknown` or the shape read; an unhandled error reaches the
+ * haibun's style; its notes rewritten; `any` typed as `unknown` or the shape read; an unhandled error reaches the
  * `onError` the model takes, in place of Playwright's `logUnhandledError`.
  */
 

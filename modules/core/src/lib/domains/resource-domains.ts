@@ -58,7 +58,7 @@ export const principalDomainDefinition: TDomainDefinition = {
 	// This description defines a DID for a reader because a Principal's identity is a DID. Other descriptions link the
 	// word here and don't explain it again.
 	description:
-		"A person or service that acts in this system: the author of records, comments and decisions. Each is identified by a DID. A DID is a decentralized identifier: a stable web address of its own (written did:…) that anyone can look up to find the keys with which it signs. A central directory doesn't assign these identities. A published identity is public, and a key that only a private record names is private.",
+		"A person or service that acts in this system: the author of records, notes and decisions. Each is identified by a DID. A DID is a decentralized identifier: a stable web address of its own (written did:…) that anyone can look up to find the keys with which it signs. A central directory doesn't assign these identities. A published identity is public, and a key that only a private record names is private.",
 	topology: {
 		persistedAs: PRINCIPAL_LABEL,
 		type: SEC_CONTROLLER,
@@ -113,7 +113,7 @@ export const textQuoteSelectorDomainDefinition: TDomainDefinition = {
 	description: "The quoted text that anchors an annotation at one place inside a document, with optional surrounding text that disambiguates the match.",
 	topology: {
 		persistedAs: TEXT_QUOTE_SELECTOR_LABEL,
-		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Comment's.
+		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Note's.
 		accessLevel: ACCESS_BROADEST_FIRST,
 		type: OA_TEXT_QUOTE_SELECTOR,
 		id: "id",
@@ -135,7 +135,7 @@ export const fragmentSelectorDomainDefinition: TDomainDefinition = {
 	description: "The fragment of a document's or media's address that locates a part of it: a PDF's page, a span of audio or video, a region of an image.",
 	topology: {
 		persistedAs: FRAGMENT_SELECTOR_LABEL,
-		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Comment's.
+		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Note's.
 		accessLevel: ACCESS_BROADEST_FIRST,
 		type: OA_FRAGMENT_SELECTOR,
 		id: "id",
@@ -154,7 +154,7 @@ export const specificResourceDomainDefinition: TDomainDefinition = {
 	description: "A place inside a document: the document and the selection that locates the place. A note can point at one passage instead of the whole document.",
 	topology: {
 		persistedAs: SPECIFIC_RESOURCE_LABEL,
-		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Comment's.
+		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Note's.
 		accessLevel: ACCESS_BROADEST_FIRST,
 		type: OA_SPECIFIC_RESOURCE,
 		id: "id",

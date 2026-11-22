@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * Derived from Playwright 7b4b3b0828, packages/playwright-core/src/tools/mcp/cdpRelayV2.ts. Changed: formatted to
- * haibun's style; its comments rewritten; `ManualPromise` replaced by `Promise.withResolvers` and a flag for whether it
+ * haibun's style; its notes rewritten; `ManualPromise` replaced by `Promise.withResolvers` and a flag for whether it
  * settled; `any` typed as `unknown`; an unhandled error reaches the `onError` the protocol takes, in place of
  * `logUnhandledError`; the `Browser.*` commands of `CDPRelayServer._handleCDPCommand` join this file's table, and the
  * forwarding methods to `BrowserModel` are replaced by its `model`.

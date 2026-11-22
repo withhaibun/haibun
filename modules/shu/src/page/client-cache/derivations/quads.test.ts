@@ -10,7 +10,7 @@ describe("each subject's level", () => {
 			subject: `s${Math.floor(n / 4)}`,
 			predicate: n % 4 === 0 ? LinkRelations.ACCESS_LEVEL.rel : "content",
 			object: n % 4 === 0 ? "public" : `text ${n}`,
-			namedGraph: "Comment",
+			namedGraph: "Note",
 			timestamp: n,
 		}));
 		let read = 0;
@@ -25,6 +25,6 @@ describe("each subject's level", () => {
 		const levels = levelsOf(counted);
 		expect(read, "each quad is read once").toBe(10_000);
 		expect(levels.size).toBe(2500);
-		expect(levels.get(subjectKey({ subject: "s0", predicate: "", object: "", namedGraph: "Comment", timestamp: 0 }))).toBe("public");
+		expect(levels.get(subjectKey({ subject: "s0", predicate: "", object: "", namedGraph: "Note", timestamp: 0 }))).toBe("public");
 	});
 });

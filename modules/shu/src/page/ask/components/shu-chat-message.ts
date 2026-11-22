@@ -76,7 +76,7 @@ export const ChatMessageSchema = z.object({
 	error: z.string().optional(),
 	/** The handles the response states that the context its turn was sent doesn't hold; unset where the turn is verified. */
 	unverified: z.array(z.string()).optional(),
-	/** The id of the comment actuality recorded for this message. Selecting the message selects that comment. */
+	/** The id of the note actuality recorded for this message. Selecting the message selects that note. */
 	recordId: z.string().optional(),
 	/** The type of the records actuality records the conversation's messages as, which the transcript states. */
 	recordType: z.string(),
@@ -138,7 +138,7 @@ export class ShuChatMessage extends ShuElement<typeof EmptyStateSchema> {
 		return this;
 	}
 
-	/** Follow the other branch that leaves at this reply: its latest message becomes the conversation's active comment,
+	/** Follow the other branch that leaves at this reply: its latest message becomes the conversation's active note,
 	 *  and the transcript shows that branch. */
 	private onOtherBranch = (e: Event): void => {
 		e.stopPropagation(); // the click is on the control, not a selection of this message
@@ -158,9 +158,9 @@ export class ShuChatMessage extends ShuElement<typeof EmptyStateSchema> {
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.QUESTION_FORK, { detail, bubbles: true, composed: true }));
 		};
 
-	/** Activate the comment this message was recorded as, with the bundle that its turn carried, in the actions bar's
-	 *  scope. The graph follows that comment, and the next question replies to its turn. A message without a recorded
-	 *  comment doesn't activate a comment. */
+	/** Activate the note this message was recorded as, with the bundle that its turn carried, in the actions bar's
+	 *  scope. The graph follows that note, and the next question replies to its turn. A message without a recorded
+	 *  note doesn't activate a note. */
 	private onSelect = (): void => {
 		const m = this.shown;
 		if (!m.recordId || !m.turn) return;

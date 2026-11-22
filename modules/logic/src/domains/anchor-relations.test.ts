@@ -13,8 +13,8 @@ import { bodyDomainDefinition, readingDomainDefinition, specificResourceDomainDe
 import {
 	Access,
 	BODY_LABEL,
-	COMMENT_LABEL,
-	commentDomainDefinition,
+	NOTE_LABEL,
+	noteDomainDefinition,
 	EVIDENCE_EDGE,
 	GeneratedAtTimeTextSchema,
 	LinkRelations,
@@ -58,7 +58,7 @@ const FINDING = {
 
 describe("anchor_current", () => {
 	const world = getDefaultWorld();
-	registerDomains(world, [[bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition, commentDomainDefinition]]);
+	registerDomains(world, [[bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition, noteDomainDefinition]]);
 	const store = world.shared.getStore();
 	const checking = logicEngine().then((engine) => contractChecks(ANCHOR_RELATIONS, reasoner(), engine));
 	/** The verdict of `anchor_current` over the stored record `subject` names. */
@@ -73,13 +73,13 @@ describe("anchor_current", () => {
 	const written = async (note: string): Promise<{ anchor: TRecordName; note: TRecordName }> => {
 		await store.merge(BODY);
 		const vocabulary = { relRange: () => undefined, isType: () => false };
-		const { commentId, specificResourceId } = await writeAnnotation(
+		const { noteId, specificResourceId } = await writeAnnotation(
 			store,
 			vocabulary,
 			{ author: "did:key:zReader", step: testStepRecord("0.1") },
 			{ label: BODY_LABEL, id: BODY.id, exact: "rationale", text: note },
 		);
-		return { anchor: { label: SPECIFIC_RESOURCE_LABEL, id: specificResourceId }, note: { label: COMMENT_LABEL, id: commentId } };
+		return { anchor: { label: SPECIFIC_RESOURCE_LABEL, id: specificResourceId }, note: { label: NOTE_LABEL, id: noteId } };
 	};
 
 	it("holds of an anchor and of the note that targets it while the Body reads as the anchor quoted it, and isn't proved once the Body is edited", { timeout: 60_000 }, async () => {
