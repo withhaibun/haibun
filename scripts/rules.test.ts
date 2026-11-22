@@ -19,6 +19,8 @@ const directoriesIn = (path: string): string[] =>
 const modules = directoriesIn(MODULES);
 const packages = workspacePackages(REPOSITORY, MODULES);
 const sources = Object.values(packages).map(sourceDirectoryOf).sort();
+/** The directory of each package's declarations, which its build writes. */
+const BUILD = "build";
 const waypoints = modules.filter((name) => directoriesIn(join(MODULES, name)).includes("waypoints")).map((name) => `${MODULES}/${name}/waypoints`);
 const features = modules.flatMap((name) =>
 	directoriesIn(join(MODULES, name))
@@ -50,4 +52,5 @@ describeRepositoryRules({
 	groups: () => foundGroups(REPOSITORY, groupPorts(REPOSITORY).files(), fileSystem),
 	groupSample: "modules/shu/tests",
 	firstRead: ["README.md", "AGENTS.md", "CLAUDE.md", "docs/architecture.md", "docs/develop_haibun.md", "docs/new_modules.md"],
+	declarations: { roots: Object.values(packages).map(({ directory }) => `${directory}/${BUILD}`), sample: "modules/core/build/lib/domains/resources.d.ts", allowedAny: {} },
 });

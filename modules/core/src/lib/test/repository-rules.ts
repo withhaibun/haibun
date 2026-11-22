@@ -6,12 +6,13 @@
  * rule's baseline file, in the repository's baselines directory, records.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { expectWithinBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { defaultFindings } from "./default-rules.js";
+import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
 import { packageSurfaceFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, linksAndParentPaths, optionAssignments, trackedFiles, untrackedRecords } from "./group-rules.js";
@@ -82,6 +83,9 @@ export type TRepositoryRules = {
 	groupSample: string;
 	/** The documents a contributor reads first. */
 	firstRead: readonly string[];
+	/** The directories of the declarations the repository's build writes, which another project's check reads: a declaration the read
+	 *  holds, which shows the build ran, and each file allowed to declare `any`, with the reason its declaration's comment states. */
+	declarations: { roots: readonly string[]; sample: string; allowedAny: Readonly<Record<string, string>> };
 };
 
 /** The pathspec that lists every file of a repository. */
@@ -137,6 +141,17 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("doesn't state a default value, apart from what defaults.baseline.json records (CR8)", async () => {
 				const fix = "refuse the absent value with a message that names what supplies it, or type it as optional and read its absence by name";
 				await expectWithinBaseline({ baselineFile: baseline("defaults"), found: defaultFindings(sources), testFile, fix });
+			});
+
+			it("writes declarations only from a compile that passed, through noEmitOnError in each composite config that emits", () => {
+				expect(described(failedCompileConfigs(repository)), "state noEmitOnError: true in the config, or in the config it extends").toEqual([]);
+			});
+
+			it("declares each field of each exported schema with its type, apart from the files declarations.allowedAny names", () => {
+				const { roots, sample, allowedAny } = rules.declarations;
+				const found = anyDeclarations(repository, roots, allowedAny);
+				expect(existsSync(join(repository, sample)), `${sample} exists, so the build wrote the declarations the rule reads`).toBe(true);
+				expect(described(found), "build again, since a failed compile writes any where a type didn't resolve, and fix the type the compile refused").toEqual([]);
 			});
 
 			it("names each compact IRI through the constant vocabularies.ts declares for it", () => {

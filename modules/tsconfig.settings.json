@@ -16,6 +16,7 @@
 		"experimentalDecorators": true,
 		"sourceMap": true,
 		"composite": true,
+		"noEmitOnError": true,
 		"importHelpers": true,
 		"incremental": true,
 		"declaration": true,
