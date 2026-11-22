@@ -231,13 +231,13 @@ describe("a statement typed in step mode", () => {
 });
 
 describe("a waypoint's head in step mode", () => {
-	const ENSURE = step("ActivitiesStepper-ensure", "ensure {outcome}", { paramDomains: { outcome: "statement" } });
+	const ENSURE = step("WayfareStepper-ensure", "ensure {outcome}", { paramDomains: { outcome: "statement" } });
 	const HEAD = "view {view} is scrolled to its end";
 	const RULE: TPredicate = {
 		name: HEAD,
 		parts: [{ name: "view", domain: "waypoint-argument", optional: false }],
 		line: HEAD,
-		method: "ActivitiesStepper-apply",
+		method: "WayfareStepper-apply",
 		waypoint: "@haibun/shu",
 		description: "Open a view",
 	};

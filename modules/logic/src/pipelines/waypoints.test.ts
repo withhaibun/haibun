@@ -8,11 +8,11 @@ import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import { MAX_NESTED_SESSIONS } from "./waypoints.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
-const STEPPERS = [Haibun, VariablesStepper, ActivitiesStepper, LogicStepper];
+const STEPPERS = [Haibun, VariablesStepper, WayfareStepper, LogicStepper];
 const passes = async (...lines: string[]) => {
 	const result = await passWithDefaults(lines.join("\n"), STEPPERS);
 	expect(result.ok, result.failure?.error?.message).toBe(true);

@@ -3,13 +3,13 @@ import { passWithDefaults } from "./test/lib.js";
 import { LogicStepper } from "./test/logic-stepper.js";
 import Haibun from "../steps/haibun-stepper.js";
 import VariablesSteppers from "../steps/variables-stepper.js";
-import ActivitiesStepper from "../steps/wayfare-stepper.js";
+import WayfareStepper from "../steps/wayfare-stepper.js";
 import { DEF_PROTO_OPTIONS } from "./test/lib.js";
 import { FEATURE_HEADING } from "./domains/feature-headings.js";
 
 describe("Logic system - steps that run on their dependencies (waypoint/ensure)", () => {
-	it("should only execute the requested Activity from multiple in one background", async () => {
-		// Background file with multiple Activities - only one should execute
+	it("should only execute the requested Wayfare from multiple in one background", async () => {
+		// Background file with multiple Wayfares - only one should execute
 		const multipleOutcomes = {
 			path: "/backgrounds/outcomes.feature",
 			content: `
@@ -38,7 +38,7 @@ variable loginType is "user"
 `,
 		};
 
-		const result = await passWithDefaults([mainFeature], [ActivitiesStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [multipleOutcomes]);
+		const result = await passWithDefaults([mainFeature], [WayfareStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [multipleOutcomes]);
 
 		expect(result.ok).toBe(true);
 	});
@@ -87,7 +87,7 @@ variable widgetDeleted is "true"
 `,
 		};
 
-		const result = await passWithDefaults([mainFeature], [ActivitiesStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [
+		const result = await passWithDefaults([mainFeature], [WayfareStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [
 			loginRecipe,
 			createWidgetRecipe,
 			deleteWidgetRecipe,
@@ -116,7 +116,7 @@ variable lastUser is "Bob"
 `,
 		};
 
-		const result = await passWithDefaults([mainFeature], [ActivitiesStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [loginRecipe]);
+		const result = await passWithDefaults([mainFeature], [WayfareStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [loginRecipe]);
 
 		expect(result.ok).toBe(true);
 	});
@@ -135,7 +135,7 @@ waypoint Shared outcome with variable shared is "value"`,
 
 		const feature2 = { path: "/features/feature2.feature", content: 'ensure Shared outcome\nvariable shared is "value"' };
 
-		const result = await passWithDefaults([feature1, feature2], [ActivitiesStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
+		const result = await passWithDefaults([feature1, feature2], [WayfareStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 	});
 });
@@ -163,7 +163,7 @@ set afterstep to "done"`,
 			didn't variable second exists`,
 		};
 
-		const result = await passWithDefaults([feature], [ActivitiesStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
+		const result = await passWithDefaults([feature], [WayfareStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 	});
 
@@ -178,7 +178,7 @@ set afterstep to "done"`,
 			didn't variable afterstep exists`,
 		};
 
-		const result = await passWithDefaults([feature], [ActivitiesStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
+		const result = await passWithDefaults([feature], [WayfareStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 	});
 });

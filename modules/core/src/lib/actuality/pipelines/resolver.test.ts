@@ -9,7 +9,7 @@ import { createSteppers } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
 import { Resolver } from "./resolver.js";
 import Haibun from "../../../steps/haibun-stepper.js";
-import ActivitiesStepper from "../../../steps/wayfare-stepper.js";
+import WayfareStepper from "../../../steps/wayfare-stepper.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
@@ -171,11 +171,11 @@ describe("the steps a resolver offers", () => {
 
 describe("a line that applies a waypoint", () => {
 	it("is recorded at its own line, and its step holds the rule stated at the waypoint's line", async () => {
-		const activities = new ActivitiesStepper();
-		await activities.setWorld(getDefaultWorld(), [activities]);
+		const wayfareStepper = new WayfareStepper();
+		await wayfareStepper.setWorld(getDefaultWorld(), [wayfareStepper]);
 		const background = { base: "", name: "kitchen", path: "/backgrounds/kitchen.feature", content: `${FEATURE_HEADING.wayfare}: Cook\nwaypoint dinner is ready` };
 		const feature = itemAt(asExpandedFeatures([{ path: "/features/dinner.feature", content: "Scenario: Dinner\n\ndinner is ready" }]), 0);
-		const steps = await new Resolver([new Haibun(), activities], [background]).findFeatureSteps(feature);
+		const steps = await new Resolver([new Haibun(), wayfareStepper], [background]).findFeatureSteps(feature);
 		const applying = itemAt(steps, steps.length - 1);
 		expect(applying.source).toEqual({ path: `${feature.base}/features/dinner.feature`, lineNumber: 3 });
 		expect(applying.action.step.rule?.source).toEqual({ path: "/backgrounds/kitchen.feature", lineNumber: 2 });

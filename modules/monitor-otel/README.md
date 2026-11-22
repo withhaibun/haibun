@@ -9,7 +9,7 @@ This monitor captures every step of actuality and sends it to an observability p
 - **See your tests visually** - View the order of the steps as a timeline/graph
 - **Debug failures** - Identify exactly which step failed and why
 - **Measure performance** - See how long each step takes
-- **Understand nesting** - See how Activities, Waypoints, and Quantifiers expand into their component steps
+- **Understand nesting** - See how Wayfares, Waypoints, and Quantifiers expand into their component steps
 
 ## What You'll See in Jaeger
 
@@ -62,7 +62,7 @@ feature: haibun-actuality
 |----------------|--------------------------|
 | **Feature** | Root span containing all steps |
 | **Steps** | Individual child spans with timing |
-| **Activities** | Parent span with child spans for each step in the Activity body |
+| **Wayfares** | Parent span with child spans for each step in the Wayfare |
 | **Waypoints with `ensure`** | Shows `ensure <Waypoint>` → `<Waypoint>` → body steps |
 | **Quantifiers (`every`/`some`)** | Parent span with repeated child spans for each iteration |
 | **Nested calls** | A call nested in a line's proof that fails carries `haibun.error` without an error status, since its line's own span states whether the proof holds |
@@ -79,7 +79,7 @@ Click any span in Jaeger to see its attributes:
 | `haibun.event.id` | Step sequence path | `[1.1.3]` |
 | `haibun.error` | Error message (if failed) | `Element not found` |
 
-For a comprehensive example demonstrating Activities, Waypoints, Quantifiers, and more, see [AGENTS.md](../../AGENTS.md) - run it with this monitor to see the corresponding trace structure in Jaeger.
+For a comprehensive example demonstrating Wayfares, Waypoints, Quantifiers, and more, see [AGENTS.md](../../AGENTS.md) - run it with this monitor to see the corresponding trace structure in Jaeger.
 
 ---
 

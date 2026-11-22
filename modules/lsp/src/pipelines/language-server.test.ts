@@ -13,7 +13,7 @@ import { openRunRegistry } from "@haibun/core/lib/step-registry.js";
 import { registerDomains, registerStepperNames } from "@haibun/core/lib/domains.js";
 import { constructorName } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import { savedWaypointDomainDefinition } from "@haibun/core/lib/domains/saved-waypoint.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
@@ -52,15 +52,15 @@ const outsideAWorkspace: TWorkspaces = { find: () => undefined, backgrounds: () 
 
 const quietLog = (): TLspLog => ({ debug: vi.fn(), warn: vi.fn(), error: vi.fn() });
 
-/** An activities stepper whose steps are its base steps, set in a world, as a run sets it. */
-async function activities(): Promise<ActivitiesStepper> {
-	const stepper = new ActivitiesStepper();
+/** A WayfareStepper whose steps are its base steps, set in a world, as a run sets it. */
+async function wayfareStepper(): Promise<WayfareStepper> {
+	const stepper = new WayfareStepper();
 	await stepper.setWorld(getDefaultWorld(), [stepper]);
 	return stepper;
 }
 
 /** The heads of the waypoints whose rules apply. */
-const heads = (stepper: ActivitiesStepper) => stepper.steps.apply.rules().map(({ head }) => head);
+const heads = (stepper: WayfareStepper) => stepper.steps.apply.rules().map(({ head }) => head);
 
 function serverOver(steppers: AStepper[], options: { open?: TextDocument[]; workspaces?: TWorkspaces; backgrounds?: TFeature[]; log?: TLspLog; world?: TWorld } = {}) {
 	const fake = fakeConnection(options.open);
@@ -123,13 +123,13 @@ describe("the language server's documents", () => {
 	});
 
 	it("registers a background's waypoints again from its current text, and validates the other open documents later", async () => {
-		const stepper = await activities();
+		const stepper = await wayfareStepper();
 		const other = featureDocument("/tmp/features/other.feature", "waypoint Bar");
 		const { server, later, sent } = serverOver([stepper], { open: [other] });
 		const path = "/tmp/backgrounds/test.bg.feature";
-		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: MyActivity\nwaypoint Foo`));
+		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: MyWayfare\nwaypoint Foo`));
 		expect(heads(stepper)).toContain("Foo");
-		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: MyActivity\nwaypoint Bar`));
+		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: MyWayfare\nwaypoint Bar`));
 		expect(heads(stepper)).toEqual(["Bar"]);
 		const sentBefore = sent.length;
 		for (const task of later) task();
@@ -140,7 +140,7 @@ describe("the language server's documents", () => {
 describe("the language server's completion", () => {
 	it("completes the waypoint heads that the document, its backgrounds and the saved waypoints state, from the rules the resolver reads", async () => {
 		const world = getDefaultWorld();
-		const stepper = new ActivitiesStepper();
+		const stepper = new WayfareStepper();
 		const steppers = [stepper, new SampleStepper()];
 		await stepper.setWorld(world, steppers);
 		registerDomains(world, [[savedWaypointDomainDefinition]]);
@@ -162,7 +162,7 @@ describe("the language server's completion", () => {
 
 describe("the language server's hover", () => {
 	it("hovers over a kireji line that applies a waypoint with the waypoint's head", async () => {
-		const stepper = await activities();
+		const stepper = await wayfareStepper();
 		const path = "/tmp/features/hover.feature.ts";
 		const document = TextDocument.create(`file://${path}`, "typescript", 1, 'const steps: TKirejiStep = ["The table is laid"];');
 		const { server, registered } = serverOver([stepper], { open: [document] });
@@ -173,7 +173,7 @@ describe("the language server's hover", () => {
 	});
 
 	it("hovers over a feature's line that applies a waypoint with the waypoint's head, and paints that line as the call", async () => {
-		const stepper = await activities();
+		const stepper = await wayfareStepper();
 		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint dinner is ready\n\ndinner is ready`);
 		const { server, registered } = serverOver([stepper], { open: [document] });
 		await server.processDocument(document);
@@ -246,7 +246,7 @@ describe("the language server's output", () => {
 	afterEach(() => stdout.mockRestore());
 
 	it("writes to the world's logger and never to standard output, which carries the protocol's messages", async () => {
-		const stepper = await activities();
+		const stepper = await wayfareStepper();
 		const document = featureDocument("/test/feature.feature", 'set foo to "bar"\ninvalid step that errors');
 		const { server, log } = serverOver([stepper, new SampleStepper()], { open: [document] });
 		await server.processDocument(document);

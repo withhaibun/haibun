@@ -5,7 +5,7 @@ import { itemAt } from "../lib/domains/item-at.js";
 import { Resolver } from "../lib/actuality/pipelines/resolver.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { OK } from "../lib/domains/protocol.js";
-import { ActivitiesStepper } from "../steps/wayfare-stepper.js";
+import { WayfareStepper } from "../steps/wayfare-stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 import { FEATURE_HEADING, wayfareHeading } from "../lib/domains/feature-headings.js";
 
@@ -75,9 +75,9 @@ class ProseStepper extends AStepper {
 const testStepper = new TestStepper();
 const optionalPatternStepper = new OptionalPatternStepper();
 const proseStepper = new ProseStepper();
-const activitiesStepper = new ActivitiesStepper();
+const wayfareStepper = new WayfareStepper();
 
-const steppers = [testStepper, proseStepper, activitiesStepper] as const;
+const steppers = [testStepper, proseStepper, wayfareStepper] as const;
 
 /** What each step of a feature read from BDD executes as, leaving its prose out. */
 const executedSteps = (feature: Awaited<ReturnType<typeof fromBdd>>, name: string) => {
@@ -89,10 +89,10 @@ const executedSteps = (feature: Awaited<ReturnType<typeof fromBdd>>, name: strin
 describe("withAction", () => {
 	const { set, doSomething, stayUp, registerOutcome, not } = withAction(testStepper);
 	const { prose } = withAction(proseStepper);
-	const { activity, ensure } = withAction(activitiesStepper);
+	const { wayfare, ensure } = withAction(wayfareStepper);
 
 	it("should generate curried functions for each step", () => {
-		expect([set, doSomething, registerOutcome, not, prose, activity, ensure].every((a) => typeof a === "function")).toBe(true);
+		expect([set, doSomething, registerOutcome, not, prose, wayfare, ensure].every((a) => typeof a === "function")).toBe(true);
 	});
 
 	it("should throw an error if a required argument is missing", () => {
@@ -317,50 +317,50 @@ describe("fromBdd", () => {
 		expect(lineTrimmed(toBdd(feature).content)).toBe(lineTrimmed(bdd));
 	});
 
-	it("should convert a complex activities and outcomes feature", async () => {
+	it("should convert a complex wayfares and outcomes feature", async () => {
 		const { set, not, doSomething } = withAction(testStepper);
 		const { prose } = withAction(proseStepper);
-		const { activity, ensure } = withAction(activitiesStepper);
+		const { wayfare, ensure } = withAction(wayfareStepper);
 
 		if (false as boolean) {
 			// @ts-expect-error ensure only accepts { outcome }
 			ensure({ basket: wayfareHeading("deploy release v1.2.0") });
 		}
 		const feature = {
-			"Complex activities and outcomes": [
-				activity({ activity: "prepare environment for staging" }),
+			"Complex wayfares and outcomes": [
+				wayfare({ wayfare: "prepare environment for staging" }),
 				set({ what: "plan", value: "database migration" }),
-				activity({ activity: "deploy release v1.2.0" }),
+				wayfare({ wayfare: "deploy release v1.2.0" }),
 				ensure({ outcome: wayfareHeading("deploy release v1.2.0") }),
 				not({ statement: wayfareHeading("deploy release v1.2.0") }),
-				activity({ activity: "validate metrics for staging" }),
-				prose({ prose: "outcomes orchestrate multi-step activities" }),
+				wayfare({ wayfare: "validate metrics for staging" }),
+				prose({ prose: "outcomes orchestrate multi-step wayfares" }),
 				doSomething({}),
 			],
 		};
 		const bdd = toBdd(feature);
 		expect(lineTrimmed(bdd.content)).toBe(
-			lineTrimmed(`Feature: Complex activities and outcomes
+			lineTrimmed(`Feature: Complex wayfares and outcomes
 		  ${FEATURE_HEADING.wayfare}: prepare environment for staging
 		  set plan to database migration
 		  ${FEATURE_HEADING.wayfare}: deploy release v1.2.0
 		  ensure ${FEATURE_HEADING.wayfare}: deploy release v1.2.0
 		  not ${FEATURE_HEADING.wayfare}: deploy release v1.2.0
 		  ${FEATURE_HEADING.wayfare}: validate metrics for staging
-		  prose: outcomes orchestrate multi-step activities
+		  prose: outcomes orchestrate multi-step wayfares
 		  do something
 		`),
 		);
 		const featureFromBdd = await fromBdd(bdd.content, [...steppers]);
-		const results = executedSteps(featureFromBdd, "Complex activities and outcomes");
+		const results = executedSteps(featureFromBdd, "Complex wayfares and outcomes");
 		expect(results).toEqual([
-			{ actionName: "activity", args: { activity: "prepare environment for staging" }, gwta: wayfareHeading("prepare environment for staging") },
+			{ actionName: "wayfare", args: { wayfare: "prepare environment for staging" }, gwta: wayfareHeading("prepare environment for staging") },
 			{ actionName: "set", args: { what: "plan", value: "database migration" }, gwta: "set plan to database migration" },
-			{ actionName: "activity", args: { activity: "deploy release v1.2.0" }, gwta: wayfareHeading("deploy release v1.2.0") },
+			{ actionName: "wayfare", args: { wayfare: "deploy release v1.2.0" }, gwta: wayfareHeading("deploy release v1.2.0") },
 			{ actionName: "ensure", args: { outcome: wayfareHeading("deploy release v1.2.0") }, gwta: `ensure ${FEATURE_HEADING.wayfare}: deploy release v1.2.0` },
 			{ actionName: "not", args: { statement: wayfareHeading("deploy release v1.2.0") }, gwta: `not ${FEATURE_HEADING.wayfare}: deploy release v1.2.0` },
-			{ actionName: "activity", args: { activity: "validate metrics for staging" }, gwta: wayfareHeading("validate metrics for staging") },
-			{ actionName: "prose", args: { prose: "outcomes orchestrate multi-step activities" }, gwta: "prose: outcomes orchestrate multi-step activities" },
+			{ actionName: "wayfare", args: { wayfare: "validate metrics for staging" }, gwta: wayfareHeading("validate metrics for staging") },
+			{ actionName: "prose", args: { prose: "outcomes orchestrate multi-step wayfares" }, gwta: "prose: outcomes orchestrate multi-step wayfares" },
 			{ actionName: "doSomething", args: {}, gwta: "do something" },
 		]);
 		expect(lineTrimmed(toBdd(featureFromBdd).content)).toBe(lineTrimmed(bdd.content));

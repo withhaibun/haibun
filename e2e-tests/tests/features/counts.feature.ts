@@ -4,7 +4,7 @@ import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 export const features: TKirejiExport = {
 	"Counts feature": [
 		`Demonstrate counting with waypoints and variables.`,
-		`The activity 'counts' increments a counter variable and uses a waypoint to check if it has reached a target number.`,
+		`The wayfare 'counts' increments a counter variable and uses a waypoint to check if it has reached a target number.`,
 
 		`
 Background:

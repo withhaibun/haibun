@@ -11,7 +11,7 @@ import { DEF_PROTO_OPTIONS, getTestWorldWithOptions } from "@haibun/core/lib/tes
 import { sourceFiles, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
 import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/domains/util.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
@@ -32,7 +32,7 @@ const VIEW_SOURCES = viewDirectories(join(REPOSITORY, "modules/shu/src"), [VIEWS
 /** The steppers whose persisted types a page of shu shows. */
 const STEPPERS = [
 	Haibun,
-	ActivitiesStepper,
+	WayfareStepper,
 	AuthorityStepper,
 	ResourcesStepper,
 	UrakataStepper,

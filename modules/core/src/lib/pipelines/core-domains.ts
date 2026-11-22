@@ -195,12 +195,12 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 			mediaType: { domain: DOMAIN_STRING, maxBytes: 256, read: (subject) => Promise.resolve(mediaTypeForPath(String(subject))) },
 		},
 	},
-	{ selectors: [DOMAIN_TITLE], schema: NameSchema, written: true, description: "The title of a feature, scenario, activity or waypoint, as written in the line." },
+	{ selectors: [DOMAIN_TITLE], schema: NameSchema, written: true, description: "The title of a feature, scenario, wayfare or waypoint, as written in the line." },
 	{
 		selectors: [DOMAIN_WAYPOINT_ARGUMENT],
 		schema: NameSchema,
 		description:
-			"An argument in a call to a waypoint, for a placeholder in the waypoint's outcome pattern. It is quoted text, or the value of the variable that an unquoted name references. The activity and the proof read it as a runtime argument.",
+			"An argument in a call to a waypoint, for a placeholder in the waypoint's outcome pattern. It is quoted text, or the value of the variable that an unquoted name references. The wayfare and the proof read it as a runtime argument.",
 	},
 	{ selectors: [DOMAIN_UNIVERSAL], schema: z.string().regex(UNIVERSAL), written: true, description: "A universal rule, {x: D} where B, H, as written in the line." },
 	{
@@ -262,7 +262,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	{
 		selectors: [DOMAIN_STATEMENT_LINES],
 		schema: fromJsonText(z.array(z.string().min(1)).min(1)),
-		description: "Step lines, in order, as a JSON array: the statements a saved activity runs.",
+		description: "Step lines, in order, as a JSON array: the statements a saved wayfare runs.",
 	},
 	{ selectors: [DOMAIN_LINK], schema: StringSchema, description: "A URI string for a navigable link." },
 	{

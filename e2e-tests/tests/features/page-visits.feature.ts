@@ -1,13 +1,13 @@
 import { withAction } from "@haibun/core/kireji/derivations/withAction.js";
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 
 import { WEB_SERVER } from "../backgrounds/int/web-server.feature.ts";
 import { haibunUrl, knowsTheSitePages, PAGES_DIRECTORY, PAGES_ROUTE, pagesVisited } from "../backgrounds/page-visits-bg.feature.ts";
 
-const { ensure } = withAction(new ActivitiesStepper());
+const { ensure } = withAction(new WayfareStepper());
 const { is } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 
@@ -17,13 +17,13 @@ const SITE_HOST = new URL(WEB_SERVER).hostname;
 export const features: TKirejiExport = {
 	"Visit pages": [
 		feature({ feature: "Visit pages" }),
-		`This feature navigates the pages its own web server serves, with Activities and Waypoints.
+		`This feature navigates the pages its own web server serves, with Wayfares and Waypoints.
 		after every WebPlaywright, take a screenshot
 		The feature uses waypoint statements with interpolated parameters.
 		The pattern 'Navigate to {page}' is defined once in the background.
 		Each ensure call checks the browser's current URI against its page value first. The calls pass mainUrl and haibunUrl as page values.`,
 
-		"after every ActivitiesStepper, show the applicable steps",
+		"after every WayfareStepper, show the applicable steps",
 
 		scenario({ scenario: "Visit pages with parameterized waypoints" }),
 		`serve files at "${PAGES_ROUTE}" from "${PAGES_DIRECTORY}"`,

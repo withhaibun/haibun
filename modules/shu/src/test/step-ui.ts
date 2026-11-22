@@ -26,8 +26,8 @@ export function signedInAddress(address: string): string {
 	return address.replace("://", `://${encodeURIComponent(username)}:${encodeURIComponent(password)}@`);
 }
 
-/** Wrap steps as an activity: they run as hidden substeps, surfaced as the single line `as` (a lowercase declarative outcome like "the recipe is created", unique per feature, shown after the steps run). Spread `setup` before the scenarios, `call` at the point of use. */
-export function activity(as: string, ...steps: TKirejiStep[]): { setup: TKirejiStep[]; call: TKirejiStep[] } {
+/** Wrap steps as a wayfare: they run as hidden substeps, surfaced as the single line `as` (a lowercase declarative outcome like "the recipe is created", unique per feature, shown after the steps run). Spread `setup` before the scenarios, `call` at the point of use. */
+export function wayfare(as: string, ...steps: TKirejiStep[]): { setup: TKirejiStep[]; call: TKirejiStep[] } {
 	return { setup: [wayfareHeading(as), ...steps, `waypoint ${as}`], call: [as] };
 }
 
@@ -275,7 +275,7 @@ export function createStepUI(wp: WebPlaywright) {
 		return body;
 	}
 
-	/** Flat (inline) form: the ~9 mechanics emitted directly. Kept for callers that don't use the activity wrapper. */
+	/** Flat (inline) form: the ~9 mechanics emitted directly. Kept for callers that don't use the wayfare wrapper. */
 	function runStep(method: string, passes: boolean, params: Record<string, unknown> = {}, chosen: TByParam = {}, picked: TByParam = {}): TKirejiStep[] {
 		return buildStepBody(method, passes, params, chosen, picked);
 	}
@@ -291,17 +291,17 @@ export function createStepUI(wp: WebPlaywright) {
 		return runStep(method, false, params, chosen);
 	}
 
-	/** Activity form: switching to step mode + the step-caller mechanics run as hidden substeps, so the document shows one declarative line per call (e.g. "the root recipe is created"), shown after the steps run. Entering step mode is idempotent, so callers never add it themselves. */
-	function stepActivity(as: string, method: string, passes: boolean, params: Record<string, unknown> = {}): { setup: TKirejiStep[]; call: TKirejiStep[] } {
-		return activity(as, ...enterStepMode, ...buildStepBody(method, passes, params));
+	/** Wayfare form: switching to step mode + the step-caller mechanics run as hidden substeps, so the document shows one declarative line per call (e.g. "the root recipe is created"), shown after the steps run. Entering step mode is idempotent, so callers never add it themselves. */
+	function stepWayfare(as: string, method: string, passes: boolean, params: Record<string, unknown> = {}): { setup: TKirejiStep[]; call: TKirejiStep[] } {
+		return wayfare(as, ...enterStepMode, ...buildStepBody(method, passes, params));
 	}
 
 	function willPassStepForm(as: string, method: string, params: Record<string, unknown> = {}) {
-		return stepActivity(as, method, true, params);
+		return stepWayfare(as, method, true, params);
 	}
 
 	function willFailStepForm(as: string, method: string, params: Record<string, unknown> = {}) {
-		return stepActivity(as, method, false, params);
+		return stepWayfare(as, method, false, params);
 	}
 
 	/**

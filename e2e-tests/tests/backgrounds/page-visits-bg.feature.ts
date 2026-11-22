@@ -1,11 +1,11 @@
 import { withAction } from "@haibun/core/kireji/derivations/withAction.js";
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 
 import { WEB_SERVER } from "./int/web-server.feature.ts";
 
-const { activity, ensure } = withAction(new ActivitiesStepper());
+const { wayfare, ensure } = withAction(new WayfareStepper());
 const { set, compose, increment } = withAction(new VariablesStepper());
 
 /** The web server route that serves the pages. */
@@ -22,14 +22,14 @@ export const backgrounds: TKirejiExport = {
 		`Define reusable outcomes using web-playwright and variables.
 		Outcomes can capture page state and navigate efficiently.`,
 
-		activity({ activity: knowsTheSitePages }),
+		wayfare({ wayfare: knowsTheSitePages }),
 		set({ what: siteBase, value: `"${WEB_SERVER}${PAGES_ROUTE}/"` }),
 		compose({ what: haibunUrl, template: `{${siteBase}}haibun.html` }),
 		compose({ what: "mainUrl", template: `{${siteBase}}main.html` }),
 		set({ what: pagesVisited, value: "0" }),
 		`waypoint ${knowsTheSitePages} with variable ${siteBase} exists`,
 
-		activity({ activity: "Navigate to any site page" }),
+		wayfare({ wayfare: "Navigate to any site page" }),
 		ensure({ outcome: knowsTheSitePages }),
 		increment({ what: pagesVisited }),
 		"go to the {page} webpage",

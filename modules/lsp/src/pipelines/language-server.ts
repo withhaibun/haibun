@@ -35,9 +35,9 @@ const CAPABILITIES: InitializeResult = {
 const FEATURE_EXTENSION = ".feature";
 const MCP_STEPPER = "McpStepper";
 
-/** A stepper that selects the waypoints a document's lines apply: the activities stepper. */
+/** A stepper that selects the waypoints a document's lines apply: WayfareStepper. */
 type TResolvesFeatures = AStepper & { startFeatureResolution(path: string): void };
-/** A stepper that holds the backgrounds' waypoints: the activities stepper. */
+/** A stepper that holds the backgrounds' waypoints: WayfareStepper. */
 type THoldsBackgroundRules = AStepper & { forgetBackgroundRules(): void };
 /** A stepper that lists and calls tools: the MCP stepper. */
 type TCallsTools = AStepper & { getTools?(): unknown[]; executeTool?(name: string, args: Record<string, unknown>): Promise<unknown> };
@@ -284,7 +284,7 @@ export class LanguageServer {
 		for (const document of this.#ports.connection.documents()) if (pathOf(document.uri) !== path) void this.processDocument(document);
 	}
 
-	/** Starts each stepper's resolution of the document: the activities stepper then holds this document's waypoints and the backgrounds'. */
+	/** Starts each stepper's resolution of the document: WayfareStepper then holds this document's waypoints and the backgrounds'. */
 	#startResolution(path: string): void {
 		for (const stepper of this.#steppers) if (resolvesFeatures(stepper)) stepper.startFeatureResolution(path);
 	}

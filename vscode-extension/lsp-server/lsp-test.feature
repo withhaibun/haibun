@@ -32,7 +32,7 @@ This is prose.
 ;; Prose: Unrecognized text starting with Uppercase is treated as comment/prose. token: comment
 
 Did foobar
-;; Waypoint: dynamic step resolving to an Activity. Mapped to 'function'. token: function
+;; Waypoint: dynamic step resolving to a Wayfare. Mapped to 'function'. token: function
 
 ensure Ensured foobar
 ;; Assertion: 'ensure' is a step. 'Ensured foobar' is the valid inner step being checked. tokens: function (ensure), function (Ensured foobar - recursive)

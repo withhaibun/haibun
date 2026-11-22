@@ -174,8 +174,8 @@ describe("projectDomainChain", () => {
 			forward: [{ stepperName: "Cred", stepName: "issue", inputDomains: [], outputDomains: [d("vc")], readyToRun: true }],
 			goals: [{ domain: d("vc"), resolution: { verdict: "unknown" } }],
 			waypoints: [
-				{ outcome: "VC issued", method: "ActivitiesStepper-VC issued", ensured: false },
-				{ outcome: "Logged in as admin", method: "ActivitiesStepper-Logged in as admin", ensured: true },
+				{ outcome: "VC issued", method: "WayfareStepper-VC issued", ensured: false },
+				{ outcome: "Logged in as admin", method: "WayfareStepper-Logged in as admin", ensured: true },
 			],
 		};
 		const g = projectDomainChain(snap);
@@ -183,7 +183,7 @@ describe("projectDomainChain", () => {
 		const ensured = g.nodes.find((n) => n.id === waypointNodeId("Logged in as admin"));
 		expect(pending?.kind).toBe("waypoint-pending");
 		expect(pending?.link?.href).toBe("#?col=shu-affordances-panel&aff-waypoint=VC+issued");
-		expect(pending?.invokes).toEqual({ stepperName: "ActivitiesStepper", stepName: "VC issued" });
+		expect(pending?.invokes).toEqual({ stepperName: "WayfareStepper", stepName: "VC issued" });
 		expect(ensured?.kind).toBe("waypoint-ensured");
 	});
 });

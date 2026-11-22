@@ -2,7 +2,7 @@
 
 This document explains how Haibun processes feature files, grounded in a practical example: logging into a site, verifying all requests stay within allowed domains, and checking that the requests don't return 4xx/5xx or take longer than 5 seconds.
 
-The following concepts will be introduced: actuality, phases, steppers, domains, observations, quantifiers, activities, waypoints and proofs, and monitors.
+The following concepts will be introduced: actuality, phases, steppers, domains, observations, quantifiers, wayfares, waypoints and proofs, and monitors.
 
 ## Design Philosophy
 
@@ -151,7 +151,7 @@ For `every request in http-trace is variable request.status is less than 400`:
 
 ### Waypoint Resolution
 
-A waypoint is a rule, which ActivitiesStepper holds as resolution reaches its line. An `Wayfare:` runs to its last `waypoint` line, and each waypoint's activity is the activity's lines before it. The activity's title is the description of each waypoint it states, which the step input, the affordances, the step definitions and the language server show; a waypoint under an activity without a title is refused as resolution reaches it. A saved waypoint's title is its head, and a universal rule's description is its line. A feature's rule applies in that feature, and a background's or a saved waypoint's in every feature. A line unifies with a rule's head where the head's pattern parses it: the head is the waypoint's name after `dePolite`, and each placeholder takes the line's term, so `ensure The table is laid` unifies with `waypoint The table is laid with ...`, and `ensure dinner is ready` with `waypoint {m:meal} is ready with ...`. Such a line resolves to ActivitiesStepper's `apply` step, which holds the rule, and the logic engine applies it. A line that states a head alone runs the activity where the proof doesn't hold, and in a proof a head is a goal that its rule's proof proves. A head's proof is the reasoner's: `modules/logic/src/rules/waypoints.n3` states a waypoint's head as holding where each line of its proof holds, a head in a proof is a backward goal of the same EYE session, a step is a call of the line's proof, and a head whose proof doesn't hold is unknown, since a proof that doesn't hold doesn't make its head false (`modules/logic/src/pipelines/waypoints.ts`). The keys of the applications above a goal, each a head with its arguments, pass down across the proofs of steps whose statements nest a session of their own, so a head applied again below itself is unknown, and a proof that nests more than `MAX_NESTED_SESSIONS` sessions is refused as unknown. The waypoint effect performs a head in TypeScript (`modules/logic/src/pipelines/prove.ts`): ensure's proof, activity and proof again, P ∨ (¬P ∧ [A]P), a line run alone's proof and activity, P ∨ [A], and each application's record; the activity's lines are proved as a proof's steps are, and `haibun.pl` holds only the closed proof of a line. `ensure "domain"` ensures a domain goal: it proves the goal over the producer rules, and where only its plan would prove it, calls the plan's steps and proves the goal again; the resolver takes a line whose term names a registered domain to it, and every other `ensure` line to a waypoint's.
+A waypoint is a rule, which WayfareStepper holds as resolution reaches its line. A `Wayfare:` runs to its last `waypoint` line, and each waypoint's wayfare is the wayfare's lines before it. The wayfare's title is the description of each waypoint it states, which the step input, the affordances, the step definitions and the language server show; a waypoint under a wayfare without a title is refused as resolution reaches it. A saved waypoint's title is its head, and a universal rule's description is its line. A feature's rule applies in that feature, and a background's or a saved waypoint's in every feature. A line unifies with a rule's head where the head's pattern parses it: the head is the waypoint's name after `dePolite`, and each placeholder takes the line's term, so `ensure The table is laid` unifies with `waypoint The table is laid with ...`, and `ensure dinner is ready` with `waypoint {m:meal} is ready with ...`. Such a line resolves to WayfareStepper's `apply` step, which holds the rule, and the logic engine applies it. A line that states a head alone runs the wayfare where the proof doesn't hold, and in a proof a head is a goal that its rule's proof proves. A head's proof is the reasoner's: `modules/logic/src/rules/waypoints.n3` states a waypoint's head as holding where each line of its proof holds, a head in a proof is a backward goal of the same EYE session, a step is a call of the line's proof, and a head whose proof doesn't hold is unknown, since a proof that doesn't hold doesn't make its head false (`modules/logic/src/pipelines/waypoints.ts`). The keys of the applications above a goal, each a head with its arguments, pass down across the proofs of steps whose statements nest a session of their own, so a head applied again below itself is unknown, and a proof that nests more than `MAX_NESTED_SESSIONS` sessions is refused as unknown. The waypoint effect performs a head in TypeScript (`modules/logic/src/pipelines/prove.ts`): ensure's proof, wayfare and proof again, P ∨ (¬P ∧ [A]P), a line run alone's proof and wayfare, P ∨ [A], and each application's record; the wayfare's lines are proved as a proof's steps are, and `haibun.pl` holds only the closed proof of a line. `ensure "domain"` ensures a domain goal: it proves the goal over the producer rules, and where only its plan would prove it, calls the plan's steps and proves the goal again; the resolver takes a line whose term names a registered domain to it, and every other `ensure` line to a waypoint's.
 
 ## Phase 4: Executor
 
@@ -344,13 +344,13 @@ variable api_state is "loading"
 variable api_state is less than "complete"
 ```
 
-## Activities and Waypoints
+## Wayfares and Waypoints
 
-Activities implement idempotent, goal-oriented testing. A waypoint's proof is an arbitrary statement that resolves to true or false, like every statement in Haibun. 
+Wayfares implement idempotent, goal-oriented testing. A waypoint's proof is an arbitrary statement that resolves to true or false, like every statement in Haibun. 
 
 1. `ensure Outcome` first checks the proof (P)
-2. If proof passes, skip the activity (efficiency)
-3. If proof fails, run the activity (A), then re-check the proof
+2. If proof passes, skip the wayfare (efficiency)
+3. If proof fails, run the wayfare (A), then re-check the proof
 
 ```gherkin
 Wayfare: User is logged in
@@ -360,7 +360,7 @@ click "Sign In"
 set Logged in to true
 waypoint User authenticated with variable Logged in is true
 
-ensure User authenticated  ;; skips activity if already logged in
+ensure User authenticated  ;; skips wayfare if already logged in
 ```
 
 Waypoints can be parameterized:
@@ -392,7 +392,7 @@ and an instance's launch names it after the instance's directory in the same way
 group's directory as Node does, so a group doesn't name a parent path.
 
 What a feature needs running before its first step is the work of a stepper's start cycle where an option states it, rather
-than a step without a parameter: WebServerStepper's RPC serves `/rpc` on each feature's web server, ActivitiesStepper states
+than a step without a parameter: WebServerStepper's RPC serves `/rpc` on each feature's web server, WayfareStepper states
 each saved waypoint's rule from its record once the feature's store is open, and BROWSER_RELAY serves web-playwright's relay on
 the feature's web server. An application's steppers do the same, such as a store that opens as each feature starts. A service
 stays up after its features end where `HAIBUN_STAY` states it, which the launch of an instance sets, and its handshake states
@@ -418,7 +418,7 @@ that names the step; where a top-level constant names it, each read of the const
 call, as a page calls a step through the constant of its method. A family of steps that differ by one value is one step that
 takes the value, such as `use Authorization {scheme} header with {credentials}` and a scenario heading that starts with Pending.
 
-shu's `waypoints` base holds the waypoints of its views and of the ontology (`show the ontology of {term}`). Each head of a view names the view whose page it reads by its tag, and each activity calls only web-playwright's steps within
+shu's `waypoints` base holds the waypoints of its views and of the ontology (`show the ontology of {term}`). Each head of a view names the view whose page it reads by its tag, and each wayfare calls only web-playwright's steps within
 that view, reading the view's accessible document and the test ids every view shares:
 
 ```gherkin
@@ -501,7 +501,7 @@ whose components the views picker lists.
 |---------|---------------|
 | Haibun | `Backgrounds: name`, `Feature:`, `Scenario:`, `Pending scenario:`, `until statement within duration` |
 | VariablesStepper | `set var to "value"`, `variable var is "value"`, `set of domain is [values]`, `{value} is in {domain}`, `variable var is less than "value"`, `matches {var} with "pattern"`, `increment var` |
-| ActivitiesStepper | `Wayfare: name`, `waypoint Label with proof`, `ensure outcome`, `for every {x: domain} where body, head`, `after every StepperName, statement` |
+| WayfareStepper | `Wayfare: name`, `waypoint Label with proof`, `ensure outcome`, `for every {x: domain} where body, head`, `after every StepperName, statement` |
 | LogicStepper | `didn't statement`, `where condition, action`, `maybe statement`, `every x in domain is statement`, `some x in domain is statement`, `resolve goal`, `ensure "goal"`, `plan goal`, `advance plan plan with args`, `show the applicable steps` (with the chain's lint findings) |
 | DebuggerStepper | `debug step by step`; debugger commands: `step`, `continue`, `retry`, `next`, `fail`; `DEBUG_STEPPERS` names the steppers it pauses before as actuality starts |
 
@@ -618,14 +618,14 @@ For `.feature.ts` files, type-safe helpers generate BDD statements that support 
 import { withAction } from '@haibun/core/kireji/withAction.js';
 import type { TKirejiExport } from '@haibun/core/kireji/withAction.js';
 import VariablesStepper from '@haibun/core/steps/variables-stepper.js';
-import ActivitiesStepper from '@haibun/core/steps/wayfare-stepper.js';
+import WayfareStepper from '@haibun/core/steps/wayfare-stepper.js';
 
 const { set, compose } = withAction(new VariablesStepper());
-const { activity, ensure } = withAction(new ActivitiesStepper());
+const { wayfare, ensure } = withAction(new WayfareStepper());
 
 export const backgrounds: TKirejiExport = {
     'Login setup': [
-        activity({ activity: 'Setup authentication' }),
+        wayfare({ wayfare: 'Setup authentication' }),
         set({ what: 'baseUrl', value: 'https://example.com' }),
         compose({ what: 'loginUrl', template: '{baseUrl}/login' }),
         'waypoint Authentication ready with variable baseUrl exists',
@@ -724,7 +724,7 @@ prose rules check "the run", the graph view's presenter is a view component, and
 | a level in progress or ended | running, ended | `schema:ActiveActionStatus`, `schema:CompletedActionStatus` | `"pending"`, `"skipped"` |
 | how a level ended | passed, failed, untested | `earl:passed`, `earl:failed`, `earl:untested` | `"completed"`, `TOutcome` |
 | how a goal ended | proved, refuted, unknown, contradiction | `earl:passed`, `earl:failed`, `earl:cantTell`, `hbn:contradiction` | `speculative`, `"authoritative"`, `maybe-outcome`, `"satisfied"`, `"unreachable"` |
-| a rule | waypoint, with a head, a proof and an activity | `hbn:Waypoint` | `virtual step`, `declarative waypoint`, `imperative waypoint` |
+| a rule | waypoint, with a head, a proof and a wayfare | `hbn:Waypoint` | `virtual step`, `declarative waypoint`, `imperative waypoint` |
 | the calls a proof leaves to make | plan | `prov:Plan` | `michi` |
 | a declared step | step, named by its method | `hbn:` and the method | `stepper action` |
 | what a capability allows | action | `allowedAction` | `granted`, `invoked` |

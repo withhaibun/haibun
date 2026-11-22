@@ -9,7 +9,7 @@ import { statementList, UNTIL_RETRY_MS } from "./domains/readings.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -20,7 +20,7 @@ import { DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 
-const STEPPERS = [Haibun, TestSteps, VariablesStepper, ActivitiesStepper, LogicStepper];
+const STEPPERS = [Haibun, TestSteps, VariablesStepper, WayfareStepper, LogicStepper];
 
 /** A stepper that declares a step that reads as until without stating how long it proves its statements again. */
 class UntilWithoutDuration extends AStepper {
@@ -109,12 +109,12 @@ const READINGS: [string, string, boolean][] = [
 	["until holds once its statement holds", 'set ready to "yes"\nuntil variable ready is "yes" within 1s', true],
 	["until is refuted where its statement doesn't hold in time", 'set ready to "yes"\ndidn\'t until variable ready is "never" within 300ms', true],
 	[
-		"ensure runs the activity where the proof is refuted",
+		"ensure runs the wayfare where the proof is refuted",
 		`${FEATURE_HEADING.wayfare}: Count\nset runs to "1"\nwaypoint Counted with variable runs is "1"\nensure Counted\nvariable runs is "1"`,
 		true,
 	],
 	[
-		"ensure is unknown where the activity doesn't prove the proof",
+		"ensure is unknown where the wayfare doesn't prove the proof",
 		`${FEATURE_HEADING.wayfare}: Unset\nset left to "no"\nwaypoint It is set with variable left is "yes"\nset outcome from maybe ensure It is set\nvariable outcome.verdict is "unknown"`,
 		true,
 	],

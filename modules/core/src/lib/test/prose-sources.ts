@@ -136,7 +136,6 @@ const FEATURE_MARKUP = /^(?:\*\*|\[|#|>|\(|\d+[.)]\s|["“][^"”\s]+(?:\s+[^"�
 /** A step's quoted argument, read as prose where it holds a sentence of four or more words. */
 const QUOTED_ARGUMENT = /"([^"]+)"/g;
 const QUOTED_SENTENCE = /^\S+(?:\s+\S+){3,}.*[.?!]$/;
-const ACTIVITY_LINE = WAYFARE_HEADING_LINE;
 const WAYPOINT_LINE = /^waypoint\s+(.+)$/i;
 const WAYPOINT_RESOLVES = /^(.+?)\s+resolves\s+\S+$/i;
 const WAYPOINT_PROOF = " with ";
@@ -720,9 +719,9 @@ function waypointOutcome(declared: string): string {
 	return (proof === -1 ? declared : declared.slice(0, proof)).trim();
 }
 
-/** A feature line that invokes an activity or a waypoint the feature text declares, or the heading of an activity whose name a waypoint declares. */
+/** A feature line that invokes a wayfare or a waypoint the feature text declares, or the heading of a wayfare whose name a waypoint declares. */
 function invokesDeclared(lines: readonly string[]): (line: string) => boolean {
-	const activities = new Set(lines.flatMap((line) => ACTIVITY_LINE.exec(line)?.[1]?.trim() ?? []));
+	const wayfares = new Set(lines.flatMap((line) => WAYFARE_HEADING_LINE.exec(line)?.[1]?.trim() ?? []));
 	const waypoints = lines.flatMap((line) => {
 		const declared = WAYPOINT_LINE.exec(line)?.[1];
 		if (declared === undefined) return [];
@@ -733,8 +732,8 @@ function invokesDeclared(lines: readonly string[]): (line: string) => boolean {
 	});
 	const isOutcome = (text: string) => waypoints.some((waypoint) => waypoint.test(text));
 	return (line) => {
-		const activity = ACTIVITY_LINE.exec(line)?.[1]?.trim();
-		return activities.has(line) || isOutcome(line) || (activity !== undefined && isOutcome(activity));
+		const wayfare = WAYFARE_HEADING_LINE.exec(line)?.[1]?.trim();
+		return wayfares.has(line) || isOutcome(line) || (wayfare !== undefined && isOutcome(wayfare));
 	};
 }
 

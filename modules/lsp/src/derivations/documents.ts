@@ -2,7 +2,7 @@
 import { KIREJI_TYPE_NAMES } from "../domains/lsp.js";
 
 const FILE_SCHEME = "file://";
-/** The directory a background file is in, as the activities stepper reads it. */
+/** The directory a background file is in, as WayfareStepper reads it. */
 const BACKGROUNDS_DIRECTORY = "/backgrounds/";
 const TYPESCRIPT_LANGUAGES = new Set(["typescript", "typescriptreact"]);
 const TYPESCRIPT_EXTENSION = ".ts";

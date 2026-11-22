@@ -40,7 +40,7 @@ describe("LSP completion", () => {
 			description: "Cook a meal",
 			pattern: "{m: waypoint-argument} is ready",
 			proof: [],
-			activity: [],
+			wayfare: [],
 			source: { path: "/b/meals.feature", lineNumber: 3 },
 			library: "/b/meals.feature",
 		};

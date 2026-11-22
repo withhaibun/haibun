@@ -163,7 +163,7 @@ export class Resolver {
 						actionName: "directive",
 						step: {
 							exact: actionable,
-							description: "A placeholder for a line a stepper's resolveFeatureLine hook consumes, such as an Activity or a Backgrounds line; it passes without running an action.",
+							description: "A placeholder for a line a stepper's resolveFeatureLine hook consumes, such as a Wayfare or a Backgrounds line; it passes without running an action.",
 							action: async () => ({ ok: true }),
 						},
 					},

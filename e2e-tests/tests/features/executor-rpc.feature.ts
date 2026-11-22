@@ -5,17 +5,17 @@
  * An RPC call enters the same path at dispatchStep. dispatchStep reads every step's handler from StepRegistry. The scenarios exercise:
  * - a step that sets a variable and a step that reads it
  * - two variables that separate steps set and read
- * - an activity on the same executor path
+ * - a wayfare on the same executor path
  */
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { withAction } from "@haibun/core/kireji/derivations/withAction.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 
 const { feature, scenario } = withAction(new Haibun());
 const { set, is } = withAction(new VariablesStepper());
-const { activity, ensure } = withAction(new ActivitiesStepper());
+const { wayfare, ensure } = withAction(new WayfareStepper());
 
 export const features: TKirejiExport = {
 	"Executor RPC dispatch": [
@@ -33,8 +33,8 @@ export const features: TKirejiExport = {
 		is({ what: "first", value: '"foo"' }),
 		is({ what: "second", value: '"bar"' }),
 
-		scenario({ scenario: "Activities use the same executor path" }),
-		activity({ activity: "Prepare state" }),
+		scenario({ scenario: "Wayfares use the same executor path" }),
+		wayfare({ wayfare: "Prepare state" }),
 		set({ what: "status", value: '"ready"' }),
 		ensure({ outcome: `variable status is "ready"` }),
 	],

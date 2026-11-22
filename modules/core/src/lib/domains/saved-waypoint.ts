@@ -1,4 +1,4 @@
-/** The saved waypoint type: the head of a waypoint and the lines of its activity, which ActivitiesStepper states again after a
+/** The saved waypoint type: the head of a waypoint and the lines of its wayfare, which WayfareStepper states again after a
  *  restart. */
 import { z } from "zod";
 import { PROV_PLAN, SCHEMA_HOW_TO } from "./vocabularies.js";
@@ -14,18 +14,18 @@ export const SavedWaypointSchema = PersistedVertexSchema.extend({
 	generatedAtTime: z.string(),
 });
 export type TSavedWaypoint = z.infer<typeof SavedWaypointSchema>;
-/** A saved waypoint's record. It holds the head, the lines of the activity in order, and the source path. ActivitiesStepper
+/** A saved waypoint's record. It holds the head, the lines of the wayfare in order, and the source path. WayfareStepper
  *  reads these records as each feature starts, so a waypoint saved before a restart applies again. The type is a schema.org
  *  HowTo whose steps are the lines. */
 export const savedWaypointDomainDefinition: TDomainDefinition = {
 	selectors: [SAVED_WAYPOINT_DOMAIN],
 	schema: SavedWaypointSchema,
-	description: "A saved waypoint's head and the lines its activity runs. Its rule is stated again as each feature starts after a restart.",
+	description: "A saved waypoint's head and the lines its wayfare runs. Its rule is stated again as each feature starts after a restart.",
 	topology: {
 		persistedAs: SAVED_WAYPOINT_LABEL,
 		accessLevel: Access.private,
 		type: SCHEMA_HOW_TO,
-		// A waypoint's lines are the steps its activity takes: a PROV plan.
+		// A waypoint's lines are the steps its wayfare takes: a PROV plan.
 		subClassOf: PROV_PLAN,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, lines: LinkRelations.STEP.rel, source: LinkRelations.SOURCE_PATH.rel },

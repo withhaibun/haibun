@@ -16,7 +16,7 @@ import { callStepFrom } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { REFUSED_CALL_STATUS, RPC_PROTOCOL, RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
@@ -105,7 +105,7 @@ describe("capability on every call", () => {
 		};
 		const result = await passWithDefaults(
 			[feature],
-			[WebServerStepper, McpStepper, Haibun, VariablesStepper, ActivitiesStepper, AuthorityStepper, SurfacesStepper, LogicStepper],
+			[WebServerStepper, McpStepper, Haibun, VariablesStepper, WayfareStepper, AuthorityStepper, SurfacesStepper, LogicStepper],
 			options,
 		);
 		expect(result.ok).toBe(true);

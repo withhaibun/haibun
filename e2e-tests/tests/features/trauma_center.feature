@@ -14,7 +14,7 @@ Feature: Patient Rights and Hospital Journey
 
   Wayfare: Care Standards
   
-  Staff record their commitment to a patient right that needs to be upheld. This activity sets the right's status to Respected.
+  Staff record their commitment to a patient right that needs to be upheld. This wayfare sets the right's status to Respected.
   set {right} status to "Respected"
   waypoint Right to {right} is upheld with variable {right} status is "Respected"
   

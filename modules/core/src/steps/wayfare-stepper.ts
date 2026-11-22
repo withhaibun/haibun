@@ -10,7 +10,7 @@ import type { TWaypointEntry } from "../lib/domains/goal-resolution.js";
 import { stepMethodName } from "../lib/steps/domains/step-method.js";
 import { phraseParts } from "../lib/steps/domains/phrase.js";
 import { refDomainKey } from "../lib/domains/domains.js";
-import { ACTIVITIES_ACTIONS, ACTIVITIES_STEPPER } from "./domains/wayfare-actions.js";
+import { WAYFARE_ACTIONS, WAYFARE_STEPPER } from "./domains/wayfare-actions.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
@@ -30,18 +30,18 @@ const WAYPOINT_PROOF = " with ";
 /** The line that states a universal rule. */
 const UNIVERSAL_LINE = new RegExp(`^for every ${UNIVERSAL.source.slice(1)}`);
 /** The step that ensures a waypoint, which the affordances offer for each waypoint. */
-const ENSURE = stepMethodName(ACTIVITIES_STEPPER, "ensure");
+const ENSURE = stepMethodName(WAYFARE_STEPPER, "ensure");
 
 /** A wayfare's lines by their index: its `Wayfare:` line, the waypoint lines that state its rules, and its last line. */
-type TActivityBlock = { start: number; waypoints: number[]; end: number };
-const blocksOfLines = new WeakMap<readonly string[], TActivityBlock[]>();
+type TWayfareBlock = { start: number; waypoints: number[]; end: number };
+const blocksOfLines = new WeakMap<readonly string[], TWayfareBlock[]>();
 
 /** Each wayfare that a feature's lines state, read once for each list of lines. A wayfare runs from its `Wayfare:` line to
  *  its last waypoint, or to the line before the next heading where it doesn't state a waypoint. */
-function activityBlocks(lines: readonly string[]): TActivityBlock[] {
+function wayfareBlocks(lines: readonly string[]): TWayfareBlock[] {
 	const held = blocksOfLines.get(lines);
 	if (held !== undefined) return held;
-	const blocks: TActivityBlock[] = [];
+	const blocks: TWayfareBlock[] = [];
 	let open: { start: number; waypoints: number[] } | undefined;
 	const close = (before: number) => {
 		const last = open?.waypoints.at(-1);
@@ -68,12 +68,12 @@ function headOf(written: string): Pick<TWaypointRule, "head" | "pattern"> {
 }
 
 /**
- * Holds a waypoint's rule from each `waypoint` line of an activity, each universal and each saved waypoint, and the rules over
+ * Holds a waypoint's rule from each `waypoint` line of a wayfare, each universal and each saved waypoint, and the rules over
  * step records that `after every` states. A line that unifies with a rule's head resolves to the `apply` step, which holds the
- * rule. The logic engine proves `ensure H` as P ∨ (¬P ∧ [A]P): either the proof P holds, or the activity A runs and then P holds.
+ * rule. The logic engine proves `ensure H` as P ∨ (¬P ∧ [A]P): either the proof P holds, or the wayfare A runs and then P holds.
  */
-export class ActivitiesStepper extends AStepper implements IHasCycles {
-	description = "Define and reuse activities with waypoints and proofs";
+export class WayfareStepper extends AStepper implements IHasCycles {
+	description = "Define and reuse wayfares with waypoints and proofs";
 
 	steppers: AStepper[] = [];
 	/** Each rule a waypoint states. A feature's rule applies in that feature, and a background's or a saved one in every feature. */
@@ -125,9 +125,9 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 	readonly steps = declareSteps({
 		saveWaypoint: {
 			description:
-				"Saves a waypoint whose activity is these lines, and states its rule, which then applies in every feature. The step refuses a line that doesn't resolve to one step and a head that is already a rule's, before it states the rule. Saving a head again with the same lines returns the existing record.",
+				"Saves a waypoint whose wayfare is these lines, and states its rule, which then applies in every feature. The step refuses a line that doesn't resolve to one step and a head that is already a rule's, before it states the rule. Saving a head again with the same lines returns the existing record.",
 			gwta: `save waypoint {outcome: ${DOMAIN_TITLE}} doing {statements: ${DOMAIN_STATEMENT_LINES}}`,
-			capability: ACTIVITIES_ACTIONS.saveWaypoint,
+			capability: WAYFARE_ACTIONS.saveWaypoint,
 			contract: { products: SAVED_WAYPOINT_DOMAIN, written: WRITE_VERB.merge, changes: [] },
 			action: async ({ outcome, statements }, featureStep) => actionOKWithProducts(await this.saveWaypoint(outcome, statements, featureStep.source?.path ?? SAVED_WAYPOINT_SOURCE)),
 		},
@@ -135,26 +135,26 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 			description:
 				"Runs a saved waypoint's lines in order under this step, by the waypoint's head. A line written before the waypoint was saved, or resolved on a host that doesn't hold the waypoint, uses this step in place of the head.",
 			gwta: `run the saved waypoint {waypoint: ${refDomainKey(SAVED_WAYPOINT_DOMAIN)}}`,
-			capability: ACTIVITIES_ACTIONS.runSavedWaypoint,
+			capability: WAYFARE_ACTIONS.runSavedWaypoint,
 			contract: { changes: [] },
 			action: async ({ waypoint }, featureStep) => {
 				const rule = this.rules.find(({ head, saved }) => saved === true && head === waypoint.id);
 				if (rule === undefined) return actionNotOK(`"${waypoint.id}" isn't a waypoint saved here`);
 				const world = this.getWorld();
-				const lines = rule.activity.flatMap((line) => findFeatureStepsFromStatement(line.in, this.steppers, world, line.source?.path, [0]));
+				const lines = rule.wayfare.flatMap((line) => findFeatureStepsFromStatement(line.in, this.steppers, world, line.source?.path, [0]));
 				const ran = await proveStatements(stepperContext(world, this.steppers), featureStep, lines);
 				return ran.ok ? OK : actionNotOK(ran.errorMessage);
 			},
 		},
-		activity: {
-			gwta: `${FEATURE_HEADING.wayfare}: {activity: ${DOMAIN_TITLE}}`,
+		wayfare: {
+			gwta: `${FEATURE_HEADING.wayfare}: {wayfare: ${DOMAIN_TITLE}}`,
 			description: "Marks a wayfare heading. Its lines define the steps of each waypoint it states, and don't run where the feature reaches the heading.",
 			contract: { changes: [] },
 			action: () => OK,
-			// An activity's lines are the activity of each waypoint it states, and don't run where the feature reaches them.
+			// A wayfare's lines are the wayfare of each waypoint it states, and don't run where the feature reaches them.
 			resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, allLines?: string[], lineIndex?: number, actualSourcePath?: string) => {
 				if (allLines === undefined || lineIndex === undefined) return false;
-				const block = activityBlocks(allLines).find(({ start, end }) => start <= lineIndex && lineIndex <= end);
+				const block = wayfareBlocks(allLines).find(({ start, end }) => start <= lineIndex && lineIndex <= end);
 				if (block === undefined) return false;
 				if (block.waypoints.includes(lineIndex)) this.state(this.ruleOf(line, path, allLines, block.start, lineIndex, actualSourcePath));
 				return true;
@@ -162,14 +162,14 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 		},
 		waypointWithProof: {
 			gwta: `waypoint {outcome: ${DOMAIN_TITLE}} with {proof:${DOMAIN_STATEMENT}}`,
-			precludes: [`${ACTIVITIES_STEPPER}.waypointLabel`],
+			precludes: [`${WAYFARE_STEPPER}.waypointLabel`],
 			description: "States a waypoint's rule, whose head holds where its proof holds. Where a feature reaches the line, its proof is proved.",
 			contract: { changes: [] },
 			reading: READING.waypoint,
 		},
 		waypointLabel: {
 			gwta: `waypoint {outcome: ${DOMAIN_TITLE}}`,
-			description: "States a waypoint whose activity runs where its line is proved.",
+			description: "States a waypoint whose wayfare runs where its line is proved.",
 			contract: { changes: [] },
 			reading: READING.waypoint,
 		},
@@ -202,7 +202,7 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 					description: featureStep.in,
 					pattern: "",
 					proof: [{ in: statement, source }],
-					activity: [],
+					wayfare: [],
 					source,
 					library: this.feature,
 					scope: this.feature,
@@ -213,7 +213,7 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 		},
 		ensure: {
 			description:
-				"Proves a waypoint's head: where its proof doesn't hold, its activity runs and its proof is proved again, P ∨ (¬P ∧ [A]P). The record of the waypoint states each part of the proof.",
+				"Proves a waypoint's head: where its proof doesn't hold, its wayfare runs and its proof is proved again, P ∨ (¬P ∧ [A]P). The record of the waypoint states each part of the proof.",
 			gwta: `ensure {outcome:${DOMAIN_STATEMENT}}`,
 			unique: true,
 			contract: { changes: [] },
@@ -221,11 +221,11 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 		},
 		apply: {
 			description:
-				"Applies the rule of a waypoint whose head a line unifies with: the head's pattern parses the line, and each placeholder takes the line's term. The line alone proves the rule's proof and runs its activity where the proof doesn't hold, P ∨ [A]. In a proof, the line is a goal that the rule's proof proves.",
+				"Applies the rule of a waypoint whose head a line unifies with: the head's pattern parses the line, and each placeholder takes the line's term. The line alone proves the rule's proof and runs its wayfare where the proof doesn't hold, P ∨ [A]. In a proof, the line is a goal that the rule's proof proves.",
 			rules: () => this.inScope().filter(({ after }) => after === undefined),
 			// A step's own pattern takes a line that a head starting with a placeholder also parses, such as not {head}.
 			fallback: true,
-			capability: ACTIVITIES_ACTIONS.applyWaypoint,
+			capability: WAYFARE_ACTIONS.applyWaypoint,
 			reading: READING.apply,
 		},
 	});
@@ -277,9 +277,9 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 			throw new Error(`the waypoint "${rule.head}" is stated at ${ruleStatedAt(held)} and at ${ruleStatedAt(rule)}; state each waypoint once`);
 	}
 
-	/** The rule a waypoint line of an activity states: its head, its proof, the activity's lines before it that don't state a
-	 *  waypoint, and its description, the activity's title, or `stating`, the line of a universal rule. A background's rule
-	 *  applies in every feature, and a feature's in that feature. Throws where the activity's title is empty. */
+	/** The rule a waypoint line of a wayfare states: its head, its proof, the wayfare's lines before it that don't state a
+	 *  waypoint, and its description, the wayfare's title, or `stating`, the line of a universal rule. A background's rule
+	 *  applies in every feature, and a feature's in that feature. Throws where the wayfare's title is empty. */
 	private ruleOf(line: string, path: string, lines: readonly string[], start: number, at: number, actualSourcePath: string | undefined, stating?: string): TWaypointRule {
 		const stated = WAYPOINT_LINE.exec(line);
 		const declared = stated?.[1];
@@ -293,7 +293,7 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 			throw new Error(
 				`the waypoint "${written}" at ${source}:${at + 1} is under a wayfare without a title, which is its description. Title the wayfare's line, as ${FEATURE_HEADING.wayfare}: {what it does}.`,
 			);
-		const activity = lines.slice(start + 1, at).flatMap((raw, offset) => {
+		const wayfare = lines.slice(start + 1, at).flatMap((raw, offset) => {
 			const statement = getActionable(raw);
 			return statement === "" || WAYPOINT_LINE.test(statement) ? [] : [{ in: statement, source: { lineNumber: start + offset + 2, path: source } }];
 		});
@@ -303,14 +303,14 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 			...headOf(written),
 			description: titled,
 			proof: proof === undefined ? [] : [{ in: proof, source: { path: source } }],
-			activity,
+			wayfare,
 			source: { path: source, lineNumber: at + 1 },
 			...where,
 		};
 	}
 
 	/**
-	 * Saves a waypoint whose activity is `lines`, which applies in every feature, and returns its record, which dispatch writes.
+	 * Saves a waypoint whose wayfare is `lines`, which applies in every feature, and returns its record, which dispatch writes.
 	 * `source` is the source path the record holds. The head is `written` after dePolite, as a waypoint line's head is.
 	 */
 	async saveWaypoint(written: string, lines: string[], source: string): Promise<TSavedWaypoint> {
@@ -326,7 +326,7 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 	}
 
 	/** States the rules of saved waypoints as `saveWaypoint` does, without writing their records again. Applying one requires
-	 *  ACTIVITIES_ACTIONS.applyWaypoint, as applying any waypoint does, and running its lines ACTIVITIES_ACTIONS.runSavedWaypoint. Throws before it states any rule where a line doesn't
+	 *  WAYFARE_ACTIONS.applyWaypoint, as applying any waypoint does, and running its lines WAYFARE_ACTIONS.runSavedWaypoint. Throws before it states any rule where a line doesn't
 	 *  resolve to one step or a rule already has the head. */
 	private registerSavedWaypoints(saved: Pick<TSavedWaypoint, "id" | "lines" | "source">[]): void {
 		const resolver = new Resolver(runSteppers(this.getWorld()), []);
@@ -347,7 +347,7 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 				...headOf(id),
 				description: id,
 				proof: [],
-				activity: lines.map((line) => ({ in: line, source: { path: source } })),
+				wayfare: lines.map((line) => ({ in: line, source: { path: source } })),
 				source: { path: source },
 				library: SAVED,
 				saved: true,
@@ -355,4 +355,4 @@ export class ActivitiesStepper extends AStepper implements IHasCycles {
 	}
 }
 
-export default ActivitiesStepper;
+export default WayfareStepper;

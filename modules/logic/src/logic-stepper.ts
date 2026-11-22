@@ -15,7 +15,7 @@ import {
 import { actionNotOK, actionOK, actionOKWithProducts, errorDetail, getStepperOption } from "@haibun/core/lib/domains/util.js";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
-import { ACTIVITIES_STEPPER } from "@haibun/core/steps/domains/wayfare-actions.js";
+import { WAYFARE_STEPPER } from "@haibun/core/steps/domains/wayfare-actions.js";
 import { z } from "zod";
 import { Access, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
@@ -120,7 +120,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 	};
 
 	/** The domain goal ensure takes, whose refusal of a term that doesn't name a registered domain leaves a line that states a
-	 *  waypoint's head to the activities' ensure. */
+	 *  waypoint's head to the wayfares' ensure. */
 	private readonly domainGoalDomain: TDomainDefinition = {
 		selectors: [DOMAIN_DOMAIN_GOAL],
 		schema: z.string().min(1),
@@ -207,7 +207,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		},
 		ensure: {
 			gwta: `ensure {goal: ${DOMAIN_DOMAIN_GOAL}}`,
-			precludes: [`${ACTIVITIES_STEPPER}.ensure`],
+			precludes: [`${WAYFARE_STEPPER}.ensure`],
 			unique: true,
 			description:
 				"Proves a domain goal, and where only its plan would prove it, calls each step of its first plan under this step and proves the goal again. A plan whose steps take a value from the caller is advanced one step at a time with plan. A line that states a waypoint's head ensures the waypoint.",

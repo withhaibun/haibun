@@ -6,7 +6,7 @@ import { Resolver } from "../lib/actuality/pipelines/resolver.js";
 import TestSteps from "../lib/test/TestSteps.js";
 import Haibun from "./haibun-stepper.js";
 import VariablesSteppers from "./variables-stepper.js";
-import { ActivitiesStepper } from "./wayfare-stepper.js";
+import { WayfareStepper } from "./wayfare-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionOK } from "../lib/domains/util.js";
 import { itemAt } from "../lib/domains/item-at.js";
@@ -451,22 +451,19 @@ describe("backgrounds", () => {
 		expect(bgLineNumbers).toEqual([1, 2]);
 	});
 
-	it("activity block steps have correct lineNumber and folder path", async () => {
-		const background = {
-			path: "/backgrounds/bg.feature",
-			content: `${FEATURE_HEADING.wayfare}: Test Activity\n    set x to "1"\n    waypoint Test Activity with variable x is "1"`,
-		};
-		const feature = { path: "/features/test.feature", content: "Backgrounds: bg\nScenario: Run Activity\n    ensure Test Activity" };
+	it("wayfare steps have correct lineNumber and folder path", async () => {
+		const background = { path: "/backgrounds/bg.feature", content: `${FEATURE_HEADING.wayfare}: Test Wayfare\n    set x to "1"\n    waypoint Test Wayfare with variable x is "1"` };
+		const feature = { path: "/features/test.feature", content: "Backgrounds: bg\nScenario: Run Wayfare\n    ensure Test Wayfare" };
 
-		const result = await passWithDefaults([feature], [Haibun, ActivitiesStepper, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
+		const result = await passWithDefaults([feature], [Haibun, WayfareStepper, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 
-		const activityStep = itemAt(result.featureResults, 0).stepResults.find((r) => r.in === 'set x to "1"');
-		expect(activityStep).toBeDefined();
-		expect(activityStep?.lineNumber, "an activity's line states its own line").toBe(2);
-		expect(activityStep?.path).toBe("test_base/backgrounds/bg.feature");
+		const wayfareStep = itemAt(result.featureResults, 0).stepResults.find((r) => r.in === 'set x to "1"');
+		expect(wayfareStep).toBeDefined();
+		expect(wayfareStep?.lineNumber, "a wayfare's line states its own line").toBe(2);
+		expect(wayfareStep?.path).toBe("test_base/backgrounds/bg.feature");
 
-		const waypointStep = itemAt(result.featureResults, 0).stepResults.find((r) => r.in === "Test Activity");
+		const waypointStep = itemAt(result.featureResults, 0).stepResults.find((r) => r.in === "Test Wayfare");
 		expect(waypointStep?.lineNumber, "the record of the head an ensure line states names that line").toBe(3);
 		expect(waypointStep?.path).toBe("test_base/features/test.feature");
 	});

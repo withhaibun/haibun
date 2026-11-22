@@ -21,7 +21,7 @@ The main focus is Web applications, however Haibun provides steppers for other e
 ### Case sensitivity rule
 
 **Prose** (description) lines start with **uppercase or symbols**, analogous to the objective prose of Haibun.
-**Steps** statements start with **lowercase** letters, analogous to the haikus of Haibun. Exceptions are Feature, Scenario and defined Activities.
+**Steps** statements start with **lowercase** letters, analogous to the haikus of Haibun. Exceptions are Feature, Scenario and defined Wayfares.
 
     set example to "test"
     variable example is "test"
@@ -44,7 +44,7 @@ Variables enable parameterization and reusable test configurations between envir
 
 ### Scoping
 
-Variables and domains have Feature scope. They are maintained between activities and scenarios, and cleared between features. NB haibun doesn't mitigate variable collisions and side effects currently. Use meaningful and specific variable names.
+Variables and domains have Feature scope. They are maintained between wayfares and scenarios, and cleared between features. NB haibun doesn't mitigate variable collisions and side effects currently. Use meaningful and specific variable names.
 
     set v to 1
 
@@ -176,11 +176,11 @@ For explicit domain assignment:
 
 ## Step Arguments & Interpolation
 
-Steps can accept arguments using `{curly_braces}` in definitions. Inside activities, bound variables are accessible by name.
+Steps can accept arguments using `{curly_braces}` in definitions. Inside wayfares, bound variables are accessible by name.
 
-In Definitions: `waypoint Initialize entities for {name}` creates a variable `name` available inside the activity.
+In Definitions: `waypoint Initialize entities for {name}` creates a variable `name` available inside the wayfare.
 
-Inside the activity `{name}` is the value the waypoint was called with, resolved as any variable is. In a variable's name it fills that part of the name. In backticks it names the variable to read.
+Inside the wayfare `{name}` is the value the waypoint was called with, resolved as any variable is. In a variable's name it fills that part of the name. In backticks it names the variable to read.
 
 In Steps: `set published to article` uses the value of the variable `article`.
 
@@ -341,11 +341,11 @@ Backgrounds are stored in the backgrounds folder at the same level as features. 
 
 ### Backgrounds
 
-Backgrounds are reusable steps that can be explicitly invoked with `Backgrounds: flows/login, flows/portal`, etc. It can become unweildy to manage many backgrounds, so using activities and waypoints may be preferred.
+Backgrounds are reusable steps that can be explicitly invoked with `Backgrounds: flows/login, flows/portal`, etc. It can become unweildy to manage many backgrounds, so using wayfares and waypoints may be preferred.
 
-## Activities & waypoints
+## Wayfares & waypoints
 
-Activities and waypoints enable reusable goal-oriented, idempotent tests. They are best stored in backgrounds, where they will be discovered without explicit imports (missing waypoints or duplicate naming results in errors).
+Wayfares and waypoints enable reusable goal-oriented, idempotent tests. They are best stored in backgrounds, where they will be discovered without explicit imports (missing waypoints or duplicate naming results in errors).
 
 A step is a general-purpose primitive. A combination of primitives that features state as one outcome is a waypoint in its module's library, `@haibun/<module>/waypoints`, which a group names beside its own base (`haibun-cli -c tests/config.json tests,@haibun/cli/waypoints`) and an instance's launch names after its directory. Each library's background exports its heads as functions, which a feature imports to state a head. To find a head, type in the actions bar's step input, which lists each head marked `waypoint · <library>`, or read `show step definitions`, whose predicates name each head's library. A list a read returns is narrowed, counted, limited, ordered and bounded by time with the list combinators, such as `matching "GraphStepper-", show steps` (see [architecture](docs/architecture.md#list-combinators)). A step without a parameter doesn't start or keep something: a stepper starts what each feature needs as the feature starts, where an option states it, such as `HAIBUN_O_WEBSERVERSTEPPER_RPC`, which serves `/rpc` on each feature's server, and a service stays up after its features where `HAIBUN_STAY` states it, which an instance's launch sets. A family of steps that differ by one value is one step that takes it, such as `use Authorization Basic header with "user:password"` and `use Authorization Bearer header with token`. `scripts/rules.test.ts` holds a repository's steps to these rules, through core's rule suite (see [architecture](docs/architecture.md#waypoint-libraries)).
 
@@ -359,25 +359,25 @@ The list combinators compose before a comma, innermost first. A count states how
     for each step of whose "method" matches "Haibun-show", show steps: matching step.method, show steps
 
 
-A module holds the waypoints every group uses in a base of backgrounds, which a group names beside its own base. shu's `waypoints` base holds the waypoints of its views, which call web-playwright's steps within a view, so a feature states what a view shows without a step of its own. Its waypoints over the registered domains state what the Domain records hold as a phrase, `the domains hold {key}` and `domain {key} is a view drawn by {component}`, so a feature doesn't write a graph query. A graph view's waypoints read its accessible document: the nodes it names, the active, dimmed and pinned states, the group titles and the lifelines. A head every view benefits from is general, and a head for what only the graph draws names the graph (see [architecture](docs/architecture.md#activities-and-waypoints)).
+A module holds the waypoints every group uses in a base of backgrounds, which a group names beside its own base. shu's `waypoints` base holds the waypoints of its views, which call web-playwright's steps within a view, so a feature states what a view shows without a step of its own. Its waypoints over the registered domains state what the Domain records hold as a phrase, `the domains hold {key}` and `domain {key} is a view drawn by {component}`, so a feature doesn't write a graph query. A graph view's waypoints read its accessible document: the nodes it names, the active, dimmed and pinned states, the group titles and the lifelines. A head every view benefits from is general, and a head for what only the graph draws names the graph (see [architecture](docs/architecture.md#wayfares-and-waypoints)).
 
 NB The ensure pattern guarantees prerequisites, not outcomes. Use ensure to establish the starting state required for a test (e.g. auth or database setup). Avoid using ensure to enforce the primary behavior under test, as it may obscure failure logic by "correcting" it.
 
 ```mermaid
 graph TD
     A[Start 'ensure Goal'] --> B{Check Goal Proof}
-    B -- Pass --> C[Skip Activity - Idempotent]
-    B -- Fail --> D[Run 'Activity' Steps]
+    B -- Pass --> C[Skip Wayfare - Idempotent]
+    B -- Fail --> D[Run 'Wayfare' Steps]
     D --> E{Check Goal Proof Again}
     E -- Pass --> F[Success]
     E -- Fail --> G[Fail Test]
 ```
 
-NB Activities in a feature are definitions and do not run inline. They are only executed when called by a waypoint. Generally, activities should be stored in backgrounds. They are included here to make examples clearer.
+NB Wayfares in a feature are definitions and do not run inline. They are only executed when called by a waypoint. Generally, wayfares should be stored in backgrounds. They are included here to make examples clearer.
 
-### Defining activities
+### Defining wayfares
 
-Activities represent high-level goals or workflows.
+Wayfares represent high-level goals or workflows.
 
     Wayfare: Initialize System
     set system_ready to "false"
@@ -397,8 +397,8 @@ Waypoints define verifiable goals with proof steps.
 
 Verifies the waypoint's proof.
 
-If the proof passes: skip the activity (efficiency).
-If the proof fails: run the activity, then re-check the proof.
+If the proof passes: skip the wayfare (efficiency).
+If the proof fails: run the wayfare, then re-check the proof.
 
     ensure System is ready
     ensure Database is initialized
@@ -454,8 +454,8 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
 
     Checks for minimum required state (at least "reviewed"), not exact state.
 
-    ensure Document is at least reviewed ;; activity increments to "approved", proof passes
-    variable Document stage is "approved" ;; verify the activity ran to completion
+    ensure Document is at least reviewed ;; wayfare increments to "approved", proof passes
+    variable Document stage is "approved" ;; verify the wayfare ran to completion
 
 ### Pattern 3: Parameterized workflows
 

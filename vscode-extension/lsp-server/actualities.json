@@ -31,9 +31,9 @@
 				"status": "passed",
 				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "830467588209392a8016924d352c0caa4aaf3188020b22f327a84c626df95e86",
-					"modules/logic/src": "42662f31b9e2824d6173b20119f4f8c12461a87ecc6f9dc8d38b3a69e7df1a32",
-					"modules/lsp/src": "2b0346bd6d9fa4a68a024cc871213b4f7fdeeb5b18049d1adc930c9866477603",
+					"modules/core/src": "458bfb5dce77badadccf19542434d17c884b611614c323845e1967ed280c9049",
+					"modules/logic/src": "c8bc930c3b954ebee2ddbc098252cf8eaa54f07ec09d6232f8b3aea4b3d31aab",
+					"modules/lsp/src": "e0c3a7f7060ce0c850fc28550b787fae5524fd85eb345f2e83cb20508e2b900e",
 					"vscode-extension/lsp-server": "d551206d22fffaf8f4bff8d8a234b6c2d1d0fb2d3e359df0f107bd9dfe68c45c"
 				}
 			},

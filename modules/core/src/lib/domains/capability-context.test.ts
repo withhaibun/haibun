@@ -210,8 +210,8 @@ describe("the record of a step dispatched beneath another", () => {
 });
 
 describe("the gate of a dispatched step", () => {
-	const ENSURE = ActionSchema.parse("Activities:ensure");
-	const WAYPOINT = ActionSchema.parse("Activities:applyWaypoint");
+	const ENSURE = ActionSchema.parse("WayfareStepper:ensure");
+	const WAYPOINT = ActionSchema.parse("WayfareStepper:applyWaypoint");
 	const entry = (capabilityAction: string[], held: string[]): TCallContext => callerAt({ capabilityAction, held, principal: "did:a" });
 	const nested = (held: string[]): TCallContext => nestedOf(entry([ENSURE], held), { seqPath: "0.1", reportsAt: undefined });
 	it.each([

@@ -1,12 +1,12 @@
 /**
- * A parameterized activity whose body composes a typed composite from its argument into the variable the argument
+ * A parameterized wayfare that composes a typed composite from its argument into the variable the argument
  * names, then passes that variable to a typed step.
- * Mirrors the shu-web feature's parameterized issuer activity but with a minimal typed
+ * Mirrors the shu-web feature's parameterized issuer wayfare but with a minimal typed
  * domain to keep the test self-contained.
  */
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
-import { ActivitiesStepper } from "./wayfare-stepper.js";
+import { WayfareStepper } from "./wayfare-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import { AStepper, type IStepperCycles, declareSteps } from "../lib/steps/domains/stepper.js";
@@ -46,8 +46,8 @@ class PersonStepper extends AStepper {
 	});
 }
 
-describe("parameterized activity body composes a typed composite from its argument", () => {
-	it("invokes the typed step with the composite the body built from the slot value", async () => {
+describe("parameterized wayfare composes a typed composite from its argument", () => {
+	it("invokes the typed step with the composite the wayfare built from the slot value", async () => {
 		const feature = {
 			path: "/features/parameterized-composite.feature",
 			content: `${FEATURE_HEADING.wayfare}: Person registered {name}
@@ -55,13 +55,13 @@ compose {name} as person-input with {"did":"did:example:{name}","name":"{name}"}
 register person \`{name}\`
 waypoint Person registered {name} with variable {name} exists
 
-Scenario: Register a person via the parameterized activity (bare slot value)
+Scenario: Register a person via the parameterized wayfare (bare slot value)
 Person registered "Alice"`,
 		};
 		lastReceived = undefined;
-		const result = await passWithDefaults([feature], [VariablesStepper, ActivitiesStepper, Haibun, PersonStepper, LogicStepper]);
+		const result = await passWithDefaults([feature], [VariablesStepper, WayfareStepper, Haibun, PersonStepper, LogicStepper]);
 		if (!result.ok) {
-			throw result.failure?.error ?? new Error(`activity failed: ${JSON.stringify(result)}`);
+			throw result.failure?.error ?? new Error(`wayfare failed: ${JSON.stringify(result)}`);
 		}
 		expect(result.ok).toBe(true);
 		expect(lastReceived).toEqual({ did: "did:example:Alice", name: "Alice" });

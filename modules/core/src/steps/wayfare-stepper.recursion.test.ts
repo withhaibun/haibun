@@ -4,12 +4,12 @@ import { passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import VariablesSteppers from "./variables-stepper.js";
-import ActivitiesStepper from "./wayfare-stepper.js";
+import WayfareStepper from "./wayfare-stepper.js";
 import { DEF_PROTO_OPTIONS } from "../lib/test/lib.js";
 import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 
-describe("Activities recursion test", () => {
-	it("should not infinitely recurse when activity includes waypoint", async () => {
+describe("Wayfares recursion test", () => {
+	it("should not infinitely recurse when wayfare includes waypoint", async () => {
 		const background = {
 			path: "/backgrounds/test.feature",
 			content: `
@@ -29,7 +29,7 @@ variable counter is 0
 `,
 		};
 
-		const result = await passWithDefaults([feature], [ActivitiesStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
+		const result = await passWithDefaults([feature], [WayfareStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 
 		expect(result.ok).toBe(true);
 	});

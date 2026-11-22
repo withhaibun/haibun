@@ -1,11 +1,11 @@
 import { withAction } from "@haibun/core/kireji/derivations/withAction.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 
-const activitiesStepper = new ActivitiesStepper();
+const wayfareStepper = new WayfareStepper();
 const variablesStepper = new VariablesStepper();
 
-const { waypointWithProof } = withAction(activitiesStepper);
+const { waypointWithProof } = withAction(wayfareStepper);
 const { set } = withAction(variablesStepper);
 
 export const loggedIn = "User is logged in";

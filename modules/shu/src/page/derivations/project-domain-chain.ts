@@ -51,7 +51,7 @@ export type TAffordancesSnapshot = {
 	 * structural relationships the resolver decomposes.
 	 */
 	composites?: TCompositeRanges;
-	/** Registered ActivitiesStepper waypoints, merged into the graph as nodes. */
+	/** Registered WayfareStepper waypoints, merged into the graph as nodes. */
 	waypoints?: TWaypointSnapshot[];
 	/**
 	 * Every domain that currently has at least one asserted fact. Sourced
@@ -186,7 +186,7 @@ export function projectDomainChain(a: TAffordancesSnapshot): TGraph {
 		}
 	}
 
-	// Waypoint nodes: registered ActivitiesStepper outcomes, ensured where their proof holds now.
+	// Waypoint nodes: registered WayfareStepper outcomes, ensured where their proof holds now.
 	if (Array.isArray(a.waypoints)) {
 		for (const w of a.waypoints) {
 			const id = waypointNodeId(w.outcome);

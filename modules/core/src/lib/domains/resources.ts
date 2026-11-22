@@ -370,7 +370,7 @@ type TRelPresentation = "summary" | "body" | "governance";
 
 export const LinkRelations = {
 	NAME: { rel: "name", uri: AS_NAME, range: REL_RANGE.literal, presentation: "summary" as TRelPresentation },
-	// schema.org: the ordered steps of a HowTo. A saved waypoint's activity holds the lines it runs in this rel.
+	// schema.org: the ordered steps of a HowTo. A saved waypoint's wayfare holds the lines it runs in this rel.
 	STEP: { rel: "step", uri: SCHEMA_STEP, range: REL_RANGE.container },
 	PUBLISHED: { rel: "published", uri: AS_PUBLISHED, range: REL_RANGE.literal, subPropertyOf: "ganttStart" },
 	ATTRIBUTED_TO: { rel: "attributedTo", uri: AS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: "fromActor", rolePriority: 10 },

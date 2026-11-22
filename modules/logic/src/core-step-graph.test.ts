@@ -7,7 +7,7 @@ import { describe, it } from "vitest";
 import path from "node:path";
 import { expectStepGraphAsRecorded } from "@haibun/logic/test/step-graph-baseline.js";
 import { RemoteStepperProxy } from "@haibun/core/lib/transport/remote-proxy-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import ConsoleMonitorStepper from "@haibun/core/steps/console-monitor-stepper.js";
@@ -21,7 +21,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 describe("the typed step graph of core's steppers", () => {
 	it("has only the findings its baseline records", { timeout: 60_000 }, async () => {
 		await expectStepGraphAsRecorded({
-			owned: [ActivitiesStepper, AuthorityStepper, BlipsStepper, ConsoleMonitorStepper, DebuggerStepper, Haibun, Narrator, ResourcesStepper, UrakataStepper, VariablesStepper],
+			owned: [WayfareStepper, AuthorityStepper, BlipsStepper, ConsoleMonitorStepper, DebuggerStepper, Haibun, Narrator, ResourcesStepper, UrakataStepper, VariablesStepper],
 			unloaded: [{ stepper: RemoteStepperProxy, why: "a proxy made for each remote host, whose steps are that host's" }],
 			baselineFile: path.join(import.meta.dirname, "core-step-graph.baseline.json"),
 			sourceDir: path.join(import.meta.dirname, "../../core/src"),

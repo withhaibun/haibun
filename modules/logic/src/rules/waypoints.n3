@@ -1,4 +1,4 @@
-# Waypoints' proofs as backward rules. A waypoint's head holds where each line of its proof holds; its activity, which makes the
+# Waypoints' proofs as backward rules. A waypoint's head holds where each line of its proof holds; its wayfare, which makes the
 # proof hold, and ensure, which runs it, stay haibun's. Each waypoint states its proof as `h:proof`, a list of its lines in
 # order: "call", a step haibun calls, or "apply", a waypoint's head applied beneath it. An application's record opens with the
 # arguments it read and closes with its verdict, a step's call is read through `h:effect`, and an application's key, its head

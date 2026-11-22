@@ -1,6 +1,6 @@
 /**
  * shu's views driven through web-playwright's steps alone. A shu source doesn't import a page driver and doesn't wait for a
- * length of time, a view's inspect() is called only by the view's own code, and each activity of the waypoints of shu's
+ * length of time, a view's inspect() is called only by the view's own code, and each wayfare of the waypoints of shu's
  * views calls only core's and web-playwright's steps. A file holds each finding at most as often as view-steps.baseline.json
  * records.
  */
@@ -15,7 +15,7 @@ import { FEATURE_HEADING, WAYPOINT_KEYWORD } from "@haibun/core/lib/domains/feat
 import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import WebPlaywright from "@haibun/web-playwright";
 import { backgrounds } from "../waypoints/backgrounds/views.feature.ts";
@@ -32,8 +32,8 @@ const PAGE_DRIVERS = [/^playwright(-core)?$/, /^@playwright\//, /^@haibun\/web-p
 const TIMED_WAITS = [/\bwaitForTimeout\(/g, /\bpollUntil\(/g];
 const INSPECT_CALL = /\.inspect\(\)/g;
 /** The steppers whose steps a waypoint of shu's views calls: core's and web-playwright's. */
-const GENERIC_STEPPERS = [Haibun, VariablesStepper, ActivitiesStepper, LogicStepper, WebPlaywright];
-/** The lines of an activity that are its own and not a step it calls: its heading and the waypoint it states. */
+const GENERIC_STEPPERS = [Haibun, VariablesStepper, WayfareStepper, LogicStepper, WebPlaywright];
+/** The lines of a wayfare that are its own and not a step it calls: its heading and the waypoint it states. */
 const NOT_A_CALL = new RegExp(`^(${FEATURE_HEADING.wayfare}:|${WAYPOINT_KEYWORD} )`);
 /** A line written as a sentence, which is prose. */
 const PROSE = /^[A-Z].*[.!?:;]$/;
@@ -71,7 +71,7 @@ describe(
 			});
 		});
 
-		it("calls only core's and web-playwright's steps in the activities of the waypoints of shu's views", async () => {
+		it("calls only core's and web-playwright's steps in the wayfares of the waypoints of shu's views", async () => {
 			const calls = Object.values(backgrounds)
 				.flatMap((lines) => (typeof lines === "string" ? lines.split("\n") : lines))
 				.filter((line): line is string => typeof line === "string" && !NOT_A_CALL.test(line) && !PROSE.test(line));

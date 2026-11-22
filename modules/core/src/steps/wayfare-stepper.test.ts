@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { ActivitiesStepper } from "./wayfare-stepper.js";
+import { WayfareStepper } from "./wayfare-stepper.js";
 import { getDefaultWorld, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
@@ -9,10 +9,10 @@ import { DOMAIN_WAYPOINT_ARGUMENT } from "../lib/domains/domains.js";
 import { Resolver } from "../lib/actuality/pipelines/resolver.js";
 import { FEATURE_HEADING, wayfareHeading } from "../lib/domains/feature-headings.js";
 
-describe("ActivitiesStepper", () => {
-	/** An activities stepper set in a world, as a run sets it. */
-	const activities = async (): Promise<ActivitiesStepper> => {
-		const stepper = new ActivitiesStepper();
+describe("WayfareStepper", () => {
+	/** A WayfareStepper set in a world, as a run sets it. */
+	const wayfareStepper = async (): Promise<WayfareStepper> => {
+		const stepper = new WayfareStepper();
 		await stepper.setWorld(getDefaultWorld(), [stepper]);
 		return stepper;
 	};
@@ -24,8 +24,8 @@ describe("ActivitiesStepper", () => {
 	});
 
 	describe("a waypoint's rule", () => {
-		it("holds its head, its description, its pattern, in which each placeholder that doesn't name a domain takes a waypoint argument, its proof, its activity and its line", async () => {
-			const stepper = await activities();
+		it("holds its head, its description, its pattern, in which each placeholder that doesn't name a domain takes a waypoint argument, its proof, its wayfare and its line", async () => {
+			const stepper = await wayfareStepper();
 			new Resolver([stepper], [background([wayfareHeading("Log in"), 'set loggedIn to "true"', 'waypoint Is logged in as {user} with variable loggedIn is "true"'])]);
 			const source = { path: "/backgrounds/login.feature" };
 			expect(stepper.steps.apply.rules()).toEqual([
@@ -35,7 +35,7 @@ describe("ActivitiesStepper", () => {
 					library: "/backgrounds/login.feature",
 					pattern: `Is logged in as {user: ${DOMAIN_WAYPOINT_ARGUMENT}}`,
 					proof: [{ in: 'variable loggedIn is "true"', source }],
-					activity: [{ in: 'set loggedIn to "true"', source: { ...source, lineNumber: 2 } }],
+					wayfare: [{ in: 'set loggedIn to "true"', source: { ...source, lineNumber: 2 } }],
 					source: { ...source, lineNumber: 3 },
 				},
 			]);
@@ -46,26 +46,26 @@ describe("ActivitiesStepper", () => {
 				path,
 				content: [wayfareHeading("Set it"), 'set it to "yes"', 'waypoint It is set with variable it is "yes"', "ensure It is set"].join("\n"),
 			});
-			const result = await passWithDefaults([feature("/features/a.feature"), feature("/features/b.feature")], [VariablesStepper, ActivitiesStepper, LogicStepper]);
+			const result = await passWithDefaults([feature("/features/a.feature"), feature("/features/b.feature")], [VariablesStepper, WayfareStepper, LogicStepper]);
 			expect(result.ok, result.failure?.error?.message).toBe(true);
 		});
 
-		it("is refused where its activity's title, which is its description, is empty", async () => {
-			const stepper = await activities();
+		it("is refused where its wayfare's title, which is its description, is empty", async () => {
+			const stepper = await wayfareStepper();
 			expect(() => new Resolver([stepper], [background([`${FEATURE_HEADING.wayfare}:`, "waypoint Logged in"])])).toThrow(
 				'the waypoint "Logged in" at /backgrounds/login.feature:2 is under a wayfare without a title, which is its description. Title the wayfare',
 			);
 		});
 
 		it("is refused where two lines state its head", async () => {
-			const stepper = await activities();
+			const stepper = await wayfareStepper();
 			const twice = [wayfareHeading("Log in"), "waypoint Logged in", wayfareHeading("Log in again"), "waypoint Logged in"];
 			expect(() => new Resolver([stepper], [background(twice)])).toThrow('the waypoint "Logged in" is stated at /backgrounds/login.feature:2 and at /backgrounds/login.feature:4');
 		});
 	});
 
 	describe("ensure step", () => {
-		const steppers = [VariablesStepper, ActivitiesStepper, LogicStepper];
+		const steppers = [VariablesStepper, WayfareStepper, LogicStepper];
 
 		it("should execute outcome on first ensure", async () => {
 			const background = {
@@ -86,7 +86,7 @@ variable result is "done"`,
 		});
 
 		it("should support ensure flows with slash-named variables", async () => {
-			const steppersWithHaibun = [VariablesStepper, ActivitiesStepper, Haibun, LogicStepper];
+			const steppersWithHaibun = [VariablesStepper, WayfareStepper, Haibun, LogicStepper];
 			const feature = {
 				path: "/features/test.feature",
 				content: `ordered set of client status is ["negotiating" "agreed"]
@@ -127,7 +127,7 @@ set guest to "Ada"
 ensure Greeted {guest}
 variable Ada greeted is "yes"`,
 			};
-			const result = await passWithDefaults([feature], [VariablesStepper, ActivitiesStepper, Haibun, LogicStepper]);
+			const result = await passWithDefaults([feature], [VariablesStepper, WayfareStepper, Haibun, LogicStepper]);
 			expect(result.ok, result.failure?.error?.message).toBe(true);
 		});
 
@@ -145,7 +145,7 @@ ensure Noted "Ada"
 variable noted is "Ada"
 variable held is "another value"`,
 			};
-			const result = await passWithDefaults([feature], [VariablesStepper, ActivitiesStepper, Haibun, LogicStepper]);
+			const result = await passWithDefaults([feature], [VariablesStepper, WayfareStepper, Haibun, LogicStepper]);
 			expect(result.ok, result.failure?.error?.message).toBe(true);
 		});
 	});

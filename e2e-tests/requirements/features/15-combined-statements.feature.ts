@@ -7,7 +7,7 @@ const { feature, scenario } = withAction(new Haibun());
 export const features: TKirejiExport = {
 	"Combined statements": [
 		feature({ feature: "Combined statements" }),
-		`Statements combine in plain English. A scenario's steps run in order, and a step that fails ends the scenario, so the steps of a scenario hold together. Coordination with and is a universal over a closed domain, coordination with or is any of, and a named Activity combines the statements its waypoint ensures. Each line names its subjects, and a line doesn't refer to a subject another line named.
+		`Statements combine in plain English. A scenario's steps run in order, and a step that fails ends the scenario, so the steps of a scenario hold together. Coordination with and is a universal over a closed domain, coordination with or is any of, and a named Wayfare combines the statements its waypoint ensures. Each line names its subjects, and a line doesn't refer to a subject another line named.
 		A proof renders as its statements in proof order: the statements that support the goal first, and the goal last. The verdict of each statement is in its record.`,
 
 		scenario({ scenario: "The steps of a scenario hold together in order" }),
@@ -17,7 +17,7 @@ export const features: TKirejiExport = {
 		'variable dinner is "cooked"',
 		'variable lunch is "cooked"',
 
-		scenario({ scenario: "A named Activity combines the statements its waypoint ensures" }),
+		scenario({ scenario: "A named Wayfare combines the statements its waypoint ensures" }),
 		"Essential, for people and models. Source: wayfare-stepper.ts.",
 		wayfareHeading("Serve dinner"),
 		'set served to "yes"',

@@ -445,7 +445,7 @@ describe("feature text", () => {
 		]);
 	});
 
-	it("leaves an activity heading whose name a waypoint declares", () => {
+	it("leaves a wayfare heading whose name a waypoint declares", () => {
 		const content = `${FEATURE_HEADING.wayfare}: Knows about data\\nwaypoint Knows about data with variable d exists\\nensure Knows about data`;
 		expect(violationsIn(SOURCE, `const feature = { path: "/f.feature", content: "${content}" };`)).toEqual([]);
 	});

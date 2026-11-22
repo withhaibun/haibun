@@ -50,8 +50,8 @@ const GREET: TStepSpec = {
 
 /** A step that takes a statement. */
 const ENSURE: TStepSpec = {
-	method: "ActivitiesStepper-ensure",
-	stepperName: "ActivitiesStepper",
+	method: "WayfareStepper-ensure",
+	stepperName: "WayfareStepper",
 	stepName: "ensure",
 	pattern: "ensure {outcome: statement}",
 	paramDomains: { outcome: "statement" },

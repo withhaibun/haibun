@@ -12,7 +12,7 @@ import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID } from "@haibun/web-playwright
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { ACTIVITIES_STEPPER } from "@haibun/core/steps/wayfare-actions.js";
+import { WAYFARE_STEPPER } from "@haibun/core/steps/wayfare-actions.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
@@ -58,7 +58,7 @@ const CHAIN_PANE = SHU_TAG.DOMAIN_CHAIN_VIEW;
 const MAIN_GRAPH_PANE = `shu-column-pane:has(${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}:not([data-external]))`;
 /** The canvas of the graph view that the domain chain view mounts in its graph slot. */
 /** The form of the ensure step, which a waypoint's Ensure opens. */
-const ENSURE_CALLER = `${SHU_TAG.STEP_CALLER}[step='${stepMethodName(ACTIVITIES_STEPPER, "ensure")}']`;
+const ENSURE_CALLER = `${SHU_TAG.STEP_CALLER}[step='${stepMethodName(WAYFARE_STEPPER, "ensure")}']`;
 const CHAIN_GRAPH_CANVAS = "chain-graph-canvas";
 const CHAIN_GRAPH_CANVAS_SELECTOR = `${SHU_TAG.DOMAIN_CHAIN_VIEW} > [slot='${IDS.DOMAIN_CHAIN.GRAPH}'] [data-testid='${IDS.POLYMORPHIC_VIEW.SCENE}'] canvas`;
 /** The views picker's list of declared views, and its row that opens the monitor column. */
@@ -172,7 +172,7 @@ export const features: TKirejiExport = {
 		waitId(IDS.AFFORDANCES.GOALS_LIST),
 
 		scenario({ scenario: "Ensure on a waypoint whose head holds a placeholder takes the placeholder's value" }),
-		"A waypoint's head can hold a placeholder. The waypoint's Ensure opens the ensure form with the head as a sentence and an input for the placeholder. The form calls ensure with the head and the value entered, and the waypoint's activity runs for that value.",
+		"A waypoint's head can hold a placeholder. The waypoint's Ensure opens the ensure form with the head as a sentence and an input for the placeholder. The form calls ensure with the head and the value entered, and the waypoint's wayfare runs for that value.",
 		wayfareHeading("Greet someone"),
 		"set greeted to {who}",
 		"waypoint Greeted {who} with variable greeted is {who}",

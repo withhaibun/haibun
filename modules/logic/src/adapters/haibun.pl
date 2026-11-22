@@ -147,7 +147,7 @@ attempts(T, N, Xs, P, B, A, D, K, V, Why) :-
 
 % waypoint(+Top, +Mode, +Node, +Path, +Bindings, -Verdict): the head a node applies, which the waypoint effect proves in
 % TypeScript: in a proof (prove), a goal of the reasoner; in ensure, P ∨ (¬P ∧ [A]P); and in a line run alone (run), P ∨ [A],
-% where the activity A runs between the reasoner's proofs of P. The effect returns the verdict and the parts of the proofs, which
+% where the wayfare A runs between the reasoner's proofs of P. The effect returns the verdict and the parts of the proofs, which
 % the N3 export reads.
 waypoint(T, Mode, M, P, B, V) :- effect(waypoint, P, waypoint(Mode, M, B), proved(V, Parts)), forall(member(part(C, G, K), Parts), assertz(part(T, C, G, K))).
 
@@ -165,7 +165,7 @@ binding_json(N-within(P), _{node: N, within: P}) :- !.
 binding_json(N-M, _{node: N, member: M}).
 
 % n3_export(+Namespace, +Top, -Text): a line's proof as N3: each proved call as a fact, and each node as the rules of its
-% reading over its parts. An activity stays out of the rules, so a node that proves its statements again (ensure, a waypoint
+% reading over its parts. A wayfare stays out of the rules, so a node that proves its statements again (ensure, a waypoint
 % and until) exports the parts of its last proof, and whenever exports its actions and the negation of its last condition.
 n3_export(Ns, Top, Text) :- findall(L, n3_line(Ns, Top, L), Ls), atomic_list_concat(Ls, '\n', Text).
 

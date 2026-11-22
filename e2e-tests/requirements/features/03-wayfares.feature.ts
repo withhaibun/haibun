@@ -7,10 +7,10 @@ const { feature, scenario } = withAction(new Haibun());
 export const features: TKirejiExport = {
 	"Waypoints and ensure": [
 		feature({ feature: "Waypoints and ensure" }),
-		`A waypoint is a rule: its head holds where its proof holds, and its activity is the plan that makes the proof hold. Ensure reads P or, failing P, the activity and then P. A line unifies with a rule's head through the head's pattern, and the logic engine applies the rule (wayfare-stepper.ts, apply; haibun.pl, applied).
+		`A waypoint is a rule: its head holds where its proof holds, and its wayfare is the plan that makes the proof hold. Ensure reads P or, failing P, the wayfare and then P. A line unifies with a rule's head through the head's pattern, and the logic engine applies the rule (wayfare-stepper.ts, apply; haibun.pl, applied).
 		Accidental, and replaced by the rules: a step for each waypoint and its pattern rewriting, the step swapping per feature, and the scanning of the lines around each waypoint.`,
 
-		scenario({ scenario: "Ensure runs the activity only where the proof fails" }),
+		scenario({ scenario: "Ensure runs the wayfare only where the proof fails" }),
 		"Essential, for features and saved waypoints. Source: wayfare-stepper.ts:269.",
 		'set runs to "0"',
 		wayfareHeading("Count a run"),
@@ -21,7 +21,7 @@ export const features: TKirejiExport = {
 		'variable runs is "1"',
 
 		scenario({ scenario: "A waypoint binds its placeholder to the argument" }),
-		"Essential. Ensure applies the waypoint whose head the line matches, and runs only that waypoint's activity. Source: wayfare-stepper.ts:612.",
+		"Essential. Ensure applies the waypoint whose head the line matches, and runs only that waypoint's wayfare. Source: wayfare-stepper.ts:612.",
 		wayfareHeading("Greet someone"),
 		"set greeted to {who}",
 		"waypoint Greeted {who} with variable greeted is {who}",
@@ -43,7 +43,7 @@ export const features: TKirejiExport = {
 		"didn't variable lunch exists",
 
 		scenario({ scenario: "A waypoint's head in a proof is a goal that starts a sub-proof" }),
-		"Essential. The proof of the goal's rule is proved beneath it, and the rule's activity doesn't run. Source: haibun.pl, plan(prove).",
+		"Essential. The proof of the goal's rule is proved beneath it, and the rule's wayfare doesn't run. Source: haibun.pl, plan(prove).",
 		wayfareHeading("Cook supper"),
 		'set cooked to "yes"',
 		'waypoint Supper is cooked with variable cooked is "yes"',
@@ -55,7 +55,7 @@ export const features: TKirejiExport = {
 		'variable served is "yes"',
 		"didn't variable cooked exists",
 
-		scenario({ scenario: "Ensure is unknown where the activity doesn't make the proof hold" }),
+		scenario({ scenario: "Ensure is unknown where the wayfare doesn't make the proof hold" }),
 		"Essential. A goal whose proof doesn't hold is unknown without a stated falsity. Source: wayfare-stepper.ts:632.",
 		wayfareHeading("Leave it unset"),
 		'set left to "no"',

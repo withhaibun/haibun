@@ -18,7 +18,7 @@ const RULE: TWaypointRule = {
 	description: "Cook a meal",
 	pattern: "{m: meal} is ready",
 	proof: [],
-	activity: [],
+	wayfare: [],
 	source: { path: "kitchen.feature" },
 	library: "kitchen.feature",
 };

@@ -69,8 +69,8 @@ export function readRunOutput(outcome: TRunOutcome, output: string): TLevelMoved
 	for (const event of runEvents(lines.slice(0, -1).join("\n"))) {
 		if (event.kind === "artifact" && event.artifactType === "html" && typeof event.path === "string") outcome.report = event.path;
 		if (event.kind !== "lifecycle") continue;
-		// A level's event moves the machine. Another lifecycle type, such as an activity, isn't a move. A feature start
-		// appears twice, once as an event and once from the console formatter, and the machine holds the feature once.
+		// A level's event moves the machine. A feature start appears twice, once as an event and once from the console formatter,
+		// and the machine holds the feature once.
 		const move = ActualityMoveSchema.safeParse(event);
 		if (!move.success) continue;
 		const after = transition(outcome.actuality, move.data);

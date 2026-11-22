@@ -3,7 +3,7 @@
  * over the terms of the statements it states. One query starts the line's proof. Where the proof reaches an effect, this
  * pipeline performs the effect and resumes the proof with its outcome: a built-in call through step dispatch, the opening
  * and closing of a node's record, a quantifier's members, a waypoint's head, and a wait of until. A waypoint's head is proved
- * on the reasoner, and ensure and a line run alone run its activity between its proofs. A built-in runs once for its position
+ * on the reasoner, and ensure and a line run alone run its wayfare between its proofs. A built-in runs once for its position
  * in the proof, which fixes its step, its arguments and the capability it runs under. A call runs in the waypoint scope of its
  * position: the keys of the applications above it, across the proofs that nest it, and how many waypoint sessions enclose it.
  */
@@ -460,8 +460,8 @@ class Proof {
 	}
 
 	/** Proves the head a node applies, as the waypoint effect requests: in a proof, the reasoner's proof of the head as a goal; in
-	 *  ensure, its proof, and where that doesn't hold, its activity and its proof again; and in a line run alone, its proof, and
-	 *  where that doesn't hold, its activity. Returns the verdict and the parts of the proofs, as the line's proof asserts them. */
+	 *  ensure, its proof, and where that doesn't hold, its wayfare and its proof again; and in a line run alone, its proof, and
+	 *  where that doesn't hold, its wayfare. Returns the verdict and the parts of the proofs, as the line's proof asserts them. */
 	private async waypoint(path: readonly number[], { mode, node, bindings }: TWaypointEffect): Promise<string> {
 		const { rule } = this.node(node).step.action.step;
 		if (rule === undefined) throw this.differentBuilds("requests the proof of a waypoint that a node doesn't apply");
@@ -481,41 +481,41 @@ class Proof {
 			if (ancestors.includes(opened.key)) return { verdict: VERDICT.unknown, why: "cycle" };
 			if (ancestors.length >= MAX_APPLICATIONS) return { verdict: VERDICT.unknown, why: `depth(${MAX_APPLICATIONS})` };
 			const hasProof = rule.proof.length > 0;
-			if (!hasProof && (mode === APPLY_MODE.ensure || rule.activity.length === 0))
+			if (!hasProof && (mode === APPLY_MODE.ensure || rule.wayfare.length === 0))
 				return { verdict: mode === APPLY_MODE.ensure ? VERDICT.unknown : VERDICT.refuted, why: "no_proof" };
 			const first = hasProof
 				? await session(mode === APPLY_MODE.ensure ? SESSION_MODE.judge : SESSION_MODE.check, 1, 0, opened)
 				: { verdict: VERDICT.refuted, why: "none", used: 0 };
-			if (first.verdict === VERDICT.proved || rule.activity.length === 0) return first;
-			const activity = await this.activity(path, rule, [opened.binding, ...bindings], first.used, parts);
-			if (mode === APPLY_MODE.run) return activity;
-			// A line of the activity that doesn't hold, such as a create another caller's write refused, leaves the proof to
+			if (first.verdict === VERDICT.proved || rule.wayfare.length === 0) return first;
+			const wayfare = await this.wayfare(path, rule, [opened.binding, ...bindings], first.used, parts);
+			if (mode === APPLY_MODE.run) return wayfare;
+			// A line of the wayfare that doesn't hold, such as a create another caller's write refused, leaves the proof to
 			// judge: where it holds now, the waypoint holds, and where it doesn't, the line's refusal is why.
-			const again = await session(SESSION_MODE.judge, 2, activity.used, opened);
-			if (activity.verdict === VERDICT.proved || again.verdict === VERDICT.proved) return again;
-			return { verdict: activity.verdict === VERDICT.refuted ? VERDICT.unknown : activity.verdict, why: activity.why };
+			const again = await session(SESSION_MODE.judge, 2, wayfare.used, opened);
+			if (wayfare.verdict === VERDICT.proved || again.verdict === VERDICT.proved) return again;
+			return { verdict: wayfare.verdict === VERDICT.refuted ? VERDICT.unknown : wayfare.verdict, why: wayfare.why };
 		};
 		const { verdict, why } = await established();
 		await this.close([...path], { node, verdict, why: verdict === VERDICT.proved ? "none" : why });
 		return proved(verdict);
 	}
 
-	/** Runs a waypoint's activity under its application, each line at the position after the last, in the scope of the position,
+	/** Runs a waypoint's wayfare under its application, each line at the position after the last, in the scope of the position,
 	 *  until a line doesn't hold. Returns its verdict, why, and the last position its lines took. */
-	private async activity(
+	private async wayfare(
 		path: readonly number[],
 		rule: TWaypointRule,
 		bindings: TBinding[],
 		base: number,
 		parts: string[],
 	): Promise<{ verdict: TVerdict; why: TWhy; used: number }> {
-		const steps = rule.activity.flatMap((input) => statedAt(findFeatureStepsFromStatement(input.in, this.ctx.steppers, this.ctx.world, input.source.path, [0]), input.source));
+		const steps = rule.wayfare.flatMap((input) => statedAt(findFeatureStepsFromStatement(input.in, this.ctx.steppers, this.ctx.world, input.source.path, [0]), input.source));
 		let used = base;
 		for (const step of steps) {
 			used += 1;
 			const position = [...path, used];
 			const verdict = await this.lineVerdict(position, { node: this.add({ step }), bindings }, this.scopeAt(position));
-			parts.push(`part(${list(position.map(String))}, activity(1), call(${verdict}))`);
+			parts.push(`part(${list(position.map(String))}, wayfare(1), call(${verdict}))`);
 			if (verdict !== VERDICT.proved) return { verdict, why: position, used };
 		}
 		return { verdict: VERDICT.proved, why: "none", used };

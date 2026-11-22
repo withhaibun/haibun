@@ -1,17 +1,17 @@
 /** The web-playwright waypoints: what a page shows, holds and waits for, read through the locator domains' properties.
- *  Each activity sets the `web page target` variable to its argument, typed as the domain whose properties it reads, and
- *  proves the property; a feature's line states the head sentence, which resolves to the activity. `wait for` and
+ *  Each wayfare sets the `web page target` variable to its argument, typed as the domain whose properties it reads, and
+ *  proves the property; a feature's line states the head sentence, which resolves to the wayfare. `wait for` and
  *  `wait until … is gone` are steps themselves: they hold the target's domain, which a waypoint's set couldn't keep. */
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID } from "@haibun/web-playwright/domains.js";
 import { FEATURE_HEADING, wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
-/** The variable that holds the target each activity sets, which the activity's read of it proves. */
+/** The variable that holds the target each wayfare sets, which the wayfare's read of it proves. */
 const TARGET = "web page target";
-/** How long an activity's wait lets the page take: the timeout a browser step takes by default. */
+/** How long a wayfare's wait lets the page take: the timeout a browser step takes by default. */
 const WAIT = "30s";
 
-/** The phrases a feature states, each one an activity below or one of web-playwright's wait steps. */
+/** The phrases a feature states, each one a wayfare below or one of web-playwright's wait steps. */
 export const page = {
 	see: (text: string) => `see ${text}`,
 	hasTestId: (testId: string) => `has test id ${testId}`,

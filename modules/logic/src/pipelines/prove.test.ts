@@ -11,7 +11,7 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import { AStepper, type IHasCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { CONTINUE_AFTER_ERROR, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -63,7 +63,7 @@ describe("a proof that stops on an exception", () => {
 			{ path: "/features/after", content: "passes" },
 		];
 		const options = { ...DEF_PROTO_OPTIONS, options: { ...DEF_PROTO_OPTIONS.options, [CONTINUE_AFTER_ERROR]: true } };
-		const result = await failWithDefaults(features, [Haibun, TestSteps, VariablesStepper, ActivitiesStepper, WaitingEngine, LogicStepper], options);
+		const result = await failWithDefaults(features, [Haibun, TestSteps, VariablesStepper, WayfareStepper, WaitingEngine, LogicStepper], options);
 		expect(result.failure?.error.message).toContain(`The proof of \`${LINE}\` tries again a step that doesn't read as until. ${DIFFERENT_BUILDS}`);
 		const ran = result.featureResults?.map(({ ok }) => ok);
 		expect(ran, "the features after it run").toEqual([false, true]);

@@ -66,7 +66,7 @@ export const DOMAIN_DOMAIN_NAME = "domain-name";
 export const DOMAIN_STEPPER_NAME = "stepper-name";
 /** A pattern in which `*` stands for any run of characters. */
 export const DOMAIN_GLOB = "glob";
-/** The title a feature, scenario, activity or waypoint is given, as the line writes it. */
+/** The title a feature, scenario, wayfare or waypoint is given, as the line writes it. */
 export const DOMAIN_TITLE = "title";
 /** An argument in a call to a waypoint, for a placeholder in the waypoint's outcome pattern. */
 export const DOMAIN_WAYPOINT_ARGUMENT = "waypoint-argument";
@@ -101,7 +101,7 @@ export const DOMAIN_TEMPLATE = "template";
 export const DOMAIN_HYPERMEDIA_DECLARATION = "hypermedia-declaration";
 /** The members a bracketed list names, as the line writes them. */
 export const DOMAIN_SET_VALUES = "set-values";
-/** Step lines, in order, as a JSON array: the statements a saved activity runs. */
+/** Step lines, in order, as a JSON array: the statements a saved wayfare runs. */
 export const DOMAIN_STATEMENT_LINES = "statement-lines";
 /** Types records persist as, given as a list. */
 export const DOMAIN_PERSISTED_TYPES = "persisted-types";

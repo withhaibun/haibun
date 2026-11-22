@@ -1,5 +1,5 @@
 /**
- * A waypoint that `save waypoint` saves. Actuality states its rule at once, and its activity runs the saved lines. Saving is
+ * A waypoint that `save waypoint` saves. Actuality states its rule at once, and its wayfare runs the saved lines. Saving is
  * refused where a line doesn't resolve to a step or the head is already registered with other lines, and a refused save
  * doesn't write its record.
  */
@@ -11,10 +11,10 @@ import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionOK } from "../lib/domains/util.js";
 import { findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
-import ActivitiesStepper from "./wayfare-stepper.js";
+import WayfareStepper from "./wayfare-stepper.js";
 import { SAVED_WAYPOINT_LABEL } from "../lib/domains/saved-waypoint.js";
 import AuthorityStepper from "./authority-stepper.js";
-import { ACTIVITIES_ACTIONS, ACTIVITIES_STEPPER } from "./domains/wayfare-actions.js";
+import { WAYFARE_ACTIONS, WAYFARE_STEPPER } from "./domains/wayfare-actions.js";
 import { readAction, requiredAction } from "../lib/domains/actions.js";
 import { Access } from "../lib/domains/resources.js";
 import VariablesStepper from "./variables-stepper.js";
@@ -27,7 +27,7 @@ import { TEST_STEP } from "../lib/test/test-step.js";
 const OUTCOME = "Knock twice";
 const KNOCK_LINE = 'set knocks to "2"';
 const SAVE = `save waypoint "${OUTCOME}" doing [${JSON.stringify(KNOCK_LINE)}]`;
-const RUN = ACTIVITIES_ACTIONS.runSavedWaypoint;
+const RUN = WAYFARE_ACTIONS.runSavedWaypoint;
 const SET = requiredAction(VariablesStepper.name, "set", {});
 const READS_PUBLIC = readAction(Access.public);
 
@@ -52,11 +52,11 @@ class SavedWaypointProbe extends AStepper {
 		},
 	});
 }
-const STEPPERS = [ActivitiesStepper, VariablesStepper, AuthorityStepper, SavedWaypointProbe, LogicStepper];
+const STEPPERS = [WayfareStepper, VariablesStepper, AuthorityStepper, SavedWaypointProbe, LogicStepper];
 
 describe("a waypoint a step saves", () => {
 	it("states its rule at once, so a line resolved after it applies the waypoint and runs its saved lines", async () => {
-		expect(ActivitiesStepper.name, "the stepper is named as its actions name it").toBe(ACTIVITIES_STEPPER);
+		expect(WayfareStepper.name, "the stepper is named as its actions name it").toBe(WAYFARE_STEPPER);
 		await passWithDefaults(`${SAVE}\napply the saved waypoint\nvariable knocks is "2"\n`, STEPPERS);
 		expect(seen.applied, "actuality applies the head without a restart").toBe(true);
 		expect(seen.ran).toBe(true);

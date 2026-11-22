@@ -34,9 +34,9 @@ const provedTriple = (path: number[]): string => `<${PROOF_NAMESPACE}p${["", ...
 
 /** The outcome of each effect but a call, which each proof states by position. */
 const EFFECTS: Record<string, string> = { open: "opened", close: "closed", members: "rows([a, b])" };
-/** The prover's proof of a waypoint's head in ensure: its first proof refutes the head at its first line, its activity's call
- *  takes the next position, and its proof after the activity proves it, so the prover closes the head's record as proved. */
-const ENSURED = "proved(proved, [part([1, 1], proof(1), call(refuted)), part([1, 2], activity(1), call(proved)), part([1, 3], proof(2), call(proved))])";
+/** The prover's proof of a waypoint's head in ensure: its first proof refutes the head at its first line, its wayfare's call
+ *  takes the next position, and its proof after the wayfare proves it, so the prover closes the head's record as proved. */
+const ENSURED = "proved(proved, [part([1, 1], proof(1), call(refuted)), part([1, 2], wayfare(1), call(proved)), part([1, 3], proof(2), call(proved))])";
 
 /** Proves a term with the outcome each call position states, as the pipeline performs effects, and returns the N3 export of
  *  its proof and the triple of each node the engine closed as proved. */
@@ -67,7 +67,7 @@ const PROOFS: [string, string, Record<string, string>][] = [
 	["universal over proved members", "every(n1, [call(n2)])", { "1": "passed", "2": "passed" }],
 	["universal over a refuted member", "every(n1, [call(n2)])", { "1": "passed", "2": "failed" }],
 	["maybe", "maybe(n1, [call(n2)])", { "1": "failed" }],
-	["ensure that runs its activity", "ensure(n1, [apply(n2)])", {}],
+	["ensure that runs its wayfare", "ensure(n1, [apply(n2)])", {}],
 ];
 
 describe("the engine's readings in N3", () => {

@@ -2,7 +2,7 @@
  * What a page waits for: the bounded `until` over a locator property, the in-frame scope, the pointer targets, the
  * scroll-away target that is gone, and the body's text. Each wait is composed by the waypoints in
  * @haibun/web-playwright/waypoints over `variable {target}.count` and `variable {target}.visible`, evaluated at the page;
- * the features below state those activity steps inline, the unit-level harness leaving the waypoint libraries unresolved.
+ * the features below state those wayfare steps inline, the unit-level harness leaving the waypoint libraries unresolved.
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -21,7 +21,7 @@ import { BrowserFactory } from "./adapters/browser-factory.js";
 
 /** The bound of a page's waits in these features. */
 const TIMEOUT_MS = 500;
-/** The variable each inlined activity names, matching the waypoints' own. */
+/** The variable each inlined wayfare names, matching the waypoints' own. */
 const TARGET = "web page target";
 const asTarget = (way: string): string => `set ${TARGET} as ${way} to `;
 const bodySet = asTarget(DOMAIN_PAGE_LOCATOR) + `"body"`;

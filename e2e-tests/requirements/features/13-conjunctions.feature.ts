@@ -7,10 +7,10 @@ const { feature, scenario } = withAction(new Haibun());
 export const features: TKirejiExport = {
 	Conjunctions: [
 		feature({ feature: "Conjunctions" }),
-		"A conjunction is stated in plain lines: a waypoint whose activity ensures each of its parts in order. A rule of the reasoner is N3, which a waypoint library states.",
+		"A conjunction is stated in plain lines: a waypoint whose wayfare ensures each of its parts in order. A rule of the reasoner is N3, which a waypoint library states.",
 
-		scenario({ scenario: "A conjunction is a waypoint whose activity ensures each part" }),
-		"Essential, for people and models. A waypoint's proof is one statement, and its activity ensures the waypoints it depends on in order. Source: wayfare-stepper.ts.",
+		scenario({ scenario: "A conjunction is a waypoint whose wayfare ensures each part" }),
+		"Essential, for people and models. A waypoint's proof is one statement, and its wayfare ensures the waypoints it depends on in order. Source: wayfare-stepper.ts.",
 		wayfareHeading("Cook dinner"),
 		'set cooked to "yes"',
 		'waypoint Dinner is cooked with variable cooked is "yes"',

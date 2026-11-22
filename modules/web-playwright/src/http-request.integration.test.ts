@@ -1,6 +1,6 @@
 /**
  * HTTP requests a feature makes: a JSON payload sent as the request's body without opening a browser page, a binary
- * response saved to storage on disk with only its link held in the response's product, and an Activity that submits a JSON
+ * response saved to storage on disk with only its link held in the response's product, and a Wayfare that submits a JSON
  * generation request and fetches the resulting image.
  */
 import { createServer } from "node:http";
@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
-import ActivitiesStepper from "@haibun/core/steps/wayfare-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
@@ -106,7 +106,7 @@ describe("HTTP requests without a browser", () => {
 		try {
 			const result = await passWithDefaults(
 				[{ path: "/features/binary-links.feature", content: lines.join("\n") }],
-				[WebPlaywright, VariablesStepper, StorageMem, LogicStepper, ActivitiesStepper],
+				[WebPlaywright, VariablesStepper, StorageMem, LogicStepper, WayfareStepper],
 				{ options: { DEST: DEFAULT_DEST }, moduleOptions },
 			);
 			expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults?.filter((step) => !step.ok))).toBe(true);

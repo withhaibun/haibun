@@ -283,11 +283,10 @@ export class EventFormatter {
 			} else {
 				icon = this.getStatusIcon(event);
 				id = event.id ? `${event.id}` : "";
-				// A step event always has `in`. Other lifecycle events, such as activity, may not have it.
+				// A step event always has `in`. An actuality event may not have it.
 				if (event.type === "step") {
 					message = event.in;
 				} else {
-					// Other lifecycle events (activity, ensure, etc)
 					if (event.in) {
 						message = event.in;
 					}

@@ -8,12 +8,12 @@ import { FEATURE_HEADING, wayfareHeading } from "@haibun/core/lib/domains/featur
 
 /** A waypoint's placeholder for the view whose page it reads, which a feature names by its tag, quoted. */
 const VIEW = "{view}";
-/** The variable that holds the locator each activity composes, which it then waits for or presses. */
+/** The variable that holds the locator each wayfare composes, which it then waits for or presses. */
 const TARGET = "shu view target";
 const testId = (id: string): string => `[data-testid="${id}"]`;
 const FRAME = SHU_TAG.ARTIFACT_FRAME;
 const PANE = SHU_TAG.COLUMN_PANE;
-/** An activity that reads the whole page rather than one view. */
+/** A wayfare that reads the whole page rather than one view. */
 const PAGE = "the page";
 /** The document column, quoted as a literal container. */
 const DOCUMENT = `"${SHU_TAG.DOCUMENT_COLUMN}"`;
@@ -31,10 +31,10 @@ const SCENE_OFFERED = `${testId(GRAPH.SCENE_PICKER)}:has(option[value="{name}"])
 const CHIP = `${SHU_TAG.CHIP_GROUP} label.chip:text-matches("^{name}( |$)")`;
 /** What an entry states of a node a focus or a preview dims. */
 const DIMMED = `:has-text(", ${READ_STATE.dimmed})")`;
-/** An activity that presses a toggle of `view` that `selector` locates while it states `from`, and waits for it to state the
- *  other, stated as the waypoint `head`. A press that doesn't reach the toggle fails the activity. */
-const toggled = (activity: string, selector: string, from: boolean, head: string): string[] => [
-	wayfareHeading(`${activity}`),
+/** A wayfare that presses a toggle of `view` that `selector` locates while it states `from`, and waits for it to state the
+ *  other, stated as the waypoint `head`. A press that doesn't reach the toggle fails the wayfare. */
+const toggled = (wayfare: string, selector: string, from: boolean, head: string): string[] => [
+	wayfareHeading(`${wayfare}`),
 	`compose ${TARGET} as page-locator with ${selector}[aria-pressed="${from}"]`,
 	`in {view}, click ${TARGET}`,
 	`compose ${TARGET} as page-locator with ${selector}[aria-pressed="${!from}"]`,
@@ -118,7 +118,7 @@ export const views = {
 	askWhy: (view: string) => `ask why in ${view}, which opens the frames of its proof`,
 };
 
-/** The steps an activity runs on the locator it composes, each written before the locator but the scroll and the wait until gone. */
+/** The steps a wayfare runs on the locator it composes, each written before the locator but the scroll and the wait until gone. */
 type TOnTarget = "wait for" | "click" | "hover over" | "scroll up a screen" | "wait until gone";
 const onTarget = (step: TOnTarget): string => {
 	if (step === "scroll up a screen") return `scroll ${TARGET} up a screen`;
@@ -126,10 +126,10 @@ const onTarget = (step: TOnTarget): string => {
 	return `${step} ${TARGET}`;
 };
 
-/** An activity that composes a locator from `selector` and runs `step` on it within `view`, or within the page, stated as the
+/** A wayfare that composes a locator from `selector` and runs `step` on it within `view`, or within the page, stated as the
  *  waypoint `head`. */
-const within = (activity: string, view: string, selector: string, step: TOnTarget, head: string): string[] => [
-	wayfareHeading(`${activity}`),
+const within = (wayfare: string, view: string, selector: string, step: TOnTarget, head: string): string[] => [
+	wayfareHeading(`${wayfare}`),
 	`compose ${TARGET} as page-locator with ${selector}`,
 	view === PAGE ? onTarget(step) : `in ${view}, ${onTarget(step)}`,
 	`waypoint ${head}`,
