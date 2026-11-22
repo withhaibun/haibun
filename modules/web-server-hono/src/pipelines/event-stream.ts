@@ -28,11 +28,18 @@ import { capabilityAllows, FOLLOWS_THE_RUN, isRead, readAction } from "@haibun/c
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pathParam } from "../domains/web-server.js";
 import type { IWebServer, TAuthorizedRequest, TCapabilityVerifier } from "../ports.js";
-import type { IStepTransport, ITransport, TMessageHandler } from "../domains/transport.js";
+import type { IStepTransport, ITransport, TCallGuard, TMessageHandler } from "../domains/transport.js";
+import type { Context } from "hono";
+import { ROUTE } from "../domains/web-server.js";
+import type { TRoutePurpose } from "../ports.js";
 import { follower } from "../machines/follower.js";
 
 /** What the transport reads of a call before a handler reads all of it: whether it streams, and what it requests. */
 const RpcRouteSchema = RpcEnvelopeSchema.pick({ stream: true, asks: true }).partial().loose();
+/** A call's arguments, which a scoped path's guard reads. */
+const ScopedParamsSchema = RpcEnvelopeSchema.pick({ params: true }).loose();
+/** The path of a call to a step, under the route that serves the calls. */
+const RPC_CALL_PATH = "/rpc/:_method";
 
 /** The refusal a result states, where it refuses its call. */
 const resultRefusal = (result: unknown) => RpcRefusalSchema.safeParse(result).data;
@@ -99,70 +106,82 @@ export class SSETransport implements ITransport, IStepTransport {
 	}
 
 	private callRoute(): void {
-		const { webserver, eventLogger } = this.parts;
-		webserver.addRoute("post", "/rpc/:_method", { description: "JSON-RPC dispatch for stepper methods", service: true }, async (c) => {
-			const method = pathParam(c, "_method");
-			// The body is read once, as the bytes that arrived, and what the request requests is read from those same bytes: a
-			// proof covers a digest of what was sent, so parsing a second reading would leave what is checked and what is
-			// dispatched two different things.
-			let body: string;
-			let data: unknown;
-			let envelope: z.infer<typeof RpcRouteSchema>;
-			try {
-				body = await c.req.text();
-				data = JSON.parse(body);
-				envelope = RpcRouteSchema.parse(data);
-			} catch (e) {
-				const error = `${method}: the request's body isn't a JSON-RPC call: ${errorDetail(e)}. Send the envelope rpcEnvelope builds.`;
-				eventLogger.error(error);
-				return c.json({ ok: false, error }, 400);
-			}
-			const request: TAuthorizedRequest = { headers: c.req.header(), method: c.req.method, url: c.req.url, body };
+		this.parts.webserver.addRoute(ROUTE.post, RPC_CALL_PATH, { description: "JSON-RPC dispatch for stepper methods", service: true }, (c) => this.called(c, undefined));
+	}
 
-			// A streamed call opens an NDJSON response and runs the same dispatcher inside `streamContext`. A step's action reads
-			// the request's emit callback from the context and sends chunks as it runs; the dispatch's result, success or
-			// refusal, lands on the seqPath through the lifecycle events. One handler path: one dispatcher, one error contract.
-			if (envelope.stream === true) {
-				c.header("Content-Type", MEDIA_TYPE.ndjson);
-				return stream(c, async (s) => {
-					const stopped = new AbortController();
-					s.onAbort(() => stopped.abort());
-					const writeChunk = async (chunk: TStreamChunk | Record<string, unknown>) => {
-						await s.write(new TextEncoder().encode(`${JSON.stringify(chunk)}\n`));
-					};
-					// Hono's stream keeps the order of the NDJSON writes; an action's synchronous emit doesn't carry the stream's
-					// backpressure, which isn't an action's concern.
-					const emit = (chunk: TStreamChunk) => void writeChunk(chunk);
-					await streamContext.run(streamOver(emit, stopped), async () => {
-						const result = await this.handleMessage(data, request);
-						if (result === undefined) return await writeChunk({ error: `RPC method ${method} doesn't have a handler` });
-						// A dispatch that succeeded sent its content through the stream already, so its products aren't sent again. A
-						// refusal ends the stream as its last record; the lifecycle events carry the canonical record on the seqPath.
-						const refused = resultRefusal(result)?.error;
-						if (refused) await writeChunk({ error: refused });
-					});
+	/** Serves the `/rpc` calls under `path`, each held to `guard` before it is dispatched, as the `/rpc` route dispatches its own. */
+	scopedCalls(path: string, purpose: TRoutePurpose, guard: TCallGuard): void {
+		this.parts.webserver.addRoute(ROUTE.post, `${path}${RPC_CALL_PATH}`, { ...purpose, service: true }, (c) => this.called(c, guard));
+	}
+
+	/** Dispatches the call a request carries, held first to `guard` where a scoped path states one. */
+	private async called(c: Context, guard: TCallGuard | undefined): Promise<Response> {
+		const { eventLogger } = this.parts;
+		const method = pathParam(c, "_method");
+		// The body is read once, as the bytes that arrived, and what the request requests is read from those same bytes: a
+		// proof covers a digest of what was sent, so parsing a second reading would leave what is checked and what is
+		// dispatched two different things.
+		let body: string;
+		let data: unknown;
+		let envelope: z.infer<typeof RpcRouteSchema>;
+		try {
+			body = await c.req.text();
+			data = JSON.parse(body);
+			envelope = RpcRouteSchema.parse(data);
+		} catch (e) {
+			const error = `${method}: the request's body isn't a JSON-RPC call: ${errorDetail(e)}. Send the envelope rpcEnvelope builds.`;
+			eventLogger.error(error);
+			return c.json({ ok: false, error }, 400);
+		}
+		const request: TAuthorizedRequest = { headers: c.req.header(), method: c.req.method, url: c.req.url, body };
+		if (guard !== undefined) {
+			const refused = await guard({ method, params: ScopedParamsSchema.parse(data).params, path: c.req.param() });
+			if (refused !== undefined) return c.json(refused, REFUSED_INVOCATION);
+		}
+
+		// A streamed call opens an NDJSON response and runs the same dispatcher inside `streamContext`. A step's action reads
+		// the request's emit callback from the context and sends chunks as it runs; the dispatch's result, success or
+		// refusal, lands on the seqPath through the lifecycle events. One handler path: one dispatcher, one error contract.
+		if (envelope.stream === true) {
+			c.header("Content-Type", MEDIA_TYPE.ndjson);
+			return stream(c, async (s) => {
+				const stopped = new AbortController();
+				s.onAbort(() => stopped.abort());
+				const writeChunk = async (chunk: TStreamChunk | Record<string, unknown>) => {
+					await s.write(new TextEncoder().encode(`${JSON.stringify(chunk)}\n`));
+				};
+				// Hono's stream keeps the order of the NDJSON writes; an action's synchronous emit doesn't carry the stream's
+				// backpressure, which isn't an action's concern.
+				const emit = (chunk: TStreamChunk) => void writeChunk(chunk);
+				await streamContext.run(streamOver(emit, stopped), async () => {
+					const result = await this.handleMessage(data, request);
+					if (result === undefined) return await writeChunk({ error: `RPC method ${method} doesn't have a handler` });
+					// A dispatch that succeeded sent its content through the stream already, so its products aren't sent again. A
+					// refusal ends the stream as its last record; the lifecycle events carry the canonical record on the seqPath.
+					const refused = resultRefusal(result)?.error;
+					if (refused) await writeChunk({ error: refused });
 				});
-			}
+			});
+		}
 
-			// A step declared a read is served without a line of its own here, since a page following a run reads it on every
-			// announcement.
-			if (!this.servesARead(method)) eventLogger.debug(`RPC: ${JSON.stringify(truncateForLog(data, 0))}`);
-			const result = await this.handleMessage(data, request);
-			if (result === undefined) return c.json({ ok: false, error: `RPC method ${method} doesn't have a handler` }, 404);
-			// A request whose presented authority failed is refused as forbidden, which differs from a call refused for lack of
-			// a capability it didn't present.
-			const refused = resultRefusal(result);
-			const status = !refused ? 200 : authorityFailed(refused) ? REFUSED_INVOCATION : REFUSED_CALL_STATUS;
-			try {
-				return c.json(result, status);
-			} catch (serializeErr) {
-				// V8 raises RangeError where JSON.stringify would build a string longer than about 512MB. A structured error
-				// takes the place of an unhandled throw, which would stall the client's fetch.
-				const reason = errorDetail(serializeErr);
-				eventLogger.error(`RPC ${method} response too large to serialize: ${reason}`);
-				return c.json({ ok: false, error: `${method}: response too large to serialize (${reason}). Narrow the query or return a summary.` }, TOO_LARGE);
-			}
-		});
+		// A step declared a read is served without a line of its own here, since a page following a run reads it on every
+		// announcement.
+		if (!this.servesARead(method)) eventLogger.debug(`RPC: ${JSON.stringify(truncateForLog(data, 0))}`);
+		const result = await this.handleMessage(data, request);
+		if (result === undefined) return c.json({ ok: false, error: `RPC method ${method} doesn't have a handler` }, 404);
+		// A request whose presented authority failed is refused as forbidden, which differs from a call refused for lack of
+		// a capability it didn't present.
+		const refused = resultRefusal(result);
+		const status = !refused ? 200 : authorityFailed(refused) ? REFUSED_INVOCATION : REFUSED_CALL_STATUS;
+		try {
+			return c.json(result, status);
+		} catch (serializeErr) {
+			// V8 raises RangeError where JSON.stringify would build a string longer than about 512MB. A structured error
+			// takes the place of an unhandled throw, which would stall the client's fetch.
+			const reason = errorDetail(serializeErr);
+			eventLogger.error(`RPC ${method} response too large to serialize: ${reason}`);
+			return c.json({ ok: false, error: `${method}: response too large to serialize (${reason}). Narrow the query or return a summary.` }, TOO_LARGE);
+		}
 	}
 
 	/** Sends an event to each follower that may read at its level. The event's text is the one the events hub serialized,

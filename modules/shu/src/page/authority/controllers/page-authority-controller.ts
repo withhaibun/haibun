@@ -55,4 +55,9 @@ export const authorityPort = (): TAuthority => ({
 	forget: forgetPageAuthority,
 	prove: (method, required): TProveRequest => Authority.callProof(authorityScope(), method, required),
 	readingHeaders: (url, action) => Authority.readingHeaders(authorityScope(), url, action),
+	open: openPageAuthority,
+	proveOwnRoot:
+		(action): TProveRequest =>
+		(request) =>
+			Authority.ownRootHeaders(authorityScope(), request, action),
 });

@@ -12,6 +12,7 @@ import type { TDelegation } from "@haibun/core/lib/domains/actions.js";
 import type { z } from "zod";
 import type { TActualityId } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
+import type { TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import type { TPageAuthority } from "./authority/pipelines/page-authority.js";
 import type { TCachePayload, TCarriedLabelFont, TDeploymentSettings } from "../domains/hydration.js";
 
@@ -127,6 +128,11 @@ export type TAuthority = {
 	prove(method: string, required: string | undefined): TProveRequest;
 	/** Returns the headers of a GET of the absolute address `url` as `action`. */
 	readingHeaders(url: string, action: string): Promise<Record<string, string>>;
+	/** Reads what the page holds: its key, and what `read` returns as delegated to it, beside what `withoutDelegation` allows. */
+	open(read: () => Promise<TDelegations>, withoutDelegation: string[]): Promise<TPageAuthority>;
+	/** Returns how a request is proven as `action` with the page key's own root, which a step that admits it (`admitsOwnRoot`)
+	 *  verifies before the page holds a delegation. */
+	proveOwnRoot(action: string): TProveRequest;
 };
 
 /** What the page holds of its hydration. */

@@ -83,6 +83,14 @@ describe("the key a page controls", () => {
 		}
 	});
 
+	it("proves with its key's own root an action a key invokes so, such as an invite's redemption, before it holds a delegation", async () => {
+		const REDEEM = "FederationStepper:redeemGroupInvite";
+		const proof = await authorityPort().proveOwnRoot(REDEEM)({ url: `${SITE}/federation/join`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" });
+		expect(proof["capability-invocation"], "an invocation of the key's own root").toContain('zcap id="urn:zcap:root:');
+		expect(proof["capability-invocation"], "for the action it names").toContain(`action="${REDEEM}"`);
+		expect(pageAuthority(), "a proof of its own root leaves what was delegated unread").toBeUndefined();
+	});
+
 	it("doesn't prove a key it hasn't opened", async () => {
 		await expect(keyHeaders({ url: `${SITE}/rpc/AuthorityStepper-delegationsTo`, method: "POST", headers: {}, body: "{}" })).rejects.toThrow(
 			/while it reads what was delegated to it/,

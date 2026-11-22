@@ -86,6 +86,9 @@ export type TRepositoryRules = {
 	/** The directories of the declarations the repository's build writes, which another project's check reads: a declaration the read
 	 *  holds, which shows the build ran, and each file allowed to declare `any`, with the reason its declaration's comment states. */
 	declarations: { roots: readonly string[]; sample: string; allowedAny: Readonly<Record<string, string>> };
+	/** Each step, as `Stepper.step`, that a key calls with its own root, before the instance delegates it an action, with the
+	 *  reason the step admits it: a key without a delegation reaches these steps alone. */
+	ownRootSteps: Readonly<Record<string, string>>;
 };
 
 /** The pathspec that lists every file of a repository. */
@@ -240,6 +243,15 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				);
 				const required = Object.fromEntries(steps.sort(([a], [b]) => a.localeCompare(b)));
 				await expect(`${JSON.stringify(required, null, "\t")}\n`).toMatchFileSnapshot(join(rules.baselines, "required-actions.json"));
+			});
+
+			it("admits a key's own root only for the steps the repository names, each with its reason", async () => {
+				const admitting = (await steppersUnder(repository, rules.stepperRoots)).flatMap(({ stepper }) =>
+					Object.entries(stepper.steps).flatMap(([key, step]) => (step.admitsOwnRoot === true ? [`${constructorName(stepper)}.${key}`] : [])),
+				);
+				expect(admitting.sort(), "name the step in ownRootSteps with why a key calls it with its own root, or remove admitsOwnRoot").toEqual(
+					Object.keys(rules.ownRootSteps).sort(),
+				);
 			});
 
 			it("list each write beyond a step's products in its contract's changes, and have dispatch write each step's stored products, apart from the steps contracts.baseline.json records", async () => {

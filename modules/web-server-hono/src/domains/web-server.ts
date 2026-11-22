@@ -110,6 +110,8 @@ export const WEBSERVER = "webserver";
 export const RouteTypeSchema = z.enum(["get", "post", "put", "delete", "head", "options"]);
 export type TRouteTypes = z.infer<typeof RouteTypeSchema>;
 export const ROUTE_TYPES = RouteTypeSchema.options;
+/** Each route type by its name, as a route's mount names it. */
+export const ROUTE = RouteTypeSchema.enum;
 
 /** A path parameter the route's pattern names, which every request the route matched holds. */
 export function pathParam(c: Context, name: string): string {

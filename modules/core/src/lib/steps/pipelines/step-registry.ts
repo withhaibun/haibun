@@ -13,6 +13,7 @@ import { mayCall } from "../../domains/actions.js";
 import { refusalCarried } from "../../transport/domains/rpc-wire.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
 import { stepDeclaration } from "../derivations/step-tools.js";
+import { ownRootActions } from "../derivations/own-root.js";
 import { StatementStepsSchema, validateProducts } from "../derivations/tool-validation.js";
 import { argumentsOf } from "./populate-action-args.js";
 import { CONTRACT_CHECK, contractProducts, namedWrites } from "../domains/contract.js";
@@ -114,6 +115,11 @@ export class StepRegistry {
 
 	descriptors(): TStepDescriptor[] {
 		return this.list().map((tool) => tool.descriptor);
+	}
+
+	/** The actions a key invokes with its own root, before the instance delegates it an action (`ownRootActions`). */
+	ownRootActions(): string[] {
+		return ownRootActions(this.list());
 	}
 
 	/** The steps whose required action `held` holds. Every listing of actuality's steps to a caller reads this, so a listing

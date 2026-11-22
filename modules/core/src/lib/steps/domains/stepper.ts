@@ -163,6 +163,10 @@ type TStepperStepBase = TStepReads & {
 	precludes?: string[];
 	unique?: boolean;
 	fallback?: boolean;
+	/** A step a key calls proving only that it holds itself: an invocation of the key's own root, without a delegation from the
+	 *  instance, as a key reads what was delegated to it. The verifier admits such a proof for the action of each step that states
+	 *  this, and a repository's rules name each step that may, so a key without a delegation calls those steps alone. */
+	admitsOwnRoot?: true;
 	/** A step whose result is the response of the turn that called it. That turn ends with the result and doesn't send its
 	 *  model another request. A caller reads this flag from the step's definition, so it determines which steps end a turn
 	 *  without running one. */

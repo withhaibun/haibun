@@ -101,6 +101,12 @@ export async function keyHeaders({ held, invocations }: TAuthorityScope, request
 	return await invocations.headers(request, undefined, DELEGATIONS_READ_ACTION, held.key);
 }
 
+/** Returns the headers that prove `request` as `action`, an action a key invokes with its own root, such as an invite's redemption
+ *  (`admitsOwnRoot`): an invocation of the key's own root, signed with the page's key, before the page holds a delegation. */
+export async function ownRootHeaders({ keys, invocations }: TAuthorityScope, request: TProvedRequest, action: string): Promise<Record<string, string>> {
+	return await invocations.headers(request, undefined, action, await signingKey(keys));
+}
+
 /** Returns the headers that prove `request` as `action`, signed with the page's key under the first delegation that allows
  *  the action at the request's address, or undefined where the page doesn't hold one, and the call goes as it is, which
  *  the deployment may allow without a delegation. */

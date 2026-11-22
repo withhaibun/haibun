@@ -237,6 +237,16 @@ export const SEC_CAPABILITY_PROPERTY = "sec:capability" as const;
 export const SEC_CONTROLLER = "sec:Controller" as const;
 export const SEC_CONTROLLER_PROPERTY = "sec:controller" as const;
 export const SEC_DATA_INTEGRITY_PROOF = "sec:DataIntegrityProof" as const;
+/** The Data Integrity context document, and the compact terms it binds that a proof states: its type, the cryptosuite of an
+ *  Ed25519 proof over a document's canonical JSON (eddsa-jcs-2022), and the purpose of an assertion. */
+export const DATA_INTEGRITY = {
+	context: "https://w3id.org/security/data-integrity/v1",
+	proofType: "DataIntegrityProof",
+	eddsaJcs2022: "eddsa-jcs-2022",
+	assertionMethod: "assertionMethod",
+} as const;
+/** The base IRI of the Fediverse Enhancement Proposals, under which each proposal is named by its identifier. */
+export const FEP_BASE = "https://w3id.org/fep/" as const;
 export const SEC_EXPIRATION = "sec:expiration" as const;
 export const SEC_NONCE = "sec:nonce" as const;
 export const SEC_PROOF = "sec:proof" as const;
