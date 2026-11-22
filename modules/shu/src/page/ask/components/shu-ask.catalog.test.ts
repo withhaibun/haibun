@@ -8,7 +8,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { CONVERSATION_MODEL_CLASS } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { buildConcernCatalog, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { CHAT_STEP, chatDispatch } from "./chat-pane.test-fake.js";
+import { CHAT_STEP, CONVERSE_LINKS, chatDispatch } from "./chat-pane.test-fake.js";
 import type { TDriven } from "../../../test/driven-ask.js";
 import { persistedTypeDefinition, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
@@ -26,7 +26,7 @@ const MODELS = "AskingModel";
 const GROUPED = LinkRelations.CONTEXT.rel;
 const MODELS_BY_PROVIDER = buildConcernCatalog(
 	mapDefinitionsToDomains([
-		persistedTypeDefinition(MODELS, { edges: { provider: { range: PROVIDER, rel: GROUPED } }, subClassOf: CONVERSATION_MODEL_CLASS }),
+		persistedTypeDefinition(MODELS, { edges: { provider: { range: PROVIDER, rel: GROUPED } }, subClassOf: CONVERSATION_MODEL_CLASS, links: CONVERSE_LINKS }),
 		persistedTypeDefinition(PROVIDER),
 	]),
 );

@@ -23,7 +23,7 @@ import { STOPPED_BY_THE_READER, conversationState, dispatchConversationEvent } f
 import { commandList } from "../derivations/step-input.js";
 import { aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { carryAnActuality, persistedTypeDefinition, setupShuTest } from "../../test/setup.js";
-import { CHAT_STEP, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
+import { CHAT_STEP, MODEL_TYPE_DEFINITION, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
 
 provideLayout();
 
@@ -36,7 +36,7 @@ const AN_ASK_AND_A_TYPE = chatDispatch(
 		if (step === SELECT_VALUES) throw new ServerUnreachable(step, new TypeError("a record of actuality doesn't have a server"));
 		throw new Error(`unexpected ${step}`);
 	},
-	{ steps: [CHAT_STEP.ask, SELECT_VALUES], concerns: buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email", { declared: true })])) },
+	{ steps: [CHAT_STEP.ask, SELECT_VALUES], concerns: buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email", { declared: true }), MODEL_TYPE_DEFINITION])) },
 );
 
 type TBar = HTMLElement & { updateComplete: Promise<unknown>; state: { mode: string }; setState: (partial: { mode: string }) => void };

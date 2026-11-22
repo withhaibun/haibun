@@ -26,5 +26,9 @@ export const SESSION_PARAM = "session";
 /** The parameters of the step that keeps a question's file: its bytes as a data: URL, and its name. */
 export const FILE_PARAM = { file: "file", name: "name" } as const;
 
-/** The class that the type of a conversation stepper's models states itself a kind of: a client finds that type by it. */
+/** The class that the type of a conversation's targets states itself a kind of: a client finds each such type by it, a model's or a
+ *  group's. */
 export const CONVERSATION_MODEL_CLASS = "hbn:ConversationModel";
+/** The rel of the call each record of a conversation target type offers (`topology.links`), which names the step that sends it a turn.
+ *  A client sends a turn to a target through the step its type's link names, and reads its sessions through that step's stepper. */
+export const CONVERSATION_LINK = "converse";

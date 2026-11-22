@@ -30,6 +30,8 @@ export type TCatalogSpec = {
 	instrumentationTypes?: string[];
 	/** Each type's superclasses, as its topology states them. */
 	subClassOf?: Record<string, string[]>;
+	/** The calls each type's records offer, by the rel that names each, as its topology states them. */
+	links?: Record<string, Record<string, { method: string; param: string; summary: string }>>;
 };
 
 /** Returns the concern catalog `spec` states. A type's id field is `id` and its valid time `generatedAtTime` where the spec
@@ -56,6 +58,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			declared: false,
 			instrumentation: spec.instrumentationTypes?.includes(label) === true,
 			ui: spec.ui?.[label],
+			links: spec.links?.[label] ?? {},
 			description: label,
 		};
 	}

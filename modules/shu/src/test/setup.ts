@@ -122,7 +122,16 @@ import { requiredAction, type TStepReads } from "@haibun/core/lib/domains/action
 import { steppersOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { ARTIFACTS_ROUTE } from "@haibun/core/lib/domains/run-artifact.js";
 import { buildConcernCatalog, counted, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import { Access, HAIBUN_RECORD_NAMESPACE, LinkRelations, type TDomainDefinition, type TEdgeDef, type TRel, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
+import {
+	Access,
+	HAIBUN_RECORD_NAMESPACE,
+	LinkRelations,
+	type TDomainDefinition,
+	type TEdgeDef,
+	type TOfferedCall,
+	type TRel,
+	type TAnnotationView,
+} from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import { z } from "zod";
 import { STEPS_CHANGED } from "@haibun/core/lib/domains/protocol.js";
@@ -191,7 +200,16 @@ export function persistedTypeDefinition(
 		edges = {},
 		declared = false,
 		subClassOf,
-	}: { selector?: string; description?: string; properties?: Record<string, TRel>; edges?: Record<string, TEdgeDef>; declared?: boolean; subClassOf?: string } = {},
+		links,
+	}: {
+		selector?: string;
+		description?: string;
+		properties?: Record<string, TRel>;
+		edges?: Record<string, TEdgeDef>;
+		declared?: boolean;
+		subClassOf?: string;
+		links?: Record<string, TOfferedCall>;
+	} = {},
 ): TDomainDefinition {
 	const schema = z.object({ id: z.string(), generatedAtTime: z.string(), ...Object.fromEntries(Object.keys(properties).map((field) => [field, z.string()])) });
 	return {
@@ -205,6 +223,7 @@ export function persistedTypeDefinition(
 			properties: { id: LinkRelations.IDENTIFIER.rel, ...properties },
 			edges,
 			...(subClassOf === undefined ? {} : { subClassOf }),
+			...(links === undefined ? {} : { links }),
 		},
 		// A feature's `set of {domain} by …` declaration marks what it registers this way.
 		...(declared ? { ui: { declared: true } } : {}),

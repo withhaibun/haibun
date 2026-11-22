@@ -7,7 +7,7 @@ import type { TConcernCatalog, TTitledBy } from "@haibun/core/lib/domains/hyperm
 import { isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { pageRegistry, selectValues } from "../root.js";
 import * as Catalog from "../derivations/catalog.js";
-import { modelType } from "../ask/derivations/ask-steps.js";
+import { targetTypes } from "../ask/derivations/ask-steps.js";
 import { heldCatalog, heldSteps, holdsCatalog } from "../pipelines/held-catalog.js";
 import type { TRefContext } from "../derivations/markdown.js";
 import { browserRelOf } from "../graph/derivations/paint-select.js";
@@ -30,8 +30,8 @@ export function firstDeclaredType(): string {
 export const slotExtensions = (slots: ReadonlyArray<string>): Array<[string, Record<string, unknown>]> =>
 	Object.entries(catalog("the slot extensions").ui).filter(([, ui]) => slots.includes(String(ui.slot)) && ui.js !== undefined);
 
-/** Returns the type of the models an ask lists, or undefined where the catalog doesn't declare one. */
-export const conversationModelType = (): string | undefined => modelType(getConcernCatalog());
+/** Returns the conversation target types an ask lists the records of: a model's, a group's. */
+export const conversationTargetTypes = (): string[] => targetTypes(getConcernCatalog());
 
 /** Returns the concern catalog the page holds. */
 export const getConcernCatalog = (): TConcernCatalog => heldSteps(pageRegistry(), "the concern catalog").concerns;

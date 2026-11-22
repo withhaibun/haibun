@@ -12,7 +12,14 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { CLIENT_LOG_METHOD } from "../../domains/page-calls.js";
-import { ASK_PARAM, CONVERSATION_DOMAIN, CONVERSATION_MODEL_CLASS, FILE_PARAM, SESSION_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import {
+	ASK_PARAM,
+	CONVERSATION_DOMAIN,
+	CONVERSATION_LINK,
+	CONVERSATION_MODEL_CLASS,
+	FILE_PARAM,
+	SESSION_PARAM,
+} from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { persistedTypeDefinition, stepsShown, type TDispatch } from "../../../test/setup.js";
 import type { TStatedContract } from "@haibun/core/lib/contract.js";
@@ -38,8 +45,12 @@ export const CHAT_DECLARED: Record<string, { paramDomains: Record<string, string
 };
 /** The type the consumer's models are records of, which states itself a conversation model. */
 export const MODEL_TYPE = "AskingModel";
+/** The call each model offers, which names the step that sends it a turn. */
+export const CONVERSE_LINKS = { [CONVERSATION_LINK]: { method: stepMethodName(CHAT_STEPPER, CHAT_STEP.ask), param: ASK_PARAM.model, summary: "Ask the model" } };
+/** The consumer's model type, which states itself a conversation target and links the step that sends its records a turn. */
+export const MODEL_TYPE_DEFINITION = persistedTypeDefinition(MODEL_TYPE, { subClassOf: CONVERSATION_MODEL_CLASS, links: CONVERSE_LINKS });
 /** The catalog of a run that declares only its model type. */
-const MODELS_ONLY = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(MODEL_TYPE, { subClassOf: CONVERSATION_MODEL_CLASS })]));
+export const MODELS_ONLY = buildConcernCatalog(mapDefinitionsToDomains([MODEL_TYPE_DEFINITION]));
 /** The domains the steps name, as a read of the steps lists them. */
 export const CHAT_DOMAINS = Object.fromEntries([...Object.values(CONVERSATION_DOMAIN), MODEL_DOMAIN, "text"].map((key) => [key, { description: key }]));
 

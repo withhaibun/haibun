@@ -28,13 +28,15 @@ export type TTurnRequest = { prompt: string; envelope: TTurnEnvelope; target: st
  * Returns the delegation the page signs to the turn's key, which states what a turn from this page may do. It grants a
  * read at the page's access level, capped at the page's read ceiling. It grants each action the page holds from two lists:
  * the actions the instance names for a turn, and the actions the reader allowed its turns. Returns undefined where the
- * deployment doesn't verify a delegation; there a turn holds what the deployment allows without one.
+ * deployment doesn't verify a delegation; there a turn holds what the deployment allows without one. Returns undefined too
+ * where the conversation's stepper doesn't declare a step that returns `CONVERSATION_DOMAIN.TURN_KEY`: a turn of that
+ * conversation, such as a post in a group, acts as the page itself, which the page's own delegation bounds, and a turn
+ * key is for a conversation whose target acts on the turn's behalf, as a model's tool calls do.
  */
 async function turnDelegation(scope: TTurnScope): Promise<Record<string, unknown> | undefined> {
 	if (!scope.verifiesDelegations()) return undefined;
 	const open = scope.steps()?.turnKey;
-	if (open === undefined)
-		throw new Error(`this deployment verifies delegations, and actuality doesn't declare a step that returns ${CONVERSATION_DOMAIN.TURN_KEY}, which opens a turn's key`);
+	if (open === undefined) return undefined;
 	const turn = await scope.conduit().follow(acts(open.method), "start-turn: open the turn's key", TurnKeySchema);
 	const ceiling = readCeilingOf([...scope.holds()]);
 	if (ceiling === undefined)

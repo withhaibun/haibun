@@ -10,7 +10,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, VALIDATE_STEP_METHOD, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { html, render } from "lit";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { CHAT_DECLARED, CHAT_DOMAINS, CHAT_STEP, CHAT_STEPPER } from "../ask/components/chat-pane.test-fake.js";
+import { CHAT_DECLARED, CHAT_DOMAINS, CHAT_STEP, CHAT_STEPPER, MODELS_ONLY } from "../ask/components/chat-pane.test-fake.js";
 import { ActionsBarSteps, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
@@ -24,7 +24,7 @@ import { StepContractSchema, type TStatedContract } from "@haibun/core/lib/contr
 /** The steps actuality offers. */
 const offered: TStepDefinition[] = [];
 /** A page on a run that offers the steps `offered` holds when the page reads them. */
-const anActuality = () => setupShuTest({ dispatch: declaringSteps(() => stepsShown(offered, CHAT_DOMAINS)) });
+const anActuality = () => setupShuTest({ dispatch: declaringSteps(() => stepsShown(offered, CHAT_DOMAINS, MODELS_ONLY)) });
 
 /** A step's definition as the steps' read states it, from a method, a pattern, and the domains its fixture names as text. */
 const step = (
@@ -182,7 +182,7 @@ describe("a statement typed in step mode", () => {
 		offered.splice(0, offered.length, SHOW, VALIDATE);
 		t = setupShuTest({
 			dispatch: (method, params) => {
-				if (method === SHOW_STEP_DEFINITIONS_METHOD) return stepsShown(offered, CHAT_DOMAINS);
+				if (method === SHOW_STEP_DEFINITIONS_METHOD) return stepsShown(offered, CHAT_DOMAINS, MODELS_ONLY);
 				if (method !== VALIDATE_STEP_METHOD) throw new Error(`unexpected ${method}`);
 				if (params.text === CLAIMED) return { valid: true, method: SHOW.method, values: { name: "claim" }, readings: {}, entailment: ENTAILMENT };
 				return params.text === STATED
@@ -246,7 +246,7 @@ describe("a waypoint's head in step mode", () => {
 	beforeEach(() => {
 		provideLayout();
 		offered.splice(0, offered.length, SHOW, ENSURE);
-		t = setupShuTest({ dispatch: declaringSteps(() => ({ ...stepsShown(offered, CHAT_DOMAINS), predicates: [STEP, RULE] })) });
+		t = setupShuTest({ dispatch: declaringSteps(() => ({ ...stepsShown(offered, CHAT_DOMAINS, MODELS_ONLY), predicates: [STEP, RULE] })) });
 	});
 	afterEach(() => t.teardown());
 

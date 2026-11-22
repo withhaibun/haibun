@@ -329,6 +329,8 @@ const HypermediaConcernSchema = z.object({
 	instrumentation: z.boolean().default(false),
 	/** UI metadata: slot, component, JS source, etc. */
 	ui: z.record(z.string(), z.unknown()).optional(),
+	/** The calls each record of the type offers (`topology.links`), by the rel that names each, which a client follows by its step. */
+	links: z.record(z.string(), z.object({ method: z.string(), param: z.string(), summary: z.string() })),
 	/** The domain's human description, surfaced so the client can show what a type is. */
 	description: z.string(),
 });
@@ -442,6 +444,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>):
 			declared: !!domain.ui?.declared,
 			instrumentation: topology.instrumentation === true,
 			...(domain.ui ? { ui: domain.ui } : {}),
+			links: topology.links === undefined ? {} : topology.links,
 			description: domain.description,
 		});
 	}

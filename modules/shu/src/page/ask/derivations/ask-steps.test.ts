@@ -1,0 +1,68 @@
+/**
+ * The conversations a page offers: one for each type that states itself a conversation target, through the step its `converse` link
+ * names, with the session steps of that step's stepper, so a page that offers a model's conversation and a group's routes a turn to the
+ * one the reader chose.
+ */
+import { describe, expect, it } from "vitest";
+import { ASK_PARAM, CONVERSATION_DOMAIN, CONVERSATION_LINK, CONVERSATION_MODEL_CLASS, SESSION_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { persistedTypeDefinition, stepsShown } from "../../../test/setup.js";
+import { stepListOf } from "../../machines/registry.js";
+import { CHAT_DOMAINS } from "../components/chat-pane.test-fake.js";
+import { conversationsOf } from "./ask-steps.js";
+
+/** A stepper's conversation steps: one that sends a turn, and one that reads a session back. */
+const conversationSteps = (stepperName: string): Parameters<typeof stepsShown>[0] => [
+	{
+		method: stepMethodName(stepperName, "ask"),
+		stepperName,
+		stepName: "ask",
+		pattern: `ask ${stepperName}`,
+		paramDomains: { [ASK_PARAM.model]: "text", [ASK_PARAM.readLevel]: "text", [ASK_PARAM.prompt]: "text", [ASK_PARAM.question]: CONVERSATION_DOMAIN.QUESTION },
+		contract: { products: CONVERSATION_DOMAIN.RESPONSE },
+	},
+	{
+		method: stepMethodName(stepperName, "session"),
+		stepperName,
+		stepName: "session",
+		pattern: `read ${stepperName} session`,
+		paramDomains: { [SESSION_PARAM]: "text" },
+		contract: { products: CONVERSATION_DOMAIN.SESSION },
+	},
+];
+/** A target type that states itself a conversation target and links the step of `stepperName` that sends its records a turn. */
+const targetType = (label: string, stepperName: string) =>
+	persistedTypeDefinition(label, {
+		subClassOf: CONVERSATION_MODEL_CLASS,
+		links: { [CONVERSATION_LINK]: { method: stepMethodName(stepperName, "ask"), param: ASK_PARAM.model, summary: `Ask a ${label}` } },
+	});
+
+/** The page's steps of `steppers`, with the catalog of `types`. */
+const page = (steppers: string[], types: ReturnType<typeof persistedTypeDefinition>[]) => {
+	const catalog = buildConcernCatalog(mapDefinitionsToDomains(types));
+	return { list: stepListOf(stepsShown(steppers.flatMap(conversationSteps), CHAT_DOMAINS, catalog)), catalog };
+};
+
+describe("the conversations a page offers", () => {
+	it("offers one for each conversation target type, each through its link's step and that step's stepper's session step", () => {
+		const { list, catalog } = page(["ModelStepper", "GroupStepper"], [targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")]);
+		const offered = conversationsOf(list, catalog);
+		expect(offered.map(({ targetType, steps }) => [targetType, steps.ask.method, steps.session?.method])).toEqual([
+			["Model", "ModelStepper-ask", "ModelStepper-session"],
+			["Group", "GroupStepper-ask", "GroupStepper-session"],
+		]);
+	});
+
+	it("refuses a conversation target type that doesn't link the step that sends it a turn", () => {
+		const unlinked = persistedTypeDefinition("Model", { subClassOf: CONVERSATION_MODEL_CLASS });
+		const { list, catalog } = page(["ModelStepper"], [unlinked]);
+		expect(() => conversationsOf(list, catalog)).toThrow(`without a ${CONVERSATION_LINK} link`);
+	});
+
+	it("leaves out a target type whose step the page doesn't hold", () => {
+		const { list, catalog } = page(["ModelStepper"], [targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")]);
+		expect(conversationsOf(list, catalog).map(({ targetType }) => targetType)).toEqual(["Model"]);
+	});
+});

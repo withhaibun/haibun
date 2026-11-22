@@ -14,7 +14,7 @@ import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { callStep } from "../controllers/read-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { ShuRefusal } from "./shu-refusal.js";
-import { conversationSteps, getAvailablePredicates, getAvailableSteps, requireStep, stepsForContext, StepsChangedController } from "../controllers/registry-controller.js";
+import { conversations, getAvailablePredicates, getAvailableSteps, requireStep, stepsForContext, StepsChangedController } from "../controllers/registry-controller.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TControllerHost } from "./controller-host.js";
 import type { ShuActivityHistory } from "./shu-activity-history.js";
@@ -135,7 +135,7 @@ export class ActionsBarSteps implements ReactiveController {
 	async load(): Promise<void> {
 		this.#steps = await getAvailableSteps();
 		this.#heads = waypointOptions(await getAvailablePredicates());
-		this.#asks = conversationSteps() !== undefined;
+		this.#asks = conversations().length > 0;
 		this.#optionsHeld = undefined;
 		this.#host.requestUpdate();
 	}

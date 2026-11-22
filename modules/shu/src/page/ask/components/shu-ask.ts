@@ -16,9 +16,9 @@ import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { IndividualAddressSchema } from "@haibun/core/lib/domains/typed-links.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
-import { conversationSteps, findStep, getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
+import { chooseConversation, conversationSteps, findStep, getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
 import {
-	conversationModelType,
+	conversationTargetTypes,
 	edgeRecordType,
 	getActionBarAskExtensionTags,
 	getActionBarChatExtensionTags,
@@ -102,12 +102,12 @@ function providerType(models: string): string | undefined {
 	return grouping ? edgeRecordType(models, grouping) : undefined;
 }
 
-/** The types of the model records and of their provider records. A write of either type reads the models again. */
+/** The types of the conversation targets and of their provider records. A write of any of them reads the targets again. */
 function modelTypes(): string[] {
-	const models = conversationModelType();
-	if (models === undefined) return [];
-	const providers = providerType(models);
-	return providers === undefined ? [models] : [models, providers];
+	return conversationTargetTypes().flatMap((targets) => {
+		const providers = providerType(targets);
+		return providers === undefined ? [targets] : [targets, providers];
+	});
 }
 /** A file the reader added to a question: its name, the record actuality keeps it as, and the page's own copy of it where
  *  it is an image. */
@@ -205,8 +205,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	static persistFields = ["model", "toolLimit", "contextReadBy", "showControls"] as const;
 
 	private _models: TConversationModel[] = [];
-	/** The providers whose models actuality didn't register, and why, as their records state it. */
-	#providersWithout: { type: string; providers: TConversationProvider[] } | undefined;
+	/** The conversation target type of each target the reader may choose, by its id: the type whose conversation carries a turn to it. */
+	#targetTypeOf = new Map<string, string>();
+	/** The providers whose models actuality didn't register, and why, as their records state it, for each target type grouped by one. */
+	#providersWithout: { type: string; providers: TConversationProvider[] }[] = [];
 	/** Whether the model catalog was read, so the view states that a run doesn't offer a model, rather than showing an empty list. */
 	#modelsRead = false;
 	/** The read of the model catalog in flight, so a question asked while it reads waits on that read rather than making
@@ -342,27 +344,34 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		return this.#catalog;
 	}
 
-	/** Every model actuality offers, read a page at a time until the pages hold as many as the listing states. */
+	/** Every target actuality offers, of each conversation target type, each read a page at a time until the pages hold as many as the
+	 *  listing states. */
 	private async readCatalog(): Promise<void> {
 		await getAvailableSteps();
-		const type = conversationModelType();
-		if (type === undefined || !findStep(READS_A_TYPE)) return;
-		const models: TConversationModel[] = [];
-		for (;;) {
-			const page = await conduit().follow(
-				reads(requireStep(READS_A_TYPE), { query: { label: type, offset: models.length, limit: CATALOG_PAGE } }),
-				"ask: read the models",
-				CatalogPageSchema,
-			);
-			models.push(...page.vertices);
-			if (page.vertices.length === 0 || (!page.saturated && models.length >= page.total)) break;
-		}
-		this._models = models;
-		this.#providersWithout = await this.readProvidersWithout(type);
+		const types = conversationTargetTypes();
+		if (types.length === 0 || !findStep(READS_A_TYPE)) return;
+		const targets = await Promise.all(types.map(async (type) => ({ type, models: await this.readTargets(type) })));
+		this._models = targets.flatMap(({ models }) => models);
+		this.#targetTypeOf = new Map(targets.flatMap(({ type, models }) => models.map((model) => [model.id, type] as const)));
+		this.#providersWithout = (await Promise.all(types.map((type) => this.readProvidersWithout(type)))).flatMap((without) => (without === undefined ? [] : [without]));
 		this.#modelsRead = true;
 		this.#modelOptions = this._models.map((m) => ({ value: m.id, label: m.displayName || m.id }));
 		this.#settleModel();
 		this.requestUpdate();
+	}
+
+	/** The targets of `type`, read a page at a time until the pages hold as many as the listing states. */
+	private async readTargets(type: string): Promise<TConversationModel[]> {
+		const models: TConversationModel[] = [];
+		for (;;) {
+			const page = await conduit().follow(
+				reads(requireStep(READS_A_TYPE), { query: { label: type, offset: models.length, limit: CATALOG_PAGE } }),
+				`ask: read the targets of ${type}`,
+				CatalogPageSchema,
+			);
+			models.push(...page.vertices);
+			if (page.vertices.length === 0 || (!page.saturated && models.length >= page.total)) return models;
+		}
 	}
 
 	/** The providers whose models actuality didn't register, read from the records of the type its models are grouped under. */
@@ -379,11 +388,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	/** The providers whose models actuality didn't register, each linked to its record, with why. */
 	private providersWithoutTemplate(): TemplateResult | typeof nothing {
-		const without = this.#providersWithout;
-		if (!without || without.providers.length === 0) return nothing;
-		return html`<span class="providers-without" data-testid=${`${this.testIdPrefix}providers-without`}>${without.providers.map(
-			(provider) =>
-				html`<span>${recordRef({ persistedAs: without.type, id: provider.id })}: ${provider.answered ? "didn't list a model" : provider.why === undefined ? "did not respond to discovery" : `did not respond to discovery: ${provider.why}`}</span>`,
+		const without = this.#providersWithout.flatMap(({ type, providers }) => providers.map((provider) => ({ type, provider })));
+		if (without.length === 0) return nothing;
+		return html`<span class="providers-without" data-testid=${`${this.testIdPrefix}providers-without`}>${without.map(
+			({ type, provider }) =>
+				html`<span>${recordRef({ persistedAs: type, id: provider.id })}: ${provider.answered ? "didn't list a model" : provider.why === undefined ? "did not respond to discovery" : `did not respond to discovery: ${provider.why}`}</span>`,
 		)}</span>`;
 	}
 
@@ -394,6 +403,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	#settleModel(): void {
 		if (this._models.length > 0 && !this._models.some((m) => m.id === this.state.model))
 			this.setState({ model: (this._models.find((m) => m.standing) ?? this._models.find((m) => m.capabilities?.thinking === false) ?? itemAt(this._models, 0)).id });
+		const { model } = this.state;
+		const type = model === undefined ? undefined : this.#targetTypeOf.get(model);
+		// A turn is sent through the conversation of the chosen target's type.
+		if (type !== undefined) chooseConversation(type);
 	}
 
 	/** The model a question is sent to: the settled choice. */
@@ -546,6 +559,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		// persisted from an earlier one, no longer names what this model's turns do, so the choice returns to what the
 		// model states until the reader states one.
 		this.setState({ model, contextReadBy: AS_MODEL_STATES });
+		this.#settleModel();
 	};
 	/**
 	 * The default named by what the chosen model sends, so a reader sees what leaving it alone does.

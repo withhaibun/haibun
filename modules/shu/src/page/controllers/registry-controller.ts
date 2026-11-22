@@ -14,7 +14,7 @@ import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import { REGISTRY_EVENT, REGISTRY_STATUS, type TRegistryOrigin, type TStepList } from "../machines/registry.js";
 import * as Steps from "../derivations/steps.js";
 import { recordSteps as deriveRecordSteps } from "../derivations/record-steps.js";
-import { askSteps, type TAskSteps } from "../ask/derivations/ask-steps.js";
+import { conversationsOf, type TAskSteps, type TConversation } from "../ask/derivations/ask-steps.js";
 import type { TCallLink, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** Reads actuality's steps where the page doesn't hold them, and returns them. */
@@ -56,11 +56,27 @@ export const findDomain = (key: string): TDomainDiscoveryInfo | undefined => hel
 /** Returns the steps that take a domain and the steps that return it. */
 export const stepsJoining = (name: string): ReturnType<typeof Steps.stepsJoining> => Steps.stepsJoining(readList(`the steps joining ${name}`), name);
 
-/** Returns the steps of a conversation, or undefined where the page doesn't hold actuality's steps or they don't declare a
- *  step that sends a turn. */
-export function conversationSteps(): TAskSteps | undefined {
+/** Returns the conversations the page offers, one for each conversation target type, or an empty list before the page's first read. */
+export function conversations(): TConversation[] {
 	const list = heldList();
-	return list === undefined ? undefined : askSteps(list);
+	return list === undefined ? [] : conversationsOf(list, list.concerns);
+}
+
+/** The conversation target type the reader chose, whose conversation carries a turn. */
+let chosenTarget: string | undefined;
+
+/** Chooses the conversation of `targetType`, as the reader chooses a target of that type. */
+export function chooseConversation(targetType: string): void {
+	chosenTarget = targetType;
+}
+
+/** Returns the steps of the conversation the reader chose, or of the one conversation the page offers, or undefined where the page
+ *  offers an empty list or the reader hasn't chosen among several. */
+export function conversationSteps(): TAskSteps | undefined {
+	const offered = conversations();
+	const [only, ...others] = offered;
+	if (only !== undefined && others.length === 0) return only.steps;
+	return offered.find(({ targetType }) => targetType === chosenTarget)?.steps;
 }
 
 /** Returns the steps this page may call whose required action `action` allows. */
