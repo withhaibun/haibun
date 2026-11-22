@@ -213,7 +213,16 @@ export const registerDomains = (world: TWorld, results: TDomainDefinition[][]) =
 		for (const definition of stepperWithDomains) {
 			const domainKey = asDomainKey(definition.selectors);
 
-			if (world.domains[domainKey]) continue;
+			// Steppers that share a domain declare it as one definition, so the first registered is the one each reads; a second
+			// definition with another schema would leave its stepper reading a schema it doesn't declare, and is refused.
+			const registered = world.domains[domainKey];
+			if (registered !== undefined) {
+				if (registered.schema !== definition.schema)
+					throw new Error(
+						`the domain ${domainKey} is declared by ${registered.stepperName} and again, with another schema, by ${definition.stepperName}. Declare it once, and share that definition`,
+					);
+				continue;
+			}
 			const { topology } = definition;
 			if (isPersisted(topology) && !DeclaredLevelsSchema.safeParse(topology.accessLevel).success)
 				throw new Error(

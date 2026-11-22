@@ -285,3 +285,21 @@ describe("a source domain's readable properties", () => {
 		expect(withCeiling(1024).properties?.text?.maxBytes).toBe(1024);
 	});
 });
+
+describe("a domain two steppers declare", () => {
+	const shared: TDomainDefinition = { selectors: ["shared-question"], schema: z.string(), description: "a question two conversations take" };
+
+	it("registers once where both declare the one definition", () => {
+		const world = getDefaultWorld();
+		registerDomains(world, [[{ ...shared, stepperName: "FirstStepper" }], [{ ...shared, stepperName: "SecondStepper" }]]);
+		expect(world.domains["shared-question"]?.stepperName).toBe("FirstStepper");
+	});
+
+	it("refuses a second declaration with another schema, naming both steppers", () => {
+		const world = getDefaultWorld();
+		const other: TDomainDefinition = { ...shared, schema: z.number(), stepperName: "SecondStepper" };
+		expect(() => registerDomains(world, [[{ ...shared, stepperName: "FirstStepper" }], [other]])).toThrow(
+			"declared by FirstStepper and again, with another schema, by SecondStepper",
+		);
+	});
+});
