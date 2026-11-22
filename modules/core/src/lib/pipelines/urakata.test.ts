@@ -243,6 +243,7 @@ describe("UrakataRegistry", () => {
 		const reported: string[] = [];
 		const registry = makeRegistry((_id, _sp, err) => reported.push(err.message));
 		let settledAfterAbort = false;
+		let inFlight = false;
 		const ticker: IUrakataTicker = {
 			needs: [],
 			id: "long",
@@ -251,6 +252,7 @@ describe("UrakataRegistry", () => {
 			tick: ({ signal }) =>
 				new Promise<void>((resolve) => {
 					if (signal.aborted) return resolve();
+					inFlight = true;
 					signal.addEventListener(
 						"abort",
 						() => {
@@ -262,7 +264,8 @@ describe("UrakataRegistry", () => {
 				}),
 		};
 		const u = registry.register(ticker);
-		await sleep(10);
+		// The stop is made while a tick is in flight, which a loaded run doesn't start within a fixed wait.
+		await until(() => expect(inFlight).toBe(true));
 		await registry.stop(u.id);
 		expect(settledAfterAbort).toBe(true);
 		expect(registry.get(u.id).stoppedAt).toBeDefined();
@@ -326,7 +329,8 @@ describe("UrakataRegistry persistence of transitions", () => {
 				if (fail) throw new Error("boom");
 			},
 		});
-		await sleep(0); // let the registration upsert flush
+		// The registration's write lands after it returns, so the case waits for the row its write states.
+		await until(async () => expect((await readTask(world, u.id))?.actuality).toBe(world.tag.key));
 		const atStart = await readTask(world, u.id);
 		expect(atStart?.actuality).toBe(world.tag.key);
 		expect(atStart?.stoppedAt).toBeUndefined();
@@ -339,7 +343,7 @@ describe("UrakataRegistry persistence of transitions", () => {
 		expect(Number(afterError?.errorCount)).toBeGreaterThan(0);
 
 		await registry.stop(u.id);
-		await sleep(0);
+		await until(async () => expect((await readTask(world, u.id))?.stoppedAt).toBeDefined());
 		const afterStop = await readTask(world, u.id);
 		expect(afterStop?.stoppedAt).toBeDefined();
 	});
@@ -364,7 +368,7 @@ describe("UrakataRegistry persistence of transitions", () => {
 			});
 		const registry = new UrakataRegistry(world, reporting());
 		const fresh = registry.register({ needs: [], id: "different.task", description: "new", intervalMs: 1000, tick: () => undefined });
-		await sleep(0);
+		await until(async () => expect((await readTask(world, fresh.id))?.actuality).toBe(world.tag.key));
 		const prior = await readTask(world, "worker.idle.acct/queue");
 		expect(prior?.actuality).toBe("OTHER-INSTANCE"); // untouched
 		expect(prior?.stoppedAt).toBeUndefined();
@@ -376,7 +380,7 @@ describe("UrakataRegistry persistence of transitions", () => {
 		// stoppedAt unset.
 		const registry2 = new UrakataRegistry(world, reporting());
 		registry2.register({ needs: [], id: "worker.idle.acct/queue", description: "restarted", intervalMs: 1000, tick: () => undefined });
-		await sleep(0);
+		await until(async () => expect((await readTask(world, "worker.idle.acct/queue"))?.description).toBe("restarted"));
 		const restarted = await readTask(world, "worker.idle.acct/queue");
 		expect(restarted?.actuality).toBe(world.tag.key);
 		expect(restarted?.stoppedAt).toBeUndefined();
