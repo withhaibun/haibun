@@ -135,10 +135,10 @@
 			"actuality": {
 				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
 				"status": "passed",
-				"tookMs": 47500,
+				"tookMs": 38600,
 				"digest": {
 					"e2e-tests/shu-self-test": "fe37b91108c217be6aade6035a2f331a902dd97325a2b0cc6046da62ac0d0c7e",
-					"modules/core/src": "877b7e860411926c2012f05244ced2f0b375837e82abe5a468ed5a5069f3b495",
+					"modules/core/src": "da889b76d42786ed34c19c8db2bc711cfcb0cc93e48d6e5763b4ad5ff7533fea",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
 					"modules/logic/src": "9a6ff9870bea471dc175f025ab7fdfb6458db050be0e3041b7bd9396be1a1de8",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
@@ -155,7 +155,7 @@
 				"/features/shu-self-test.feature.ts": {
 					"text": "Shu SPA Self-Test",
 					"status": "passed",
-					"tookMs": 46500,
+					"tookMs": 37600,
 					"steps": 719
 				},
 				"/features/z-post.feature.ts": {

@@ -113,10 +113,13 @@ export const AS_MEDIA_TYPE = "as:mediaType" as const;
 export const AS_NAME = "as:name" as const;
 export const AS_NOTE = "as:Note" as const;
 export const AS_OBJECT = "as:object" as const;
+export const AS_PERSON = "as:Person" as const;
 export const AS_ORDERED_COLLECTION = "as:OrderedCollection" as const;
 export const AS_PAGE = "as:Page" as const;
 export const AS_PREFERRED_USERNAME = "as:preferredUsername" as const;
 export const AS_PUBLIC = "as:Public" as const;
+/** The Public collection by its full IRI, as an activity addresses it in `to` or `cc`. */
+export const AS_PUBLIC_COLLECTION = `${NAMESPACE.as}Public` as const;
 export const AS_PUBLISHED = "as:published" as const;
 /** A relationship between two actors, such as a member of a group. */
 export const AS_RELATIONSHIP = "as:Relationship" as const;
@@ -249,6 +252,7 @@ export const AS_TERM = {
 	undo: "Undo",
 	note: "Note",
 	group: "Group",
+	person: "Person",
 } as const;
 
 /** The Data Integrity context document, and the compact terms it binds that a proof states: its type, the cryptosuite of an

@@ -163,10 +163,10 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 34300,
+				"tookMs": 26100,
 				"digest": {
-					"modules/cli/src": "9dbd0f41d3733e477db8b93d565520c4f70217ccd9559cc9788abf96ae3b979b",
-					"modules/core/src": "877b7e860411926c2012f05244ced2f0b375837e82abe5a468ed5a5069f3b495",
+					"modules/cli/src": "4203df4cf5d3137fd6498b2eb0fdfe7a7dca07e7fd73449a55d60d34777289f4",
+					"modules/core/src": "da889b76d42786ed34c19c8db2bc711cfcb0cc93e48d6e5763b4ad5ff7533fea",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
 					"modules/logic/src": "9a6ff9870bea471dc175f025ab7fdfb6458db050be0e3041b7bd9396be1a1de8",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
@@ -184,7 +184,7 @@
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 800,
 					"steps": 226
 				},
 				"/features/federate.feature.ts": {
@@ -196,25 +196,25 @@
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 900,
 					"steps": 218
 				},
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 24900,
-					"steps": 786
+					"tookMs": 18900,
+					"steps": 788
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 1000,
 					"steps": 8
 				},
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 2100,
+					"tookMs": 1200,
 					"steps": 228
 				}
 			}

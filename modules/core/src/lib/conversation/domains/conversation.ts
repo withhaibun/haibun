@@ -8,7 +8,10 @@
 import { z } from "zod";
 import { CountedFields } from "../../domains/hypermedia.js";
 import { ChatStatusSchema } from "./turn-status.js";
-import { ContextQuerySchema } from "./context-patterns.js";
+import { aType, ContextQuerySchema, type TContextPattern } from "./context-patterns.js";
+import { parseJsonText } from "../../domains/json-text.js";
+import type { TDomainDefinition } from "../../domains/resources.js";
+import { CONVERSATION_DOMAIN } from "./conversation-names.js";
 import { CalledSchema } from "../../domains/called.js";
 
 /** Who reads a turn's records: actuality, which sends them, or the model, which is sent the calls that read them. */
@@ -90,6 +93,63 @@ export const TurnEnvelopeSchema = z
 	.strict()
 	.refine((envelope) => envelope.inReplyTo === undefined || envelope.session !== undefined, { message: "a reply names the session it replies in", path: ["session"] });
 export type TTurnEnvelope = z.input<typeof TurnEnvelopeSchema>;
+
+/** Record types named in a context argument, as the patterns that resolve to their members. */
+const labelPatterns = (context: string): TContextPattern[] =>
+	context
+		.split(",")
+		.map((label) => label.trim())
+		.filter((label) => label.length > 0)
+		.map((label) => aType(label));
+
+/**
+ * The three forms a context argument takes: the JSON envelope a client sends, the record types a feature line names,
+ * and empty. A feature line writes an empty argument as the JSON string `""`, so it arrives quoted and states an empty
+ * context. A quoted argument can't hold double quotes, so a feature line can't write the envelope as JSON: it names the
+ * record types of its question, comma separated (`context "TestRun,Principal"`), which resolve to their members.
+ */
+function chatContext(context: string, ctx: z.RefinementCtx): unknown {
+	const text = context.trim();
+	// A feature line's question comes without a page, so its context states an empty view.
+	if (text === "") return { patterns: [], viewLd: [] };
+	if (text.startsWith("{")) return parseJsonText(text, ctx);
+	const named = text.startsWith('"') ? parseJsonText(text, ctx) : text;
+	return named === z.NEVER ? named : { patterns: labelPatterns(String(named)), viewLd: [] };
+}
+
+/** Why an envelope was refused, in a sentence. A key the envelope doesn't declare is what a page built for another
+ *  version of actuality sends, so that refusal names the keys and what fixes them. */
+function envelopeRefusal(error: z.ZodError): string {
+	const unread = error.issues.flatMap((issue) => (issue.code === "unrecognized_keys" ? issue.keys : []));
+	const stated = z.prettifyError(error);
+	if (unread.length === 0) return `the question's context was refused: ${stated}`;
+	return `the page sent ${unread.join(", ")}, which actuality does not read: a page loaded before actuality was updated sends what it no longer reads, and reloading the page loads the one it serves. ${stated}`;
+}
+
+/** The context a turn takes: the envelope a page sends, the record types a feature line writes, or an empty context. An
+ *  envelope already read is read as it is. `envelopeRefusal` states why an envelope is refused. */
+export const TurnContextSchema = z.preprocess((value, ctx) => {
+	const given = typeof value === "string" ? chatContext(value, ctx) : value;
+	if (given === z.NEVER) return given;
+	const parsed = TurnEnvelopeSchema.safeParse(given);
+	if (parsed.success) return parsed.data;
+	ctx.addIssue({ code: "custom", message: envelopeRefusal(parsed.error), input: value });
+	return z.NEVER;
+}, TurnEnvelopeSchema);
+export type TTurnContext = z.output<typeof TurnEnvelopeSchema>;
+
+/** The context a turn takes, which each conversation's stepper declares as this one definition, so the first a deployment registers is
+ *  the one each reads. */
+export const questionDomainDefinition: TDomainDefinition = {
+	selectors: [CONVERSATION_DOMAIN.QUESTION],
+	schema: TurnContextSchema,
+	description: "The context a turn takes: the envelope a page sends as JSON, the record types a feature line names, or an empty context",
+};
+declare module "../../domains/domains.js" {
+	interface DomainTypes {
+		[CONVERSATION_DOMAIN.QUESTION]: z.output<typeof TurnContextSchema>;
+	}
+}
 
 /** A key made for one turn: its did:key, when a delegation to it must end, and the actions a turn takes beyond its read. */
 export const TurnKeySchema = z.object({ controller: z.string(), expires: z.string(), actions: z.array(z.string()) });
