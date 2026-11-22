@@ -61,6 +61,19 @@ describe("the conversations a page offers", () => {
 		expect(() => conversationsOf(list, catalog)).toThrow(`without a ${CONVERSATION_LINK} link`);
 	});
 
+	it("gives each conversation the one step the page holds that keeps a question's file, whichever stepper declares it", () => {
+		const keepsFile = {
+			method: stepMethodName("FileStepper", "keep"),
+			stepperName: "FileStepper",
+			stepName: "keep",
+			pattern: "keep a question's file",
+			contract: { products: CONVERSATION_DOMAIN.FILE },
+		};
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")]));
+		const list = stepListOf(stepsShown([...["ModelStepper", "GroupStepper"].flatMap(conversationSteps), keepsFile], CHAT_DOMAINS, catalog));
+		expect(conversationsOf(list, catalog).map(({ steps }) => steps.file?.method)).toEqual([keepsFile.method, keepsFile.method]);
+	});
+
 	it("leaves out a target type whose step the page doesn't hold", () => {
 		const { list, catalog } = page(["ModelStepper"], [targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")]);
 		expect(conversationsOf(list, catalog).map(({ targetType }) => targetType)).toEqual(["Model"]);
