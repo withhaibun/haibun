@@ -62,7 +62,7 @@
 					"modules/web-accessibility-axe/src": "6cc4eb4cf5788ba0d5ecceb7f790a531467d98c8cc37b25dfc8eab915490107d",
 					"modules/web-playwright/src": "f9ca36a31d6a099dddbe8d6e161a2bba74a45aeb35dbb0259a8e41f26b28caa8",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "55d391901929d9cb2886d9581f81eaffe7a1dfd67e612a128e69142784fa65b4",
+					"modules/web-server-hono/src": "a50fcf35b81c873112604e34fab7781a7c6ffe7b1d064685f187b24049fbe381",
 					"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4"
 				}
 			},
@@ -70,7 +70,7 @@
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 400,
 					"steps": 30
 				}
 			}

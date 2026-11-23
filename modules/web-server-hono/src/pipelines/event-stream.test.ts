@@ -126,4 +126,12 @@ describe("the calls served under a scoped path", () => {
 		expect(await refused.json()).toMatchObject({ error: "GroupStepper-post: the call names elsewhere, and its path names circle", remedy: { do: "request" } });
 		expect(dispatched, "a refused call isn't dispatched").toHaveLength(1);
 	});
+
+	it("refuses a call whose body names another method than its path, so a guard and a proof hold the method dispatched", async () => {
+		const body = JSON.stringify({ method: "GroupStepper-post", params: { group: "circle" } });
+		const swapped = await server.app.request("/federation/actors/circle/rpc/action.begin", { method: "POST", body });
+		expect(swapped.status).toBe(400);
+		expect((await swapped.json()).error).toContain("calls GroupStepper-post");
+		expect(dispatched, "the swapped call isn't dispatched").toEqual([]);
+	});
 });

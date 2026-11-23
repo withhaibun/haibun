@@ -36,7 +36,10 @@ import { follower } from "../machines/follower.js";
 
 /** What the transport reads of a call before a handler reads all of it: whether it streams, what it requests, and its arguments, which a
  *  scoped path's guard reads. */
-const RpcRouteSchema = RpcEnvelopeSchema.pick({ stream: true, asks: true }).partial().extend({ params: RpcEnvelopeSchema.shape.params }).loose();
+const RpcRouteSchema = RpcEnvelopeSchema.pick({ stream: true, asks: true })
+	.partial()
+	.extend({ method: RpcEnvelopeSchema.shape.method, params: RpcEnvelopeSchema.shape.params })
+	.loose();
 /** The path of a call to a step, under the route that serves the calls. */
 const RPC_CALL_PATH = "/rpc/:_method";
 
@@ -129,6 +132,13 @@ export class SSETransport implements ITransport, IStepTransport {
 			envelope = RpcRouteSchema.parse(data);
 		} catch (e) {
 			const error = `${method}: the request's body isn't a JSON-RPC call: ${errorDetail(e)}. Send the envelope rpcEnvelope builds.`;
+			eventLogger.error(error);
+			return c.json({ ok: false, error }, 400);
+		}
+		// The path names the method a proof covers and a guard holds, and the body names the method dispatched, so a call whose two differ
+		// is refused: otherwise a call proved and guarded under one method would run another.
+		if (envelope.method !== method) {
+			const error = `${method}: the request's body calls ${envelope.method}, and a call's body calls the method its path names`;
 			eventLogger.error(error);
 			return c.json({ ok: false, error }, 400);
 		}

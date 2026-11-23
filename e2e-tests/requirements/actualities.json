@@ -382,7 +382,7 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 35400,
+				"tookMs": 34700,
 				"digest": {
 					"e2e-tests/requirements": "455d7fd14052383c3da46a925bb352334a63f8d0b2cca1857fde88f7403c7df5",
 					"e2e-tests/src": "260a250979e4596eb9a66444ac92d5a11114308f7484cc99662f8392171c2864",
@@ -403,7 +403,7 @@
 					"modules/utils/src": "9858723462d1d5207467f4a105b09a266cf73882b379aae28f9be457dad643e5",
 					"modules/web-accessibility-axe/src": "6cc4eb4cf5788ba0d5ecceb7f790a531467d98c8cc37b25dfc8eab915490107d",
 					"modules/web-playwright/src": "f9ca36a31d6a099dddbe8d6e161a2bba74a45aeb35dbb0259a8e41f26b28caa8",
-					"modules/web-server-hono/src": "55d391901929d9cb2886d9581f81eaffe7a1dfd67e612a128e69142784fa65b4"
+					"modules/web-server-hono/src": "a50fcf35b81c873112604e34fab7781a7c6ffe7b1d064685f187b24049fbe381"
 				}
 			},
 			"features": {
@@ -500,7 +500,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 29200,
+					"tookMs": 28700,
 					"steps": 93
 				}
 			}
