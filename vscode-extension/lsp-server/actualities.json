@@ -29,9 +29,9 @@
 			"actuality": {
 				"text": "vscode-extension/lsp-server",
 				"status": "passed",
-				"tookMs": 100,
+				"tookMs": 200,
 				"digest": {
-					"modules/core/src": "ef262e04866fc446badeac8d3f6cbf799264bf2f7eb0345bec5cdebf2ed807e5",
+					"modules/core/src": "eeebe71c99847435d83be5df69561d2dea37fcc5e4afa9fd44e3cd2c0dae78c2",
 					"modules/logic/src": "81c343a8c65fc30aafe81c0661abb82621347b9c49332e9e1c1f569c0c22090b",
 					"modules/lsp/src": "3fffb7adc2a7fbc4e1411c7f0ef0f919a60d53ebbc18f3935b8bd5bee1cdcceb",
 					"vscode-extension/lsp-server": "2e32c63ff15e8e6b63930ff31d8b9c7c2dc477401b0c308122be09cc3ba0d326"
@@ -41,7 +41,7 @@
 				"/features/serve-lsp.feature": {
 					"text": "/features/serve-lsp",
 					"status": "passed",
-					"tookMs": 0,
+					"tookMs": 100,
 					"steps": 2
 				}
 			}

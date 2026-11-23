@@ -15,8 +15,7 @@ const [INSPECT, FORMAT] = ["inspect", "--format"];
 /** The labels `docker inspect` states of a container. */
 const LabelsSchema = z.record(z.string(), z.string()).nullable();
 /** What `docker inspect` writes where a name doesn't hold a container, and `docker image inspect` where the host doesn't hold an image. */
-const MISSING = /No such object/;
-const MISSING_IMAGE = /No such image/;
+const MISSING = /No such (object|image)/;
 
 /** What a failed `docker` command throws: the message, and what it wrote to its error output. */
 const DockerFailureSchema = z.object({ message: z.string(), stderr: z.string().optional() });
@@ -37,7 +36,7 @@ export const dockerContainers: TContainers = {
 		await docker(["image", INSPECT, FORMAT, "{{.Id}}", image]).then(
 			() => true,
 			(err: unknown) => {
-				if (err instanceof Error && MISSING_IMAGE.test(err.message)) return false;
+				if (err instanceof Error && MISSING.test(err.message)) return false;
 				throw err;
 			},
 		),

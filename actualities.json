@@ -52,6 +52,32 @@
 				}
 			}
 		},
+		"5f56483116af5445": {
+			"filter": "",
+			"actuality": {
+				"text": "AGENTS.md",
+				"status": "passed",
+				"tookMs": 1200,
+				"digest": {
+					"AGENTS.md": "f0af48d1c0046f6dbd93a8f7298fc9e3fd3638d3fe19e0d01d887af3a8f8039f",
+					"modules/core/src": "e6676b0dee15b50cc615283669f5d98243b68d05efe27e33785bd659908bd71d",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "f132d074385418e552441254ab2cb0e3120da6224937b5de696cce88ff0fb1f8",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "55f7fba7bdea88b4765bac7041624801dd75b6ca0f81837e55f9b37522621aca",
+					"modules/web-server-hono/src": "a50fcf35b81c873112604e34fab7781a7c6ffe7b1d064685f187b24049fbe381"
+				}
+			},
+			"features": {
+				"/AGENTS.md": {
+					"text": "/AGENTS",
+					"status": "passed",
+					"tookMs": 1100,
+					"steps": 385
+				}
+			}
+		},
 		"9bc38258ab354653": {
 			"filter": "",
 			"actuality": {

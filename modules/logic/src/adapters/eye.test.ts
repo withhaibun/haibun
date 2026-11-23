@@ -84,8 +84,10 @@ const freshOutcomeOf = (session: TSession) => withFreshRuntime((reasoner) => out
 
 describe("a reused EYE runtime", () => {
 	it("gives each session the outcome a runtime of its own gives, over sessions that fail and throw part-way", { timeout: 120_000 }, async () => {
+		// Each fresh runtime is a pool of its own, so their outcomes are read together; the reused runtime reads its sessions in turn.
+		const fresh = await Promise.all(SESSIONS.map(freshOutcomeOf));
 		await withFreshRuntime(async (reused) => {
-			for (const session of SESSIONS) expect(await outcomeOf(reused, session), session.name).toEqual(await freshOutcomeOf(session));
+			for (const [at, session] of SESSIONS.entries()) expect(await outcomeOf(reused, session), session.name).toEqual(fresh[at]);
 		});
 	});
 

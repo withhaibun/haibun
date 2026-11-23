@@ -22,4 +22,21 @@ describe("the browser factory", () => {
 		expect(pages.hasPage(0, 0)).toBe(false);
 		await closeBrowsers();
 	});
+
+	it("keeps a browser it launched as a feature ends, so the next feature opens a context of its own in it", { timeout: 30_000 }, async () => {
+		const opened = () =>
+			browserPorts(
+				getDefaultWorld(),
+				() => launched,
+				() => unobserved,
+			).openPages();
+		const first = opened();
+		const browser = (await first.page(0, 0)).context().browser();
+		await first.closeContext(0);
+		await first.release();
+		expect(browser?.isConnected(), "the launched browser, after the first feature").toBe(true);
+		const next = (await opened().page(1, 0)).context();
+		expect(next.browser(), "the next feature's browser").toBe(browser);
+		await closeBrowsers();
+	});
 });

@@ -28,6 +28,7 @@ import {
 	AS_MEDIA_TYPE,
 	AS_NAME,
 	AS_OBJECT,
+	AS_ACTOR,
 	AS_PUBLISHED,
 	AS_TAG,
 	AS_TARGET,
@@ -568,6 +569,8 @@ export const LinkRelations = {
 	// The direct object of an act, such as an edit's file. addressedTo holds the act's addressee and target holds its
 	// destination.
 	AS_OBJECT: { rel: "object", uri: AS_OBJECT, range: REL_RANGE.iri, subPropertyOf: "toActor", rolePriority: 50 },
+	// The actor that performs an activity, such as the follower of a Follow, whose object is the actor it follows.
+	AS_ACTOR: { rel: "actor", uri: AS_ACTOR, range: REL_RANGE.iri, subPropertyOf: "fromActor", rolePriority: 40 },
 	SAME_AS: { rel: "sameAs", uri: SCHEMA_SAME_AS, range: REL_RANGE.iri },
 	REQUIRES: { rel: "requires", uri: DCTERMS_REQUIRES, range: REL_RANGE.iri, subPropertyOf: "ganttDepends" },
 	REPLACES: { rel: "replaces", uri: DCTERMS_REPLACES, range: REL_RANGE.iri },

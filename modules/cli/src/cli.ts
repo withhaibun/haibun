@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 
-import sourceMapSupport from "source-map-support";
-import { runCli } from "./pipelines/run-cli.js";
-import { cliPorts } from "./root.js";
+import { enableCompileCache } from "node:module";
+
+// V8 caches each module it compiles, keyed by the module's content, so a later process reads the compiled code in place of compiling
+// it again. A static import runs before this module's body, so the modules of the CLI load after the cache is enabled.
+enableCompileCache();
+const [{ default: sourceMapSupport }, { runCli }, { cliPorts }] = await Promise.all([import("source-map-support"), import("./pipelines/run-cli.js"), import("./root.js")]);
 
 sourceMapSupport.install();
 

@@ -3,7 +3,7 @@ import { getDefaultWorld } from "../lib/test/lib.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import ConsoleMonitorStepper, { QUIET_MS } from "./console-monitor-stepper.js";
-import type { THaibunEvent } from "../lib/domains/protocol.js";
+import { EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE, type THaibunEvent } from "../lib/domains/protocol.js";
 import { Runner } from "../lib/pipelines/runner.js";
 import { asFeatures } from "../lib/test/resolver-features.js";
 
@@ -46,17 +46,24 @@ describe("ConsoleMonitorStepper", () => {
 		try {
 			await monitor.cycles.startActuality();
 			const started = world.clock.now();
-			const step = (id: string, stage: "start" | "end", line: string): THaibunEvent =>
-				({ id, timestamp: started, source: "haibun", kind: "lifecycle", type: "step", stage, level: "trace", in: line, status: "running" }) as THaibunEvent;
-			monitor.cycles.onEvent?.(step("0.1.1.1", "start", "the federation's instances serve"));
-			monitor.cycles.onEvent?.(step("0.1.1.1.6", "start", "start haibun instances together"));
-			monitor.cycles.onEvent?.({ id: "0.1.1.1.6.log.1", timestamp: started, source: "haibun", kind: "log", level: "trace", message: "forked instance 12" } as THaibunEvent);
+			const step = (id: string, stage: (typeof LIFECYCLE_STAGE)[keyof typeof LIFECYCLE_STAGE], line: string): THaibunEvent =>
+				({ id, timestamp: started, source: "haibun", kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.step, stage, level: "trace", in: line, status: "running" }) as THaibunEvent;
+			monitor.cycles.onEvent?.(step("0.1.1.1", LIFECYCLE_STAGE.start, "the federation's instances serve"));
+			monitor.cycles.onEvent?.(step("0.1.1.1.6", LIFECYCLE_STAGE.start, "start haibun instances together"));
+			monitor.cycles.onEvent?.({
+				id: "0.1.1.1.6.log.1",
+				timestamp: started,
+				source: "haibun",
+				kind: EVENT_KIND.log,
+				level: "trace",
+				message: "forked instance 12",
+			} as THaibunEvent);
 			monitor.showRunning(started + QUIET_MS - 1);
 			expect(consoleLogs, "before the console stays quiet for its interval").toEqual([]);
 			monitor.showRunning(started + QUIET_MS);
 			expect(consoleLogs).toEqual([expect.stringContaining(`running for ${QUIET_MS / 1000} s: start haibun instances together: forked instance 12`)]);
-			monitor.cycles.onEvent?.(step("0.1.1.1.6", "end", "start haibun instances together"));
-			monitor.cycles.onEvent?.(step("0.1.1.1", "end", "the federation's instances serve"));
+			monitor.cycles.onEvent?.(step("0.1.1.1.6", LIFECYCLE_STAGE.end, "start haibun instances together"));
+			monitor.cycles.onEvent?.(step("0.1.1.1", LIFECYCLE_STAGE.end, "the federation's instances serve"));
 			monitor.showRunning(started + 3 * QUIET_MS);
 			expect(
 				consoleLogs.filter((line) => line.includes("running for")),

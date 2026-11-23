@@ -40,7 +40,7 @@ function sessionOverStandIns(relayed = false) {
 		context: () => undefined,
 		closeContext: () => Promise.resolve(),
 		disconnect: () => Promise.resolve(),
-		close: () => Promise.resolve(),
+		release: () => Promise.resolve(),
 	};
 	const session = new BrowserSession({ world: getDefaultWorld(), openPages: () => pages, captureVideo: false, relayed: () => relayed, twin: () => undefined });
 	return { session, fronted, tab };

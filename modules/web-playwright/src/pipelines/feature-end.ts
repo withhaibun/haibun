@@ -16,7 +16,8 @@ export async function writeFeatureArtifact(storage: AStorage, index: number, fea
 	await storage.saveArtifact(`feature-${index}.json`, JSON.stringify([featureAsData(feature)], null, 2), "json");
 }
 
-/** Ends the feature's browsing: removes its downloads, records the page's video where actuality captures one, and closes the context and browser. */
+/** Ends the feature's browsing: removes its downloads, records the page's video where actuality captures one, and closes the context, leaving
+ *  the browser for the next feature. */
 export async function endFeature({ session, world, storage, files, captureVideo }: TFeatureEnd): Promise<void> {
 	for (const file of session.downloaded) {
 		world.eventLogger.debug(`removing ${JSON.stringify(file)}`);

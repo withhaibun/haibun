@@ -161,14 +161,15 @@ export class BrowserSession {
 		if (this.#pages) await this.#pages.disconnect();
 	}
 
-	/** Closes the feature's context and its browser, and ends the session's pages. */
+	/** Closes the feature's context and its pages, ends the session's pages, and lets go of the browser: a launched browser stays for
+	 *  the next feature, which opens a context of its own, so a feature doesn't wait for a browser to launch. */
 	async close(): Promise<void> {
 		const pages = this.#pages;
 		if (pages === undefined) return;
 		this.#pages = undefined;
 		this.#front = undefined;
 		await pages.closeContext(this.#context.world.tag.featureNum);
-		await pages.close();
+		await pages.release();
 	}
 
 	/** Runs one action on the page with its tab in front, since a browser doesn't draw a page in a background tab, and an

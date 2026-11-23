@@ -4,7 +4,7 @@ import { FEATURE_START, SCENARIO_START, isPendingScenario } from "../../lib/doma
 import type { TRenderedAudioMap, TSpeech } from "../ports.js";
 
 /** The headings the narrator speaks beside prose. A pending scenario's heading isn't spoken. */
-const SPOKEN_HEADINGS = [SCENARIO_START, FEATURE_START];
+const SPOKEN_HEADINGS: readonly string[] = [SCENARIO_START, FEATURE_START];
 
 /** The audio of each line of `feature` that the narrator speaks. */
 export function narratedAudio(speech: TSpeech, feature: TResolvedFeature): Promise<TRenderedAudioMap> {

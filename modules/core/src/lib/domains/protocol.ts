@@ -116,11 +116,12 @@ export const stepLevel = (isSubStep?: boolean): THaibunLogLevel => (isSubStep ? 
 
 /** The levels of actuality, outermost first. A lifecycle event of a level is a move of the actuality machine, and the
  *  record of each level states its level. */
-export const ACTUALITY_LEVELS = ["actuality", "feature", "scenario", "step"] as const;
+export const EVENT_TYPE = { actuality: "actuality", feature: "feature", scenario: "scenario", step: "step" } as const;
+export const ACTUALITY_LEVELS = [EVENT_TYPE.actuality, EVENT_TYPE.feature, EVENT_TYPE.scenario, EVENT_TYPE.step] as const;
 export type TActualityLevel = (typeof ACTUALITY_LEVELS)[number];
 
-export const SCENARIO_START = "scenario";
-export const FEATURE_START = "feature";
+export const SCENARIO_START = EVENT_TYPE.scenario;
+export const FEATURE_START = EVENT_TYPE.feature;
 /** The actions of the headings: a feature's and a scenario's. */
 export const HEADINGS: readonly string[] = [FEATURE_START, SCENARIO_START];
 
@@ -236,8 +237,8 @@ export class EventFormatter {
 		}
 
 		if (event.kind === EVENT_KIND.lifecycle) {
-			if (event.type === "step") return event.stage === LIFECYCLE_STAGE.end;
-			if (event.type === "feature" || event.type === "scenario") return event.stage === LIFECYCLE_STAGE.start;
+			if (event.type === EVENT_TYPE.step) return event.stage === LIFECYCLE_STAGE.end;
+			if (event.type === EVENT_TYPE.feature || event.type === EVENT_TYPE.scenario) return event.stage === LIFECYCLE_STAGE.start;
 			return false;
 		}
 		if (event.kind === EVENT_KIND.log) {
@@ -280,17 +281,17 @@ export class EventFormatter {
 		let message = "";
 
 		if (event.kind === EVENT_KIND.lifecycle) {
-			if (event.type === "feature") {
+			if (event.type === EVENT_TYPE.feature) {
 				icon = ICON_FEATURE;
 				message = event.featurePath;
-			} else if (event.type === "scenario") {
+			} else if (event.type === EVENT_TYPE.scenario) {
 				icon = ICON_SCENARIO;
 				message = event.scenarioName;
 			} else {
 				icon = this.getStatusIcon(event);
 				id = event.id ? `${event.id}` : "";
 				// A step event always has `in`. An actuality event may not have it.
-				if (event.type === "step") {
+				if (event.type === EVENT_TYPE.step) {
 					message = event.in;
 				} else {
 					if (event.in) {
@@ -381,7 +382,7 @@ export type THypermediaProducts = {
 /** Whether an event is a step's end, after which the facts a view reads can differ. A read isn't recorded as
  *  actuality's step, so a view's read doesn't end a step. */
 export const isStepEnd = (event: { kind?: unknown; type?: unknown; stage?: unknown }): boolean =>
-	event.kind === EVENT_KIND.lifecycle && event.type === "step" && event.stage === LIFECYCLE_STAGE.end;
+	event.kind === EVENT_KIND.lifecycle && event.type === EVENT_TYPE.step && event.stage === LIFECYCLE_STAGE.end;
 
 /** Whether a step event is a prose step: it executed as a prose step, or its text is prose where an action isn't stated. */
 export const isProseStep = (event: { actionName?: string; in?: string }): boolean =>
@@ -545,15 +546,15 @@ const LifecycleEventCommon = BaseEvent.extend({
 
 // Specific Events
 const FeatureEvent = LifecycleEventCommon.extend({
-	type: z.literal("feature"),
+	type: z.literal(EVENT_TYPE.feature),
 	featurePath: z.string().describe("Feature file path"),
 	featureName: z.string().describe("Feature display name"),
 });
 
-const ScenarioEvent = LifecycleEventCommon.extend({ type: z.literal("scenario"), scenarioName: z.string().describe("Scenario name"), featurePath: z.string().optional() });
+const ScenarioEvent = LifecycleEventCommon.extend({ type: z.literal(EVENT_TYPE.scenario), scenarioName: z.string().describe("Scenario name"), featurePath: z.string().optional() });
 
 const StepEvent = LifecycleEventCommon.extend({
-	type: z.literal("step"),
+	type: z.literal(EVENT_TYPE.step),
 	in: z.string().describe("The step's line"),
 	lineNumber: z.number().optional(),
 	stepperName: z.string().optional(),

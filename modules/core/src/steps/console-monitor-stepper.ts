@@ -1,6 +1,16 @@
 import { AStepper, IHasCycles, StepperKinds, declareSteps } from "../lib/steps/domains/stepper.js";
 import { getStepperOption } from "../lib/domains/util.js";
-import { EVENT_KIND, ICON_STEP_RUNNING, LIFECYCLE_STAGE, LOG_LEVEL_INFO, LogEvent, shownLogLevel, type THaibunEvent, type TShownLogLevel } from "../lib/domains/protocol.js";
+import {
+	EVENT_KIND,
+	EVENT_TYPE,
+	ICON_STEP_RUNNING,
+	LIFECYCLE_STAGE,
+	LOG_LEVEL_INFO,
+	LogEvent,
+	shownLogLevel,
+	type THaibunEvent,
+	type TShownLogLevel,
+} from "../lib/domains/protocol.js";
 import { EventFormatter } from "../lib/domains/protocol.js";
 
 /** How long the console stays without a line, while a step runs, before it shows the step that runs, and the interval between such lines. */
@@ -8,6 +18,8 @@ export const QUIET_MS = 5_000;
 /** The interval at which the monitor reads whether the console has stayed without a line for `QUIET_MS`. */
 const QUIET_READ_MS = 1_000;
 
+/** The depth of a step by its seqPath: how many parts it has. */
+const depthOf = (id: string): number => id.split(".").length;
 /** A step in flight: its line, and when it started. */
 type TInFlight = { line: string; started: number };
 
@@ -78,9 +90,9 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 	 *  stayed without a line for `QUIET_MS` at `now`. */
 	showRunning(now: number): void {
 		if (now - this.lastShown < QUIET_MS) return;
-		const ids = [...this.inFlight.keys()];
-		const outermost = ids.reduce<string | undefined>((held, id) => (held === undefined || id.length < held.length ? id : held), undefined);
-		const innermost = ids.reduce<string | undefined>((held, id) => (held === undefined || id.length > held.length ? id : held), undefined);
+		const byDepth = [...this.inFlight.keys()].sort((a, b) => depthOf(a) - depthOf(b));
+		const [outermost] = byDepth;
+		const innermost = byDepth.at(-1);
 		const running = innermost === undefined ? undefined : this.inFlight.get(innermost);
 		if (outermost === undefined || innermost === undefined || running === undefined) return;
 		const latest = this.latestLog?.id.startsWith(`${outermost}.`) ? `: ${this.latestLog.message}` : "";
@@ -91,7 +103,7 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 	/** Holds the steps in flight and the latest log, from every event whatever its level. */
 	private hold(event: THaibunEvent): void {
 		if (event.kind === EVENT_KIND.log) this.latestLog = { id: event.id, message: event.message };
-		if (event.kind !== EVENT_KIND.lifecycle || event.type !== "step") return;
+		if (event.kind !== EVENT_KIND.lifecycle || event.type !== EVENT_TYPE.step) return;
 		if (event.stage === LIFECYCLE_STAGE.start) this.inFlight.set(event.id, { line: event.in, started: event.timestamp });
 		else this.inFlight.delete(event.id);
 	}
@@ -113,7 +125,7 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 
 		// Handle extra newlines for structure
 		if (event.kind === EVENT_KIND.lifecycle && event.stage === LIFECYCLE_STAGE.start) {
-			if (event.type === "feature" || event.type === "scenario") {
+			if (event.type === EVENT_TYPE.feature || event.type === EVENT_TYPE.scenario) {
 				console.log("");
 			}
 		}

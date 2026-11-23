@@ -128,8 +128,8 @@ export class BrowserFactory implements TBrowserPages {
 		await BrowserFactory.#browsers.get(browserKey(this.#options))?.close();
 	}
 
-	async close(): Promise<void> {
-		await BrowserFactory.closeBrowsers();
+	async release(): Promise<void> {
+		if (this.#options.cdp !== undefined) await this.disconnect();
 	}
 
 	#hold(key: string, page: Page, holding: THolding, stopObserving?: () => void): void {

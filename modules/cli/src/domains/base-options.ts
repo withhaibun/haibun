@@ -31,7 +31,7 @@ export class BaseOptions implements IHasOptions {
 		[CONTINUE_AFTER_ERROR]: { desc: `continue after error`, parse: (input: string) => boolOrError(input) },
 		[INHERITED_OPTIONS]: {
 			desc: "the module options a supervisor's environment passed to this run, comma-separated, which the run leaves unread without a warning where it doesn't load their stepper. A supervisor sets it",
-			parse: (input: string) => ({ result: input.split(",") }),
+			parse: (input: string) => (input === "" ? { parseError: `${INHERITED_OPTIONS} lists the module options a supervisor passed, and is empty` } : { result: input.split(",") }),
 		},
 		LOG_LEVEL: { desc: SHOWN_LOG_LEVELS.join(", "), parse: (result: string) => optionOrError(result, [...SHOWN_LOG_LEVELS]) },
 		ENV: {

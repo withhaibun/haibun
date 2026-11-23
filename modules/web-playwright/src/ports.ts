@@ -44,7 +44,9 @@ export type TBrowserPages = {
 	closeContext(featureNum: number): Promise<void>;
 	/** Lets go of a connected browser, leaving it running. */
 	disconnect(): Promise<void>;
-	close(): Promise<void>;
+	/** Lets go of the browser as a feature ends: a connected browser's connection ends, and a launched browser stays for the next
+	 *  feature, which opens a context of its own. */
+	release(): Promise<void>;
 };
 
 /** A request a page made, as its observer reads it, with the frame that made it and the address of its page. */
