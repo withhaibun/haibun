@@ -1,7 +1,7 @@
 import { AStepper } from "../steps/domains/stepper.js";
 import type { TWorld } from "../actuality/domains/world.js";
 
-import { THaibunEvent } from "../domains/protocol.js";
+import { THaibunEvent, EVENT_TYPE } from "../domains/protocol.js";
 import { declareSteps } from "../steps/domains/stepper.js";
 
 /**
@@ -36,7 +36,7 @@ export class EventCollectorStepper extends AStepper {
 
 	/** Step lifecycle events only. */
 	getStepEvents(): THaibunEvent[] {
-		return this.events.filter((e) => "type" in e && e.type === "step");
+		return this.events.filter((e) => "type" in e && e.type === EVENT_TYPE.step);
 	}
 
 	findEvents(predicate: (e: THaibunEvent) => boolean): THaibunEvent[] {

@@ -19,6 +19,9 @@ import {
 	isNestedEvent,
 	isProseStep,
 	RECORDED_STATUS,
+	EVENT_KIND,
+	EVENT_TYPE,
+	LIFECYCLE_STAGE,
 } from "@haibun/core/lib/domains/protocol.js";
 import { MARK_COLOUR, STATUS_MARKS, type TEventMarkerStyle } from "./status-mark.js";
 
@@ -26,10 +29,10 @@ type TPartialEvent = { kind?: string; type?: string; status?: string; level?: st
 
 export function eventMarkerStyle(event: unknown): TEventMarkerStyle {
 	const e = event as TPartialEvent;
-	if (e.kind === "lifecycle") {
-		if (e.type === "feature") return { color: MARK_COLOUR.feature, icon: ICON_FEATURE };
-		if (e.type === "scenario") return { color: MARK_COLOUR.scenario, icon: ICON_SCENARIO };
-		if (e.type === "step") {
+	if (e.kind === EVENT_KIND.lifecycle) {
+		if (e.type === EVENT_TYPE.feature) return { color: MARK_COLOUR.feature, icon: ICON_FEATURE };
+		if (e.type === EVENT_TYPE.scenario) return { color: MARK_COLOUR.scenario, icon: ICON_SCENARIO };
+		if (e.type === EVENT_TYPE.step) {
 			// A nested call's failure is part of its line's proof, and its line's record states whether the proof holds. A
 			// handed-out call returns its failure to its caller. EventFormatter.getStatusIcon applies the same rule, so a mark
 			// doesn't show a failure where the log doesn't.
@@ -39,7 +42,7 @@ export function eventMarkerStyle(event: unknown): TEventMarkerStyle {
 			return marked === undefined ? { color: MARK_COLOUR.undecided, icon: ICON_DEFAULT } : marked;
 		}
 	}
-	if (e.kind === "log") {
+	if (e.kind === EVENT_KIND.log) {
 		if (e.level === "error") return { color: MARK_COLOUR.fault, icon: ICON_LOG_ERROR };
 		if (e.level === "warn") return { color: MARK_COLOUR.pending, icon: ICON_LOG_WARN };
 		if (e.level === "info") return { color: MARK_COLOUR.info, icon: ICON_LOG_INFO };
@@ -67,13 +70,13 @@ export function markFor(event: unknown): TEventMarkerStyle | undefined {
  */
 function shouldMarkEvent(event: unknown): boolean {
 	const e = event as TPartialEvent & { in?: string };
-	if (e.kind === "artifact" || (e.kind === "log" && (e.level === "error" || e.level === "warn"))) return true;
-	if (e.kind !== "lifecycle") return false;
+	if (e.kind === "artifact" || (e.kind === EVENT_KIND.log && (e.level === "error" || e.level === "warn"))) return true;
+	if (e.kind !== EVENT_KIND.lifecycle) return false;
 	if (e.status === RECORDED_STATUS.failed) return true;
 	// A feature's or a scenario's start marks it once; its end carries its id again, so it doesn't mark it a second time.
-	if (e.type === "feature" || e.type === "scenario") return e.stage !== "end";
+	if (e.type === EVENT_TYPE.feature || e.type === EVENT_TYPE.scenario) return e.stage !== LIFECYCLE_STAGE.end;
 	// Each step is one row. A reader looks for the prose steps on a rail.
-	return e.type === "step" && isProseStep(e);
+	return e.type === EVENT_TYPE.step && isProseStep(e);
 }
 
 /**

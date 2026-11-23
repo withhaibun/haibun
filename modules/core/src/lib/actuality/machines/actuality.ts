@@ -9,7 +9,7 @@
  * or joins it after an actuality started, holds each level once.
  */
 import { z } from "zod";
-import { ACTUALITY_LEVELS, STATUS, isHandedOutEvent, isNestedEvent, type TActualityLevel } from "../../domains/protocol.js";
+import { ACTUALITY_LEVELS, STATUS, isHandedOutEvent, isNestedEvent, type TActualityLevel, LIFECYCLE_STAGE } from "../../domains/protocol.js";
 import { machine, type Machine } from "../../machines/machine.js";
 import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";
 import type { TStepFailure } from "../domains/step-failure.js";
@@ -72,14 +72,14 @@ const named = (name: string | undefined): { name?: string } => (name === undefin
 const withRunning = (state: TActuality, feature: TFeatureState): TActuality => ({ ...state, features: [...state.features.slice(0, -1), feature] });
 
 function actualityMove(state: TActuality, move: TActualityMove): TActuality {
-	if (move.stage === "start") return state.status === LEVEL_STATUS.running ? state : { ...INITIAL_ACTUALITY, status: LEVEL_STATUS.running };
+	if (move.stage === LIFECYCLE_STAGE.start) return state.status === LEVEL_STATUS.running ? state : { ...INITIAL_ACTUALITY, status: LEVEL_STATUS.running };
 	return isLevelEnd(move.status) && !actualityEnded(state) ? { ...state, status: move.status } : state;
 }
 
 function featureMove(state: TActuality, move: TActualityMove): TActuality {
 	if (actualityEnded(state)) return state;
 	const { id } = move;
-	if (move.stage === "start") {
+	if (move.stage === LIFECYCLE_STAGE.start) {
 		if (state.features.some((feature) => feature.id === id) || runningFeature(state) !== undefined) return state;
 		const feature: TFeatureState = {
 			id,
@@ -102,7 +102,7 @@ function scenarioMove(state: TActuality, move: TActualityMove): TActuality {
 	if (feature === undefined) return state;
 	const { id } = move;
 	const last = feature.scenarios.at(-1);
-	if (move.stage === "start") {
+	if (move.stage === LIFECYCLE_STAGE.start) {
 		if (feature.scenarios.some((scenario) => scenario.id === id) || last?.status === LEVEL_STATUS.running) return state;
 		const scenario: TScenarioState = { id, ...named(move.scenarioName), status: LEVEL_STATUS.running };
 		return withRunning(state, { ...feature, scenarios: [...feature.scenarios, scenario] });
@@ -122,7 +122,7 @@ function stepMove(state: TActuality, move: TActualityMove): TActuality {
 	const { id } = move;
 	const open = new Map(state.open);
 	const held = open.get(id);
-	if (move.stage === "start") {
+	if (move.stage === LIFECYCLE_STAGE.start) {
 		open.set(id, held === undefined ? 1 : held + 1);
 		return { ...state, open };
 	}

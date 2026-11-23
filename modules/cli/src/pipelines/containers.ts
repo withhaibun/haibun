@@ -12,7 +12,7 @@ export async function startContainer({ containers, clock, logged }: TContainerPo
 	if (held !== undefined && held?.[CONTAINER_LABEL] !== spec.name)
 		throw new Error(`a container named ${spec.name} runs, which a feature didn't start, so the feature's container isn't started over it`);
 	if (held !== undefined) {
-		logged(`removing the container ${spec.name} an earlier run left`);
+		logged(`removing the container ${spec.name} an earlier process left`);
 		await containers.remove(spec.name);
 	}
 	if (!(await containers.holds(spec.image))) {

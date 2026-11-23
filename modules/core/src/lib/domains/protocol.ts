@@ -180,8 +180,8 @@ export const NDJSON = "NDJSON";
 /** With this option the CLI runs a group only when a dependency changed since the group last passed. It applies to the
  *  chain a script runs, so a run that another run starts doesn't inherit it. */
 export const ONCE = "ONCE";
-/** The option that lists the module options a run inherited from its supervisor's environment. Such an option may name a stepper the
- *  run doesn't load, which the run leaves unread without a warning, since the option is the supervisor's. */
+/** The option that lists the module options a process inherited from its supervisor's environment. Such an option may name a stepper
+ *  the process doesn't load, which the process leaves unread without a warning, since the option is the supervisor's. */
 export const INHERITED_OPTIONS = "INHERITED_OPTIONS";
 
 export const STEP_DELAY = "STEP_DELAY";
@@ -537,7 +537,7 @@ export const EventLevelSchema = BaseEvent.pick({ level: true });
 // Lifecycle Events
 const LifecycleEventCommon = BaseEvent.extend({
 	kind: z.literal(EVENT_KIND.lifecycle),
-	stage: z.enum([LIFECYCLE_STAGE.start, LIFECYCLE_STAGE.end]),
+	stage: z.enum(LIFECYCLE_STAGE),
 
 	// How the level stands
 	status: LIFECYCLE_STATUS_SCHEMA.optional(),

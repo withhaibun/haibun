@@ -2,7 +2,7 @@
  * The lifecycle events of actuality's levels: the actuality, a feature, a scenario and a step, each at its start and
  * its end. Each is the move the actuality machine takes and the event the stream carries, built here once.
  */
-import { LifecycleEvent, STATUS, stepLevel, type TLifecycleEvent, type TStepEnd } from "../../domains/protocol.js";
+import { LifecycleEvent, STATUS, stepLevel, type TLifecycleEvent, type TStepEnd, LIFECYCLE_STAGE } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { isSecretName } from "../../steps/domains/secrets.js";
 import { errorDetail } from "../../domains/util.js";
@@ -13,7 +13,8 @@ import type { TLevelEnd } from "../machines/actuality.js";
 type TStage = "start" | "end";
 /** A level's status at a stage: running at its start, and how it ended at its end. */
 type TAtStage = { stage: "start" } | { stage: "end"; status: TLevelEnd };
-const statusAt = (at: TAtStage): { stage: TStage; status: typeof STATUS.running | TLevelEnd } => (at.stage === "start" ? { stage: "start", status: STATUS.running } : at);
+const statusAt = (at: TAtStage): { stage: TStage; status: typeof STATUS.running | TLevelEnd } =>
+	at.stage === LIFECYCLE_STAGE.start ? { stage: "start", status: STATUS.running } : at;
 
 /** The id of the actuality's events, at its start and its end, as each level's events carry one id at both. */
 const ACTUALITY_EVENT_ID = "actuality";

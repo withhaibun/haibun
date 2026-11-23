@@ -18,7 +18,7 @@ import { shuBaseStyles } from "../../components/styles.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { rowAtCursor, timedRows, type Range } from "../../derivations/rail.js";
-import { EventLevelSchema, HAIBUN_LOG_LEVELS } from "@haibun/core/lib/domains/protocol.js";
+import { EventLevelSchema, HAIBUN_LOG_LEVELS, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { registryOrigin } from "../../controllers/registry-controller.js";
 import { serverLastRespondedAt } from "../../controllers/conduit-controller.js";
 import { emptyOrLoading, emptyState } from "../../components/empty-state.js";
@@ -59,7 +59,7 @@ function featureBeingRead(sources: ActualitySource[]): string {
 		for (const { from, to } of source.cachedRanges()) {
 			for (let i = from; i < Math.min(to, from + FEATURE_WITHIN_ROWS); i++) {
 				const row = source.rowAt(i) as { type?: string; featureName?: string } | undefined;
-				if (row?.type === "feature" && row.featureName) return row.featureName;
+				if (row?.type === EVENT_TYPE.feature && row.featureName) return row.featureName;
 			}
 		}
 	}

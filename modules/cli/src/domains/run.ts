@@ -175,17 +175,32 @@ declare module "@haibun/core/lib/domains/domains.js" {
 		[RUN_DOMAIN.featureFilter]: z.output<typeof FeatureFilterSchema>;
 	}
 }
+/** The module options a child leaves unread without a warning where it doesn't load their stepper: each of `inherited`, which its
+ *  supervisor passed, that the child's own config doesn't state and whose value it holds as the environment passed it. An option the
+ *  config states, or one set apart from the supervisor, still warns, so a mistyped option of the child's own is still named. */
+export const unreadInherited = (
+	inherited: readonly string[] | undefined,
+	stated: Record<string, string> | undefined,
+	env: NodeJS.ProcessEnv,
+	held: Record<string, string>,
+): string[] => (inherited === undefined ? [] : inherited.filter((name) => stated?.[name] === undefined && env[name] !== undefined && env[name] === held[name]));
+
 /** The domains of the instances a process starts: one instance it started, several it starts together, and those it started. */
 export const INSTANCE_DOMAIN = { started: "instance-started", launches: "instance-launches", startedTogether: "instances-started" } as const;
 /** An instance a process started: its url, its site principal and its host id. */
 export const InstanceStartedSchema = z.object({ url: z.string(), site: z.string(), hostId: z.number() });
+/** Whether each of `launches` states its `key` once. */
+const eachOnce =
+	(key: "port" | "hostId") =>
+	(launches: readonly Record<"port" | "hostId", number>[]): boolean =>
+		new Set(launches.map((launch) => launch[key])).size === launches.length;
 /** Instances a step starts together, each by the config its base holds, its port and its host id, each port and host id once. */
 const InstanceLaunchesSchema = fromJsonText(
 	z
 		.array(z.object({ where: z.string().min(1), port: z.number().int().positive(), hostId: z.number().int().positive() }).strict())
 		.min(2)
-		.refine((launches) => new Set(launches.map(({ port }) => port)).size === launches.length, "names a port twice. Give each instance a port of its own")
-		.refine((launches) => new Set(launches.map(({ hostId }) => hostId)).size === launches.length, "names a host id twice. Give each instance a host id of its own"),
+		.refine(eachOnce("port"), "names a port twice. Give each instance a port of its own")
+		.refine(eachOnce("hostId"), "names a host id twice. Give each instance a host id of its own"),
 );
 const InstancesStartedSchema = z.object({ instances: z.array(InstanceStartedSchema), ...CountedFields });
 declare module "@haibun/core/lib/domains/domains.js" {

@@ -6,7 +6,7 @@
  */
 
 import { AStepper, IHasCycles, IHasOptions, StepperKinds, IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { NESTED_FAILURE, STATUS, type TBlipEvent, THaibunEvent, EventFormatter } from "@haibun/core/lib/domains/protocol.js";
+import { NESTED_FAILURE, STATUS, type TBlipEvent, THaibunEvent, EventFormatter, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { stringOrError, getStepperOption } from "@haibun/core/lib/domains/util.js";
 import { actualityMachine, runningFeature, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
@@ -103,14 +103,14 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 	private processEvent(event: THaibunEvent) {
 		const tracer = this.tracer;
 		// The machine takes every move, so it holds the levels whether or not the tracer has started.
-		if (event.kind === "lifecycle") this.moveFeature(tracer, event);
+		if (event.kind === EVENT_KIND.lifecycle) this.moveFeature(tracer, event);
 		if (!tracer) return;
 
 		const logger = logs.getLogger("haibun-monitor-otel");
 
-		if (event.kind === "lifecycle") {
-			if (event.type === "step") {
-				if (event.stage === "start") {
+		if (event.kind === EVENT_KIND.lifecycle) {
+			if (event.type === EVENT_TYPE.step) {
+				if (event.stage === LIFECYCLE_STAGE.start) {
 					// Starts a feature span when this stepper didn't receive a feature start event.
 					if (!this.featureSpan) {
 						this.featureSpan = tracer.startSpan("feature: haibun-actuality", { attributes: { "haibun.event.type": "feature", "haibun.auto.created": true } });
@@ -133,7 +133,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 					);
 
 					this.stepSpans.set(event.id, stepSpan);
-				} else if (event.stage === "end") {
+				} else if (event.stage === LIFECYCLE_STAGE.end) {
 					const stepSpan = this.stepSpans.get(event.id);
 					if (stepSpan) {
 						// getIndication separates a nested call's failure, which its line's proof reads, from a line's failure.
@@ -149,7 +149,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 					}
 				}
 			}
-		} else if (event.kind === "log") {
+		} else if (event.kind === EVENT_KIND.log) {
 			const severityMap: Record<string, SeverityNumber> = {
 				debug: SeverityNumber.DEBUG,
 				trace: SeverityNumber.TRACE,

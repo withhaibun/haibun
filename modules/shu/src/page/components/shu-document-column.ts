@@ -28,7 +28,7 @@ import { renderedAt } from "../client-cache/derivations/rendered-rows.js";
 import type { WindowedSource } from "../derivations/windowed-source.js";
 import { splitDocumentBlocks, finalizeBlocks, blocksByEvent, blockText, isArtifactOf, type TDocBlock } from "../derivations/document-blocks.js";
 import { cursorMark, rowAtCursor, rowTimeClass, timedRows, type TTimedRows, type TScrollMarker } from "../derivations/rail.js";
-import { type THaibunEvent, type TArtifactEvent, type THaibunLogLevel, HAIBUN_LOG_LEVELS, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { type THaibunEvent, type TArtifactEvent, type THaibunLogLevel, HAIBUN_LOG_LEVELS, RECORDED_STATUS, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import { eventMarkerStyle } from "../derivations/event-marker.js";
 import "./shu-json-tree.js";
 import { refContext } from "../controllers/catalog-controller.js";
@@ -89,7 +89,7 @@ function markersOf(rows: ReadonlyArray<{ index: number; event: TEventRecord }>):
 	const markers: TScrollMarker[] = [];
 	for (const { index, event } of rows) {
 		// A step is one row, so a failed step marks the rail where that row is.
-		if (event.kind !== "lifecycle" || event.status !== RECORDED_STATUS.failed) continue;
+		if (event.kind !== EVENT_KIND.lifecycle || event.status !== RECORDED_STATUS.failed) continue;
 		const { icon, color } = eventMarkerStyle(event);
 		markers.push({ index, id: String(event.id ?? ""), icon, color, label: `${String(event.in ?? "")} failed` });
 	}

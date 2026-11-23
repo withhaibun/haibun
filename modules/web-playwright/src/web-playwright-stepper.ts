@@ -98,7 +98,7 @@ import { listTabs, openTab, readTab } from "./pipelines/relay-tabs.js";
 import { AUTHORIZATION, authorization, logout, request, requestToken, setExtraHTTPHeaders, type TRestContext, jsonResponse } from "./pipelines/rest.js";
 import { captureScreenshot } from "./pipelines/screenshots.js";
 import type { TBrowserOptions, TBrowserRelay, TTwin } from "./ports.js";
-import { browserPorts, serveRelay, type TBrowserPorts } from "./root.js";
+import { browserPorts, closeBrowsers, serveRelay, type TBrowserPorts } from "./root.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
@@ -254,6 +254,11 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			// A failed or last feature leaves its browser open.
 			if (shouldClose) await endFeature({ session: this.session, world: this.getWorld(), storage: this.storage, files: this.#browser.files, captureVideo: this.captureVideo });
 			if (this.#twinPage) await this.#twinPage.writePage();
+		},
+		// A browser each feature kept for the next is closed as actuality ends, unless the process stays, so a long-lived process
+		// doesn't hold a browser past its features.
+		endActuality: async ({ stays }) => {
+			if (!stays) await closeBrowsers();
 		},
 	};
 

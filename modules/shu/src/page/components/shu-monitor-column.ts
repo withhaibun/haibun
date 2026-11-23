@@ -10,7 +10,7 @@ import { shuBaseStyles } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { eventMarkerStyle, markFor } from "../derivations/event-marker.js";
 import type { TEventMarkerStyle } from "../derivations/status-mark.js";
-import { HAIBUN_LOG_LEVELS, LOG_LEVEL_INFO, ICON_DEFAULT, ICON_LOG_ERROR, ICON_LOG_INFO, ICON_LOG_WARN, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { HAIBUN_LOG_LEVELS, LOG_LEVEL_INFO, ICON_DEFAULT, ICON_LOG_ERROR, ICON_LOG_INFO, ICON_LOG_WARN, RECORDED_STATUS, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import "./shu-virtual-column.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
 import { atLiveEdge, ActualityController, type ActualitySource } from "../client-cache/controllers/actuality-controller.js";
@@ -279,10 +279,10 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		const step = String(e.in ?? "");
 		// What a row shows beside the step it names: what was logged, what was produced, or how the step it names turned out.
 		const said = e.kind === "artifact" ? producedName(e) : String(e.called || e.type || "");
-		const message = e.kind === "log" ? String((e as { message?: string }).message || "") : said;
+		const message = e.kind === EVENT_KIND.log ? String((e as { message?: string }).message || "") : said;
 		// One glyph per row, and the one that indicates something: how a step went, and the level at which a message reports. Every
 		// step of a run reports at the same level, so a level glyph on a step row doesn't separate the rows.
-		const icon = e.kind === "log" ? (LEVEL_ICONS[level] ?? ICON_DEFAULT) : eventMarkerStyle(e).icon;
+		const icon = e.kind === EVENT_KIND.log ? (LEVEL_ICONS[level] ?? ICON_DEFAULT) : eventMarkerStyle(e).icon;
 		const path = stepPathOfEvent(e);
 		// What the step produced, as images a reader can see: a produced thing that is not an image is named by actuality's
 		// own document rather than drawn here.

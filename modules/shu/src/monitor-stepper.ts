@@ -14,7 +14,7 @@ import { recordBlip } from "@haibun/core/lib/pipelines/record-blip.js";
 import "./domains/blips.js";
 import "./domains/graph-blips.js";
 import { type TWorld } from "@haibun/core/lib/world.js";
-import { OK, type THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
+import { OK, type THaibunEvent, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import { actionOKWithProducts, stringOrError, intOrError, findStepper, findStepperFromOptionOrKind, getStepperOption, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { isObserving, observing } from "@haibun/core/lib/domains/observation.js";
 import { isStoreClosing } from "@haibun/core/lib/domains/store-closing.js";
@@ -179,7 +179,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			// A quad announced is a quad the store holds, so the graph a view reads is read from the store rather than
 			// held again here. The live page still receives the announcement over the stream.
 			// What an observing write logs is observation, not actuality's activity, so it isn't recorded.
-			if (event.kind === "log" && !isObserving()) this.beganWriting(() => recordSaid(this.getWorld(), event, this.saidCount++), "what actuality logged");
+			if (event.kind === EVENT_KIND.log && !isObserving()) this.beganWriting(() => recordSaid(this.getWorld(), event, this.saidCount++), "what actuality logged");
 			if (event.kind === "artifact" && !isObserving()) this.beganWriting(() => recordProduced(this.getWorld(), event, this.producedCount++), "what actuality produced");
 			this.transport?.sendEvent(event);
 			this.monitorTransport?.sendEvent(event);

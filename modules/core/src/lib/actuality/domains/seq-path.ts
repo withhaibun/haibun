@@ -14,7 +14,7 @@
 import { ActionSchema } from "../../domains/actions.js";
 import { itemAt } from "../../domains/item-at.js";
 import { z } from "zod";
-import { ACTUALITY_LEVELS, HAIBUN_LOG_LEVELS, RECORDED_STATUS, VERDICT, type TActualityLevel } from "../../domains/protocol.js";
+import { ACTUALITY_LEVELS, HAIBUN_LOG_LEVELS, RECORDED_STATUS, VERDICT } from "../../domains/protocol.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { SYNTHETIC_FEATURE_NUM } from "../../domains/host-id.js";
 import { PROV_ACTIVITY } from "../../domains/vocabularies.js";
@@ -203,12 +203,6 @@ export function compareSeqPath(a: number[], b: number[]): number {
 	if (a.length !== b.length) return a.length < b.length ? -1 : 1;
 	return 0;
 }
-
-/** The actuality level of a dispatched step's record. Every other record of the type is a level's: the actuality's, a
- *  feature's or a scenario's. */
-export const STEP_LEVEL: TActualityLevel = "step";
-/** The level of a feature's record. */
-export const FEATURE_LEVEL: TActualityLevel = "feature";
 
 /** SeqPath individual field names. The schema, the topology and the emitters read them from here. */
 export const SEQ_PATH_FIELD = {

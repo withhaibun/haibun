@@ -36,7 +36,7 @@ describe("ConsoleMonitorStepper", () => {
 		}
 	});
 
-	it("shows the innermost step that runs, how long it has run, and the latest log inside it, once the console stays without a line", async () => {
+	it("shows the innermost step that runs, how long it has run, and the latest log of the outermost step that runs, once the console stays without a line", async () => {
 		const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "info" });
 		const monitor = new ConsoleMonitorStepper();
 		await monitor.setWorld(world, [monitor]);
@@ -56,12 +56,13 @@ describe("ConsoleMonitorStepper", () => {
 				source: "haibun",
 				kind: EVENT_KIND.log,
 				level: "trace",
-				message: "forked instance 12",
+				message: "forked instance 12\u001b[2J",
 			} as THaibunEvent);
 			monitor.showRunning(started + QUIET_MS - 1);
 			expect(consoleLogs, "before the console stays quiet for its interval").toEqual([]);
 			monitor.showRunning(started + QUIET_MS);
 			expect(consoleLogs).toEqual([expect.stringContaining(`running for ${QUIET_MS / 1000} s: start haibun instances together: forked instance 12`)]);
+			expect(consoleLogs.join(""), "a control character a log carries").not.toContain("\u001b");
 			monitor.cycles.onEvent?.(step("0.1.1.1.6", LIFECYCLE_STAGE.end, "start haibun instances together"));
 			monitor.cycles.onEvent?.(step("0.1.1.1", LIFECYCLE_STAGE.end, "the federation's instances serve"));
 			monitor.showRunning(started + 3 * QUIET_MS);

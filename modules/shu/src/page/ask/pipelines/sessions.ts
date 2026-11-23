@@ -15,6 +15,7 @@ import { SCOPE, recordOf, type TEntry, type TRecord } from "../../domains/curren
 import type { TConversationState } from "../domains/conversation.js";
 import { asksIn } from "../machines/conversation.js";
 import type { TConversationScope } from "../ports.js";
+import { EVENT_KIND, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 
 /** How many turns a session gained since this page last read it, by the turns the page read of each session. */
 export function gainedSince(read: Readonly<Record<string, number>>, session: string, turns: number): number {
@@ -76,7 +77,7 @@ export function closeConversation(scope: TConversationScope): void {
 export function followReportedTurns(scope: TConversationScope, onReport: () => void): () => void {
 	if (!scope.streams()) return () => undefined;
 	scope.readSteps().then(onReport, (err: unknown) => scope.report(`actuality's steps were not read, so its turns are not followed: ${errorDetail(err)}`));
-	const reportsATurn = (event: TEvent): boolean => event.kind === "lifecycle" && event.type === "step" && event.actionName === scope.steps()?.ask.stepName;
+	const reportsATurn = (event: TEvent): boolean => event.kind === EVENT_KIND.lifecycle && event.type === EVENT_TYPE.step && event.actionName === scope.steps()?.ask.stepName;
 	return scope.batched({ filter: reportsATurn, onBatch: onReport, onReconnect: onReport });
 }
 

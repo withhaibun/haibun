@@ -65,7 +65,7 @@ describe("a container a feature starts", () => {
 		expect(calls.at(-1)).toEqual(["remove", SPEC.name]);
 	});
 
-	it("removes the container of its name that an earlier run left, and refuses to start over one another process started", async () => {
+	it("removes the container of its name that an earlier process left, and refuses to start over one another process started", async () => {
 		const left = recorded(0, { [CONTAINER_LABEL]: SPEC.name });
 		await startContainer(left.ports, SPEC);
 		expect(left.calls.map(([call]) => call)).toEqual(["remove", "start"]);

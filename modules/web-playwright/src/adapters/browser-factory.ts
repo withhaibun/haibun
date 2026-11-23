@@ -17,7 +17,10 @@ const ADOPTED_TAB = 0;
 /** A connected browser by name: the one at its endpoint, or the one attached through the relay. */
 const cdpName = (cdp: NonNullable<TBrowserOptions["cdp"]>): string => (typeof cdp === "string" ? `the browser at ${cdp}` : "the attached browser");
 /** The name a browser is held by: the browser it connects to, or the type it launches. */
-const browserKey = ({ cdp, browserType }: TBrowserOptions): string => (cdp === undefined ? browserType : cdpName(cdp));
+/** The name a browser is held by: a connected browser's address, or a launched browser's type and its launch, so a factory with another
+ *  launch gets a browser of its own. */
+const browserKey = ({ cdp, browserType, options, launchOptions }: TBrowserOptions): string =>
+	cdp === undefined ? `${browserType} ${JSON.stringify({ options, launchOptions })}` : cdpName(cdp);
 const pageKey = (featureNum: number, tab: number) => `${featureNum}-${tab}`;
 
 /** What a factory makes beside the browser: a holding for each context and page, and the observer of each page actuality opens. */

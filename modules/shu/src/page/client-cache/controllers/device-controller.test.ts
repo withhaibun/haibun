@@ -6,7 +6,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";
 import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
-import { ACTUALITY_FIELD, FEATURE_LEVEL, SEQ_PATH_FIELD, actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
+import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
+import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { individualAsQuads } from "../derivations/quads.js";
 import {
@@ -31,7 +32,7 @@ const iso = (n: number): string => new Date(n).toISOString();
 /** Writes an actuality feature: its record, a step, and what that step logged. */
 const aFeature = async (store: QuadStore, actualityFeature: string, feature: string, at: number): Promise<void> => {
 	const record = { actionStatus: "passed", accessLevel: "private", level: "info", [ACTUALITY_FIELD]: actualityFeature };
-	await store.merge({ "@type": SEQ_PATH_LABEL, ...record, id: `${actualityFeature}.0`, stepText: feature, actualityLevel: FEATURE_LEVEL, generatedAtTime: iso(at) });
+	await store.merge({ "@type": SEQ_PATH_LABEL, ...record, id: `${actualityFeature}.0`, stepText: feature, actualityLevel: EVENT_TYPE.feature, generatedAtTime: iso(at) });
 	await store.merge({ "@type": SEQ_PATH_LABEL, ...record, id: `${actualityFeature}.0.1`, stepText: "a step", called: "Stepper.act", generatedAtTime: iso(at + 100) });
 	await store.merge({
 		"@type": LOG_MESSAGE_LABEL,

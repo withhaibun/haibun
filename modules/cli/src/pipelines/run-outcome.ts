@@ -12,6 +12,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ActualityMoveSchema, INITIAL_ACTUALITY, transition, type TActuality } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelMoved } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { failureText } from "@haibun/core/lib/actuality/derivations/step-records.js";
+import { EVENT_KIND, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 
 /**
  * One event from a supervised run's output, as the fields a reader of its outcome reads.
@@ -68,13 +69,13 @@ export function readRunOutput(outcome: TRunOutcome, output: string): TLevelMoved
 	outcome.pending = itemAt(lines, lines.length - 1);
 	for (const event of runEvents(lines.slice(0, -1).join("\n"))) {
 		if (event.kind === "artifact" && event.artifactType === "html" && typeof event.path === "string") outcome.report = event.path;
-		if (event.kind !== "lifecycle") continue;
+		if (event.kind !== EVENT_KIND.lifecycle) continue;
 		// A level's event moves the machine. A feature start appears twice, once as an event and once from the console formatter,
 		// and the machine holds the feature once.
 		const move = ActualityMoveSchema.safeParse(event);
 		if (!move.success) continue;
 		const after = transition(outcome.actuality, move.data);
-		if (after !== outcome.actuality && move.data.type !== "step") {
+		if (after !== outcome.actuality && move.data.type !== EVENT_TYPE.step) {
 			if (event.timestamp === undefined)
 				throw new Error(`a run's ${move.data.type} ${move.data.stage} of ${move.data.id} doesn't state when it happened; a lifecycle event states its timestamp`);
 			moved.push({ move: move.data, after, timestamp: event.timestamp });

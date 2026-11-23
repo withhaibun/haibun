@@ -14,7 +14,7 @@ import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import InstanceStepper, { type TRun } from "./instance-stepper.js";
-import { RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema } from "./domains/run.js";
+import { RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
 import { verifiedRun } from "./pipelines/run-conditions.js";
 import { supervisorPorts } from "./root.js";
 import { execFileSync } from "node:child_process";
@@ -294,6 +294,16 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 			await verifiedRun(supervisorPorts, config, [dir], "", dir, env),
 			"the child would read that file, so its conditions differ from the recorded conditions",
 		).toBeUndefined();
+	});
+});
+
+describe("the inherited options a child leaves unread", () => {
+	it("are those its supervisor passed, as passed, which its own config doesn't state, so a mistyped option of its own still warns", () => {
+		const env = { HAIBUN_O_PASSED_X: "a", HAIBUN_O_STATED_X: "b", HAIBUN_O_CHANGED_X: "c" };
+		const held = { HAIBUN_O_PASSED_X: "a", HAIBUN_O_STATED_X: "b", HAIBUN_O_CHANGED_X: "set apart" };
+		const inherited = ["HAIBUN_O_PASSED_X", "HAIBUN_O_STATED_X", "HAIBUN_O_CHANGED_X"];
+		expect(unreadInherited(inherited, { HAIBUN_O_STATED_X: "b" }, env, held)).toEqual(["HAIBUN_O_PASSED_X"]);
+		expect(unreadInherited(undefined, undefined, env, held), "a process without a supervisor").toEqual([]);
 	});
 });
 

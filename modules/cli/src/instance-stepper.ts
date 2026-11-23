@@ -37,7 +37,7 @@ import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { readRemoteHost, remoteTools } from "@haibun/core/lib/transport/pipelines/remote-host.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
-import { OK, ACTUALITY_LEVELS, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, firstFailure, readRunOutput } from "./pipelines/run-outcome.js";
@@ -420,7 +420,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles {
 	/** Writes the record of the actuality level that a run's move started or ended into this process's store, after the
 	 *  records of the moves before it. A read of a run awaits the writes, so a write that fails fails the read with its cause. */
 	private writeLevel(held: TRun, moved: TLevelMoved): void {
-		const stated = moved.move.type === "actuality" ? held.stated : undefined;
+		const stated = moved.move.type === EVENT_TYPE.actuality ? held.stated : undefined;
 		held.writing = held.writing.then(() => writeLevelRecord(this.getWorld().shared.getStore(), held.levels, moved, held.naming, stated));
 	}
 

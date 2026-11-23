@@ -3,6 +3,7 @@ import { getStepperOption } from "../lib/domains/util.js";
 import {
 	EVENT_KIND,
 	EVENT_TYPE,
+	EventFormatter,
 	ICON_STEP_RUNNING,
 	LIFECYCLE_STAGE,
 	LOG_LEVEL_INFO,
@@ -11,7 +12,6 @@ import {
 	type THaibunEvent,
 	type TShownLogLevel,
 } from "../lib/domains/protocol.js";
-import { EventFormatter } from "../lib/domains/protocol.js";
 
 /** How long the console stays without a line, while a step runs, before it shows the step that runs, and the interval between such lines. */
 export const QUIET_MS = 5_000;
@@ -20,6 +20,8 @@ const QUIET_READ_MS = 1_000;
 
 /** The depth of a step by its seqPath: how many parts it has. */
 const depthOf = (id: string): number => id.split(".").length;
+/** `text` with each control character a space, so a line from a step or a page can't move the terminal's cursor or recolor it. */
+const printable = (text: string): string => [...text].map((char) => (char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char)).join("");
 /** A step in flight: its line, and when it started. */
 type TInFlight = { line: string; started: number };
 
@@ -90,13 +92,14 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 	 *  stayed without a line for `QUIET_MS` at `now`. */
 	showRunning(now: number): void {
 		if (now - this.lastShown < QUIET_MS) return;
-		const byDepth = [...this.inFlight.keys()].sort((a, b) => depthOf(a) - depthOf(b));
-		const [outermost] = byDepth;
-		const innermost = byDepth.at(-1);
-		const running = innermost === undefined ? undefined : this.inFlight.get(innermost);
-		if (outermost === undefined || innermost === undefined || running === undefined) return;
-		const latest = this.latestLog?.id.startsWith(`${outermost}.`) ? `: ${this.latestLog.message}` : "";
-		const message = `${ICON_STEP_RUNNING} running for ${Math.round((now - running.started) / 1000)} s: ${running.line}${latest}`;
+		const [first, ...rest] = this.inFlight;
+		if (first === undefined) return;
+		const [outermost, [innermost, running]] = rest.reduce(
+			([outer, inner], held) => [depthOf(held[0]) < depthOf(outer[0]) ? held : outer, depthOf(held[0]) > depthOf(inner[0]) ? held : inner],
+			[first, first],
+		);
+		const latest = this.latestLog?.id.startsWith(`${outermost[0]}.`) ? `: ${this.latestLog.message}` : "";
+		const message = printable(`${ICON_STEP_RUNNING} running for ${Math.round((now - running.started) / 1000)} s: ${running.line}${latest}`);
 		this.show(LogEvent.parse({ id: innermost, timestamp: now, kind: EVENT_KIND.log, level: LOG_LEVEL_INFO, message }));
 	}
 

@@ -9,7 +9,7 @@
 import { machine } from "@haibun/core/lib/machines/machine.js";
 import { ActualityMoveSchema, actualityMachine, actualityEnded } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { EventLevelSchema, HAIBUN_LOG_LEVELS, type THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
+import { EventLevelSchema, HAIBUN_LOG_LEVELS, type THaibunLogLevel, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import type { TClock, TEvent, TEventStream } from "../../ports.js";
 import { batchedEvents } from "../../pipelines/batched-events.js";
 import { railAt, momentAt, type Range, type TActualityFocus, type TActualitySpan, type TScrollMarker } from "../../derivations/rail.js";
@@ -269,7 +269,7 @@ export function makeGraphActualitySource(
 		onBatch: (events) => {
 			const wasEnded = actualityEnded(actuality.state.get());
 			for (const event of events) {
-				const move = event.kind === "lifecycle" ? ActualityMoveSchema.safeParse(event) : undefined;
+				const move = event.kind === EVENT_KIND.lifecycle ? ActualityMoveSchema.safeParse(event) : undefined;
 				if (move?.success) actuality.dispatch(move.data);
 			}
 			if (events.some((e) => shows.has(levelOf(e)))) announce();

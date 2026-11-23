@@ -12,16 +12,10 @@
 		"writes a term more than once in place of a constant": 5
 	},
 	"modules/core/src/lib/actuality/derivations/lifecycle-events.ts": {
-		"writes a term more than once in place of a constant": 6
-	},
-	"modules/core/src/lib/actuality/derivations/step-records.ts": {
-		"writes a term more than once in place of a constant": 2
+		"writes a term more than once in place of a constant": 5
 	},
 	"modules/core/src/lib/actuality/domains/seq-path.ts": {
 		"writes a term more than once in place of a constant": 3
-	},
-	"modules/core/src/lib/actuality/machines/actuality.ts": {
-		"writes a term more than once in place of a constant": 4
 	},
 	"modules/core/src/lib/actuality/pipelines/executor.ts": {
 		"writes a term more than once in place of a constant": 2
@@ -60,7 +54,7 @@
 		"writes a term more than once in place of a constant": 2
 	},
 	"modules/core/src/lib/domains/document-content.ts": {
-		"writes a term more than once in place of a constant": 15
+		"writes a term more than once in place of a constant": 6
 	},
 	"modules/core/src/lib/domains/earl.ts": {
 		"writes a term more than once in place of a constant": 3
@@ -252,7 +246,7 @@
 		"writes a term more than once in place of a constant": 4
 	},
 	"modules/monitor-otel/src/monitor-otel-stepper.ts": {
-		"writes a term more than once in place of a constant": 15
+		"writes a term more than once in place of a constant": 12
 	},
 	"modules/monitor-tui/src/monitor-tui-stepper.tsx": {
 		"writes a term more than once in place of a constant": 3
@@ -395,9 +389,6 @@
 	"modules/shu/src/page/components/shu-graph-query.ts": {
 		"writes a term more than once in place of a constant": 4
 	},
-	"modules/shu/src/page/components/shu-monitor-column.ts": {
-		"writes a term more than once in place of a constant": 1
-	},
 	"modules/shu/src/page/components/shu-page-strip.ts": {
 		"writes a term more than once in place of a constant": 1
 	},
@@ -441,7 +432,7 @@
 		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/derivations/event-marker.ts": {
-		"writes a term more than once in place of a constant": 8
+		"writes a term more than once in place of a constant": 3
 	},
 	"modules/shu/src/page/derivations/markdown-render.ts": {
 		"writes a term more than once in place of a constant": 3

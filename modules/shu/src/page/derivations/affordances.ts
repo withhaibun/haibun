@@ -6,7 +6,7 @@
  * response (`page/controllers/affordance-dispatch.ts`).
  */
 import { z } from "zod";
-import { HYPERMEDIA, SUBSTEP_LEVEL, type THaibunEvent, type THypermediaProducts } from "@haibun/core/lib/domains/protocol.js";
+import { HYPERMEDIA, SUBSTEP_LEVEL, type THaibunEvent, type THypermediaProducts, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import type { TEvent } from "../ports.js";
 
 /** The key of a `{ products }` envelope's products. */
@@ -65,7 +65,7 @@ export function paneOpsFor(events: TEvent[]): Map<string, TPaneOp> {
 	const ops = new Map<string, TPaneOp>();
 	for (const event of events) {
 		const e = event as THaibunEvent & { products?: THypermediaProducts };
-		if (e.kind !== "lifecycle" || e.type !== "step" || e.stage !== "end" || e.status !== "completed" || !e.products) continue;
+		if (e.kind !== EVENT_KIND.lifecycle || e.type !== EVENT_TYPE.step || e.stage !== LIFECYCLE_STAGE.end || e.status !== "completed" || !e.products) continue;
 		if (e.level === SUBSTEP_LEVEL) continue;
 		const action = parseAffordanceProduct(e.products);
 		if (action.kind === "open-component") ops.set(action.component, { tag: action.component, label: action.label, data: action.products });

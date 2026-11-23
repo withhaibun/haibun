@@ -137,14 +137,14 @@ export function errorDetail(err: unknown): string {
 }
 
 /** Refuses a module option whose value doesn't parse, and warns of one whose prefix doesn't name a loaded stepper, apart from an option
- *  in `inherited`, which a supervisor's environment passed to this run for steppers of its own, where the run has a supervisor. */
-export function verifyExtraOptions(inExtraOptions: TModuleOptions, csteppers: CStepper[], inherited: readonly string[] | undefined) {
+ *  in `inherited`, which a supervisor's environment passed to this process for steppers of its own. */
+export function verifyExtraOptions(inExtraOptions: TModuleOptions, csteppers: CStepper[], inherited: readonly string[]) {
 	const moduleOptions = { ...inExtraOptions };
 	Object.entries(moduleOptions)?.map(([option, value]) => {
 		const foundStepperParseResult = getStepperOptionValue(option, value, csteppers);
 
 		if (foundStepperParseResult === undefined) {
-			if (inherited?.includes(option) !== true) console.warn(`ignoring option ${option}: its prefix doesn't name a loaded stepper. Load that stepper or remove the option.`);
+			if (!inherited.includes(option)) console.warn(`ignoring option ${option}: its prefix doesn't name a loaded stepper. Load that stepper or remove the option.`);
 			delete moduleOptions[option];
 			return;
 		} else if (foundStepperParseResult.parseError) {

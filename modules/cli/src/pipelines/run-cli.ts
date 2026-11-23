@@ -28,6 +28,7 @@ import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { configFileFrom, DOTENV, getConfigFromBase, readsDotenv } from "./specl.js";
+import { unreadInherited } from "../domains/run.js";
 import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/event-loop.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import { GROUP_OPTIONS } from "../domains/groups.js";
@@ -110,7 +111,7 @@ export async function runCli(args: string[], env: NodeJS.ProcessEnv, ports: TCli
 		if (parsed.dryRun) return dryRunExit(featuresBackgrounds, policyConfig, featureFilter); // Exits process
 
 		const { moduleOptions } = world;
-		const inherited = world.options[INHERITED_OPTIONS];
+		const inherited = unreadInherited(world.options[INHERITED_OPTIONS], specl.moduleOptions, env, moduleOptions);
 		const csteppers = await pr.tryPhase("Steppers", async () => {
 			const s = await ports.steppers([...specl.steppers, ...parsed.withSteppers]);
 			verifyRequiredOptions(s, moduleOptions);

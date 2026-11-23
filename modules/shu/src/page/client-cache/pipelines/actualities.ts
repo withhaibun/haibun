@@ -5,7 +5,8 @@
  * separate what a device holds of many actualities, rather than a second index beside them. The actualities are read from
  * records of its features, each of which names a feature of an actuality for a reader.
  */
-import { ACTUALITY_FIELD, FEATURE_LEVEL, SEQ_PATH_FIELD, SeqPathSchema, actualityFeatureOf, actualityOf, parseRecordName } from "@haibun/core/lib/seq-path.js";
+import { ACTUALITY_FIELD, SEQ_PATH_FIELD, SeqPathSchema, actualityFeatureOf, actualityOf, parseRecordName } from "@haibun/core/lib/seq-path.js";
+import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { GraphQuerySchema, type TGraphQuery, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { equalTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -34,7 +35,7 @@ export async function actualitiesHeld(graphs: TCachedGraph[]): Promise<THeldActu
 
 /** The actualities one graph holds, from the records of its features, newest first, up to `FEATURES_READ` of them. */
 async function actualitiesIn(store: TCachedGraph): Promise<THeldActuality[]> {
-	const read = { label: SEQ_PATH_LABEL, filters: equalTo({ [SEQ_PATH_FIELD.actualityLevel]: FEATURE_LEVEL }), sortBy: SEQ_PATH_FIELD.generatedAtTime, sortOrder: "desc" };
+	const read = { label: SEQ_PATH_LABEL, filters: equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature }), sortBy: SEQ_PATH_FIELD.generatedAtTime, sortOrder: "desc" };
 	const declared = (await store.readRecords(GraphQuerySchema.parse({ ...read, limit: FEATURES_READ, skipCount: true }))).vertices.map((record) => SeqPathSchema.parse(record));
 	const byActuality = new Map<string, THeldActuality>();
 	for (const step of declared) {

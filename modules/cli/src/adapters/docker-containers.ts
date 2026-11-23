@@ -20,6 +20,14 @@ const MISSING = /No such (object|image)/;
 /** What a failed `docker` command throws: the message, and what it wrote to its error output. */
 const DockerFailureSchema = z.object({ message: z.string(), stderr: z.string().optional() });
 
+/** A catch that returns `missing` where `docker` refused because the name doesn't hold what it reads, and throws any other failure. */
+const orMissing =
+	<T>(missing: T) =>
+	(err: unknown): T => {
+		if (err instanceof Error && MISSING.test(err.message)) return missing;
+		throw err;
+	};
+
 /** Runs `docker` with `args`, or throws what it wrote to its error output. */
 async function docker(args: string[]): Promise<{ stdout: string }> {
 	try {
@@ -32,14 +40,7 @@ async function docker(args: string[]): Promise<{ stdout: string }> {
 }
 
 export const dockerContainers: TContainers = {
-	holds: async (image) =>
-		await docker(["image", INSPECT, FORMAT, "{{.Id}}", image]).then(
-			() => true,
-			(err: unknown) => {
-				if (err instanceof Error && MISSING.test(err.message)) return false;
-				throw err;
-			},
-		),
+	holds: async (image) => await docker(["image", INSPECT, FORMAT, "{{.Id}}", image]).then(() => true, orMissing(false)),
 	pull: async (image) => void (await docker(["pull", "--quiet", image])),
 	start: async ({ name, image, environment }) =>
 		void (await docker([
@@ -58,10 +59,7 @@ export const dockerContainers: TContainers = {
 	exec: (name, command) => docker(["exec", name, ...command]),
 	remove: async (name) => void (await docker(["rm", "--force", "--volumes", name])),
 	labelsOf: async (name) => {
-		const inspected = await docker([INSPECT, FORMAT, "{{json .Config.Labels}}", name]).catch((err: unknown) => {
-			if (err instanceof Error && MISSING.test(err.message)) return undefined;
-			throw err;
-		});
+		const inspected = await docker([INSPECT, FORMAT, "{{json .Config.Labels}}", name]).catch(orMissing(undefined));
 		return inspected === undefined ? undefined : LabelsSchema.parse(JSON.parse(inspected.stdout));
 	},
 	// A container refuses its address's connection until it serves, which is a GET that doesn't succeed yet.

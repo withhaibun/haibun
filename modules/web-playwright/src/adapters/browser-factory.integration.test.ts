@@ -37,6 +37,17 @@ describe("the browser factory", () => {
 		expect(browser?.isConnected(), "the launched browser, after the first feature").toBe(true);
 		const next = (await opened().page(1, 0)).context();
 		expect(next.browser(), "the next feature's browser").toBe(browser);
+		const otherLaunch = { ...launched, launchOptions: { ...launched.launchOptions, args: ["--lang=fr"] } };
+		const other = (
+			await browserPorts(
+				getDefaultWorld(),
+				() => otherLaunch,
+				() => unobserved,
+			)
+				.openPages()
+				.page(2, 0)
+		).context();
+		expect(other.browser(), "a feature whose browser launches with other options").not.toBe(browser);
 		await closeBrowsers();
 	});
 });

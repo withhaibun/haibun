@@ -2,12 +2,12 @@
  * A step's record: the SeqPath individual a step writes once at its start and once at its end. Its start states every
  * field a reader requires, and its end is its start with how it ended, so each is one write.
  */
-import { HYPERMEDIA, RECORDED_STATUS, STATUS, stepLevel, type TActualityLevel, type TRecordedStatus, type TVerdict } from "../../domains/protocol.js";
+import { HYPERMEDIA, RECORDED_STATUS, STATUS, stepLevel, type TActualityLevel, type TRecordedStatus, type TVerdict, EVENT_TYPE, LIFECYCLE_STAGE } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { LinkRelations, type AccessLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TWorld } from "../domains/world.js";
-import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, STEP_LEVEL, calledOf, actualityFeatureOf, formatRecordName, levelPath, type TRecordName } from "../domains/seq-path.js";
+import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName, levelPath, type TRecordName } from "../domains/seq-path.js";
 import type { TActuality, TActualityMove } from "../machines/actuality.js";
 import type { TStepFailure } from "../domains/step-failure.js";
 import { actsAsItself, isNested, type TCallContext } from "../../domains/capability-context.js";
@@ -78,7 +78,7 @@ export function startRecord(actualityFeature: string, featureStep: TFeatureStep,
 		// A call made into a running instance is a step actuality records. Its record has the same level as its events. That
 		// level is below the level of actuality's own steps, so a reader of actuality isn't shown the calls of other readers.
 		[SEQ_PATH_FIELD.level]: stepLevel(featureStep.isSubStep),
-		[SEQ_PATH_FIELD.actualityLevel]: STEP_LEVEL,
+		[SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.step,
 		[LinkRelations.ACCESS_LEVEL.rel]: call.accessLevel,
 		...(params === undefined ? {} : { [SEQ_PATH_FIELD.params]: params }),
 		...(call.askedIn === undefined ? {} : { [SEQ_PATH_EDGE.askedIn]: call.askedIn }),
@@ -146,13 +146,13 @@ type TLevelAt = { name: TRecordName; heading: string; source?: string; partOf?: 
 
 function levelAt(move: TActualityMove, after: TActuality, naming: TLevelNaming): TLevelAt {
 	const featureNum = after.features.length;
-	if (move.type === "actuality") {
+	if (move.type === EVENT_TYPE.actuality) {
 		if (move.in === undefined) throw new Error("the actuality's start doesn't state its heading; the Executor states the base of its features");
 		return { name: levelName(naming, 0, 0), heading: move.in };
 	}
 	const feature = itemAt(after.features, featureNum - 1);
 	if (feature.name === undefined || feature.path === undefined) throw new Error(`the feature ${feature.id} doesn't state its name and path; featureEvent states both`);
-	if (move.type === "feature")
+	if (move.type === EVENT_TYPE.feature)
 		return {
 			name: levelName(naming, featureNum, 0),
 			heading: feature.name,
@@ -182,14 +182,14 @@ export function levelRecord(
 	timestamp: number,
 	accessLevel: AccessLevel,
 ): TStepRecord | undefined {
-	if (move.type === "step") return undefined;
+	if (move.type === EVENT_TYPE.step) return undefined;
 	const at = new Date(timestamp).toISOString();
-	if (move.stage === "end") {
+	if (move.stage === LIFECYCLE_STAGE.end) {
 		if (started === undefined) throw new Error(`the ${move.type} ${move.id} ended without the record of its start; move a level's start before its end`);
 		const status = Object.entries(RECORDED_STATUS).find(([word]) => word === move.status && word !== STATUS.running)?.[1];
 		if (status === undefined) throw new Error(`the ${move.type} ${move.id} ended as ${move.status}, which doesn't end a level`);
 		const failed = status === RECORDED_STATUS.failed ? after : undefined;
-		const failure = move.type === "actuality" ? failed?.failures[0] : move.type === "feature" ? failed?.features.at(-1)?.firstFailure : undefined;
+		const failure = move.type === EVENT_TYPE.actuality ? failed?.failures[0] : move.type === EVENT_TYPE.feature ? failed?.features.at(-1)?.firstFailure : undefined;
 		return endRecord(started, { status, ...(failure === undefined ? {} : { error: failureText(failure) }) }, at);
 	}
 	const { name, heading, source, partOf, precededBy } = levelAt(move, after, naming);

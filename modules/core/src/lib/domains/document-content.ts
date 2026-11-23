@@ -6,6 +6,7 @@ import type { THaibunEvent, TArtifactEvent, THaibunLogLevel, TStepEvent, TLifecy
 import { HAIBUN_LOG_LEVELS, isTechnicalStep } from "./protocol.js";
 import { parseRecordName } from "../actuality/domains/seq-path.js";
 import { z } from "zod";
+import { EVENT_KIND, EVENT_TYPE } from "./protocol.js";
 
 /** The classes of a row of a step or a log message in the document. */
 const LOG_ROW_CLASS = "log-row font-mono text-[11px] text-slate-500 my-0 leading-tight";
@@ -116,18 +117,18 @@ export function generateDocumentMarkdown(events: THaibunEvent[], minLogLevel: TH
 
 		// A feature, scenario or background renders once, as a heading. A technical step renders as a compact row. Any
 		// other step renders as the prose it states.
-		if (e.kind === "lifecycle") {
+		if (e.kind === EVENT_KIND.lifecycle) {
 			const le = e as TLifecycleEvent;
-			if (le.type === "feature" || le.type === "scenario" || (le.type as string) === "background") {
-				const headerKey = `${le.type}:${le.featurePath ?? (le.type === "scenario" ? le.scenarioName : undefined) ?? le.id}`;
+			if (le.type === EVENT_TYPE.feature || le.type === EVENT_TYPE.scenario || (le.type as string) === "background") {
+				const headerKey = `${le.type}:${le.featurePath ?? (le.type === EVENT_TYPE.scenario ? le.scenarioName : undefined) ?? le.id}`;
 				if (renderedHeaders.has(headerKey)) continue;
 				renderedHeaders.add(headerKey);
 
 				if (lastType === "technical") md += '\n<div class="h-1"></div>\n';
 				const rawTime = le.timestamp - baseTime;
-				const headingLevel = le.type === "feature" ? 1 : le.type === "scenario" ? 2 : 3;
-				const named = le.type === "feature" ? (le.featureName ?? le.featurePath) : le.type === "scenario" ? le.scenarioName : "Background";
-				const title = le.type === "feature" ? `Feature: ${named}` : le.type === "scenario" ? `Scenario: ${named}` : named;
+				const headingLevel = le.type === EVENT_TYPE.feature ? 1 : le.type === EVENT_TYPE.scenario ? 2 : 3;
+				const named = le.type === EVENT_TYPE.feature ? (le.featureName ?? le.featurePath) : le.type === EVENT_TYPE.scenario ? le.scenarioName : "Background";
+				const title = le.type === EVENT_TYPE.feature ? `Feature: ${named}` : le.type === EVENT_TYPE.scenario ? `Scenario: ${named}` : named;
 				const nid = normalizeId(le.id);
 				visibleIds.add(nid);
 				// The block carries its heading's anchor twice. A link in the document resolves to `data-heading`. A feature waits
@@ -139,7 +140,7 @@ export function generateDocumentMarkdown(events: THaibunEvent[], minLogLevel: TH
 				continue;
 			}
 
-			if (le.type === "step") {
+			if (le.type === EVENT_TYPE.step) {
 				const step = le as TStepEvent;
 				const isTechnical = isTechnicalStep(step);
 
@@ -148,7 +149,7 @@ export function generateDocumentMarkdown(events: THaibunEvent[], minLogLevel: TH
 
 					let isInstigator = false;
 					for (const next of events.slice(i + 1)) {
-						if (next.id && le.id && next.id.startsWith(le.id + ".") && next.kind === "lifecycle") {
+						if (next.id && le.id && next.id.startsWith(le.id + ".") && next.kind === EVENT_KIND.lifecycle) {
 							isInstigator = true;
 							break;
 						}
@@ -185,7 +186,7 @@ export function generateDocumentMarkdown(events: THaibunEvent[], minLogLevel: TH
 				}
 				continue;
 			}
-		} else if (e.kind === "log") {
+		} else if (e.kind === EVENT_KIND.log) {
 			if (lastType !== "technical" && md.length > 0) md += '\n<div class="h-1"></div>\n';
 			const logEv = e as TLogEvent;
 			const rawTime = logEv.timestamp - baseTime;
