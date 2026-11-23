@@ -97,6 +97,7 @@ export const FOAF_DOCUMENT = "foaf:Document" as const;
 /** A mailbox, which FOAF declares an inverse functional property: two agents with one mailbox are one agent. */
 export const FOAF_MBOX = "foaf:mbox" as const;
 export const SOSA_OBSERVATION = "sosa:Observation" as const;
+export const AS_ACTOR = "as:actor" as const;
 export const AS_APPLICATION = "as:Application" as const;
 export const AS_ATTACHMENT = "as:attachment" as const;
 export const AS_ATTRIBUTED_TO = "as:attributedTo" as const;
@@ -105,10 +106,14 @@ export const AS_COLLECTION = "as:Collection" as const;
 export const AS_CONTENT = "as:content" as const;
 export const AS_CONTEXT = "as:context" as const;
 export const AS_DOCUMENT = "as:Document" as const;
+/** An activity by which its actor follows its object, once an Accept of it arrives. */
+export const AS_FOLLOW = "as:Follow" as const;
 export const AS_GROUP = "as:Group" as const;
 export const AS_IN_REPLY_TO = "as:inReplyTo" as const;
 /** An offer to join a group, which its invitee redeems. */
 export const AS_INVITE = "as:Invite" as const;
+/** An activity by which its actor joins its object, a group. */
+export const AS_JOIN = "as:Join" as const;
 export const AS_MEDIA_TYPE = "as:mediaType" as const;
 export const AS_NAME = "as:name" as const;
 export const AS_NOTE = "as:Note" as const;
@@ -253,6 +258,7 @@ export const AS_TERM = {
 	note: "Note",
 	group: "Group",
 	person: "Person",
+	application: "Application",
 } as const;
 
 /** The Data Integrity context document, and the compact terms it binds that a proof states: its type, the cryptosuite of an

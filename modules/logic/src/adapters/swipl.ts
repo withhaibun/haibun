@@ -16,8 +16,9 @@ import { N3_BUILTINS_SOURCE } from "../domains/reasoning.js";
 const [PROGRAM, N3_BUILTINS] = ["haibun.pl", "n3-builtins.pl"];
 /** The program's source, which the package exports from its source folder, since the TypeScript build copies only TypeScript. */
 const PROGRAM_SOURCE = "@haibun/logic/haibun.pl";
-/** The libraries translated clauses read: tabling for a recursive predicate's table. */
-const TRANSLATED_LIBRARIES = ["lists", "tabling"];
+/** The libraries translated clauses read. A recursive predicate's `table/1` is built into the runtime, which warns of its library as
+ *  deprecated where a program loads it. */
+const TRANSLATED_LIBRARIES = ["lists"];
 
 type TRuntime = Awaited<ReturnType<typeof SWIPL>>;
 

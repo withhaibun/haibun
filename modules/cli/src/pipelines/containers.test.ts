@@ -5,15 +5,19 @@ import { commandIn, removeContainers, startContainer } from "./containers.js";
 
 const SPEC = { name: "peer", image: "example/peer:1.0.0", environment: { PEER_PORT: "8090" }, ready: "http://127.0.0.1:8090/ready" };
 
-/** Ports whose address returns a success status after `succeedsAfter` GETs, holding each call, on a clock whose wait moves its time. A
- *  name holds a container of `labels` before the start, and the started container until a removal or until it `stops`. */
-function recorded(succeedsAfter: number, labels?: Record<string, string> | null, stops = false) {
+/** Ports whose address returns a success status after `succeedsAfter` GETs, holding each call and each line logged, on a clock whose
+ *  wait moves its time. A name holds a container of `labels` before the start, and the started container until a removal or until it
+ *  `stops`. The host holds the image where `imageHeld` states it. */
+function recorded(succeedsAfter: number, labels?: Record<string, string> | null, stops = false, imageHeld = true) {
 	const calls: [string, ...unknown[]][] = [];
+	const logged: string[] = [];
 	let now = 0;
 	let reads = 0;
 	let held = labels;
 	const ports: TContainerPorts = {
 		containers: {
+			holds: async () => imageHeld,
+			pull: async (image) => void calls.push(["pull", image]),
 			start: (spec) => {
 				calls.push(["start", spec]);
 				held = stops ? undefined : { [CONTAINER_LABEL]: spec.name };
@@ -29,8 +33,9 @@ function recorded(succeedsAfter: number, labels?: Record<string, string> | null,
 			succeeds: async () => ++reads > succeedsAfter,
 		},
 		clock: { now: () => now, wait: async (ms) => void (now += ms) },
+		logged: (message) => void logged.push(message),
 	};
-	return { ports, calls, reads: () => reads };
+	return { ports, calls, logged, reads: () => reads };
 }
 
 describe("a container a feature starts", () => {
@@ -39,6 +44,19 @@ describe("a container a feature starts", () => {
 		await startContainer(ports, SPEC);
 		expect(calls).toEqual([["start", { name: SPEC.name, image: SPEC.image, environment: SPEC.environment, ready: SPEC.ready }]]);
 		expect(reads(), "a GET until one succeeds").toBe(4);
+	});
+
+	it("pulls an image the host doesn't hold before it starts, and logs each stage, with how long the wait has taken", async () => {
+		const waits = CONTAINER_READY.reportEveryMs / CONTAINER_READY.everyMs;
+		const { ports, calls, logged } = recorded(waits + 1, undefined, false, false);
+		await startContainer(ports, SPEC);
+		expect(calls.map(([call]) => call)).toEqual(["pull", "start"]);
+		expect(logged).toEqual([
+			`pulling ${SPEC.image}, which this host doesn't hold yet`,
+			`starting the container ${SPEC.name} from ${SPEC.image}, and waiting for a GET of ${SPEC.ready} to succeed`,
+			`waiting for ${SPEC.name} at ${SPEC.ready}: ${CONTAINER_READY.reportEveryMs / 1000} s of ${CONTAINER_READY.withinMs / 1000} s`,
+			`the container ${SPEC.name} serves at ${SPEC.ready}, ${Math.round((CONTAINER_READY.reportEveryMs + CONTAINER_READY.everyMs) / 1000)} s after it started`,
+		]);
 	});
 
 	it("is removed, and the start fails naming its address, where each GET of the address fails until the time runs out", async () => {

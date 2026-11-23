@@ -318,6 +318,10 @@ describe("what a run is started with", () => {
 			"a port the supervisor holds for its monitor isn't passed on or set to the run's port",
 		).toEqual({ ...reported, HAIBUN_O_WEBSERVERSTEPPER_PORT: "8331" });
 		expect(
+			runEnvironment({ HAIBUN_O_WEBPLAYWRIGHT_HEADLESS: "true", HAIBUN_INHERITED_OPTIONS: "HAIBUN_O_GONE_X" }, 0, false, undefined, []).HAIBUN_INHERITED_OPTIONS,
+			"the module options a child inherited, which it leaves unread where it doesn't load their stepper, read from its own environment",
+		).toBe("HAIBUN_O_WEBPLAYWRIGHT_HEADLESS");
+		expect(
 			runEnvironment({}, 8331, false, undefined, []).HAIBUN_O_WEBSERVERSTEPPER_PORT,
 			"an instance serves on the port it was given, whether or not the launcher holds a web server of its own",
 		).toBe("8331");
@@ -461,5 +465,26 @@ describe("launching an instance", () => {
 	it("returns the instance once its handshake states that it serves", async () => {
 		const { started } = launching(() => Promise.resolve({ protocol: RPC_PROTOCOL, hostId: HOST_ID, site: "did:key:site", actualityId: newActualityId(), serving: true }));
 		expect(await started).toMatchObject({ ok: true, products: { url: "http://localhost:8297", site: "did:key:site", hostId: HOST_ID } });
+	});
+
+	it("starts instances together, each forked before any serves, and returns each once every one serves", async () => {
+		const LAUNCHES = [
+			{ port: 8295, hostId: 12 },
+			{ port: 8296, hostId: 13 },
+		];
+		const forked = vi
+			.spyOn(supervisorPorts.processes, "forkCli")
+			.mockImplementation(() => Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), exitCode: null }) as unknown as ChildProcess);
+		// An instance serves once each instance is forked, so a start that waited for one before it forked the next wouldn't return.
+		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation((origin) => {
+			const launch = LAUNCHES.find(({ port }) => origin === `http://localhost:${port}`);
+			if (launch === undefined || forked.mock.calls.length < LAUNCHES.length) return Promise.reject(new Error("connect ECONNREFUSED"));
+			return Promise.resolve({ protocol: RPC_PROTOCOL, hostId: launch.hostId, site: `did:key:${launch.hostId}`, actualityId: newActualityId(), serving: true });
+		});
+		const where = testTempDir("haibun-launch-together-");
+		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [] }));
+		const action = stepper().steps.startInstances.action as (a: { launches: { where: string; port: number; hostId: number }[] }) => Promise<TResult>;
+		const started = await action({ launches: LAUNCHES.map((launch) => ({ where, ...launch })) });
+		expect(started).toMatchObject({ ok: true, products: { instances: LAUNCHES.map(({ port, hostId }) => ({ url: `http://localhost:${port}`, hostId })), total: 2 } });
 	});
 });

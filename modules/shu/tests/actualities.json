@@ -163,12 +163,12 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 26100,
+				"tookMs": 32800,
 				"digest": {
-					"modules/cli/src": "4a6640444eb79330c3f48c492f41a4e838755cbf788fd33442e3937313ae0db3",
-					"modules/core/src": "7e9bf67709b57d68acd9ce06e49d7535fde82efa67b2d2485255522953bef0cf",
+					"modules/cli/src": "378a342bcb9333d3978bdd9ef96fff5446b56e743c129428954abeb1700125ce",
+					"modules/core/src": "294f3098908a78fca3771552db13eb478129d8725cb42b467e9dd9ae884bfbdf",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "9a6ff9870bea471dc175f025ab7fdfb6458db050be0e3041b7bd9396be1a1de8",
+					"modules/logic/src": "81c343a8c65fc30aafe81c0661abb82621347b9c49332e9e1c1f569c0c22090b",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/shu/src": "60fc5a8190ebb9f17593d2ad32cd43a67596a051e2d34c86c13d000555a55205",
 					"modules/shu/tests": "6c7cf3510df0cb038435272576641b45ff888d672930a50b805663a42f761fc8",
@@ -184,37 +184,37 @@
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 900,
 					"steps": 226
 				},
 				"/features/federate.feature.ts": {
 					"text": "Federated graph reads from a sibling instance",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 1300,
 					"steps": 6
 				},
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 1100,
 					"steps": 218
 				},
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 18900,
-					"steps": 786
+					"tookMs": 23900,
+					"steps": 791
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 1300,
 					"steps": 8
 				},
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1500,
 					"steps": 228
 				}
 			}

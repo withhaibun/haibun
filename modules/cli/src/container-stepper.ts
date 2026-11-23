@@ -16,7 +16,7 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 	description = "Starts containers on the host's network from their images, runs commands in them, and removes them as the feature closes";
 
 	/** Protected so a test subclass holds containers without `docker`. */
-	protected ports: TContainerPorts = containerPorts();
+	protected ports: TContainerPorts = containerPorts((message) => this.getWorld().eventLogger.info(message));
 	/** The containers this feature started, which it removes as it closes. */
 	private readonly started = new Set<string>();
 

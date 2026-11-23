@@ -49,5 +49,5 @@ export const supervisorPorts: TSupervisorPorts = { fs: fileSystem, actualities, 
 /** The directory a base names, by its path from `from` or by a package's export, which is found from `from` as Node finds a package. */
 export const locatedBase = (named: string, from: string): string => (namesPackage(named) ? supervisorPorts.fs.packageLocation(named, from) : path.resolve(from, named));
 
-/** The containers a feature starts, through `docker`, and the clock that times their readiness. */
-export const containerPorts = (): TContainerPorts => ({ containers: dockerContainers, clock: actualityClock() });
+/** The containers a feature starts, through `docker`, the clock that times their readiness, and the log of each stage. */
+export const containerPorts = (logged: TContainerPorts["logged"]): TContainerPorts => ({ containers: dockerContainers, clock: actualityClock(), logged });

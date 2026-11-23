@@ -81,7 +81,7 @@
 		"writes a term more than once in place of a constant": 1
 	},
 	"modules/core/src/lib/domains/protocol.ts": {
-		"writes a term more than once in place of a constant": 27
+		"writes a term more than once in place of a constant": 17
 	},
 	"modules/core/src/lib/domains/resources.ts": {
 		"writes a term more than once in place of a constant": 57
@@ -183,7 +183,7 @@
 		"writes a term more than once in place of a constant": 1
 	},
 	"modules/core/src/steps/console-monitor-stepper.ts": {
-		"writes a term more than once in place of a constant": 6
+		"writes a term more than once in place of a constant": 4
 	},
 	"modules/core/src/steps/debugger-stepper.ts": {
 		"writes a term more than once in place of a constant": 10

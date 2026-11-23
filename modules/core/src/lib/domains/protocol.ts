@@ -15,6 +15,9 @@ export type THaibunLogLevel = z.infer<typeof HaibunLogLevel>;
 /** The level of an ordinary step and of an event that doesn't state one, and the least level a monitor shows where its
  *  `LOG_LEVEL` option isn't set. */
 export const LOG_LEVEL_INFO = "info" satisfies THaibunLogLevel;
+/** The kinds of event a monitor reads by name, and the stages of a lifecycle event. */
+export const EVENT_KIND = { lifecycle: "lifecycle", log: "log" } as const;
+export const LIFECYCLE_STAGE = { start: "start", end: "end" } as const;
 /** The values of the `LOG_LEVEL` option. They are the event levels and `none`. A monitor set to `none` doesn't show an event. */
 export const SHOWN_LOG_LEVELS = [...HAIBUN_LOG_LEVELS, "none"] as const;
 /** The schema of actuality's `LOG_LEVEL` option. BaseOptionsSchema validates the option with it. */
@@ -176,6 +179,9 @@ export const NDJSON = "NDJSON";
 /** With this option the CLI runs a group only when a dependency changed since the group last passed. It applies to the
  *  chain a script runs, so a run that another run starts doesn't inherit it. */
 export const ONCE = "ONCE";
+/** The option that lists the module options a run inherited from its supervisor's environment. Such an option may name a stepper the
+ *  run doesn't load, which the run leaves unread without a warning, since the option is the supervisor's. */
+export const INHERITED_OPTIONS = "INHERITED_OPTIONS";
 
 export const STEP_DELAY = "STEP_DELAY";
 export const DEFAULT_DEST = "default";
@@ -229,28 +235,28 @@ export class EventFormatter {
 			return false;
 		}
 
-		if (event.kind === "lifecycle") {
-			if (event.type === "step") return event.stage === "end";
-			if (event.type === "feature" || event.type === "scenario") return event.stage === "start";
+		if (event.kind === EVENT_KIND.lifecycle) {
+			if (event.type === "step") return event.stage === LIFECYCLE_STAGE.end;
+			if (event.type === "feature" || event.type === "scenario") return event.stage === LIFECYCLE_STAGE.start;
 			return false;
 		}
-		if (event.kind === "log") {
+		if (event.kind === EVENT_KIND.log) {
 			return true;
 		}
 		return false;
 	}
 
 	static getDisplayLevel(event: THaibunEvent): string {
-		if (event.kind === "lifecycle") {
+		if (event.kind === EVENT_KIND.lifecycle) {
 			return LOG_LEVEL_INFO;
 		}
-		if (event.kind === "log") {
+		if (event.kind === EVENT_KIND.log) {
 			return event.level;
 		}
 		return LOG_LEVEL_INFO;
 	}
 
-	static getStatusIcon(event: THaibunEvent & { kind: "lifecycle" }): string {
+	static getStatusIcon(event: THaibunEvent & { kind: typeof EVENT_KIND.lifecycle }): string {
 		if (event.status === STATUS.completed) return ICON_STEP_COMPLETED;
 		if (event.status === STATUS.failed) return isNestedEvent(event) ? ` ${MAYBE_CHECK_NO}` : isHandedOutEvent(event) ? RETURNED_TO_CALLER : ICON_STEP_FAILED;
 		if (event.status === STATUS.running) return ICON_STEP_RUNNING;
@@ -259,7 +265,7 @@ export class EventFormatter {
 	}
 
 	/** Returns a lifecycle event's indication, or undefined where the event doesn't state a status. */
-	static getIndication(event: THaibunEvent & { kind: "lifecycle" }): TIndication | undefined {
+	static getIndication(event: THaibunEvent & { kind: typeof EVENT_KIND.lifecycle }): TIndication | undefined {
 		return event.status === STATUS.failed && isNestedEvent(event) ? NESTED_FAILURE : event.status;
 	}
 
@@ -273,7 +279,7 @@ export class EventFormatter {
 		let id = "";
 		let message = "";
 
-		if (event.kind === "lifecycle") {
+		if (event.kind === EVENT_KIND.lifecycle) {
 			if (event.type === "feature") {
 				icon = ICON_FEATURE;
 				message = event.featurePath;
@@ -294,7 +300,7 @@ export class EventFormatter {
 
 				if (event.error) message += ` (${event.error})`;
 			}
-		} else if (event.kind === "log") {
+		} else if (event.kind === EVENT_KIND.log) {
 			const levelIcons: Record<string, string> = { info: ICON_LOG_INFO, warn: ICON_LOG_WARN, error: ICON_LOG_ERROR };
 			icon = levelIcons[event.level] || ICON_DEFAULT;
 			id = event.id ? `${event.id}` : "";
@@ -374,7 +380,8 @@ export type THypermediaProducts = {
 
 /** Whether an event is a step's end, after which the facts a view reads can differ. A read isn't recorded as
  *  actuality's step, so a view's read doesn't end a step. */
-export const isStepEnd = (event: { kind?: unknown; type?: unknown; stage?: unknown }): boolean => event.kind === "lifecycle" && event.type === "step" && event.stage === "end";
+export const isStepEnd = (event: { kind?: unknown; type?: unknown; stage?: unknown }): boolean =>
+	event.kind === EVENT_KIND.lifecycle && event.type === "step" && event.stage === LIFECYCLE_STAGE.end;
 
 /** Whether a step event is a prose step: it executed as a prose step, or its text is prose where an action isn't stated. */
 export const isProseStep = (event: { actionName?: string; in?: string }): boolean =>
@@ -528,8 +535,8 @@ export const EventLevelSchema = BaseEvent.pick({ level: true });
 
 // Lifecycle Events
 const LifecycleEventCommon = BaseEvent.extend({
-	kind: z.literal("lifecycle"),
-	stage: z.enum(["start", "end"]),
+	kind: z.literal(EVENT_KIND.lifecycle),
+	stage: z.enum([LIFECYCLE_STAGE.start, LIFECYCLE_STAGE.end]),
 
 	// How the level stands
 	status: LIFECYCLE_STATUS_SCHEMA.optional(),
@@ -577,7 +584,7 @@ export const EVENT_ATTRIBUTE = { event: "haibun.event", seqPath: "haibun.seqPath
 export const STEP_FAILURE_EVENT = "step.failure";
 
 export const LogEvent = BaseEvent.extend({
-	kind: z.literal("log"),
+	kind: z.literal(EVENT_KIND.log),
 	level: HaibunLogLevel,
 	message: z.string(),
 	attributes: z.record(z.string(), z.unknown()).optional(), // Structured log data

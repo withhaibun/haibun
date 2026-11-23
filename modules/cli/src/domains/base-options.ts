@@ -5,6 +5,7 @@ import {
 	BASE_PREFIX,
 	CONTINUE_AFTER_ERROR,
 	DEFAULT_DEST,
+	INHERITED_OPTIONS,
 	MODULE_OPTION_PREFIX,
 	ONCE,
 	SHOWN_LOG_LEVELS,
@@ -28,6 +29,10 @@ export class BaseOptions implements IHasOptions {
 			parse: (input: string) => boolOrError(input),
 		},
 		[CONTINUE_AFTER_ERROR]: { desc: `continue after error`, parse: (input: string) => boolOrError(input) },
+		[INHERITED_OPTIONS]: {
+			desc: "the module options a supervisor's environment passed to this run, comma-separated, which the run leaves unread without a warning where it doesn't load their stepper. A supervisor sets it",
+			parse: (input: string) => ({ result: input.split(",") }),
+		},
 		LOG_LEVEL: { desc: SHOWN_LOG_LEVELS.join(", "), parse: (result: string) => optionOrError(result, [...SHOWN_LOG_LEVELS]) },
 		ENV: {
 			desc: "pass variables: var=value[,var2=value]",

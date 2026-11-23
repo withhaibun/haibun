@@ -7,7 +7,7 @@ import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resources.js";
 import { namesPackage, type TSpecl, type TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import { BASE_WITHOUT_FEATURES } from "@haibun/core/lib/actuality/ports.js";
 import type { TBase, TBaseOptions, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
-import { BASE_PREFIX, CHECK_NO, CHECK_YES, NDJSON, RECORDED_STATUS, STAY, STAY_ALWAYS, Timer, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, CHECK_NO, CHECK_YES, INHERITED_OPTIONS, NDJSON, RECORDED_STATUS, STAY, STAY_ALWAYS, Timer, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { IHasOptions } from "@haibun/core/lib/astepper.js";
@@ -110,10 +110,11 @@ export async function runCli(args: string[], env: NodeJS.ProcessEnv, ports: TCli
 		if (parsed.dryRun) return dryRunExit(featuresBackgrounds, policyConfig, featureFilter); // Exits process
 
 		const { moduleOptions } = world;
+		const inherited = world.options[INHERITED_OPTIONS];
 		const csteppers = await pr.tryPhase("Steppers", async () => {
 			const s = await ports.steppers([...specl.steppers, ...parsed.withSteppers]);
 			verifyRequiredOptions(s, moduleOptions);
-			verifyExtraOptions(moduleOptions, s);
+			verifyExtraOptions(moduleOptions, s, inherited);
 			return s;
 		});
 

@@ -4,7 +4,7 @@
  */
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { z } from "zod";
-import { BASE_PREFIX, MODULE_OPTION_PREFIX, NDJSON, ONCE, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, INHERITED_OPTIONS, MODULE_OPTION_PREFIX, NDJSON, ONCE, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { StepFailureSchema } from "@haibun/core/lib/actuality/domains/step-failure.js";
 import { HAIBUN_HOST_ID_ENV } from "@haibun/core/lib/domains/host-id.js";
@@ -12,6 +12,7 @@ import { NameSchema } from "@haibun/core/lib/domains/domains.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
+import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 
 /** Environment names of the per-process options that core owns: whether a process stays up, and whether it skips a group
  *  that passed. NDJSON_ENV selects NDJSON events on a child's output. `HAIBUN_HOST_ID_ENV` holds a process's host id.
@@ -19,6 +20,7 @@ import { listOf } from "@haibun/core/lib/domains/lists.js";
 const STAY_ENV = `${BASE_PREFIX}${STAY}`;
 const ONCE_ENV = `${BASE_PREFIX}${ONCE}`;
 const NDJSON_ENV = `${BASE_PREFIX}${NDJSON}`;
+const INHERITED_OPTIONS_ENV = `${BASE_PREFIX}${INHERITED_OPTIONS}`;
 /** The environment name of a process's key, which names its actuality and so its records. */
 export const KEY_ENV = `${BASE_PREFIX}KEY`;
 
@@ -130,6 +132,11 @@ export function runEnvironment(inherited: NodeJS.ProcessEnv, port: number, stand
 	delete env[STAY_ENV];
 	delete env[ONCE_ENV];
 	delete env[HAIBUN_HOST_ID_ENV];
+	// The child inherits the supervisor's module options, some of which name a stepper the child doesn't load, so it reads which it
+	// inherited, and leaves those unread without a warning.
+	delete env[INHERITED_OPTIONS_ENV];
+	const passed = Object.keys(env).filter((option) => option.startsWith(MODULE_OPTION_PREFIX));
+	if (passed.length > 0) env[INHERITED_OPTIONS_ENV] = passed.join(",");
 	// The child's web server takes the given port. Another per-process port, such as a monitor's, stays unset, since two
 	// servers in one child can't share a port.
 	if (port > 0) env[INSTANCE_PORT_ENV] = String(port);
@@ -168,6 +175,39 @@ declare module "@haibun/core/lib/domains/domains.js" {
 		[RUN_DOMAIN.featureFilter]: z.output<typeof FeatureFilterSchema>;
 	}
 }
+/** The domains of the instances a process starts: one instance it started, several it starts together, and those it started. */
+export const INSTANCE_DOMAIN = { started: "instance-started", launches: "instance-launches", startedTogether: "instances-started" } as const;
+/** An instance a process started: its url, its site principal and its host id. */
+export const InstanceStartedSchema = z.object({ url: z.string(), site: z.string(), hostId: z.number() });
+/** Instances a step starts together, each by the config its base holds, its port and its host id, each port and host id once. */
+const InstanceLaunchesSchema = fromJsonText(
+	z
+		.array(z.object({ where: z.string().min(1), port: z.number().int().positive(), hostId: z.number().int().positive() }).strict())
+		.min(2)
+		.refine((launches) => new Set(launches.map(({ port }) => port)).size === launches.length, "names a port twice. Give each instance a port of its own")
+		.refine((launches) => new Set(launches.map(({ hostId }) => hostId)).size === launches.length, "names a host id twice. Give each instance a host id of its own"),
+);
+const InstancesStartedSchema = z.object({ instances: z.array(InstanceStartedSchema), ...CountedFields });
+declare module "@haibun/core/lib/domains/domains.js" {
+	interface DomainTypes {
+		[INSTANCE_DOMAIN.launches]: z.output<typeof InstanceLaunchesSchema>;
+	}
+}
+export const instanceDomainDefinitions: TDomainDefinition[] = [
+	{ selectors: [INSTANCE_DOMAIN.started], schema: InstanceStartedSchema, description: "An instance a process started, with its url, its site principal and its host id" },
+	{
+		selectors: [INSTANCE_DOMAIN.launches],
+		schema: InstanceLaunchesSchema,
+		description: "Instances a step starts together, as a JSON array of each one's config, port and host id, two or more, each port and host id once",
+	},
+	{
+		selectors: [INSTANCE_DOMAIN.startedTogether],
+		schema: InstancesStartedSchema,
+		list: listOf(InstancesStartedSchema, "instances"),
+		description: "The instances a step started together, each with its url, its site principal and its host id",
+	},
+];
+
 /** The domain of a feature filter. */
 export const featureFilterDomainDefinition: TDomainDefinition = {
 	selectors: [RUN_DOMAIN.featureFilter],

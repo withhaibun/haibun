@@ -81,6 +81,22 @@
 					"steps": 1
 				}
 			}
+		},
+		"d7e40ce565b0d183": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/once",
+				"status": "passed",
+				"tookMs": 0
+			},
+			"features": {
+				"/features/once.feature": {
+					"text": "/features/once",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 1
+				}
+			}
 		}
 	},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {

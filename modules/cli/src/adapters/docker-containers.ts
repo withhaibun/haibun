@@ -10,10 +10,13 @@ import { CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 
 const run = promisify(execFile);
 const DOCKER = "docker";
+/** The command that reads an object, and its option that states what it writes. */
+const [INSPECT, FORMAT] = ["inspect", "--format"];
 /** The labels `docker inspect` states of a container. */
 const LabelsSchema = z.record(z.string(), z.string()).nullable();
-/** What `docker inspect` writes where a name doesn't hold a container. */
+/** What `docker inspect` writes where a name doesn't hold a container, and `docker image inspect` where the host doesn't hold an image. */
 const MISSING = /No such object/;
+const MISSING_IMAGE = /No such image/;
 
 /** What a failed `docker` command throws: the message, and what it wrote to its error output. */
 const DockerFailureSchema = z.object({ message: z.string(), stderr: z.string().optional() });
@@ -30,6 +33,15 @@ async function docker(args: string[]): Promise<{ stdout: string }> {
 }
 
 export const dockerContainers: TContainers = {
+	holds: async (image) =>
+		await docker(["image", INSPECT, FORMAT, "{{.Id}}", image]).then(
+			() => true,
+			(err: unknown) => {
+				if (err instanceof Error && MISSING_IMAGE.test(err.message)) return false;
+				throw err;
+			},
+		),
+	pull: async (image) => void (await docker(["pull", "--quiet", image])),
 	start: async ({ name, image, environment }) =>
 		void (await docker([
 			"run",
@@ -47,7 +59,7 @@ export const dockerContainers: TContainers = {
 	exec: (name, command) => docker(["exec", name, ...command]),
 	remove: async (name) => void (await docker(["rm", "--force", "--volumes", name])),
 	labelsOf: async (name) => {
-		const inspected = await docker(["inspect", "--format", "{{json .Config.Labels}}", name]).catch((err: unknown) => {
+		const inspected = await docker([INSPECT, FORMAT, "{{json .Config.Labels}}", name]).catch((err: unknown) => {
 			if (err instanceof Error && MISSING.test(err.message)) return undefined;
 			throw err;
 		});

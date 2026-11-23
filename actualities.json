@@ -103,6 +103,32 @@
 					"steps": 385
 				}
 			}
+		},
+		"c290c6cdcd6745a3": {
+			"filter": "",
+			"actuality": {
+				"text": "AGENTS.md",
+				"status": "passed",
+				"tookMs": 1800,
+				"digest": {
+					"AGENTS.md": "f0af48d1c0046f6dbd93a8f7298fc9e3fd3638d3fe19e0d01d887af3a8f8039f",
+					"modules/core/src": "294f3098908a78fca3771552db13eb478129d8725cb42b467e9dd9ae884bfbdf",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "81c343a8c65fc30aafe81c0661abb82621347b9c49332e9e1c1f569c0c22090b",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "f9ca36a31d6a099dddbe8d6e161a2bba74a45aeb35dbb0259a8e41f26b28caa8",
+					"modules/web-server-hono/src": "a50fcf35b81c873112604e34fab7781a7c6ffe7b1d064685f187b24049fbe381"
+				}
+			},
+			"features": {
+				"/AGENTS.md": {
+					"text": "/AGENTS",
+					"status": "passed",
+					"tookMs": 1700,
+					"steps": 385
+				}
+			}
 		}
 	},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {

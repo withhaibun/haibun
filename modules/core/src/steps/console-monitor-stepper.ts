@@ -1,10 +1,20 @@
 import { AStepper, IHasCycles, StepperKinds, declareSteps } from "../lib/steps/domains/stepper.js";
 import { getStepperOption } from "../lib/domains/util.js";
-import { shownLogLevel, type THaibunEvent, type TShownLogLevel } from "../lib/domains/protocol.js";
+import { EVENT_KIND, ICON_STEP_RUNNING, LIFECYCLE_STAGE, LOG_LEVEL_INFO, LogEvent, shownLogLevel, type THaibunEvent, type TShownLogLevel } from "../lib/domains/protocol.js";
 import { EventFormatter } from "../lib/domains/protocol.js";
 
+/** How long the console stays without a line, while a step runs, before it shows the step that runs, and the interval between such lines. */
+export const QUIET_MS = 5_000;
+/** The interval at which the monitor reads whether the console has stayed without a line for `QUIET_MS`. */
+const QUIET_READ_MS = 1_000;
+
+/** A step in flight: its line, and when it started. */
+type TInFlight = { line: string; started: number };
+
 /**
- * ConsoleMonitorStepper - Console monitor using the onEvent pattern.
+ * ConsoleMonitorStepper - Console monitor using the onEvent pattern. While a step runs and the console stays without a line for
+ * `QUIET_MS`, it shows the innermost step that runs, how long it has run, and the latest log of the outermost step in flight, whatever
+ * their levels, so a step inside a waypoint, which reports at trace, shows what takes its time.
  */
 export default class ConsoleMonitorStepper extends AStepper implements IHasCycles {
 	description = "Display lifecycle and log events to console";
@@ -23,6 +33,11 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 	private showLifecycleEvents: boolean = true;
 	private lastLevel: string = "";
 	private minLevel: TShownLogLevel = shownLogLevel({});
+	/** The steps in flight, by their seqPath, the latest log of a step in flight, and when the console last showed a line. */
+	private readonly inFlight = new Map<string, TInFlight>();
+	private latestLog: { id: string; message: string } | undefined;
+	private lastShown = 0;
+	private cancelQuietRead: (() => void) | undefined;
 
 	cycles = {
 		startActuality: () => {
@@ -31,6 +46,14 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 			this.showLogEvents = getStepperOption(this, "CONSOLE_MONITOR_LOGS", moduleOptions) !== "false";
 			this.showLifecycleEvents = getStepperOption(this, "CONSOLE_MONITOR_LIFECYCLE", moduleOptions) !== "false";
 			this.minLevel = shownLogLevel(options);
+			this.lastShown = this.getWorld().clock.now();
+			this.readQuiet();
+		},
+
+		endActuality: () => {
+			this.cancelQuietRead?.();
+			this.cancelQuietRead = undefined;
+			return Promise.resolve();
 		},
 
 		onEvent: (event: THaibunEvent): void => {
@@ -38,30 +61,71 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 		},
 	};
 
+	/** Reads, each `QUIET_READ_MS`, whether the console stayed without a line for `QUIET_MS` while a step runs, and shows that step. */
+	private readQuiet(): void {
+		const { clock } = this.getWorld();
+		this.cancelQuietRead = clock.after(
+			QUIET_READ_MS,
+			() => {
+				this.showRunning(clock.now());
+				this.readQuiet();
+			},
+			false,
+		);
+	}
+
+	/** Shows the innermost step in flight, how long it has run, and the latest log of the outermost step in flight, where the console
+	 *  stayed without a line for `QUIET_MS` at `now`. */
+	showRunning(now: number): void {
+		if (now - this.lastShown < QUIET_MS) return;
+		const ids = [...this.inFlight.keys()];
+		const outermost = ids.reduce<string | undefined>((held, id) => (held === undefined || id.length < held.length ? id : held), undefined);
+		const innermost = ids.reduce<string | undefined>((held, id) => (held === undefined || id.length > held.length ? id : held), undefined);
+		const running = innermost === undefined ? undefined : this.inFlight.get(innermost);
+		if (outermost === undefined || innermost === undefined || running === undefined) return;
+		const latest = this.latestLog?.id.startsWith(`${outermost}.`) ? `: ${this.latestLog.message}` : "";
+		const message = `${ICON_STEP_RUNNING} running for ${Math.round((now - running.started) / 1000)} s: ${running.line}${latest}`;
+		this.show(LogEvent.parse({ id: innermost, timestamp: now, kind: EVENT_KIND.log, level: LOG_LEVEL_INFO, message }));
+	}
+
+	/** Holds the steps in flight and the latest log, from every event whatever its level. */
+	private hold(event: THaibunEvent): void {
+		if (event.kind === EVENT_KIND.log) this.latestLog = { id: event.id, message: event.message };
+		if (event.kind !== EVENT_KIND.lifecycle || event.type !== "step") return;
+		if (event.stage === LIFECYCLE_STAGE.start) this.inFlight.set(event.id, { line: event.in, started: event.timestamp });
+		else this.inFlight.delete(event.id);
+	}
+
 	private handleEvent(event: THaibunEvent): void {
+		this.hold(event);
 		// Determine visibility
 		let visible = EventFormatter.shouldDisplay(event, this.minLevel);
 
 		// allow verbose to override hidden start steps
-		if (this.verbose && event.kind === "lifecycle" && !visible) {
+		if (this.verbose && event.kind === EVENT_KIND.lifecycle && !visible) {
 			visible = true;
 		}
 
 		if (!visible) return;
 
-		if (event.kind === "lifecycle" && !this.showLifecycleEvents) return;
-		if (event.kind === "log" && !this.showLogEvents) return;
+		if (event.kind === EVENT_KIND.lifecycle && !this.showLifecycleEvents) return;
+		if (event.kind === EVENT_KIND.log && !this.showLogEvents) return;
 
 		// Handle extra newlines for structure
-		if (event.kind === "lifecycle" && event.stage === "start") {
+		if (event.kind === EVENT_KIND.lifecycle && event.stage === LIFECYCLE_STAGE.start) {
 			if (event.type === "feature" || event.type === "scenario") {
 				console.log("");
 			}
 		}
 
-		// Format and log
+		this.show(event);
+	}
+
+	/** Writes `event`'s line to the console. */
+	private show(event: THaibunEvent): void {
 		const line = EventFormatter.formatLine(event, this.lastLevel);
 		this.lastLevel = EventFormatter.getDisplayLevel(event);
+		this.lastShown = event.timestamp;
 		console.log(line);
 	}
 }

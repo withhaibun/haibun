@@ -1,6 +1,6 @@
 {
 	".": {
-		"declares steps": 206
+		"declares steps": 207
 	},
 	"modules/cli/src/container-stepper.ts": {
 		"has at most one call site: ContainerStepper.runInContainer": 1
@@ -9,6 +9,7 @@
 		"has at most one call site: InstanceStepper.reachInstance": 1,
 		"has at most one call site: InstanceStepper.restartInstance": 1,
 		"has at most one call site: InstanceStepper.showInstances": 1,
+		"has at most one call site: InstanceStepper.startInstances": 1,
 		"has at most one call site: InstanceStepper.stopRun": 1
 	},
 	"modules/cli/src/test-runner-stepper.ts": {

@@ -148,8 +148,16 @@ describe("getStepperOptions", () => {
 		const spy = vi.spyOn(console, "warn").mockImplementation(() => {
 			/* suppress */
 		});
-		expect(() => util.verifyExtraOptions({ HAIBUN_NE: "true" }, [])).not.toThrow();
+		expect(() => util.verifyExtraOptions({ HAIBUN_NE: "true" }, [], undefined)).not.toThrow();
 		expect(spy).toHaveBeenCalledWith(expect.stringContaining("HAIBUN_NE"));
+		spy.mockRestore();
+	});
+	it("leaves an option a supervisor passed for a stepper this run doesn't load unread, without a warning", () => {
+		const spy = vi.spyOn(console, "warn").mockImplementation(() => {
+			/* suppress */
+		});
+		expect(() => util.verifyExtraOptions({ HAIBUN_O_ELSEWHERE_X: "true" }, [], ["HAIBUN_O_ELSEWHERE_X"])).not.toThrow();
+		expect(spy).not.toHaveBeenCalled();
 		spy.mockRestore();
 	});
 });

@@ -5,7 +5,7 @@ import type { FeatureVariables } from "../pipelines/feature-variables.js";
 import type { Prompter } from "../../prompts/pipelines/prompter.js";
 import type { IEventLogger } from "../../steps/ports.js";
 import type { TStepResult, TFeatureSteps } from "../../domains/protocol.js";
-import { CONTINUE_AFTER_ERROR, LOGIC_STEPPER, NDJSON, ShownLogLevelSchema } from "../../domains/protocol.js";
+import { CONTINUE_AFTER_ERROR, INHERITED_OPTIONS, LOGIC_STEPPER, NDJSON, ShownLogLevelSchema } from "../../domains/protocol.js";
 import type { TRecordNamespace, TRegisteredDomain } from "../../domains/resources.js";
 import type { StepRegistry } from "../../steps/pipelines/step-registry.js";
 import type { TFeature } from "./actuality.js";
@@ -99,6 +99,8 @@ export const BaseOptionsSchema = z.strictObject({
 	/** Report actuality's events as NDJSON on stdout. */
 	[NDJSON]: z.boolean().optional(),
 	HOST_ID: z.number().optional(),
+	/** The module options a supervisor's environment passed to this run. */
+	[INHERITED_OPTIONS]: z.array(z.string()).optional(),
 	/** A policy of runs, as "place dir:access[,dir:access]". */
 	RUN_POLICY: z.string().optional(),
 	/** The directory where a recording's container mounts the project, from which a run writes the paths it reports. */

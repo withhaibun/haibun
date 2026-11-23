@@ -23,8 +23,9 @@ export const CONTAINER_DOMAIN = {
  *  from a container another process started. */
 export const CONTAINER_LABEL = "haibun.container";
 
-/** The longest wait for a started container's address to return a success status, and the interval between its GETs. */
-export const CONTAINER_READY = { withinMs: 120_000, everyMs: 500 } as const;
+/** The longest wait for a started container's address to return a success status, the interval between its GETs, and the interval
+ *  between the reports of how long the wait has taken. */
+export const CONTAINER_READY = { withinMs: 120_000, everyMs: 500, reportEveryMs: 5_000 } as const;
 
 /** A container's name, through which a later step and the removal reach it. */
 export const ContainerNameSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/, "a container's name is letters, digits, `_`, `.` and `-`");

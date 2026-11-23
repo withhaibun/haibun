@@ -47,7 +47,19 @@ import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/deriv
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
 import { signInOf, verifiedRun } from "./pipelines/run-conditions.js";
-import { INSTANCE_PORT_ENV, KEY_ENV, RUN_DOMAIN, RUN_TAIL_CHARS, RunTail, SUPERVISOR_CAPABILITIES, runDomainDefinitions, runEnvironment } from "./domains/run.js";
+import {
+	INSTANCE_DOMAIN,
+	INSTANCE_PORT_ENV,
+	InstanceStartedSchema,
+	instanceDomainDefinitions,
+	KEY_ENV,
+	RUN_DOMAIN,
+	RUN_TAIL_CHARS,
+	RunTail,
+	SUPERVISOR_CAPABILITIES,
+	runDomainDefinitions,
+	runEnvironment,
+} from "./domains/run.js";
 import { DOMAIN_FILE_PATH, DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -60,7 +72,12 @@ const STDERR_TAIL_CHARS = 4_000;
 /** The HAIBUN_ENV variable a launched instance reads to address its launcher: `use store at $LAUNCHED_FROM$ …`. */
 const LAUNCHED_FROM = "LAUNCHED_FROM";
 
-const instanceStartedSchema = z.object({ url: z.string(), site: z.string(), hostId: z.number() });
+/** What a launch returns: the instance it started, or why the instance didn't serve. */
+type TLaunched = z.output<typeof InstanceStartedSchema> | { refused: string };
+/** Whether a launch's instance didn't serve. */
+const isRefused = (launched: TLaunched): launched is { refused: string } => "refused" in launched;
+/** A launch's outcome as a step's result. */
+const launchResult = (launched: TLaunched) => (isRefused(launched) ? actionNotOK(launched.refused) : actionOKWithProducts(launched));
 /** A supervised run: the child, its output tail, the outcome accrued from its events, its exit code, and the callbacks
  *  waiting for its features to finish. `ended` is null until the child exits. `naming` names the records of the levels of
  *  the child's actuality, `stated` holds what the actuality's record states of how it started, `levels` the records of
@@ -87,8 +104,6 @@ const runStatus = (held: TRun): string => (held.ended === null ? "running" : "en
 
 /** The domain of the instances and runs this process started. */
 const DOMAIN_INSTANCES = "haibun-instances";
-/** The domain of the products that starting an instance returns. */
-const DOMAIN_INSTANCE_STARTED = "instance-started";
 /** The instances and runs this process started. It supervises them until they end. */
 const InstancesSchema = z.object({
 	instances: z
@@ -175,7 +190,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles {
 		getConcerns: () => ({
 			domains: [
 				{ selectors: [DOMAIN_INSTANCES], schema: InstancesSchema, list: listOf(InstancesSchema, "instances"), description: "The instances and runs a process started" },
-				{ selectors: [DOMAIN_INSTANCE_STARTED], schema: instanceStartedSchema, description: "An instance a process started, with its url, its site principal and its host id" },
+				...instanceDomainDefinitions,
 				...runDomainDefinitions,
 			],
 		}),
@@ -198,9 +213,21 @@ export default class InstanceStepper extends AStepper implements IHasCycles {
 			description:
 				"Starts an instance that serves, in a child of this process: it forks the CLI from a config `where` names, on the given port as the given host id, and waits until the instance responds to the action.begin handshake as serving. The products carry the instance's url, its site principal and its host id; the step fails where the config isn't there, the child exits, a step of the child's actuality fails, its features end before the instance serves, or the instance reports a different host id.",
 			capability: SUPERVISOR_CAPABILITIES.launch,
-			contract: { products: DOMAIN_INSTANCE_STARTED, changes: [] },
-			action: async ({ where, port, hostId }) => {
-				return await this.launch({ ...configIn("start instance", where), port, hostId });
+			contract: { products: INSTANCE_DOMAIN.started, changes: [] },
+			action: async ({ where, port, hostId }) => launchResult(await this.launch({ ...configIn("start instance", where), port, hostId })),
+		},
+		startInstances: {
+			gwta: `start haibun instances {launches: ${INSTANCE_DOMAIN.launches}} together`,
+			description:
+				"Starts each instance the list names as `start a haibun instance` starts one, all at once, so their starts take as long as the slowest. It waits until every instance serves. The products carry each instance's url, site principal and host id; the step fails naming each instance that doesn't serve, and each that serves stays until the feature closes.",
+			capability: SUPERVISOR_CAPABILITIES.launch,
+			contract: { products: INSTANCE_DOMAIN.startedTogether, changes: [] },
+			action: async ({ launches }) => {
+				const launched = await Promise.all(launches.map(({ where, port, hostId }) => this.launch({ ...configIn("start instances", where), port, hostId })));
+				const refused = launched.filter(isRefused);
+				if (refused.length > 0) return actionNotOK(refused.map((one) => one.refused).join("; "));
+				const instances = launched.filter((one) => !isRefused(one));
+				return actionOKWithProducts({ instances, ...counted(instances.length) });
 			},
 		},
 		restartInstance: {
@@ -208,12 +235,12 @@ export default class InstanceStepper extends AStepper implements IHasCycles {
 			capability: SUPERVISOR_CAPABILITIES.launch,
 			description:
 				"Stop an instance this process launched, and launch it again with the same bases, config, port and host id. The step waits until the instance serves. An instance serves its source as it was when the instance started, so a change to that source takes effect after a restart. The process that restarts an instance is never the instance it restarts.",
-			contract: { products: DOMAIN_INSTANCE_STARTED, changes: [] },
+			contract: { products: INSTANCE_DOMAIN.started, changes: [] },
 			action: async ({ port }) => {
 				const held = this.launchedInstance("restart instance", port);
 				await supervisorPorts.processes.terminate(held.child);
 				this.children = this.children.filter((c) => c !== held);
-				return await this.launch(held.launch);
+				return launchResult(await this.launch(held.launch));
 			},
 		},
 		reachInstance: {
@@ -500,7 +527,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles {
 
 	/** Forks the CLI and waits for the action.begin handshake. startInstance and restartInstance both call it, so a
 	 *  restarted instance is launched as it was first launched. */
-	private async launch({ dir, config, bases, port, hostId }: TLaunch) {
+	private async launch({ dir, config, bases, port, hostId }: TLaunch): Promise<TLaunched> {
 		// The child inherits this process's environment with its own port, so it can't read the launcher's port from it.
 		// This process passes the launcher's origin as LAUNCHED_FROM in HAIBUN_ENV. A launched instance reads it as
 		// $LAUNCHED_FROM$ to mount the launcher's store and report to the launcher without naming a port in its source. The
@@ -529,12 +556,12 @@ export default class InstanceStepper extends AStepper implements IHasCycles {
 		// Ready means serving: the instance's feature has executed every step that sets it up. Its port responds before then, and
 		// a caller that treated that response as ready would race the steps the feature executes after listening.
 		const begun = await this.awaitBegin(url, true, () => stoppedBeforeServing(dir, child, outcome.actuality, stderrTail));
-		if ("stopped" in begun) return actionNotOK(begun.stopped);
+		if ("stopped" in begun) return { refused: begun.stopped };
 		// The handshake verifies that the child took the assigned host id. An unchecked wrong hostId would break seqPath and site uniqueness.
 		if (begun.hostId !== hostId)
-			return actionNotOK(
-				`instance at ${url} reports hostId ${begun.hostId} instead of the assigned ${hostId}. Another process may hold that port. Stop that process, or choose another port`,
-			);
-		return actionOKWithProducts({ url, site: begun.site, hostId });
+			return {
+				refused: `instance at ${url} reports hostId ${begun.hostId} instead of the assigned ${hostId}. Another process may hold that port. Stop that process, or choose another port`,
+			};
+		return { url, site: begun.site, hostId };
 	}
 }

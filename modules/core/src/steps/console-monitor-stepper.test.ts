@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { getDefaultWorld } from "../lib/test/lib.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
-import ConsoleMonitorStepper from "./console-monitor-stepper.js";
+import ConsoleMonitorStepper, { QUIET_MS } from "./console-monitor-stepper.js";
+import type { THaibunEvent } from "../lib/domains/protocol.js";
 import { Runner } from "../lib/pipelines/runner.js";
 import { asFeatures } from "../lib/test/resolver-features.js";
 
@@ -32,6 +33,38 @@ describe("ConsoleMonitorStepper", () => {
 		} finally {
 			// Restore console.log
 			console.log = originalLog;
+		}
+	});
+
+	it("shows the innermost step that runs, how long it has run, and the latest log inside it, once the console stays without a line", async () => {
+		const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "info" });
+		const monitor = new ConsoleMonitorStepper();
+		await monitor.setWorld(world, [monitor]);
+		const consoleLogs: string[] = [];
+		const originalLog = console.log;
+		console.log = (...args: unknown[]) => void consoleLogs.push(args.join(" "));
+		try {
+			await monitor.cycles.startActuality();
+			const started = world.clock.now();
+			const step = (id: string, stage: "start" | "end", line: string): THaibunEvent =>
+				({ id, timestamp: started, source: "haibun", kind: "lifecycle", type: "step", stage, level: "trace", in: line, status: "running" }) as THaibunEvent;
+			monitor.cycles.onEvent?.(step("0.1.1.1", "start", "the federation's instances serve"));
+			monitor.cycles.onEvent?.(step("0.1.1.1.6", "start", "start haibun instances together"));
+			monitor.cycles.onEvent?.({ id: "0.1.1.1.6.log.1", timestamp: started, source: "haibun", kind: "log", level: "trace", message: "forked instance 12" } as THaibunEvent);
+			monitor.showRunning(started + QUIET_MS - 1);
+			expect(consoleLogs, "before the console stays quiet for its interval").toEqual([]);
+			monitor.showRunning(started + QUIET_MS);
+			expect(consoleLogs).toEqual([expect.stringContaining(`running for ${QUIET_MS / 1000} s: start haibun instances together: forked instance 12`)]);
+			monitor.cycles.onEvent?.(step("0.1.1.1.6", "end", "start haibun instances together"));
+			monitor.cycles.onEvent?.(step("0.1.1.1", "end", "the federation's instances serve"));
+			monitor.showRunning(started + 3 * QUIET_MS);
+			expect(
+				consoleLogs.filter((line) => line.includes("running for")),
+				"once each step in flight ended",
+			).toHaveLength(1);
+		} finally {
+			console.log = originalLog;
+			await monitor.cycles.endActuality();
 		}
 	});
 
