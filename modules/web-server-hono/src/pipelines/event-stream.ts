@@ -34,10 +34,9 @@ import { ROUTE } from "../domains/web-server.js";
 import type { TRoutePurpose } from "../ports.js";
 import { follower } from "../machines/follower.js";
 
-/** What the transport reads of a call before a handler reads all of it: whether it streams, and what it requests. */
-const RpcRouteSchema = RpcEnvelopeSchema.pick({ stream: true, asks: true }).partial().loose();
-/** A call's arguments, which a scoped path's guard reads. */
-const ScopedParamsSchema = RpcEnvelopeSchema.pick({ params: true }).loose();
+/** What the transport reads of a call before a handler reads all of it: whether it streams, what it requests, and its arguments, which a
+ *  scoped path's guard reads. */
+const RpcRouteSchema = RpcEnvelopeSchema.pick({ stream: true, asks: true }).partial().extend({ params: RpcEnvelopeSchema.shape.params }).loose();
 /** The path of a call to a step, under the route that serves the calls. */
 const RPC_CALL_PATH = "/rpc/:_method";
 
@@ -135,7 +134,7 @@ export class SSETransport implements ITransport, IStepTransport {
 		}
 		const request: TAuthorizedRequest = { headers: c.req.header(), method: c.req.method, url: c.req.url, body };
 		if (guard !== undefined) {
-			const refused = await guard({ method, params: ScopedParamsSchema.parse(data).params, path: c.req.param() });
+			const refused = await guard({ method, params: envelope.params, path: c.req.param() });
 			if (refused !== undefined) return c.json(refused, REFUSED_INVOCATION);
 		}
 

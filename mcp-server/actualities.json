@@ -60,13 +60,13 @@
 				"tookMs": 400,
 				"digest": {
 					"mcp-server": "665e6ad3b46769658127cf8801f90c23a5d88d0058e58be5d44a6de72cf561a5",
-					"modules/core/src": "da889b76d42786ed34c19c8db2bc711cfcb0cc93e48d6e5763b4ad5ff7533fea",
+					"modules/core/src": "7e9bf67709b57d68acd9ce06e49d7535fde82efa67b2d2485255522953bef0cf",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
 					"modules/logic/src": "9a6ff9870bea471dc175f025ab7fdfb6458db050be0e3041b7bd9396be1a1de8",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/web-playwright/src": "f9ca36a31d6a099dddbe8d6e161a2bba74a45aeb35dbb0259a8e41f26b28caa8",
-					"modules/web-server-hono/src": "cc3d02075b9e97f2bdd5ff219e1e649f01d15a37ee9fbb2dc9eac06d98c5e15e"
+					"modules/web-server-hono/src": "55d391901929d9cb2886d9581f81eaffe7a1dfd67e612a128e69142784fa65b4"
 				}
 			},
 			"features": {

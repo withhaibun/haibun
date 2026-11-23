@@ -45,8 +45,13 @@ export function releaseSignIn(origin: string): void {
  * same fields for every sender. A caller selects only how to send the call: once, with retries, or held open.
  */
 export async function buildRpcCall(base: string, envelope: TRpcEnvelope, prove: TProveRequest): Promise<TRpcCall> {
-	const url = `${stripTrailingSlash(base)}${RPC_ROUTE}${encodeURIComponent(envelope.method)}`;
-	const body = rpcEnvelope(envelope);
+	return await provedPost(`${stripTrailingSlash(base)}${RPC_ROUTE}${encodeURIComponent(envelope.method)}`, rpcEnvelope(envelope), prove);
+}
+
+/** A POST of the JSON `body` to `url`, with the headers that `prove` computes over it, which include `host` as the host receives it,
+ *  and a sign-in held for the origin after the proof. Each proved POST is built here, so a signature covers the same fields for every
+ *  sender. */
+export async function provedPost(url: string, body: string, prove: TProveRequest): Promise<TRpcCall> {
 	const headers = { "content-type": MEDIA_TYPE.json, host: new URL(url).host };
 	const signedIn = heldSignIns.get(new URL(url).origin);
 	return { url, init: { method: "POST", headers: { ...(await prove({ url, method: "POST", headers, body })), ...signedIn }, body, credentials: WITH_THE_SITES_SIGN_IN } };

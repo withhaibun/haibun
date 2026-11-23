@@ -46,9 +46,9 @@
 				"digest": {
 					"e2e-tests/capability": "826ef887c3fcd4ede73b4a071151bafe7f7ed4a70cf0fbe79605524e75ed462d",
 					"e2e-tests/src": "260a250979e4596eb9a66444ac92d5a11114308f7484cc99662f8392171c2864",
-					"modules/cli/src": "4203df4cf5d3137fd6498b2eb0fdfe7a7dca07e7fd73449a55d60d34777289f4",
+					"modules/cli/src": "4a6640444eb79330c3f48c492f41a4e838755cbf788fd33442e3937313ae0db3",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "da889b76d42786ed34c19c8db2bc711cfcb0cc93e48d6e5763b4ad5ff7533fea",
+					"modules/core/src": "7e9bf67709b57d68acd9ce06e49d7535fde82efa67b2d2485255522953bef0cf",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
 					"modules/logic/src": "9a6ff9870bea471dc175f025ab7fdfb6458db050be0e3041b7bd9396be1a1de8",
 					"modules/monitor-otel/src": "126543b2148fce1111165488855c8522d4e0875fcce2bada2f6215aa60a48d9a",
@@ -62,7 +62,7 @@
 					"modules/web-accessibility-axe/src": "6cc4eb4cf5788ba0d5ecceb7f790a531467d98c8cc37b25dfc8eab915490107d",
 					"modules/web-playwright/src": "f9ca36a31d6a099dddbe8d6e161a2bba74a45aeb35dbb0259a8e41f26b28caa8",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "cc3d02075b9e97f2bdd5ff219e1e649f01d15a37ee9fbb2dc9eac06d98c5e15e",
+					"modules/web-server-hono/src": "55d391901929d9cb2886d9581f81eaffe7a1dfd67e612a128e69142784fa65b4",
 					"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4"
 				}
 			},

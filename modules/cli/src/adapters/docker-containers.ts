@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
 import type { TContainers } from "../ports.js";
-import { CONTAINER_LABEL } from "../domains/containers.js";
+import { CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 
 const run = promisify(execFile);
 const DOCKER = "docker";
@@ -54,5 +54,9 @@ export const dockerContainers: TContainers = {
 		return inspected === undefined ? undefined : LabelsSchema.parse(JSON.parse(inspected.stdout));
 	},
 	// A container refuses its address's connection until it serves, which is a GET that doesn't succeed yet.
-	succeeds: async (url) => (await fetch(url).catch(() => undefined))?.ok === true,
+	succeeds: async (url) => {
+		const response = await fetch(url, { signal: AbortSignal.timeout(CONTAINER_READY.everyMs) }).catch(() => undefined);
+		await response?.body?.cancel();
+		return response?.ok === true;
+	},
 };

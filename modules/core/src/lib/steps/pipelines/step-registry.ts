@@ -46,6 +46,8 @@ export class StepRegistry {
 	private injectedNames = new Set<string>();
 	/** Every step's descriptor as one JSON text. replace() compares the next registry's text with it to detect a change. */
 	private described = "";
+	/** The actions a key's own root admits among the registry's steps, which replace() derives as the steps change. */
+	private ownRoot: string[] = [];
 	/** The listeners that replace() calls when the registry's steps change. */
 	private changeListeners = new Set<() => void>();
 	/** How many times the registry's steps changed. A derivation of the steps is held for one version. */
@@ -79,6 +81,7 @@ export class StepRegistry {
 	 *  replacement with the same descriptors doesn't call the listeners. */
 	private replace(next: Map<string, StepTool>): void {
 		this.tools = next;
+		this.ownRoot = ownRootActions([...next.values()]);
 		const described = JSON.stringify(this.descriptors());
 		if (described === this.described) return;
 		this.described = described;
@@ -118,8 +121,8 @@ export class StepRegistry {
 	}
 
 	/** The actions a key invokes with its own root, before the instance delegates it an action (`ownRootActions`). */
-	ownRootActions(): string[] {
-		return ownRootActions(this.list());
+	ownRootActions(): readonly string[] {
+		return this.ownRoot;
 	}
 
 	/** The steps whose required action `held` holds. Every listing of actuality's steps to a caller reads this, so a listing

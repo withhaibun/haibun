@@ -62,6 +62,9 @@ export type TStepReads = TReadStated & { capability?: string; readsAt?: AccessLe
  *  those reads. A feature runs it as it runs any other step. */
 export const isRead = (step: TReadStated): boolean => step.contract?.read === true;
 
+/** The action of a step by its own name, which a step that doesn't declare a capability and doesn't read requires. */
+export const namedStepAction = (stepperName: string, stepName: string): TAction => `${stepperName}:${stepName}` as TAction;
+
 /**
  * Returns the action a step requires. A step that declares a capability requires that action. A read without one requires a
  * read at its `readsAt` level. Any other step requires its own name, so a gate refuses a step that doesn't declare a
@@ -69,7 +72,7 @@ export const isRead = (step: TReadStated): boolean => step.contract?.read === tr
  */
 export function requiredAction(stepperName: string, stepName: string, step: TStepReads): TAction {
 	if (step.capability !== undefined) return ActionSchema.parse(step.capability);
-	if (!isRead(step)) return `${stepperName}:${stepName}` as TAction;
+	if (!isRead(step)) return namedStepAction(stepperName, stepName);
 	if (step.readsAt === undefined) throw new Error(`${stepperName}.${stepName} reads and doesn't state readsAt or a capability. State readsAt as the level of its read.`);
 	return readAction(step.readsAt);
 }

@@ -15,6 +15,8 @@ export async function startContainer({ containers, clock }: TContainerPorts, spe
 	await containers.start(spec);
 	const until = clock.now() + CONTAINER_READY.withinMs;
 	while (!(await containers.succeeds(spec.ready))) {
+		// A container that stopped as it started is removed with `--rm`, so a wait for its address ends as it leaves.
+		if ((await containers.labelsOf(spec.name)) === undefined) throw new Error(`the container ${spec.name} from ${spec.image} stopped before a GET of ${spec.ready} succeeded`);
 		if (clock.now() >= until) {
 			await containers.remove(spec.name);
 			throw new Error(`the container ${spec.name} from ${spec.image} didn't return a success status at ${spec.ready} within ${CONTAINER_READY.withinMs} ms, so it was removed`);

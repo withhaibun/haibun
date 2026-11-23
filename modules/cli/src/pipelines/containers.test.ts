@@ -5,17 +5,27 @@ import { commandIn, removeContainers, startContainer } from "./containers.js";
 
 const SPEC = { name: "peer", image: "example/peer:1.0.0", environment: { PEER_PORT: "8090" }, ready: "http://127.0.0.1:8090/ready" };
 
-/** Ports whose address returns a success status after `succeedsAfter` GETs, holding each call, on a clock whose wait moves its time. */
-function recorded(succeedsAfter: number, labels?: Record<string, string> | null) {
+/** Ports whose address returns a success status after `succeedsAfter` GETs, holding each call, on a clock whose wait moves its time. A
+ *  name holds a container of `labels` before the start, and the started container until a removal or until it `stops`. */
+function recorded(succeedsAfter: number, labels?: Record<string, string> | null, stops = false) {
 	const calls: [string, ...unknown[]][] = [];
 	let now = 0;
 	let reads = 0;
+	let held = labels;
 	const ports: TContainerPorts = {
 		containers: {
-			start: async (spec) => void calls.push(["start", spec]),
+			start: (spec) => {
+				calls.push(["start", spec]);
+				held = stops ? undefined : { [CONTAINER_LABEL]: spec.name };
+				return Promise.resolve();
+			},
 			exec: async (name, command) => (calls.push(["exec", name, command]), { stdout: "done" }),
-			remove: async (name) => void calls.push(["remove", name]),
-			labelsOf: async () => labels,
+			remove: (name) => {
+				calls.push(["remove", name]);
+				held = undefined;
+				return Promise.resolve();
+			},
+			labelsOf: async () => held,
 			succeeds: async () => ++reads > succeedsAfter,
 		},
 		clock: { now: () => now, wait: async (ms) => void (now += ms) },
@@ -44,6 +54,12 @@ describe("a container a feature starts", () => {
 		const another = recorded(0, null);
 		await expect(startContainer(another.ports, SPEC)).rejects.toThrow("which a feature didn't start");
 		expect(another.calls).toEqual([]);
+	});
+
+	it("fails as soon as the container stops, before its address succeeds", async () => {
+		const { ports, reads } = recorded(Number.POSITIVE_INFINITY, undefined, true);
+		await expect(startContainer(ports, SPEC)).rejects.toThrow("stopped before a GET");
+		expect(reads(), "one GET, then the container's absence").toBe(1);
 	});
 
 	it("runs a command as its arguments, and is removed with each other container the feature started", async () => {
