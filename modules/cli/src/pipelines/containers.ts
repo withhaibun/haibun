@@ -2,6 +2,7 @@
  * A container a feature starts: it runs from its image with its environment, and is ready once a GET of its address returns a success
  * status, within `CONTAINER_READY.withinMs`. A container whose address fails until then is removed, and the step fails with the address.
  */
+import { waitUntil } from "@haibun/core/lib/domains/pacing.js";
 import { CONTAINER_LABEL, CONTAINER_READY, type TContainerSpec } from "../domains/containers.js";
 import type { TContainerPorts } from "../ports.js";
 
@@ -18,15 +19,15 @@ export async function startContainer({ containers, clock, logged }: TContainerPo
 	logged(`starting the container ${spec.name} from ${spec.image}, pulled where this host doesn't hold it, and waiting for a GET of ${spec.ready} to succeed`);
 	await containers.start(spec);
 	const started = clock.now();
-	const until = started + CONTAINER_READY.withinMs;
-	while (!(await containers.succeeds(spec.ready))) {
+	const ready = await waitUntil(clock, CONTAINER_READY.withinMs, CONTAINER_READY.everyMs, async () => {
+		if (await containers.succeeds(spec.ready)) return true;
 		// A container that stopped as it started is removed with `--rm`, so a wait for its address ends as it leaves.
 		if ((await containers.labelsOf(spec.name)) === undefined) throw new Error(`the container ${spec.name} from ${spec.image} stopped before a GET of ${spec.ready} succeeded`);
-		if (clock.now() >= until) {
-			await containers.remove(spec.name);
-			throw new Error(`the container ${spec.name} from ${spec.image} didn't return a success status at ${spec.ready} within ${CONTAINER_READY.withinMs} ms, so it was removed`);
-		}
-		await clock.wait(CONTAINER_READY.everyMs);
+		return undefined;
+	});
+	if (!ready) {
+		await containers.remove(spec.name);
+		throw new Error(`the container ${spec.name} from ${spec.image} didn't return a success status at ${spec.ready} within ${CONTAINER_READY.withinMs} ms, so it was removed`);
 	}
 	logged(`the container ${spec.name} serves at ${spec.ready}, ${Math.round((clock.now() - started) / 1000)} s after it started`);
 }
