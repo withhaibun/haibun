@@ -250,7 +250,7 @@ export class PageStripCorners implements ReactiveController {
 							getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.TOGGLE, action });
 						}}>${SHU_TAP_ACTION_ICONS[action]}</button>`;
 				})}
-				<span class="tap-notice" role="status" aria-live="polite" data-testid=${SHU_TEST_IDS.TAP_ACTIONS.NOTICE}>${primed === null ? (copied === null ? "" : COPY_NOTICE[copied]) : `${TAP_ACTION_BUTTONS.find((b) => b.action === primed)?.label}: press what it acts on`}</span>
+				<span class="tap-notice" role="status" aria-live="polite" data-testid=${SHU_TEST_IDS.TAP_ACTIONS.NOTICE}>${primed === null ? (copied === null ? "" : COPY_NOTICE[copied]) : `${TAP_ACTION_BUTTONS.find((b) => b.action === primed)?.label}: press what it acts on (hold Shift to repeat)`}</span>
 			</span>
 		</span>`;
 	}

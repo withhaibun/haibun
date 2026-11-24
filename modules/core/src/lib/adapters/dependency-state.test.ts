@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import nodeFS from "node:fs";
 import path from "node:path";
 import { gitEnv } from "./listed-files.js";
-import { ACTUALITIES_FILE, dependencyRoots, dependencyState, moduleRootOf } from "./dependency-state.js";
+import { ACTUALITIES_FILE, dependencyRoots, dependencyState, moduleRootOf, reachedSourceFiles } from "./dependency-state.js";
 
 /** Creates a temporary git repository with the given files and returns its real path. The files aren't committed,
  *  because the state is read from the working tree. */
@@ -204,5 +204,30 @@ describe("the dependency roots of a group", () => {
 	it("throws when a module's package.json dependencies are malformed", () => {
 		const repo = aRepository({ "package.json": "{}", "app/package.json": JSON.stringify({ dependencies: "not-a-map" }), "app/build/x-stepper.js": "" });
 		expect(() => dependencyRoots({ steppers: ["./app/build/x-stepper"] }, [], repo, repo)).toThrow();
+	});
+
+	it("narrows a module root's digest to the source files its steppers and features statically import", async () => {
+		const repo = aRepository({
+			"package.json": "{}",
+			"tsconfig.json": JSON.stringify({ compilerOptions: { rootDir: "src", outDir: "build" } }),
+			"src/x-stepper.ts": 'import { helper } from "./helper.js";\nexport const x = helper;\n',
+			"src/helper.ts": "export const helper = 1;\n",
+			"src/unrelated.ts": "export const unrelated = 2;\n",
+			"tests/config.json": "{}",
+			".gitignore": "build\n",
+		});
+		nodeFS.mkdirSync(path.join(repo, "build"));
+		nodeFS.writeFileSync(path.join(repo, "build/x-stepper.js"), "");
+		const configDir = path.join(repo, "tests");
+		const specl = { steppers: ["../build/x-stepper"] };
+		const roots = dependencyRoots(specl, [configDir], configDir, configDir);
+		const state = () => dependencyState(roots, reachedSourceFiles(specl, [configDir], configDir, configDir));
+
+		const before = await state();
+		nodeFS.writeFileSync(path.join(repo, "src/unrelated.ts"), "export const unrelated = 999;\n");
+		expect(await state(), "an unimported sibling file doesn't change the group's state").toEqual(before);
+
+		nodeFS.writeFileSync(path.join(repo, "src/helper.ts"), "export const helper = 2;\n");
+		expect(await state(), "a transitively imported file changes the group's state").not.toEqual(before);
 	});
 });

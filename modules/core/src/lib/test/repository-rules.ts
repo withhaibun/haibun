@@ -96,32 +96,64 @@ const REPOSITORY_ROOT = ".";
 
 const described = (found: { file: string; finding: string }[]): string[] => found.map(({ file, finding }) => `${file} ${finding}`);
 
+/** Environment variable listing newline- or comma-separated repository-relative paths that scope per-file rule checks. */
+const RULE_FILES_ENV = "RULE_FILES";
+
+function scopedRuleFiles(): ReadonlySet<string> | undefined {
+	const raw = process.env[RULE_FILES_ENV];
+	if (raw === undefined || raw.trim() === "") return undefined;
+	const entries = raw
+		.split(/[\n,]/)
+		.map((entry) => entry.trim())
+		.filter((entry) => entry.length > 0);
+	return entries.length === 0 ? undefined : new Set(entries);
+}
+
+function scopedRoots(repository: string, roots: readonly string[], scoped: ReadonlySet<string> | undefined): readonly string[] {
+	if (scoped === undefined) return roots;
+	return [...scoped].filter((file) => roots.some((root) => root === REPOSITORY_ROOT || file === root || file.startsWith(`${root}/`)) && existsSync(join(repository, file)));
+}
+
 /** Registers the rules of a repository as tests. */
 export function describeRepositoryRules(rules: TRepositoryRules): void {
 	const { repository, testFile } = rules;
+	const scoped = scopedRuleFiles();
 	const baseline = (name: string): string => join(rules.baselines, `${name}.baseline.json`);
-	const files = sourceFiles(repository, rules.codeRoots);
+	const allFiles = sourceFiles(repository, rules.codeRoots);
+	const files = scoped === undefined ? allFiles : allFiles.filter((file) => scoped.has(file));
 	const sources = parsedSources(repository, files);
+	const scopedOpt = scoped === undefined ? {} : { scopedFiles: scoped };
+	const proseRoots = scopedRoots(repository, rules.prose.roots, scoped);
+	const downstreamRoots = scopedRoots(repository, [...new Set([...rules.prose.roots, ...rules.codeRoots])], scoped);
+	const touchesStepSurface = scoped === undefined || [...scoped].some((file) => file.includes("stepper") || file.includes(".feature") || file.includes("waypoints"));
 
 	describe(
 		"the code of this repository",
 		() => {
 			it("reads every code root", () => {
+				if (scoped !== undefined) return;
 				expect(files).toEqual(expect.arrayContaining([...rules.codeSamples]));
 			});
 
 			it("places each file in a kind position that imports only its row's kinds, apart from what code-kinds.baseline.json records (CR1)", async () => {
 				const fix = `move a file that ${UNPOSITIONED} into its kind's directory, and import only the kinds its row of haibun's docs/architecture.md lists`;
-				await expectWithinBaseline({ baselineFile: baseline("code-kinds"), found: codeKindFindings(repository, { sources, packages: rules.packages }), testFile, fix });
+				await expectWithinBaseline({
+					baselineFile: baseline("code-kinds"),
+					found: codeKindFindings(repository, { sources, packages: rules.packages }),
+					testFile,
+					fix,
+					...scopedOpt,
+				});
 			});
 
 			const { privateModules } = rules;
 			if (privateModules !== undefined)
 				it("imports a module private to an adapter, such as a store's writer, only from the modules that adapter names", () => {
-					expect(
-						Object.keys(privateModules).filter((path) => !sources.has(path)),
-						"each private module is a source the rules read",
-					).toEqual([]);
+					if (scoped === undefined)
+						expect(
+							Object.keys(privateModules).filter((path) => !sources.has(path)),
+							"each private module is a source the rules read",
+						).toEqual([]);
 					expect(privateImportFindings(repository, { sources, packages: rules.packages }, privateModules)).toEqual([]);
 				});
 
@@ -133,17 +165,17 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`, apart from what adapter-assertions.baseline.json records", async () => {
 				const fix = "parse the value with its domain's schema, as core's json-text.ts parses a stored record, and use the parsed value";
-				await expectWithinBaseline({ baselineFile: baseline("adapter-assertions"), found: adapterAssertionFindings(sources), testFile, fix });
+				await expectWithinBaseline({ baselineFile: baseline("adapter-assertions"), found: adapterAssertionFindings(sources), testFile, fix, ...scopedOpt });
 			});
 
 			it("states each refusal's cause and carries a remedy a caller can act on, apart from what refusals.baseline.json records (CR5)", async () => {
 				const fix = "state what failed and why in the refusal's own words, and carry the remedy a caller can act on as data";
-				await expectWithinBaseline({ baselineFile: baseline("refusals"), found: refusalFindings(sources), testFile, fix });
+				await expectWithinBaseline({ baselineFile: baseline("refusals"), found: refusalFindings(sources), testFile, fix, ...scopedOpt });
 			});
 
 			it("doesn't state a default value, apart from what defaults.baseline.json records (CR8)", async () => {
 				const fix = "refuse the absent value with a message that names what supplies it, or type it as optional and read its absence by name";
-				await expectWithinBaseline({ baselineFile: baseline("defaults"), found: defaultFindings(sources), testFile, fix });
+				await expectWithinBaseline({ baselineFile: baseline("defaults"), found: defaultFindings(sources), testFile, fix, ...scopedOpt });
 			});
 
 			it("writes declarations only from a compile that passed, through noEmitOnError in each composite config that emits", () => {
@@ -163,21 +195,22 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 
 			it("names each term a file writes more than once through a constant, apart from what repeated-terms.baseline.json records", async () => {
 				const fix = "declare the term once as a constant, in the domain that holds the concept, and name it through the constant";
-				await expectWithinBaseline({ baselineFile: baseline("repeated-terms"), found: repeatedTermFindings(sources), testFile, fix });
+				await expectWithinBaseline({ baselineFile: baseline("repeated-terms"), found: repeatedTermFindings(sources), testFile, fix, ...scopedOpt });
 			});
 
 			it("reaches step dispatch and a step's action only through the logic engine's prover, apart from what one-path.baseline.json records", async () => {
 				const fix = "prove the step through proveStep, which dispatches each call of its proof";
-				await expectWithinBaseline({ baselineFile: baseline("one-path"), found: onePathFindings(sources), testFile, fix });
+				await expectWithinBaseline({ baselineFile: baseline("one-path"), found: onePathFindings(sources), testFile, fix, ...scopedOpt });
 			});
 
 			it("reads the store in the logic engine only through its reader, apart from what one-read.baseline.json records", async () => {
 				const fix = "read the store through readerOf in haibun's modules/logic/src/pipelines/reads.ts, which returns the engine's reads";
-				await expectWithinBaseline({ baselineFile: baseline("one-read"), found: oneReadFindings(sources), testFile, fix });
+				await expectWithinBaseline({ baselineFile: baseline("one-read"), found: oneReadFindings(sources), testFile, fix, ...scopedOpt });
 			});
 
 			it("declares each stepper's steps through declareSteps, in every TypeScript file it holds", () => {
-				const typescript = parsedSources(repository, typescriptFiles(repository, [REPOSITORY_ROOT]));
+				const allTs = typescriptFiles(repository, [REPOSITORY_ROOT]);
+				const typescript = parsedSources(repository, scoped === undefined ? allTs : allTs.filter((file) => scoped.has(file)));
 				expect(described(untypedStepsFindings(typescript)), "set the steps property from declareSteps({ ... }), which types each action's arguments from its pattern").toEqual([]);
 			});
 
@@ -188,28 +221,23 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			const { vocabularyTable } = rules;
 			if (vocabularyTable !== undefined)
 				it("names each concept by its term, apart from what vocabulary.baseline.json records", async () => {
-					const found = vocabularyFindings(repository, rules.prose.roots, vocabularyTable, rules.prose.exclude);
+					const found = vocabularyFindings(repository, proseRoots, vocabularyTable, rules.prose.exclude);
 					const fix = `name the concept by the term the vocabulary table of ${vocabularyTable} states`;
-					await expectWithinBaseline({ baselineFile: baseline("vocabulary"), found, testFile, fix });
+					await expectWithinBaseline({ baselineFile: baseline("vocabulary"), found, testFile, fix, ...scopedOpt });
 				});
 
 			it("states each safety check over a class expression positively, apart from what positive-checks.baseline.json records", async () => {
-				const found = absenceCheckFindings(repository, rules.prose.roots, rules.prose.exclude);
+				const found = absenceCheckFindings(repository, proseRoots, rules.prose.exclude);
 				const fix = "prove containment, such as `every {class} is a {class}`, which fails closed with its witness; the open world doesn't prove an absence";
-				await expectWithinBaseline({ baselineFile: baseline("positive-checks"), found, testFile, fix });
+				await expectWithinBaseline({ baselineFile: baseline("positive-checks"), found, testFile, fix, ...scopedOpt });
 			});
 
 			const { downstreamNames } = rules;
 			if (downstreamNames !== undefined)
 				it("doesn't name an application built on it, apart from what downstream-names.baseline.json records", async () => {
-					const found = downstreamNameFindings(
-						repository,
-						[...new Set([...rules.prose.roots, ...rules.codeRoots])],
-						{ names: downstreamNames, statedIn: testFile },
-						rules.prose.exclude,
-					);
+					const found = downstreamNameFindings(repository, downstreamRoots, { names: downstreamNames, statedIn: testFile }, rules.prose.exclude);
 					const fix = "state the general concept, and move the application's example into the application's own repository";
-					await expectWithinBaseline({ baselineFile: baseline("downstream-names"), found, testFile, fix });
+					await expectWithinBaseline({ baselineFile: baseline("downstream-names"), found, testFile, fix, ...scopedOpt });
 				});
 		},
 		REPOSITORY_SCAN_MS,
@@ -219,6 +247,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 		"the steps of this repository",
 		() => {
 			it("start what a feature needs through a parameter, have more than one call site, don't repeat a pattern with a word more or less, and are each exercised, apart from what steps.baseline.json records", async () => {
+				if (!touchesStepSurface) return;
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const steps = declaredSteps(steppers);
 				const found = [
@@ -238,6 +267,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			});
 
 			it("requires of each step the action required-actions.json records for it", async () => {
+				if (!touchesStepSurface) return;
 				const steps = (await steppersUnder(repository, rules.stepperRoots)).flatMap(({ stepper }) =>
 					Object.entries(stepper.steps).map(([key, step]) => [`${constructorName(stepper)}.${key}`, requiredAction(constructorName(stepper), key, step)] as const),
 				);
@@ -246,6 +276,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			});
 
 			it("admits a key's own root only for the steps the repository names, each with its reason", async () => {
+				if (!touchesStepSurface) return;
 				const admitting = (await steppersUnder(repository, rules.stepperRoots)).flatMap(({ stepper }) =>
 					Object.entries(stepper.steps).flatMap(([key, step]) => (step.admitsOwnRoot === true ? [`${constructorName(stepper)}.${key}`] : [])),
 				);
@@ -255,6 +286,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			});
 
 			it("list each write beyond a step's products in its contract's changes, and have dispatch write each step's stored products, apart from the steps contracts.baseline.json records", async () => {
+				if (!touchesStepSurface) return;
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const steps = declaredSteps(steppers);
 				const fix =
@@ -274,9 +306,9 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 		"the prose of this repository",
 		() => {
 			it("breaks each rule at most as often as its baseline records", async () => {
-				const found = proseFindings(repository, { ...rules.prose, allowedFile: join(rules.baselines, "prose.allowed.json") });
+				const found = proseFindings(repository, { ...rules.prose, roots: proseRoots, allowedFile: join(rules.baselines, "prose.allowed.json") });
 				const fix = "rewrite the prose, or allow its text in prose.allowed.json with the reason it doesn't break the rule";
-				await expectWithinBaseline({ baselineFile: baseline("prose"), found, testFile, fix });
+				await expectWithinBaseline({ baselineFile: baseline("prose"), found, testFile, fix, ...scopedOpt });
 			});
 		},
 		REPOSITORY_SCAN_MS,

@@ -167,17 +167,24 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 				e.stopImmediatePropagation();
 				const target = findTapTarget(path, primed);
 				this.#clearActiveTapElement();
-				getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
+				getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.APPLY, shiftKey: e instanceof MouseEvent && e.shiftKey });
 				if (target) applyTapTarget(path, target, primed);
 			},
 			{ capture: true },
 		);
+		const releaseShift = (): void => {
+			getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.RELEASE_SHIFT });
+		};
 		this.autoListen(window, "keydown", ((e: KeyboardEvent) => {
 			if (e.key === "Escape" && getPageTapAction().state.get().primed !== null) {
 				this.#clearActiveTapElement();
 				getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
 			}
 		}) as EventListener);
+		this.autoListen(window, "keyup", ((e: KeyboardEvent) => {
+			if (e.key === "Shift") releaseShift();
+		}) as EventListener);
+		this.autoListen(window, "blur", releaseShift);
 		// Each listener ends with the page: a pane opened, closed or followed, a context a view states, a filter, a restored
 		// search, a move of the time cursor and of the active pane.
 		this.autoListen(this, SHU_EVENT.PANE_DISMISS, ((e: CustomEvent) => {

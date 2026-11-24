@@ -1,19 +1,26 @@
 #!/bin/sh
 # Lint and the unit tests a commit reaches, which it must pass. CI runs every unit test with the build and the groups of features.
-# A commit that changes only markdown files runs the linter and the rules suite, without compilation or other unit tests.
+# A commit that changes only markdown files runs the linter and the rules suite scoped to those files, without compilation or other unit tests.
 # Any other commit runs the unit tests whose files import a staged file, through vitest's module graph, with the suites under
-# scripts/, which read the whole repository. A staged package manifest, lockfile, vitest config or tsconfig changes how each
-# test runs, so it runs every unit test.
+# scripts/. When no baseline, allowance, config or rule file is staged, per-file rule checks scope to the staged files via RULE_FILES.
+# A staged package manifest, lockfile, vitest config or tsconfig changes how each test runs, so it runs every unit test.
 set -e
 
 staged=$(git diff --cached --name-only --diff-filter=d)
 non_docs=$(printf '%s\n' "$staged" | grep -v -E '\.(md|markdown)$' || true)
 everything=$(printf '%s\n' "$staged" | grep -E '(^|/)(package\.json|package-lock\.json|vitest\.config\.ts|tsconfig[^/]*\.json)$' || true)
+full_rules=$(printf '%s\n' "$staged" | grep -E '(\.baseline\.json|\.allowed\.json|required-actions\.json|actualities\.json|(^|/)config[^/]*\.json|scripts/rules\.test\.ts)$' || true)
+
+if [ -n "$staged" ] && [ -z "$full_rules" ]; then
+	RULE_FILES=$(printf '%s\n' "$staged" | paste -sd, -)
+	export RULE_FILES
+fi
 
 if [ -n "$staged" ] && [ -z "$non_docs" ]; then
 	npx biome check .
 	npx vitest run scripts/rules.test.ts
 elif [ -n "$everything" ]; then
+	unset RULE_FILES
 	npm run lint
 	npx vitest run --project unit
 else

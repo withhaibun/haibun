@@ -82,9 +82,9 @@ export async function runCli(args: string[], env: NodeJS.ProcessEnv, ports: TCli
 
 		// Holds the record file, the conditions key and the present digest of each dependency of a run of features, which the
 		// actuality's record states. It is undefined for a run of statements, a rehearsal, or a run whose dependencies can't be read.
-		verification =
+		const verificationInput =
 			parsed.statements.length === 0 && !parsed.dryRun
-				? await ports.actualities.verificationOf({
+				? {
 						configPath: configFileFrom(configBases, ports.fs),
 						specl,
 						bases,
@@ -94,8 +94,9 @@ export async function runCli(args: string[], env: NodeJS.ProcessEnv, ports: TCli
 						moduleOptions: protoOptions.moduleOptions,
 						policy: policyConfig,
 						withSteppers: parsed.withSteppers,
-					})
+					}
 				: undefined;
+		verification = verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput);
 		if (verification) world.runtime.digest = verification.digest;
 		if (runsOnce(parsed, protoOptions.options)) {
 			const regardless = runsRegardless(parsed, protoOptions.options, verification !== undefined);
@@ -125,7 +126,15 @@ export async function runCli(args: string[], env: NodeJS.ProcessEnv, ports: TCli
 		// actualities file. Otherwise the file holds its outcome against the state and each feature's duration, and the commit
 		// holds the file, so its history holds the durations at each commit.
 		if (verification && result.featureResults.length === 0) ports.actualities.forgetOutcome(verification);
-		else if (verification) ports.actualities.recordActuality(verification, result, world.runtime.levels);
+		else if (verification) {
+			const after = verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput);
+			const unchanged =
+				after !== undefined &&
+				Object.keys(verification.digest).length === Object.keys(after.digest).length &&
+				Object.entries(verification.digest).every(([key, value]) => after.digest[key] === value);
+			if (unchanged) ports.actualities.recordActuality(verification, result, world.runtime.levels);
+			else world.eventLogger.warn("dependencies changed while the group ran; actualities.json wasn't updated");
+		}
 
 		await reportAndExit(result, world, protoOptions, ports, loop);
 	} catch (error) {

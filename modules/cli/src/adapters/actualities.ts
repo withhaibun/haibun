@@ -18,7 +18,7 @@ import { z } from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { RECORDED_STATUS, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
-import { ACTUALITIES_FILE, dependencyRoots, dependencyState, repositoryTop } from "@haibun/core/lib/adapters/dependency-state.js";
+import { ACTUALITIES_FILE, dependencyRoots, dependencyState, reachedSourceFiles, repositoryTop } from "@haibun/core/lib/adapters/dependency-state.js";
 import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-path.js";
 import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -108,7 +108,8 @@ type TVerification = { file: string; machine: string; conditions: string; filter
 export async function verificationOf(c: TActualityConditions): Promise<TVerification | undefined> {
 	const configDir = path.dirname(path.resolve(c.configPath));
 	const top = await repositoryTop(configDir);
-	const digest = await dependencyState(dependencyRoots(c.specl, c.bases, configDir, c.cwd));
+	const roots = dependencyRoots(c.specl, c.bases, configDir, c.cwd);
+	const digest = await dependencyState(roots, reachedSourceFiles(c.specl, c.bases, configDir, c.cwd));
 	if (top === undefined || digest === undefined) return undefined;
 	const fromTop = (at: string) => path.join(".", path.relative(top, path.resolve(c.cwd, at)));
 	const conditions = actualityConditions({ ...c, configPath: fromTop(c.configPath) });

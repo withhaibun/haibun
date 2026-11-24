@@ -26,9 +26,6 @@
 	"modules/core/src/lib/actuality/pipelines/resolver.ts": {
 		"writes a term more than once in place of a constant": 1
 	},
-	"modules/core/src/lib/adapters/dependency-state.ts": {
-		"writes a term more than once in place of a constant": 3
-	},
 	"modules/core/src/lib/adapters/module-loader.ts": {
 		"writes a term more than once in place of a constant": 1
 	},
@@ -187,9 +184,6 @@
 	},
 	"modules/core/src/steps/resources-stepper.ts": {
 		"writes a term more than once in place of a constant": 5
-	},
-	"modules/core/src/steps/urakata-stepper.ts": {
-		"writes a term more than once in place of a constant": 1
 	},
 	"modules/core/src/steps/variables-stepper.ts": {
 		"writes a term more than once in place of a constant": 5

@@ -25,6 +25,8 @@ type TBaselineCheck = {
 	testFile: string;
 	/** What removes a finding the record doesn't hold. */
 	fix: string;
+	/** When set, only files in this set were scanned: fail on exceeding counts and skip the full-repository snapshot check. */
+	scopedFiles?: ReadonlySet<string>;
 } & ({ findings: TFindings } | { found: readonly TFound[] });
 type TDifference = { file: string; finding: string; found: number; recorded: number };
 
@@ -84,12 +86,13 @@ export function readBaseline(baselineFile: string): TFindings {
 /** Fails where a count exceeds its record in the baseline file, and otherwise holds the file as a file snapshot of the counts: a lower
  *  count fails as a snapshot that differs does, until an update writes it, and an update writes a baseline that doesn't exist. */
 export async function expectWithinBaseline(check: TBaselineCheck): Promise<void> {
-	const { baselineFile, testFile, fix } = check;
+	const { baselineFile, testFile, fix, scopedFiles } = check;
 	const sites = "found" in check ? check.found : [];
 	const findings = "found" in check ? countFindings(check.found) : check.findings;
 	const exceeding = existsSync(baselineFile) ? differences(findings, readBaseline(baselineFile), "exceeds") : [];
 	if (exceeding.length > 0)
 		throw new Error([`These counts exceed what ${baselineFile} records. Fix each: ${fix}.`, ...exceeding.flatMap((over) => exceedingLines(over, sites))].join("\n"));
+	if (scopedFiles !== undefined) return;
 	await expect(
 		`${JSON.stringify(sorted(findings), null, "\t")}\n`,
 		`the counts are lower than ${baselineFile} records: write them with ${lowerCommand(testFile)}`,
