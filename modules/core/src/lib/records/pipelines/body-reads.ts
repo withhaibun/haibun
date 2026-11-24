@@ -2,8 +2,7 @@
  * Reads the bodies of records through a store's read function: one record's bodies with their text, the text of a form of a
  * record's body in a media type, a body's maximal text, and a record's markdown.
  */
-import { type IQuadStore } from "../../steps/ports.js";
-import { BODY_LABEL, LinkRelations, type AccessQueryLevel } from "../../domains/resources.js";
+import { BODY_LABEL, type AccessQueryLevel } from "../../domains/resources.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { BodyTextSchema, LinkedBodySchema, type TLinkedBody } from "../domains/body.js";
 import { bodiesOfRecord, formIn } from "../derivations/bodies.js";
@@ -52,9 +51,17 @@ export function bodyByMediaType(store: TRecordReader, record: { label: string; i
 /** Reads the text of the form in `mediaType` of a body of each record of `label` that `ids` names: the body edges of each
  *  record, read by its id, and the bodies those edges reach, in one read by id. Returns the text by the id of each record
  *  that holds a form in that media type, the first where it holds several, as `bodyByMediaType` reads one record's. */
-export async function bodiesByMediaType(store: Pick<IQuadStore, "readRecords" | "query">, label: string, ids: readonly string[], mediaType: string): Promise<Map<string, string>> {
-	const edges = await Promise.all([...new Set(ids)].map((id) => store.query({ subject: id, predicate: LinkRelations.HAS_BODY.rel, namedGraph: label })));
-	return bodyTextsOf(store, new Map(edges.flat().map(({ subject, object }) => [String(object), String(subject)])), mediaType);
+export async function bodiesByMediaType(store: TRecordReader, label: string, ids: readonly string[], mediaType: string): Promise<Map<string, string>> {
+	const texts = new Map<string, string>();
+	const unique = [...new Set(ids)];
+	if (unique.length === 0) return texts;
+	for (const unit of await readUpTo(store, { label, named: unique, owned: true }, unique.length)) {
+		const id = typeof unit.id === "string" ? unit.id : String(unit.messageId);
+		const body = bodyIn(bodiesOfRecord(label, { ...unit, id }), [mediaType]);
+		const text = body === undefined ? undefined : formIn(body, [mediaType]);
+		if (text !== undefined) texts.set(id, text);
+	}
+	return texts;
 }
 
 /** Reads the bodies `recordOfBody` names, in one read by id, and returns the text of each body's form in `mediaType` by the
