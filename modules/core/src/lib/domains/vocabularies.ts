@@ -129,6 +129,8 @@ export const AS_PUBLISHED = "as:published" as const;
 /** A relationship between two actors, such as a member of a group. */
 export const AS_RELATIONSHIP = "as:Relationship" as const;
 export const AS_SERVICE = "as:Service" as const;
+/** The inbox an actor's server receives each activity at for each of its actors (ActivityPub, section 7.1.3), which an actor states in its endpoints. */
+export const AS_SHARED_INBOX = "as:sharedInbox" as const;
 export const AS_TAG = "as:tag" as const;
 export const AS_TARGET = "as:target" as const;
 export const AS_TO = "as:to" as const;
