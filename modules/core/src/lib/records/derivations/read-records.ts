@@ -95,7 +95,9 @@ export type TReadDeclaration = {
  *  its id, and what the call does. A store that writes records attaches them to each record it reads, and a page's store holds
  *  them as the instance served them. */
 export const offeredLinksOf = (calls: Readonly<Record<string, TOfferedCall>>, id: unknown): Record<string, unknown> =>
-	Object.fromEntries(Object.entries(calls).map(([rel, { method, param, summary }]) => [rel, { method, params: { [param]: { id } }, summary }]));
+	Object.fromEntries(
+		Object.entries(calls).flatMap(([rel, call]) => ("param" in call ? [[rel, { method: call.method, params: { [call.param]: { id } }, summary: call.summary }]] : [])),
+	);
 
 /** What a store reads by: the types and relations it holds, each type's declaration, and the `@id` a read states for each record
  *  it holds. An instance states the record IRI it derives from the type's label and the record's id; a page states the `@id`

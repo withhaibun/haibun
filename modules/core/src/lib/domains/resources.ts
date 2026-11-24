@@ -1021,7 +1021,7 @@ export const HELD_BY = { inMemoryStore: "in-memory store", declarations: "declar
 export type THeldBy = (typeof HELD_BY)[keyof typeof HELD_BY];
 
 /** A call each record of a type offers: the step's method, the parameter that takes the record, and what the call does. */
-export type TOfferedCall = { method: string; param: string; summary: string };
+export type TOfferedCall = { method: string; param: string; summary: string } | { method: string; params: readonly string[]; summary: string };
 
 /**
  * A lightweight topology for a non-persisted domain whose fields range over registered persisted domains. Step input

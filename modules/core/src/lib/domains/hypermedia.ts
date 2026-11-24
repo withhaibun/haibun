@@ -330,7 +330,13 @@ const HypermediaConcernSchema = z.object({
 	/** UI metadata: slot, component, JS source, etc. */
 	ui: z.record(z.string(), z.unknown()).optional(),
 	/** The calls each record of the type offers (`topology.links`), by the rel that names each, which a client follows by its step. */
-	links: z.record(z.string(), z.object({ method: z.string(), param: z.string(), summary: z.string() })),
+	links: z.record(
+		z.string(),
+		z.union([
+			z.object({ method: z.string(), param: z.string(), summary: z.string() }).strict(),
+			z.object({ method: z.string(), params: z.array(z.string()), summary: z.string() }).strict(),
+		]),
+	),
 	/** The domain's human description, surfaced so the client can show what a type is. */
 	description: z.string(),
 });

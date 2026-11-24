@@ -50,7 +50,8 @@ import { HYPERMEDIA, productData, STATEMENT_STATUS } from "@haibun/core/lib/doma
 import { ClockController } from "../controllers/clock-controller.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { recordClaimsRead, recordEvidenceRead } from "../controllers/read-controller.js";
+import { recordClaimsRead, recordEvidenceRead, statusCountRead } from "../controllers/read-controller.js";
+import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { verdictStatusTpl } from "./verdict-status.js";
 import { utf8ToBase64, refsInContent } from "../derivations/markdown.js";
@@ -293,6 +294,45 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	#evidence: readonly TEvidence[] = [];
 	#claimsOf: string | undefined = undefined;
 
+	/** Target collection status counts for Urakata ticker records, read from the store. */
+	#targetCounts: Array<{ type: string; statusField: string; statuses: Array<{ label: string; value: string; total?: number }> }> = [];
+	#targetCountsOf: string | undefined = undefined;
+
+	private targetCollectionField(persistedAs: string): string | undefined {
+		const rels = getRels(persistedAs);
+		return rels === undefined ? undefined : Object.entries(rels).find(([, rel]) => rel === LinkRelations.TARGET_COLLECTION.rel)?.[0];
+	}
+
+	private async readTargetCounts(persistedAs: string, id: string, targetField: string): Promise<void> {
+		const key = `${persistedAs}:${id}`;
+		if (this.#targetCountsOf === key) return;
+		this.#targetCountsOf = key;
+		this.#targetCounts = [];
+		const raw = this.vertex?.[targetField];
+		const types = Array.isArray(raw) ? raw.filter((t): t is string => typeof t === "string") : [];
+		const entries = types.flatMap((type) => {
+			const rels = getRels(type);
+			const statusField = rels === undefined ? undefined : Object.entries(rels).find(([, rel]) => rel === LinkRelations.ACTION_STATUS.rel)?.[0];
+			return statusField === undefined ? [] : [{ type, statusField }];
+		});
+		if (entries.length === 0) return;
+		const results = await Promise.all(
+			entries.map(async ({ type, statusField }) => ({
+				type,
+				statusField,
+				statuses: await Promise.all(
+					Object.entries(QUEUED_STATUS).map(async ([label, value]) => {
+						const count = await statusCountRead(type, statusField, value);
+						return { label, value, ...(count.ok ? { total: count.value } : {}) };
+					}),
+				),
+			})),
+		);
+		if (this.#targetCountsOf !== key) return;
+		this.#targetCounts = results;
+		this.requestUpdate();
+	}
+
 	/** Reads the claims about the record `label` `id` once, and holds them where the column still shows that record. */
 	private async readClaims(label: string, id: string): Promise<void> {
 		const curie = `${label}:${id}`;
@@ -319,7 +359,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// The pane is titled by the record's title once the record is read, rather than by its id.
 		titlePane(this, () => this.recordTitle());
 		const { persistedAs, individualId } = this.state;
-		if (persistedAs !== "" && individualId !== "" && persistedAs !== PRODUCTS_LABEL) void this.readClaims(persistedAs, individualId);
+		if (persistedAs !== "" && individualId !== "" && persistedAs !== PRODUCTS_LABEL) {
+			void this.readClaims(persistedAs, individualId);
+			const targetField = this.targetCollectionField(persistedAs);
+			if (targetField !== undefined) void this.readTargetCounts(persistedAs, individualId, targetField);
+			else [this.#targetCounts, this.#targetCountsOf] = [[], undefined];
+		}
 	}
 
 	/** The reason the open record states for its failure, as a refused verification does, shown first as the page shows a
@@ -459,7 +504,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			});
 			const summaryTpl = summaryFields.size > 0 ? html`<div class="entity-summary" data-testid="entity-summary">${listed(summarySpans, " ")}</div>` : nothing;
 			// The body area (iframe or inline-annotated) renders after the record's JSON, below the fields.
-			content = html`${typeLine}${summaryTpl}${this.renderRoles()}${fieldsTpl}${this.renderClaims()}${this.renderItemsTable()}${this.renderReferences()}${governance}${bodyLiterals}`;
+			content = html`${typeLine}${summaryTpl}${this.renderRoles()}${this.renderTargetCounts()}${fieldsTpl}${this.renderClaims()}${this.renderItemsTable()}${this.renderReferences()}${governance}${bodyLiterals}`;
 		}
 
 		const recordStepsBar =
@@ -552,6 +597,22 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The node's roles in plain language, who plays what role toward it, so the roles are explained rather than left
 	 *  as raw rels. Reads the role edges (the catalog controller's roleEdgeLabelSet). A role is one fact per (rel, party), so a rel
 	 *  repeated to the same party renders once, as renderReferences dedups its targets. */
+	private renderTargetCounts(): TemplateResult | typeof nothing {
+		if (this.#targetCounts.length === 0) return nothing;
+		return html`<div class="roles-explanation" data-testid="urakata-targets"><span class="section-label">Records by status</span>${this.#targetCounts.map(
+			({ type, statusField, statuses }) =>
+				html`<div class="role-row"><span class="role-phrase">${type}</span> ${listed(
+					statuses.map(({ label, value, total }) =>
+						linkTpl(
+							`${paneHref({ paneType: "type", persistedAs: type })}&x=${encodeURIComponent(`${statusField} = "${value}"`)}`,
+							`${label}${total === undefined ? "" : ` (${total})`}`,
+						),
+					),
+					" · ",
+				)}</div>`,
+		)}</div>`;
+	}
+
 	private renderRoles(): TemplateResult | typeof nothing {
 		const roles = roleEdgeLabelSet();
 		const seen = new Set<string>();

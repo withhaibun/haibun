@@ -202,6 +202,13 @@ export async function listRecords(label: string, why: string): Promise<CallStep.
 	return listed.ok ? listed : { ok: false, refusal: { ...listed.refusal, error: `${why}: ${listed.refusal.error}` } };
 }
 
+/** Returns the count of `label` records whose `statusField` equals `statusValue` at the page's access level, or the refusal. */
+export const statusCountRead = (label: string, statusField: string, statusValue: string): Promise<CallStep.TCallOutcome<number>> =>
+	CallStep.outcomeOf(async () => {
+		const res = await queryGraph({ label, accessLevel: appAccessLevel(), limit: 1, expression: `${statusField} = "${statusValue}"` });
+		return res.total;
+	});
+
 /** Returns actuality as the page reads it: what the site returns, and what the page holds where the site doesn't respond. A view
  *  reads actuality through it where the view is made. */
 export const pageActualityGraph = (): TActualityGraph => ({
