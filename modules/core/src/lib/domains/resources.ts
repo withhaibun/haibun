@@ -72,7 +72,6 @@ import {
 	RDFS_SUB_PROPERTY_OF,
 	RDF_VALUE,
 	SCHEMA_ACTION_STATUS,
-	SCHEMA_TARGET_COLLECTION,
 	SCHEMA_AUTHOR,
 	SCHEMA_DOMAIN_INCLUDES,
 	SCHEMA_DURATION,
@@ -88,6 +87,7 @@ import {
 	SCHEMA_SAME_AS,
 	SCHEMA_SHA256,
 	SCHEMA_STEP,
+	SCHEMA_TARGET_COLLECTION,
 	SEC_ALLOWED_ACTION,
 	SEC_CAPABILITY_ACTION,
 	SEC_CAPABILITY_PROPERTY,
@@ -955,8 +955,8 @@ export type THypermediaTopology = {
 	countedBy?: readonly string[];
 	/**
 	 * The days a store keeps ended records of this type by their `actionStatus` (for example, `completed` for 14 days
-	 * and `failed` for 30 days) before archiving and removing them. Absent means a type is retained only when it
-	 * declares `instrumentation`, at the store's retention.
+	 * and `failed` for 30 days) before archiving and removing them. Absent means the retention ticker removes the type's
+	 * ended records only where the type declares `instrumentation`, at the store's retention.
 	 */
 	retention?: Readonly<Record<string, number>>;
 	/**
@@ -1020,8 +1020,13 @@ export type TEditRevisions = (typeof EDIT_REVISIONS)[keyof typeof EDIT_REVISIONS
 export const HELD_BY = { inMemoryStore: "in-memory store", declarations: "declarations" } as const;
 export type THeldBy = (typeof HELD_BY)[keyof typeof HELD_BY];
 
-/** A call each record of a type offers: the step's method, the parameter that takes the record, and what the call does. */
-export type TOfferedCall = { method: string; param: string; summary: string } | { method: string; params: readonly string[]; summary: string };
+/** A call each record of a type offers: the step's method, and the parameter that takes the record by its id or the parameters
+ *  whose values the record's fields of the same names hold, and what the call does. */
+export const OfferedCallSchema = z.union([
+	z.object({ method: z.string(), param: z.string(), summary: z.string() }).strict(),
+	z.object({ method: z.string(), params: z.array(z.string()).readonly(), summary: z.string() }).strict(),
+]);
+export type TOfferedCall = z.infer<typeof OfferedCallSchema>;
 
 /**
  * A lightweight topology for a non-persisted domain whose fields range over registered persisted domains. Step input

@@ -161,7 +161,7 @@ function withOfferedLinks(vertex: Record<string, unknown>, declarations: TReadDe
 	const declaration = declarations.of(String(vertex[NODE_KEY.type]));
 	const id = declaration === undefined ? undefined : vertex[declaration.id];
 	if (declaration?.links === undefined || id === undefined) return vertex;
-	const links = offeredLinksOf(declaration.links, id);
+	const links = offeredLinksOf(declaration.links, id, vertex);
 	return Object.keys(links).length === 0 ? vertex : { ...vertex, [HYPERMEDIA.LINKS]: links };
 }
 

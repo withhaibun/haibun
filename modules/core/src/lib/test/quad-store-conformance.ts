@@ -18,6 +18,7 @@ import { COUNT_CEILING, MAX_PAGE_ROWS, readInPages } from "../domains/hypermedia
 import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, EDGE, LinkRelations, type TRegisteredDomain } from "../domains/resources.js";
 import { ChangedSinceRead, NotUnique, referenceTo } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
+import { readIdOf } from "../records/derivations/record-iri.js";
 
 /** The types the suite declares. */
 export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue" } as const;
@@ -411,10 +412,22 @@ export function describeQuadStore(
 
 			it("walks two pages with readInPages and returns every record once, with the last page's count", async () => {
 				await held(["c2", "c3", "c1"]);
-				const read = (from: number, to: number) => store.readRecords(query({ label: MEMO, sortOrder: "asc", offset: from, limit: to - from }));
-				const walked = await readInPages(read, 0, MAX_PAGE_ROWS, 2);
+				const read = ({ offset }: { offset: number }, limit: number) => store.readRecords(query({ label: MEMO, sortOrder: "asc", offset, limit }));
+				const walked = await readInPages(read, { offset: 0 }, MAX_PAGE_ROWS, 2);
 				expect(idsOf(walked.vertices)).toEqual(["c1", "c2", "c3"]);
 				expect({ total: walked.total, saturated: walked.saturated }).toEqual({ total: 3, saturated: false });
+			});
+
+			it("walks pages after ids from the empty id with readInPages, in the order of the ids on every page, whatever the records' times", async () => {
+				for (const [id, minute] of [
+					["c1", 3],
+					["c2", 2],
+					["c3", 1],
+				] as const)
+					await store.merge({ "@type": MEMO, id, generatedAtTime: `2026-01-01T00:0${minute}:00.000Z`, status: "open", accessLevel: Access.public });
+				const read = ({ after }: { after: string }, limit: number) => store.readRecords(query({ label: MEMO, sortOrder: "asc", after, limit, skipCount: true }));
+				const walked = await readInPages(read, { after: "", cursorOf: readIdOf }, MAX_PAGE_ROWS, 2);
+				expect(idsOf(walked.vertices)).toEqual(["c1", "c2", "c3"]);
 			});
 
 			it("reads named records in the order named, and leaves out an id it doesn't hold", async () => {

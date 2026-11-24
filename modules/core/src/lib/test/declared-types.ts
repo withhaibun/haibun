@@ -15,6 +15,7 @@ import {
 	OWNED_BODY,
 	type TContentField,
 	type TDomainDefinition,
+	type TOfferedCall,
 	type TRecordKey,
 } from "../domains/resources.js";
 import { accessBound, inCall, inStep, runInCall, writeBound, writesInFlight } from "../domains/capability-context.js";
@@ -43,6 +44,8 @@ export type TDeclaredType = {
 	contents?: readonly TContentField[];
 	/** Set where the type's records record what actuality did. */
 	observesActuality?: true;
+	/** The calls each record of the type offers, by the rel that names each, where the type declares one. */
+	links?: Readonly<Record<string, TOfferedCall>>;
 };
 
 /** Returns read declarations of the types `types` names. Each type's id field is the one it names or `id`, its filters
@@ -79,6 +82,7 @@ export function declaredTypes(types: Record<string, TDeclaredType>): TReadDeclar
 				...(type.keys === undefined ? {} : { keys: type.keys }),
 				...(type.contents === undefined ? {} : { contents: type.contents }),
 				...(type.observesActuality === undefined ? {} : { observesActuality: type.observesActuality }),
+				...(type.links === undefined ? {} : { links: type.links }),
 			};
 		},
 	};

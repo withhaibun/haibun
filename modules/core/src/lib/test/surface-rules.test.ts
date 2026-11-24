@@ -35,10 +35,10 @@ describe("the rules over a repository's text", () => {
 	});
 
 	it("finds a read of pages without a bound, apart from an export and a test", () => {
-		const unbounded = "readInPages(read, 0, Number.POSITIVE_INFINITY, 500);";
+		const unbounded = "readInPages(read, { offset: 0 }, Number.POSITIVE_INFINITY, 500);";
 		const texts: Record<string, string> = {
 			"src/reads.ts": unbounded,
-			"src/bounded.ts": "readInPages(read, 0, LIMIT, 500);",
+			"src/bounded.ts": "readInPages(read, { offset: 0 }, LIMIT, 500);",
 			"src/graph/pipelines/export-import.ts": unbounded,
 			"src/reads.test.ts": unbounded,
 		};

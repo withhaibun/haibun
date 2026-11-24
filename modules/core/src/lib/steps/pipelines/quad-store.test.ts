@@ -3,7 +3,7 @@ import { QuadStore, newStoreChain } from "./quad-store.js";
 import { heldRecordIri, storeDeclaring } from "../../test/declared-types.js";
 import { bucketOf } from "../derivations/quad-sample.js";
 import { GraphQuerySchema } from "../domains/quad-types.js";
-import { readUpTo } from "../../records/pipelines/record-reads.js";
+import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
 import { accessBound, runAuthorizedWith, runReadingAt, writeBound } from "../../domains/capability-context.js";
 import { readAction, readCeilingOf, writeAction } from "../../domains/actions.js";
@@ -445,5 +445,30 @@ describe("the sets of properties a type declares unique", () => {
 		const held = store();
 		const outcomes = await Promise.allSettled([1, 2, 3].map((n) => held.merge(placed(`r${n}`, "/lists/1", 5))));
 		expect(outcomes.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+	});
+});
+
+describe("the calls a record offers", () => {
+	const [DELIVERY, NOTICE] = ["Delivery", "Notice"];
+	const deliver = { method: "Stepper-deliver", params: ["inbox"], summary: "Deliver again" };
+	const store = () =>
+		storeDeclaring({
+			[DELIVERY]: { links: { approve: { method: "Stepper-approve", param: "delivery", summary: "Approve this delivery" }, deliver } },
+			[NOTICE]: { links: { deliver } },
+		});
+
+	it("are stated under _links, each with the params the record holds", async () => {
+		const held = store();
+		await held.create({ "@type": DELIVERY, id: "d-1", inbox: "https://example.org/inbox" });
+		expect((await recordOf(held, DELIVERY, "d-1"))?._links).toEqual({
+			approve: { method: "Stepper-approve", params: { delivery: { id: "d-1" } }, summary: "Approve this delivery" },
+			deliver: { method: "Stepper-deliver", params: { inbox: "https://example.org/inbox" }, summary: "Deliver again" },
+		});
+	});
+
+	it("leave out _links where the record doesn't hold the params of a call its type offers", async () => {
+		const held = store();
+		await held.create({ "@type": NOTICE, id: "n-1" });
+		expect(await recordOf(held, NOTICE, "n-1")).not.toHaveProperty("_links");
 	});
 });

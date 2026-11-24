@@ -260,6 +260,7 @@ import {
 	HAIBUN_NS,
 	HAIBUN_PREFIX,
 	fieldIri,
+	OfferedCallSchema,
 	type TRecordNamespace,
 	type TRegisteredDomain,
 } from "./resources.js";
@@ -330,13 +331,7 @@ const HypermediaConcernSchema = z.object({
 	/** UI metadata: slot, component, JS source, etc. */
 	ui: z.record(z.string(), z.unknown()).optional(),
 	/** The calls each record of the type offers (`topology.links`), by the rel that names each, which a client follows by its step. */
-	links: z.record(
-		z.string(),
-		z.union([
-			z.object({ method: z.string(), param: z.string(), summary: z.string() }).strict(),
-			z.object({ method: z.string(), params: z.array(z.string()), summary: z.string() }).strict(),
-		]),
-	),
+	links: z.record(z.string(), OfferedCallSchema),
 	/** The domain's human description, surfaced so the client can show what a type is. */
 	description: z.string(),
 });
@@ -596,47 +591,31 @@ export const COUNT_CEILING = 1_000;
 /** A page of records with the count of the read that returned it. */
 export type TCountedPage<T> = { vertices: readonly T[] } & TCounted;
 
-/** Reads the records from `start` to `end` in pages of at most `size` records, in order. Stops at the first page shorter than
- *  its span, which is the end of the data. Returns the records with the last page's count. */
-export async function readInPages<T>(
-	readPage: (from: number, to: number) => Promise<TCountedPage<T>>,
-	start: number,
-	end: number,
+/** Where a paged read starts: at an offset, or after an id of one type in the order of its ids, ascending. A keyset start reads
+ *  each later page after the id `cursorOf` returns for the last record of the page before. The empty id starts at the first record. */
+export type TPageStart<T> = { offset: number } | { after: string; cursorOf: (row: T) => string };
+
+/** Reads `count` records from `start` in pages of at most `size` records, in order: `readPage` reads `limit` records from where
+ *  each page starts. Stops at the first page shorter than its limit, which is the end of the data. Returns the records with the
+ *  last page's count. A keyset read states the same order on every page, so a record written or removed between two pages
+ *  doesn't move another past the read. */
+export async function readInPages<T, S extends { offset: number } | { after: string }>(
+	readPage: (at: S, limit: number) => Promise<TCountedPage<T>>,
+	start: S & TPageStart<T>,
+	count: number,
 	size: number,
 ): Promise<{ vertices: T[] } & TCounted> {
 	pageLimit("readInPages", size);
 	const vertices: T[] = [];
 	let last = counted(0);
-	for (let from = start; from < end; from += size) {
-		const to = Math.min(end, from + size);
-		const page = await readPage(from, to);
+	let at = start;
+	while (vertices.length < count) {
+		const limit = Math.min(size, count - vertices.length);
+		const page = await readPage(at, limit);
 		vertices.push(...page.vertices);
 		last = { total: page.total, saturated: page.saturated };
-		if (page.vertices.length < to - from) break;
-	}
-	return { vertices, ...last };
-}
-
-/** Reads up to `limit` records in pages of at most `size` using a keyset `after` cursor instead of an offset. */
-export async function readAfterPages<T>(
-	readPage: (limit: number, after?: string) => Promise<TCountedPage<T>>,
-	cursorOf: (row: T) => string,
-	limit: number,
-	size: number,
-): Promise<{ vertices: T[] } & TCounted> {
-	pageLimit("readAfterPages", size);
-	const vertices: T[] = [];
-	let last = counted(0);
-	let after: string | undefined;
-	while (vertices.length < limit) {
-		const take = Math.min(size, limit - vertices.length);
-		const page = await readPage(take, after);
-		vertices.push(...page.vertices);
-		last = { total: page.total, saturated: page.saturated };
-		if (page.vertices.length < take) break;
-		const tail = page.vertices.at(-1);
-		if (tail === undefined) break;
-		after = cursorOf(tail);
+		if (page.vertices.length < limit) break;
+		at = "cursorOf" in at ? { ...at, after: at.cursorOf(itemAt(page.vertices, page.vertices.length - 1)) } : { ...at, offset: at.offset + limit };
 	}
 	return { vertices, ...last };
 }
@@ -782,6 +761,23 @@ function countedFields(type: string, schema: z.ZodType | undefined, topology: TH
 	return fields;
 }
 
+/** Returns the retention `type` declares by its status field `status`. Throws where the field doesn't state its values as an enum,
+ *  where a key isn't one of those values, and where a number of days isn't a whole number above 0, since a store removes the records
+ *  of each status the retention names after its days. */
+function retentionOf(type: string, schema: z.ZodType, status: string, retention: Readonly<Record<string, number>>): Readonly<Record<string, number>> {
+	const field = unwrapToShape(schema)?.[status];
+	const inner = field === undefined ? undefined : unwrap(field).inner;
+	if (!(inner instanceof z.ZodEnum))
+		throw new Error(`${type} declares retention by ${status}, and its schema doesn't state the values of ${status} as an enum; state them with z.enum`);
+	const values: readonly unknown[] = inner.options;
+	const unheld = Object.keys(retention).filter((key) => !values.includes(key));
+	if (unheld.length > 0) throw new Error(`${type} declares retention for ${unheld.join(", ")}, which ${status} doesn't hold; name one of ${values.join(", ")}`);
+	const unwhole = Object.entries(retention).filter(([, days]) => !Number.isInteger(days) || days < 1);
+	if (unwhole.length > 0)
+		throw new Error(`${type} declares retention of ${unwhole.map(([key, days]) => `${days} days for ${key}`).join(", ")}; state the days as a whole number above 0`);
+	return retention;
+}
+
 /** Returns the sets of properties `type` declares unique. Throws for an empty set or a field its topology doesn't declare as a
  *  property, since a store compares the values a record's properties hold. */
 export function uniqueFieldsOf(type: string, topology: THypermediaTopology): readonly (readonly string[])[] {
@@ -806,7 +802,7 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 	const titledBy = new Map<string, TTitledBy>();
 	const instrumentation = new Set<string>();
 	const countedBy = new Map<string, readonly string[]>();
-	const retentions = new Map<string, Readonly<Record<string, number>>>();
+	const retentions = new Map<string, Readonly<Record<string, number>> | undefined>();
 	const uniqueFields = new Map<string, readonly (readonly string[])[]>();
 	const endings = new Map<string, TEnding>();
 	const fieldByRel = (type: string, rel: string): string | undefined => {
@@ -847,11 +843,12 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 			);
 		const ending = endingOf(type, topology, (rel) => fieldByRel(type, rel));
 		if (ending !== undefined) endings.set(type, ending);
-		if (topology.retention !== undefined) {
+		if (topology.retention === undefined) retentions.set(type, undefined);
+		else {
 			if (status === undefined) throw new Error(`${type} declares retention by actionStatus, and doesn't map a property to ${LinkRelations.ACTION_STATUS.rel}`);
 			if (fieldByRel(type, LinkRelations.ENDED_AT_TIME.rel) === undefined)
 				throw new Error(`${type} declares retention by actionStatus, and doesn't map a property to ${LinkRelations.ENDED_AT_TIME.rel}`);
-			retentions.set(type, topology.retention);
+			retentions.set(type, retentionOf(type, domain.schema, status, topology.retention));
 		}
 	}
 
@@ -877,7 +874,10 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 			if (fields === undefined) throw new Error(`${type} isn't a declared resource type, so it isn't counted by a field; declare the type`);
 			return fields;
 		},
-		retention: (type) => retentions.get(type),
+		retention: (type) => {
+			if (!retentions.has(type)) throw new Error(`${type} isn't a declared resource type, so it doesn't declare retention; declare the type`);
+			return retentions.get(type);
+		},
 		uniqueFields: (type) => {
 			const sets = uniqueFields.get(type);
 			if (sets === undefined) throw new Error(`${type} isn't a declared resource type, so it doesn't declare unique fields; declare the type`);

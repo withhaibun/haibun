@@ -189,7 +189,8 @@ function makePagedSource<T>(opts: TPagedSourceOptions<T>): TPagedSource<T> {
 		// A partial first page holds that page's first rows, so the read starts after them.
 		const partial = pages.get(firstPage);
 		const held = partial === undefined ? [] : partial;
-		const rows = [...held, ...(await readInPages(opts.fetch, startRow + held.length, endRow, MAX_PAGE_ROWS)).vertices];
+		const from = startRow + held.length;
+		const rows = [...held, ...(await readInPages(({ offset }, limit) => opts.fetch(offset, offset + limit), { offset: from }, endRow - from, MAX_PAGE_ROWS)).vertices];
 		readEnd = Math.max(readEnd, startRow + rows.length);
 		if (rows.length < endRow - startRow) dataEnd = startRow + rows.length; // the read reached the end of the data
 		for (let p = firstPage; p <= lastPage; p++) {

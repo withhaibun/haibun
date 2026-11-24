@@ -53,8 +53,8 @@ export function readerOf(store: IQuadStore, asOf?: readonly number[]): TReader {
 		},
 		// A type's records are read in pages through the store's read of records, which every store serves, up to the ceiling.
 		records: async (label) => {
-			const read = (from: number, to: number) => store.readRecords(GraphQuerySchema.parse({ label, offset: from, limit: to - from, skipCount: true }));
-			const { vertices } = await readInPages(read, 0, REASONING_READ_CEILING + 1, MAX_PAGE_ROWS);
+			const read = ({ offset }: { offset: number }, limit: number) => store.readRecords(GraphQuerySchema.parse({ label, offset, limit, skipCount: true }));
+			const { vertices } = await readInPages(read, { offset: 0 }, REASONING_READ_CEILING + 1, MAX_PAGE_ROWS);
 			const facts = vertices.slice(0, REASONING_READ_CEILING).flatMap((record) => factsOfRecord(label, record).filter(heldAt));
 			return { facts, truncated: vertices.length > REASONING_READ_CEILING };
 		},

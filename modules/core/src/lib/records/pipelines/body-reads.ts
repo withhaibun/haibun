@@ -7,6 +7,7 @@ import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { BodyTextSchema, LinkedBodySchema, type TLinkedBody } from "../domains/body.js";
 import { bodiesOfRecord, formIn } from "../derivations/bodies.js";
 import { maximalText } from "../derivations/body-text.js";
+import { readIdOf } from "../derivations/record-iri.js";
 import { readUpTo, unitOf, type TRecordReader } from "./record-reads.js";
 
 /** Reads the bodies of one record, with their text, in one read of the record's unit: the bodies it owns, or a Body itself. Returns
@@ -48,15 +49,15 @@ export function bodyByMediaType(store: TRecordReader, record: { label: string; i
 	return bodyByMediaTypes(store, record, [mediaType], accessLevel);
 }
 
-/** Reads the text of the form in `mediaType` of a body of each record of `label` that `ids` names: the body edges of each
- *  record, read by its id, and the bodies those edges reach, in one read by id. Returns the text by the id of each record
- *  that holds a form in that media type, the first where it holds several, as `bodyByMediaType` reads one record's. */
+/** Reads the text of the form in `mediaType` of a body of each record of `label` that `ids` names, in one read of the records'
+ *  units by their ids. Returns the text by the id of each record that holds a form in that media type, the first where it holds
+ *  several, as `bodyByMediaType` reads one record's. */
 export async function bodiesByMediaType(store: TRecordReader, label: string, ids: readonly string[], mediaType: string): Promise<Map<string, string>> {
 	const texts = new Map<string, string>();
 	const unique = [...new Set(ids)];
 	if (unique.length === 0) return texts;
 	for (const unit of await readUpTo(store, { label, named: unique, owned: true }, unique.length)) {
-		const id = typeof unit.id === "string" ? unit.id : String(unit.messageId);
+		const id = readIdOf(unit);
 		const body = bodyIn(bodiesOfRecord(label, { ...unit, id }), [mediaType]);
 		const text = body === undefined ? undefined : formIn(body, [mediaType]);
 		if (text !== undefined) texts.set(id, text);

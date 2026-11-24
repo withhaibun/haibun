@@ -91,12 +91,23 @@ export type TReadDeclaration = {
 	nameFrom?: string;
 };
 
-/** Returns the links of the calls a record offers: under each call's rel, its step's method, the parameter that takes the record by
- *  its id, and what the call does. A store that writes records attaches them to each record it reads, and a page's store holds
- *  them as the instance served them. */
-export const offeredLinksOf = (calls: Readonly<Record<string, TOfferedCall>>, id: unknown): Record<string, unknown> =>
+/** Returns the params of a call a record of id `id` and fields `record` offers: the record by its id under the call's `param`, or
+ *  under each of its `params` the record's field of that name. Returns undefined where the record doesn't hold one of the fields. */
+function offeredParams(call: TOfferedCall, id: unknown, record: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
+	if ("param" in call) return { [call.param]: { id } };
+	const held = call.params.flatMap((param) => (record[param] === undefined ? [] : [[param, record[param]] as const]));
+	return held.length === call.params.length ? Object.fromEntries(held) : undefined;
+}
+
+/** Returns the links of the calls a record offers: under each call's rel, its step's method, its params as `offeredParams` reads
+ *  them from the record, and what the call does. A record that doesn't hold a call's params doesn't offer it. A store that writes
+ *  records attaches them to each record it reads, and a page's store holds them as the instance served them. */
+export const offeredLinksOf = (calls: Readonly<Record<string, TOfferedCall>>, id: unknown, record: Readonly<Record<string, unknown>>): Record<string, unknown> =>
 	Object.fromEntries(
-		Object.entries(calls).flatMap(([rel, call]) => ("param" in call ? [[rel, { method: call.method, params: { [call.param]: { id } }, summary: call.summary }]] : [])),
+		Object.entries(calls).flatMap(([rel, call]) => {
+			const params = offeredParams(call, id, record);
+			return params === undefined ? [] : [[rel, { method: call.method, params, summary: call.summary }]];
+		}),
 	);
 
 /** What a store reads by: the types and relations it holds, each type's declaration, and the `@id` a read states for each record
@@ -306,7 +317,7 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 
 /** Returns why a read that states `after` isn't read, or undefined where it is. A page after an id is a page of one type in the order
  *  of its ids, ascending, so a read that orders or windows its page another way doesn't state it. */
-function keysetRefusal({ after, label, sortBy, sortOrder, offset, perType, named, textQuery, references, referencedBy }: TGraphQuery): string | undefined {
+export function keysetRefusal({ after, label, sortBy, sortOrder, offset, perType, named, textQuery, references, referencedBy }: TGraphQuery): string | undefined {
 	if (after === undefined) return undefined;
 	// A read after an id orders and windows its page by the id alone, so each of these, which order or window a page, is refused.
 	const ordering = { sortBy, perType, named, textQuery, references, referencedBy };

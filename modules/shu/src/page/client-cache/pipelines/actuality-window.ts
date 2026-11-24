@@ -79,8 +79,8 @@ async function side(
 	const sortOrder = direction === "before" ? "desc" : "asc";
 	const parts = [...when, ...shown];
 	const expression = parts.length === 0 ? {} : { expression: allOf(parts) };
-	const readPage = (from: number, to: number) => graph.query({ label, ...expression, sortBy: timeField, sortOrder, offset: from, limit: to - from, skipCount: true });
-	return (await readInPages(readPage, 0, limit, MAX_PAGE_ROWS)).vertices;
+	const readPage = ({ offset }: { offset: number }, rows: number) => graph.query({ label, ...expression, sortBy: timeField, sortOrder, offset, limit: rows, skipCount: true });
+	return (await readInPages(readPage, { offset: 0 }, limit, MAX_PAGE_ROWS)).vertices;
 }
 
 /**

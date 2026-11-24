@@ -1,8 +1,11 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { describe, it, expect } from "vitest";
 import { storeDeclaring } from "../../test/declared-types.js";
-import { GraphQuerySchema } from "../../steps/domains/quad-types.js";
-import { recordWithEdges, unitOf } from "./record-reads.js";
+import { z } from "zod";
+import { GraphQuerySchema, type TGraphQuery } from "../../steps/domains/quad-types.js";
+import { referenceTo } from "../domains/unit.js";
+import { bodiesByMediaType } from "./body-reads.js";
+import { outgoingEdgesOf, readUpTo, recordWithEdges, requireRecord, unitOf, type TRecordReader } from "./record-reads.js";
 
 const [NOTE, RESOURCE, SELECTOR, BODY] = ["Note", "SpecificResource", "TextQuoteSelector", "Body"];
 /** A Note owns its Body and the SpecificResource it anchors, which owns its selector. */
@@ -44,5 +47,86 @@ describe("a read of a unit", () => {
 
 	it("is refused for a read that doesn't name its records", async () => {
 		await expect(store().readRecords(GraphQuerySchema.parse({ label: NOTE, owned: true }))).rejects.toThrow("name the records in named");
+	});
+});
+
+const [SOURCE, TARGET, MEMO, MESSAGE] = ["Source", "Target", "Memo", "Message"];
+
+/** Returns a reader that reads through `store` and holds each query it reads. */
+const watched = (store: TRecordReader): TRecordReader & { reads: TGraphQuery[] } => {
+	const reads: TGraphQuery[] = [];
+	return { reads, readRecords: (query) => (reads.push(query), store.readRecords(query)) };
+};
+
+describe("a read of a record's outgoing edges", () => {
+	it("is refused where the record reaches more records than the read returns, below the count's ceiling", async () => {
+		const held = storeDeclaring({ [SOURCE]: { relations: { refers: [TARGET] } }, [TARGET]: {} });
+		const targets = Array.from({ length: 201 }, (_, n) => `t-${n}`);
+		for (const id of targets) await held.create({ "@type": TARGET, id });
+		await held.create({ "@type": SOURCE, id: "s-1", refers: targets.map((id) => referenceTo(TARGET, id)) });
+		await expect(outgoingEdgesOf(held, SOURCE, "s-1")).rejects.toThrow("Source(s-1) holds 201 outgoing edges, past the 200 limit of outgoingEdgesOf");
+	});
+});
+
+describe("readUpTo", () => {
+	const TIMES = [
+		["m-1", "03"],
+		["m-2", "02"],
+		["m-3", "01"],
+	] as const;
+	const memos = async () => {
+		const held = storeDeclaring({ [MEMO]: { filters: ["generatedAtTime"] } });
+		for (const [id, minute] of TIMES) await held.create({ "@type": MEMO, id, generatedAtTime: `2026-01-01T00:${minute}:00.000Z` });
+		return held;
+	};
+
+	it("reads an ascending read of one type after ids from the empty id, in the order of the ids", async () => {
+		const reader = watched(await memos());
+		const read = await readUpTo(reader, { label: MEMO, sortOrder: "asc" }, 3);
+		expect(read.map(({ id }) => id)).toEqual(["m-1", "m-2", "m-3"]);
+		expect(reader.reads.map(({ after }) => after)).toEqual([""]);
+	});
+
+	it("reads any other read from its offset, in its sort", async () => {
+		const reader = watched(await memos());
+		expect((await readUpTo(reader, { label: MEMO }, 3)).map(({ id }) => id)).toEqual(["m-1", "m-2", "m-3"]);
+		expect((await readUpTo(reader, { label: MEMO, sortBy: "generatedAtTime", sortOrder: "asc" }, 3)).map(({ id }) => id)).toEqual(["m-3", "m-2", "m-1"]);
+		expect(reader.reads.map(({ after, offset }) => ({ after, offset }))).toEqual([
+			{ after: undefined, offset: 0 },
+			{ after: undefined, offset: 0 },
+		]);
+	});
+
+	it("is refused where the store holds more records of the read than its bound", async () => {
+		await expect(readUpTo(await memos(), { label: MEMO, sortOrder: "asc" }, 2)).rejects.toThrow("the read of Memo holds more than its bound of 2 records");
+	});
+});
+
+describe("requireRecord", () => {
+	const MemoSchema = z.object({ id: z.string() }).passthrough();
+	it("returns the record the store holds, and throws the missing text where it doesn't hold it", async () => {
+		const held = storeDeclaring({ [MEMO]: { schema: MemoSchema } });
+		await held.create({ "@type": MEMO, id: "m-1" });
+		expect(await requireRecord(held, { label: MEMO, schema: MemoSchema }, "m-1", "m-1 is missing")).toMatchObject({ id: "m-1" });
+		await expect(requireRecord(held, { label: MEMO, schema: MemoSchema }, "m-2", "m-2 is missing")).rejects.toThrow("m-2 is missing");
+	});
+});
+
+describe("bodiesByMediaType", () => {
+	it("reads the units of the named records in one read, and returns each text by the id the record's type identifies it by", async () => {
+		const held = storeDeclaring({
+			[MESSAGE]: { id: "messageKey", edges: { hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, observesActuality: false } } },
+			[BODY]: {},
+		});
+		for (const key of ["k-1", "k-2"])
+			await held.create({ "@type": MESSAGE, messageKey: key, hasBody: { id: `${key}-body`, content: `the text of ${key}`, mediaType: MEDIA_TYPE.plain } });
+		const reader = watched(held);
+		expect(await bodiesByMediaType(reader, MESSAGE, ["k-1", "k-2", "k-3"], MEDIA_TYPE.plain)).toEqual(
+			new Map([
+				["k-1", "the text of k-1"],
+				["k-2", "the text of k-2"],
+			]),
+		);
+		expect(reader.reads).toHaveLength(1);
 	});
 });

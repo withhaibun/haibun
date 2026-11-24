@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import type { TRecordType } from "../../steps/domains/quad-types.js";
-import { digestedFilters, endFieldOf, indexedFields, MAX_PAGE_ROWS, readAfterPages, readInPages, type TCounted } from "../../domains/hypermedia.js";
+import { digestedFilters, endFieldOf, indexedFields, MAX_PAGE_ROWS, readInPages, statedTotal, type TCounted } from "../../domains/hypermedia.js";
 import type { TListItem } from "../../domains/lists.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import {
@@ -26,7 +26,8 @@ import {
 } from "../../steps/domains/quad-types.js";
 import { type IQuadStore } from "../../steps/ports.js";
 import { isPersisted, type AccessQueryLevel, type TDomainDefinition, type TDomainMembers } from "../../domains/resources.js";
-import { ownedEdges, readFromRecords, recordsOfQuads, type TReadDeclarations } from "../derivations/read-records.js";
+import { keysetRefusal, ownedEdges, readFromRecords, recordsOfQuads, type TReadDeclarations } from "../derivations/read-records.js";
+import { readIdOf } from "../derivations/record-iri.js";
 
 /** The store port's read function. */
 export type TRecordReader = Pick<IQuadStore, "readRecords">;
@@ -35,7 +36,7 @@ export type TRecordReader = Pick<IQuadStore, "readRecords">;
 type TPatternRead = (pattern: TQuadPattern) => Promise<TQuad[]>;
 
 /** The most records one read of a record's outgoing edges returns. The page states its count, so a record with more edges
- *  states `saturated`. */
+ *  states a total past the records the page holds. */
 const OUTGOING_EDGE_LIMIT = 200;
 
 /** A record, its outgoing edges, the count of its outgoing edges and the count of the records that reference it. */
@@ -114,7 +115,7 @@ const outgoingRead = (label: string, id: string, accessLevel: AccessQueryLevel |
  *  outgoing edges than `OUTGOING_EDGE_LIMIT`. */
 export async function outgoingEdgesOf(store: TRecordReader, label: string, id: string, accessLevel?: AccessQueryLevel): Promise<Array<TQuadEdge & { direction: "out" }>> {
 	const read = await store.readRecords(outgoingRead(label, id, accessLevel));
-	if (read.saturated) throw new Error(`${label}(${id}) holds ${read.total} outgoing edges, past the ${OUTGOING_EDGE_LIMIT} limit of outgoingEdgesOf`);
+	if (read.total > read.vertices.length) throw new Error(`${label}(${id}) holds ${statedTotal(read)} outgoing edges, past the ${OUTGOING_EDGE_LIMIT} limit of outgoingEdgesOf`);
 	return edgesOf(read.vertices, "out");
 }
 
@@ -149,7 +150,7 @@ export async function unitOf(store: TRecordReader, label: string, id: string, ac
 /**
  * Reads one record with its edges in three reads: the record's unit, the records it references with the relations that reach
  * each, and the count of the records that reference it. Returns undefined where the store doesn't hold the record at the
- * level. The outgoing edges state their count, so a record with more than `OUTGOING_EDGE_LIMIT` edges states `saturated`.
+ * level. The outgoing edges state their count, so a record with more than `OUTGOING_EDGE_LIMIT` edges states a total past them.
  * A view renders a record's text from the bodies its unit embeds.
  */
 export async function recordWithEdges(store: TRecordReader, label: string, id: string, accessLevel?: AccessQueryLevel): Promise<TRecordWithEdges | undefined> {
@@ -178,32 +179,26 @@ export async function incomingEdges(
 	return { edges: edgesOf(page.vertices, "in"), total: page.total, saturated: page.saturated };
 }
 
-/** Reads the records of a read, a page at a time from the read's offset, up to `bound` records. Throws where the store holds
- *  more than `bound` records of the read, since a caller that acted on part of what it reads would act on part of the records,
- *  and throws for a `perType` read, which states the first records of each type. */
+/** The id before every record's id, from which a keyset read of a type starts. */
+const FIRST_ID = "";
+
+/** Reads the records of a read, a page at a time, up to `bound` records. A read that `keysetRefusal` admits reads each page after
+ *  the last id of the page before, from the id it states or the first, and any other read reads from its offset. Throws where the
+ *  store holds more than `bound` records of the read, since a caller that acted on part of what it reads would act on part of the
+ *  records, and throws for a `perType` read, which states the first records of each type. */
 export async function readUpTo(store: TRecordReader, input: TGraphQueryInput, bound: number): Promise<Record<string, unknown>[]> {
 	const query = GraphQuerySchema.parse(input);
 	if (query.perType !== undefined) throw new Error("readUpTo reads the records of a read, and a perType read states the first records of each type");
-	const { offset } = statedQuery(query);
-	const keysetEligible =
-		offset === 0 &&
-		query.after === undefined &&
-		query.label !== undefined &&
-		query.sortOrder === SortOrderSchema.enum.asc &&
-		query.sortBy === undefined &&
-		query.named === undefined &&
-		query.textQuery === undefined &&
-		query.references === undefined &&
-		query.referencedBy === undefined &&
-		query.fields === undefined;
-	const { vertices } = keysetEligible
-		? await readAfterPages(
-				(limit, after) => store.readRecords({ ...query, limit, ...(after === undefined ? {} : { after }), skipCount: true }),
-				(row) => String(typeof row.id === "string" ? row.id : row.messageId),
-				bound + 1,
-				MAX_PAGE_ROWS,
-			)
-		: await readInPages((from, to) => store.readRecords({ ...query, offset: from, limit: to - from, skipCount: true }), offset, offset + bound + 1, MAX_PAGE_ROWS);
+	const after = query.after === undefined ? FIRST_ID : query.after;
+	const { vertices } =
+		keysetRefusal({ ...query, after }) === undefined
+			? await readInPages((at, limit) => store.readRecords({ ...query, after: at.after, limit, skipCount: true }), { after, cursorOf: readIdOf }, bound + 1, MAX_PAGE_ROWS)
+			: await readInPages(
+					(at, limit) => store.readRecords({ ...query, offset: at.offset, limit, skipCount: true }),
+					{ offset: statedQuery(query).offset },
+					bound + 1,
+					MAX_PAGE_ROWS,
+				);
 	if (vertices.length > bound)
 		throw new Error(`the read of ${query.label === undefined ? "records" : query.label} holds more than its bound of ${bound} records; narrow it by a field, an edge or a level`);
 	return vertices;

@@ -20,3 +20,11 @@ export function recordOfIri(iri: unknown): { prefix: string; lowerLabel: string;
 	const named = typeof iri === "string" ? RECORD_IRI.exec(iri) : null;
 	return named === null ? undefined : { prefix: itemAt(named, 1), lowerLabel: itemAt(named, 2), id: decodeURIComponent(itemAt(named, 3)) };
 }
+
+/** Returns the id a read record's `@id` states. Every store states each record it reads with its record IRI, which holds the
+ *  value of the id field the record's type names. Throws where the `@id` isn't a record IRI. */
+export function readIdOf(record: Readonly<Record<string, unknown>>): string {
+	const named = recordOfIri(record["@id"]);
+	if (named === undefined) throw new Error(`a read record states its record IRI in @id, and this one states ${JSON.stringify(record["@id"])}`);
+	return named.id;
+}
