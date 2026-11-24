@@ -4,6 +4,7 @@
  * these functions, so each read states its bound, its count and its order.
  */
 import { z } from "zod";
+import type { TRecordType } from "../../steps/domains/quad-types.js";
 import { digestedFilters, endFieldOf, indexedFields, MAX_PAGE_ROWS, readInPages, type TCounted } from "../../domains/hypermedia.js";
 import type { TListItem } from "../../domains/lists.js";
 import type { TWorld } from "../../actuality/domains/world.js";
@@ -124,6 +125,19 @@ const namedRead = (label: string, id: string, accessLevel: AccessQueryLevel | un
 /** Reads one record by its type and id. Returns undefined where the store doesn't hold the record at the level. */
 export async function recordOf(store: TRecordReader, label: string, id: string, accessLevel?: AccessQueryLevel): Promise<Record<string, unknown> | undefined> {
 	return (await store.readRecords(namedRead(label, id, accessLevel, false))).vertices[0];
+}
+
+/** Reads the record `id` names through `type`, throwing `missing` when the store doesn't hold it. */
+export async function requireRecord<S extends z.ZodType>(
+	store: { readRecord(type: TRecordType<S>, id: string, accessLevel?: AccessQueryLevel): Promise<z.output<S> | undefined> },
+	type: TRecordType<S>,
+	id: string,
+	missing: string,
+	accessLevel?: AccessQueryLevel,
+): Promise<z.output<S>> {
+	const record = await store.readRecord(type, id, accessLevel);
+	if (record === undefined) throw new Error(missing);
+	return record;
 }
 
 /** Reads one unit in one read: the record its type and id name, with each record it owns embedded under the edge that owns it,
