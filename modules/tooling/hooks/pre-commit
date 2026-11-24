@@ -1,15 +1,24 @@
 #!/bin/sh
-# Lint and the unit tests, which a commit must pass. CI runs them with the build and the groups of features.
-# A commit that changes only markdown files runs the linter and rules suite, skipping compilation and broader unit tests.
+# Lint and the unit tests a commit reaches, which it must pass. CI runs every unit test with the build and the groups of features.
+# A commit that changes only markdown files runs the linter and the rules suite, without compilation or other unit tests.
+# Any other commit runs the unit tests whose files import a staged file, through vitest's module graph, with the suites under
+# scripts/, which read the whole repository. A staged package manifest, lockfile, vitest config or tsconfig changes how each
+# test runs, so it runs every unit test.
 set -e
 
-staged=$(git diff --cached --name-only)
+staged=$(git diff --cached --name-only --diff-filter=d)
 non_docs=$(printf '%s\n' "$staged" | grep -v -E '\.(md|markdown)$' || true)
+everything=$(printf '%s\n' "$staged" | grep -E '(^|/)(package\.json|package-lock\.json|vitest\.config\.ts|tsconfig[^/]*\.json)$' || true)
 
 if [ -n "$staged" ] && [ -z "$non_docs" ]; then
 	npx biome check .
 	npx vitest run scripts/rules.test.ts
-else
+elif [ -n "$everything" ]; then
 	npm run lint
 	npx vitest run --project unit
+else
+	npm run lint
+	# One run reads the module graph once: the staged files and the suites under scripts/, which a run of related runs as tests.
+	# shellcheck disable=SC2086
+	npx vitest related --run --project unit --passWithNoTests $non_docs scripts/*.test.ts
 fi
