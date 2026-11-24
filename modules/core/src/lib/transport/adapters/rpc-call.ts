@@ -71,10 +71,12 @@ export async function postRpc(
 	return await fetch(call.url, { ...call.init, signal: stream?.signal });
 }
 
+const HANDSHAKE_TIMEOUT_MS = 5_000;
+
 /** Sends the handshake to the host at `base` and returns the host's response. */
-export async function handshakeAt(base: string, send: typeof fetch): Promise<THandshake> {
+export async function handshakeAt(base: string, send: typeof fetch, signal?: AbortSignal): Promise<THandshake> {
 	const call = await buildRpcCall(base, { id: `${ACTION_BEGIN}-${Date.now()}`, method: ACTION_BEGIN, params: {} }, provesNothing);
-	const answered = await answerBody(ACTION_BEGIN, await send(call.url, call.init));
+	const answered = await answerBody(ACTION_BEGIN, await send(call.url, { ...call.init, signal: signal === undefined ? AbortSignal.timeout(HANDSHAKE_TIMEOUT_MS) : signal }));
 	// A response at another protocol version is refused for its version before the rest of the response is parsed.
 	const otherProtocol = protocolRefusal(RPC_PROTOCOL, StatedSchema.safeParse(answered).data?.protocol);
 	if (otherProtocol) throw new RefusedCall(otherProtocol);

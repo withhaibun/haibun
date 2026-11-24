@@ -97,7 +97,7 @@ export class RpcClient {
 		// The envelope carries this caller's read ceiling (`readingAt`), so the host doesn't respond wider than the reader may
 		// see. The host reads at the narrower of this ceiling and its own. The call is signed once before the first send. A
 		// signing refusal comes from this process and isn't a network fault, so only the send is retried.
-		const envelope = { id: `rpc-${Date.now()}`, method, params, under, readingAt: readingAt(), writingAt: callWriteLevel(), actualityId: await this.actualityId() };
+		const envelope = { id: `rpc-${Date.now()}`, method, params, under, readingAt: readingAt(), writingAt: callWriteLevel(), actualityId: await this.actualityId(opts?.signal) };
 		const call = await buildRpcCall(this.baseUrl, envelope, this.proving(opts?.action));
 		const outcome = await this.withRetry(async (signal): Promise<{ answered: unknown } | RpcError> => {
 			const res = await this.send(call.url, { ...call.init, signal });
@@ -109,16 +109,16 @@ export class RpcClient {
 	}
 
 	/** Performs the instance's handshake and returns its hostId, site principal and actualityId. Every later call states that actualityId. */
-	async handshake(): Promise<THandshake> {
-		const answered = await handshakeAt(this.baseUrl, this.send);
+	async handshake(signal?: AbortSignal): Promise<THandshake> {
+		const answered = await handshakeAt(this.baseUrl, this.send, signal === undefined ? AbortSignal.timeout(this.timeoutMs) : signal);
 		this.actuality = Promise.resolve(answered.actualityId);
 		return answered;
 	}
 
 	/** Returns the actualityId this client's calls state. It reads the instance's last handshake and performs a handshake
 	 *  when one hasn't completed. A failed handshake clears it, so the next call performs another. */
-	private actualityId(): Promise<TActualityId> {
-		this.actuality ??= this.handshake().then(
+	private actualityId(signal?: AbortSignal): Promise<TActualityId> {
+		this.actuality ??= this.handshake(signal).then(
 			({ actualityId }) => actualityId,
 			(err: unknown) => {
 				this.actuality = undefined;

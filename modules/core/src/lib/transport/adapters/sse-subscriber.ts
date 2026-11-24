@@ -34,7 +34,10 @@
  */
 
 import { MEDIA_TYPE } from "../../domains/media-types.js";
+import { backoffMs } from "../../domains/pacing.js";
 import { ACTUALITY_HEADER, type TActualityId } from "../domains/rpc-wire.js";
+
+const MAX_RECONNECT_DELAY_MS = 60_000;
 import { z } from "zod";
 import { HaibunEvent, type THaibunEvent } from "../../domains/protocol.js";
 import { failFastOrLog } from "../../domains/dev-mode.js";
@@ -81,6 +84,7 @@ export class SseSubscriber {
 	private closed = false;
 	private lastEventAt: number | null = null;
 	private connectedAt: number | null = null;
+	private reconnectAttempts = 0;
 	private readonly followers: StreamListeners<THaibunEvent>;
 
 	constructor(config: SseSubscriberConfig) {
@@ -122,6 +126,7 @@ export class SseSubscriber {
 				return;
 			}
 			if (!res.ok || !res.body) throw new Error(`the stream at ${this.url} responded with status ${res.status}`);
+			this.reconnectAttempts = 0;
 			this.followers.becameOpen();
 			for await (const data of sseData(res.body)) this.received(data);
 		} catch {
@@ -143,10 +148,12 @@ export class SseSubscriber {
 		this.followers.broke();
 		this.reading = null;
 		if (!retry || this.closed || this.reconnectTimer) return;
+		this.reconnectAttempts += 1;
+		const delayMs = backoffMs({ firstMs: this.reconnectDelayMs, mostMs: MAX_RECONNECT_DELAY_MS }, this.reconnectAttempts);
 		this.reconnectTimer = setTimeout(() => {
 			this.reconnectTimer = null;
 			this.connect();
-		}, this.reconnectDelayMs);
+		}, delayMs);
 	}
 
 	subscribe(handler: (event: THaibunEvent) => void, filter?: (event: THaibunEvent) => boolean): () => void {

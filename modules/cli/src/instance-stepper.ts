@@ -23,7 +23,7 @@
  *
  * Runs are held in their own map. endFeature terminates runs under the same condition as instances.
  */
-import type { THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { ACTION_BEGIN, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import type { ChildProcess } from "node:child_process";
 import path from "path";
 import { z } from "zod";
@@ -475,11 +475,14 @@ export default class InstanceStepper extends AStepper implements IHasCycles {
 	 *  attempt made after the child stopped doesn't respond as ready. */
 	private async awaitBegin(url: string, serving: boolean, stopped: () => string | undefined): Promise<THandshake | { stopped: string }> {
 		const { clock } = this.getWorld();
+		const BEGIN_DEADLINE_MS = 60_000;
+		const deadline = clock.now() + BEGIN_DEADLINE_MS;
 		for (;;) {
 			const reason = stopped();
 			const begun = await begins(url);
 			if (begun !== undefined && (begun.serving || !serving)) return begun;
 			if (reason !== undefined) return { stopped: reason };
+			if (clock.now() >= deadline) return { stopped: `${url} didn't respond to ${ACTION_BEGIN} within ${BEGIN_DEADLINE_MS}ms` };
 			await clock.wait(READY_POLL_MS);
 		}
 	}
