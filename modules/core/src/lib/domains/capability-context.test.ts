@@ -6,6 +6,7 @@
  * running. Work that ticks on its own therefore runs under a capability it sets instead of the step's.
  */
 import { readFileSync } from "node:fs";
+import { recordChange, stepWrites } from "../steps/domains/contract.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
 	actsAsItself,
@@ -20,6 +21,8 @@ import {
 	runAuthorizedWith,
 	runInCall,
 	runReadingAt,
+	writesInFlight,
+	writingAsCycle,
 	shownTo,
 	type TCallContext,
 } from "./capability-context.js";
@@ -106,6 +109,21 @@ describe("the ceiling a read runs under", () => {
 				expect(readingAt(), "a scope that doesn't state a level keeps the ceiling in force").toBe("opened");
 			});
 		});
+	});
+});
+
+describe("a cycle that writes as its own act", () => {
+	const changes = [recordChange("Delivery")];
+
+	it("writes under its own changes in place of the contract of the step in flight, which leaves them out", () => {
+		const stepContract = stepWrites({ contract: { changes: [recordChange("Note")] } }, "Writer", () => undefined);
+		const writes = runInCall(inStep(inCall(), { seqPath: "0.1", reportsAt: undefined, writes: stepContract }), () => writingAsCycle("Cycler", changes, () => writesInFlight()));
+		expect(writes?.step, "the cycle's writes").toBe("Cycler");
+		expect(writes?.changes).toEqual(stepWrites({ contract: { changes } }, "Cycler", () => undefined)?.changes);
+	});
+
+	it("runs as it is outside a call", () => {
+		expect(writingAsCycle("Cycler", changes, () => inCall())).toBeUndefined();
 	});
 });
 

@@ -7,8 +7,8 @@ const SPEC = { name: "peer", image: "example/peer:1.0.0", environment: { PEER_PO
 
 /** Ports whose address returns a success status after `succeedsAfter` GETs, holding each call and each line logged, on a clock whose
  *  wait moves its time. A name holds a container of `labels` before the start, and the started container until a removal or until it
- *  `stops`. The host holds the image where `imageHeld` states it. */
-function recorded(succeedsAfter: number, labels?: Record<string, string> | null, stops = false, imageHeld = true) {
+ *  `stops`. */
+function recorded(succeedsAfter: number, labels?: Record<string, string> | null, stops = false) {
 	const calls: [string, ...unknown[]][] = [];
 	const logged: string[] = [];
 	let now = 0;
@@ -16,8 +16,6 @@ function recorded(succeedsAfter: number, labels?: Record<string, string> | null,
 	let held = labels;
 	const ports: TContainerPorts = {
 		containers: {
-			holds: async () => imageHeld,
-			pull: async (image) => void calls.push(["pull", image]),
 			start: (spec) => {
 				calls.push(["start", spec]);
 				held = stops ? undefined : { [CONTAINER_LABEL]: spec.name };
@@ -46,16 +44,13 @@ describe("a container a feature starts", () => {
 		expect(reads(), "a GET until one succeeds").toBe(4);
 	});
 
-	it("pulls an image the host doesn't hold before it starts, and logs each stage, with how long the wait has taken", async () => {
-		const waits = CONTAINER_READY.reportEveryMs / CONTAINER_READY.everyMs;
-		const { ports, calls, logged } = recorded(waits + 1, undefined, false, false);
+	it("logs its start and how long the container took to serve", async () => {
+		const waits = 10;
+		const { ports, logged } = recorded(waits);
 		await startContainer(ports, SPEC);
-		expect(calls.map(([call]) => call)).toEqual(["pull", "start"]);
 		expect(logged).toEqual([
-			`pulling ${SPEC.image}, which this host doesn't hold yet`,
-			`starting the container ${SPEC.name} from ${SPEC.image}, and waiting for a GET of ${SPEC.ready} to succeed`,
-			`waiting for ${SPEC.name} at ${SPEC.ready}: ${CONTAINER_READY.reportEveryMs / 1000} s of ${CONTAINER_READY.withinMs / 1000} s`,
-			`the container ${SPEC.name} serves at ${SPEC.ready}, ${Math.round((CONTAINER_READY.reportEveryMs + CONTAINER_READY.everyMs) / 1000)} s after it started`,
+			`starting the container ${SPEC.name} from ${SPEC.image}, pulled where this host doesn't hold it, and waiting for a GET of ${SPEC.ready} to succeed`,
+			`the container ${SPEC.name} serves at ${SPEC.ready}, ${Math.round((waits * CONTAINER_READY.everyMs) / 1000)} s after it started`,
 		]);
 	});
 

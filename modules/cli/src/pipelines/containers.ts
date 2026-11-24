@@ -15,20 +15,11 @@ export async function startContainer({ containers, clock, logged }: TContainerPo
 		logged(`removing the container ${spec.name} an earlier process left`);
 		await containers.remove(spec.name);
 	}
-	if (!(await containers.holds(spec.image))) {
-		logged(`pulling ${spec.image}, which this host doesn't hold yet`);
-		await containers.pull(spec.image);
-	}
-	logged(`starting the container ${spec.name} from ${spec.image}, and waiting for a GET of ${spec.ready} to succeed`);
+	logged(`starting the container ${spec.name} from ${spec.image}, pulled where this host doesn't hold it, and waiting for a GET of ${spec.ready} to succeed`);
 	await containers.start(spec);
 	const started = clock.now();
 	const until = started + CONTAINER_READY.withinMs;
-	let reported = started;
 	while (!(await containers.succeeds(spec.ready))) {
-		if (clock.now() - reported >= CONTAINER_READY.reportEveryMs) {
-			reported = clock.now();
-			logged(`waiting for ${spec.name} at ${spec.ready}: ${Math.round((reported - started) / 1000)} s of ${CONTAINER_READY.withinMs / 1000} s`);
-		}
 		// A container that stopped as it started is removed with `--rm`, so a wait for its address ends as it leaves.
 		if ((await containers.labelsOf(spec.name)) === undefined) throw new Error(`the container ${spec.name} from ${spec.image} stopped before a GET of ${spec.ready} succeeded`);
 		if (clock.now() >= until) {

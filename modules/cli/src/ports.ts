@@ -53,12 +53,9 @@ export type THosts = { begin(origin: string): Promise<THandshake>; steps(origin:
 /** The ports that fork the instances and runs of a supervisor, read their configurations and actualities, and call their hosts. */
 export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities"> & { processes: TProcesses; hosts: THosts };
 
-/** The containers a feature starts on the host's network: a start from an image, a command run in one, its removal, the labels of a
+/** The containers a feature starts on the host's network: a start from an image, pulled where the host doesn't hold it, a command run in one, its removal, the labels of a
  *  container a name holds, and whether a GET of an address returns a success status. */
 export type TContainers = {
-	/** Whether the host holds `image`, so a start doesn't pull it. */
-	holds(image: string): Promise<boolean>;
-	pull(image: string): Promise<void>;
 	start(spec: Omit<TContainerSpec, "ready">): Promise<void>;
 	exec(name: string, command: string[]): Promise<{ stdout: string }>;
 	remove(name: string): Promise<void>;

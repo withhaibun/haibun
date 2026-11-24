@@ -20,7 +20,7 @@ import { Access, AccessLevelSchema, narrowerCeiling, type AccessLevel, type TTyp
 import { capabilityAllows, EVERY_ACTION, lackedAction, readAction, readCeilingOf, writtenAt, type TAccessBound, type TCalled } from "./actions.js";
 import { RestsOnSchema, type TActingFor, type TRestsOn } from "./authority-types.js";
 import type { THaibunLogLevel } from "./protocol.js";
-import type { TStepWrites } from "../steps/domains/contract.js";
+import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
 import { RefusedCall, refusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
 
 /** The actions a call names: one, several, or undefined where the call doesn't state any. */
@@ -225,6 +225,17 @@ export function actingFor(): TActingFor | undefined {
 /** Returns `call` with the writes its step's contract allows replaced by `writes`, as a step's call states them once its arguments
  *  are read. A call outside a step stays as it is. */
 export const writingIn = (call: TCallContext, writes: TStepWrites): TCallContext => (call.step === undefined ? call : { ...call, step: { ...call.step, writes } });
+
+/** Runs `within`, a cycle of `stepperName` that writes as its own act beside the step in flight, with the writes `changes` lists in place
+ *  of the writes the step's contract allows, so the store checks what the cycle writes against the cycle's own list, apart from a
+ *  contract that doesn't name the cycle's records. Outside a call, it runs as it is. */
+export function writingAsCycle<T>(stepperName: string, changes: readonly TChange[], within: () => T): T {
+	const call = inCall();
+	if (call === undefined) return within();
+	const writes = stepWrites({ contract: { changes: [...changes] } }, stepperName, () => undefined);
+	if (writes === undefined) throw new Error(`${stepperName} lists the changes its cycle writes, so the store checks them`);
+	return runInCall(writingIn(call, writes), within);
+}
 
 /** Returns the writes the contract of the step in progress allows: the step this call is part of, or the step of another
  *  instance whose store call this is. Undefined outside a step, and for a step on the contracts baseline. */

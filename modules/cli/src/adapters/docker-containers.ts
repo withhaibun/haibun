@@ -1,6 +1,6 @@
 /**
- * The containers a feature starts, through the `docker` command: a container runs detached on the host's network, removed as it
- * stops, so its storage leaves with it, and a command runs in it without a shell. A GET of a container's address succeeds once it serves.
+ * The containers a feature starts, through the `docker` command: a container runs detached on the host's network, from its image,
+ * pulled where the host doesn't hold it, removed as it stops, so its storage leaves with it, and a command runs in it without a shell. A GET of a container's address succeeds once it serves.
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -14,8 +14,8 @@ const DOCKER = "docker";
 const [INSPECT, FORMAT] = ["inspect", "--format"];
 /** The labels `docker inspect` states of a container. */
 const LabelsSchema = z.record(z.string(), z.string()).nullable();
-/** What `docker inspect` writes where a name doesn't hold a container, and `docker image inspect` where the host doesn't hold an image. */
-const MISSING = /No such (object|image)/;
+/** What `docker inspect` writes where a name doesn't hold a container. */
+const MISSING = /No such object/;
 
 /** What a failed `docker` command throws: the message, and what it wrote to its error output. */
 const DockerFailureSchema = z.object({ message: z.string(), stderr: z.string().optional() });
@@ -40,13 +40,13 @@ async function docker(args: string[]): Promise<{ stdout: string }> {
 }
 
 export const dockerContainers: TContainers = {
-	holds: async (image) => await docker(["image", INSPECT, FORMAT, "{{.Id}}", image]).then(() => true, orMissing(false)),
-	pull: async (image) => void (await docker(["pull", "--quiet", image])),
 	start: async ({ name, image, environment }) =>
 		void (await docker([
 			"run",
 			"--detach",
 			"--rm",
+			"--pull",
+			"missing",
 			"--label",
 			`${CONTAINER_LABEL}=${name}`,
 			"--name",

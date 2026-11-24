@@ -14,8 +14,6 @@ class HeldContainers extends ContainerStepper {
 	readonly calls: unknown[] = [];
 	protected override ports: TContainerPorts = {
 		containers: {
-			holds: async () => true,
-			pull: async (image) => void this.calls.push(["pull", image]),
 			start: async ({ name }) => void this.calls.push(["start", name]),
 			exec: async (name, command) => (this.calls.push(["exec", name, command]), { stdout: command.join(" ") }),
 			remove: async (name) => void this.calls.push(["remove", name]),
