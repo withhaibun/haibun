@@ -3,7 +3,7 @@
  * removes a batch this way, and each unit it refuses is reported in its place while the others are written or removed.
  */
 import { errorDetail } from "../../domains/util.js";
-import { WRITE_VERB, type TRemoval, type TUnitRemoved, type TUnitWrite, type TUnitWritten, type TWritePort } from "../domains/unit.js";
+import { unitRefusal, WRITE_VERB, type TRemoval, type TUnitRemoved, type TUnitWrite, type TUnitWritten, type TWritePort } from "../domains/unit.js";
 
 /** The verbs that write a unit of a batch. */
 type TUnitVerbs = Pick<TWritePort, "create" | "update" | "merge">;
@@ -18,7 +18,7 @@ export async function writeEach(port: TUnitVerbs, units: readonly TUnitWrite[]):
 		written.push(
 			await writeUnitOf(port, unit).then(
 				(id) => ({ id }),
-				(caught: unknown) => ({ refused: errorDetail(caught) }),
+				(caught: unknown) => unitRefusal(caught, errorDetail(caught)),
 			),
 		);
 	return written;

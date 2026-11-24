@@ -23,6 +23,8 @@ import {
 	ORDER_KEY,
 	VIA_FIELD,
 	compareByOrder,
+	SortOrderSchema,
+	compareHeld,
 	satisfies,
 	statedQuery,
 	type TDistinctValues,
@@ -270,6 +272,8 @@ const NOTHING_NAMED = `${READ_RECORDS} reads one type, a term across the types a
  */
 export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarations, "of">, reach: TReadReach): string | undefined {
 	const { label, textQuery, references, referencedBy, named, owned, filters, sortBy } = statedQuery(query);
+	const keyset = keysetRefusal(query);
+	if (keyset !== undefined) return keyset;
 	if (label === undefined && textQuery === undefined && !references && !referencedBy && !named) return NOTHING_NAMED;
 	if (named && label === undefined) return `${READ_RECORDS} reads the named records of one type: name their type in label`;
 	if (owned && !named) return `${READ_RECORDS} embeds the records that named records own: name the records in named`;
@@ -298,6 +302,23 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	return reachedBy(surface, REACHED_BY.search).length > 0 ? undefined : unsearchedRefusal(READ_RECORDS, label, surface, declared.id);
 }
 
+/** Returns why a read that states `after` isn't read, or undefined where it is. A page after an id is a page of one type in the order
+ *  of its ids, ascending, so a read that orders or windows its page another way doesn't state it. */
+function keysetRefusal({ after, label, sortBy, sortOrder, offset, perType, named, textQuery, references, referencedBy }: TGraphQuery): string | undefined {
+	if (after === undefined) return undefined;
+	// A read after an id orders and windows its page by the id alone, so each of these, which order or window a page, is refused.
+	const ordering = { sortBy, perType, named, textQuery, references, referencedBy };
+	const other = [
+		...(label === undefined ? ["a read without a label"] : []),
+		...(sortOrder === SortOrderSchema.enum.asc ? [] : ["a sort that isn't ascending"]),
+		...(offset === undefined || offset === 0 ? [] : [`an offset of ${offset}`]),
+		...Object.entries(ordering).flatMap(([field, stated]) => (stated === undefined ? [] : [field])),
+	];
+	return other.length === 0
+		? undefined
+		: `${READ_RECORDS} reads the page after an id of one type, in the order of its ids, ascending, and this read states ${other.join(", ")}. Name the type in label, state sortOrder asc, and leave out the rest`;
+}
+
 /** Returns true where a record held at `level` is on a page read at `asked`. A read at `all`, or a read that doesn't state
  *  a level, reads every level. A read at one level refuses a record that doesn't state its level (`statedLevel`). */
 function readsAtLevel(level: unknown, asked: TGraphQuery["accessLevel"]): boolean {
@@ -314,7 +335,11 @@ const SCORE_ASCENDING: TOrderKey = { key: ORDER_KEY.score, order: "asc" };
  * read orders by the order of `named`. A term orders by type and score, and a reference read by type, and then by score
  * where a term narrows it. A page of one type orders by its sort field, or by `defaultSort`, with ties in the same direction.
  */
-export function readOrder(query: Pick<TStatedQuery, "named" | "references" | "referencedBy" | "textQuery" | "sortBy" | "sortOrder">, defaultSort: string | undefined): TOrderKey[] {
+export function readOrder(
+	query: Pick<TStatedQuery, "named" | "references" | "referencedBy" | "textQuery" | "sortBy" | "sortOrder" | "after">,
+	defaultSort: string | undefined,
+): TOrderKey[] {
+	if (query.after !== undefined) return [ID_ASCENDING];
 	if (query.named) return [{ key: ORDER_KEY.named, order: "asc" }, ID_ASCENDING];
 	if (query.textQuery !== undefined) return [TYPE_ASCENDING, SCORE_ASCENDING, ID_ASCENDING];
 	if (query.references || query.referencedBy) return [TYPE_ASCENDING, ID_ASCENDING];
@@ -438,7 +463,8 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 		({ record }) =>
 			(query.label === undefined || record.label === query.label) &&
 			query.filters.every((filter) => filtered(record, filter, relations)) &&
-			readsAtLevel(record.level, query.accessLevel),
+			readsAtLevel(record.level, query.accessLevel) &&
+			(query.after === undefined || compareHeld(record.id, query.after) > 0),
 	);
 	const matched = query.named ? narrowed : narrowed.sort(byOrder(order));
 	const byKey = new Map(records.map((record) => [keyOf(record.label, record.id), record]));

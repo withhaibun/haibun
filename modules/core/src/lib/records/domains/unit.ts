@@ -95,8 +95,11 @@ export type TUnitRemoved = { removed: TRecordName } | { refused: string };
 /** One unit a batch writes: its verb and its node, and for an update the version its caller read. */
 export type TUnitWrite = { verb: typeof WRITE_VERB.create | typeof WRITE_VERB.merge; node: TNode } | { verb: typeof WRITE_VERB.update; node: TNode; version: TReadVersion };
 
+/** Why the store didn't write one unit of a batch, and, where it is the cause, that the unit's record changed since the version its
+ *  update states. */
+export type TUnitRefused = { refused: string; changedSinceRead?: true };
 /** How one unit of a batch ended: the id of its record, or why the store didn't write it. */
-export type TUnitWritten = { id: string } | { refused: string };
+export type TUnitWritten = { id: string } | TUnitRefused;
 
 /** Returns the version a write states, and the version the store holds, as a refusal names them. */
 const statedText = (version: TReadVersion): string => (version === null ? "that the store didn't hold the record" : `version ${version}`);
@@ -174,3 +177,7 @@ export function uniqueValuesOf(fields: readonly string[], held: (field: string) 
 	const values = fields.map((field) => [field, held(field)] as const);
 	return values.every(([, value]) => value !== undefined && value !== null) ? Object.fromEntries(values) : undefined;
 }
+
+/** The refusal of a unit a write threw `caught` for, stating where the cause is a record that changed since its read. */
+export const unitRefusal = (caught: unknown, detail: string): TUnitRefused =>
+	caught instanceof ChangedSinceRead ? { refused: detail, changedSinceRead: true } : { refused: detail };

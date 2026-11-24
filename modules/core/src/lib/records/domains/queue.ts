@@ -13,7 +13,6 @@ import {
 	SCHEMA_SCHEDULED_TIME,
 } from "../../domains/vocabularies.js";
 import type { TBackoff, TTogether } from "../../domains/pacing.js";
-import type { TUnitWrite } from "./unit.js";
 
 /** How a queued record stands: potential until an attempt holds it, active while one does, and completed or failed once its attempts
  *  end. */
@@ -61,7 +60,9 @@ export const QUEUED_PROPERTIES = {
 export const QUEUED_SORT_COLUMNS = { [QUEUE_ORDER]: "TIMESTAMPTZ" } as const;
 
 /** A queue: the type of its records, how many it reads at once, how many attempts run at once in all and for one key, how long an
- *  attempt holds its record, how many attempts a record takes before it fails, and the wait before each attempt after a failed one. */
+ *  attempt holds its record, how many attempts a record takes before it fails, and the wait before each attempt after a failed one.
+ *  A queue whose records are wholes and parts names the field of a part that holds the id of its whole: a whole waits as potential
+ *  while a part is potential or active, and completes once each part has ended. */
 export type TQueue<T extends TQueued> = {
 	readonly label: string;
 	readonly parse: (vertex: unknown) => T;
@@ -70,14 +71,24 @@ export type TQueue<T extends TQueued> = {
 	readonly holdMs: number;
 	readonly attempts: number;
 	readonly retry: TBackoff;
+	readonly parts?: { readonly partOf: string };
 };
 
-/** How one attempt ended: completed, or what it returned and whether a later attempt may complete, at the earliest at `notBefore`.
- *  `with` holds the units the attempt writes, which the queue writes with the record's outcome in one batch. */
-export type TAttemptOutcome = { readonly with?: readonly TUnitWrite[] } & (
-	| { readonly completed: true }
-	| { readonly completed: false; readonly error: string; readonly again: boolean; readonly notBefore?: Date }
-);
+/** How one attempt of one request ended: completed, or what it returned and whether a later attempt may complete, at the earliest at
+ *  `notBefore`. */
+export type TAttemptResult = { readonly completed: true } | { readonly completed: false; readonly error: string; readonly again: boolean; readonly notBefore?: Date };
 
-/** What one tick of a queue did: how many records it attempted, and how many of them completed, failed, or are due again. */
-export type TQueueTick = { attempted: number; completed: number; failed: number; again: number };
+/** How one attempt ended:
+ *  - completed;
+ *  - not completed, with what it returned and whether a later attempt may complete, at the earliest at `notBefore`;
+ *  - continued, where the attempt did part of its work and the rest is due at once, which doesn't count as an attempt;
+ *  - awaiting its parts, where a whole's parts are written, so the whole completes once each has ended, which doesn't count either.
+ *  A continued or awaiting outcome states the fields it writes on its record with its status. */
+export type TAttemptOutcome =
+	| TAttemptResult
+	| { readonly completed: false; readonly continues: true; readonly fields?: Readonly<Record<string, unknown>> }
+	| { readonly completed: false; readonly awaitsParts: true; readonly fields?: Readonly<Record<string, unknown>> };
+
+/** What one tick of a queue did: how many records it attempted, how many of them completed, failed, are due again, continued or
+ *  await their parts, and how many outcomes another hold superseded, since the record's hold ended before its attempt did. */
+export type TQueueTick = { attempted: number; completed: number; failed: number; again: number; continued: number; awaiting: number; superseded: number };

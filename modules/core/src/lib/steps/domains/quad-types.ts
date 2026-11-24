@@ -71,6 +71,11 @@ export const GraphQuerySchema = z
 		limit: z.number().int().optional(),
 		/** The position of the page's first record. A read that doesn't state an offset reads from the first record. */
 		offset: z.number().int().nonnegative().optional(),
+		/** The id after which a page of one type starts, in the order of its records' ids, ascending. A reader that reads a type in
+		 *  pages states the id of the last record of the page before, so a record written or removed between two pages doesn't move
+		 *  another past the reader and isn't read twice, and states the empty id for the first page. A read that states it sorts
+		 *  ascending, and doesn't state a sort field, an offset, perType, named records, a term or a reference. */
+		after: z.string().optional(),
 		/** The first records of each type, in place of `limit` and `offset`. `pageLimit` bounds it as it bounds `limit`. */
 		perType: z.number().int().optional(),
 		/** The ceiling of the count, from 1 to `COUNT_CEILING`. A count stops at `COUNT_CEILING` where the query doesn't state one. */
@@ -101,7 +106,7 @@ export type TGraphQuery = z.infer<typeof GraphQuerySchema>;
 /** A read as a caller states it: the records a class expression in Manchester syntax states, within the type `label` names where
  *  it names one, and the rest of a graph query's page. The instance compiles the expression to the filters a store's index runs,
  *  and the reasoner reads the part that needs entailment, so a caller doesn't write a filter. */
-export const RecordQuerySchema = /* @__PURE__ */ GraphQuerySchema.omit({ filters: true })
+export const RecordQuerySchema = /* @__PURE__ */ GraphQuerySchema.omit({ filters: true, after: true })
 	.extend({ expression: z.string().min(1).optional().describe("The class expression the records are members of, in Manchester syntax.") })
 	.strict();
 export type TRecordQuery = z.infer<typeof RecordQuerySchema>;

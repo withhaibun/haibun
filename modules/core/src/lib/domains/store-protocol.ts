@@ -60,7 +60,7 @@ const WriteRefusalSchema = z.union([
 ]);
 
 /** How a unit of a batch ended, as a transport carries it. */
-const UnitWrittenSchema: z.ZodType<TUnitWritten> = z.union([z.object({ id: z.string() }), z.object({ refused: z.string() })]);
+const UnitWrittenSchema: z.ZodType<TUnitWritten> = z.union([z.object({ id: z.string() }), z.object({ refused: z.string(), changedSinceRead: z.literal(true).optional() })]);
 
 /** The value a write of one unit returns: the id of the unit's record. */
 export const WrittenIdSchema = z.string();

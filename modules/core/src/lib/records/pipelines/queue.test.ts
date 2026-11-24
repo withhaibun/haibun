@@ -4,20 +4,28 @@
  */
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { Access, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
+import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
 import { storeOfDomains } from "../../test/declared-types.js";
 import { QUEUE_ORDER, QUEUED_PROPERTIES, QUEUED_SORT_COLUMNS, QUEUED_STATUS, QueuedFields, type TAttemptOutcome, type TQueue } from "../domains/queue.js";
-import { NODE_KEY } from "../domains/unit.js";
+import { NODE_KEY, type TUnitWrite } from "../domains/unit.js";
 import { attemptDue, type TQueueAt } from "./queue.js";
 
 const JOB = "Job";
-const JobSchema = PersistedVertexSchema.extend({ ...QueuedFields, host: z.string() });
+/** A job, which may be a part of another job: its whole. */
+const JobSchema = PersistedVertexSchema.extend({ ...QueuedFields, host: z.string(), partOf: z.string().optional() });
 type TJob = z.infer<typeof JobSchema>;
 const JOB_DOMAIN: TDomainDefinition = {
 	selectors: ["job"],
 	schema: JobSchema,
 	description: "A job a test's queue attempts.",
-	topology: { persistedAs: JOB, id: "id", accessLevel: Access.private, properties: { ...QUEUED_PROPERTIES, host: "name" }, sortColumns: QUEUED_SORT_COLUMNS },
+	topology: {
+		persistedAs: JOB,
+		id: "id",
+		accessLevel: Access.private,
+		properties: { ...QUEUED_PROPERTIES, host: "name" },
+		edges: { partOf: { rel: LinkRelations.PART_OF.rel, range: [JOB], functional: true } },
+		sortColumns: QUEUED_SORT_COLUMNS,
+	},
 };
 const QUEUE: TQueue<TJob> = {
 	label: JOB,
@@ -27,17 +35,31 @@ const QUEUE: TQueue<TJob> = {
 	holdMs: 60_000,
 	attempts: 3,
 	retry: { firstMs: 1_000, mostMs: 4_000 },
+	parts: { partOf: "partOf" },
 };
 const START = new Date("2026-11-24T00:00:00.000Z");
-const at = (now: Date, signal = new AbortController().signal): TQueueAt => ({ now: () => now, signal });
+/** The time a tick reads, with a signal that doesn't end it and rounds started until a day past `now`. */
+const at = (now: Date, signal: AbortSignal = new AbortController().signal): TQueueAt => ({ now: () => now, signal, startsRoundsUntil: new Date(now.getTime() + 86_400_000) });
+/** A tick that didn't attempt a record. */
+const IDLE = { attempted: 0, completed: 0, failed: 0, again: 0, continued: 0, awaiting: 0, superseded: 0 };
 const later = (ms: number) => new Date(START.getTime() + ms);
 
 /** A store that holds a potential job for each id, each due at the start. */
 async function storeOfJobs(...ids: string[]) {
 	const store = storeOfDomains([JOB_DOMAIN]);
-	for (const id of ids) await store.merge({ [NODE_KEY.type]: JOB, id, host: `host-${id}`, actionStatus: QUEUED_STATUS.potential, attempts: 0, [QUEUE_ORDER]: START.toISOString() });
+	for (const id of ids) await store.merge(potentialJob(id));
 	return store;
 }
+/** The node of a potential job due at the start, a part of `whole` where it names one. */
+const potentialJob = (id: string, whole?: string) => ({
+	[NODE_KEY.type]: JOB,
+	id,
+	host: `host-${id}`,
+	actionStatus: QUEUED_STATUS.potential,
+	attempts: 0,
+	[QUEUE_ORDER]: START.toISOString(),
+	...(whole === undefined ? {} : { partOf: whole }),
+});
 const jobOf = async (store: Awaited<ReturnType<typeof storeOfJobs>>, id: string) => JobSchema.parse(await store.readRecord({ label: JOB, schema: JobSchema }, id));
 const answering = (outcome: TAttemptOutcome) => () => Promise.resolve(outcome);
 
@@ -45,7 +67,7 @@ describe("a tick of a queue", () => {
 	it("attempts each due record, reading again past one batch, and completes each attempt that completes", async () => {
 		const store = await storeOfJobs("a", "b", "c");
 		const tick = await attemptDue(store, QUEUE, answering({ completed: true }), at(START));
-		expect(tick).toEqual({ attempted: 3, completed: 3, failed: 0, again: 0 });
+		expect(tick).toEqual({ ...IDLE, attempted: 3, completed: 3 });
 		for (const id of ["a", "b", "c"]) expect(await jobOf(store, id)).toMatchObject({ actionStatus: QUEUED_STATUS.completed, attempts: 1, endedAtTime: START.toISOString() });
 	});
 
@@ -59,7 +81,7 @@ describe("a tick of a queue", () => {
 			error: "the host returned 503",
 			[QUEUE_ORDER]: later(1_000).toISOString(),
 		});
-		expect(await attemptDue(store, QUEUE, again, at(START)), "a record isn't attempted before its time").toEqual({ attempted: 0, completed: 0, failed: 0, again: 0 });
+		expect(await attemptDue(store, QUEUE, again, at(START)), "a record isn't attempted before its time").toEqual(IDLE);
 		await attemptDue(store, QUEUE, answering({ completed: false, error: "the host returned 429", again: true, notBefore: later(30_000) }), at(later(1_000)));
 		expect((await jobOf(store, "a"))[QUEUE_ORDER], "the later of the wait and the time the attempt returns").toBe(later(30_000).toISOString());
 		await attemptDue(store, QUEUE, again, at(later(30_000)));
@@ -73,19 +95,104 @@ describe("a tick of a queue", () => {
 			if (id === "b") return Promise.reject(new Error("the job names a group the store doesn't hold"));
 			return Promise.resolve({ completed: true });
 		};
-		expect(await attemptDue(store, QUEUE, attempt, at(START))).toEqual({ attempted: 3, completed: 1, failed: 2, again: 0 });
+		expect(await attemptDue(store, QUEUE, attempt, at(START))).toEqual({ ...IDLE, attempted: 3, completed: 1, failed: 2 });
 		expect(await jobOf(store, "b")).toMatchObject({ actionStatus: QUEUED_STATUS.failed, error: "the job names a group the store doesn't hold" });
 	});
 
-	it("writes the units an attempt returns with its record's outcome, and attempts in the same tick a record they write that is due", async () => {
+	it("attempts again at once a record whose attempt continues, without counting the attempt, so it isn't failed past its attempts", async () => {
 		const store = await storeOfJobs("a");
-		const spawned = {
-			verb: "merge",
-			node: { [NODE_KEY.type]: JOB, id: "a.1", host: "host-a", actionStatus: QUEUED_STATUS.potential, attempts: 0, [QUEUE_ORDER]: START.toISOString() },
-		} as const;
-		const attempt = ({ id }: TJob): Promise<TAttemptOutcome> => Promise.resolve(id === "a" ? { completed: true, with: [spawned] } : { completed: true });
-		expect(await attemptDue(store, QUEUE, attempt, at(START))).toMatchObject({ attempted: 2, completed: 2 });
-		expect(await jobOf(store, "a.1")).toMatchObject({ actionStatus: QUEUED_STATUS.completed, attempts: 1 });
+		let runs = 0;
+		const attempt = (): Promise<TAttemptOutcome> =>
+			Promise.resolve(++runs <= QUEUE.attempts + 2 ? { completed: false, continues: true, fields: { host: `run-${runs}` } } : { completed: true });
+		expect(await attemptDue(store, QUEUE, attempt, at(START))).toMatchObject({ continued: QUEUE.attempts + 2, completed: 1 });
+		expect(await jobOf(store, "a")).toMatchObject({ actionStatus: QUEUED_STATUS.completed, attempts: 1, host: `run-${QUEUE.attempts + 2}` });
+	});
+
+	it("completes a whole whose parts each ended, and makes a waiting whole due once its last part ends, completing it in the same tick", async () => {
+		const store = await storeOfJobs("whole");
+		const attempt = async ({ id }: TJob): Promise<TAttemptOutcome> => {
+			if (id !== "whole") return { completed: id !== "whole#2", error: "the part's host refused it", again: false } as TAttemptOutcome;
+			const held = await store.readRecords({ label: JOB, named: ["whole#1"], limit: 1, skipCount: true });
+			if (held.vertices.length === 0)
+				await store.writeMany([potentialJob("whole#1", "whole"), potentialJob("whole#2", "whole")].map((node) => ({ verb: "create", node }) as const));
+			return { completed: false, awaitsParts: true };
+		};
+		const tick = await attemptDue(store, QUEUE, attempt, at(START));
+		expect(tick).toMatchObject({ awaiting: 1, completed: 2, failed: 1 });
+		expect(await jobOf(store, "whole"), "the whole, whose parts each ended, one of them failed").toMatchObject({ actionStatus: QUEUED_STATUS.completed, attempts: 1 });
+		expect(await jobOf(store, "whole#2")).toMatchObject({ actionStatus: QUEUED_STATUS.failed });
+	});
+
+	it("completes a whole at once whose attempt awaits its parts where it doesn't hold a part, and else waits one hold", async () => {
+		const empty = await storeOfJobs("whole");
+		expect(await attemptDue(empty, QUEUE, answering({ completed: false, awaitsParts: true }), at(START))).toMatchObject({ completed: 1, awaiting: 0 });
+		const pending = await storeOfJobs("whole");
+		await pending.merge({ ...potentialJob("whole#1", "whole"), [QUEUE_ORDER]: later(5_000).toISOString() });
+		expect(await attemptDue(pending, QUEUE, answering({ completed: false, awaitsParts: true }), at(START))).toMatchObject({ awaiting: 1 });
+		expect(await jobOf(pending, "whole")).toMatchObject({ actionStatus: QUEUED_STATUS.potential, attempts: 0, [QUEUE_ORDER]: later(QUEUE.holdMs).toISOString() });
+	});
+
+	it("keeps a refusal and the time an inbox states where the tick's signal ended its attempt, and the fields of an outcome that continues", async () => {
+		const refused = await storeOfJobs("a");
+		const ending = new AbortController();
+		const refusing = (): Promise<TAttemptOutcome> => {
+			ending.abort();
+			return Promise.resolve({ completed: false, error: "the inbox returned 410", again: false });
+		};
+		expect(await attemptDue(refused, QUEUE, refusing, at(START, ending.signal))).toMatchObject({ failed: 1, continued: 0 });
+		const stated = await storeOfJobs("a");
+		const statedEnd = new AbortController();
+		const later429 = (): Promise<TAttemptOutcome> => {
+			statedEnd.abort();
+			return Promise.resolve({ completed: false, error: "the inbox returned 429", again: true, notBefore: later(30_000) });
+		};
+		await attemptDue(stated, QUEUE, later429, at(START, statedEnd.signal));
+		expect((await jobOf(stated, "a"))[QUEUE_ORDER], "the time the inbox states").toBe(later(30_000).toISOString());
+		const cursor = await storeOfJobs("a");
+		const cursorEnd = new AbortController();
+		const continuing = (): Promise<TAttemptOutcome> => {
+			cursorEnd.abort();
+			return Promise.resolve({ completed: false, continues: true, fields: { host: "page 2" } });
+		};
+		await attemptDue(cursor, QUEUE, continuing, at(START, cursorEnd.signal));
+		expect(await jobOf(cursor, "a")).toMatchObject({ actionStatus: QUEUED_STATUS.potential, host: "page 2", attempts: 0 });
+	});
+
+	it("throws where the store refuses an outcome for another cause than a hold another tick took over", async () => {
+		const held = await storeOfJobs("a");
+		const REFUSED = "refused";
+		const refusing = {
+			readRecords: held.readRecords.bind(held),
+			versionOf: held.versionOf.bind(held),
+			writeMany: (units: readonly TUnitWrite[]) =>
+				units.some(({ node }) => node.host === REFUSED) ? Promise.resolve(units.map(() => ({ refused: "the type's contract refuses the write" }))) : held.writeMany(units),
+		};
+		await expect(attemptDue(refusing, QUEUE, answering({ completed: false, continues: true, fields: { host: REFUSED } }), at(START))).rejects.toThrow(
+			"the store refused the write of Job a: the type's contract refuses the write",
+		);
+	});
+
+	it("doesn't count an attempt that the tick's signal ended before it completed, and doesn't start a round past its time", async () => {
+		const store = await storeOfJobs("a");
+		const controller = new AbortController();
+		const attempt = (): Promise<TAttemptOutcome> => {
+			controller.abort();
+			return Promise.resolve({ completed: false, error: "the request was aborted", again: true });
+		};
+		expect(await attemptDue(store, QUEUE, attempt, at(START, controller.signal))).toMatchObject({ continued: 1, again: 0 });
+		expect(await jobOf(store, "a")).toMatchObject({ actionStatus: QUEUED_STATUS.potential, attempts: 0 });
+		const past = { ...at(START), startsRoundsUntil: START };
+		expect(await attemptDue(store, QUEUE, answering({ completed: true }), past)).toEqual(IDLE);
+	});
+
+	it("leaves the outcome of an attempt whose hold another tick took over, since the outcome is written from the version its hold wrote", async () => {
+		const store = await storeOfJobs("a");
+		const attempt = async (): Promise<TAttemptOutcome> => {
+			await store.merge({ [NODE_KEY.type]: JOB, id: "a", actionStatus: QUEUED_STATUS.completed });
+			return { completed: false, error: "the host returned 503", again: true };
+		};
+		expect(await attemptDue(store, QUEUE, attempt, at(START))).toMatchObject({ attempted: 1, superseded: 1, again: 0 });
+		expect(await jobOf(store, "a")).toMatchObject({ actionStatus: QUEUED_STATUS.completed });
 	});
 
 	it("leaves a record another tick holds, and attempts it again once that hold ends, failing it where its attempts ended", async () => {
