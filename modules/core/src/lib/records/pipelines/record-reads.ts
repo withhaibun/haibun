@@ -109,9 +109,12 @@ function edgesOf<D extends TQuadEdge["direction"]>(vertices: ReadonlyArray<Recor
 const outgoingRead = (label: string, id: string, accessLevel: AccessQueryLevel | undefined): TGraphQuery =>
 	GraphQuerySchema.parse({ referencedBy: { label, id }, limit: OUTGOING_EDGE_LIMIT, ...levelOf(accessLevel) });
 
-/** Reads the edges one record holds, each with the record it reaches, in one read. */
+/** Reads the edges one record holds, each with the record it reaches, in one read. Throws where the record holds more
+ *  outgoing edges than `OUTGOING_EDGE_LIMIT`. */
 export async function outgoingEdgesOf(store: TRecordReader, label: string, id: string, accessLevel?: AccessQueryLevel): Promise<Array<TQuadEdge & { direction: "out" }>> {
-	return edgesOf((await store.readRecords(outgoingRead(label, id, accessLevel))).vertices, "out");
+	const read = await store.readRecords(outgoingRead(label, id, accessLevel));
+	if (read.saturated) throw new Error(`${label}(${id}) holds ${read.total} outgoing edges, past the ${OUTGOING_EDGE_LIMIT} limit of outgoingEdgesOf`);
+	return edgesOf(read.vertices, "out");
 }
 
 /** Returns the read of one record by its type and id, with the records it owns embedded where `owned` holds. */
