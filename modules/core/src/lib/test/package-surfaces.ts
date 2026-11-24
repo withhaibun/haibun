@@ -114,3 +114,26 @@ export function packageSurfaceFindings(sources: TSources, surfaces: TPackageSurf
 		return found;
 	});
 }
+
+const GLOBAL_FETCH_HOSTS = new Set(["globalThis", "window", "self"]);
+
+/** Returns findings for bare `fetch(` calls in `src/` outside the configured `adapters`. */
+export function bareFetchFindings(sources: TSources, adapters: readonly string[]): TFound[] {
+	const allowed = new Set(adapters);
+	return [...sources.entries()].flatMap(([file, source]) => {
+		if (!file.startsWith("src/") || allowed.has(file)) return [];
+		const found: TFound[] = [];
+		const visit = (node: ts.Node): void => {
+			if (ts.isCallExpression(node)) {
+				const target = node.expression;
+				const bare =
+					(ts.isIdentifier(target) && target.text === "fetch") ||
+					(ts.isPropertyAccessExpression(target) && ts.isIdentifier(target.expression) && GLOBAL_FETCH_HOSTS.has(target.expression.text) && target.name.text === "fetch");
+				if (bare) found.push({ file, finding: `calls bare fetch outside the configured adapters`, line: lineOf(node) });
+			}
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	});
+}
