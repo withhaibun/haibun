@@ -120,6 +120,7 @@ export class Executor {
 			await setStepperWorldsAndDomains(steppers, newWorld);
 			await doStepperCycle(steppers, "startFeature", { resolvedFeature: feature, index: featureNum });
 			stepRegistry.refresh(steppers, newWorld);
+			await doStepperCycle(steppers, "featureStarted", { resolvedFeature: feature, index: featureNum });
 			world.eventLogger.info(`feature ${featureNum}/${features.length}: ${feature.path}${feature.name && feature.name !== featureName ? ` [${feature.name}]` : ""}`);
 
 			const featureResult = await featureExecutor.doFeature(feature);

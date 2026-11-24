@@ -4,13 +4,15 @@ import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import UrakataStepper from "./urakata-stepper.js";
-import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
+import { AStepper, CycleWhen, declareSteps, type IHasCycles, type IStepperCycles } from "../lib/steps/domains/stepper.js";
 import { actionOKWithProducts } from "../lib/domains/util.js";
-import { URAKATA, URAKATA_ID_DOMAIN, type IUrakataRegistry, type IUrakataTicker } from "../lib/domains/urakata.js";
-import { getFromRuntime } from "../lib/domains/util.js";
+import { URAKATA_ID_DOMAIN, URAKATA_LABEL, type IUrakataTicker } from "../lib/domains/urakata.js";
+import { urakataOf } from "../lib/pipelines/urakata.js";
 import { HYPERMEDIA, type TStepResult } from "../lib/domains/protocol.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
+/** The type of the records a test ticker writes. */
+const TICKED = [URAKATA_LABEL];
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -24,9 +26,10 @@ class TickHarnessStepper extends AStepper {
 			gwta: "start tick",
 			contract: { products: { id: URAKATA_ID_DOMAIN } },
 			action: () => {
-				const registry = getFromRuntime(this.getWorld().runtime, URAKATA) as IUrakataRegistry;
+				const registry = urakataOf(this.getWorld());
 				const ticker: IUrakataTicker = {
 					id: "test.tick",
+					targetCollection: TICKED,
 					description: "test ticker",
 					intervalMs: 5,
 					needs: [],
@@ -40,6 +43,54 @@ class TickHarnessStepper extends AStepper {
 		},
 	});
 }
+
+/** Declares a ticker in its concerns whose run reads what its startFeature opened, at the last position. */
+class DeclaringStepper extends AStepper implements IHasCycles {
+	description = "Declares a ticker that counts its ticks.";
+	cyclesWhen = { startFeature: CycleWhen.LAST };
+	private opened = false;
+	cycles: IStepperCycles = {
+		getConcerns: () => ({
+			tickers: [
+				{
+					id: "declared.tick",
+					description: "a declared ticker",
+					targetCollection: TICKED,
+					startsIn: () => true,
+					run: () => {
+						if (!this.opened) throw new Error("the declared ticker runs with what startFeature opens, and it hasn't opened");
+						return { intervalMs: 5, needs: [], tick: () => undefined };
+					},
+				},
+			],
+		}),
+		startFeature: () => {
+			this.opened = true;
+		},
+	};
+	steps = declareSteps({});
+}
+
+describe("a ticker a stepper declares", () => {
+	it("registers once each stepper's startFeature has returned, and runs during the feature", async () => {
+		const result = await passWithDefaults([{ path: "/features/main.feature", content: 'urakata is running "declared.tick"' }], [Haibun, UrakataStepper, DeclaringStepper], {
+			options: { DEST: "default" },
+			moduleOptions: {},
+		});
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+	});
+
+	it("is refused before a feature runs where actuality doesn't load urakata-stepper", async () => {
+		const result = await passWithDefaults([{ path: "/features/main.feature", content: 'urakata is running "declared.tick"' }], [Haibun, DeclaringStepper], {
+			options: { DEST: "default" },
+			moduleOptions: {},
+		});
+		expect(result.ok).toBe(false);
+		expect(JSON.stringify(result.failure)).toContain(
+			"DeclaringStepper starts the ticker declared.tick, which ticks through the urakata registry, and actuality doesn't hold one; load urakata-stepper",
+		);
+	});
+});
 
 describe("urakata-stepper", () => {
 	it("`stop urakata` stops a ticker by the id that another stepper's step returns as a product, which runs until then", async () => {

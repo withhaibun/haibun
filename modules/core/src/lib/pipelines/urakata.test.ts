@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { UrakataRegistry, type TTickReporter } from "./urakata.js";
 import { URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
-import { getDefaultWorld } from "../test/lib.js";
+import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
+import { getDefaultWorld as defaultWorld } from "../test/lib.js";
 import { accessBound, inCall, runAuthorizedWith, runInCall } from "../domains/capability-context.js";
 import { SessionAuthority } from "./session-authority.js";
 import { AUTHORITY_KEY } from "../domains/session-authority.js";
@@ -14,9 +15,24 @@ import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { urakataTaskDomainDefinition } from "../domains/urakata.js";
 import { actualityClock } from "../actuality/root.js";
 import { nextSeqPath } from "../actuality/pipelines/step-dispatch.js";
+/** A world that declares the Urakata type, the type of the records a test ticker writes. */
+const getDefaultWorld = () => {
+	const world = defaultWorld();
+	world.domains = { ...world.domains, ...mapDefinitionsToDomains([urakataTaskDomainDefinition]) };
+	return world;
+};
+/** The type of the records a test ticker writes. */
+const TICKED = [URAKATA_LABEL];
 
-/** A reporter that receives each failing start and recovery, or ignores them. */
-const reporting = (failed: TTickReporter["failed"] = () => undefined, recovered: TTickReporter["recovered"] = () => undefined): TTickReporter => ({ failed, recovered });
+/** The record of the task `id` the store of `world` holds. */
+const readTask = async (world: ReturnType<typeof getDefaultWorld>, id: string) => recordOf(world.shared.getStore(), URAKATA_LABEL, id);
+
+/** A reporter that receives each failing start, recovery and stop of a failing task, or ignores them. */
+const reporting = (
+	failed: TTickReporter["failed"] = () => undefined,
+	recovered: TTickReporter["recovered"] = () => undefined,
+	stopped: TTickReporter["stopped"] = () => undefined,
+): TTickReporter => ({ failed, recovered, stopped });
 const STARTER = "did:example:starter";
 
 function makeRegistry(failed?: TTickReporter["failed"], recovered?: TTickReporter["recovered"]) {
@@ -37,6 +53,7 @@ describe("UrakataRegistry", () => {
 		const ticker: IUrakataTicker = {
 			needs: [],
 			id: "t1",
+			targetCollection: TICKED,
 			description: "test",
 			intervalMs: 5,
 			tick: ({ seqPath }) => {
@@ -65,6 +82,7 @@ describe("UrakataRegistry", () => {
 		const ticker: IUrakataTicker = {
 			needs: [],
 			id: "allocates",
+			targetCollection: TICKED,
 			description: "allocates a path under each tick and one under that",
 			intervalMs: 5,
 			tick: ({ seqPath }) => {
@@ -83,7 +101,14 @@ describe("UrakataRegistry", () => {
 		const bounds: ReturnType<typeof accessBound>[] = [];
 		const actors: (string | undefined)[] = [];
 		const needs = actionsToReadAndWrite(Access.private, [Access.private, Access.public]);
-		const ticker: IUrakataTicker = { id: "bound", description: "test", intervalMs: 5, needs, tick: () => void (bounds.push(accessBound()), actors.push(inCall()?.principal)) };
+		const ticker: IUrakataTicker = {
+			id: "bound",
+			targetCollection: TICKED,
+			description: "test",
+			intervalMs: 5,
+			needs,
+			tick: () => void (bounds.push(accessBound()), actors.push(inCall()?.principal)),
+		};
 		// Registers the ticker inside a step that holds every action. A feature line of actuality holds the same authority.
 		const u = await runAuthorizedWith([EVERY_ACTION], () => runInCall({ ...inCall(), principal: STARTER, step: undefined }, () => Promise.resolve(registry.register(ticker))));
 		await until(() => expect(bounds.length).toBeGreaterThan(0));
@@ -98,6 +123,7 @@ describe("UrakataRegistry", () => {
 		const registry = makeRegistry();
 		const ticker: IUrakataTicker = {
 			id: "short",
+			targetCollection: TICKED,
 			description: "the watch of Trash",
 			intervalMs: 5,
 			needs: [readAction(Access.private), writeAction(Access.public)],
@@ -113,7 +139,7 @@ describe("UrakataRegistry", () => {
 		const authority = new SessionAuthority(actualityClock());
 		world.runtime.keys = { ...world.runtime.keys, [AUTHORITY_KEY]: authority };
 		const registry = new UrakataRegistry(world, reporting());
-		const ticker: IUrakataTicker = { id: "resting", description: "test", intervalMs: 5, needs: [readAction(Access.private)], tick: () => undefined };
+		const ticker: IUrakataTicker = { id: "resting", targetCollection: TICKED, description: "test", intervalMs: 5, needs: [readAction(Access.private)], tick: () => undefined };
 		const restsOn = { capabilities: ["urn:cap:starter"], delegation: { label: "Capability", id: "urn:cap:starter" } };
 		const u = await runAuthorizedWith([readAction(Access.private)], () =>
 			runInCall({ ...inCall(), principal: STARTER, restsOn: restsOn, step: undefined }, () => Promise.resolve(registry.register(ticker))),
@@ -131,6 +157,7 @@ describe("UrakataRegistry", () => {
 		const ticker: IUrakataTicker = {
 			needs: [],
 			id: "slow",
+			targetCollection: TICKED,
 			description: "slow",
 			intervalMs: 1,
 			tick: async () => {
@@ -154,6 +181,7 @@ describe("UrakataRegistry", () => {
 		const ticker: IUrakataTicker = {
 			needs: [],
 			id: "bad",
+			targetCollection: TICKED,
 			description: "fails on every tick",
 			intervalMs: 5,
 			tick: () => {
@@ -180,6 +208,7 @@ describe("UrakataRegistry", () => {
 		const ticker: IUrakataTicker = {
 			needs: [],
 			id: "flaky",
+			targetCollection: TICKED,
 			description: "fails twice, then succeeds",
 			intervalMs: 5,
 			tick: () => {
@@ -205,6 +234,7 @@ describe("UrakataRegistry", () => {
 		const ticker: IUrakataTicker = {
 			needs: [],
 			id: "hang",
+			targetCollection: TICKED,
 			description: "runs past its timeout and returns on the abort",
 			intervalMs: 5,
 			tickTimeoutMs: 10,
@@ -247,6 +277,7 @@ describe("UrakataRegistry", () => {
 		const ticker: IUrakataTicker = {
 			needs: [],
 			id: "long",
+			targetCollection: TICKED,
 			description: "blocks until its signal fires",
 			intervalMs: 1,
 			tick: ({ signal }) =>
@@ -273,10 +304,45 @@ describe("UrakataRegistry", () => {
 		expect(reported).toHaveLength(0);
 	});
 
-	it("rejects duplicate ids", () => {
-		const registry = makeRegistry();
-		registry.register({ needs: [], id: "dup", description: "", intervalMs: 1000, tick: () => undefined });
-		expect(() => registry.register({ needs: [], id: "dup", description: "", intervalMs: 1000, tick: () => undefined })).toThrow(/already registered/);
+	it("refuses an id that names a running ticker, ends a failing task's failing as it stops, and starts the stopped one again", async () => {
+		const world = getDefaultWorld();
+		const failed: string[] = [];
+		const stopped: string[] = [];
+		const registry = new UrakataRegistry(
+			world,
+			reporting(
+				(id) => failed.push(id),
+				undefined,
+				(id, _seq, held) => stopped.push(`${id} after ${held.occurrences}`),
+			),
+		);
+		const ticker: IUrakataTicker = {
+			needs: [],
+			id: "dup",
+			targetCollection: TICKED,
+			description: "fails on every tick",
+			intervalMs: 5,
+			tick: () => {
+				throw new Error("boom");
+			},
+		};
+		registry.register(ticker);
+		expect(() => registry.register(ticker)).toThrow(/is running/);
+		await until(() => expect(failed).toEqual(["dup"]));
+		await registry.stop("dup");
+		expect(stopped, "the stop of a failing task, reported as the failing's end").toEqual([expect.stringMatching(/^dup after \d+$/)]);
+		expect(registry.register(ticker)).toMatchObject({ actionStatus: RECORDED_STATUS.running, errorCount: 0 });
+		expect(registry.get("dup").stoppedAt, "the ticker started again").toBeUndefined();
+		await until(() => expect(failed, "the failing of the started ticker, reported as it starts again").toEqual(["dup", "dup"]));
+		await until(async () => expect(await readTask(world, "dup")).toMatchObject({ actionStatus: RECORDED_STATUS.running }));
+		expect((await readTask(world, "dup"))?.stoppedAt, "the record of the started ticker, without the stop of the one before").toBeUndefined();
+		await registry.stop("dup");
+	});
+
+	it("refuses a ticker that names a type the world doesn't declare as persisted", () => {
+		expect(() => makeRegistry().register({ needs: [], id: "stray", targetCollection: ["Nowhere"], description: "", intervalMs: 1000, tick: () => undefined })).toThrow(
+			"the ticker stray names Nowhere, which a stepper doesn't declare as a persisted type",
+		);
 	});
 
 	it("throws on unknown id for get/stop", async () => {
@@ -287,7 +353,7 @@ describe("UrakataRegistry", () => {
 
 	it("`forget` stops the task and removes it, and a later lookup throws", async () => {
 		const registry = makeRegistry();
-		const u = registry.register({ needs: [], id: "f1", description: "", intervalMs: 1000, tick: () => undefined });
+		const u = registry.register({ needs: [], id: "f1", targetCollection: TICKED, description: "", intervalMs: 1000, tick: () => undefined });
 		await registry.forget(u.id);
 		expect(() => registry.get(u.id)).toThrow(/isn't registered; list urakata/);
 	});
@@ -295,8 +361,8 @@ describe("UrakataRegistry", () => {
 	it("stopAll halts every registered urakata", async () => {
 		const registry = makeRegistry();
 		const ticks = vi.fn();
-		registry.register({ needs: [], id: "a", description: "", intervalMs: 5, tick: ticks });
-		registry.register({ needs: [], id: "b", description: "", intervalMs: 5, tick: ticks });
+		registry.register({ needs: [], id: "a", targetCollection: TICKED, description: "", intervalMs: 5, tick: ticks });
+		registry.register({ needs: [], id: "b", targetCollection: TICKED, description: "", intervalMs: 5, tick: ticks });
 		await until(() => expect(ticks.mock.calls.length > 1).toBe(true));
 		await registry.stopAll();
 		const ticksAtStop = ticks.mock.calls.length;
@@ -307,22 +373,15 @@ describe("UrakataRegistry", () => {
 });
 
 describe("UrakataRegistry persistence of transitions", () => {
-	const readTask = async (world: ReturnType<typeof getDefaultWorld>, id: string) => recordOf(world.shared.getStore(), URAKATA_LABEL, id);
-	/** Returns a world that declares the task type, so its store reads the type's records. */
-	const taskWorld = () => {
-		const world = getDefaultWorld();
-		world.domains = { ...world.domains, ...mapDefinitionsToDomains([urakataTaskDomainDefinition]) };
-		return world;
-	};
-
 	it("persists the individual on registration, on an error and on stop, and keeps one row per id with the latest transition", async () => {
-		const world = taskWorld();
+		const world = getDefaultWorld();
 		const registry = new UrakataRegistry(world, reporting());
 		// The task fails only after the row is read at registration, so a tick that runs before that read doesn't count an error.
 		let fail = false;
 		const u = registry.register({
 			needs: [],
 			id: "p1",
+			targetCollection: TICKED,
 			description: "persisting task",
 			intervalMs: 5,
 			tick: () => {
@@ -349,13 +408,14 @@ describe("UrakataRegistry persistence of transitions", () => {
 	});
 
 	it("leaves a prior instance's row unchanged, and registering its id again overwrites it with the current instance", async () => {
-		const world = taskWorld();
+		const world = getDefaultWorld();
 		// Writes a row from another actuality instance whose task didn't stop cleanly.
 		await world.shared
 			.getStore()
 			.merge({
 				"@type": URAKATA_LABEL,
 				id: "worker.idle.acct/queue",
+				targetCollection: TICKED,
 				description: "from a prior instance",
 				actuality: "OTHER-INSTANCE",
 				seqPath: [0],
@@ -367,7 +427,7 @@ describe("UrakataRegistry persistence of transitions", () => {
 				generatedAtTime: new Date(),
 			});
 		const registry = new UrakataRegistry(world, reporting());
-		const fresh = registry.register({ needs: [], id: "different.task", description: "new", intervalMs: 1000, tick: () => undefined });
+		const fresh = registry.register({ needs: [], id: "different.task", targetCollection: TICKED, description: "new", intervalMs: 1000, tick: () => undefined });
 		await until(async () => expect((await readTask(world, fresh.id))?.actuality).toBe(world.tag.key));
 		const prior = await readTask(world, "worker.idle.acct/queue");
 		expect(prior?.actuality).toBe("OTHER-INSTANCE"); // untouched
@@ -379,11 +439,41 @@ describe("UrakataRegistry persistence of transitions", () => {
 		// A restart registers the prior id again. The registration overwrites the row with the current instance and leaves
 		// stoppedAt unset.
 		const registry2 = new UrakataRegistry(world, reporting());
-		registry2.register({ needs: [], id: "worker.idle.acct/queue", description: "restarted", intervalMs: 1000, tick: () => undefined });
+		registry2.register({ needs: [], id: "worker.idle.acct/queue", targetCollection: TICKED, description: "restarted", intervalMs: 1000, tick: () => undefined });
 		await until(async () => expect((await readTask(world, "worker.idle.acct/queue"))?.description).toBe("restarted"));
 		const restarted = await readTask(world, "worker.idle.acct/queue");
 		expect(restarted?.actuality).toBe(world.tag.key);
 		expect(restarted?.stoppedAt).toBeUndefined();
 		await registry2.stopAll();
+	});
+
+	it("writes a registration over a row a start-up ended as interrupted without the end that row states", async () => {
+		const world = getDefaultWorld();
+		await world.shared
+			.getStore()
+			.merge({
+				"@type": URAKATA_LABEL,
+				id: "ended.task",
+				targetCollection: TICKED,
+				description: "ended by a start-up",
+				actuality: "OTHER-INSTANCE",
+				seqPath: [0],
+				startedAt: new Date().toISOString(),
+				lastTickAt: new Date().toISOString(),
+				tickIndex: 5,
+				errorCount: 0,
+				actionStatus: RECORDED_STATUS.interrupted,
+				stoppedAt: new Date().toISOString(),
+				[ENDED_BY_FIELD]: "a-start-up",
+				holds: [],
+				generatedAtTime: new Date(),
+			});
+		const registry = new UrakataRegistry(world, reporting());
+		registry.register({ needs: [], id: "ended.task", targetCollection: TICKED, description: "started again", intervalMs: 1000, tick: () => undefined });
+		await until(async () => expect((await readTask(world, "ended.task"))?.description).toBe("started again"));
+		const row = await readTask(world, "ended.task");
+		expect(row).toMatchObject({ actionStatus: RECORDED_STATUS.running, actuality: world.tag.key });
+		for (const field of ["stoppedAt", ENDED_BY_FIELD, "lastTickAt"]) expect(row?.[field], `the row's ${field}`).toBeUndefined();
+		await registry.stopAll();
 	});
 });

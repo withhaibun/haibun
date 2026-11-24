@@ -25,6 +25,7 @@ import type { TEntailment } from "../../records/domains/claim.js";
 import type { TRelation, TStepContract } from "./contract.js";
 import { constructorName } from "../../domains/util.js";
 import { DOMAIN_TITLE, type DOMAIN_STRING, type DOMAIN_UNION, type DomainTypes } from "../../domains/domains.js";
+import type { TTickerDeclaration } from "../../domains/urakata.js";
 
 export const StepperKinds = {
 	MONITOR: "MONITOR",
@@ -100,6 +101,12 @@ export interface IHasCycles {
 /** A stepper declares cycles when it has a `cycles` object. */
 export function hasCycles(stepper: AStepper): stepper is AStepper & IHasCycles {
 	return "cycles" in stepper && typeof stepper.cycles === "object" && stepper.cycles !== null;
+}
+
+/** Returns the tickers a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or tickers. */
+export function declaredTickers(stepper: AStepper): readonly TTickerDeclaration[] {
+	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.tickers : undefined;
+	return declared === undefined ? [] : declared;
 }
 
 /** Returns the domains a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or domains. */
@@ -418,12 +425,16 @@ export interface IStepperConcerns {
 	/** The relations the stepper's contract statements share, each declared once. */
 	relations?: TRelation[];
 	quadStore?: { store: IQuadStore; namedGraphs: string[] };
+	/** The tickers the stepper runs. The stepper that owns the urakata registry registers each one its options start in the featureStarted cycle, once each stepper's startFeature has returned. */
+	tickers?: readonly TTickerDeclaration[];
 }
 
 export interface IStepperCycles {
 	getConcerns?(): IStepperConcerns;
 	startActuality?(features: TStartActuality): Promise<void> | void;
 	startFeature?(startFeature: TStartFeature): Promise<void> | void;
+	/** Runs once each stepper's startFeature has returned, before the feature's first step. */
+	featureStarted?(startFeature: TStartFeature): Promise<void> | void;
 	startScenario?(startScenario: TStartScenario): Promise<void>;
 	beforeStep?(beforeStep: TBeforeStep): Promise<void>;
 	/** A stepper that doesn't change how the step ends returns undefined. */

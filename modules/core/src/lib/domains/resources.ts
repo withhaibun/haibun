@@ -72,6 +72,7 @@ import {
 	RDFS_SUB_PROPERTY_OF,
 	RDF_VALUE,
 	SCHEMA_ACTION_STATUS,
+	SCHEMA_TARGET_COLLECTION,
 	SCHEMA_AUTHOR,
 	SCHEMA_DOMAIN_INCLUDES,
 	SCHEMA_DURATION,
@@ -460,6 +461,7 @@ export const LinkRelations = {
 	REPLACEE: { rel: "replacee", uri: SCHEMA_REPLACEE, range: REL_RANGE.literal },
 	REPLACEMENT: { rel: "replacement", uri: SCHEMA_REPLACEMENT, range: REL_RANGE.literal },
 	ACTION_STATUS: { rel: "actionStatus", uri: SCHEMA_ACTION_STATUS, range: REL_RANGE.literal },
+	TARGET_COLLECTION: { rel: "targetCollection", uri: SCHEMA_TARGET_COLLECTION, range: REL_RANGE.literal },
 	PART_OF: { rel: "isPartOf", uri: SCHEMA_IS_PART_OF, range: REL_RANGE.iri },
 	PRECEDED_BY: { rel: "precededBy", uri: "hbn:precededBy", range: REL_RANGE.iri },
 	// Scheduling and Gantt rels for task timing, effort and dependencies. Concrete rels declare a gantt-* upper concept as

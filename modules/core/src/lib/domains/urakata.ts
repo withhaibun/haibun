@@ -35,6 +35,8 @@ export const UrakataSchema = PersistedVertexSchema.extend({
 	startedBy: z.string().optional(),
 	/** The actions each tick holds. */
 	holds: z.array(z.string()),
+	/** The types of the records the task writes, attempts or removes. */
+	targetCollection: z.array(z.string()),
 	/** The reason the task stopped after its starting authority lapsed. A caller's stop doesn't set it. */
 	stopReason: z.string().optional(),
 	/** The universal record-time field every persisted type carries. */
@@ -82,6 +84,7 @@ export const urakataTaskDomainDefinition: TDomainDefinition = {
 			[ENDED_BY_FIELD]: LinkRelations.WAS_ENDED_BY.rel,
 			startedBy: LinkRelations.PERFORMED_BY.rel,
 			holds: LinkRelations.ALLOWED_ACTION.rel,
+			targetCollection: LinkRelations.TARGET_COLLECTION.rel,
 			stopReason: LinkRelations.OUTCOME_REASON.rel,
 		},
 		sortColumns: { stoppedAt: "TIMESTAMPTZ" },
@@ -91,6 +94,8 @@ export const urakataTaskDomainDefinition: TDomainDefinition = {
 export interface IUrakataTicker {
 	readonly id: string;
 	readonly description: string;
+	/** The types of the records each tick writes, attempts or removes, each a persisted type the world declares. */
+	readonly targetCollection: readonly string[];
 	readonly intervalMs: number;
 	readonly tickTimeoutMs?: number;
 	readonly keepAlive?: boolean;
@@ -112,7 +117,29 @@ export interface IUrakataRegistry {
 	stopAll(): Promise<void>;
 }
 
+/** The types of a declared ticker's records where they are each type that records actuality itself: its instrumentation. */
+export const INSTRUMENTATION_TYPES = "instrumentation types";
+/** The types of the records a declared ticker writes, attempts or removes: persisted types it names, or the instrumentation types. */
+export type TTargetCollection = readonly string[] | typeof INSTRUMENTATION_TYPES;
+
+/** What a declared ticker runs with, which reads what its stepper opens as a feature starts. */
+export type TTickerRun = Pick<IUrakataTicker, "intervalMs" | "tickTimeoutMs" | "keepAlive" | "needs" | "tick">;
+
+/** A ticker a stepper states in its concerns: its id, what it is, the types of its records, whether actuality's options start it, and
+ *  its run, which reads what the stepper opens as a feature starts. The stepper that owns the registry registers each one whose options
+ *  start it, once each stepper's startFeature has returned. */
+export type TTickerDeclaration = {
+	readonly id: string;
+	readonly description: string;
+	readonly targetCollection: TTargetCollection;
+	readonly startsIn: () => boolean;
+	readonly run: () => TTickerRun;
+};
+
 /** Marker interface for the stepper that owns the urakata registry. It has the form of IHasCycles and IHasOptions. */
 export interface IHasUrakata {
 	urakata(): IUrakataRegistry;
 }
+
+/** Whether `stepper` owns the urakata registry. */
+export const ownsUrakata = (stepper: object): stepper is IHasUrakata => URAKATA in stepper && typeof (stepper as Record<string, unknown>)[URAKATA] === "function";

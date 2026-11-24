@@ -549,7 +549,7 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 }
 
 /** Get all persisted domains (those whose topology marks them as persisted) as an array. */
-function getPersistedDomains(domains: Record<string, TRegisteredDomain>): Array<TRegisteredDomain & { topology: THypermediaTopology }> {
+export function getPersistedDomains(domains: Record<string, TRegisteredDomain>): Array<TRegisteredDomain & { topology: THypermediaTopology }> {
 	return Object.values(domains).filter((d): d is TRegisteredDomain & { topology: THypermediaTopology } => isPersisted(d.topology));
 }
 

@@ -240,6 +240,8 @@ export const SCHEMA_RESULT = "schema:result" as const;
 export const SCHEMA_SAME_AS = "schema:sameAs" as const;
 export const SCHEMA_SCHEDULED_TIME = "schema:scheduledTime" as const;
 export const SCHEMA_SEND_ACTION = "schema:SendAction" as const;
+/** The collection of the objects an action acts upon; here, the types of the records a ticker writes, attempts or removes. */
+export const SCHEMA_TARGET_COLLECTION = "schema:targetCollection" as const;
 export const SCHEMA_SHA256 = "schema:sha256" as const;
 export const SCHEMA_START_TIME = "schema:startTime" as const;
 export const SCHEMA_STEP = "schema:step" as const;

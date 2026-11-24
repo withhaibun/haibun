@@ -1,7 +1,7 @@
 /**
- * UrakataStepper: owns the world-singleton Urakata registry and exposes the
- * lifecycle steps. Other steppers retrieve the registry via
- * `world.runtime[URAKATA]` and register their tickers there.
+ * UrakataStepper owns the urakata registry of each feature and serves its lifecycle steps. A stepper declares its tickers in its
+ * concerns, and this stepper registers each one its options start once each stepper's startFeature has returned. A step that starts a
+ * ticker reads the registry through urakataOf.
  */
 import { listOf } from "../lib/domains/lists.js";
 import { CountedFields, counted } from "../lib/domains/hypermedia.js";
@@ -9,7 +9,7 @@ import { z } from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles, type TEndFeature, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts } from "../lib/domains/util.js";
 import { EVENT_ATTRIBUTE, STEP_FAILURE_EVENT } from "../lib/domains/protocol.js";
-import { UrakataRegistry } from "../lib/pipelines/urakata.js";
+import { registerDeclaredTickers, UrakataRegistry } from "../lib/pipelines/urakata.js";
 import {
 	URAKATA,
 	URAKATA_ID_DOMAIN,
@@ -21,15 +21,25 @@ import {
 	urakataTaskDomainDefinition,
 } from "../lib/domains/urakata.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
+import type { TWorld } from "../lib/actuality/domains/world.js";
 import { Access } from "../lib/domains/resources.js";
 
 const DOMAIN_URAKATA_LIST = "urakata-list";
+/** The attribute of an event that names the task it reports. */
+const URAKATA_ID_ATTRIBUTE = "haibun.urakata.id";
 const UrakataListSchema = z.object({ urakata: z.array(UrakataSchema), ...CountedFields });
 
 class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 	description = "Steps that run outside the feature flow: tickers, with introspection and clean shutdown";
 
 	private registry?: UrakataRegistry;
+	/** The steppers of actuality, whose declared tickers each feature's registry registers. */
+	private steppers: readonly AStepper[] = [];
+
+	override async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
+		await super.setWorld(world, steppers);
+		this.steppers = steppers;
+	}
 
 	urakata(): IUrakataRegistry {
 		if (!this.registry) throw new Error("UrakataStepper reads its registry before a feature started it; read it during a feature");
@@ -57,18 +67,24 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 					world.eventLogger.warn(`[urakata] ticks fail in "${id}": ${err.message}`, {
 						[EVENT_ATTRIBUTE.event]: STEP_FAILURE_EVENT,
 						[EVENT_ATTRIBUTE.seqPath]: seqPath.join("."),
-						"haibun.urakata.id": id,
+						[URAKATA_ID_ATTRIBUTE]: id,
 						"exception.type": err.name || "Error",
 						"exception.message": err.message,
 					}),
 				recovered: (id, seqPath, held) =>
 					world.eventLogger.info(`[urakata] ticks succeed again in "${id}" after ${held.occurrences} failed, the latest with: ${held.latest}`, {
 						[EVENT_ATTRIBUTE.seqPath]: seqPath.join("."),
-						"haibun.urakata.id": id,
+						[URAKATA_ID_ATTRIBUTE]: id,
+					}),
+				stopped: (id, seqPath, held) =>
+					world.eventLogger.info(`[urakata] "${id}" stopped while its ticks failed, after ${held.occurrences} failed, the latest with: ${held.latest}`, {
+						[EVENT_ATTRIBUTE.seqPath]: seqPath.join("."),
+						[URAKATA_ID_ATTRIBUTE]: id,
 					}),
 			});
 			world.runtime[URAKATA] = this.registry;
 		},
+		featureStarted: () => registerDeclaredTickers(this.urakata(), this.steppers, this.getWorld().domains),
 		endFeature: async (endFeature?: TEndFeature) => {
 			if (!endFeature?.shouldClose || !this.registry) return;
 			await this.registry.stopAll();
