@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import type { TRecordType } from "../../steps/domains/quad-types.js";
-import { digestedFilters, endFieldOf, indexedFields, MAX_PAGE_ROWS, readInPages, type TCounted } from "../../domains/hypermedia.js";
+import { digestedFilters, endFieldOf, indexedFields, MAX_PAGE_ROWS, readAfterPages, readInPages, type TCounted } from "../../domains/hypermedia.js";
 import type { TListItem } from "../../domains/lists.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import {
@@ -129,7 +129,7 @@ export async function recordOf(store: TRecordReader, label: string, id: string, 
 
 /** Reads the record `id` names through `type`, throwing `missing` when the store doesn't hold it. */
 export async function requireRecord<S extends z.ZodType>(
-	store: { readRecord(type: TRecordType<S>, id: string, accessLevel?: AccessQueryLevel): Promise<z.output<S> | undefined> },
+	store: { readRecord(type: TRecordType<NoInfer<S>>, id: string, accessLevel?: AccessQueryLevel): Promise<z.output<NoInfer<S>> | undefined> },
 	type: TRecordType<S>,
 	id: string,
 	missing: string,
@@ -185,8 +185,25 @@ export async function readUpTo(store: TRecordReader, input: TGraphQueryInput, bo
 	const query = GraphQuerySchema.parse(input);
 	if (query.perType !== undefined) throw new Error("readUpTo reads the records of a read, and a perType read states the first records of each type");
 	const { offset } = statedQuery(query);
-	const read = (from: number, to: number) => store.readRecords({ ...query, offset: from, limit: to - from, skipCount: true });
-	const { vertices } = await readInPages(read, offset, offset + bound + 1, MAX_PAGE_ROWS);
+	const keysetEligible =
+		offset === 0 &&
+		query.after === undefined &&
+		query.label !== undefined &&
+		query.sortOrder === SortOrderSchema.enum.asc &&
+		query.sortBy === undefined &&
+		query.named === undefined &&
+		query.textQuery === undefined &&
+		query.references === undefined &&
+		query.referencedBy === undefined &&
+		query.fields === undefined;
+	const { vertices } = keysetEligible
+		? await readAfterPages(
+				(limit, after) => store.readRecords({ ...query, limit, ...(after === undefined ? {} : { after }), skipCount: true }),
+				(row) => String(typeof row.id === "string" ? row.id : row.messageId),
+				bound + 1,
+				MAX_PAGE_ROWS,
+			)
+		: await readInPages((from, to) => store.readRecords({ ...query, offset: from, limit: to - from, skipCount: true }), offset, offset + bound + 1, MAX_PAGE_ROWS);
 	if (vertices.length > bound)
 		throw new Error(`the read of ${query.label === undefined ? "records" : query.label} holds more than its bound of ${bound} records; narrow it by a field, an edge or a level`);
 	return vertices;

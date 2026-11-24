@@ -617,6 +617,30 @@ export async function readInPages<T>(
 	return { vertices, ...last };
 }
 
+/** Reads up to `limit` records in pages of at most `size` using a keyset `after` cursor instead of an offset. */
+export async function readAfterPages<T>(
+	readPage: (limit: number, after?: string) => Promise<TCountedPage<T>>,
+	cursorOf: (row: T) => string,
+	limit: number,
+	size: number,
+): Promise<{ vertices: T[] } & TCounted> {
+	pageLimit("readAfterPages", size);
+	const vertices: T[] = [];
+	let last = counted(0);
+	let after: string | undefined;
+	while (vertices.length < limit) {
+		const take = Math.min(size, limit - vertices.length);
+		const page = await readPage(take, after);
+		vertices.push(...page.vertices);
+		last = { total: page.total, saturated: page.saturated };
+		if (page.vertices.length < take) break;
+		const tail = page.vertices.at(-1);
+		if (tail === undefined) break;
+		after = cursorOf(tail);
+	}
+	return { vertices, ...last };
+}
+
 /** A view's members, validated as the block is built, so every view states them the one way. `totalItems` counts the
  *  members given, unless the view states that it holds more. */
 export function viewCollection(states: { id: string; name: string; items: ReadonlyArray<unknown>; totalItems?: number; stated?: Record<string, unknown> }): TViewCollection {
