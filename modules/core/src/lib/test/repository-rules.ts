@@ -17,7 +17,10 @@ import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
 import { bareFetchFindings, packageSurfaceFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, linksAndParentPaths, optionAssignments, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
+import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { constructorName } from "../domains/util.js";
+import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
+import { declaredTickers, hasCycles } from "../steps/domains/stepper.js";
 import { proseFindings } from "./prose-baseline.js";
 import { refusalFindings } from "./refusal-rules.js";
 import { parsedSources, sourceFiles, typescriptFiles, type TPackages } from "./repository-files.js";
@@ -289,6 +292,16 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(admitting.sort(), "name the step in ownRootSteps with why a key calls it with its own root, or remove admitsOwnRoot").toEqual(
 					Object.keys(rules.ownRootSteps).sort(),
 				);
+			});
+
+			it("names the persisted types each declared ticker works over, or states that it doesn't work over records", async () => {
+				if (!touchesStepSurface) return;
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				const domains = mapDefinitionsToDomains(steppers.flatMap(({ stepper }) => (hasCycles(stepper) ? (stepper.cycles.getConcerns?.()?.domains ?? []) : [])));
+				const tickers = steppers.flatMap(({ stepper }) =>
+					declaredTickers(stepper).map(({ id, targetCollection }) => ({ stepper: constructorName(stepper), id, targetCollection, starts: false })),
+				);
+				expect(tickerRefusals(tickers, true, domains)).toEqual([]);
 			});
 
 			it("list each write beyond a step's products in its contract's changes, and have dispatch write each step's stored products, apart from the steps contracts.baseline.json records", async () => {
