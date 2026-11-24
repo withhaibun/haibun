@@ -1504,7 +1504,7 @@ export const ANNOTATION_NOTE_DOMAIN = "annotation-note";
 
 /** The store surface the discourse write helpers call: the writes and the removal of units, and the read of quads. Every
  *  member is an `IQuadStore` member, so every consumer store implements it. */
-export type TDiscourseStore = Pick<IQuadStore, "create" | "merge" | "remove" | "query">;
+export type TDiscourseStore = Pick<IQuadStore, "create" | "merge" | "writeMany" | "remove" | "query">;
 
 /** The store a passage is anchored through, which merges its records. */
 type TAnchorStore = Pick<TDiscourseStore, "merge">;

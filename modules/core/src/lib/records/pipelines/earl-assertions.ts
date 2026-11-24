@@ -5,20 +5,29 @@
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT, type TEarlAssertions } from "../../domains/earl.js";
 import type { TAssumedClaim } from "../domains/claim.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { curieOf, referenceTo } from "../domains/unit.js";
+import { curieOf, referenceTo, WRITE_VERB, writeAll, type TUnitWrite } from "../domains/unit.js";
 import type { IQuadStore } from "../../steps/ports.js";
 
 /** Record what an assertor states of a subject: each result as an assertion the step made, linked to the assertor, the
  *  subject, the test case and the result. Returns the assertions' ids, each of the step, the subject and the test case. */
-export async function writeEarlAssertions(store: Pick<IQuadStore, "create" | "merge">, { assertor, subject, mode, step, results }: TEarlAssertions): Promise<string[]> {
-	await Promise.all([store.merge({ "@type": EARL_LABEL.assertor, ...assertor }), store.merge({ "@type": EARL_LABEL.testSubject, ...subject })]);
-	return await Promise.all(
-		results.map(async ({ test, result: { pointers, ...resultFields } }) => {
-			// One assertion states one subject's result against one test case in one step.
-			const id = `${step} ${subject.id} ${test.id}`;
-			// The assertion owns its result, so it is written with it in one unit, after the test case it names.
-			await store.merge({ "@type": EARL_LABEL.testCase, ...test });
-			return await store.create({
+export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany">, { assertor, subject, mode, step, results }: TEarlAssertions): Promise<string[]> {
+	const units: TUnitWrite[] = [
+		{ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.assertor, ...assertor } },
+		{ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testSubject, ...subject } },
+	];
+	const assertionIndices: number[] = [];
+	for (const {
+		test,
+		result: { pointers, ...resultFields },
+	} of results) {
+		// One assertion states one subject's result against one test case in one step.
+		const id = `${step} ${subject.id} ${test.id}`;
+		// The assertion owns its result, so it is written with it in one unit, after the test case it names.
+		units.push({ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testCase, ...test } });
+		assertionIndices.push(units.length);
+		units.push({
+			verb: WRITE_VERB.create,
+			node: {
 				"@type": EARL_LABEL.assertion,
 				id,
 				mode,
@@ -33,9 +42,11 @@ export async function writeEarlAssertions(store: Pick<IQuadStore, "create" | "me
 						: {}),
 				},
 				[EARL_ASSERTION_EDGE.wasGeneratedBy]: referenceTo(SEQ_PATH_LABEL, step),
-			});
-		}),
-	);
+			},
+		});
+	}
+	const ids = await writeAll(store, units);
+	return assertionIndices.map((index) => ids[index] as string);
 }
 
 /** The assertor of the claims about the records a step whose products are assumed wrote: actuality's reasoner. */
