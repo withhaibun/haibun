@@ -954,6 +954,12 @@ export type THypermediaTopology = {
 	 */
 	countedBy?: readonly string[];
 	/**
+	 * The days a store keeps ended records of this type by their `actionStatus` (for example, `completed` for 14 days
+	 * and `failed` for 30 days) before archiving and removing them. Absent means a type is retained only when it
+	 * declares `instrumentation`, at the store's retention.
+	 */
+	retention?: Readonly<Record<string, number>>;
+	/**
 	 * The fields every record of the type has, by the type's declaration. The stored schema doesn't require them (`openWorld`),
 	 * since the open world doesn't read an absent field as false: a record without one is stored, and the check of an assumed
 	 * step's writes states each field the record holds proved, and each it doesn't hold unknown.

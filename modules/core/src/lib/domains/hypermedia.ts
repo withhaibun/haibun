@@ -706,6 +706,8 @@ export type ResourceRels = {
 	/** The fields a store counts the type's removed records by (`topology.countedBy`), empty where it doesn't declare them.
 	 *  Throws for a type that isn't declared. */
 	countedBy(type: string): readonly string[];
+	/** The days a store keeps ended records of the type by `actionStatus` (`topology.retention`), or undefined where it doesn't declare them. */
+	retention(type: string): Readonly<Record<string, number>> | undefined;
 	/** The sets of properties that two of the type's records don't share (`topology.unique`), empty where it doesn't declare one. */
 	uniqueFields(type: string): readonly (readonly string[])[];
 	/** The fields a start-up writes in a record of an instrumentation type that an interrupted actuality left without an end,
@@ -774,6 +776,7 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 	const titledBy = new Map<string, TTitledBy>();
 	const instrumentation = new Set<string>();
 	const countedBy = new Map<string, readonly string[]>();
+	const retentions = new Map<string, Readonly<Record<string, number>>>();
 	const uniqueFields = new Map<string, readonly (readonly string[])[]>();
 	const endings = new Map<string, TEnding>();
 	const fieldByRel = (type: string, rel: string): string | undefined => {
@@ -814,6 +817,12 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 			);
 		const ending = endingOf(type, topology, (rel) => fieldByRel(type, rel));
 		if (ending !== undefined) endings.set(type, ending);
+		if (topology.retention !== undefined) {
+			if (status === undefined) throw new Error(`${type} declares retention by actionStatus, and doesn't map a property to ${LinkRelations.ACTION_STATUS.rel}`);
+			if (fieldByRel(type, LinkRelations.ENDED_AT_TIME.rel) === undefined)
+				throw new Error(`${type} declares retention by actionStatus, and doesn't map a property to ${LinkRelations.ENDED_AT_TIME.rel}`);
+			retentions.set(type, topology.retention);
+		}
 	}
 
 	return {
@@ -838,6 +847,7 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 			if (fields === undefined) throw new Error(`${type} isn't a declared resource type, so it isn't counted by a field; declare the type`);
 			return fields;
 		},
+		retention: (type) => retentions.get(type),
 		uniqueFields: (type) => {
 			const sets = uniqueFields.get(type);
 			if (sets === undefined) throw new Error(`${type} isn't a declared resource type, so it doesn't declare unique fields; declare the type`);
