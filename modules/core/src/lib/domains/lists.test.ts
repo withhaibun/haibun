@@ -88,13 +88,17 @@ describe("the combinators that keep items by a field's value", () => {
 		expect(names(whoseItems("count", comparing("is more than 3"))(records)), "10 is more than 3 by size, not by text").toEqual(["Bea"]);
 		expect(names(whoseItems("count", comparing("is less than 10"))(records)), "an item without the field isn't kept").toEqual(["Ada"]);
 		expect(names(whoseItems("generatedAtTime", comparing('is less than "2026-02-01"'))(records)), "a time compares by its text").toEqual(["Bea"]);
+		expect(names(whoseItems("name", comparing('is one of "Ada, Dee"'))(records)), "one of the comma-separated values").toEqual(["Ada"]);
+		expect(whoseQuery("name", comparing('is one of "Ada, Dee"')), "a store's read compares by its in").toEqual({
+			filters: [{ predicate: "name", operator: "in", value: "Ada, Dee", values: ["Ada", "Dee"] }],
+		});
 	});
 
 	it("read a comparison as a line states it, and refuse one that doesn't start with a comparison", () => {
 		expect(comparing("is more than 3")).toEqual({ operator: "gt", value: "3" });
 		expect(comparing('is "is less than"'), "is begins the longer comparisons, which a value may hold").toEqual({ operator: "eq", value: "is less than" });
 		expect(fieldComparisonSchema.safeParse("holds 3").error?.issues[0]?.message).toBe(
-			'"holds 3" isn\'t a comparison: state matches, is more than, is less than, is, then the value',
+			'"holds 3" isn\'t a comparison: state matches, is more than, is less than, is one of, is, then the value',
 		);
 	});
 

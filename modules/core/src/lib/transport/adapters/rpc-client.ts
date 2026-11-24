@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { errorDetail } from "../../domains/util.js";
+import { backoffMs } from "../../domains/pacing.js";
 import { callWriteLevel, readingAt } from "../../domains/capability-context.js";
 import { parsedAnswer, provesNothing, readNdjson, readRpcAnswer, type TActualityId, type THandshake } from "../domains/rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
@@ -34,8 +35,9 @@ type RpcClientConfig = {
 const CALL_TIMEOUT_MS = 30_000;
 /** How often a call is sent, where its client doesn't state it. */
 const CALL_ATTEMPTS = 3;
-/** The delay before a call's first retry, where its client doesn't state it; each later retry waits twice as long. */
+/** The delay before a call's first retry, where its client doesn't state it; each later retry waits twice as long, up to the longest. */
 const RETRY_DELAY_MS = 250;
+const RETRY_MOST_MS = 30_000;
 
 type RpcCallOptions = {
 	/** Abort signal from the caller. Fires in addition to the per-call timeout. */
@@ -195,7 +197,7 @@ export class RpcClient {
 				outerSignal?.removeEventListener("abort", abortFromOuter);
 			}
 			if (attempt + 1 < this.maxAttempts) {
-				const backoff = this.baseDelayMs * 2 ** attempt;
+				const backoff = backoffMs({ firstMs: this.baseDelayMs, mostMs: RETRY_MOST_MS }, attempt + 1);
 				const jitter = Math.floor(Math.random() * this.baseDelayMs);
 				await new Promise((r) => setTimeout(r, backoff + jitter));
 			}

@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { CountedSchema } from "./hypermedia.js";
 import { compareByOrder, satisfies, type TSearchCondition } from "../steps/domains/quad-types.js";
+import { actionList } from "./actions.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
 
 /** An item of a list. */
@@ -135,13 +136,13 @@ const unheldField = (list: TList, field: string, combinator: string): { refused:
 		: undefined;
 
 /** The comparisons `whose` keeps an item by, as a line states them, each with the store's operator it compares by: matches holds
- *  the text without regard to case, is equals it, and is more than and is less than order by it, numbers by size and any other
- *  value by its text. The longer comparisons come before is, which begins them. */
-const FIELD_COMPARISONS = { matches: "contains", "is more than": "gt", "is less than": "lt", is: "eq" } as const;
+ *  the text without regard to case, is equals it, is one of equals one of the comma-separated values, and is more than and is less
+ *  than order by it, numbers by size and any other value by its text. The longer comparisons come before is, which begins them. */
+const FIELD_COMPARISONS = { matches: "contains", "is more than": "gt", "is less than": "lt", "is one of": "in", is: "eq" } as const;
 const COMPARED_BY = new RegExp(`^(${Object.keys(FIELD_COMPARISONS).join("|")}) (.+)$`);
 const QUOTED = /^"(.*)"$/;
 /** A field's comparison with a value: the store's operator and the value. */
-const FieldComparisonSchema = z.object({ operator: z.enum(Object.values(FIELD_COMPARISONS)), value: z.string() });
+const FieldComparisonSchema = z.object({ operator: z.enum(Object.values(FIELD_COMPARISONS)), value: z.string(), values: z.array(z.string()).optional() });
 export type TFieldComparison = z.infer<typeof FieldComparisonSchema>;
 /** Reads a comparison as a line states it, such as `is more than 3` or `matches "Ada"`, into its operator and value. */
 export const fieldComparisonSchema = z.preprocess((written, ctx) => {
@@ -152,21 +153,25 @@ export const fieldComparisonSchema = z.preprocess((written, ctx) => {
 		ctx.addIssue({ code: "custom", message: `${JSON.stringify(written)} isn't a comparison: state ${Object.keys(FIELD_COMPARISONS).join(", ")}, then the value` });
 		return written;
 	}
-	return { operator: FIELD_COMPARISONS[comparison as keyof typeof FIELD_COMPARISONS], value: QUOTED.exec(value)?.[1] ?? value };
+	const operator = FIELD_COMPARISONS[comparison as keyof typeof FIELD_COMPARISONS];
+	const unquoted = QUOTED.exec(value)?.[1] ?? value;
+	return operator === FIELD_COMPARISONS["is one of"] ? { operator, value: unquoted, values: actionList(unquoted) } : { operator, value: unquoted };
 }, FieldComparisonSchema);
 
 /** The query of a comparison a store's read compares as `whose` does: each but matches, which `whose` compares without regard to case. */
-export const whoseQuery = (field: string, { operator, value }: TFieldComparison): TListQuery =>
-	operator === FIELD_COMPARISONS.matches ? {} : { filters: [{ predicate: field, operator, value }] };
+export const whoseQuery = (field: string, { operator, value, values }: TFieldComparison): TListQuery =>
+	operator === FIELD_COMPARISONS.matches ? {} : { filters: [{ predicate: field, operator, value, ...(values === undefined ? {} : { values }) }] };
 
 /** The items whose value of a field compares with the value as the comparison states, counted. */
 export const whoseItems =
-	(field: string, { operator, value }: TFieldComparison): TListing =>
+	(field: string, { operator, value, values }: TFieldComparison): TListing =>
 	(list) => {
 		const unheld = unheldField(list, field, "compare");
 		if (unheld !== undefined) return unheld;
 		const kept = (held: unknown) =>
-			operator === FIELD_COMPARISONS.matches ? held !== undefined && held !== null && containsText([String(held)], value) : satisfies(held, { predicate: field, operator, value });
+			operator === FIELD_COMPARISONS.matches
+				? held !== undefined && held !== null && containsText([String(held)], value)
+				: satisfies(held, { predicate: field, operator, value, ...(values === undefined ? {} : { values }) });
 		const items = list.items.filter((item) => kept(item[field]));
 		return { ...list, items, total: items.length };
 	};

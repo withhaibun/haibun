@@ -1,0 +1,10 @@
+/** How repeated work is paced: the wait before an attempt that follows failed ones, and how many items run at once. */
+
+/** The first wait after a failure, which doubles at each further failure, and the longest wait. */
+export type TBackoff = { readonly firstMs: number; readonly mostMs: number };
+
+/** How many items run at once: in all, and for the items of one key, which `of` returns. */
+export type TTogether<T> = { readonly most: number; readonly perKey?: { readonly of: (item: T) => string; readonly most: number } };
+
+/** The wait after `failures` failures in a row: `firstMs` after the first, twice that after the second, and at most `mostMs`. */
+export const backoffMs = ({ firstMs, mostMs }: TBackoff, failures: number): number => Math.min(mostMs, firstMs * 2 ** Math.max(0, failures - 1));
