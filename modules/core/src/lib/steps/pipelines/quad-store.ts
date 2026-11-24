@@ -160,7 +160,9 @@ function declaredRecord(schema: z.ZodType, { surface, contents }: TReadDeclarati
 function withOfferedLinks(vertex: Record<string, unknown>, declarations: TReadDeclarations): Record<string, unknown> {
 	const declaration = declarations.of(String(vertex[NODE_KEY.type]));
 	const id = declaration === undefined ? undefined : vertex[declaration.id];
-	return declaration?.links === undefined || id === undefined ? vertex : { ...vertex, [HYPERMEDIA.LINKS]: offeredLinksOf(declaration.links, id) };
+	if (declaration?.links === undefined || id === undefined) return vertex;
+	const links = offeredLinksOf(declaration.links, id);
+	return Object.keys(links).length === 0 ? vertex : { ...vertex, [HYPERMEDIA.LINKS]: links };
 }
 
 /** A change of this store's own layer: it removes the quads of a subject that `replaces` selects, and then holds `holds`. */
