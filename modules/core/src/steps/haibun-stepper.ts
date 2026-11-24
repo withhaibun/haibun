@@ -72,7 +72,7 @@ import {
 	type TListing,
 	type TListQuery,
 } from "../lib/domains/lists.js";
-import { inCall, runInCall, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
+import { inCall, runAtStore, runInCall, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
 
@@ -275,6 +275,13 @@ class Haibun extends AStepper implements IHasCycles {
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
 			context: ({ accessLevel }) => Promise.resolve(<T>(run: () => Promise<T>) => runWritingAt(AccessLevelSchema.parse(accessLevel), run)),
+		},
+		atStore: {
+			gwta: `at store {store: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_STATEMENT}}`,
+			description: "Proves the statement against the named store instead of the default store, keeping the caller's capabilities and access bounds.",
+			contract: { products: STATEMENT_PRODUCTS, changes: [] },
+			reading: READING.within,
+			context: ({ store }) => Promise.resolve(<T>(run: () => Promise<T>) => runAtStore(String(store), run)),
 		},
 		forEach: {
 			gwta: `for each {what: ${DOMAIN_VARIABLE_NAME}} of {list: ${DOMAIN_STATEMENT}}: {statement: ${DOMAIN_STATEMENT}}`,

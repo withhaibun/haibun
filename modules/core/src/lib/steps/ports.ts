@@ -23,6 +23,19 @@ import type { TReadVersion, TRecordName, TWritePort } from "../records/domains/u
 import type { TAccessEntry, TRecentAccessOpts } from "../records/domains/access-ring.js";
 import type { TStepWrites } from "./domains/contract.js";
 
+export interface IQuadLayer extends Iterable<TQuad> {
+	add(quad: TQuad): void;
+	delete(quad: TQuad): void;
+	graphs(): string[];
+	ofGraph(namedGraph: string): Iterable<TQuad>;
+	ofSubject(namedGraph: string, subject: string): Iterable<TQuad>;
+	candidates(pattern: TQuadPattern): Iterable<TQuad>;
+	removeWhere(candidates: Iterable<TQuad>, matches: (quad: TQuad) => boolean): TQuad[];
+	clear(): void;
+	transact?<T>(fn: () => T): T;
+	close?(): void;
+}
+
 /** A subscriber of the events hub. It receives each event once the hub has obscured its secrets and stated its level. */
 export type TEventSubscriber = (event: THaibunEvent) => void;
 
@@ -119,6 +132,9 @@ export interface IQuadStore extends TWritePort {
 
 	/** Returns recent read/write activity observed by this store, newest first, bounded by `opts.accessLevel` and the reader's bound. */
 	recentAccess?(opts: TRecentAccessOpts): Promise<TAccessEntry[]>;
+
+	/** Releases underlying resources held by this store when closing. */
+	close?(): Promise<void>;
 }
 
 /**

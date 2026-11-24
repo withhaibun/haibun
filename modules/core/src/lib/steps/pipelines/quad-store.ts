@@ -30,7 +30,7 @@ import {
 	type TRecordsPage,
 	type TRecordType,
 } from "../domains/quad-types.js";
-import type { IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
+import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { Access, AccessLevelSchema, AccessQuery, BODY_LABEL, HELD_BY, LinkRelations, withinAccess, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies, withOwnerLevels } from "../../records/derivations/unit-bodies.js";
@@ -113,10 +113,12 @@ type TStoreChain = {
 	federated: Set<TFederatedGraphSource>;
 	/** Bounded in-memory ring buffer of recent reads and writes on this store's own layer. */
 	accessRing: AccessRing;
+	/** Named stores registered on this actuality, keyed by store name. */
+	named: Map<string, IQuadStore>;
 };
 
 /** A chain of stores without a backing store or a federated peer. The first store of actuality starts one. */
-export const newStoreChain = (): TStoreChain => ({ routing: new Map(), federated: new Set(), accessRing: new AccessRing(ACCESS_RING_CAPACITY) });
+export const newStoreChain = (): TStoreChain => ({ routing: new Map(), federated: new Set(), accessRing: new AccessRing(ACCESS_RING_CAPACITY), named: new Map() });
 
 /** Throws where a fact a write sets on a record of a declared type isn't a field its schema parses or an edge its topology
  *  declares, so a fact set alone fits the type as a whole record's write does. */
@@ -178,7 +180,7 @@ function unheldTarget(record: TRecordName, edge: TUnitEdge): never {
 const keepsEvery = (): boolean => false;
 
 export class QuadStore implements IQuadStore {
-	private readonly quads = new QuadLayer();
+	private readonly quads: IQuadLayer;
 	private readonly versions = new RecordVersions();
 
 	/**
@@ -193,7 +195,10 @@ export class QuadStore implements IQuadStore {
 		private readonly levels?: TStoreLevels,
 		private readonly declarations?: () => TReadDeclarations,
 		private readonly derived?: TRecordReader,
-	) {}
+		layer?: IQuadLayer,
+	) {
+		this.quads = layer === undefined ? new QuadLayer() : layer;
+	}
 
 	/** Returns the reader of derived records where core derives a type's records from the declarations and this store holds
 	 *  that reader. A store without the reader holds the records it was given, as a page holds a copy of what a site served. */
@@ -509,22 +514,26 @@ export class QuadStore implements IQuadStore {
 		return [...this.quads.ofSubject(label, id)].some(({ objectType }) => objectType === undefined);
 	}
 
-	/** Applies changes in order, without an await between them. */
+	/** Applies changes in order inside an atomic layer transaction when supported. */
 	private apply(changes: readonly TChange[]): void {
 		const timestamp = Date.now();
-		const recorded = new Set<string>();
-		for (const { namedGraph, subject, replaces, holds } of changes) {
-			this.quads.removeWhere(this.quads.ofSubject(namedGraph, subject), replaces);
-			if (holds !== undefined) {
-				this.quads.add({ ...holds, timestamp });
-				const key = `${namedGraph}\0${subject}`;
-				if (!recorded.has(key)) {
-					recorded.add(key);
-					const level = holds.accessLevel === undefined ? this.levels?.bound().ceiling : holds.accessLevel;
-					if (level !== undefined) this.chain.accessRing.record({ kind: ACCESS_KIND.write, label: namedGraph, id: subject, accessLevel: level, at: timestamp });
+		const run = () => {
+			const recorded = new Set<string>();
+			for (const { namedGraph, subject, replaces, holds } of changes) {
+				this.quads.removeWhere(this.quads.ofSubject(namedGraph, subject), replaces);
+				if (holds !== undefined) {
+					this.quads.add({ ...holds, timestamp });
+					const key = `${namedGraph}\0${subject}`;
+					if (!recorded.has(key)) {
+						recorded.add(key);
+						const level = holds.accessLevel === undefined ? this.levels?.bound().ceiling : holds.accessLevel;
+						if (level !== undefined) this.chain.accessRing.record({ kind: ACCESS_KIND.write, label: namedGraph, id: subject, accessLevel: level, at: timestamp });
+					}
 				}
 			}
-		}
+		};
+		if (this.quads.transact) this.quads.transact(run);
+		else run();
 	}
 
 	/** Returns the changes one part's record and edges make in this store's own layer: the record whole where the layer doesn't
@@ -754,7 +763,9 @@ export class QuadStore implements IQuadStore {
 		if (parsed)
 			for (const { label, fields } of held) {
 				const declaration = declared.of(label);
-				if (declaration?.schema !== undefined) schemaRecord(storedFieldsOf(declaration.schema, declaration.contents, label), label, fields, false);
+				const isRef =
+					declaration !== undefined && Object.keys(fields).every((key) => key === this.idFieldOf(label) || key === LinkRelations.ACCESS_LEVEL.rel || key in declaration.edges);
+				if (declaration?.schema !== undefined && !isRef) schemaRecord(storedFieldsOf(declaration.schema, declaration.contents, label), label, fields, false);
 			}
 		const page = readFromRecords([...held, ...elsewhere], query, declared);
 		const vertices = page.vertices.map((vertex) => withOfferedLinks(vertex, declared));
@@ -898,5 +909,10 @@ export class QuadStore implements IQuadStore {
 		const own = this.chain.accessRing.recent({ limit: opts.limit, since: opts.since, scope: opts.scope, seeing });
 		const backing = await Promise.all(this.allStores.map((store) => (store.recentAccess ? store.recentAccess(opts) : Promise.resolve([]))));
 		return [...own, ...backing.flat()].sort((a, b) => b.at - a.at).slice(0, opts.limit);
+	}
+
+	close(): Promise<void> {
+		this.quads.close?.();
+		return Promise.resolve();
 	}
 }

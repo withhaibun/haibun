@@ -279,7 +279,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;
 	if (claims !== undefined)
 		for (const assertions of claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims))
-			await writeEarlAssertions(world.shared.getStore(), assertions);
+			await writeEarlAssertions(world.shared.defaultStore(), assertions);
 	return lastStepResult;
 }
 
@@ -320,7 +320,7 @@ async function autoAssertProducts(world: TWorld, stepName: TRecordName, step: TS
 	// Actuality holds a fact for as long as it runs, so the fact holds only what the step retains, as the step's end event does.
 	const products = retainedProducts(actionResult.products, productsRetained(world, step));
 	if (!products) return;
-	const store = world.shared.getStore();
+	const store = world.shared.defaultStore();
 	const { domain, fields } = contractProducts(step);
 	if (domain) {
 		if (isViewOnlyDomain(world, domain)) return;
@@ -344,11 +344,11 @@ async function autoAssertProducts(world: TWorld, stepName: TRecordName, step: TS
  */
 async function writeStepStart(world: TWorld, featureStep: TFeatureStep, authorization: TStepAuthorization, ran: TStepRan, call: TStepCall): Promise<TStepRecord> {
 	const record = startRecord(actualityFeatureOf(world.tag), featureStep, authorization, ran, call, recordTime(world));
-	await world.shared.getStore().create({ "@type": SEQ_PATH_LABEL, ...record });
+	await world.shared.defaultStore().create({ "@type": SEQ_PATH_LABEL, ...record });
 	return record;
 }
 
 /** Writes a step's record when the step ends: its start with how it ended, in one write. */
 async function writeStepEnd(world: TWorld, start: TStepRecord, ended: TStepEnded): Promise<void> {
-	await world.shared.getStore().merge({ "@type": SEQ_PATH_LABEL, ...endRecord(start, ended, recordTime(world)) });
+	await world.shared.defaultStore().merge({ "@type": SEQ_PATH_LABEL, ...endRecord(start, ended, recordTime(world)) });
 }

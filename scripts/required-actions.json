@@ -29,6 +29,7 @@
 	"Haibun.asOf": "Read:public",
 	"Haibun.atAccess": "Haibun:atAccess",
 	"Haibun.atLeast": "Read:public",
+	"Haibun.atStore": "Haibun:atStore",
 	"Haibun.backgrounds": "Haibun:backgrounds",
 	"Haibun.before": "Read:public",
 	"Haibun.comment": "Haibun:comment",

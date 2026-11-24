@@ -1,6 +1,6 @@
 {
 	".": {
-		"declares steps": 207
+		"declares steps": 208
 	},
 	"modules/cli/src/container-stepper.ts": {
 		"has at most one call site: ContainerStepper.runInContainer": 1
@@ -35,6 +35,7 @@
 		"has at most one call site: DebuggerStepper.debugStepByStep": 1
 	},
 	"modules/core/src/steps/haibun-stepper.ts": {
+		"has at most one call site: Haibun.atStore": 1,
 		"has at most one call site: Haibun.onHost": 1,
 		"has at most one call site: Haibun.useStoreAt": 1
 	},

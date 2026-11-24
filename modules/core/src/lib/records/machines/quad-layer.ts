@@ -5,6 +5,7 @@
  * doesn't grow with what it holds.
  */
 import type { TQuad, TQuadPattern } from "../../steps/domains/quad-types.js";
+import type { IQuadLayer } from "../../steps/ports.js";
 
 const EMPTY: ReadonlySet<TQuad> = new Set();
 
@@ -28,7 +29,7 @@ function unindexed(index: Map<string, Set<TQuad>>, key: string, quad: TQuad): vo
 	if (held.size === 0) index.delete(key);
 }
 
-export class QuadLayer implements Iterable<TQuad> {
+export class QuadLayer implements IQuadLayer {
 	readonly #quads = new Set<TQuad>();
 	readonly #byGraph = new Map<string, Set<TQuad>>();
 	readonly #bySubject = new Map<string, Set<TQuad>>();

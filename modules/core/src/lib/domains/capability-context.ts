@@ -64,6 +64,8 @@ const CallContextSchema = z
 		asOf: z.array(z.number()).readonly().optional(),
 		/** The level each record the call writes is stored at where the write doesn't state one and the store doesn't hold the record. */
 		writeLevel: AccessLevelSchema.optional(),
+		/** The named store targeted by `at store {store}, {statement}` for the duration of the call. */
+		storeName: z.string().min(1).optional(),
 		ask: z.string().optional(),
 		shown: ActionsSchema,
 		step: z.custom<TStepInFlight>().optional(),
@@ -77,6 +79,17 @@ const callStore = new AsyncLocalStorage<TCallContext>();
 /** The level the call in progress writes its records at, where a combinator states it (`at {accessLevel}, {statement}`), or undefined
  *  where each record is written at the level its write or its type states. */
 export const callWriteLevel = (): AccessLevel | undefined => inCall()?.writeLevel;
+
+/** The named store targeted by `at store {store}, {statement}`, or undefined when using the default store. */
+export const callStoreName = (): string | undefined => inCall()?.storeName;
+
+/** Runs `within` with `world.shared.getStore()` resolving to the named store `name`. */
+export function runAtStore<T>(name: string | undefined, within: () => T): T {
+	if (name === undefined) return within();
+	const call = inCall();
+	if (call === undefined) throw new Error(`a step at store ${name} is stated outside a call, and a call holds the actions that bound it. Run it inside a call`);
+	return runInCall({ ...call, storeName: name }, within);
+}
 
 /** Runs `within` with each record it writes, that doesn't state its level and isn't held, written at `level`, where a combinator or a
  *  call's envelope states one; outside that, in the call in force. The type's levels and the caller's write bound still apply. */

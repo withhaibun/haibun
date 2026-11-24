@@ -45,7 +45,7 @@ function releasePayload(step: TStepResult): void {
 
 /** Clears the facts between features, so a feature doesn't read another feature's facts. The variables remain. */
 async function initFeatureRuntime(world: TWorld): Promise<void> {
-	await world.shared.getStore().clear(FACT_LABEL);
+	await world.shared.defaultStore().clear(FACT_LABEL);
 }
 
 /**

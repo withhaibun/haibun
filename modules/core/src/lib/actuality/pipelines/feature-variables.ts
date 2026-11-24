@@ -26,12 +26,12 @@ import { VARIABLE_FIELD, VariableSchema, type TVariable } from "../../records/do
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName } from "../../steps/domains/secrets.js";
 import type { TSecrets } from "../../steps/ports.js";
-import { accessBound, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
+import { accessBound, callStoreName, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
 import { stepRecordInFlight } from "../domains/step-in-flight.js";
 import { EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted } from "../../domains/resources.js";
 import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
-import { IQuadStore } from "../../steps/ports.js";
+import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
 import { quadObservation, SHARED_GRAPH, type TGraphQuery } from "../../steps/domains/quad-types.js";
 import { recordOfCurie, referenceTo } from "../../records/domains/unit.js";
 import { listed, listQueries, queriedFields, type TListItem, type TListStage } from "../../domains/lists.js";
@@ -95,14 +95,7 @@ export class FeatureVariables {
 		const prevStore = prev instanceof QuadStore ? prev : undefined;
 		this.store = new QuadStore(
 			prevStore === undefined ? newStoreChain() : prevStore.storeChain(),
-			{
-				bound: accessBound,
-				writeBound,
-				declared: (label: string) => declaredLevels(persistedDomainOf(world.domains, label)),
-				stepWrites: writesInFlight,
-				currentStep: () => stepRecordInFlight(actualityFeatureOf(world.tag)),
-				recordTime: () => recordTime(world),
-			},
+			this.storeLevels(),
 			() => readDeclarationsOf(world.domains, world.runtime.records),
 			declaredRecordsReader(
 				() => world.domains,
@@ -118,8 +111,67 @@ export class FeatureVariables {
 		}
 	}
 
-	getStore(): IQuadStore {
+	private storeLevels() {
+		return {
+			bound: accessBound,
+			writeBound,
+			declared: (label: string) => declaredLevels(persistedDomainOf(this.world.domains, label)),
+			stepWrites: writesInFlight,
+			currentStep: () => stepRecordInFlight(actualityFeatureOf(this.world.tag)),
+			recordTime: () => recordTime(this.world),
+		};
+	}
+
+	/** Creates a `QuadStore` scoped to actuality's domains, registers it under `name`, and returns it. */
+	openNamedStore(name: string, layer?: IQuadLayer): QuadStore {
+		const store = new QuadStore(
+			newStoreChain(),
+			this.storeLevels(),
+			() => readDeclarationsOf(this.world.domains, this.world.runtime.records),
+			declaredRecordsReader(
+				() => this.world.domains,
+				() => this.world.runtime.records,
+				(message) => this.world.eventLogger.warn(message),
+			),
+			layer,
+		);
+		this.registerNamedStore(name, store);
+		return store;
+	}
+
+	/** Registers a named store on this actuality's chain, refusing empty or duplicate names. */
+	registerNamedStore(name: string, store: IQuadStore): void {
+		if (name.trim() === "") throw new Error("a named store requires a non-empty name");
+		const { named } = this.store.storeChain();
+		if (named.has(name)) throw new Error(`store "${name}" is already registered`);
+		named.set(name, store);
+	}
+
+	/** Removes a named store from this actuality's chain. */
+	unregisterNamedStore(name: string): void {
+		this.store.storeChain().named.delete(name);
+	}
+
+	/** Returns the names of registered named stores in sorted order. */
+	storeNames(): string[] {
+		return [...this.store.storeChain().named.keys()].sort();
+	}
+
+	/** Returns the default store without consulting `at store` scope; used for actuality's own records. */
+	defaultStore(): IQuadStore {
 		return this.store;
+	}
+
+	/** Returns the default store, or the named store when `name` or `at store` specifies one. */
+	getStore(name?: string): IQuadStore {
+		const target = name === undefined ? callStoreName() : name;
+		if (target === undefined) return this.store;
+		const held = this.store.storeChain().named.get(target);
+		if (held === undefined) {
+			const available = this.storeNames();
+			throw new Error(`store "${target}" is not registered${available.length === 0 ? "" : ` (registered stores: ${available.join(", ")})`}`);
+		}
+		return held;
 	}
 
 	/** The variables as the graph holds them, so a secret's value is obscured. */
