@@ -10,6 +10,7 @@ import { CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 
 const run = promisify(execFile);
 const DOCKER = "docker";
+const DOCKER_TIMEOUT_MS = 120_000;
 /** The command that reads an object, and its option that states what it writes. */
 const [INSPECT, FORMAT] = ["inspect", "--format"];
 /** The labels `docker inspect` states of a container. */
@@ -31,7 +32,7 @@ const orMissing =
 /** Runs `docker` with `args`, or throws what it wrote to its error output. */
 async function docker(args: string[]): Promise<{ stdout: string }> {
 	try {
-		const { stdout } = await run(DOCKER, args, { encoding: "utf-8" });
+		const { stdout } = await run(DOCKER, args, { encoding: "utf-8", timeout: DOCKER_TIMEOUT_MS });
 		return { stdout };
 	} catch (err) {
 		const { message, stderr } = DockerFailureSchema.parse(err);

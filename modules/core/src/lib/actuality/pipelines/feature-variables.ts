@@ -4,6 +4,7 @@ import { fromJsonText, parsedRecord } from "../../domains/json-text.js";
 import { type TNavigateResult, parseDotPath, navigateValue } from "../../domains/dot-path.js";
 import { readSourceProperty, sourcePropertyOf } from "../../domains/source-properties.js";
 import { itemAt } from "../../domains/item-at.js";
+import { errorDetail } from "../../domains/util.js";
 import { runEnvEntries, runEnvVariable, type TWorld } from "../domains/world.js";
 import { Origin, TOrigin, TProvenanceIdentifier, TStepValue } from "../../domains/protocol.js";
 import {
@@ -106,7 +107,7 @@ export class FeatureVariables {
 		prevStore?.carryNonVariableQuadsTo(this.store);
 		if (initial) {
 			for (const [name, { generatedBy, ...sv }] of Object.entries(initial)) {
-				void this.writeRecord(name, sv, generatedBy);
+				void this.writeRecord(name, sv, generatedBy).catch((err: unknown) => world.eventLogger.warn(`FeatureVariables initial write failed for ${name}: ${errorDetail(err)}`));
 			}
 		}
 	}

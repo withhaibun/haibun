@@ -20,11 +20,18 @@ function isTextMediaType(mediaType: string): boolean {
 /** Whether `headers` already sets an Accept header, regardless of case. */
 const hasAcceptHeader = (headers: Record<string, string>): boolean => Object.keys(headers).some((key) => key.toLowerCase() === "accept");
 
+const PAGE_FETCH_TIMEOUT_MS = 30_000;
+
 export const fetchInPage: TPageFetch = async (request) => {
 	const { endpoint, method, headers, postData } = request;
 	const requestHeaders = hasAcceptHeader(headers) ? headers : { accept: "*/*", ...headers };
 	try {
-		const response = await fetch(endpoint, { method: method.toUpperCase(), headers: requestHeaders, ...(postData === undefined ? {} : { body: postData }) });
+		const response = await fetch(endpoint, {
+			method: method.toUpperCase(),
+			headers: requestHeaders,
+			...(postData === undefined ? {} : { body: postData }),
+			signal: AbortSignal.timeout(PAGE_FETCH_TIMEOUT_MS),
+		});
 		const responseHeaders = Object.fromEntries(response.headers.entries());
 		const rawContentType = response.headers.get("content-type");
 		const contentType = rawContentType === null ? "" : rawContentType;
