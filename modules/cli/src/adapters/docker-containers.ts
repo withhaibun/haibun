@@ -1,6 +1,7 @@
 /**
  * The containers a feature starts, through the `docker` command: a container runs detached on the host's network, from its image,
- * pulled where the host doesn't hold it, removed as it stops, so its storage leaves with it, and a command runs in it without a shell. A GET of a container's address succeeds once it serves.
+ * pulled first where the host doesn't hold it, removed as it stops, so its storage leaves with it, and a command runs in it without a
+ * shell. A GET of a container's address succeeds once it serves.
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -10,13 +11,16 @@ import { CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 
 const run = promisify(execFile);
 const DOCKER = "docker";
+/** How long a `docker` command that doesn't pull an image waits before it is killed. */
 const DOCKER_TIMEOUT_MS = 120_000;
+/** How long a pull of an image waits before it is killed. A large image over a slow link takes longer than another command. */
+const DOCKER_PULL_TIMEOUT_MS = 900_000;
 /** The command that reads an object, and its option that states what it writes. */
 const [INSPECT, FORMAT] = ["inspect", "--format"];
 /** The labels `docker inspect` states of a container. */
 const LabelsSchema = z.record(z.string(), z.string()).nullable();
-/** What `docker inspect` writes where a name doesn't hold a container. */
-const MISSING = /No such object/;
+/** What `docker inspect` writes where a name doesn't hold a container or an image. */
+const MISSING = /No such (object|image)/;
 
 /** What a failed `docker` command throws: the message, and what it wrote to its error output. */
 const DockerFailureSchema = z.object({ message: z.string(), stderr: z.string().optional() });
@@ -29,10 +33,10 @@ const orMissing =
 		throw err;
 	};
 
-/** Runs `docker` with `args`, or throws what it wrote to its error output. */
-async function docker(args: string[]): Promise<{ stdout: string }> {
+/** Runs `docker` with `args`, killed after `timeoutMs`, or throws what it wrote to its error output. */
+async function docker(args: string[], timeoutMs: number): Promise<{ stdout: string }> {
 	try {
-		const { stdout } = await run(DOCKER, args, { encoding: "utf-8", timeout: DOCKER_TIMEOUT_MS });
+		const { stdout } = await run(DOCKER, args, { encoding: "utf-8", timeout: timeoutMs });
 		return { stdout };
 	} catch (err) {
 		const { message, stderr } = DockerFailureSchema.parse(err);
@@ -41,26 +45,33 @@ async function docker(args: string[]): Promise<{ stdout: string }> {
 }
 
 export const dockerContainers: TContainers = {
-	start: async ({ name, image, environment }) =>
-		void (await docker([
-			"run",
-			"--detach",
-			"--rm",
-			"--pull",
-			"missing",
-			"--label",
-			`${CONTAINER_LABEL}=${name}`,
-			"--name",
-			name,
-			"--network",
-			"host",
-			...Object.entries(environment).flatMap(([key, value]) => ["--env", `${key}=${value}`]),
-			image,
-		])),
-	exec: (name, command) => docker(["exec", name, ...command]),
-	remove: async (name) => void (await docker(["rm", "--force", "--volumes", name])),
+	// A pull runs apart from the start, under its own time limit, so the start's limit covers the container alone.
+	start: async ({ name, image, environment }) => {
+		const held = await docker(["image", INSPECT, image], DOCKER_TIMEOUT_MS).then(() => true, orMissing(false));
+		if (!held) await docker(["pull", image], DOCKER_PULL_TIMEOUT_MS);
+		await docker(
+			[
+				"run",
+				"--detach",
+				"--rm",
+				"--pull",
+				"never",
+				"--label",
+				`${CONTAINER_LABEL}=${name}`,
+				"--name",
+				name,
+				"--network",
+				"host",
+				...Object.entries(environment).flatMap(([key, value]) => ["--env", `${key}=${value}`]),
+				image,
+			],
+			DOCKER_TIMEOUT_MS,
+		);
+	},
+	exec: (name, command) => docker(["exec", name, ...command], DOCKER_TIMEOUT_MS),
+	remove: async (name) => void (await docker(["rm", "--force", "--volumes", name], DOCKER_TIMEOUT_MS)),
 	labelsOf: async (name) => {
-		const inspected = await docker([INSPECT, FORMAT, "{{json .Config.Labels}}", name]).catch(orMissing(undefined));
+		const inspected = await docker([INSPECT, FORMAT, "{{json .Config.Labels}}", name], DOCKER_TIMEOUT_MS).catch(orMissing(undefined));
 		return inspected === undefined ? undefined : LabelsSchema.parse(JSON.parse(inspected.stdout));
 	},
 	// A container refuses its address's connection until it serves, which is a GET that doesn't succeed yet.

@@ -27,6 +27,7 @@ import { recordActuality, verificationOf } from "./adapters/actualities.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome } from "./pipelines/run-outcome.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -428,14 +429,16 @@ describe("launching an instance", () => {
 
 	/** Starts an instance of a directory and the waypoint libraries `named` after it, whose child writes what a test sends on its
 	 *  output and doesn't exit, and whose handshake `begin` returns. */
-	const launching = (begin: () => Promise<THandshake>, named = (_where: string): string[] => []) => {
+	const launching = (begin: () => Promise<THandshake>, named = (_where: string): string[] => []) => launchingBy(stepper(), begin, named);
+	/** Starts an instance as `launching` does, through `supervisor`. */
+	const launchingBy = (supervisor: SupervisorWithHeldRun, begin: () => Promise<THandshake>, named: (where: string) => string[]) => {
 		const stdout = new EventEmitter();
 		const child = Object.assign(new EventEmitter(), { stdout, stderr: new EventEmitter(), exitCode: null }) as unknown as ChildProcess;
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockReturnValue(child);
 		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation(begin);
 		const where = testTempDir("haibun-launch-");
 		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [] }));
-		const action = stepper().steps.startInstance.action as (a: { where: string; port: number; hostId: number }) => Promise<TResult>;
+		const action = supervisor.steps.startInstance.action as (a: { where: string; port: number; hostId: number }) => Promise<TResult>;
 		const started = action({ where: [where, ...named(where)].join(","), port: 8297, hostId: HOST_ID });
 		return { started, where, forked, say: (fields: Record<string, unknown>) => stdout.emit("data", event(fields)) };
 	};
@@ -446,6 +449,17 @@ describe("launching an instance", () => {
 		say(STARTED);
 		say({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", in: "index the files in t", error: "t doesn't exist" });
 		expect((await started).errorMessage).toContain("failed before it served, at 0.1.0.1: index the files in t (t doesn't exist)");
+	});
+
+	it("refuses a child that doesn't respond within BEGIN_WITHIN_MS, as the world's clock reads it, and names the option", async () => {
+		const supervisor = stepper();
+		const world = supervisor.getWorld();
+		let at = 0;
+		world.clock = { ...world.clock, now: () => at, wait: (ms) => ((at += ms), Promise.resolve()) };
+		world.moduleOptions = { ...world.moduleOptions, [getStepperOptionName(supervisor, "BEGIN_WITHIN_MS")]: "900" };
+		const { started, say } = launchingBy(supervisor, notListening, () => []);
+		say(STARTED);
+		expect((await started).errorMessage).toContain("didn't respond to action.begin within 900ms; raise BEGIN_WITHIN_MS where its setup runs longer");
 	});
 
 	it("refuses a child whose features end before it serves", async () => {

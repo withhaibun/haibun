@@ -28,9 +28,9 @@ import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
 import path from "path";
 import { z } from "zod";
-import { AStepper, type IHasCycles, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
+import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { actionNotOK, actionOKWithProducts, basesFrom, perProcessOptionNames } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts, basesFrom, getStepperOption, intOrError, perProcessOptionNames } from "@haibun/core/lib/domains/util.js";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { instanceSignIns, locatedBase, supervisorPorts } from "./root.js";
@@ -67,6 +67,8 @@ import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
 const READY_POLL_MS = 300;
+/** How long a launched instance or run has to respond to action.begin as ready, where its BEGIN_WITHIN_MS option doesn't state it. */
+const BEGIN_WITHIN_MS = 60_000;
 /** The extension of a config's file, which a run names in place of the directory that holds its config.json. */
 const JSON_FILE = ".json";
 const STDERR_TAIL_CHARS = 4_000;
@@ -153,8 +155,25 @@ function configIn(doing: string, where: string): TBases {
 	return { dir, config, bases: [dir, ...libraries.map((library) => locatedBase(library, namesPackage(library) ? dir : process.cwd()))] };
 }
 
-export default class InstanceStepper extends AStepper implements IHasCycles {
+export default class InstanceStepper extends AStepper implements IHasCycles, IHasOptions {
 	description = "Start and supervise sibling haibun instances (forked cli.js, readiness via action.begin, terminated at endFeature)";
+
+	options = {
+		BEGIN_WITHIN_MS: {
+			desc: `how long, in ms, a launched instance or run has to respond to action.begin as ready (default ${BEGIN_WITHIN_MS}). A child whose setup features run longer states more`,
+			parse: (input: string) => intOrError(input),
+		},
+	};
+
+	/** How long a child has to respond to action.begin as ready: the BEGIN_WITHIN_MS option, or `BEGIN_WITHIN_MS`. Throws where the
+	 *  option isn't a whole number of ms above 0. */
+	private beginWithinMs(): number {
+		const configured = getStepperOption(this, "BEGIN_WITHIN_MS", this.getWorld().moduleOptions);
+		if (configured === undefined) return BEGIN_WITHIN_MS;
+		const parsed = Number(configured);
+		if (!Number.isInteger(parsed) || parsed < 1) throw new Error(`BEGIN_WITHIN_MS is ${String(configured)}; state a whole number of ms above 0`);
+		return parsed;
+	}
 
 	/** The steppers this process holds. Their declarations name the options a child doesn't inherit. */
 	private steppers: AStepper[] = [];
@@ -476,15 +495,15 @@ export default class InstanceStepper extends AStepper implements IHasCycles {
 	 *  attempt made after the child stopped doesn't respond as ready. */
 	private async awaitBegin(url: string, serving: boolean, stopped: () => string | undefined): Promise<THandshake | { stopped: string }> {
 		const { clock } = this.getWorld();
-		const BEGIN_DEADLINE_MS = 60_000;
-		const outcome = await waitUntil<THandshake | { stopped: string }>(clock, BEGIN_DEADLINE_MS, READY_POLL_MS, async () => {
+		const withinMs = this.beginWithinMs();
+		const outcome = await waitUntil<THandshake | { stopped: string }>(clock, withinMs, READY_POLL_MS, async () => {
 			const reason = stopped();
 			const begun = await begins(url);
 			if (begun !== undefined && (begun.serving || !serving)) return begun;
 			if (reason !== undefined) return { stopped: reason };
 			return undefined;
 		});
-		return outcome === undefined ? { stopped: `${url} didn't respond to ${ACTION_BEGIN} within ${BEGIN_DEADLINE_MS}ms` } : outcome;
+		return outcome === undefined ? { stopped: `${url} didn't respond to ${ACTION_BEGIN} within ${withinMs}ms; raise BEGIN_WITHIN_MS where its setup runs longer` } : outcome;
 	}
 
 	/** Returns when a run exits or reports that its features finished, or after `seconds`. The child's exit event and that
