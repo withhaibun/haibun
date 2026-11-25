@@ -36,12 +36,13 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { backoffMs } from "../../domains/pacing.js";
 import { ACTUALITY_HEADER, type TActualityId } from "../domains/rpc-wire.js";
-
-const MAX_RECONNECT_DELAY_MS = 60_000;
 import { z } from "zod";
 import { HaibunEvent, type THaibunEvent } from "../../domains/protocol.js";
 import { failFastOrLog } from "../../domains/dev-mode.js";
 import { REPLAY_BUFFER_LIMIT, StreamListeners } from "./stream-listeners.js";
+
+/** The longest delay before a broken stream connects again, which the delay doubles to after each break that follows a break. */
+const MAX_RECONNECT_DELAY_MS = 60_000;
 
 /** Whether a break connects the stream again: a refused connection stays down, and a stream that ended connects again. */
 const STAYS_DOWN = false;
@@ -126,9 +127,12 @@ export class SseSubscriber {
 				return;
 			}
 			if (!res.ok || !res.body) throw new Error(`the stream at ${this.url} responded with status ${res.status}`);
-			this.reconnectAttempts = 0;
 			this.followers.becameOpen();
-			for await (const data of sseData(res.body)) this.received(data);
+			// A stream that ends before it sends a message counts as a break that follows the one before, so its delay doubles.
+			for await (const data of sseData(res.body)) {
+				this.reconnectAttempts = 0;
+				this.received(data);
+			}
 		} catch {
 			// A listener acts on the stream being down and not on the cause, so this catch discards the error.
 		}

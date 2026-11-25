@@ -24,7 +24,7 @@ import {
 	refusalSaid,
 } from "./rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
-import { buildRpcCall, handshakeAt, holdSignIn, releaseSignIn } from "../adapters/rpc-call.js";
+import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, holdSignIn, releaseSignIn } from "../adapters/rpc-call.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
@@ -180,8 +180,8 @@ describe("the RPC protocol", () => {
 			(protocol: unknown): typeof fetch =>
 			() =>
 				Promise.resolve(rpcAnswer({ ...hostHandshake(0, "did:site:0"), protocol }, 200));
-		await expect(handshakeAt(BASE, answering(RPC_PROTOCOL - 1))).rejects.toThrow(protocolRefusal(RPC_PROTOCOL, RPC_PROTOCOL - 1)?.error);
-		await expect(handshakeAt(BASE, answering(undefined))).rejects.toThrow(protocolRefusal(RPC_PROTOCOL, undefined)?.error);
-		expect((await handshakeAt(BASE, answering(RPC_PROTOCOL))).protocol).toBe(RPC_PROTOCOL);
+		await expect(handshakeAt(BASE, answering(RPC_PROTOCOL - 1), CALL_TIMEOUT_MS)).rejects.toThrow(protocolRefusal(RPC_PROTOCOL, RPC_PROTOCOL - 1)?.error);
+		await expect(handshakeAt(BASE, answering(undefined), CALL_TIMEOUT_MS)).rejects.toThrow(protocolRefusal(RPC_PROTOCOL, undefined)?.error);
+		expect((await handshakeAt(BASE, answering(RPC_PROTOCOL), CALL_TIMEOUT_MS)).protocol).toBe(RPC_PROTOCOL);
 	});
 });

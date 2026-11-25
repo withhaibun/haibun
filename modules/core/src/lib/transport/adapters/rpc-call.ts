@@ -57,8 +57,12 @@ export async function provedPost(url: string, body: string, prove: TProveRequest
 	return { url, init: { method: "POST", headers: { ...(await prove({ url, method: "POST", headers, body })), ...signedIn }, body, credentials: WITH_THE_SITES_SIGN_IN } };
 }
 
+/** How long a call to a host's `/rpc` waits before it aborts, where its caller doesn't state it. */
+export const CALL_TIMEOUT_MS = 30_000;
+
 /** Posts one call to `method` at the `/rpc` of the host at `base`. `prove` computes the call's proof headers. The host
- *  responds to a streamed call with NDJSON. A streamed call ends when its `signal` aborts. */
+ *  responds to a streamed call with NDJSON. A streamed call ends when its `signal` aborts, and any other call aborts after
+ *  `CALL_TIMEOUT_MS`. */
 export async function postRpc(
 	base: string,
 	actualityId: TActualityId,
@@ -68,15 +72,18 @@ export async function postRpc(
 	stream?: { signal: AbortSignal },
 ): Promise<Response> {
 	const call = await buildRpcCall(base, { id: `${method}-${Date.now()}`, method, params, actualityId, ...(stream ? { stream: true } : {}) }, prove);
-	return await fetch(call.url, { ...call.init, signal: stream?.signal });
+	return await fetch(call.url, { ...call.init, signal: stream === undefined ? AbortSignal.timeout(CALL_TIMEOUT_MS) : stream.signal });
 }
 
+/** How long `actualityAt` waits for a host's handshake before it aborts. */
 const HANDSHAKE_TIMEOUT_MS = 5_000;
 
-/** Sends the handshake to the host at `base` and returns the host's response. */
-export async function handshakeAt(base: string, send: typeof fetch, signal?: AbortSignal): Promise<THandshake> {
+/** Sends the handshake to the host at `base` and returns the host's response. The handshake aborts after `timeoutMs`, or once
+ *  `signal` aborts first. */
+export async function handshakeAt(base: string, send: typeof fetch, timeoutMs: number, signal?: AbortSignal): Promise<THandshake> {
 	const call = await buildRpcCall(base, { id: `${ACTION_BEGIN}-${Date.now()}`, method: ACTION_BEGIN, params: {} }, provesNothing);
-	const answered = await answerBody(ACTION_BEGIN, await send(call.url, { ...call.init, signal: signal === undefined ? AbortSignal.timeout(HANDSHAKE_TIMEOUT_MS) : signal }));
+	const bounded = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal === undefined ? [] : [signal])]);
+	const answered = await answerBody(ACTION_BEGIN, await send(call.url, { ...call.init, signal: bounded }));
 	// A response at another protocol version is refused for its version before the rest of the response is parsed.
 	const otherProtocol = protocolRefusal(RPC_PROTOCOL, StatedSchema.safeParse(answered).data?.protocol);
 	if (otherProtocol) throw new RefusedCall(otherProtocol);
@@ -84,4 +91,4 @@ export async function handshakeAt(base: string, send: typeof fetch, signal?: Abo
 }
 
 /** Returns the actualityId of the records the host at `base` holds. */
-export const actualityAt = async (base: string): Promise<TActualityId> => (await handshakeAt(base, fetch)).actualityId;
+export const actualityAt = async (base: string): Promise<TActualityId> => (await handshakeAt(base, fetch, HANDSHAKE_TIMEOUT_MS)).actualityId;

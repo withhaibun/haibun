@@ -5,7 +5,7 @@ import { backoffMs } from "../../domains/pacing.js";
 import { callWriteLevel, readingAt } from "../../domains/capability-context.js";
 import { parsedAnswer, provesNothing, readNdjson, readRpcAnswer, type TActualityId, type THandshake } from "../domains/rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
-import { buildRpcCall, handshakeAt } from "./rpc-call.js";
+import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt } from "./rpc-call.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
 
 /**
@@ -31,8 +31,6 @@ type RpcClientConfig = {
 	fetchImpl?: typeof fetch;
 };
 
-/** How long a call waits before it aborts, where its client doesn't state it. */
-const CALL_TIMEOUT_MS = 30_000;
 /** How often a call is sent, where its client doesn't state it. */
 const CALL_ATTEMPTS = 3;
 /** The delay before a call's first retry, where its client doesn't state it; each later retry waits twice as long, up to the longest. */
@@ -40,7 +38,7 @@ const RETRY_DELAY_MS = 250;
 const RETRY_MOST_MS = 30_000;
 
 type RpcCallOptions = {
-	/** Abort signal from the caller. Fires in addition to the per-call timeout. */
+	/** Abort signal from the caller. It aborts the call before the per-call timeout where it aborts first. */
 	signal?: AbortSignal;
 	/** The action the call invokes at the host. The call's signature names it. A call that doesn't name an action isn't signed. */
 	action?: string;
@@ -62,6 +60,19 @@ export class RpcCallFailed extends Error {
 	) {
 		super(`${method} at ${url}: ${reason}`);
 	}
+}
+
+/** The event an AbortSignal dispatches as it aborts. */
+const ABORT = "abort";
+
+/** Returns what `pending` settles to, or rejects with the reason of `signal` once it aborts first. */
+function untilAborted<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+	if (signal.aborted) return Promise.reject(signal.reason);
+	return new Promise<T>((resolve, reject) => {
+		const aborted = () => reject(signal.reason);
+		signal.addEventListener(ABORT, aborted, { once: true });
+		pending.then(resolve, reject).finally(() => signal.removeEventListener(ABORT, aborted));
+	});
 }
 
 /**
@@ -108,24 +119,26 @@ export class RpcClient {
 		return parsedAnswer(method, this.baseUrl, schema, outcome.answered);
 	}
 
-	/** Performs the instance's handshake and returns its hostId, site principal and actualityId. Every later call states that actualityId. */
+	/** Performs the instance's handshake and returns its hostId, site principal and actualityId. Every later call states that
+	 *  actualityId. The handshake aborts after the client's timeout, or once `signal` aborts first. */
 	async handshake(signal?: AbortSignal): Promise<THandshake> {
-		const answered = await handshakeAt(this.baseUrl, this.send, signal === undefined ? AbortSignal.timeout(this.timeoutMs) : signal);
+		const answered = await handshakeAt(this.baseUrl, this.send, this.timeoutMs, signal);
 		this.actuality = Promise.resolve(answered.actualityId);
 		return answered;
 	}
 
 	/** Returns the actualityId this client's calls state. It reads the instance's last handshake and performs a handshake
-	 *  when one hasn't completed. A failed handshake clears it, so the next call performs another. */
+	 *  when one hasn't completed. The calls that wait for one handshake share it under the client's timeout, and each call's
+	 *  `signal` ends that call's wait alone. A failed handshake clears it, so the next call performs another. */
 	private actualityId(signal?: AbortSignal): Promise<TActualityId> {
-		this.actuality ??= this.handshake(signal).then(
+		this.actuality ??= this.handshake().then(
 			({ actualityId }) => actualityId,
 			(err: unknown) => {
 				this.actuality = undefined;
 				throw err;
 			},
 		);
-		return this.actuality;
+		return signal === undefined ? this.actuality : untilAborted(this.actuality, signal);
 	}
 
 	/**
@@ -138,7 +151,7 @@ export class RpcClient {
 		const outer = opts?.signal;
 		if (outer) {
 			if (outer.aborted) controller.abort();
-			else outer.addEventListener("abort", () => controller.abort(), { once: true });
+			else outer.addEventListener(ABORT, () => controller.abort(), { once: true });
 		}
 		const timeoutHandle = setTimeout(() => controller.abort(), this.timeoutMs);
 		try {
@@ -183,7 +196,7 @@ export class RpcClient {
 				if (outerSignal.aborted) {
 					controller.abort();
 				} else {
-					outerSignal.addEventListener("abort", abortFromOuter, { once: true });
+					outerSignal.addEventListener(ABORT, abortFromOuter, { once: true });
 				}
 			}
 			const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -194,7 +207,7 @@ export class RpcClient {
 				if (outerSignal?.aborted) throw err;
 			} finally {
 				clearTimeout(timeout);
-				outerSignal?.removeEventListener("abort", abortFromOuter);
+				outerSignal?.removeEventListener(ABORT, abortFromOuter);
 			}
 			if (attempt + 1 < this.maxAttempts) {
 				const backoff = backoffMs({ firstMs: this.baseDelayMs, mostMs: RETRY_MOST_MS }, attempt + 1);

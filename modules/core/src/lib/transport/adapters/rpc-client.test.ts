@@ -1,6 +1,7 @@
-import { answeringTheHandshake } from "../../test/rpc-answer.js";
-import { notFromActuality } from "../domains/rpc-wire.js";
-import { describe, it, expect } from "vitest";
+import { answeringTheHandshake, HANDSHAKE_PATH, hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
+import { newActualityId, notFromActuality, provesNothing } from "../domains/rpc-wire.js";
+import { describe, it, expect, vi } from "vitest";
+import { CALL_TIMEOUT_MS, postRpc } from "./rpc-call.js";
 import { z } from "zod";
 import { RpcCallFailed, RpcClient } from "./rpc-client.js";
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
@@ -213,5 +214,64 @@ describe("the refusal of a call whose response didn't come from actuality", () =
 		expect(notFromActuality("Stepper-echo", 502, "text/html", "Bad Gateway", "https://site.example")).toEqual({
 			error: "Stepper-echo: this call didn't reach actuality. A proxy or server in front of actuality responded with 502 (text/html): Bad Gateway.",
 		});
+	});
+});
+
+/** A fetch that rejects each request with the reason of its signal, once the signal aborts. */
+const unanswered: typeof fetch = (_input, init) =>
+	new Promise((_resolve, reject) => {
+		const signal = init?.signal;
+		if (signal?.aborted) reject(signal.reason);
+		else signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+	});
+
+describe("RpcClient's handshake", () => {
+	it("aborts after the client's timeout where its caller states a signal that doesn't abort", async () => {
+		const client = new RpcClient({ baseUrl: "http://host", timeoutMs: 20, fetchImpl: unanswered });
+		await expect(client.handshake(new AbortController().signal)).rejects.toThrow(/timeout/);
+	});
+
+	it("aborts once its caller's signal aborts, before the client's timeout", async () => {
+		const client = new RpcClient({ baseUrl: "http://host", timeoutMs: CALL_TIMEOUT_MS, fetchImpl: unanswered });
+		const caller = new AbortController();
+		const handshake = client.handshake(caller.signal);
+		caller.abort(new Error("the caller stopped"));
+		await expect(handshake).rejects.toThrow("the caller stopped");
+	});
+
+	it("is shared by the calls that wait for it, and one call's abort ends that call's wait alone", async () => {
+		let answerHandshake = (): void => undefined;
+		const handshook = new Promise<void>((resolve) => {
+			answerHandshake = resolve;
+		});
+		const fetchImpl: typeof fetch = async (input) => {
+			if (String(input).endsWith(HANDSHAKE_PATH)) {
+				await handshook;
+				return rpcAnswer(hostHandshake(0, "did:site:0"), 200);
+			}
+			return rpcAnswer({ result: 1 }, 200);
+		};
+		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const first = new AbortController();
+		const aborted = client.call("Stepper-one", {}, z.object({ result: z.number() }), undefined, { signal: first.signal });
+		const waiting = client.call("Stepper-two", {}, z.object({ result: z.number() }), undefined);
+		first.abort(new Error("the first caller stopped"));
+		await expect(aborted).rejects.toThrow("the first caller stopped");
+		answerHandshake();
+		expect(await waiting).toEqual({ result: 1 });
+	});
+});
+
+describe("postRpc", () => {
+	it("aborts a call that doesn't stream after CALL_TIMEOUT_MS", async () => {
+		const sent: Array<AbortSignal | null | undefined> = [];
+		vi.stubGlobal("fetch", (_input: unknown, init?: RequestInit) => (sent.push(init?.signal), Promise.resolve(rpcAnswer({}, 200))));
+		try {
+			await postRpc("http://host", newActualityId(), "Stepper-one", {}, provesNothing);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		expect(sent).toHaveLength(1);
+		expect(itemAt(sent, 0)).toBeInstanceOf(AbortSignal);
 	});
 });

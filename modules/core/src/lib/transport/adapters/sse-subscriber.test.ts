@@ -129,3 +129,33 @@ describe("SseSubscriber reconnection after a break", () => {
 		sub.close();
 	});
 });
+
+describe("SseSubscriber's delay before it connects again", () => {
+	it("doubles while each stream ends before it sends a message, and starts again from the first delay once a message arrives", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const timer = vi.spyOn(globalThis, "setTimeout");
+		try {
+			const { host, fetchImpl } = hostStreams();
+			const sub = new SseSubscriber({ url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 100, fetchImpl });
+			sub.connect();
+			for (const [at, delay] of [
+				[0, 100],
+				[1, 200],
+			] as const) {
+				await vi.advanceTimersByTimeAsync(0);
+				itemAt(host.connections, at).end();
+				await vi.advanceTimersByTimeAsync(delay);
+			}
+			await vi.advanceTimersByTimeAsync(0);
+			const third = itemAt(host.connections, 2);
+			third.send(wire({ id: "e-1", timestamp: 1, kind: "log", level: "info", message: "m" }));
+			third.end();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(timer.mock.calls.map(([, delay]) => delay)).toEqual([100, 200, 100]);
+			sub.close();
+		} finally {
+			timer.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+});
