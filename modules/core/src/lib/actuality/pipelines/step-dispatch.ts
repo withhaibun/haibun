@@ -217,7 +217,14 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// server marks an RPC call into a running instance as a substep, so the caller's narration doesn't appear among
 	// actuality's steps.
 	const persistedAsOf = (domain: string) => world.domains[normalizeDomainKey(domain)]?.topology?.persistedAs;
-	const step = { seqPath: featureStep.seqPath.join("."), reportsAt: featureStep.isSubStep ? SUBSTEP_LEVEL : undefined, writes: stepWrites(action.step, method, persistedAsOf) };
+	// The step acts for the agent its call is attributed to, which the steps it dispatches beneath it don't state.
+	const attributed = call?.attributedTo === undefined ? {} : { attributedTo: call.attributedTo };
+	const step = {
+		seqPath: featureStep.seqPath.join("."),
+		reportsAt: featureStep.isSubStep ? SUBSTEP_LEVEL : undefined,
+		writes: stepWrites(action.step, method, persistedAsOf),
+		...attributed,
+	};
 	let actionResult: TActionResult | undefined;
 	let lastStepResult: TStepResult | undefined;
 	await runInCall(nestedOf(call, step), () =>

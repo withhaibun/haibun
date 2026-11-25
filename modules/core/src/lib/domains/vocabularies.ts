@@ -267,11 +267,13 @@ export const AS_TERM = {
 	accept: "Accept",
 	reject: "Reject",
 	undo: "Undo",
+	announce: "Announce",
 	note: "Note",
 	tombstone: "Tombstone",
 	group: "Group",
 	person: "Person",
 	application: "Application",
+	service: "Service",
 } as const;
 
 /** The Data Integrity context document, and the compact terms it binds that a proof states: its type, the cryptosuite of an

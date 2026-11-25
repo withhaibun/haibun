@@ -30,13 +30,15 @@ const ActionsSchema = z.union([z.string(), z.array(z.string())]).optional();
 /** The running step. It holds the step's seqPath, the log level at which the step's logs report, the writes its contract
  *  allows where it declares them, and the seqPath of the outermost step of its call. A step that another step didn't dispatch
  *  is its own outermost step. */
-export type TStepInFlight = { seqPath: string; reportsAt: THaibunLogLevel | undefined; writes?: TStepWrites; outermost: string };
+/** A step in flight: its path, the level its logs report at, the writes its contract allows, the outermost step of its call, and the
+ *  agent its call is attributed to, such as the model whose turn called it, which the step's own action acts for and the steps it
+ *  dispatches beneath it don't. */
+export type TStepInFlight = { seqPath: string; reportsAt: THaibunLogLevel | undefined; writes?: TStepWrites; outermost: string; attributedTo?: string };
 
-/** The read scope of a call. `ceiling` is the broadest level the call reads, and is undefined for the instance's own reads.
- *  A call whose caller doesn't hold a read action holds `refusal` in place of a ceiling. `from` is the list of held actions
- *  the scope was derived from, so a dispatch under the same list doesn't derive it again. */
-/** What a call reads: the levels within its ceiling, or a refusal of each read; the actions it was derived from; and the one audience
- *  whose private records it reads, where its caller's capability names that audience as its target. */
+/** What a call reads. `ceiling` is the broadest level the call reads, and is undefined for the instance's own reads. A call whose
+ *  caller doesn't hold a read action holds `refusal` in place of a ceiling. `from` is the list of held actions the scope was derived
+ *  from, so a dispatch under the same list doesn't derive it again. `audience` is the one audience whose private records it reads,
+ *  where its boundary names one. */
 export type TReadScope = ({ ceiling: AccessLevel | undefined } | { refusal: TRpcRefusal }) & { from?: string | string[]; audience?: string };
 
 /**
@@ -345,3 +347,7 @@ export const readerAt = (level: AccessLevel): TCallContext => callerAt({ held: [
 export function runReadingAsTheInstance<T>(within: () => Promise<T>): Promise<T> {
 	return runInCall({ ...inCall(), readScope: { ceiling: undefined } }, within);
 }
+
+/** The agent the step in flight acts for: the one its call is attributed to, such as the model whose turn called the step, or undefined
+ *  for a step that isn't attributed to an agent. */
+export const stepAttributedTo = (): string | undefined => inCall()?.step?.attributedTo;

@@ -16,6 +16,7 @@ import {
 	inStep,
 	mayRun,
 	nestedOf,
+	stepAttributedTo,
 	readingAt,
 	WITHOUT_READ_REFUSAL,
 	runAuthorizedWith,
@@ -140,6 +141,18 @@ describe("the outermost step of a call", () => {
 			runInCall({ ...inCall(), principal: "did:example:caller", step: undefined }, () => Promise.resolve(runInCall(inStep(inCall(), step("0.9")), () => inCall()?.step))),
 		);
 		expect(arrived?.outermost).toBe("0.9");
+	});
+});
+
+describe("the agent a step acts for", () => {
+	it("is the agent of the step's call, which a step dispatched beneath it doesn't state", () => {
+		const turn = { ...callerAt({ held: [], principal: undefined }), attributedTo: "openai:thinker" };
+		const acts = runInCall(nestedOf(turn, { seqPath: "0.1", reportsAt: undefined, attributedTo: turn.attributedTo }), () => ({
+			call: inCall()?.attributedTo,
+			step: stepAttributedTo(),
+			beneath: runInCall(nestedOf(inCall(), { seqPath: "0.1.1", reportsAt: undefined }), () => stepAttributedTo()),
+		}));
+		expect(acts).toEqual({ call: undefined, step: "openai:thinker", beneath: undefined });
 	});
 });
 
