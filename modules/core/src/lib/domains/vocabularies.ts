@@ -112,6 +112,7 @@ export const AS_GROUP = "as:Group" as const;
 export const AS_IN_REPLY_TO = "as:inReplyTo" as const;
 /** An offer to join a group, which its invitee redeems. */
 export const AS_INVITE = "as:Invite" as const;
+export const AS_OFFER = "as:Offer" as const;
 /** An activity by which its actor joins its object, a group. */
 export const AS_JOIN = "as:Join" as const;
 export const AS_MEDIA_TYPE = "as:mediaType" as const;
@@ -268,6 +269,7 @@ export const AS_TERM = {
 	reject: "Reject",
 	undo: "Undo",
 	announce: "Announce",
+	offer: "Offer",
 	note: "Note",
 	tombstone: "Tombstone",
 	group: "Group",
