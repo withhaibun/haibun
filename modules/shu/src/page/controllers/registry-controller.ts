@@ -14,7 +14,7 @@ import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import { REGISTRY_EVENT, REGISTRY_STATUS, type TRegistryOrigin, type TStepList } from "../machines/registry.js";
 import * as Steps from "../derivations/steps.js";
 import { recordSteps as deriveRecordSteps } from "../derivations/record-steps.js";
-import { conversationsOf, type TAskSteps, type TConversation } from "../ask/derivations/ask-steps.js";
+import { conversationsOf, type TConversation } from "../ask/derivations/ask-steps.js";
 import type { TCallLink, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** Reads actuality's steps where the page doesn't hold them, and returns them. */
@@ -70,13 +70,13 @@ export function chooseConversation(targetType: string): void {
 	chosenTarget = targetType;
 }
 
-/** Returns the steps of the conversation the reader chose, or of the one conversation the page offers, or undefined where the page
- *  offers an empty list or the reader hasn't chosen among several. */
-export function conversationSteps(): TAskSteps | undefined {
+/** Returns the conversation the reader chose, or the one conversation the page offers, or undefined where the page offers an empty
+ *  list or the reader hasn't chosen among several. */
+export function chosenConversation(): TConversation | undefined {
 	const offered = conversations();
 	const [only, ...others] = offered;
-	if (only !== undefined && others.length === 0) return only.steps;
-	return offered.find(({ targetType }) => targetType === chosenTarget)?.steps;
+	if (only !== undefined && others.length === 0) return only;
+	return offered.find(({ targetType }) => targetType === chosenTarget);
 }
 
 /** Returns the steps this page may call whose required action `action` allows. */

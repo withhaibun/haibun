@@ -1,7 +1,8 @@
 /**
  * A conversation's sessions. Opening a session reads its turns back, and closing it leaves the next question to start a
  * session. Following actuality's reports reads the open session again when a turn's step starts or ends, which is how a
- * page holds a turn that a reader sends on another page. Following the conversation activates each record of the page's
+ * page holds a turn that a reader sends on another page, and when a record of a type that changes the conversation's sessions
+ * is written, which is how a page holds a turn written beside the conversation's steps. Following the conversation activates each record of the page's
  * turn in the actions bar's scope, and writes the session to the view hash.
  */
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -16,6 +17,7 @@ import type { TConversationState } from "../domains/conversation.js";
 import { asksIn } from "../machines/conversation.js";
 import type { TConversationScope } from "../ports.js";
 import { EVENT_KIND, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
+import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 
 /** How many turns a session gained since this page last read it, by the turns the page read of each session. */
 export function gainedSince(read: Readonly<Record<string, number>>, session: string, turns: number): number {
@@ -33,7 +35,7 @@ function readTurnsOf(scope: TConversationScope, session: string, turns: number):
 /** Reads a session's turns back through the step that returns a session. */
 async function readSession(scope: TConversationScope, session: string): Promise<TSessionTurn[]> {
 	await scope.readSteps();
-	const read = scope.steps()?.session;
+	const read = scope.chosen()?.steps.session;
 	if (read === undefined) throw new Error(`actuality doesn't declare a step that returns ${CONVERSATION_DOMAIN.SESSION}, which reads a conversation's session back`);
 	return (await scope.conduit().follow(reads(read.method, { [SESSION_PARAM]: session }), "conversation: read a session back", SessionReadSchema)).turns;
 }
@@ -69,15 +71,22 @@ export function closeConversation(scope: TConversationScope): void {
 	scope.subject({ type: "clear", scope: SCOPE.actionsBar });
 }
 
-/** Calls `onReport` when actuality's stream reports a turn's step starting or ending, and when the stream reconnects.
- *  Any page can send the turn, and a page that didn't send it reads a session's new turns this way. A report names the
- *  step that sends a turn, which the page reads from actuality's steps, so a report that arrives before that read can't be
- *  recognized, and `onReport` is called once the read returns (TX21). A page without an event stream doesn't receive
- *  reports. Returns a function that stops following. */
+/** Calls `onReport` when actuality's stream reports a turn's step starting or ending, when it reports a write of a record of a
+ *  type the conversation's `changedBy` names, and when the stream reconnects. Any page can send the turn, and a page that didn't
+ *  send it reads a session's new turns this way. A record that another instance delivers is written beside the conversation's
+ *  steps, so its write is the one report of it. A report names the step that sends a turn and the type of a written record,
+ *  which the page reads from actuality's steps, so a report that arrives before that read can't be recognized, and `onReport`
+ *  is called once the read returns (TX21). A page without an event stream doesn't receive reports. Returns a function that
+ *  stops following. */
 export function followReportedTurns(scope: TConversationScope, onReport: () => void): () => void {
 	if (!scope.streams()) return () => undefined;
 	scope.readSteps().then(onReport, (err: unknown) => scope.report(`actuality's steps were not read, so its turns are not followed: ${errorDetail(err)}`));
-	const reportsATurn = (event: TEvent): boolean => event.kind === EVENT_KIND.lifecycle && event.type === EVENT_TYPE.step && event.actionName === scope.steps()?.ask.stepName;
+	const reportsATurn = (event: TEvent): boolean => {
+		const chosen = scope.chosen();
+		if (chosen === undefined) return false;
+		if (event.kind === EVENT_KIND.lifecycle) return event.type === EVENT_TYPE.step && event.actionName === chosen.steps.ask.stepName;
+		return extractQuadsFromEvents([event]).some(({ namedGraph }) => chosen.changedBy.includes(namedGraph));
+	};
 	return scope.batched({ filter: reportsATurn, onBatch: onReport, onReconnect: onReport });
 }
 

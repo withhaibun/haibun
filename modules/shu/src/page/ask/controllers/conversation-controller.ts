@@ -9,7 +9,7 @@ import { reportToRun } from "../../controllers/client-log-controller.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { pageClock } from "../../root.js";
 import { conduit } from "../../controllers/conduit-controller.js";
-import { conversationSteps, getAvailableSteps } from "../../controllers/registry-controller.js";
+import { chosenConversation, getAvailableSteps } from "../../controllers/registry-controller.js";
 import { hasEventStream, subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { mergeHashParams } from "../../controllers/hash-controller.js";
 import { deploymentVerifiesDelegations } from "../../controllers/hydration-controller.js";
@@ -38,7 +38,7 @@ const conversationScope = (): TConversationScope => ({
 	conversation: conversationMachine,
 	sessionsRead,
 	readSteps: getAvailableSteps,
-	steps: conversationSteps,
+	chosen: chosenConversation,
 	conduit,
 	streams: hasEventStream,
 	batched: subscribeBatchedEvents,

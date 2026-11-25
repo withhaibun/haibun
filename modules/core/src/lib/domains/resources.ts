@@ -1020,11 +1020,16 @@ export type TEditRevisions = (typeof EDIT_REVISIONS)[keyof typeof EDIT_REVISIONS
 export const HELD_BY = { inMemoryStore: "in-memory store", declarations: "declarations" } as const;
 export type THeldBy = (typeof HELD_BY)[keyof typeof HELD_BY];
 
+/** The types whose records a write beside a call changes what the call's results read back (`changedBy`). A client that shows those
+ *  results reads them again where actuality's stream reports a write of a record of one of the types. Absent means only the call's own
+ *  step changes them. */
+const ChangedBySchema = z.array(z.string().min(1)).readonly().optional();
+
 /** A call each record of a type offers: the step's method, and the parameter that takes the record by its id or the parameters
- *  whose values the record's fields of the same names hold, and what the call does. */
+ *  whose values the record's fields of the same names hold, what the call does, and the types whose writes change its results. */
 export const OfferedCallSchema = z.union([
-	z.object({ method: z.string(), param: z.string(), summary: z.string() }).strict(),
-	z.object({ method: z.string(), params: z.array(z.string()).readonly(), summary: z.string() }).strict(),
+	z.object({ method: z.string(), param: z.string(), summary: z.string(), changedBy: ChangedBySchema }).strict(),
+	z.object({ method: z.string(), params: z.array(z.string()).readonly(), summary: z.string(), changedBy: ChangedBySchema }).strict(),
 ]);
 export type TOfferedCall = z.infer<typeof OfferedCallSchema>;
 

@@ -35,7 +35,7 @@ export type TTurnRequest = { prompt: string; envelope: TTurnEnvelope; target: st
  */
 async function turnDelegation(scope: TTurnScope): Promise<Record<string, unknown> | undefined> {
 	if (!scope.verifiesDelegations()) return undefined;
-	const open = scope.steps()?.turnKey;
+	const open = scope.chosen()?.steps.turnKey;
 	if (open === undefined) return undefined;
 	const turn = await scope.conduit().follow(acts(open.method), "start-turn: open the turn's key", TurnKeySchema);
 	const ceiling = readCeilingOf([...scope.holds()]);
@@ -96,7 +96,7 @@ class ChunkEvents {
 export async function startTurn(scope: TTurnScope, { prompt, envelope, target }: TTurnRequest): Promise<TAskedTurn> {
 	const refusal = askRefusal(scope.conversation.state.get());
 	if (refusal) throw new Error(refusal);
-	const ask = scope.steps()?.ask;
+	const ask = scope.chosen()?.steps.ask;
 	if (ask === undefined) throw new Error(`actuality doesn't declare a step that takes ${CONVERSATION_DOMAIN.QUESTION} and returns ${CONVERSATION_DOMAIN.RESPONSE}`);
 	// Parses and states the envelope before the `ask` event, so an envelope that fails the schema or holds a value JSON
 	// doesn't state throws and doesn't leave a turn in flight.

@@ -16,7 +16,7 @@ import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { IndividualAddressSchema } from "@haibun/core/lib/domains/typed-links.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
-import { chooseConversation, conversationSteps, findStep, getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
+import { chooseConversation, chosenConversation, findStep, getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
 import {
 	conversationTargetTypes,
 	edgeRecordType,
@@ -290,7 +290,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Fetch the persisted chat sessions (newest first) for the selector. */
 	private async listSessions(): Promise<TListedSession[]> {
 		await getAvailableSteps();
-		const list = conversationSteps()?.sessions;
+		const list = chosenConversation()?.steps.sessions;
 		if (list === undefined) return [];
 		// A response that doesn't carry a list is a failed read, not an empty one: the schema states what came back instead.
 		return (await conduit().follow(reads(list.method), "ask: list the sessions", SessionListSchema)).sessions;
@@ -676,7 +676,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		try {
 			if (input.files === null) throw new Error("the file input changed without a file list; the ask reads files only from an input of type file");
 			for (const file of input.files) {
-				const keep = conversationSteps()?.file;
+				const keep = chosenConversation()?.steps.file;
 				if (keep === undefined) throw new Error(`actuality doesn't declare a step that returns ${CONVERSATION_DOMAIN.FILE}, which keeps a question's file`);
 				const params = { [FILE_PARAM.file]: await readAsDataUrl(file), [FILE_PARAM.name]: file.name };
 				const { persistedAs, id } = await conduit().follow(acts(keep.method, params), "ask: keep the question's file", IndividualAddressSchema);

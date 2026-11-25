@@ -8,6 +8,7 @@
  */
 import { CONVERSATION_DOMAIN, CONVERSATION_LINK, CONVERSATION_MODEL_CLASS } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TOfferedCall } from "@haibun/core/lib/domains/resources.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { hostOfMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TStepList } from "../../machines/registry.js";
@@ -17,8 +18,9 @@ import { stepsJoining } from "../../derivations/steps.js";
  *  key and keep a question's file, where its stepper declares them. */
 export type TAskSteps = { ask: TStepDefinition; session?: TStepDefinition; sessions?: TStepDefinition; turnKey?: TStepDefinition; file?: TStepDefinition };
 
-/** A conversation a page offers: the type of its targets, and its steps. */
-export type TConversation = { targetType: string; steps: TAskSteps };
+/** A conversation a page offers: the type of its targets, its steps, and the types whose records a write beside its turns changes
+ *  its sessions with, as its `converse` link states them. */
+export type TConversation = { targetType: string; steps: TAskSteps; changedBy: readonly string[] };
 
 /** Returns the one step of `steps`, or undefined where `steps` is empty. Throws where it holds more than one. */
 function onePage(steps: TStepDefinition[], what: string): TStepDefinition | undefined {
@@ -33,9 +35,10 @@ function onHostOf(ask: TStepDefinition, step: TStepDefinition): boolean {
 	return hostOfMethodName(step.method) === hostOfMethodName(ask.method);
 }
 
-/** Returns the conversation of `targetType`, whose `converse` link names `method`, or undefined where the page doesn't hold the step or
- *  may not call it. Throws where the step doesn't take a question and return a response. */
-function conversationOf(list: TStepList, targetType: string, method: string): TConversation | undefined {
+/** Returns the conversation of `targetType`, whose `converse` link is `link`, or undefined where the page doesn't hold the step it
+ *  names or may not call it. Throws where the step doesn't take a question and return a response. */
+function conversationOf(list: TStepList, targetType: string, link: TOfferedCall): TConversation | undefined {
+	const { method } = link;
 	const ask = list.steps.find((step) => step.method === method);
 	if (ask === undefined) return undefined;
 	const answers = stepsJoining(list, CONVERSATION_DOMAIN.RESPONSE).returning;
@@ -49,7 +52,7 @@ function conversationOf(list: TStepList, targetType: string, method: string): TC
 	const turnKey = returning(CONVERSATION_DOMAIN.TURN_KEY);
 	const file = onePage(stepsJoining(list, CONVERSATION_DOMAIN.FILE).returning.filter(onHost), `return ${CONVERSATION_DOMAIN.FILE}`);
 	const steps: TAskSteps = { ask, ...(session ? { session } : {}), ...(sessions ? { sessions } : {}), ...(turnKey ? { turnKey } : {}), ...(file ? { file } : {}) };
-	return { targetType, steps };
+	return { targetType, steps, changedBy: link.changedBy === undefined ? [] : link.changedBy };
 }
 
 /** The types the catalog declares conversation targets, each by its label. */
@@ -64,7 +67,7 @@ export function conversationsOf(list: TStepList, catalog: TConcernCatalog): TCon
 	return targetTypes(catalog).flatMap((targetType) => {
 		const link = catalog.persisted[targetType]?.links[CONVERSATION_LINK];
 		if (link === undefined) throw new Error(`${targetType} states itself ${CONVERSATION_MODEL_CLASS} without a ${CONVERSATION_LINK} link naming the step that sends it a turn`);
-		const conversation = conversationOf(list, targetType, link.method);
+		const conversation = conversationOf(list, targetType, link);
 		return conversation === undefined ? [] : [conversation];
 	});
 }
