@@ -98,7 +98,7 @@ describe("the calls served under a scoped path", () => {
 	const GROUP = "/federation/actors/:slug";
 	let server: ServerHono;
 	let transport: SSETransport;
-	const dispatched: { url: string | undefined; params: unknown }[] = [];
+	const dispatched: { url: string | undefined; params: unknown; audience?: string }[] = [];
 
 	beforeEach(() => {
 		const world = getDefaultWorld();
@@ -106,11 +106,20 @@ describe("the calls served under a scoped path", () => {
 		server = new ServerHono(eventHubOfTest(), "/tmp", () => store, { origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined });
 		transport = new SSETransport({ webserver: server, eventLogger: eventHubOfTest(), runtime: world.runtime, verifier: following, writesInFlight: WRITES_IN_FLIGHT });
 		dispatched.length = 0;
-		transport.onMessage((data, request) => (dispatched.push({ url: request?.url, params: (data as { params: unknown }).params }), { ok: true }));
+		transport.onMessage(
+			(data, request, audience) => (
+				dispatched.push({ url: request?.url, params: (data as { params: unknown }).params, ...(audience === undefined ? {} : { audience }) }), { ok: true }
+			),
+		);
 		const refusalOf = (method: string, group: unknown, slug: string | undefined) =>
 			callFailed(method, `the call names ${String(group)}, and its path names ${slug}`, { do: "request", action: "Group:other" });
-		transport.scopedCalls(GROUP, { description: "a group's calls" }, ({ method, params, path }) =>
-			Promise.resolve(params.group === path.slug ? undefined : refusalOf(method, params.group, path.slug)),
+		transport.scopedCalls(
+			GROUP,
+			{ description: "a group's calls" },
+			{
+				guard: ({ method, params, path }) => Promise.resolve(params.group === path.slug ? undefined : refusalOf(method, params.group, path.slug)),
+				audience: (path) => `https://a.example/actors/${path.slug}`,
+			},
 		);
 	});
 	afterEach(() => server.close());
@@ -118,9 +127,11 @@ describe("the calls served under a scoped path", () => {
 	const call = (slug: string, group: string) =>
 		server.app.request(`/federation/actors/${slug}/rpc/GroupStepper-post`, { method: "POST", body: JSON.stringify({ method: "GroupStepper-post", params: { group } }) });
 
-	it("dispatches a call its guard serves, at the scoped address, and refuses one whose arguments name another resource than its path", async () => {
+	it("dispatches a call its guard serves, at the scoped address within the audience its path names, and refuses one whose arguments name another resource", async () => {
 		expect((await call("circle", "circle")).status).toBe(200);
-		expect(dispatched).toEqual([{ url: expect.stringContaining("/federation/actors/circle/rpc/GroupStepper-post"), params: { group: "circle" } }]);
+		expect(dispatched).toEqual([
+			{ url: expect.stringContaining("/federation/actors/circle/rpc/GroupStepper-post"), params: { group: "circle" }, audience: "https://a.example/actors/circle" },
+		]);
 		const refused = await call("circle", "elsewhere");
 		expect(refused.status).toBe(403);
 		expect(await refused.json()).toMatchObject({ error: "GroupStepper-post: the call names elsewhere, and its path names circle", remedy: { do: "request" } });

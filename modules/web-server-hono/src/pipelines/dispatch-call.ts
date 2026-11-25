@@ -21,7 +21,9 @@ import { isRead } from "@haibun/core/lib/domains/actions.js";
 
 /** Who makes a call and under what: the action the request names (`capabilityAction`) and those its caller holds, who proved themselves,
  *  what their proof rests on, and the delegate a refusal names as able to grant the lacked action. */
-export type TCaller = { capabilityAction: string[]; held: string[]; principal: string | undefined; restsOn: TRestsOn | undefined; delegate: string | undefined };
+/** Who an RPC call is: the actions it presents and holds, its principal, the capabilities its proof rests on, the key a remedy names as the one to
+ *  delegate, and the audience it reads within, where it arrived under a scoped path that names one. */
+export type TCaller = { capabilityAction: string[]; held: string[]; principal: string | undefined; restsOn: TRestsOn | undefined; delegate: string | undefined; audience?: string };
 
 /** A call as its transport states it: the method, its arguments, whether it requests a read, and the path of the step it acts under. */
 export type TStepCall = { method: string; params: Record<string, unknown>; asks: "read" | "act" | undefined; under: number[] | undefined };

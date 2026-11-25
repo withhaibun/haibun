@@ -45,7 +45,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 	const registry = runRegistry(world);
 	transport.attach?.(registry);
 	const within = { registry, world, steppers };
-	transport.onMessage(async (raw, request) => {
+	transport.onMessage(async (raw, request, audience) => {
 		// A call states the actuality whose records it reads, and one stating another actuality doesn't parse.
 		const parsed = parseRpcRequest(raw, world.runtime.actualityId);
 		if (!parsed.success) return parsed.refusal;
@@ -64,7 +64,14 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		// A streamed call is held open only while the authority it was allowed under holds.
 		const stream = streamContext.getStore();
 		if (stream) verifier.endWhenLapsed(restsOn, stream.signal, stream.end);
-		const caller: TCaller = { capabilityAction: allowedAction, held, principal, restsOn, delegate: verifier.delegateOf(authority) };
+		const caller: TCaller = {
+			capabilityAction: allowedAction,
+			held,
+			principal,
+			restsOn,
+			delegate: verifier.delegateOf(authority),
+			...(audience === undefined ? {} : { audience }),
+		};
 
 		// A method of a served family is gated by the action it declares, verified as a step's capability is, without an
 		// ungated default.

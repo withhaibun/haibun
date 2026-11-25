@@ -137,8 +137,16 @@ export const READS_A_SERVED_FOLDER = readAction(Access.public);
 export const writeAction = (level: AccessLevel): string => `${WRITE_PREFIX}${level}`;
 
 /** The bounds on a caller. `ceiling` is the broadest level it may read, and is undefined where a ceiling doesn't bound
- *  the caller. `held` is the actions it holds. */
-export type TAccessBound = { ceiling: AccessLevel | undefined; held: string | string[] | undefined };
+ *  the caller. `held` is the actions it holds. `audience`, where it is stated, is the one audience, such as a group, whose private
+ *  records the caller reads: a caller whose capability names an audience as its target reads the public and opened records within
+ *  its ceiling and the private records posted in that audience alone. */
+export type TAccessBound = { ceiling: AccessLevel | undefined; held: string | string[] | undefined; audience?: string };
+
+/** Whether a record at `level`, which `inAudience` states is posted in the bound's audience, is visible to a caller confined to
+ *  `audience`: a public or opened record is, and a private one where it is posted there. A caller without an audience reads its
+ *  records by its ceiling alone. */
+export const visibleInAudience = (level: AccessLevel | undefined, audience: string | undefined, inAudience: () => boolean): boolean =>
+	audience === undefined || level !== Access.private || inAudience();
 
 /** Returns the level that bounds a read requesting `asked`. It is `asked` narrowed to the caller's ceiling. Every store
  *  bounds every read by this level, and returns a record where `withinAccess` holds for the record at this level. */

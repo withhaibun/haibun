@@ -35,7 +35,7 @@ import { Access, AccessLevelSchema, AccessQuery, BODY_LABEL, HELD_BY, LinkRelati
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies, withOwnerLevels } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
-import { seenAt, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
+import { seenAt, visibleInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
 import {
 	distinctOf,
 	offeredLinksOf,
@@ -180,6 +180,9 @@ function unheldTarget(record: TRecordName, edge: TUnitEdge): never {
 
 /** Doesn't select a quad, for a change that only adds one. */
 const keepsEvery = (): boolean => false;
+
+/** The key of a record of type `label` and id `id` among the records a read reaches, which a type and an id name together. */
+const subjectKey = (label: string, id: string): string => JSON.stringify([label, id]);
 
 export class QuadStore implements IQuadStore {
 	private readonly quads: IQuadLayer;
@@ -613,10 +616,28 @@ export class QuadStore implements IQuadStore {
 	 *  level reads at the caller's ceiling, and the instance's own read returns every level. */
 	private seen(asked: AccessLevel | undefined): (q: TQuad) => boolean {
 		if (!this.levels) return () => true;
-		const { ceiling } = this.levels.bound();
+		const { ceiling, audience } = this.levels.bound();
 		const level = asked === undefined ? ceiling : seenAt(asked, ceiling);
-		if (level === undefined) return () => true;
-		return (q) => withinAccess(q.accessLevel, level);
+		const within = level === undefined ? () => true : (q: TQuad) => withinAccess(q.accessLevel, level);
+		if (audience === undefined) return within;
+		const members = this.audienceMembers(audience);
+		return (q) => within(q) && visibleInAudience(q.accessLevel, audience, () => members.has(subjectKey(q.namedGraph, q.subject)));
+	}
+
+	/** The records this store's own layer holds that are posted in `audience`, by their type and id: each record whose audience edge
+	 *  reaches it, and each record those own, transitively, as a Note owns its Body. */
+	private audienceMembers(audience: string): Set<string> {
+		const members = new Set<string>();
+		const pending = [...this.quads.candidates({ predicate: LinkRelations.AUDIENCE.rel })].filter((q) => q.object === audience).map((q) => ({ label: q.namedGraph, id: q.subject }));
+		for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+			const key = subjectKey(next.label, next.id);
+			if (members.has(key)) continue;
+			members.add(key);
+			const owns = this.declarations?.().of(next.label)?.edges;
+			for (const q of this.quads.ofSubject(next.label, next.id))
+				if (q.objectType !== undefined && owns?.[q.predicate]?.owns === true) pending.push({ label: String(q.objectType), id: String(q.object) });
+		}
+		return members;
 	}
 
 	/** Refuses the removal of a quad the caller may not write at: removing a fact is written into its subject, as adding one is. */

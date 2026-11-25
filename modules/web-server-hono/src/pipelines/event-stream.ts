@@ -28,7 +28,7 @@ import { capabilityAllows, FOLLOWS_THE_RUN, isRead, readAction } from "@haibun/c
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pathParam } from "../domains/web-server.js";
 import type { IWebServer, TAuthorizedRequest, TCapabilityVerifier } from "../ports.js";
-import type { IStepTransport, ITransport, TCallGuard, TMessageHandler } from "../domains/transport.js";
+import type { IStepTransport, ITransport, TCallScope, TMessageHandler } from "../domains/transport.js";
 import type { Context } from "hono";
 import { ROUTE } from "../domains/web-server.js";
 import type { TRoutePurpose } from "../ports.js";
@@ -111,13 +111,14 @@ export class SSETransport implements ITransport, IStepTransport {
 		this.parts.webserver.addRoute(ROUTE.post, RPC_CALL_PATH, { description: "JSON-RPC dispatch for stepper methods", service: true }, (c) => this.called(c, undefined));
 	}
 
-	/** Serves the `/rpc` calls under `path`, each held to `guard` before it is dispatched, as the `/rpc` route dispatches its own. */
-	scopedCalls(path: string, purpose: TRoutePurpose, guard: TCallGuard): void {
-		this.parts.webserver.addRoute(ROUTE.post, `${path}${RPC_CALL_PATH}`, { ...purpose, service: true }, (c) => this.called(c, guard));
+	/** Serves the `/rpc` calls under `path`, each held to the scope's guard before it is dispatched, as the `/rpc` route dispatches its
+	 *  own, and each reading within the audience the path names. */
+	scopedCalls(path: string, purpose: TRoutePurpose, scope: TCallScope): void {
+		this.parts.webserver.addRoute(ROUTE.post, `${path}${RPC_CALL_PATH}`, { ...purpose, service: true }, (c) => this.called(c, scope));
 	}
 
-	/** Dispatches the call a request carries, held first to `guard` where a scoped path states one. */
-	private async called(c: Context, guard: TCallGuard | undefined): Promise<Response> {
+	/** Dispatches the call a request carries, held first to the guard of the scope a scoped path states, and read within its audience. */
+	private async called(c: Context, scope: TCallScope | undefined): Promise<Response> {
 		const { eventLogger } = this.parts;
 		const method = pathParam(c, "_method");
 		// The body is read once, as the bytes that arrived, and what the request requests is read from those same bytes: a
@@ -143,8 +144,9 @@ export class SSETransport implements ITransport, IStepTransport {
 			return c.json({ ok: false, error }, 400);
 		}
 		const request: TAuthorizedRequest = { headers: c.req.header(), method: c.req.method, url: c.req.url, body };
-		if (guard !== undefined) {
-			const refused = await guard({ method, params: envelope.params, path: c.req.param() });
+		const audience = scope === undefined ? undefined : scope.audience(c.req.param());
+		if (scope !== undefined) {
+			const refused = await scope.guard({ method, params: envelope.params, path: c.req.param() });
 			if (refused !== undefined) return c.json(refused, REFUSED_INVOCATION);
 		}
 
@@ -163,7 +165,7 @@ export class SSETransport implements ITransport, IStepTransport {
 				// backpressure, which isn't an action's concern.
 				const emit = (chunk: TStreamChunk) => void writeChunk(chunk);
 				await streamContext.run(streamOver(emit, stopped), async () => {
-					const result = await this.handleMessage(data, request);
+					const result = await this.handleMessage(data, request, audience);
 					if (result === undefined) return await writeChunk({ error: `RPC method ${method} doesn't have a handler` });
 					// A dispatch that succeeded sent its content through the stream already, so its products aren't sent again. A
 					// refusal ends the stream as its last record; the lifecycle events carry the canonical record on the seqPath.
@@ -176,7 +178,7 @@ export class SSETransport implements ITransport, IStepTransport {
 		// A step declared a read is served without a line of its own here, since a page following a run reads it on every
 		// announcement.
 		if (!this.servesARead(method)) eventLogger.debug(`RPC: ${JSON.stringify(truncateForLog(data, 0))}`);
-		const result = await this.handleMessage(data, request);
+		const result = await this.handleMessage(data, request, audience);
 		if (result === undefined) return c.json({ ok: false, error: `RPC method ${method} doesn't have a handler` }, 404);
 		// A request whose presented authority failed is refused as forbidden, which differs from a call refused for lack of
 		// a capability it didn't present.
@@ -242,9 +244,9 @@ export class SSETransport implements ITransport, IStepTransport {
 		this.messageHandlers = [];
 	}
 
-	private async handleMessage(data: unknown, request: TAuthorizedRequest): Promise<unknown> {
+	private async handleMessage(data: unknown, request: TAuthorizedRequest, audience: string | undefined): Promise<unknown> {
 		for (const handler of this.messageHandlers) {
-			const result = await handler(data, request);
+			const result = await handler(data, request, audience);
 			if (result !== undefined) return result;
 		}
 		return undefined;

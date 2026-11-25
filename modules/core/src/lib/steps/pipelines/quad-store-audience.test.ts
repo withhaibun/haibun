@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { Access, LinkRelations } from "../../domains/resources.js";
+import { readAction } from "../../domains/actions.js";
+import { accessBound, callerAt, runInCall } from "../../domains/capability-context.js";
+import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
+import { referenceTo } from "../../records/domains/unit.js";
+import { storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
+
+const CIRCLE = "https://a.example/actors/circle";
+const OTHER = "https://a.example/actors/other";
+const AUDIENCE = LinkRelations.AUDIENCE.rel;
+/** A Note posted in an audience, which owns its Part, and a record outside any audience. */
+const TYPES = { Note: { edges: edgeDeclarationsOf({ [AUDIENCE]: { range: "Group", reference: true }, hasPart: { range: "Part", owns: true } }) }, Part: {}, Email: {} };
+
+/** A store that holds a private Note in `CIRCLE` with its Part, a private Note in `OTHER`, a private Email, and a public and an opened
+ *  Note outside any audience. */
+async function held() {
+	const store = storeDeclaring(TYPES, { ...TEST_LEVELS, declared: (type) => ({ type, levels: [Access.public, Access.opened, Access.private] }) });
+	const note = (id: string, accessLevel: string, audience?: string, part?: string) =>
+		store.merge({
+			"@type": "Note",
+			id,
+			accessLevel,
+			...(audience === undefined ? {} : { [AUDIENCE]: referenceTo("Group", audience) }),
+			...(part === undefined ? {} : { hasPart: { "@type": "Part", id: part, accessLevel } }),
+		});
+	await note("in-circle", Access.private, CIRCLE, "part-of-circle");
+	await note("in-other", Access.private, OTHER);
+	await note("public", Access.public);
+	await note("opened", Access.opened);
+	await store.merge({ "@type": "Email", id: "mail", accessLevel: Access.private });
+	return store;
+}
+
+/** Runs `within` as a caller that reads private records, confined to `audience` where it is stated. */
+const readingAs = <T>(audience: string | undefined, within: () => Promise<T>): Promise<T> =>
+	runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined, ...(audience === undefined ? {} : { audience }) }), within);
+
+/** The ids of the subjects of `label` a read as `audience` returns. */
+const idsOf = async (store: Awaited<ReturnType<typeof held>>, label: string, audience: string | undefined) =>
+	[...new Set((await readingAs(audience, () => store.query({ namedGraph: label }))).map((q) => q.subject))].sort();
+
+describe("a read confined to an audience", () => {
+	it("states the audience its boundary names in the bound every store reads within", async () => {
+		expect(await readingAs(CIRCLE, () => Promise.resolve(accessBound()))).toMatchObject({ ceiling: Access.private, audience: CIRCLE });
+		expect(await readingAs(undefined, () => Promise.resolve(accessBound().audience)), "a caller without an audience").toBeUndefined();
+	});
+
+	it("reads the private records posted in its audience and the records they own, with each public and opened record", async () => {
+		const store = await held();
+		expect(await idsOf(store, "Note", CIRCLE)).toEqual(["in-circle", "opened", "public"]);
+		expect(await idsOf(store, "Part", CIRCLE), "the Part the Note in the audience owns").toEqual(["part-of-circle"]);
+		expect(await idsOf(store, "Email", CIRCLE), "a private record outside any audience").toEqual([]);
+	});
+
+	it("leaves a caller without an audience reading each record within its ceiling", async () => {
+		const store = await held();
+		expect(await idsOf(store, "Note", undefined)).toEqual(["in-circle", "in-other", "opened", "public"]);
+		expect(await idsOf(store, "Email", undefined)).toEqual(["mail"]);
+	});
+});
