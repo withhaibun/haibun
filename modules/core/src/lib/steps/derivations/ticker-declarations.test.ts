@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { INSTRUMENTATION_TYPES, URAKATA_LABEL, urakataTaskDomainDefinition } from "../../domains/urakata.js";
-import { targetTypesOf, tickerRefusals, type TDeclaredTicker } from "./ticker-declarations.js";
+import { requireTargetTypes, tickerRefusals, type TDeclaredTicker } from "./ticker-declarations.js";
 
 /** Domains that declare the Urakata type, which records actuality itself. */
 const DOMAINS = mapDefinitionsToDomains([urakataTaskDomainDefinition]);
@@ -9,10 +9,16 @@ const ticker = (id: string, starts: boolean, stepper = "AStepper"): TDeclaredTic
 
 describe("the tickers steppers declare", () => {
 	it("name the instrumentation types, or each persisted type they name, and a type the domains don't declare is refused", () => {
-		expect(targetTypesOf(INSTRUMENTATION_TYPES, DOMAINS, "retention")).toEqual([URAKATA_LABEL]);
-		expect(targetTypesOf([URAKATA_LABEL], DOMAINS, "monitor")).toEqual([URAKATA_LABEL]);
-		expect(() => targetTypesOf(["Nowhere"], DOMAINS, "stray")).toThrow("the ticker stray names Nowhere, which a stepper doesn't declare as a persisted type");
-		expect(() => targetTypesOf([], DOMAINS, "empty")).toThrow("the ticker empty doesn't name a type of record");
+		expect(requireTargetTypes(INSTRUMENTATION_TYPES, DOMAINS, "retention")).toEqual([URAKATA_LABEL]);
+		expect(requireTargetTypes([URAKATA_LABEL], DOMAINS, "monitor")).toEqual([URAKATA_LABEL]);
+		expect(() => requireTargetTypes(["Nowhere"], DOMAINS, "stray")).toThrow("the ticker stray names Nowhere, which a stepper doesn't declare as a persisted type");
+		expect(() => requireTargetTypes([], DOMAINS, "empty")).toThrow("the ticker empty doesn't name a type of record");
+	});
+
+	it("are refused where they work over the instrumentation types and the domains don't declare one, as an empty list is refused", () => {
+		expect(() => requireTargetTypes(INSTRUMENTATION_TYPES, {}, "retention")).toThrow(
+			"the ticker retention works over the instrumentation types, and a loaded stepper doesn't declare one",
+		);
 	});
 
 	it("are refused where one starts without the stepper that owns the registry, two state one id, or one names an undeclared type", () => {

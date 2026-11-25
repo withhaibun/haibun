@@ -20,7 +20,7 @@ import { requiredAction } from "../domains/actions.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { constructorName } from "../domains/util.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
-import { declaredTickers, hasCycles } from "../steps/domains/stepper.js";
+import { declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { proseFindings } from "./prose-baseline.js";
 import { refusalFindings } from "./refusal-rules.js";
 import { parsedSources, sourceFiles, typescriptFiles, type TPackages } from "./repository-files.js";
@@ -294,10 +294,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				);
 			});
 
-			it("names the persisted types each declared ticker works over, or states that it doesn't work over records", async () => {
+			it("names the persisted types each declared ticker works over", async () => {
 				if (!touchesStepSurface) return;
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
-				const domains = mapDefinitionsToDomains(steppers.flatMap(({ stepper }) => (hasCycles(stepper) ? (stepper.cycles.getConcerns?.()?.domains ?? []) : [])));
+				const domains = mapDefinitionsToDomains(steppers.flatMap(({ stepper }) => declaredDomains(stepper)));
 				const tickers = steppers.flatMap(({ stepper }) =>
 					declaredTickers(stepper).map(({ id, targetCollection }) => ({ stepper: constructorName(stepper), id, targetCollection, starts: false })),
 				);

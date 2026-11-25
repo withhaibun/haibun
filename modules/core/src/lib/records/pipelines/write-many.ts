@@ -3,7 +3,7 @@
  * removes a batch this way, and each unit it refuses is reported in its place while the others are written or removed.
  */
 import { errorDetail } from "../../domains/util.js";
-import { unitRefusal, WRITE_VERB, type TRemoval, type TUnitRemoved, type TUnitWrite, type TUnitWritten, type TWritePort } from "../domains/unit.js";
+import { isWritten, unitRefusal, WRITE_VERB, type TRemoval, type TUnitRemoved, type TUnitWrite, type TUnitWritten, type TWritePort } from "../domains/unit.js";
 
 /** The verbs that write a unit of a batch. */
 type TUnitVerbs = Pick<TWritePort, "create" | "update" | "merge">;
@@ -35,4 +35,14 @@ export async function removeEach(port: Pick<TWritePort, "remove">, removals: rea
 			),
 		);
 	return removed;
+}
+
+/** Writes `units` through `store.writeMany` and returns the id of each unit's record, in their order. Throws where the store refuses a
+ *  unit, with the refusal of each unit it refused. */
+export async function writeAll(store: Pick<TWritePort, "writeMany">, units: readonly TUnitWrite[]): Promise<string[]> {
+	if (units.length === 0) return [];
+	const outcomes = await store.writeMany(units);
+	const refused = outcomes.flatMap((outcome, at) => (isWritten(outcome) ? [] : [`unit ${at + 1}: ${outcome.refused}`]));
+	if (refused.length > 0) throw new Error(`the store refused ${refused.length} of ${units.length} units: ${refused.join("; ")}`);
+	return outcomes.filter(isWritten).map(({ id }) => id);
 }

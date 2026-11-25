@@ -41,8 +41,18 @@ describe("FeatureVariables", () => {
 
 		it("should initialize with initial values", async () => {
 			const foo: TStepValue = { term: "foo", value: "bar", domain: DOMAIN_STRING, origin: Origin.var };
-			const vars = new FeatureVariables(world, { foo: { ...foo, generatedBy: [] } });
+			const vars = await FeatureVariables.carrying(world, { foo: { ...foo, generatedBy: [] } });
 			expect(await vars.all()).toEqual({ foo });
+		});
+
+		it("throws where the write of a carried variable fails, so a feature doesn't start without it", async () => {
+			const foo: TStepValue = { term: "foo", value: "bar", domain: DOMAIN_STRING, origin: Origin.var };
+			const merge = vi.spyOn(QuadStore.prototype, "merge").mockRejectedValueOnce(new Error("the store refused the variable"));
+			try {
+				await expect(FeatureVariables.carrying(world, { foo: { ...foo, generatedBy: [] } })).rejects.toThrow("the store refused the variable");
+			} finally {
+				merge.mockRestore();
+			}
 		});
 	});
 
@@ -147,7 +157,7 @@ describe("FeatureVariables", () => {
 			const setBy = [provenance1, provenance2].map(({ seq }) => formatRecordName({ actuality: actualityFeatureOf(world.tag), path: seq }));
 			const carried = await variables.carried();
 			expect(carried.foo?.generatedBy).toEqual(setBy);
-			expect((await new FeatureVariables(world, carried).carried()).foo?.generatedBy, "the next scope keeps the steps").toEqual(setBy);
+			expect((await (await FeatureVariables.carrying(world, carried)).carried()).foo?.generatedBy, "the next scope keeps the steps").toEqual(setBy);
 		});
 
 		it("keeps the edge to the step that set a variable when the same step sets it again", async () => {

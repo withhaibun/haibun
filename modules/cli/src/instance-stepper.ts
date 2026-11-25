@@ -24,7 +24,7 @@
  * Runs are held in their own map. endFeature terminates runs under the same condition as instances.
  */
 import { ACTION_BEGIN, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import { waitUntil } from "@haibun/core/lib/domains/pacing.js";
+import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
 import path from "path";
 import { z } from "zod";

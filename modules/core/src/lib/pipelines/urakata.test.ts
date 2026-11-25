@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { UrakataRegistry, type TTickReporter } from "./urakata.js";
-import { URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
+import { INSTRUMENTATION_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
 import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
 import { getDefaultWorld as defaultWorld } from "../test/lib.js";
 import { accessBound, inCall, runAuthorizedWith, runInCall } from "../domains/capability-context.js";
@@ -369,6 +369,57 @@ describe("UrakataRegistry", () => {
 		// Waits a fixed span after the stop. A wait for a state can't show that a further tick doesn't happen.
 		await sleep(20);
 		expect(ticks.mock.calls.length).toBe(ticksAtStop);
+	});
+});
+
+/** A world whose store writes each record a turn of the event loop after the write starts. */
+const slowlyWriting = () => {
+	const world = getDefaultWorld();
+	const store = world.shared.getStore();
+	const merge = store.merge.bind(store);
+	vi.spyOn(store, "merge").mockImplementation(async (node) => {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		return merge(node);
+	});
+	return world;
+};
+
+describe("UrakataRegistry stops", () => {
+	it("return once the stop's record is written", async () => {
+		const world = slowlyWriting();
+		const registry = new UrakataRegistry(world, reporting());
+		registry.register({ needs: [], id: "s1", targetCollection: TICKED, description: "", intervalMs: 1000, tick: () => undefined });
+		await registry.stop("s1");
+		expect(await readTask(world, "s1")).toMatchObject({ actionStatus: RECORDED_STATUS.stopped, stoppedAt: expect.any(String) });
+	});
+
+	it("run once for a task, and a later stop returns the first one's settlement, so the task keeps the time it stopped", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			const registry = makeRegistry();
+			registry.register({ needs: [], id: "s2", targetCollection: TICKED, description: "", intervalMs: 1000, tick: () => undefined });
+			vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+			await registry.stop("s2");
+			vi.setSystemTime(new Date("2026-01-02T00:00:00.000Z"));
+			await registry.stop("s2");
+			expect(registry.get("s2").stoppedAt).toBe("2026-01-01T00:00:00.000Z");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("of every task return from stopAll once each task's record states its stop", async () => {
+		const world = slowlyWriting();
+		const registry = new UrakataRegistry(world, reporting());
+		for (const id of ["a", "b"]) registry.register({ needs: [], id, targetCollection: TICKED, description: "", intervalMs: 1000, tick: () => undefined });
+		await registry.stopAll();
+		for (const id of ["a", "b"]) expect((await readTask(world, id))?.stoppedAt).toEqual(expect.any(String));
+	});
+
+	it("record the instrumentation types of a ticker that works over them, as its registration resolves them", () => {
+		expect(
+			makeRegistry().register({ needs: [], id: "i1", targetCollection: INSTRUMENTATION_TYPES, description: "", intervalMs: 1000, tick: () => undefined }).targetCollection,
+		).toContain(URAKATA_LABEL);
 	});
 });
 

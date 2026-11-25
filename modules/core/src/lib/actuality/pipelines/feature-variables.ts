@@ -4,7 +4,6 @@ import { fromJsonText, parsedRecord } from "../../domains/json-text.js";
 import { type TNavigateResult, parseDotPath, navigateValue } from "../../domains/dot-path.js";
 import { readSourceProperty, sourcePropertyOf } from "../../domains/source-properties.js";
 import { itemAt } from "../../domains/item-at.js";
-import { errorDetail } from "../../domains/util.js";
 import { runEnvEntries, runEnvVariable, type TWorld } from "../domains/world.js";
 import { Origin, TOrigin, TProvenanceIdentifier, TStepValue } from "../../domains/protocol.js";
 import {
@@ -86,10 +85,7 @@ export class FeatureVariables {
 	 *  and `secretTexts` read this map. */
 	private readonly secretValues = new Map<string, unknown>();
 
-	constructor(
-		private world: TWorld,
-		initial?: { [name: string]: TCarriedVariable },
-	) {
+	constructor(private world: TWorld) {
 		// The predecessor's backing routing and federated peers are shared by reference, never copied: a registration
 		// anywhere in the chain is visible to every store in it, and its owner's unregister removes it from all at once.
 		const prev = world.shared?.getStore();
@@ -105,11 +101,14 @@ export class FeatureVariables {
 			),
 		);
 		prevStore?.carryNonVariableQuadsTo(this.store);
-		if (initial) {
-			for (const [name, { generatedBy, ...sv }] of Object.entries(initial)) {
-				void this.writeRecord(name, sv, generatedBy).catch((err: unknown) => world.eventLogger.warn(`FeatureVariables initial write failed for ${name}: ${errorDetail(err)}`));
-			}
-		}
+	}
+
+	/** Returns the variables of `world` that start from `initial`, once the record of each variable is written. Throws the error of a
+	 *  write that fails, so a feature doesn't run its first step without a variable it carries. */
+	static async carrying(world: TWorld, initial: { [name: string]: TCarriedVariable }): Promise<FeatureVariables> {
+		const variables = new FeatureVariables(world);
+		await Promise.all(Object.entries(initial).map(([name, { generatedBy, ...sv }]) => variables.writeRecord(name, sv, generatedBy)));
+		return variables;
 	}
 
 	private storeLevels() {

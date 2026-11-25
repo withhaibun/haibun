@@ -8,17 +8,3 @@ export type TTogether<T> = { readonly most: number; readonly perKey?: { readonly
 
 /** The wait after `failures` failures in a row: `firstMs` after the first, twice that after the second, and at most `mostMs`. */
 export const backoffMs = ({ firstMs, mostMs }: TBackoff, failures: number): number => Math.min(mostMs, firstMs * 2 ** Math.max(0, failures - 1));
-
-/** Clock port for bounded polling: current epoch ms and a wait for `ms` milliseconds. */
-export type TPacingClock = { now(): number; wait(ms: number): Promise<void> };
-
-/** Polls `check` every `everyMs` until it returns a defined value or `withinMs` elapses, returning `undefined` on timeout. */
-export async function waitUntil<T>(clock: TPacingClock, withinMs: number, everyMs: number, check: () => Promise<T | undefined>): Promise<T | undefined> {
-	const deadline = clock.now() + withinMs;
-	for (;;) {
-		const value = await check();
-		if (value !== undefined) return value;
-		if (clock.now() >= deadline) return undefined;
-		await clock.wait(everyMs);
-	}
-}

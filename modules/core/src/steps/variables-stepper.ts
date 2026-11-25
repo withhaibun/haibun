@@ -74,7 +74,7 @@ const mismatch = (term: string, held: TStepValue, compared: unknown, comparedWit
 const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 	startFeature: clearVars(variablesStepper),
 	startScenario: async ({ scopedVars }: TStartScenario) => {
-		variablesStepper.getWorld().shared = new FeatureVariables(variablesStepper.getWorld(), await scopedVars.carried());
+		variablesStepper.getWorld().shared = await FeatureVariables.carrying(variablesStepper.getWorld(), await scopedVars.carried());
 	},
 	getConcerns: () => ({
 		domains: [

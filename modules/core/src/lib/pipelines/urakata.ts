@@ -3,7 +3,7 @@
  *
  * A stepper declares the tickers it runs in its concerns (`getConcerns().tickers`). UrakataStepper registers each one whose options
  * start it in the featureStarted cycle, once each stepper's startFeature has returned, and actuality's Tickers phase refuses, before a
- * feature runs, a ticker that can't start (`refuseUnstartableTickers`). A step that starts a ticker of its own, as the IMAP watch does,
+ * feature runs, a ticker that can't start (`requireStartableTickers`). A step that starts a ticker of its own, as the IMAP watch does,
  * reads the registry through `urakataOf` and registers it. A stepper doesn't implement its own timer or AbortController. The registry:
  *   - schedules each tick after the one before it settles, through the world's clock, so a slow tick doesn't overlap the next.
  *   - gives each tick an AbortSignal. On a timeout or a stop it aborts the in-flight tick
@@ -17,7 +17,7 @@
  * process open unless the ticker sets keepAlive.
  *
  * A ticker holds its own state and a tick method, and the registry schedules it. A long-lived task is a ticker whose tick
- * blocks until there is work or the signal fires.
+ * blocks until there is work or the signal aborts.
  *
  * A task's record states it running from its registration, and stop() records its stoppedAt and its stopped status. A
  * process that ends first leaves its tasks' records running, and the next start of a persistent store ends them as
@@ -38,12 +38,12 @@ import type { TWorld } from "../actuality/domains/world.js";
 import type { TClock } from "../actuality/ports.js";
 import { RECORDED_STATUS, type TSeqPath } from "../domains/protocol.js";
 import { Conditions, type THeldCondition } from "../machines/conditions.js";
-import { targetTypesOf, tickerRefusals } from "../steps/derivations/ticker-declarations.js";
+import { requireTargetTypes, tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredTickers, type AStepper } from "../steps/domains/stepper.js";
 
 /** The fields of a task's record that a registration leaves unstated, as it starts: what a stop, a lapse or a start-up wrote of an
  *  earlier registration of its id. */
-const UNSTATED_AT_START: readonly (keyof TUrakata)[] = ["stoppedAt", "stopReason", "lastTickAt", ENDED_BY_FIELD, "startedBy"];
+const CLEARED_AT_START: readonly (keyof TUrakata)[] = ["stoppedAt", "stopReason", "lastTickAt", ENDED_BY_FIELD, "startedBy"];
 
 /** The registry persists a failing ticker's first error and every Nth error after it. errorCount stays exact in memory, and stop() persists the exact count. */
 const URAKATA_ERROR_PERSIST_EVERY = 10;
@@ -78,7 +78,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 	private tickFailed(urakata: TUrakata, seqPath: TSeqPath, err: Error): void {
 		urakata.errorCount++;
 		if (this.failing.occurs(urakata.id, err.message, this.world.clock.now())) this.reporter.failed(urakata.id, seqPath, err);
-		if (urakata.errorCount === 1 || urakata.errorCount % URAKATA_ERROR_PERSIST_EVERY === 0) this.persist(urakata);
+		if (urakata.errorCount === 1 || urakata.errorCount % URAKATA_ERROR_PERSIST_EVERY === 0) void this.persist(urakata);
 	}
 
 	/** Reports a task's recovery where a tick succeeds after failing ticks. */
@@ -100,7 +100,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 		if (missing.length > 0) {
 			throw new Error(`Can't start ${spec.description}: it needs ${missing.join(", ")}, which the caller doesn't hold. Delegate ${missing.join(", ")} to the key that starts it.`);
 		}
-		targetTypesOf(spec.targetCollection, this.world.domains, spec.id);
+		const targetCollection = requireTargetTypes(spec.targetCollection, this.world.domains, spec.id);
 		const seqPath = allocateSyntheticSeqPath(this.world);
 		const urakata: TUrakata = {
 			id: spec.id,
@@ -114,7 +114,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 			generatedAtTime: new Date(),
 			startedBy: inCall()?.principal,
 			holds: [...spec.needs],
-			targetCollection: [...spec.targetCollection],
+			targetCollection,
 		};
 		const restsOn = inCall()?.restsOn;
 		this.entries.set(spec.id, this.startTicker(spec, urakata, restsOn));
@@ -129,22 +129,22 @@ export class UrakataRegistry implements IUrakataRegistry {
 	 * returns, so tests use the built-in in-memory store and a registered backing store makes the record durable. A
 	 * persistence failure is logged as a warning and doesn't stop the task.
 	 */
-	private persist(urakata: TUrakata): void {
-		this.write(urakata.id, { "@type": URAKATA_LABEL, ...urakata });
+	private persist(urakata: TUrakata): Promise<void> {
+		return this.write(urakata.id, { "@type": URAKATA_LABEL, ...urakata });
 	}
 
 	/** Persists a task as its registration starts it. A field it doesn't hold is written as null, which removes what an earlier
 	 *  registration of its id left. */
 	private persistStart(urakata: TUrakata): void {
-		const cleared = Object.fromEntries(UNSTATED_AT_START.filter((field) => urakata[field] === undefined).map((field) => [field, null]));
-		this.write(urakata.id, { "@type": URAKATA_LABEL, ...urakata, ...cleared });
+		const cleared = Object.fromEntries(CLEARED_AT_START.filter((field) => urakata[field] === undefined).map((field) => [field, null]));
+		void this.write(urakata.id, { "@type": URAKATA_LABEL, ...urakata, ...cleared });
 	}
 
 	/** Writes `node`, the record of the task `id`, after the task's write before it, so a stop isn't written over by its
-	 *  registration. A failed write is logged as a warning. */
-	private write(id: string, node: TNode): void {
+	 *  registration. A failed write is logged as a warning. Returns the write, which settles without an error. */
+	private write(id: string, node: TNode): Promise<void> {
 		const store = this.world.shared?.getStore();
-		if (!store) return;
+		if (!store) return Promise.resolve();
 		const prior = this.persisting.get(id);
 		const written = (prior === undefined ? store.merge(node) : prior.then(() => store.merge(node))).then(
 			() => undefined,
@@ -154,6 +154,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 		void written.then(() => {
 			if (this.persisting.get(id) === written) this.persisting.delete(id);
 		});
+		return written;
 	}
 
 	/** Stops a task once the authority its starter proved lapses. The authority lapses when a capability the proof rests
@@ -222,23 +223,23 @@ export class UrakataRegistry implements IUrakataRegistry {
 			inflight = null;
 			schedule();
 		};
-		schedule();
-		return {
-			urakata,
-			stop: async (): Promise<void> => {
-				stopped = true;
-				cancel?.();
-				if (inflight) {
-					inflight.controller.abort();
-					await inflight.settled;
-				}
-				urakata.stoppedAt = new Date().toISOString();
-				urakata.actionStatus = RECORDED_STATUS.stopped;
-				const failing = this.failing.ends(urakata.id);
-				if (failing !== undefined) this.reporter.stopped(urakata.id, urakata.seqPath, failing);
-				this.persist(urakata);
-			},
+		/** The task's stop, which a later stop() returns, so a task stops and records its stop once. */
+		let stopping: Promise<void> | undefined;
+		const stop = async (): Promise<void> => {
+			stopped = true;
+			cancel?.();
+			if (inflight) {
+				inflight.controller.abort();
+				await inflight.settled;
+			}
+			urakata.stoppedAt = new Date().toISOString();
+			urakata.actionStatus = RECORDED_STATUS.stopped;
+			const failing = this.failing.ends(urakata.id);
+			if (failing !== undefined) this.reporter.stopped(urakata.id, urakata.seqPath, failing);
+			await this.persist(urakata);
 		};
+		schedule();
+		return { urakata, stop: () => (stopping ??= stop()) };
 	}
 
 	list(): readonly TUrakata[] {
@@ -263,9 +264,10 @@ export class UrakataRegistry implements IUrakataRegistry {
 		this.entries.delete(id);
 	}
 
+	/** Stops every task, and returns once each task's writes, its stop's included, have settled. */
 	async stopAll(): Promise<void> {
-		const stops = [...this.entries.values()].map((e) => e.stop());
-		await Promise.all(stops);
+		await Promise.all([...this.entries.values()].map((e) => e.stop()));
+		await Promise.all(this.persisting.values());
 	}
 }
 
@@ -291,7 +293,7 @@ const declarationsOf = (steppers: readonly AStepper[]) => steppers.flatMap((step
 
 /** Throws where a ticker `steppers` declare can't start: its options start it without the stepper that owns the registry, another
  *  declares its id, or it names a type `domains` don't declare as persisted. Actuality's Tickers phase calls it before a feature runs. */
-export function refuseUnstartableTickers(steppers: readonly AStepper[], domains: TWorld["domains"]): void {
+export function requireStartableTickers(steppers: readonly AStepper[], domains: TWorld["domains"]): void {
 	const declared = declarationsOf(steppers).map(({ stepper, declaration }) => ({
 		stepper: constructorName(stepper),
 		id: declaration.id,
@@ -302,11 +304,11 @@ export function refuseUnstartableTickers(steppers: readonly AStepper[], domains:
 	if (refusals.length > 0) throw new Error(refusals.join("\n"));
 }
 
-/** Registers each ticker `steppers` declare whose options start it, with the types of its records as `domains` declare them. */
-export function registerDeclaredTickers(registry: IUrakataRegistry, steppers: readonly AStepper[], domains: TWorld["domains"]): void {
+/** Registers each ticker `steppers` declare whose options start it. The registry resolves the types of its records. */
+export function registerDeclaredTickers(registry: IUrakataRegistry, steppers: readonly AStepper[]): void {
 	for (const { declaration } of declarationsOf(steppers)) {
 		if (!declaration.startsIn()) continue;
 		const { id, description, targetCollection, run } = declaration;
-		registry.register({ id, description, targetCollection: targetTypesOf(targetCollection, domains, id), ...run() });
+		registry.register({ id, description, targetCollection, ...run() });
 	}
 }

@@ -5,7 +5,9 @@
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT, type TEarlAssertions } from "../../domains/earl.js";
 import type { TAssumedClaim } from "../domains/claim.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { curieOf, referenceTo, WRITE_VERB, writeAll, type TUnitWrite } from "../domains/unit.js";
+import { curieOf, referenceTo, WRITE_VERB, type TUnitWrite } from "../domains/unit.js";
+import { writeAll } from "./write-many.js";
+import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";
 
 /** Record what an assertor states of a subject: each result as an assertion the step made, linked to the assertor, the
@@ -46,7 +48,7 @@ export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany">, 
 		});
 	}
 	const ids = await writeAll(store, units);
-	return assertionIndices.map((index) => ids[index] as string);
+	return assertionIndices.map((index) => itemAt(ids, index));
 }
 
 /** The assertor of the claims about the records a step whose products are assumed wrote: actuality's reasoner. */

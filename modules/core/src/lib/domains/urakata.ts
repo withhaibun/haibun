@@ -94,8 +94,9 @@ export const urakataTaskDomainDefinition: TDomainDefinition = {
 export interface IUrakataTicker {
 	readonly id: string;
 	readonly description: string;
-	/** The types of the records each tick writes, attempts or removes, each a persisted type the world declares. */
-	readonly targetCollection: readonly string[];
+	/** The types of the records each tick writes, attempts or removes: persisted types the world declares, or its instrumentation types.
+	 *  The registry resolves them as it registers the ticker. */
+	readonly targetCollection: TTargetCollection;
 	readonly intervalMs: number;
 	readonly tickTimeoutMs?: number;
 	readonly keepAlive?: boolean;
@@ -104,7 +105,7 @@ export interface IUrakataTicker {
 	 * the ticker must hold every one of them, so a ticker never does more than its starter can.
 	 */
 	readonly needs: readonly string[];
-	/** The signal fires when the tick exceeds tickTimeoutMs or the task stops. A tick must return promptly once the signal fires, because the registry awaits its settlement. */
+	/** The signal aborts when the tick exceeds tickTimeoutMs or the task stops. A tick must return promptly once the signal aborts, because the registry awaits its settlement. */
 	tick(ctx: { seqPath: TSeqPath; tickIndex: number; signal: AbortSignal }): void | Promise<void>;
 }
 

@@ -11,12 +11,18 @@ import { INSTRUMENTATION_TYPES, type TTargetCollection } from "../../domains/ura
 /** A declared ticker as the phase reads it: the stepper that declares it, its id, its target types, and whether the options start it. */
 export type TDeclaredTicker = { readonly stepper: string; readonly id: string; readonly targetCollection: TTargetCollection; readonly starts: boolean };
 
-/** The persisted types `target` names among `domains`, each instrumentation type or each type it names, or why `ticker`'s target is
- *  refused: a type the domains don't declare as persisted, or an empty list. */
-export function typesOfTarget(target: TTargetCollection, domains: Record<string, TRegisteredDomain>, ticker: string): TResolvedTypes {
-	if (target === INSTRUMENTATION_TYPES) return { types: getPersistedDomains(domains).flatMap(({ topology }) => (topology.instrumentation === true ? [topology.persistedAs] : [])) };
-	const undeclared = target.filter((label) => persistedDomainOf(domains, label) === undefined);
-	if (undeclared.length > 0) return { refused: `the ticker ${ticker} names ${undeclared.join(", ")}, which a stepper doesn't declare as a persisted type` };
+/** Resolves the persisted types `target` names among `domains`, each instrumentation type or each type it names, or returns why
+ *  `ticker`'s target is refused: a type the domains don't declare as persisted, an empty list, or instrumentation types the domains
+ *  don't declare. */
+export function resolveTargetTypes(target: TTargetCollection, domains: Record<string, TRegisteredDomain>, ticker: string): TResolvedTypes {
+	if (target === INSTRUMENTATION_TYPES) {
+		const instrumentation = getPersistedDomains(domains).flatMap(({ topology }) => (topology.instrumentation === true ? [topology.persistedAs] : []));
+		return instrumentation.length > 0
+			? { types: instrumentation }
+			: { refused: `the ticker ${ticker} works over the instrumentation types, and a loaded stepper doesn't declare one` };
+	}
+	const outside = target.filter((label) => persistedDomainOf(domains, label) === undefined);
+	if (outside.length > 0) return { refused: `the ticker ${ticker} names ${outside.join(", ")}, which a stepper doesn't declare as a persisted type` };
 	if (target.length === 0) return { refused: `the ticker ${ticker} doesn't name a type of record` };
 	return { types: [...target] };
 }
@@ -26,17 +32,17 @@ type TResolvedTypes = { types: string[] } | { refused: string };
 /** Whether `resolved` states a refusal. */
 const isRefused = (resolved: TResolvedTypes): resolved is { refused: string } => "refused" in resolved;
 
-/** The persisted types `target` names among `domains`. Throws the refusal of `typesOfTarget`. */
-export function targetTypesOf(target: TTargetCollection, domains: Record<string, TRegisteredDomain>, ticker: string): string[] {
-	const resolved = typesOfTarget(target, domains, ticker);
+/** Returns the persisted types `target` names among `domains`. Throws the refusal of `resolveTargetTypes`. */
+export function requireTargetTypes(target: TTargetCollection, domains: Record<string, TRegisteredDomain>, ticker: string): string[] {
+	const resolved = resolveTargetTypes(target, domains, ticker);
 	if (isRefused(resolved)) throw new Error(resolved.refused);
 	return resolved.types;
 }
 
 /** Why `declared` is refused, given whether a stepper that owns the urakata registry is loaded: each ticker that starts without that
- *  stepper, each id two declarations state, and each declaration whose types `typesOfTarget` refuses. */
+ *  stepper, each id two declarations state, and each declaration whose types `resolveTargetTypes` refuses. */
 export function tickerRefusals(declared: readonly TDeclaredTicker[], ownerLoaded: boolean, domains: Record<string, TRegisteredDomain>): string[] {
-	const unowned = ownerLoaded
+	const needingRegistry = ownerLoaded
 		? []
 		: declared
 				.filter(({ starts }) => starts)
@@ -45,9 +51,9 @@ export function tickerRefusals(declared: readonly TDeclaredTicker[], ownerLoaded
 	const repeated = [...ids].flatMap(([id, by]) =>
 		by.length > 1 ? [`the ticker ${id} is declared by ${by.map(({ stepper }) => stepper).join(" and ")}; give each ticker its own id`] : [],
 	);
-	const untyped = declared.flatMap(({ id, targetCollection }) => {
-		const resolved = typesOfTarget(targetCollection, domains, id);
+	const typeRefusals = declared.flatMap(({ id, targetCollection }) => {
+		const resolved = resolveTargetTypes(targetCollection, domains, id);
 		return isRefused(resolved) ? [resolved.refused] : [];
 	});
-	return [...unowned, ...repeated, ...untyped];
+	return [...needingRegistry, ...repeated, ...typeRefusals];
 }

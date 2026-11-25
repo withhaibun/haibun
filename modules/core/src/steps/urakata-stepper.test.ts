@@ -1,14 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { passWithDefaults } from "../lib/test/lib.js";
+import { describe, expect, it, vi } from "vitest";
+import { getDefaultWorld, passWithDefaults } from "../lib/test/lib.js";
+import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
+import { urakataTaskDomainDefinition } from "../lib/domains/urakata.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import UrakataStepper from "./urakata-stepper.js";
-import { AStepper, CycleWhen, declareSteps, type IHasCycles, type IStepperCycles } from "../lib/steps/domains/stepper.js";
+import { AStepper, CycleWhen, declareSteps, type IHasCycles, type IStepperCycles, type TStartFeature } from "../lib/steps/domains/stepper.js";
 import { actionOKWithProducts } from "../lib/domains/util.js";
 import { URAKATA_ID_DOMAIN, URAKATA_LABEL, type IUrakataTicker } from "../lib/domains/urakata.js";
 import { urakataOf } from "../lib/pipelines/urakata.js";
-import { HYPERMEDIA, type TStepResult } from "../lib/domains/protocol.js";
+import { EVENT_ATTRIBUTE, HYPERMEDIA, type TStepResult } from "../lib/domains/protocol.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 /** The type of the records a test ticker writes. */
@@ -149,5 +151,34 @@ describe("urakata-stepper", () => {
 		const tickedAtEnd = harness?.tickCount ?? 0;
 		await sleep(40);
 		expect(harness?.tickCount).toBe(tickedAtEnd);
+	});
+});
+
+/** The start of a feature without steps, as the executor calls a stepper's startFeature. */
+const START_FEATURE: TStartFeature = { resolvedFeature: { path: "/features/main.feature", base: "/", name: "main", featureSteps: [] }, index: 0 };
+
+describe("urakata-stepper's reporter", () => {
+	it("logs a task that stops while its ticks fail, with how many failed and the latest error", async () => {
+		const world = getDefaultWorld();
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([urakataTaskDomainDefinition]) };
+		const stepper = new UrakataStepper();
+		await stepper.setWorld(world, [stepper]);
+		await stepper.cycles.startFeature?.(START_FEATURE);
+		const info = vi.spyOn(world.eventLogger, "info");
+		const registry = urakataOf(world);
+		const failing = registry.register({
+			id: "failing",
+			targetCollection: TICKED,
+			description: "fails each tick",
+			intervalMs: 1,
+			needs: [],
+			tick: () => Promise.reject(new Error("boom")),
+		});
+		await vi.waitFor(() => expect(registry.get(failing.id).errorCount).toBeGreaterThan(0));
+		await registry.stop(failing.id);
+		expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[urakata\] "failing" stopped while its ticks failed, after \d+ failed, the latest with: boom$/), {
+			[EVENT_ATTRIBUTE.seqPath]: failing.seqPath.join("."),
+			"haibun.urakata.id": "failing",
+		});
 	});
 });

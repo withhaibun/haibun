@@ -101,14 +101,8 @@ export type TUnitRefused = { refused: string; changedSinceRead?: true };
 /** How one unit of a batch ended: the id of its record, or why the store didn't write it. */
 export type TUnitWritten = { id: string } | TUnitRefused;
 
-/** Writes `units` via `store.writeMany` and returns their ids, throwing if any unit was refused. */
-export async function writeAll(store: Pick<TWritePort, "writeMany">, units: readonly TUnitWrite[]): Promise<string[]> {
-	if (units.length === 0) return [];
-	const outcomes = await store.writeMany(units);
-	const refused = outcomes.find((outcome): outcome is TUnitRefused => "refused" in outcome);
-	if (refused) throw new Error(refused.refused);
-	return outcomes.map((outcome) => (outcome as { id: string }).id);
-}
+/** Returns whether one unit of a batch was written, with the id of its record. */
+export const isWritten = (outcome: TUnitWritten): outcome is { id: string } => "id" in outcome;
 
 /** Returns the version a write states, and the version the store holds, as a refusal names them. */
 const statedText = (version: TReadVersion): string => (version === null ? "that the store didn't hold the record" : `version ${version}`);

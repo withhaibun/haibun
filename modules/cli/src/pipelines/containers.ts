@@ -2,7 +2,7 @@
  * A container a feature starts: it runs from its image with its environment, and is ready once a GET of its address returns a success
  * status, within `CONTAINER_READY.withinMs`. A container whose address fails until then is removed, and the step fails with the address.
  */
-import { waitUntil } from "@haibun/core/lib/domains/pacing.js";
+import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import { CONTAINER_LABEL, CONTAINER_READY, type TContainerSpec } from "../domains/containers.js";
 import type { TContainerPorts } from "../ports.js";
 

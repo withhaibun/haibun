@@ -149,9 +149,6 @@
 	"modules/core/src/lib/transport/adapters/rpc-call.ts": {
 		"writes a term more than once in place of a constant": 1
 	},
-	"modules/core/src/lib/transport/adapters/rpc-client.ts": {
-		"writes a term more than once in place of a constant": 2
-	},
 	"modules/core/src/lib/transport/adapters/sse-subscriber.ts": {
 		"writes a term more than once in place of a constant": 1
 	},

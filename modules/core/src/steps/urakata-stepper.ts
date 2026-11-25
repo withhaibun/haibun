@@ -84,7 +84,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 			});
 			world.runtime[URAKATA] = this.registry;
 		},
-		featureStarted: () => registerDeclaredTickers(this.urakata(), this.steppers, this.getWorld().domains),
+		featureStarted: () => registerDeclaredTickers(this.urakata(), this.steppers),
 		endFeature: async (endFeature?: TEndFeature) => {
 			if (!endFeature?.shouldClose || !this.registry) return;
 			await this.registry.stopAll();

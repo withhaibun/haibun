@@ -111,7 +111,7 @@ export class Executor {
 			const newWorld = { ...world, tag: { ...world.tag, featureNum, featureName } };
 			// The feature's variables are written by a store of the feature's world, so each names the step that set it within
 			// this feature of the actuality.
-			newWorld.shared = new FeatureVariables(newWorld, await world.shared.carried());
+			newWorld.shared = await FeatureVariables.carrying(newWorld, await world.shared.carried());
 
 			await initFeatureRuntime(newWorld);
 
@@ -182,7 +182,7 @@ export class FeatureExecutor {
 		// left, so each step's path and its scenario's events state one number, and a number doesn't repeat.
 		let running: { ordinal: number; name: string } | undefined;
 		let ordinal = 0;
-		let baseVars = new FeatureVariables(world, {});
+		let baseVars = new FeatureVariables(world);
 		const pending: string[] = [];
 		/** Ends the running scenario: its event, then the cycle that closes what its steppers opened for it. */
 		const endScenario = async (scenarioOk: boolean): Promise<void> => {
@@ -198,7 +198,7 @@ export class FeatureExecutor {
 			// A pending scenario doesn't start a level. Its heading ends the running scenario, takes the next ordinal and runs as a step.
 			if (pendingHeading) {
 				if (running) await endScenario(true);
-				if (ordinal === 0) baseVars = new FeatureVariables(world, await world.shared.carried());
+				if (ordinal === 0) baseVars = await FeatureVariables.carrying(world, await world.shared.carried());
 				ordinal = ordinal + 1;
 				pending.push(step.in.replace(/^[\w ]+:\s*/, ""));
 			}
@@ -207,13 +207,13 @@ export class FeatureExecutor {
 				// The steps before the first scenario end where it starts: every scenario, and the next feature, starts from
 				// what they left. Taken here once rather than after each of them, since a copy of the variables after every
 				// step grows with the steps a long background has run.
-				if (ordinal === 0) baseVars = new FeatureVariables(world, await world.shared.carried());
-				else if (actionName === FEATURE_START) world.shared = new FeatureVariables(world, await baseVars.carried());
+				if (ordinal === 0) baseVars = await FeatureVariables.carrying(world, await world.shared.carried());
+				else if (actionName === FEATURE_START) world.shared = await FeatureVariables.carrying(world, await baseVars.carried());
 				ordinal = ordinal + 1;
 				running = { ordinal, name: step.in.replace(/^\w+:\s*/, "") };
 				const started = scenarioEvent(featureNum, running.ordinal, running.name, { stage: "start" }, world.clock.now());
 				await moveActuality(world, started, digestFields(scenarioDigest(feature.featureSteps, at)));
-				await doStepperCycle(this.steppers, "startScenario", { scopedVars: new FeatureVariables(world, await world.shared.carried()) });
+				await doStepperCycle(this.steppers, "startScenario", { scopedVars: await FeatureVariables.carrying(world, await world.shared.carried()) });
 			}
 
 			const augmentedStep = {

@@ -4,7 +4,7 @@ import { storeOfDomains } from "../../test/declared-types.js";
 import { factDomainDefinition, FACT_FIELD } from "../domains/facts.js";
 import { Access, FACT_LABEL } from "../../domains/resources.js";
 import { WRITE_VERB, type TRemoval } from "../domains/unit.js";
-import { removeEach } from "./write-many.js";
+import { removeEach, writeAll } from "./write-many.js";
 
 const fact = (id: string) => ({
 	"@type": FACT_LABEL,
@@ -38,5 +38,25 @@ describe("a batch of units in a store without transactions", () => {
 		);
 		expect(removed).toEqual([{ removed: { label: FACT_LABEL, id: "one" } }, { refused: "the store refuses it" }, { removed: { label: FACT_LABEL, id: "two" } }]);
 		expect(await store.readRecords({ label: FACT_LABEL, limit: 10 })).toMatchObject({ vertices: [] });
+	});
+});
+
+describe("writeAll", () => {
+	it("returns the id of each unit's record in their order", async () => {
+		const store = storeOfDomains([factDomainDefinition]);
+		expect(
+			await writeAll(store, [
+				{ verb: WRITE_VERB.create, node: fact("first") },
+				{ verb: WRITE_VERB.create, node: fact("second") },
+			]),
+		).toEqual(["first", "second"]);
+	});
+
+	it("throws with the refusal of each unit the store refused, while the others are written", async () => {
+		const store = storeOfDomains([factDomainDefinition]);
+		await store.create(fact("one"));
+		await store.create(fact("two"));
+		const units = ["one", "new", "two"].map((id) => ({ verb: WRITE_VERB.create, node: fact(id) }));
+		await expect(writeAll(store, units)).rejects.toThrow(/^the store refused 2 of 3 units: unit 1: .+; unit 3: .+$/);
 	});
 });

@@ -7,7 +7,7 @@ import type { TFeaturesBackgrounds } from "../actuality/domains/actuality.js";
 import { Executor, addStepperConcerns } from "../actuality/pipelines/executor.js";
 import { Resolver } from "../actuality/pipelines/resolver.js";
 import { PhaseBailError, PhaseRunner } from "../steps/pipelines/phase-runner.js";
-import { refuseUnstartableTickers } from "./urakata.js";
+import { requireStartableTickers } from "./urakata.js";
 
 export class Runner {
 	steppers: AStepper[] = [];
@@ -24,7 +24,7 @@ export class Runner {
 
 			// The Executor reads the domains that addStepperConcerns registers.
 			await phaseRunner.tryPhase("Concerns", () => addStepperConcerns(this.world, this.steppers));
-			await phaseRunner.tryPhase("Tickers", () => refuseUnstartableTickers(this.steppers, this.world.domains));
+			await phaseRunner.tryPhase("Tickers", () => requireStartableTickers(this.steppers, this.world.domains));
 
 			// The phase sets suppressConsole when a monitor stepper is loaded. The event logger doesn't write NDJSON events to the console while suppressConsole is set.
 			// The phase doesn't set suppressConsole when ndjsonForced is true. The NDJSON option sets ndjsonForced for a calling process that reads the events.
