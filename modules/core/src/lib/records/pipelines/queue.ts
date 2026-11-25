@@ -12,6 +12,7 @@
  *
  * A tick runs rounds until a round holds zero records, its signal ends it, or its time to start a round has passed.
  */
+import { writeUnlessChanged } from "./write-many.js";
 import { errorDetail } from "../../domains/util.js";
 import { backoffMs, type TTogether } from "../../domains/pacing.js";
 import { eachTogether } from "../../pipelines/together.js";
@@ -19,7 +20,7 @@ import type { IQuadStore } from "../../steps/ports.js";
 import type { TSearchCondition } from "../../steps/domains/quad-types.js";
 import { SortOrderSchema } from "../../steps/domains/quad-types.js";
 import { QUEUE_ORDER, QUEUE_STATUS_FIELD, QUEUED_STATUS, type TAttemptOutcome, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
-import { NODE_KEY, WRITE_VERB, type TNode, type TReadVersion, type TUnitWrite, type TUnitWritten } from "../domains/unit.js";
+import { NODE_KEY, WRITE_VERB, type TNode, type TReadVersion, type TUnitWrite } from "../domains/unit.js";
 
 /** The reads and writes of a queue's store. */
 export type TQueueStore = Pick<IQuadStore, "readRecords" | "versionOf" | "writeMany">;
@@ -86,9 +87,9 @@ async function attemptAndWrite<T extends TQueued>(
 ): Promise<T[]> {
 	const outcome = await attemptHeld(queue, record, attempt, at.signal);
 	const { node, count } = await outcomeNode(store, queue, record, outcome, at.now());
-	const [written] = await store.writeMany([{ verb: WRITE_VERB.update, node, version }]);
+	const [written] = await writeUnlessChanged(store, [{ verb: WRITE_VERB.update, node, version }]);
 	tick.attempted++;
-	if (!isWritten(refusedUnlessChanged(queue, record.id, written))) {
+	if (written !== true) {
 		tick.superseded++;
 		return [];
 	}
@@ -138,8 +139,11 @@ async function holdEach<T extends TQueued>(store: TQueueStore, queue: TQueue<T>,
 		const current = reread.get(record.id);
 		return current === undefined || !isDue(current, now) ? [] : [{ record: current, version }];
 	});
-	const written = await store.writeMany(candidates.map(({ record, version }) => versionedUpdate(queue.label, record.id, heldAs(record, holdEnds), version)));
-	const taken = candidates.flatMap(({ record }, at) => (isWritten(refusedUnlessChanged(queue, record.id, written[at])) ? [{ ...record, ...heldAs(record, holdEnds) }] : []));
+	const written = await writeUnlessChanged(
+		store,
+		candidates.map(({ record, version }) => versionedUpdate(queue.label, record.id, heldAs(record, holdEnds), version)),
+	);
+	const taken = candidates.flatMap(({ record }, at) => (written[at] === true ? [{ ...record, ...heldAs(record, holdEnds) }] : []));
 	return await withVersions(store, queue, taken);
 }
 
@@ -163,17 +167,6 @@ const versionedUpdate = (label: string, id: string, fields: Record<string, unkno
 	node: { [NODE_KEY.type]: label, id, ...fields },
 	version,
 });
-
-/** Whether a unit of a batch was written. */
-const isWritten = (unit: TUnitWritten): boolean => "id" in unit;
-
-/** `unit`, where the store wrote it or refused it because its record changed since its read. Throws for a unit the store didn't
- *  return, or refused for another cause. */
-function refusedUnlessChanged<T extends TQueued>(queue: TQueue<T>, id: string, unit: TUnitWritten | undefined): TUnitWritten {
-	if (unit === undefined) throw new Error(`the store didn't return how the write of ${queue.label} ${id} ended`);
-	if ("refused" in unit && unit.changedSinceRead !== true) throw new Error(`the store refused the write of ${queue.label} ${id}: ${unit.refused}`);
-	return unit;
-}
 
 /** The node that states how `record` stands after `outcome`, and its count. A whole that awaits its parts completes where each of
  *  them has ended, and else waits one hold. The part that ends last makes it due sooner, and a whole whose last part's end another
@@ -231,6 +224,8 @@ async function wakeWholes<T extends TQueued>(store: TQueueStore, queue: TQueue<T
 	const waiting = [...read.values()].filter((whole) => whole.actionStatus === QUEUED_STATUS.potential && !isDue(whole, now));
 	const settled = await Promise.all(waiting.map(async (whole) => ((await anUnendedPart(store, queue, whole.id)) === undefined ? [whole] : [])));
 	const waking = await withVersions(store, queue, settled.flat());
-	const written = await store.writeMany(waking.map(({ record, version }) => versionedUpdate(queue.label, record.id, { [QUEUE_ORDER]: now.toISOString() }, version)));
-	waking.forEach(({ record }, at) => refusedUnlessChanged(queue, record.id, written[at]));
+	await writeUnlessChanged(
+		store,
+		waking.map(({ record, version }) => versionedUpdate(queue.label, record.id, { [QUEUE_ORDER]: now.toISOString() }, version)),
+	);
 }

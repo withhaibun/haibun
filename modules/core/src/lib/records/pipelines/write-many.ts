@@ -3,7 +3,7 @@
  * removes a batch this way, and each unit it refuses is reported in its place while the others are written or removed.
  */
 import { errorDetail } from "../../domains/util.js";
-import { isWritten, unitRefusal, WRITE_VERB, type TRemoval, type TUnitRemoved, type TUnitWrite, type TUnitWritten, type TWritePort } from "../domains/unit.js";
+import { isWritten, NODE_KEY, unitRefusal, WRITE_VERB, type TRemoval, type TUnitRemoved, type TUnitWrite, type TUnitWritten, type TWritePort } from "../domains/unit.js";
 
 /** The verbs that write a unit of a batch. */
 type TUnitVerbs = Pick<TWritePort, "create" | "update" | "merge">;
@@ -45,4 +45,20 @@ export async function writeAll(store: Pick<TWritePort, "writeMany">, units: read
 	const refused = outcomes.flatMap((outcome, at) => (isWritten(outcome) ? [] : [`unit ${at + 1}: ${outcome.refused}`]));
 	if (refused.length > 0) throw new Error(`the store refused ${refused.length} of ${units.length} units: ${refused.join("; ")}`);
 	return outcomes.filter(isWritten).map(({ id }) => id);
+}
+
+/** The type and the id of the record `unit` writes, as a refusal names it. */
+const unitName = (unit: TUnitWrite | undefined): string =>
+	unit === undefined ? "a unit the batch doesn't hold" : `${String(unit.node[NODE_KEY.type])} ${String(unit.node.id ?? unit.node[NODE_KEY.id])}`;
+
+/** Writes `units` through `store.writeMany` and returns, in their order, whether the store wrote each: false for a unit it refused because
+ *  its record changed since its caller's read, or, for a create, because it holds the record, as a compare-and-swap another writer won.
+ *  Throws where the store refuses a unit for another cause, with the refusal of each such unit. */
+export async function writeUnlessChanged(store: Pick<TWritePort, "writeMany">, units: readonly TUnitWrite[]): Promise<boolean[]> {
+	if (units.length === 0) return [];
+	const outcomes = await store.writeMany(units);
+	if (outcomes.length !== units.length) throw new Error(`the store returned ${outcomes.length} outcomes of ${units.length} units`);
+	const refused = outcomes.flatMap((outcome, at) => (isWritten(outcome) || outcome.changedSinceRead === true ? [] : [`the write of ${unitName(units[at])}: ${outcome.refused}`]));
+	if (refused.length > 0) throw new Error(`the store refused ${refused.join("; ")}`);
+	return outcomes.map(isWritten);
 }

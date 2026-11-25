@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { UrakataRegistry, type TTickReporter } from "./urakata.js";
-import { INSTRUMENTATION_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
+import { RETAINED_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
 import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
 import { getDefaultWorld as defaultWorld } from "../test/lib.js";
 import { accessBound, inCall, runAuthorizedWith, runInCall } from "../domains/capability-context.js";
@@ -416,10 +416,10 @@ describe("UrakataRegistry stops", () => {
 		for (const id of ["a", "b"]) expect((await readTask(world, id))?.stoppedAt).toEqual(expect.any(String));
 	});
 
-	it("record the instrumentation types of a ticker that works over them, as its registration resolves them", () => {
-		expect(
-			makeRegistry().register({ needs: [], id: "i1", targetCollection: INSTRUMENTATION_TYPES, description: "", intervalMs: 1000, tick: () => undefined }).targetCollection,
-		).toContain(URAKATA_LABEL);
+	it("record the retained types of a ticker that works over them, as its registration resolves them", () => {
+		expect(makeRegistry().register({ needs: [], id: "i1", targetCollection: RETAINED_TYPES, description: "", intervalMs: 1000, tick: () => undefined }).targetCollection).toContain(
+			URAKATA_LABEL,
+		);
 	});
 });
 
