@@ -247,6 +247,12 @@ const AnnotationNoteSchema = z
 			.optional()
 			.describe("The end (ISO) of the period the note describes, stored as endedAtTime. Time-placed views read a note with `at` and `until` as an interval."),
 		links: z.array(QuoteAnchorSchema).optional().describe("Further passages in the same document that this note cross-references. Each renders as a followable link."),
+		audience: z
+			.string()
+			.optional()
+			.describe(
+				"The audience, such as a group, the note is posted in: the one the annotated record is posted in, so the note reaches that audience's readers as a reply in it. A note that doesn't state one stays with its author.",
+			),
 		quoted: z
 			.object({ id: z.string(), digest: z.string() })
 			.optional()

@@ -169,6 +169,17 @@ async function assertQuotedWithin(store: Pick<IQuadStore, "readRecord">, source:
 		);
 }
 
+/** The audience edge of a note posted in `audience` as a reply to the record `label` `id`: the edge of the annotated record, which is
+ *  posted in that audience, so the note is posted beside the record. Refuses an audience other than the record's. */
+async function audienceOfAnnotated(store: Pick<IQuadStore, "query">, label: string, id: string, audience: string): Promise<Record<string, unknown>> {
+	const [posted, ...others] = await store.query({ subject: id, predicate: LinkRelations.AUDIENCE.rel, namedGraph: label });
+	if (posted === undefined || others.length > 0 || posted.object !== audience || posted.objectType === undefined)
+		throw new Error(
+			`the annotation of ${label} "${id}" states the audience ${audience}, and the record ${posted === undefined ? "isn't posted in one" : `is posted in ${String(posted.object)}`}: a reply is posted in the audience of the record it annotates`,
+		);
+	return { [LinkRelations.AUDIENCE.rel]: referenceTo(String(posted.objectType), audience) };
+}
+
 /** Writes a W3C Web Annotation anchored in (label, id): the anchor passage (oa:hasTarget), the note and, for a linking
  *  annotation, each further anchored passage the note cross-references (oa:hasBody linksTo). The quote carries optional
  *  prefix and suffix context so the annotated passage resolves to one occurrence. Every annotate variant calls it. */
@@ -176,7 +187,19 @@ export async function writeAnnotation(
 	store: TReadingStore,
 	vocab: TLinkVocabulary,
 	written: { author: string; step: string },
-	a: { label: string; id: string; exact: string; prefix?: string; suffix?: string; text: string; at?: string; until?: string; links?: TQuoteAnchor[]; quoted?: TAnchorSource },
+	a: {
+		label: string;
+		id: string;
+		exact: string;
+		prefix?: string;
+		suffix?: string;
+		text: string;
+		at?: string;
+		until?: string;
+		links?: TQuoteAnchor[];
+		quoted?: TAnchorSource;
+		audience?: string;
+	},
 ): Promise<{ noteId: string; specificResourceId: string; linkedSpecificResourceIds?: string[] }> {
 	// `at` and `until` bound the period the note describes, such as a milestone's week. They are stored as
 	// startedAtTime and endedAtTime so time-placed views such as gantt show the note over its period. `generatedAtTime`
@@ -201,7 +224,8 @@ export async function writeAnnotation(
 	}
 	const reference = (id: string) => referenceTo(SPECIFIC_RESOURCE_LABEL, id);
 	const links = linkedSpecificResourceIds.length === 0 ? {} : { [LinkRelations.LINKS_TO.rel]: linkedSpecificResourceIds.map(reference) };
-	const edges = { [LinkRelations.TARGET.rel]: reference(specificResourceId), ...links };
+	const posted = a.audience === undefined ? {} : await audienceOfAnnotated(store, a.label, a.id, a.audience);
+	const edges = { [LinkRelations.TARGET.rel]: reference(specificResourceId), ...links, ...posted };
 	const noteId = await createNote(store, vocab, written, a.text, { start: a.at, end: a.until, edges });
 	await assertNoteGrounded(store, noteId);
 	return { noteId, specificResourceId, ...(linkedSpecificResourceIds.length > 0 ? { linkedSpecificResourceIds } : {}) };

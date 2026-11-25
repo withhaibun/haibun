@@ -1,3 +1,4 @@
+import { referenceTo } from "../records/domains/unit.js";
 import { describe, it, expect } from "vitest";
 import { errorDetail } from "./util.js";
 import {
@@ -813,6 +814,21 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 			atLevel(Access.public, () => writeAnnotation(leveled, noLinkVocabulary, written, note)),
 			"a public note of an opened Body",
 		).rejects.toThrow("further than the Body reaches");
+	});
+
+	it("posts a reply in the audience of the Note it annotates where it states that audience, and refuses another audience", async () => {
+		const store = await holdingDoc();
+		const GROUP = "https://a.example/actors/circle";
+		const { noteId: posted } = await writeAnnotation(store, noLinkVocabulary, written, note);
+		await store.merge({ "@type": NOTE_LABEL, "@id": posted, [LinkRelations.AUDIENCE.rel]: referenceTo(NOTE_LABEL, GROUP) });
+		const reply = { label: NOTE_LABEL, id: posted, exact: "A note", text: "A reply in the group." };
+		const { noteId } = await writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.2") }, { ...reply, audience: GROUP });
+		expect(await edgeOf(store, NOTE_LABEL, noteId, LinkRelations.AUDIENCE.rel), "the reply, posted where the Note is").toBe(GROUP);
+		const { noteId: kept } = await writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.3") }, { ...reply, text: "A note to myself." });
+		expect(await edgeOf(store, NOTE_LABEL, kept, LinkRelations.AUDIENCE.rel), "a reply without an audience stays with its author").toBeUndefined();
+		await expect(writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.4") }, { ...reply, audience: "https://a.example/actors/other" })).rejects.toThrow(
+			"a reply is posted in the audience of the record it annotates",
+		);
 	});
 
 	it("anchors a note in the Body its writer showed, and refuses it where the Body changed after the writer showed it", async () => {
