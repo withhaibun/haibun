@@ -124,6 +124,12 @@ Reads files from `features/` and `backgrounds/` directories (main features are s
 - `.feature`: Plain text BDD
 - `.feature.ts`: TypeScript "kireji" (converted to BDD via `toBdd()`)
 
+## Tickers
+
+Once the steppers state their concerns, the Tickers phase refuses each ticker a stepper declares that can't start
+(`requireStartableTickers`): a ticker the options start without urakata-stepper, an id two declarations state, and target types
+the domains don't declare as persisted, an empty list among them. A refusal ends actuality before a feature runs.
+
 ## Phase 2: Expand
 
 `Backgrounds: site-setup` is expanded inline; the referenced background file's content is merged at that position.
@@ -160,6 +166,7 @@ The Executor runs resolved features through stepper lifecycle methods. Actuality
 ```
 startActuality(features)     
   startFeature(feature)      
+  featureStarted(feature)    
     startScenario(scopedVars)
       beforeStep(step)       
       [ACTION]               
@@ -169,7 +176,8 @@ startActuality(features)
 endActuality(results)
 ```
 
-Throughout actuality, `onEvent(event)` is called for each lifecycle event, log, or artifact. Monitors use this to observe and record actuality.
+`featureStarted` runs once each stepper's `startFeature` has returned, and urakata-stepper registers in it each declared ticker
+whose options start it. Throughout actuality, `onEvent(event)` is called for each lifecycle event, log, or artifact. Monitors use this to observe and record actuality.
 
 For example, when `click "Sign In"` executes:
 1. `beforeStep` debugger can pause here
@@ -578,7 +586,8 @@ after years as after a day, and each thing it holds has a bound.
   file with the last record that names it, in the same pass.
 - **A repeating condition is reported as it starts and as it ends.** `Conditions` (lib/machines/conditions.ts) holds a
   condition by its key from its first occurrence to its end, with how often it occurred. The urakata registry reports a
-  ticker that fails each tick once as it starts failing and once as it recovers, through its `TTickReporter`.
+  ticker that fails each tick once as it starts failing, and once as it recovers or stops while it fails, through its
+  `TTickReporter`.
 - **What a process holds has a bound.** A stream's replay buffer holds 5,000 events. The counts of the paths under a call
   this host allocated a seqPath for, and under a ticker's tick, are released as it ends (`releaseSeqPaths`), so the counts
   hold the calls in progress and the features' own steps.

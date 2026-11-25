@@ -1,6 +1,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
+	bareFetchFindings,
 	IMPORTS_OUTSIDE_IMPORTERS,
 	IMPORTS_OUTSIDE_VALUES,
 	IMPORTS_THE_NAMESPACE,
@@ -69,5 +70,21 @@ describe("a closed package's surface", () => {
 			`${WRITES_A_REFUSED_OPTION}: trustEveryAddress, which turns off the address check`,
 		]);
 		expect(findingsOf(OTHER, "export const read = (ctx: { fetchAll(): void }) => ctx.fetchAll();\n"), "a file outside the importers reads its own names").toEqual([]);
+	});
+});
+
+describe("a bare fetch", () => {
+	/** The lines of each bare fetch in the files `texts` holds, outside the adapter `ADAPTER`, as `file:line`. */
+	const bareIn = (texts: Record<string, string>): string[] =>
+		bareFetchFindings(new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)])), [ADAPTER]).map(
+			({ file, line }) => `${file}:${line}`,
+		);
+
+	it("is found in a source file outside the configured adapters, as fetch or through a global host", () => {
+		expect(bareIn({ [PIPELINE]: "await fetch(url);\nawait globalThis.fetch(url);\nawait window.fetch(url);\n" })).toEqual([`${PIPELINE}:1`, `${PIPELINE}:2`, `${PIPELINE}:3`]);
+	});
+
+	it("isn't found in a configured adapter, outside src/, or as a fetch another value holds", () => {
+		expect(bareIn({ [ADAPTER]: "await fetch(url);\n", "test/fetching.ts": "await fetch(url);\n", [OTHER]: "await client.fetch(url);\nawait ports.fetch(url);\n" })).toEqual([]);
 	});
 });
