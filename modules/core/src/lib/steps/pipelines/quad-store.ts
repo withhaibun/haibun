@@ -620,8 +620,13 @@ export class QuadStore implements IQuadStore {
 		const level = asked === undefined ? ceiling : seenAt(asked, ceiling);
 		const within = level === undefined ? () => true : (q: TQuad) => withinAccess(q.accessLevel, level);
 		if (audience === undefined) return within;
-		const members = this.audienceMembers(audience);
-		return (q) => within(q) && visibleInAudience(q.accessLevel, audience, () => members.has(subjectKey(q.namedGraph, q.subject)));
+		// A read reads the audience's records at the first private record it checks, so a read of public records skips them.
+		let members: Set<string> | undefined;
+		const posted = (q: TQuad) => {
+			members = members === undefined ? this.audienceMembers(audience) : members;
+			return members.has(subjectKey(q.namedGraph, q.subject));
+		};
+		return (q) => within(q) && visibleInAudience(q.accessLevel, audience, () => posted(q));
 	}
 
 	/** The records this store's own layer holds that are posted in `audience`, by their type and id: each record whose audience edge
@@ -633,9 +638,9 @@ export class QuadStore implements IQuadStore {
 			const key = subjectKey(next.label, next.id);
 			if (members.has(key)) continue;
 			members.add(key);
-			const owns = this.declarations?.().of(next.label)?.edges;
+			const owning = this.declarations === undefined ? [] : ownedEdges(this.declarations(), next.label);
 			for (const q of this.quads.ofSubject(next.label, next.id))
-				if (q.objectType !== undefined && owns?.[q.predicate]?.owns === true) pending.push({ label: String(q.objectType), id: String(q.object) });
+				if (q.objectType !== undefined && owning.includes(q.predicate)) pending.push({ label: String(q.objectType), id: String(q.object) });
 		}
 		return members;
 	}
