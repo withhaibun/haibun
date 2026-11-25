@@ -32,7 +32,7 @@ import {
 	VERDICT_OF_OUTCOME,
 } from "@haibun/core/lib/domains/earl.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
-import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PAGE_ROWS, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { pageConduit, pageHydration, pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
 import { heldCatalog } from "../pipelines/held-catalog.js";
@@ -202,11 +202,11 @@ export async function listRecords(label: string, why: string): Promise<CallStep.
 	return listed.ok ? listed : { ok: false, refusal: { ...listed.refusal, error: `${why}: ${listed.refusal.error}` } };
 }
 
-/** Returns the count of `label` records whose `statusField` equals `statusValue` at the page's access level, or the refusal. */
-export const statusCountRead = (label: string, statusField: string, statusValue: string): Promise<CallStep.TCallOutcome<number>> =>
+/** Returns the count of the `label` records that `expression` states at the page's access level, to the count's ceiling, or the refusal. */
+export const statusCountRead = (label: string, expression: string): Promise<CallStep.TCallOutcome<TCounted>> =>
 	CallStep.outcomeOf(async () => {
-		const res = await queryGraph({ label, accessLevel: appAccessLevel(), limit: 1, expression: `${statusField} = "${statusValue}"` });
-		return res.total;
+		const { total, saturated } = await queryGraph({ label, accessLevel: appAccessLevel(), limit: 1, expression });
+		return { total, saturated };
 	});
 
 /** Returns actuality as the page reads it: what the site returns, and what the page holds where the site doesn't respond. A view

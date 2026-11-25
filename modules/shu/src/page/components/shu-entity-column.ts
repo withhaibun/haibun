@@ -50,8 +50,9 @@ import { HYPERMEDIA, productData, STATEMENT_STATUS } from "@haibun/core/lib/doma
 import { ClockController } from "../controllers/clock-controller.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { recordClaimsRead, recordEvidenceRead, statusCountRead } from "../controllers/read-controller.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
+import { recordClaimsRead, recordEvidenceRead } from "../controllers/read-controller.js";
+import { TargetCountsController } from "../controllers/target-counts-controller.js";
+import { fieldOfRel, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { verdictStatusTpl } from "./verdict-status.js";
 import { utf8ToBase64, refsInContent } from "../derivations/markdown.js";
@@ -294,43 +295,16 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	#evidence: readonly TEvidence[] = [];
 	#claimsOf: string | undefined = undefined;
 
-	/** Target collection status counts for Urakata ticker records, read from the store. */
-	#targetCounts: Array<{ type: string; statusField: string; statuses: Array<{ label: string; value: string; total?: number }> }> = [];
-	#targetCountsOf: string | undefined = undefined;
+	/** The counts by status of the records of each type a ticker's record names in its target collection, which follow the records as
+	 *  the event stream reports them. */
+	readonly #targets = new TargetCountsController(this);
 
-	private targetCollectionField(persistedAs: string): string | undefined {
-		const rels = getRels(persistedAs);
-		return rels === undefined ? undefined : Object.entries(rels).find(([, rel]) => rel === LinkRelations.TARGET_COLLECTION.rel)?.[0];
-	}
-
-	private async readTargetCounts(persistedAs: string, id: string, targetField: string): Promise<void> {
-		const key = `${persistedAs}:${id}`;
-		if (this.#targetCountsOf === key) return;
-		this.#targetCountsOf = key;
-		this.#targetCounts = [];
-		const raw = this.vertex?.[targetField];
-		const types = Array.isArray(raw) ? raw.filter((t): t is string => typeof t === "string") : [];
-		const entries = types.flatMap((type) => {
-			const rels = getRels(type);
-			const statusField = rels === undefined ? undefined : Object.entries(rels).find(([, rel]) => rel === LinkRelations.ACTION_STATUS.rel)?.[0];
-			return statusField === undefined ? [] : [{ type, statusField }];
-		});
-		if (entries.length === 0) return;
-		const results = await Promise.all(
-			entries.map(async ({ type, statusField }) => ({
-				type,
-				statusField,
-				statuses: await Promise.all(
-					Object.entries(QUEUED_STATUS).map(async ([label, value]) => {
-						const count = await statusCountRead(type, statusField, value);
-						return { label, value, ...(count.ok ? { total: count.value } : {}) };
-					}),
-				),
-			})),
-		);
-		if (this.#targetCountsOf !== key) return;
-		this.#targetCounts = results;
-		this.requestUpdate();
+	/** Returns the types the open record names in the field its type maps to `targetCollection`, or an empty list where its type
+	 *  doesn't map one, as a record other than a ticker's doesn't. */
+	private targetTypes(persistedAs: string): string[] {
+		const field = fieldOfRel(getRels(persistedAs), LinkRelations.TARGET_COLLECTION.rel);
+		const held = field === undefined ? undefined : this.vertex?.[field];
+		return Array.isArray(held) ? held.filter((type): type is string => typeof type === "string") : [];
 	}
 
 	/** Reads the claims about the record `label` `id` once, and holds them where the column still shows that record. */
@@ -361,9 +335,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const { persistedAs, individualId } = this.state;
 		if (persistedAs !== "" && individualId !== "" && persistedAs !== PRODUCTS_LABEL) {
 			void this.readClaims(persistedAs, individualId);
-			const targetField = this.targetCollectionField(persistedAs);
-			if (targetField !== undefined) void this.readTargetCounts(persistedAs, individualId, targetField);
-			else [this.#targetCounts, this.#targetCountsOf] = [[], undefined];
+			this.#targets.follow(this.targetTypes(persistedAs));
 		}
 	}
 
@@ -594,18 +566,18 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		author: "Written by",
 	};
 
-	/** The node's roles in plain language, who plays what role toward it, so the roles are explained rather than left
-	 *  as raw rels. Reads the role edges (the catalog controller's roleEdgeLabelSet). A role is one fact per (rel, party), so a rel
-	 *  repeated to the same party renders once, as renderReferences dedups its targets. */
+	/** The records of each type a ticker's record names in its target collection, by status: under each type, a link to the type's
+	 *  pane filtered to each status, with the count of its records at that status, "or more" where the count reached its ceiling. */
 	private renderTargetCounts(): TemplateResult | typeof nothing {
-		if (this.#targetCounts.length === 0) return nothing;
-		return html`<div class="roles-explanation" data-testid="urakata-targets"><span class="section-label">Records by status</span>${this.#targetCounts.map(
-			({ type, statusField, statuses }) =>
+		const targets = this.#targets.counts;
+		if (targets.length === 0) return nothing;
+		return html`<div class="roles-explanation" data-testid="urakata-targets"><span class="section-label">Records by status</span>${targets.map(
+			({ type, statusField, counts }) =>
 				html`<div class="role-row"><span class="role-phrase">${type}</span> ${listed(
-					statuses.map(({ label, value, total }) =>
+					counts.map(({ status, count }) =>
 						linkTpl(
-							`${paneHref({ paneType: "type", persistedAs: type })}&x=${encodeURIComponent(`${statusField} = "${value}"`)}`,
-							`${label}${total === undefined ? "" : ` (${total})`}`,
+							`${paneHref({ paneType: "type", persistedAs: type })}&x=${encodeURIComponent(statusExpression(statusField, status))}`,
+							`${status}${count === undefined ? "" : ` (${statedTotal(count)})`}`,
 						),
 					),
 					" · ",
@@ -613,6 +585,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		)}</div>`;
 	}
 
+	/** The node's roles in plain language, who plays what role toward it, so the roles are explained rather than left
+	 *  as raw rels. Reads the role edges (the catalog controller's roleEdgeLabelSet). A role is one fact per (rel, party), so a rel
+	 *  repeated to the same party renders once, as renderReferences dedups its targets. */
 	private renderRoles(): TemplateResult | typeof nothing {
 		const roles = roleEdgeLabelSet();
 		const seen = new Set<string>();
