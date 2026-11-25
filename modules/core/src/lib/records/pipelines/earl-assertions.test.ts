@@ -3,7 +3,7 @@ import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_OUTCOME, EARL_RESULT_E
 import { writeEarlAssertions } from "./earl-assertions.js";
 import { buildConcernCatalog, getJsonLdContext, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { toRegisteredDomain } from "../../domains/domains.js";
-import { SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { Access, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readUpTo, recordOf } from "./record-reads.js";
 import { declaredTypeOf, storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
@@ -120,5 +120,21 @@ describe("writeEarlAssertions", () => {
 		expect(await readUpTo(store, { label: EARL_LABEL.testCase }, MAX_PAGE_ROWS)).toHaveLength(2);
 		expect(await readUpTo(store, { label: EARL_LABEL.assertor }, MAX_PAGE_ROWS)).toHaveLength(1);
 		expect(await readUpTo(store, { label: EARL_LABEL.testSubject }, MAX_PAGE_ROWS)).toHaveLength(1);
+	});
+
+	it("holds an assertion's assertor, subject, test case and result at the level each states, so a private assertion isn't read at public", async () => {
+		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
+		const accessLevel = Access.private;
+		await writeEarlAssertions(store, {
+			assertor: { id: "urn:test:inbox", name: "an inbox", accessLevel },
+			subject: { id: PAGE, url: PAGE, accessLevel },
+			mode: EARL_MODE.automatic,
+			step: STEP,
+			results: [{ test: { ...TITLE, accessLevel }, result: { outcome: EARL_OUTCOME.failed, accessLevel } }],
+		});
+		for (const label of [EARL_LABEL.assertor, EARL_LABEL.testSubject, EARL_LABEL.testCase, EARL_LABEL.testResult]) {
+			expect(await readUpTo(store, { label, accessLevel: Access.public }, MAX_PAGE_ROWS), `${label} at public`).toEqual([]);
+			expect(await readUpTo(store, { label, accessLevel }, MAX_PAGE_ROWS), `${label} at private`).toHaveLength(1);
+		}
 	});
 });

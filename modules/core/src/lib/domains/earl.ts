@@ -29,7 +29,7 @@ import {
 } from "./vocabularies.js";
 import { VERDICT } from "./protocol.js";
 import { z } from "zod";
-import { ACCESS_BROADEST_FIRST, Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
+import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
 
 /** The types the EARL classes are recorded as. */
 export const EARL_LABEL = { assertion: "Assertion", assertor: "Assertor", testSubject: "TestSubject", testCase: "TestCase", testResult: "TestResult", pointer: "Pointer" } as const;
@@ -92,7 +92,9 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			type: EARL_ASSERTOR,
 			subClassOf: PROV_AGENT,
 			id: "id",
-			accessLevel: Access.public,
+			// An assertor and a test case are held at any level, as a subject is, so a step that reads and writes privately states its
+			// assertions privately, and one that writes publicly states a public tool's.
+			accessLevel: ACCESS_BROADEST_FIRST,
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
 			displayLabel: "name",
 		},
@@ -120,7 +122,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			observesActuality: true,
 			type: EARL_TEST_CASE,
 			id: "id",
-			accessLevel: Access.public,
+			accessLevel: ACCESS_BROADEST_FIRST,
 			properties: {
 				id: LinkRelations.IDENTIFIER.rel,
 				name: LinkRelations.NAME.rel,
