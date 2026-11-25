@@ -218,7 +218,9 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// actuality's steps.
 	const persistedAsOf = (domain: string) => world.domains[normalizeDomainKey(domain)]?.topology?.persistedAs;
 	// The step acts for the agent its call is attributed to, which the steps it dispatches beneath it don't state.
-	const attributed = call?.attributedTo === undefined ? {} : { attributedTo: call.attributedTo };
+	// A step dispatched beneath an attributed step, as a combinator's statement is, acts for that step's agent too.
+	const agent = call?.attributedTo === undefined ? call?.step?.attributedTo : call.attributedTo;
+	const attributed = agent === undefined ? {} : { attributedTo: agent };
 	const step = {
 		seqPath: featureStep.seqPath.join("."),
 		reportsAt: featureStep.isSubStep ? SUBSTEP_LEVEL : undefined,

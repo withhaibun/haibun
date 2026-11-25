@@ -11,6 +11,7 @@ import {
 	LinkRelations,
 	withinAccess,
 	type AccessLevel,
+	AccessLevelSchema,
 	READING_LABEL,
 	ReadingSchema,
 	SEQ_PATH_LABEL,
@@ -31,7 +32,7 @@ import type { TLinkVocabulary, TTypedLinkFact } from "../../domains/typed-links.
 import { recordOf, type TRecordReader } from "./record-reads.js";
 import { anchorSourceOf, quotedBodiesOf } from "./anchor-digests.js";
 import type { IQuadStore } from "../../steps/ports.js";
-import { callWriteLevel } from "../../domains/capability-context.js";
+import { callWriteLevel, runWritingAt } from "../../domains/capability-context.js";
 import { referenceTo } from "../domains/unit.js";
 
 /** The store a reading writes and reads: the discourse writes and the read of records. */
@@ -171,13 +172,14 @@ async function assertQuotedWithin(store: Pick<IQuadStore, "readRecord">, source:
 
 /** The audience edge of a note posted in `audience` as a reply to the record `label` `id`: the edge of the annotated record, which is
  *  posted in that audience, so the note is posted beside the record. Refuses an audience other than the record's. */
-async function audienceOfAnnotated(store: Pick<IQuadStore, "query">, label: string, id: string, audience: string): Promise<Record<string, unknown>> {
+async function audienceOfAnnotated(store: Pick<IQuadStore, "query">, label: string, id: string, audience: string): Promise<{ edge: Record<string, unknown>; level: AccessLevel }> {
 	const [posted, ...others] = await store.query({ subject: id, predicate: LinkRelations.AUDIENCE.rel, namedGraph: label });
 	if (posted === undefined || others.length > 0 || posted.object !== audience || posted.objectType === undefined)
 		throw new Error(
 			`the annotation of ${label} "${id}" states the audience ${audience}, and the record ${posted === undefined ? "isn't posted in one" : `is posted in ${String(posted.object)}`}: a reply is posted in the audience of the record it annotates`,
 		);
-	return { [LinkRelations.AUDIENCE.rel]: referenceTo(String(posted.objectType), audience) };
+	const level = AccessLevelSchema.parse(posted.accessLevel);
+	return { edge: { [LinkRelations.AUDIENCE.rel]: referenceTo(String(posted.objectType), audience) }, level };
 }
 
 /** Writes a W3C Web Annotation anchored in (label, id): the anchor passage (oa:hasTarget), the note and, for a linking
@@ -224,9 +226,11 @@ export async function writeAnnotation(
 	}
 	const reference = (id: string) => referenceTo(SPECIFIC_RESOURCE_LABEL, id);
 	const links = linkedSpecificResourceIds.length === 0 ? {} : { [LinkRelations.LINKS_TO.rel]: linkedSpecificResourceIds.map(reference) };
-	const posted = a.audience === undefined ? {} : await audienceOfAnnotated(store, a.label, a.id, a.audience);
-	const edges = { [LinkRelations.TARGET.rel]: reference(specificResourceId), ...links, ...posted };
-	const noteId = await createNote(store, vocab, written, a.text, { start: a.at, end: a.until, edges });
+	const posted = a.audience === undefined ? undefined : await audienceOfAnnotated(store, a.label, a.id, a.audience);
+	const edges = { [LinkRelations.TARGET.rel]: reference(specificResourceId), ...links, ...(posted === undefined ? {} : posted.edge) };
+	// A reply posted in an audience is held at the level of the record it replies to, so it reaches that audience's readers alone.
+	const write = () => createNote(store, vocab, written, a.text, { start: a.at, end: a.until, edges });
+	const noteId = await (posted === undefined ? write() : runWritingAt(posted.level, write));
 	await assertNoteGrounded(store, noteId);
 	return { noteId, specificResourceId, ...(linkedSpecificResourceIds.length > 0 ? { linkedSpecificResourceIds } : {}) };
 }

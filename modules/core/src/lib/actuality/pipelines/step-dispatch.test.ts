@@ -12,7 +12,7 @@ import { validateToolInput } from "../../steps/derivations/tool-validation.js";
 import { AStepper, type IHasCycles, type TFeatureStep, type TStepperStep } from "../../steps/domains/stepper.js";
 import { OK, RECORDED_STATUS } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
-import { actionOKWithProducts, actionNotOK } from "../../domains/util.js";
+import { actionOK, actionOKWithProducts, actionNotOK } from "../../domains/util.js";
 import { getDefaultWorld, testWithWorld } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "../../test/test-domains.js";
@@ -25,7 +25,7 @@ import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { factDomainDefinition } from "../../records/domains/facts.js";
 import { streamContext, streamOver } from "../../transport/domains/step-stream-context.js";
 import { capabilityAllows } from "../../domains/actions.js";
-import { inCall, inStep, readingAt, RUN_AUTHORITY, runAuthorizedWith, runInCall, runReadingAt, WITHOUT_READ_REFUSAL } from "../../domains/capability-context.js";
+import { inCall, inStep, readingAt, RUN_AUTHORITY, runAuthorizedWith, runInCall, runReadingAt, stepAttributedTo, WITHOUT_READ_REFUSAL } from "../../domains/capability-context.js";
 import { ActionSchema } from "../../domains/actions.js";
 import { DomainKeySchema } from "../../domains/domains.js";
 import { StepMethodSchema } from "../../steps/domains/step-method.js";
@@ -678,6 +678,46 @@ describe("step-dispatch", () => {
 			await expect(dispatchStep({ registry, world, steppers }, refused)).rejects.toThrow(/capability CapabilityStepper:protected required/);
 			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.actionStatus), "a refused call is recorded as failed").toBe(RECORDED_STATUS.failed);
 			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.error), "with the refusal").toMatch(/capability CapabilityStepper:protected required/);
+		});
+
+		it("states the agent of an attributed call on its step, and on a step that step dispatches beneath it, as a combinator does", async () => {
+			const agents: (string | undefined)[] = [];
+			let caller: { registry: StepRegistry; world: TWorld; steppers: AStepper[] } | undefined;
+			const stepper = new (class Agented extends AStepper {
+				description = "A step that dispatches another beneath it, and one that reads the agent it acts as.";
+				steps = declareSteps({
+					inner: {
+						description: TEST_STEP,
+						gwta: "act as the agent",
+						contract: { changes: [] },
+						action: () => {
+							agents.push(stepAttributedTo());
+							return Promise.resolve(actionOK());
+						},
+					},
+					outer: {
+						description: TEST_STEP,
+						gwta: "act as the agent beneath",
+						contract: { changes: [] },
+						action: async () => {
+							agents.push(stepAttributedTo());
+							if (caller === undefined) throw new Error("the test dispatches through its caller");
+							const tool = caller.registry.get("Agented-inner");
+							if (tool === undefined) throw new Error("the test registers its inner step");
+							await dispatchStep(caller, buildFeatureStepForTransport(tool, {}, [0, 31, 1, 1]));
+							return actionOK();
+						},
+					},
+				});
+			})();
+			const registry = new StepRegistry([stepper], world);
+			caller = { registry, world, steppers: [stepper] };
+			const outer = registry.get("Agented-outer");
+			if (outer === undefined) throw new Error("the test registers its outer step");
+			await runAuthorizedWith(RUN_AUTHORITY, () =>
+				runInCall({ ...inCall(), attributedTo: "a-model" }, () => dispatchStep(caller, buildFeatureStepForTransport(outer, {}, [0, 31, 1]))),
+			);
+			expect(agents, "the agent of the call, on the step and on the step beneath it").toEqual(["a-model", "a-model"]);
 		});
 
 		it("lists on the step's record each write a store refused during the step, where the step continues past the refusal", async () => {

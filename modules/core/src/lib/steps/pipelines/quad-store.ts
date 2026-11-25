@@ -933,7 +933,11 @@ export class QuadStore implements IQuadStore {
 
 	async recentAccess(opts: TRecentAccessOpts): Promise<TAccessEntry[]> {
 		const level = opts.accessLevel === AccessQuery.all ? this.levels?.bound().ceiling : this.levels ? seenAt(opts.accessLevel, this.levels.bound().ceiling) : opts.accessLevel;
-		const seeing = ([Access.private, Access.opened, Access.public] as const).filter((candidate) => level === undefined || withinAccess(candidate, level));
+		// The ring of recent reads doesn't hold a record's audience, so a read confined to an audience reads its public and opened entries alone.
+		const confined = this.levels?.bound().audience !== undefined;
+		const seeing = ([Access.private, Access.opened, Access.public] as const).filter(
+			(candidate) => (level === undefined || withinAccess(candidate, level)) && !(confined && candidate === Access.private),
+		);
 		const own = this.chain.accessRing.recent({ limit: opts.limit, since: opts.since, scope: opts.scope, seeing });
 		const backing = await Promise.all(this.allStores.map((store) => (store.recentAccess ? store.recentAccess(opts) : Promise.resolve([]))));
 		return [...own, ...backing.flat()].sort((a, b) => b.at - a.at).slice(0, opts.limit);

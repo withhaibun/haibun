@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Access, LinkRelations } from "../../domains/resources.js";
+import { Access, AccessQuery, LinkRelations } from "../../domains/resources.js";
+import { ACCESS_SCOPE } from "../../records/domains/access-ring.js";
 import { readAction } from "../../domains/actions.js";
 import { accessBound, callerAt, runInCall } from "../../domains/capability-context.js";
 import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
@@ -57,5 +58,15 @@ describe("a read confined to an audience", () => {
 		const store = await held();
 		expect(await idsOf(store, "Note", undefined)).toEqual(["in-circle", "in-other", "opened", "public"]);
 		expect(await idsOf(store, "Email", undefined)).toEqual(["mail"]);
+	});
+
+	it("reads the public and opened entries of the recent reads alone, since an entry doesn't state its record's audience", async () => {
+		const store = await held();
+		await readingAs(undefined, () => store.readRecords({ label: "Note", limit: 10, offset: 0 }));
+		const entries = await readingAs(CIRCLE, () => store.recentAccess({ limit: 10, scope: ACCESS_SCOPE.both, accessLevel: AccessQuery.all }));
+		expect(
+			entries.map(({ accessLevel }) => accessLevel).filter((level) => level === Access.private),
+			"the private entries a confined read reads",
+		).toEqual([]);
 	});
 });
