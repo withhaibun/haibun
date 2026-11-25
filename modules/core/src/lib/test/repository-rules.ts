@@ -7,7 +7,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { expectWithinBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
@@ -22,6 +22,7 @@ import { constructorName } from "../domains/util.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { proseFindings } from "./prose-baseline.js";
+import { isProseFile } from "./prose-sources.js";
 import { refusalFindings } from "./refusal-rules.js";
 import { parsedSources, sourceFiles, typescriptFiles, type TPackages } from "./repository-files.js";
 import {
@@ -119,6 +120,12 @@ function scopedRoots(repository: string, roots: readonly string[], scoped: Reado
 	return [...scoped].filter((file) => roots.some((root) => root === REPOSITORY_ROOT || file === root || file.startsWith(`${root}/`)) && existsSync(join(repository, file)));
 }
 
+/** The roots a prose rule reads: the roots themselves for a check of every file, else the scoped files under them that hold prose,
+ *  since a scoped check names each changed file and the prose rules read prose files alone. */
+export function scopedProseRoots(repository: string, roots: readonly string[], scoped: ReadonlySet<string> | undefined): readonly string[] {
+	return scoped === undefined ? roots : scopedRoots(repository, roots, scoped).filter((file) => isProseFile(basename(file)));
+}
+
 /** Registers the rules of a repository as tests. */
 export function describeRepositoryRules(rules: TRepositoryRules): void {
 	const { repository, testFile } = rules;
@@ -128,7 +135,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 	const files = scoped === undefined ? allFiles : allFiles.filter((file) => scoped.has(file));
 	const sources = parsedSources(repository, files);
 	const scopedOpt = scoped === undefined ? {} : { scopedFiles: scoped };
-	const proseRoots = scopedRoots(repository, rules.prose.roots, scoped);
+	const proseRoots = scopedProseRoots(repository, rules.prose.roots, scoped);
 	const downstreamRoots = scopedRoots(repository, [...new Set([...rules.prose.roots, ...rules.codeRoots])], scoped);
 	const touchesStepSurface = scoped === undefined || [...scoped].some((file) => file.includes("stepper") || file.includes(".feature") || file.includes("waypoints"));
 
