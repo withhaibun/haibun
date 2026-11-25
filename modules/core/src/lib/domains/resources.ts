@@ -1247,6 +1247,9 @@ export const NOTE_TEXT_FIELD = "body";
 
 /** The Note's topology. It uses existing LinkRelations for every property and doesn't introduce rels. A Note's `body` field
  *  is its Body's text, and its keys derive its id. */
+/** The column type of a text field that a read sorts and compares. */
+export const TEXT_COLUMN = "TEXT";
+
 export const NOTE_TOPOLOGY: THypermediaTopology = {
 	persistedAs: NOTE_LABEL,
 	// A note is an ActivityStreams Note, which a federated message is, so a Note another server sends reads as a Note.
@@ -1271,6 +1274,8 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		body: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.markdown },
 		updated: LinkRelations.UPDATED.rel,
 		unverified: LinkRelations.TAG.rel,
+		// The Note another server sent that this note copies, by its ActivityPub id, which a read of a group's Notes compares.
+		sameAs: LinkRelations.SAME_AS.rel,
 		// The conversation a note is part of, by the id of its first question. A read of a conversation filters
 		// comments by this field.
 		[LinkRelations.CONTEXT.rel]: LinkRelations.CONTEXT.rel,
@@ -1303,7 +1308,8 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		// not hold it, as a turn whose model failed doesn't write its response, and a reply to that turn holds its thread.
 		...Object.fromEntries(DISCOURSE_RELS.map((r) => [r, { rel: r, subPropertyOf: LinkRelations.IN_REPLY_TO.rel, range: RESOURCE_LABEL, reference: true }])),
 	},
-	sortColumns: { author: "TEXT", seqPath: "TEXT" },
+	// A read of a group's Notes compares the Note another server sent, which a copy names by sameAs.
+	sortColumns: { author: TEXT_COLUMN, seqPath: TEXT_COLUMN, sameAs: TEXT_COLUMN },
 	// A note shows that it was edited, and its earlier text isn't kept.
 	edits: { revisions: EDIT_REVISIONS.replaced },
 	nameFrom: NOTE_TEXT_FIELD,
