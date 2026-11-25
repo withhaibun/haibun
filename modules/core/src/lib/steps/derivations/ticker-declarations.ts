@@ -6,20 +6,21 @@
  */
 import { getPersistedDomains, persistedDomainOf } from "../../domains/domains.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
-import { INSTRUMENTATION_TYPES, type TTargetCollection } from "../../domains/urakata.js";
+import { INSTRUMENTATION_TYPES, RETAINED_TYPES, type TTargetCollection } from "../../domains/urakata.js";
 
 /** A declared ticker as the phase reads it: the stepper that declares it, its id, its target types, and whether the options start it. */
 export type TDeclaredTicker = { readonly stepper: string; readonly id: string; readonly targetCollection: TTargetCollection; readonly starts: boolean };
 
 /** Resolves the persisted types `target` names among `domains`, each instrumentation type or each type it names, or returns why
- *  `ticker`'s target is refused: a type the domains don't declare as persisted, an empty list, or instrumentation types the domains
- *  don't declare. */
+ *  `ticker`'s target is refused: a type the domains don't declare as persisted, an empty list, or instrumentation or retained types
+ *  the domains don't declare. */
 export function resolveTargetTypes(target: TTargetCollection, domains: Record<string, TRegisteredDomain>, ticker: string): TResolvedTypes {
-	if (target === INSTRUMENTATION_TYPES) {
-		const instrumentation = getPersistedDomains(domains).flatMap(({ topology }) => (topology.instrumentation === true ? [topology.persistedAs] : []));
-		return instrumentation.length > 0
-			? { types: instrumentation }
-			: { refused: `the ticker ${ticker} works over the instrumentation types, and a loaded stepper doesn't declare one` };
+	if (target === INSTRUMENTATION_TYPES || target === RETAINED_TYPES) {
+		const retained = target === RETAINED_TYPES;
+		const types = getPersistedDomains(domains).flatMap(({ topology }) =>
+			topology.instrumentation === true || (retained && topology.retention !== undefined) ? [topology.persistedAs] : [],
+		);
+		return types.length > 0 ? { types } : { refused: `the ticker ${ticker} works over the ${target}, and a loaded stepper doesn't declare one` };
 	}
 	const outside = target.filter((label) => persistedDomainOf(domains, label) === undefined);
 	if (outside.length > 0) return { refused: `the ticker ${ticker} names ${outside.join(", ")}, which a stepper doesn't declare as a persisted type` };

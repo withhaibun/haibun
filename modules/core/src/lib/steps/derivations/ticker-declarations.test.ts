@@ -1,10 +1,31 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
-import { INSTRUMENTATION_TYPES, URAKATA_LABEL, urakataTaskDomainDefinition } from "../../domains/urakata.js";
+import { Access, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
+import { INSTRUMENTATION_TYPES, RETAINED_TYPES, URAKATA_LABEL, urakataTaskDomainDefinition } from "../../domains/urakata.js";
 import { requireTargetTypes, tickerRefusals, type TDeclaredTicker } from "./ticker-declarations.js";
 
 /** Domains that declare the Urakata type, which records actuality itself. */
 const DOMAINS = mapDefinitionsToDomains([urakataTaskDomainDefinition]);
+/** A type that declares the days its completed records are kept. */
+const COMPLETED = "schema:CompletedActionStatus";
+const retainedDefinition = {
+	selectors: ["delivery"],
+	schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), endedAtTime: z.string().optional(), actionStatus: z.enum([COMPLETED]) }),
+	description: "A delivery that a store keeps by its status",
+	topology: {
+		persistedAs: "Delivery",
+		accessLevel: Access.private,
+		id: "id",
+		properties: {
+			id: LinkRelations.IDENTIFIER.rel,
+			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+			endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
+			actionStatus: LinkRelations.ACTION_STATUS.rel,
+		},
+		retention: { [COMPLETED]: 14 },
+	},
+};
 const ticker = (id: string, starts: boolean, stepper = "AStepper"): TDeclaredTicker => ({ stepper, id, targetCollection: [URAKATA_LABEL], starts });
 
 describe("the tickers steppers declare", () => {
@@ -13,6 +34,12 @@ describe("the tickers steppers declare", () => {
 		expect(requireTargetTypes([URAKATA_LABEL], DOMAINS, "monitor")).toEqual([URAKATA_LABEL]);
 		expect(() => requireTargetTypes(["Nowhere"], DOMAINS, "stray")).toThrow("the ticker stray names Nowhere, which a stepper doesn't declare as a persisted type");
 		expect(() => requireTargetTypes([], DOMAINS, "empty")).toThrow("the ticker empty doesn't name a type of record");
+	});
+
+	it("name the retained types: each instrumentation type and each type that declares its retention", () => {
+		expect(requireTargetTypes(RETAINED_TYPES, mapDefinitionsToDomains([urakataTaskDomainDefinition, retainedDefinition]), "retention")).toEqual([URAKATA_LABEL, "Delivery"]);
+		expect(requireTargetTypes(INSTRUMENTATION_TYPES, mapDefinitionsToDomains([urakataTaskDomainDefinition, retainedDefinition]), "retention")).toEqual([URAKATA_LABEL]);
+		expect(() => requireTargetTypes(RETAINED_TYPES, {}, "retention")).toThrow("the ticker retention works over the retained types, and a loaded stepper doesn't declare one");
 	});
 
 	it("are refused where they work over the instrumentation types and the domains don't declare one, as an empty list is refused", () => {

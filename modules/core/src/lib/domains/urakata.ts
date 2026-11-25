@@ -120,8 +120,12 @@ export interface IUrakataRegistry {
 
 /** The types of a declared ticker's records where they are each type that records actuality itself: its instrumentation. */
 export const INSTRUMENTATION_TYPES = "instrumentation types";
-/** The types of the records a declared ticker writes, attempts or removes: persisted types it names, or the instrumentation types. */
-export type TTargetCollection = readonly string[] | typeof INSTRUMENTATION_TYPES;
+/** The types of a declared ticker's records where they are each type whose ended records are removed: the instrumentation types and
+ *  each type that declares its retention by status. */
+export const RETAINED_TYPES = "retained types";
+/** The types of the records a declared ticker writes, attempts or removes: persisted types it names, the instrumentation types, or the
+ *  retained types. */
+export type TTargetCollection = readonly string[] | typeof INSTRUMENTATION_TYPES | typeof RETAINED_TYPES;
 
 /** What a declared ticker runs with, which reads what its stepper opens as a feature starts. */
 export type TTickerRun = Pick<IUrakataTicker, "intervalMs" | "tickTimeoutMs" | "keepAlive" | "needs" | "tick">;
