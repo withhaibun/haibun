@@ -123,6 +123,13 @@ describe("a post timeline", () => {
 		]);
 	});
 
+	it("shows the page a column pane gives as its products", async () => {
+		const view = document.body.appendChild(new ShuPostTimeline());
+		view.products = { ...TIMELINE, _type: "post-timeline" };
+		await view.updateComplete;
+		expect(depths(view).map(([id]) => id)).toEqual(["p1", "r1", "r2"]);
+	});
+
 	it("links the author's, the group's and the post's records, and shows its text", async () => {
 		const view = await opened();
 		const p1 = entry(view, "p1");

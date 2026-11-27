@@ -96,7 +96,12 @@ export class ShuPostTimeline extends ShuElement<typeof PostTimelineStateSchema> 
 		return page === undefined ? null : timelineCollection(page.entries);
 	}
 
-	/** Shows a page of the timeline a step returned. A page of another shape is shown as its refusal. */
+	/** Shows the page of the timeline a column pane gives, as a step's products open the view in a column. */
+	set products(products: Record<string, unknown>) {
+		this.openProducts(products);
+	}
+
+	/** Shows a page of the timeline a step returned, as a product view gives it. A page of another shape is shown as its refusal. */
 	openProducts(products: Record<string, unknown>): void {
 		try {
 			const timeline = this.productsAs(PostTimelineSchema, products);
