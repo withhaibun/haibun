@@ -166,6 +166,22 @@ export const SHU_TEST_IDS = {
 	/** An action, by the steps this page may call that it allows. */
 	/** A thread's cards: each card's type and who sent it. */
 	THREAD: { ITEM_TYPE: "thread-item-type", SENDER: "thread-sender", UNREPLIED: "thread-unreplied", EDITED: "thread-edited" },
+	/** A post timeline: its root, its mode button, a post and its author, a tally, the reply form's control, text and send, the emoji
+	 *  control, the read of older posts, and the failure of a call. */
+	POST_TIMELINE: {
+		ROOT: "post-timeline",
+		MODE: "post-timeline-mode",
+		ENTRY: "post-timeline-entry",
+		AUTHOR: "post-timeline-author",
+		TALLY: "post-timeline-tally",
+		REPLY: "post-timeline-reply",
+		REPLY_TEXT: "post-timeline-reply-text",
+		REPLY_SEND: "post-timeline-reply-send",
+		EMOJI: "post-timeline-emoji",
+		EMOJI_SEND: "post-timeline-emoji-send",
+		OLDER: "post-timeline-older",
+		FAILURE: "post-timeline-failure",
+	},
 	ACTION_COLUMN: { ROOT: "action-column", STEP: "action-column-step", REQUIRER: "action-column-requirer", HOLDS: "action-column-holds" },
 	/** A step as actuality declares it: its line, the domain of each argument and of what it returns, and its choice. */
 	STEP_DEFINITION: {

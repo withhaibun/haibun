@@ -7,6 +7,7 @@ import { html, css, type TemplateResult } from "lit";
 import { z } from "zod";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { shuBaseStyles } from "./styles.js";
+import { threadStyles } from "./thread-styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { PRODUCTS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -25,6 +26,7 @@ import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { extractBodyLiterals, idOf, instanceLabel, titleFields } from "../controllers/record-controller.js";
 import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
+import { replyTree, type TReplyBranch } from "../derivations/reply-tree.js";
 import { addsToSelection } from "../derivations/pane-kinds.js";
 import type { TThreadEdge, TThreadVertex } from "../domains/related-records.js";
 import { relatedRecords } from "../controllers/read-controller.js";
@@ -60,13 +62,16 @@ function normalizeItem(item: Record<string, unknown>): TThreadVertex {
 	return { ...item, ...(_edges.length ? { _edges } : {}) };
 }
 
+/** The id of the record a vertex replies to, by its reply edge, where it has one. */
+const repliedTo = (v: TThreadVertex): string | undefined => v._edges?.find((e) => isReplyEdge(e.type))?.targetId;
+
 export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** A conversation thread as an ordered collection: each item's public fields plus the message to which it replies. */
 	summarizeForContext(): TLinkedData | null {
 		if (this.thread.length === 0) return null;
 		const items = this.thread.map((v) => {
-			const inReplyTo = (v._edges ?? []).find((e) => isReplyEdge(e.type))?.targetId;
+			const inReplyTo = repliedTo(v);
 			const fields = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("_")));
 			return inReplyTo ? { ...fields, inReplyTo } : fields;
 		});
@@ -76,35 +81,20 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	static styles = [
 		shuBaseStyles,
 		// The item's @type, so a mixed thread (a Note replying to a File, etc.) reads its kinds at a glance.
-		// The badge's background is a THEME surface, not a type-colour swatch, so its text is the ordinary foreground: the swatch
-		// colour is dark in both themes and would be dark-on-dark here.
+		threadStyles,
 		css`
 			:host { display: flex; flex-direction: column; height: 100%; overflow: hidden; font-family: var(--shu-font-family); font-size: var(--shu-font-md); }
-			.toolbar { display: flex; gap: var(--shu-space-3); align-items: center; padding: var(--shu-space-2) var(--shu-space-4); flex: 0 0 auto; font-size: var(--shu-font-md);
-				background: var(--shu-bg-soft); border-bottom: var(--shu-border-w) solid var(--shu-border); }
-			.toolbar button { padding: 1px var(--shu-space-3); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); cursor: pointer;
-				font-size: var(--shu-font-sm); background: var(--shu-bg); }
 			:host(:not([data-show-controls])) .toolbar { display: none; }
-			.toolbar button.active { background: var(--shu-accent); border-color: var(--shu-accent); color: var(--shu-accent-fg); }
-			.toolbar .count { margin-left: auto; color: var(--shu-fg-muted); }
-			.thread-list { flex: 1; overflow: auto; padding: var(--shu-space-2); }
-			.thread-card { padding: var(--shu-space-3) var(--shu-space-4); margin: var(--shu-space-1) 0; border-radius: var(--shu-radius); cursor: pointer;
-				border: var(--shu-border-w) solid var(--shu-border); }
+			.thread-card { cursor: pointer; }
 			.thread-card:hover { background: var(--shu-bg-hover); border-color: var(--shu-border-strong); }
 			.thread-card.current { background: var(--shu-accent-soft); border-color: var(--shu-accent); }
-			.thread-card .type-badge { display: inline-block; font-size: var(--shu-font-sm); color: var(--shu-fg); background: var(--shu-bg-soft); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); padding: 0 var(--shu-space-2); margin-bottom: var(--shu-space-1); }
-			.thread-card .meta { display: flex; gap: var(--shu-space-4); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); }
-			.thread-card .sender { color: var(--shu-fg); font-weight: 500; }
-			.thread-card .edited { font-style: italic; }
 			.thread-card .subject { color: var(--shu-fg-muted); margin-top: var(--shu-space-1); }
 			.thread-card .preview { color: var(--shu-fg-muted); margin-top: var(--shu-space-1); font-size: var(--shu-font-md); overflow: hidden; text-overflow: ellipsis;
 				white-space: nowrap; }
-			.indent { margin-left: 20px; border-left: 2px solid var(--shu-border); padding-left: var(--shu-space-2); }
 			.extra-fields { display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-5); margin-top: var(--shu-space-1); font-size: var(--shu-font-sm); }
 			.extra-field { color: var(--shu-fg-muted); }
 			.field-label { color: var(--shu-fg-faded); }
 			.field-label::after { content: ":"; }
-			.empty { padding: var(--shu-space-6); color: var(--shu-fg-muted); text-align: center; }
 			.content-area { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 			.graph-container { flex: 1; overflow: auto; padding: var(--shu-space-4); min-height: 0; }
 			::slotted([data-external]) { display: block; height: 100%; }
@@ -230,23 +220,9 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	}
 
 	private renderTreeTemplate(): TemplateResult {
-		const childMap = new Map<string, TThreadVertex[]>();
-		const roots: TThreadVertex[] = [];
-		const idSet = new Set(this.thread.map((t) => idOf(t)));
-		for (const v of this.thread) {
-			const parentId = (v._edges ?? []).find((e) => isReplyEdge(e.type))?.targetId ?? "";
-			if (parentId && idSet.has(parentId)) {
-				const children = childMap.get(parentId) ?? [];
-				children.push(v);
-				childMap.set(parentId, children);
-			} else roots.push(v);
-		}
-		const renderBranch = (vertices: TThreadVertex[]): TemplateResult =>
-			html`${vertices.map((v) => {
-				const children = childMap.get(idOf(v)) ?? [];
-				return html`${this.renderCardTemplate(v)}${children.length > 0 ? html`<div class="indent">${renderBranch(children)}</div>` : ""}`;
-			})}`;
-		return renderBranch(roots);
+		const renderBranch = (branches: TReplyBranch<TThreadVertex>[]): TemplateResult =>
+			html`${branches.map(({ item, replies }) => html`${this.renderCardTemplate(item)}${replies.length > 0 ? html`<div class="indent">${renderBranch(replies)}</div>` : ""}`)}`;
+		return renderBranch(replyTree(this.thread, idOf, repliedTo));
 	}
 
 	private renderCardTemplate(v: TThreadVertex): TemplateResult {

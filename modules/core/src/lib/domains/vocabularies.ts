@@ -32,6 +32,8 @@ export const NAMESPACE = {
 	earl: "http://www.w3.org/ns/earl#",
 	ptr: "http://www.w3.org/2009/pointers#",
 	otel: "https://opentelemetry.io/schemas/",
+	/** LitePub's extensions of ActivityStreams, which Pleroma and Misskey state: an emoji reaction among them. */
+	litepub: "http://litepub.social/ns#",
 } as const;
 
 /** The IRI of each of a vocabulary's terms, by its local name. A vocabulary is named by its prefix, so a call reads only
@@ -108,6 +110,12 @@ export const AS_CONTEXT = "as:context" as const;
 export const AS_DOCUMENT = "as:Document" as const;
 /** An activity by which its actor follows its object, once an Accept of it arrives. */
 export const AS_FOLLOW = "as:Follow" as const;
+/** An activity by which its actor shares its object with the actor's followers, which Mastodon shows as a boost. */
+export const AS_ANNOUNCE = "as:Announce" as const;
+/** An activity by which its actor likes its object, which Mastodon shows as a favourite. */
+export const AS_LIKE = "as:Like" as const;
+/** An activity by which its actor reacts to its object with an emoji, which its `content` states. */
+export const LITEPUB_EMOJI_REACT = "litepub:EmojiReact" as const;
 export const AS_GROUP = "as:Group" as const;
 export const AS_IN_REPLY_TO = "as:inReplyTo" as const;
 /** An offer to join a group, which its invitee redeems. */
@@ -269,6 +277,8 @@ export const AS_TERM = {
 	reject: "Reject",
 	undo: "Undo",
 	announce: "Announce",
+	like: "Like",
+	emojiReact: "EmojiReact",
 	offer: "Offer",
 	note: "Note",
 	tombstone: "Tombstone",

@@ -204,7 +204,7 @@
 		"fills an absent value with a constant through ??": 5
 	},
 	"modules/shu/src/page/components/shu-thread-column.ts": {
-		"fills an absent value with a constant through ??": 11
+		"fills an absent value with a constant through ??": 6
 	},
 	"modules/shu/src/page/components/shu-virtual-column.ts": {
 		"states a parameter's default value": 1
