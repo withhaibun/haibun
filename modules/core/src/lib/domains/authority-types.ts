@@ -59,10 +59,11 @@ export type TRestsOn = z.infer<typeof RestsOnSchema>;
 /** The chain a held call watches: its capabilities and its earliest expiry. */
 export type TChain = Pick<TRestsOn, "capabilities" | "expires">;
 
-/** A verifier's verdict. An `ok` verdict states the principal that proved the evidence, the actions the chain allows,
- *  the one action an invocation invoked, and `restsOn`. A verdict that isn't `ok` states why the verifier refused the
- *  evidence. */
-export type TVerdict = { ok: true; principal?: string; allowedAction?: string[]; invoked?: string; restsOn?: TRestsOn } | { ok: false; error: string };
+/** A verifier's verdict. An `ok` verdict states the principal that proved the evidence, the actions the chain allows, the action an
+ *  invocation invoked, and `restsOn`. It states `audience` when the chain's capability has a narrower target than its root. A member's
+ *  capability over a group is one example, and its holder reads that group's private records only. A verdict that isn't `ok` states why
+ *  the verifier refused the evidence. */
+export type TVerdict = { ok: true; principal?: string; allowedAction?: string[]; invoked?: string; restsOn?: TRestsOn; audience?: string } | { ok: false; error: string };
 
 /**
  * Verifies whether evidence supports what it claims, and returns what it supports. A request's verdict lists every action

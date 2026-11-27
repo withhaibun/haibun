@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { Access } from "../../domains/resources.js";
 import { StatedRefusalError } from "../../domains/util.js";
-import { CONTEXT_REFUSED_STATUS, contextAbove, contextRefusal, refuseContextAbove, type TContextRecord, type TEgressTarget } from "./egress-ceiling.js";
+import {
+	CONTEXT_REFUSED_STATUS,
+	contextAbove,
+	contextRefusal,
+	refuseContextAbove,
+	refuseTurnAbove,
+	type TContextRecord,
+	type TEgressTarget,
+	turnRefusal,
+} from "./egress-ceiling.js";
 
 const at = (id: string, accessLevel: TContextRecord["accessLevel"], audience?: string): TContextRecord => ({
 	label: "Email",
@@ -31,7 +40,7 @@ describe("the egress rule of a conversation target", () => {
 		const circle = target(Access.private, CIRCLE);
 		expect(contextAbove(circle, [at("note", Access.private, CIRCLE), at("p", Access.public), at("o", Access.opened, "https://a.example/federation/actors/other")])).toBeUndefined();
 		expect(contextAbove(circle, [at("mail", Access.private)]), "a private record outside any audience").toEqual(at("mail", Access.private));
-		expect(contextRefusal(circle, [at("elsewhere", Access.private, "https://a.example/federation/actors/other")])).toContain(`the private ones posted in ${CIRCLE} alone`);
+		expect(contextRefusal(circle, [at("elsewhere", Access.private, "https://a.example/federation/actors/other")])).toContain(`and private records only from ${CIRCLE}`);
 	});
 
 	it("throws the refusal as a stated refusal with its status, which a route returns as it is", () => {
@@ -44,5 +53,19 @@ describe("the egress rule of a conversation target", () => {
 		expect(thrown).toBeInstanceOf(StatedRefusalError);
 		expect((thrown as StatedRefusalError).status).toBe(CONTEXT_REFUSED_STATUS);
 		expect((thrown as StatedRefusalError).message).toContain("Email d, stored at private");
+	});
+
+	it("refuses a turn's post to a target that doesn't receive what the turn reads", () => {
+		expect(turnRefusal(target(Access.public), { ceiling: Access.opened }), "a public target and a turn that reads opened records").toBeUndefined();
+		expect(turnRefusal(target(Access.private, CIRCLE), { ceiling: Access.private, audience: CIRCLE }), "a turn within the target's audience").toBeUndefined();
+		expect(turnRefusal(target(Access.public), { ceiling: Access.private })).toBe(
+			"the turn reads at private, and the group Circle receives records at public. The model writes its post from what the turn reads. Run the turn at public",
+		);
+		expect(turnRefusal(target(Access.private, CIRCLE), { ceiling: undefined }), "a turn that the instance runs reads every level").toContain("the turn reads at private,");
+		expect(turnRefusal(target(Access.private, CIRCLE), { ceiling: Access.private, audience: "https://a.example/federation/actors/other" })).toContain(
+			`Run the turn at private within ${CIRCLE}`,
+		);
+		expect(() => refuseTurnAbove(target(Access.public), undefined), "a post outside a turn").not.toThrow();
+		expect(() => refuseTurnAbove(target(Access.public), { ceiling: Access.private })).toThrow(StatedRefusalError);
 	});
 });

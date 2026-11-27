@@ -77,7 +77,7 @@ export type TServed = Pick<IWebServer, "allowedWithoutDelegation" | "origins" | 
 /** What a request is authorized for, `allowedAction`, and what its caller holds, `held`, which bounds what it reads and is shown.
  *  A proof states who made it, `principal`, and what it rests on, `restsOn`. A presented proof that fails, or that the
  *  runtime can't check, is `refused`, and a refused request doesn't run a step. */
-export type TRequestAuthority = { allowedAction: string[]; held: string[]; principal?: string; restsOn?: TRestsOn; refused?: string };
+export type TRequestAuthority = { allowedAction: string[]; held: string[]; principal?: string; restsOn?: TRestsOn; refused?: string; audience?: string };
 
 /**
  * The verifier of the authority each request presents to a server: what the request may do and who proved it, a route's

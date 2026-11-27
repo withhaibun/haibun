@@ -10,7 +10,7 @@ import { SessionAuthority } from "../lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, type IAuthority } from "../lib/domains/authority-types.js";
 import { DOMAIN_ACTIONS, DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
-import { actingFor, inCall, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
+import { actingFor, confinedCall, inCall, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
 import { AUTHORITY_CAPABILITIES, delegatedActions, permissionOf, readAction, witnessOf } from "../lib/domains/actions.js";
 import { activeSitePrincipal, SITE_DID_PREFIX } from "../lib/domains/host-id.js";
 import { Access, PRINCIPAL_LABEL } from "../lib/domains/resources.js";
@@ -203,8 +203,11 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		// doesn't list them. They run as the principal the verifier returns, or as the capability's controller.
 		const allowed = verified.allowedAction ?? delegatedActions(capability);
 		const principal = verified.principal ?? capability.controller;
+		// A capability over one audience confines the statements' reads to that audience. The enclosing call's audience also applies.
+		const confined = confinedCall(inCall(), verified.audience);
+		if ("refused" in confined) return { refused: `holding capability: ${confined.refused}` };
 		return <T>(run: () => Promise<T>) =>
-			runInCall({ ...inCall(), capabilityAction: allowed, held: allowed, outside: true, principal, restsOn: verified.restsOn, step: undefined }, run);
+			runInCall({ ...confined, capabilityAction: allowed, held: allowed, outside: true, principal, restsOn: verified.restsOn, step: undefined }, run);
 	}
 
 	private getAuthority(): IAuthority {

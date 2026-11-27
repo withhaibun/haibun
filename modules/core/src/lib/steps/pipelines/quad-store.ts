@@ -35,7 +35,7 @@ import { Access, AccessLevelSchema, AccessQuery, BODY_LABEL, HELD_BY, LinkRelati
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies, withOwnerLevels } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
-import { seenAt, visibleInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
+import { outsideAudience, seenAt, visibleInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
 import {
 	distinctOf,
 	offeredLinksOf,
@@ -397,6 +397,7 @@ export class QuadStore implements IQuadStore {
 			unit.parts.map((part) => ({ part: this.keepingForms(part), held: this.holds(part) })),
 			({ part }) => this.writtenLevelOf(part),
 		);
+		this.assertWritesInAudience(parts.filter(({ held }) => held).map(({ part }) => part));
 		if (this.levels)
 			assertWritesWithin(
 				parts.map(({ part }) => this.partChanges(part)),
@@ -607,6 +608,7 @@ export class QuadStore implements IQuadStore {
 	 */
 	private classified(quad: Omit<TQuad, "timestamp">): Omit<TQuad, "timestamp"> {
 		if (!this.levels) return quad;
+		this.assertWritesInAudience([{ label: quad.namedGraph, id: quad.subject }]);
 		const [first] = this.quads.ofSubject(quad.namedGraph, quad.subject);
 		const accessLevel = writtenAt(quad.accessLevel === undefined ? first?.accessLevel : quad.accessLevel, this.levels.declared(quad.namedGraph), this.levels.writeBound());
 		return { ...quad, accessLevel };
@@ -649,7 +651,20 @@ export class QuadStore implements IQuadStore {
 	private removable(quads: TQuad[]): TQuad[] {
 		const bound = this.levels?.writeBound();
 		if (bound && !writesAtEveryLevel(bound)) for (const q of quads) if (q.accessLevel) writtenAt(q.accessLevel, undefined, bound);
+		this.assertWritesInAudience(quads.map((q) => ({ label: q.namedGraph, id: q.subject })));
 		return quads;
+	}
+
+	/** Refuses a write into a private record of this layer outside the caller's audience. A caller confined to an audience reads and
+	 *  writes that audience's private records only. A record that this layer doesn't hold yet is new, and the write proceeds. */
+	private assertWritesInAudience(names: readonly TRecordName[]): void {
+		const audience = this.levels?.writeBound().audience;
+		if (audience === undefined) return;
+		const outside = names.filter(({ label, id }) => [...this.quads.ofSubject(label, id)].some((q) => q.accessLevel === Access.private));
+		if (outside.length === 0) return;
+		const members = this.audienceMembers(audience);
+		const refused = outside.find(({ label, id }) => !members.has(subjectKey(label, id)));
+		if (refused !== undefined) throw new Error(outsideAudience(refused.label, refused.id, audience));
 	}
 
 	get(subject: string, predicate: string, namedGraph?: string): Promise<unknown | undefined> {

@@ -17,7 +17,7 @@ import { assertFact } from "../../records/pipelines/facts.js";
 import { entailmentRecorded } from "../../records/derivations/claim.js";
 import { doStepperCycle } from "../../steps/pipelines/stepper-cycles.js";
 import { runAsWork } from "../../domains/event-loop.js";
-import { inCall, isNested, nestedOf, runInCall, writtenLevel, type TCallContext } from "../../domains/capability-context.js";
+import { inCall, isNested, nestedOf, recordingTheCall, runInCall, writtenLevel, type TCallContext } from "../../domains/capability-context.js";
 import { heldAuthority } from "../../domains/session-authority.js";
 import { authorityRefusal, RefusedCall } from "../../transport/domains/rpc-wire.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
@@ -241,7 +241,8 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 					if (actionResult.products && recorded) actionResult = { ...actionResult, products: { ...actionResult.products, [TRACE_SEQ_PATH]: featureStep.seqPath } };
 					actionResult = augmentViewHypermedia(world, action.step, actionResult, steppers);
 					// A fact is a record of actuality. Actuality doesn't record a read over a transport as a step or assert its products.
-					if (recorded) await autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, actionResult);
+					const asserted = actionResult;
+					if (recorded) await recordingTheCall(() => autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, asserted));
 				}
 				// A nested call's failure is part of its line's proof, so only a line's failure is logged as an error.
 				if (!actionResult.ok && featureStep.isSubStep !== true) {
@@ -353,11 +354,11 @@ async function autoAssertProducts(world: TWorld, stepName: TRecordName, step: TS
  */
 async function writeStepStart(world: TWorld, featureStep: TFeatureStep, authorization: TStepAuthorization, ran: TStepRan, call: TStepCall): Promise<TStepRecord> {
 	const record = startRecord(actualityFeatureOf(world.tag), featureStep, authorization, ran, call, recordTime(world));
-	await world.shared.defaultStore().create({ "@type": SEQ_PATH_LABEL, ...record });
+	await recordingTheCall(() => world.shared.defaultStore().create({ "@type": SEQ_PATH_LABEL, ...record }));
 	return record;
 }
 
 /** Writes a step's record when the step ends: its start with how it ended, in one write. */
 async function writeStepEnd(world: TWorld, start: TStepRecord, ended: TStepEnded): Promise<void> {
-	await world.shared.defaultStore().merge({ "@type": SEQ_PATH_LABEL, ...endRecord(start, ended, recordTime(world)) });
+	await recordingTheCall(() => world.shared.defaultStore().merge({ "@type": SEQ_PATH_LABEL, ...endRecord(start, ended, recordTime(world)) }));
 }

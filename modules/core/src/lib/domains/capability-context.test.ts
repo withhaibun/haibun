@@ -10,7 +10,11 @@ import { recordChange, stepWrites } from "../steps/domains/contract.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
 	actsAsItself,
+	callAudience,
 	callerAt,
+	confinedCall,
+	recordingTheCall,
+	writeBound,
 	delegatorOf,
 	inCall,
 	inStep,
@@ -176,6 +180,31 @@ describe("a caller a boundary states", () => {
 
 	it("refuses each read where the caller doesn't hold one", async () => {
 		await expect(runInCall(callerAt({ held: [], principal: undefined }), async () => readingAt())).rejects.toThrow(/requires a read action/);
+	});
+});
+
+describe("the audience a call reads and writes within", () => {
+	const CIRCLE = "https://a.example/actors/circle";
+	const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE });
+
+	it("is stated in the write bound and in the envelope to another instance", async () => {
+		expect(await runInCall(confined, () => Promise.resolve({ writes: writeBound().audience, sends: callAudience() }))).toEqual({ writes: CIRCLE, sends: { audience: CIRCLE } });
+		expect(await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => Promise.resolve(callAudience())), "a call without one").toEqual({});
+	});
+
+	it("doesn't bound actuality's record of the call, which keeps the call's ceiling", async () => {
+		expect(await runInCall(confined, () => recordingTheCall(() => Promise.resolve(writeBound())))).toEqual({ ceiling: Access.private, held: [readAction(Access.private)] });
+	});
+
+	it("narrows to the audience of a presented capability, and refuses a second audience", () => {
+		expect(confinedCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), CIRCLE)).toMatchObject({
+			readScope: { ceiling: Access.private, audience: CIRCLE },
+		});
+		expect(confinedCall(confined, undefined), "a capability over every audience").toMatchObject({ readScope: { audience: CIRCLE } });
+		expect(confinedCall(confined, CIRCLE)).toMatchObject({ readScope: { audience: CIRCLE } });
+		expect(confinedCall(confined, "https://a.example/actors/other")).toEqual({
+			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call reads the private records of one audience. Make the call within one of them`,
+		});
 	});
 });
 

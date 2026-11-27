@@ -146,7 +146,7 @@ function verifiedRequests({ world, verifier, webserver }: TMcpParts) {
 		if (otherActuality) return c.json(otherActuality, 400);
 		// An event stream is sent uncompressed.
 		c.header("Cache-Control", "no-transform");
-		await runInCall(callerAt({ capabilityAction: allowedAction, held, principal, restsOn }), next);
+		await runInCall(callerAt({ capabilityAction: allowedAction, held, principal, restsOn, ...(authority.audience === undefined ? {} : { audience: authority.audience }) }), next);
 	};
 }
 

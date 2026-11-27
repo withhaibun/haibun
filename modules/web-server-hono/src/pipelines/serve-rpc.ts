@@ -22,7 +22,7 @@ import {
 import { runWithRequestContext, requestBaseIri } from "@haibun/core/lib/request-context.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { runRegistry, type StepRegistry } from "@haibun/core/lib/step-registry.js";
-import { isRead, mayCall } from "@haibun/core/lib/domains/actions.js";
+import { audienceRefused, isRead, mayCall, narrowedAudience } from "@haibun/core/lib/domains/actions.js";
 import { activeSitePrincipal, allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
 import { SERVING } from "@haibun/core/lib/domains/serving.js";
 import { streamContext } from "@haibun/core/lib/step-stream-context.js";
@@ -61,17 +61,14 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		const authority = await verifier.authorityOf(request);
 		const { allowedAction, held, principal, refused, restsOn } = authority;
 		if (refused) return authorityRefusal(`${method}: ${refused}`);
+		// The path, the capability and the envelope can each state an audience. The envelope states one for a confined caller on another
+		// instance. The call reads within the one audience they state, and two audiences refuse it.
+		const confined = narrowedAudience(audience, authority.audience, msg.audience);
+		if (audienceRefused(confined)) return authorityRefusal(`${method}: ${confined.refused}`);
 		// A streamed call is held open only while the authority it was allowed under holds.
 		const stream = streamContext.getStore();
 		if (stream) verifier.endWhenLapsed(restsOn, stream.signal, stream.end);
-		const caller: TCaller = {
-			capabilityAction: allowedAction,
-			held,
-			principal,
-			restsOn,
-			delegate: verifier.delegateOf(authority),
-			...(audience === undefined ? {} : { audience }),
-		};
+		const caller: TCaller = { capabilityAction: allowedAction, held, principal, restsOn, delegate: verifier.delegateOf(authority), ...confined };
 
 		// A method of a served family is gated by the action it declares, verified as a step's capability is, without an
 		// ungated default.

@@ -6,6 +6,9 @@ import { z } from "zod";
 import { RpcCallFailed, RpcClient } from "./rpc-client.js";
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
 import { itemAt } from "../../domains/item-at.js";
+import { callerAt, runInCall } from "../../domains/capability-context.js";
+import { readAction } from "../../domains/actions.js";
+import { Access } from "../../domains/resources.js";
 
 /**
  * Builds a fake fetch that records calls and returns scripted responses. Each call takes the next response from the
@@ -49,6 +52,20 @@ describe("RpcClient.call", () => {
 		expect(body.method).toBe("Stepper-echo");
 		expect(body.params).toEqual({ message: "hi" });
 		expect(body.under).toEqual([0, 1, 2, 3]);
+	});
+
+	it("carries the caller's audience, which confines the host's reads", async () => {
+		const CIRCLE = "https://a.example/actors/circle";
+		const { fetchImpl, calls } = makeFakeFetch([
+			{ ok: true, bodyText: "{}" },
+			{ ok: true, bodyText: "{}" },
+		]);
+		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE });
+		await runInCall(confined, () => client.call("Stepper-read", {}, z.object({}), undefined));
+		await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => client.call("Stepper-read", {}, z.object({}), undefined));
+		expect(JSON.parse(String(itemAt(calls, 0).init?.body))).toMatchObject({ readingAt: Access.private, audience: CIRCLE });
+		expect(JSON.parse(String(itemAt(calls, 1).init?.body)), "a caller without an audience").not.toHaveProperty("audience");
 	});
 
 	it("signs a call that invokes an action over the address, the method and the body it sends", async () => {

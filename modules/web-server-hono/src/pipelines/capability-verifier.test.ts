@@ -60,6 +60,24 @@ describe("what a request carries to a boundary", () => {
 		expect(carried.principal, "and who proved it, which is who acted").toBe(READER);
 	});
 
+	it("carries the audience of a narrowed capability, and omits it for a capability over its root's target", async () => {
+		const CIRCLE = "http://site.test:8123/federation/actors/circle";
+		const reaching = (audience?: string): IAuthorityVerifier =>
+			stubVerifier({
+				verify: async (evidence) => {
+					const verdict = await readerVerifier().verify(evidence);
+					return verdict.ok && audience !== undefined ? { ...verdict, audience } : verdict;
+				},
+			});
+		const carriedBy = async (verifier: IAuthorityVerifier) => {
+			const authority = new SessionAuthority(actualityClock());
+			authority.registerVerifier(verifier);
+			return await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(authority), NOBODY);
+		};
+		expect((await carriedBy(reaching(CIRCLE))).audience).toBe(CIRCLE);
+		expect(await carriedBy(reaching()), "a site's capability").not.toHaveProperty("audience");
+	});
+
 	it("grants what the deployment allows without a delegation beside what a proof invokes", async () => {
 		const authority = new SessionAuthority(actualityClock());
 		authority.registerVerifier(readerVerifier());

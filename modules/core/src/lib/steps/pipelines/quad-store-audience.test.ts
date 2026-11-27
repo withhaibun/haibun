@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Access, AccessQuery, LinkRelations } from "../../domains/resources.js";
 import { ACCESS_SCOPE } from "../../records/domains/access-ring.js";
-import { readAction } from "../../domains/actions.js";
+import { actionsToReadAndWrite, readAction } from "../../domains/actions.js";
 import { accessBound, callerAt, runInCall } from "../../domains/capability-context.js";
 import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
 import { referenceTo } from "../../records/domains/unit.js";
@@ -68,5 +68,35 @@ describe("a read confined to an audience", () => {
 			entries.map(({ accessLevel }) => accessLevel).filter((level) => level === Access.private),
 			"the private entries a confined read reads",
 		).toEqual([]);
+	});
+});
+
+/** Runs `within` as a caller that reads and writes private records, confined to `audience`. */
+const writingAs = <T>(audience: string, within: () => Promise<T>): Promise<T> =>
+	runInCall(callerAt({ held: actionsToReadAndWrite(Access.private, [Access.public, Access.private]), principal: undefined, audience }), within);
+
+describe("a write confined to an audience", () => {
+	it("writes into private records of its audience, public records and new records", async () => {
+		const store = await held();
+		await writingAs(CIRCLE, async () => {
+			await store.merge({ "@type": "Note", id: "in-circle", accessLevel: Access.private, body: "edited" });
+			await store.merge({ "@type": "Part", id: "part-of-circle", accessLevel: Access.private, body: "edited" });
+			await store.merge({ "@type": "Note", id: "public", accessLevel: Access.public, body: "edited" });
+			await store.merge({ "@type": "Email", id: "new-mail", accessLevel: Access.private });
+		});
+		expect(await idsOf(store, "Email", undefined), "the new record").toEqual(["mail", "new-mail"]);
+	});
+
+	it("refuses to write or remove a private record outside its audience", async () => {
+		const store = await held();
+		const outside = `is a private record outside ${CIRCLE}`;
+		await expect(writingAs(CIRCLE, () => store.merge({ "@type": "Email", id: "mail", accessLevel: Access.private, body: "overwritten" }))).rejects.toThrow(
+			`Email "mail" ${outside}`,
+		);
+		await expect(writingAs(CIRCLE, () => store.merge({ "@type": "Note", id: "in-other", accessLevel: Access.private, body: "overwritten" }))).rejects.toThrow(
+			`Note "in-other" ${outside}`,
+		);
+		await expect(writingAs(CIRCLE, () => store.remove({ label: "Email", id: "mail" }))).rejects.toThrow(`Email "mail" ${outside}`);
+		expect(await idsOf(store, "Email", undefined), "the record after the refused removal").toEqual(["mail"]);
 	});
 });

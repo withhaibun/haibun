@@ -5,9 +5,13 @@
  * audience. The rule compares the level and the audience of each record a context names with the target's, so each target applies it
  * the same way: a public record, and an opened one, which leaves as a public one does, are received within the ceiling, and a private
  * one where the target receives private records and either its audience is the record's or it receives every audience's.
+ *
+ * The rule also checks a post that a model's turn makes against the turn's bound. The model writes the post from what the turn's calls
+ * read, and the context doesn't name those reads. The target receives the post when it receives a record at the turn's ceiling in the
+ * turn's audience.
  */
 import { Access, ACCESS_BROADEST_FIRST, type AccessLevel, withinAccess } from "../../domains/resources.js";
-import { visibleInAudience } from "../../domains/actions.js";
+import { type TAccessBound, visibleInAudience } from "../../domains/actions.js";
 import { StatedRefusalError } from "../../domains/util.js";
 
 /** The HTTP status of a turn refused for its context: forbidden. A caller that changes the context sends the turn again. */
@@ -26,8 +30,14 @@ export type TEgressTarget = { name: string; ceiling: AccessLevel; audience?: str
 const egressLevel = (level: AccessLevel): AccessLevel => (level === Access.opened ? Access.public : level);
 
 /** Whether `target` receives `record`. */
-const receives = ({ ceiling, audience }: Pick<TEgressTarget, "ceiling" | "audience">, record: TContextRecord): boolean =>
+const receives = ({ ceiling, audience }: Pick<TEgressTarget, "ceiling" | "audience">, record: Pick<TContextRecord, "accessLevel" | "audience">): boolean =>
 	withinAccess(egressLevel(record.accessLevel), ceiling) && visibleInAudience(record.accessLevel, audience, () => record.audience === audience);
+
+/** The levels `target` receives, as a refusal states them. */
+function receivedBy({ ceiling, audience }: TEgressTarget): string {
+	const narrower = ACCESS_BROADEST_FIRST.slice(ACCESS_BROADEST_FIRST.indexOf(ceiling)).join(", ");
+	return audience === undefined ? `records at ${narrower}` : `records at ${narrower}, and private records only from ${audience}`;
+}
 
 /** Returns the first record of `named` that `target` doesn't receive, or undefined where it receives each. */
 export const contextAbove = (target: Pick<TEgressTarget, "ceiling" | "audience">, named: readonly TContextRecord[]): TContextRecord | undefined =>
@@ -37,15 +47,33 @@ export const contextAbove = (target: Pick<TEgressTarget, "ceiling" | "audience">
 export function contextRefusal(target: TEgressTarget, named: readonly TContextRecord[]): string | undefined {
 	const above = contextAbove(target, named);
 	if (above === undefined) return undefined;
-	const { name, ceiling, audience } = target;
-	const narrower = ACCESS_BROADEST_FIRST.slice(ACCESS_BROADEST_FIRST.indexOf(ceiling)).join(", ");
 	const stored = `${above.label} ${above.id}, stored at ${above.accessLevel}${above.audience === undefined ? "" : ` in ${above.audience}`}`;
-	const receivesWhat = audience === undefined ? `records at ${narrower}` : `records at ${narrower}, the private ones posted in ${audience} alone`;
-	return `${name} receives ${receivesWhat}, and the context names ${stored}: remove the record from the context, or send the turn to a target that receives it`;
+	return `${target.name} receives ${receivedBy(target)}, and the context names ${stored}: remove the record from the context, or send the turn to a target that receives it`;
 }
 
 /** Throws `StatedRefusalError` with `CONTEXT_REFUSED_STATUS` where `contextRefusal` refuses the context. */
 export function refuseContextAbove(target: TEgressTarget, named: readonly TContextRecord[]): void {
 	const refusal = contextRefusal(target, named);
+	if (refusal !== undefined) throw new StatedRefusalError(refusal, CONTEXT_REFUSED_STATUS);
+}
+
+/** The bound of a model's turn: the ceiling of its reads and the audience of its private reads. An undefined ceiling marks a turn that
+ *  the instance runs, which reads every level. */
+export type TTurnBound = Pick<TAccessBound, "ceiling" | "audience">;
+
+/** Returns why `target` refuses a post from a turn with `bound`. Returns undefined when the target receives a record at the turn's
+ *  ceiling in the turn's audience. */
+export function turnRefusal(target: TEgressTarget, bound: TTurnBound): string | undefined {
+	const accessLevel = bound.ceiling === undefined ? Access.private : bound.ceiling;
+	if (receives(target, { accessLevel, audience: bound.audience })) return undefined;
+	const reads = `${accessLevel}${bound.audience === undefined ? "" : ` within ${bound.audience}`}`;
+	const level = `${target.ceiling}${target.audience === undefined ? "" : ` within ${target.audience}`}`;
+	return `the turn reads at ${reads}, and ${target.name} receives ${receivedBy(target)}. The model writes its post from what the turn reads. Run the turn at ${level}`;
+}
+
+/** Throws `StatedRefusalError` with `CONTEXT_REFUSED_STATUS` when `turnRefusal` refuses the post. An undefined `bound` marks a post
+ *  outside a turn, which this check passes. */
+export function refuseTurnAbove(target: TEgressTarget, bound: TTurnBound | undefined): void {
+	const refusal = bound === undefined ? undefined : turnRefusal(target, bound);
 	if (refusal !== undefined) throw new StatedRefusalError(refusal, CONTEXT_REFUSED_STATUS);
 }

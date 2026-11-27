@@ -148,6 +148,25 @@ export type TAccessBound = { ceiling: AccessLevel | undefined; held: string | st
 export const visibleInAudience = (level: AccessLevel | undefined, audience: string | undefined, inAudience: () => boolean): boolean =>
 	audience === undefined || level !== Access.private || inAudience();
 
+/** The audience of a call, as fields of a read scope, or the refusal of a call that two audiences confine. */
+export type TNarrowedAudience = { audience?: string } | { refused: string };
+
+/** Returns the refusal of a write into the private record `label` `id`, which lies outside `audience`. */
+export const outsideAudience = (label: string, id: string, audience: string): string =>
+	`${label} "${id}" is a private record outside ${audience}. A call confined to an audience writes into that audience's private records only. Make the call without the audience, or write a record of ${audience}`;
+
+/** Whether `narrowed` is a refusal. */
+export const audienceRefused = (narrowed: TNarrowedAudience): narrowed is { refused: string } => "refused" in narrowed;
+
+/** Returns the one audience that `audiences` state, such as a call's path, capability and envelope, as fields of a read scope. Returns
+ *  a refusal when they state two. A call reads the private records of one audience at most. */
+export function narrowedAudience(...audiences: ReadonlyArray<string | undefined>): TNarrowedAudience {
+	const stated = [...new Set(audiences.filter((audience): audience is string => audience !== undefined))];
+	const [audience, ...others] = stated;
+	if (others.length > 0) return { refused: `the call is confined to ${stated.join(" and ")}. A call reads the private records of one audience. Make the call within one of them` };
+	return audience === undefined ? {} : { audience };
+}
+
 /** Returns the level that bounds a read requesting `asked`. It is `asked` narrowed to the caller's ceiling. Every store
  *  bounds every read by this level, and returns a record where `withinAccess` holds for the record at this level. */
 export function seenAt(asked: AccessLevel, ceiling: AccessLevel | undefined): AccessLevel {

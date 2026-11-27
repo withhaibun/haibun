@@ -282,10 +282,16 @@ export const AS_TERM = {
  *  Ed25519 proof over a document's canonical JSON (eddsa-jcs-2022), and the purpose of an assertion. */
 export const DATA_INTEGRITY = {
 	context: "https://w3id.org/security/data-integrity/v1",
+	/** The IRI prefix of every version of the Data Integrity context. A document that states any version binds `proof`. */
+	contextBase: "https://w3id.org/security/data-integrity/",
 	proofType: "DataIntegrityProof",
 	eddsaJcs2022: "eddsa-jcs-2022",
 	assertionMethod: "assertionMethod",
 } as const;
+
+/** Returns the Data Integrity context versions that the `@context` value `context` states. */
+export const dataIntegrityContextsOf = (context: unknown): string[] =>
+	[context].flat().filter((stated): stated is string => typeof stated === "string" && stated.startsWith(DATA_INTEGRITY.contextBase));
 /** The base IRI of the Fediverse Enhancement Proposals, under which each proposal is named by its identifier. */
 export const FEP_BASE = "https://w3id.org/fep/" as const;
 export const SEC_EXPIRATION = "sec:expiration" as const;

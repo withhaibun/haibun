@@ -11,7 +11,7 @@ import {
 	LinkRelations,
 	withinAccess,
 	type AccessLevel,
-	AccessLevelSchema,
+	statedLevel,
 	READING_LABEL,
 	ReadingSchema,
 	SEQ_PATH_LABEL,
@@ -172,13 +172,23 @@ async function assertQuotedWithin(store: Pick<IQuadStore, "readRecord">, source:
 
 /** The audience edge of a note posted in `audience` as a reply to the record `label` `id`: the edge of the annotated record, which is
  *  posted in that audience, so the note is posted beside the record. Refuses an audience other than the record's. */
-async function audienceOfAnnotated(store: Pick<IQuadStore, "query">, label: string, id: string, audience: string): Promise<{ edge: Record<string, unknown>; level: AccessLevel }> {
+async function audienceOfAnnotated(
+	store: Pick<IQuadStore, "query" | "readRecords">,
+	label: string,
+	id: string,
+	audience: string,
+): Promise<{ edge: Record<string, unknown>; level: AccessLevel }> {
 	const [posted, ...others] = await store.query({ subject: id, predicate: LinkRelations.AUDIENCE.rel, namedGraph: label });
 	if (posted === undefined || others.length > 0 || posted.object !== audience || posted.objectType === undefined)
 		throw new Error(
 			`the annotation of ${label} "${id}" states the audience ${audience}, and the record ${posted === undefined ? "isn't posted in one" : `is posted in ${String(posted.object)}`}: a reply is posted in the audience of the record it annotates`,
 		);
-	const level = AccessLevelSchema.parse(posted.accessLevel);
+	const record = await recordOf(store, label, id);
+	if (record === undefined)
+		throw new Error(
+			`the annotation of ${label} "${id}" names a record that the store doesn't hold. A reply in its audience takes that record's level. Write the annotated record first`,
+		);
+	const level = statedLevel(record[LinkRelations.ACCESS_LEVEL.rel]);
 	return { edge: { [LinkRelations.AUDIENCE.rel]: referenceTo(String(posted.objectType), audience) }, level };
 }
 

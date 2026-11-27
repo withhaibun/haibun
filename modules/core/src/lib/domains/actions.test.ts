@@ -20,6 +20,7 @@ import {
 	writeAction,
 	writesAtEveryLevel,
 	writtenAt,
+	narrowedAudience,
 } from "./actions.js";
 import { Access, levelsWithin, withinAccess } from "./resources.js";
 
@@ -212,5 +213,20 @@ describe("what a read returns", () => {
 	it("refuses a record whose level isn't one of the levels, and a record that doesn't state one", () => {
 		expect(() => withinAccess("Private", Access.public)).toThrow(`a record states the access level "Private", which isn't one of private, opened, public`);
 		expect(() => withinAccess(undefined, Access.public), "and a record that doesn't state a level").toThrow("a read refuses a record that doesn't state its access level");
+	});
+});
+
+describe("the audience a call reads within", () => {
+	const CIRCLE = "https://a.example/actors/circle";
+	it("is the one audience that the path, the capability and the envelope state", () => {
+		expect(narrowedAudience(undefined, undefined, undefined)).toEqual({});
+		expect(narrowedAudience(CIRCLE, undefined, CIRCLE)).toEqual({ audience: CIRCLE });
+		expect(narrowedAudience(undefined, CIRCLE)).toEqual({ audience: CIRCLE });
+	});
+
+	it("refuses a call that two audiences confine", () => {
+		expect(narrowedAudience(CIRCLE, "https://a.example/actors/other")).toEqual({
+			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call reads the private records of one audience. Make the call within one of them`,
+		});
 	});
 });

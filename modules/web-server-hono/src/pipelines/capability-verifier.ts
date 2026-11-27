@@ -78,6 +78,8 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 		held: [...allowedWithoutDelegation, ...chainAllows],
 		principal: verdict.principal,
 		restsOn: verdict.restsOn,
+		// A capability over one audience confines its holder's reads to that audience on every path.
+		...(verdict.audience === undefined ? {} : { audience: verdict.audience }),
 	};
 }
 

@@ -99,6 +99,8 @@ export const BaseOptionsSchema = z.strictObject({
 	/** Report actuality's events as NDJSON on stdout. */
 	[NDJSON]: z.boolean().optional(),
 	HOST_ID: z.number().optional(),
+	/** The DID of this instance, from HAIBUN_SITE_KEY. `resolveSitePrincipal` reads it. */
+	SITE_KEY: z.string().optional(),
 	/** The module options a supervisor's environment passed to this run. */
 	[INHERITED_OPTIONS]: z.array(z.string()).optional(),
 	/** A policy of runs, as "place dir:access[,dir:access]". */

@@ -17,7 +17,18 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 import { Access, AccessLevelSchema, narrowerCeiling, type AccessLevel, type TTypeLevels } from "./resources.js";
-import { capabilityAllows, EVERY_ACTION, lackedAction, readAction, readCeilingOf, writtenAt, type TAccessBound, type TCalled } from "./actions.js";
+import {
+	capabilityAllows,
+	EVERY_ACTION,
+	audienceRefused,
+	lackedAction,
+	narrowedAudience,
+	readAction,
+	readCeilingOf,
+	writtenAt,
+	type TAccessBound,
+	type TCalled,
+} from "./actions.js";
 import { RestsOnSchema, type TActingFor, type TRestsOn } from "./authority-types.js";
 import type { THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
@@ -258,6 +269,16 @@ export function writingAsCycle<T>(stepperName: string, changes: readonly TChange
 	return runInCall(writingIn(call, writes), within);
 }
 
+/** Runs `within` without the audience of the call in progress. `within` writes actuality's record of the call, such as the step's
+ *  record and the facts of its products. The instance writes that record, so the caller's audience doesn't bound it. */
+export function recordingTheCall<T>(within: () => T): T {
+	const call = inCall();
+	const scope = call?.readScope;
+	if (call === undefined || scope?.audience === undefined) return within();
+	const { audience: _audience, ...unconfined } = scope;
+	return runInCall({ ...call, readScope: unconfined }, within);
+}
+
 /** Returns the writes the contract of the step in progress allows: the step this call is part of, or the step of another
  *  instance whose store call this is. Undefined outside a step, and for a step on the contracts baseline. */
 export function writesInFlight(): TStepWrites | undefined {
@@ -306,6 +327,9 @@ export function readingAsStated<T>(within: () => Promise<T>): Promise<T> {
 	return call?.stated === undefined ? within() : runInCall({ ...call, readScope: call.stated.scope }, within);
 }
 
+/** Returns the audience of the call in progress, as fields of the envelope to another instance. */
+export const callAudience = (): { audience?: string } => audienceOf(inCall()?.readScope);
+
 /** Returns the bound of the call in progress: its ceiling, what its caller holds, and the audience it reads, where its scope names one.
  *  Throws the scope's refusal where the caller doesn't hold a read action. */
 export function accessBound(): TAccessBound {
@@ -313,12 +337,25 @@ export function accessBound(): TAccessBound {
 	return { ceiling: readingAt(), held: call?.held, ...audienceOf(call?.readScope) };
 }
 
-/** Returns the bound that a write and an event of the call in progress are written within: the call's ceiling and what its
- *  caller holds. A caller that doesn't hold a read action hasn't read a record, so a ceiling doesn't bound its writes. Its
+/** Returns the access bound of the call in progress when it runs in a model's turn, and undefined outside a turn. The model writes its
+ *  text from what the turn's calls read. */
+export const turnBound = (): TAccessBound | undefined => (inCall()?.ask === undefined ? undefined : accessBound());
+
+/** Returns the bound of the writes and events of the call in progress: the call's ceiling, what its caller holds, and its audience.
+ *  The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't read a record, so a ceiling doesn't bound its writes. Its
  *  write is gated by the write's own action, and `writtenAt` writes it at the level it states or its type declares. */
 export function writeBound(): TAccessBound {
 	const { readScope: scope, held } = { ...inCall() };
-	return { ceiling: scope !== undefined && "ceiling" in scope ? scope.ceiling : undefined, held };
+	return { ceiling: scope !== undefined && "ceiling" in scope ? scope.ceiling : undefined, held, ...audienceOf(scope) };
+}
+
+/** Returns `call` with its reads also confined to `audience`, or a refusal when the call already has another audience. A capability
+ *  presented inside a call reaches at most as far as the call. */
+export function confinedCall(call: TCallContext | undefined, audience: string | undefined): TCallContext | { refused: string } {
+	const narrowed = narrowedAudience(call?.readScope?.audience, audience);
+	if (audienceRefused(narrowed)) return narrowed;
+	const scope = call?.readScope;
+	return narrowed.audience === undefined ? { ...call } : { ...call, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), audience: narrowed.audience } };
 }
 
 /** Returns the level the call in progress writes a record of a type declared at `declared`, where the record doesn't state a
