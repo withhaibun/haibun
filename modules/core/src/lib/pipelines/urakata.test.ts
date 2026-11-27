@@ -3,7 +3,7 @@ import { UrakataRegistry, type TTickReporter } from "./urakata.js";
 import { RETAINED_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
 import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
 import { getDefaultWorld as defaultWorld } from "../test/lib.js";
-import { accessBound, inCall, runAuthorizedWith, runInCall } from "../domains/capability-context.js";
+import { accessBound, callerAt, inCall, runAuthorizedWith, runInCall } from "../domains/capability-context.js";
 import { SessionAuthority } from "./session-authority.js";
 import { AUTHORITY_KEY } from "../domains/session-authority.js";
 import { actionsToReadAndWrite, EVERY_ACTION, readAction, writeAction, writtenAt } from "../domains/actions.js";
@@ -94,6 +94,23 @@ describe("UrakataRegistry", () => {
 		await until(() => expect(allocated.length).toBeGreaterThan(2));
 		await registry.stop("allocates");
 		expect([...world.runtime.seqPaths.keys()]).toEqual([]);
+	});
+
+	it("refuses a ticker a model's turn or a call confined to an audience starts, whose ticks would run outside that bound", () => {
+		const registry = makeRegistry();
+		const ticker = (id: string): IUrakataTicker => ({
+			id,
+			targetCollection: TICKED,
+			description: "test",
+			intervalMs: 5,
+			needs: [readAction(Access.private)],
+			tick: () => undefined,
+		});
+		const starting = (call: Parameters<typeof callerAt>[0], id: string) => () => runInCall(callerAt(call), () => registry.register(ticker(id)));
+		expect(starting({ held: [EVERY_ACTION], principal: undefined, ask: "turn-1" }, "in-a-turn")).toThrow("inside a model's turn or a call confined to an audience");
+		expect(starting({ held: [EVERY_ACTION], principal: undefined, audience: "https://a.example/actors/circle" }, "confined")).toThrow(
+			"inside a model's turn or a call confined to an audience",
+		);
 	});
 
 	it("runs each tick with its ticker's needs, at the read ceiling those actions grant and as its starter", async () => {

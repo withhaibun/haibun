@@ -26,6 +26,18 @@ describe("SessionAuthority", () => {
 			expect(result).toEqual({ ok: true, principal: "did:example:holder" });
 		});
 
+		it("states the audience of a narrowed target that a registered scope names, and omits it for another narrowed path", async () => {
+			const CIRCLE = "https://a.example/actors/circle";
+			const narrowedTo = async (invocationTarget: string) => {
+				const authority = new SessionAuthority(actualityClock());
+				authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, invocationTarget }) }));
+				authority.registerAudienceScope("/actors/:identifier", (target) => (target === CIRCLE ? CIRCLE : undefined));
+				return await authority.verifyEvidence(evidence);
+			};
+			expect(await narrowedTo(CIRCLE)).toEqual({ ok: true, invocationTarget: CIRCLE, audience: CIRCLE });
+			expect(await narrowedTo("https://a.example/reports"), "a path a capability narrows to").not.toHaveProperty("audience");
+		});
+
 		it("verifies evidence and reads delegations without the read ceiling of the enclosing call", async () => {
 			const authority = new SessionAuthority(actualityClock());
 			const readAt: unknown[] = [];

@@ -17,8 +17,10 @@ import type {
 	TDelegations,
 	THeldCalls,
 	TOutgoingRequest,
+	TAudienceScope,
 	TVerdict,
 } from "../domains/authority-types.js";
+import { audienceFields } from "../domains/actions.js";
 
 /** The longest delay a timer accepts. A longer delay fires at once. */
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
@@ -33,6 +35,21 @@ export class SessionAuthority implements IAuthority {
 	private invoker?: IAuthorityInvoker;
 	/** The held calls that rest on each capability, keyed by the capability's id. */
 	private held = new Map<string, Set<AbortController>>();
+	/** The audience scopes that the server's scoped paths register, by route. */
+	private readonly audienceScopes = new Map<string, TAudienceScope>();
+
+	registerAudienceScope(route: string, scope: TAudienceScope): void {
+		this.audienceScopes.set(route, scope);
+	}
+
+	/** Returns the audience a registered scope names for `target`, or undefined where `target` is another path of a narrowed capability. */
+	private audienceOf(target: string): string | undefined {
+		for (const scope of this.audienceScopes.values()) {
+			const audience = scope(target);
+			if (audience !== undefined) return audience;
+		}
+		return undefined;
+	}
 
 	registerVerifier(verifier: IAuthorityVerifier): void {
 		this.verifier = verifier;
@@ -61,7 +78,11 @@ export class SessionAuthority implements IAuthority {
 		const verifier = this.verifier;
 		if (!verifier) return Promise.resolve({ ok: false, error: "a verifier isn't registered to verify this evidence" });
 		// The verifier checks a chain against the instance's records without the read ceiling of the presenting call.
-		return runReadingAsTheInstance(() => verifier.verify(evidence));
+		return runReadingAsTheInstance(async () => {
+			const verdict = await verifier.verify(evidence);
+			if (!verdict.ok || verdict.invocationTarget === undefined) return verdict;
+			return { ...verdict, ...audienceFields(this.audienceOf(verdict.invocationTarget)) };
+		});
 	}
 
 	recordDelegation(document: Record<string, unknown>): Promise<TAuthorityAct> {

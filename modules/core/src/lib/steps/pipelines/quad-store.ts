@@ -8,6 +8,7 @@
  * store with a query engine behind it reads the same records from an index, and actuality too large to hold in memory
  * reads its records through such a store.
  */
+import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import { z } from "zod";
 import { unwrapToShape } from "../../domains/zod-unwrap.js";
 import { heldValue, RecordSchema, recordOf, schemaRecord } from "../../domains/json-text.js";
@@ -35,7 +36,7 @@ import { Access, AccessLevelSchema, AccessQuery, BODY_LABEL, HELD_BY, LinkRelati
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies, withOwnerLevels } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
-import { outsideAudience, seenAt, visibleInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
+import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
 import {
 	distinctOf,
 	offeredLinksOf,
@@ -68,7 +69,7 @@ import {
 	type TWriteVerb,
 } from "../../records/domains/unit.js";
 import { removeEach, writeEach } from "../../records/pipelines/write-many.js";
-import { EDGE_TARGET } from "../../records/derivations/edge-declarations.js";
+import { EDGE_TARGET, edgeWriteOf } from "../../records/derivations/edge-declarations.js";
 import {
 	changedFields,
 	nodeOf,
@@ -183,6 +184,15 @@ const keepsEvery = (): boolean => false;
 
 /** The key of a record of type `label` and id `id` among the records a read reaches, which a type and an id name together. */
 const subjectKey = (label: string, id: string): string => JSON.stringify([label, id]);
+
+/** Returns `quad` as the part of a unit that writes it: its subject, and its edge where the quad states one. */
+const quadPart = (quad: TQuad): TPart => ({
+	label: quad.namedGraph,
+	id: quad.subject,
+	fields: {},
+	edges:
+		quad.objectType === undefined ? [] : [{ rel: quad.predicate, label: String(quad.objectType), id: String(quad.object), ...edgeWriteOf({ reference: true, functional: false }) }],
+});
 
 export class QuadStore implements IQuadStore {
 	private readonly quads: IQuadLayer;
@@ -319,6 +329,8 @@ export class QuadStore implements IQuadStore {
 	 *  or an edge its topology declares. The client's store does the same in one transaction. */
 	// biome-ignore lint/suspicious/useAwait: a write, so a refused level rejects rather than throws, as every write here does
 	async setMany(quads: TQuad[]): Promise<void> {
+		const audience = this.levels?.writeBound().audience;
+		if (audience !== undefined) this.assertWritesInAudience(audienceWrites(quads.map(quadPart), audience, this.ownsEdge));
 		const changes = quads.map(({ timestamp: _, ...quad }) => {
 			this.refuseDerived(quad.namedGraph);
 			const declaration = this.declarations?.().of(quad.namedGraph);
@@ -380,6 +392,13 @@ export class QuadStore implements IQuadStore {
 		if (backing) return await through(backing);
 		const anchors = anchorWrites(unit);
 		if (anchors.length > 0) await assertAnchorsCurrent(unit, anchors, (bodyId) => heldDigestIn(this, bodyId));
+		const audience = this.levels?.writeBound().audience;
+		if (audience !== undefined) {
+			// An update names a record it doesn't create, so a confined update of a record this store doesn't hold is refused as one outside
+			// the audience is. The check precedes the version check, whose refusal names whether the record is held.
+			if (unit.verb === WRITE_VERB.update && !this.holds(unit.record)) throw new Error(outsideAudience(unit.record.label, unit.record.id, audience));
+			this.assertWritesInAudience(audienceWrites(unit.parts, audience, this.ownsEdge));
+		}
 		// A target a backing store holds is read there, so a unit whose targets this layer holds is applied without an await.
 		for (const edge of this.unheldTargets(unit)) if ((await this.storeFor(edge.label)?.versionOf(edge)) === null) unheldTarget(unit.record, edge);
 		const recordPart = unit.parts.find(({ label, id }) => label === unit.record.label && id === unit.record.id);
@@ -397,7 +416,6 @@ export class QuadStore implements IQuadStore {
 			unit.parts.map((part) => ({ part: this.keepingForms(part), held: this.holds(part) })),
 			({ part }) => this.writtenLevelOf(part),
 		);
-		this.assertWritesInAudience(parts.filter(({ held }) => held).map(({ part }) => part));
 		if (this.levels)
 			assertWritesWithin(
 				parts.map(({ part }) => this.partChanges(part)),
@@ -608,7 +626,6 @@ export class QuadStore implements IQuadStore {
 	 */
 	private classified(quad: Omit<TQuad, "timestamp">): Omit<TQuad, "timestamp"> {
 		if (!this.levels) return quad;
-		this.assertWritesInAudience([{ label: quad.namedGraph, id: quad.subject }]);
 		const [first] = this.quads.ofSubject(quad.namedGraph, quad.subject);
 		const accessLevel = writtenAt(quad.accessLevel === undefined ? first?.accessLevel : quad.accessLevel, this.levels.declared(quad.namedGraph), this.levels.writeBound());
 		return { ...quad, accessLevel };
@@ -647,11 +664,17 @@ export class QuadStore implements IQuadStore {
 		return members;
 	}
 
-	/** Refuses the removal of a quad the caller may not write at: removing a fact is written into its subject, as adding one is. */
+	/** Refuses the removal of a quad the caller may not write at, or of a private record outside the caller's audience. Removing a fact
+	 *  is written into its subject, as adding one is. */
 	private removable(quads: TQuad[]): TQuad[] {
+		this.assertWritesInAudience(quads.map((q) => ({ label: q.namedGraph, id: q.subject })));
+		return this.removableAtLevels(quads);
+	}
+
+	/** Refuses the removal of a quad at a level that the caller doesn't write. */
+	private removableAtLevels(quads: TQuad[]): TQuad[] {
 		const bound = this.levels?.writeBound();
 		if (bound && !writesAtEveryLevel(bound)) for (const q of quads) if (q.accessLevel) writtenAt(q.accessLevel, undefined, bound);
-		this.assertWritesInAudience(quads.map((q) => ({ label: q.namedGraph, id: q.subject })));
 		return quads;
 	}
 
@@ -660,11 +683,37 @@ export class QuadStore implements IQuadStore {
 	private assertWritesInAudience(names: readonly TRecordName[]): void {
 		const audience = this.levels?.writeBound().audience;
 		if (audience === undefined) return;
-		const outside = names.filter(({ label, id }) => [...this.quads.ofSubject(label, id)].some((q) => q.accessLevel === Access.private));
-		if (outside.length === 0) return;
-		const members = this.audienceMembers(audience);
-		const refused = outside.find(({ label, id }) => !members.has(subjectKey(label, id)));
-		if (refused !== undefined) throw new Error(outsideAudience(refused.label, refused.id, audience));
+		const outside = this.firstOutside(names, audience);
+		if (outside !== undefined) throw new Error(outsideAudience(outside.label, outside.id, audience));
+	}
+
+	/** Returns the first of `names` that is a private record of this layer outside `audience`, or undefined where each is in it. */
+	private firstOutside(names: readonly TRecordName[], audience: string): TRecordName | undefined {
+		const distinct = new Map(names.map((name) => [subjectKey(name.label, name.id), name]));
+		let members: Set<string> | undefined;
+		for (const [key, name] of distinct) {
+			if (!this.holdsPrivate(name.label, name.id)) continue;
+			members = members === undefined ? this.audienceMembers(audience) : members;
+			if (!visibleInAudience(Access.private, audience, () => members?.has(key) === true)) return name;
+		}
+		return undefined;
+	}
+
+	/** Refuses a confined removal of `name` where a private record of this layer outside `audience` holds an edge to it. The refusal doesn't
+	 *  name that record, because the caller doesn't read it. The layer doesn't index quads by their object, so this reads each quad. */
+	private assertHoldersInAudience(name: TRecordName, audience: string): void {
+		const holders: TRecordName[] = [];
+		for (const q of this.quads) if (q.objectType === name.label && q.object === name.id) holders.push({ label: q.namedGraph, id: q.subject });
+		if (this.firstOutside(holders, audience) !== undefined) throw new Error(heldOutsideAudience(name.label, name.id, audience));
+	}
+
+	/** Whether an edge `rel` of a record of `label` owns its target, as the type declares it. */
+	private readonly ownsEdge = (label: string, rel: string): boolean => this.declarations?.().of(label)?.edges[rel]?.owns === true;
+
+	/** Whether this store's own layer holds a private quad of the record `label` `id`. */
+	private holdsPrivate(label: string, id: string): boolean {
+		for (const q of this.quads.ofSubject(label, id)) if (q.accessLevel === Access.private) return true;
+		return false;
 	}
 
 	get(subject: string, predicate: string, namedGraph?: string): Promise<unknown | undefined> {
@@ -733,11 +782,44 @@ export class QuadStore implements IQuadStore {
 			for (const q of this.removable(held.filter((q) => q.predicate === edge.rel && q.objectType === to.label && q.object === to.id))) this.quads.delete(q);
 			return;
 		}
+		// The audience of the record and of each record it owns is checked before any of them is removed. The owner's audience edge
+		// places what it owns in its audience, so a check after the owner's removal would read them as outside it.
+		const audience = this.levels?.writeBound().audience;
+		// A confined removal of a record this store doesn't hold is refused as one outside the audience is.
+		if (audience !== undefined && held.length === 0) throw new Error(outsideAudience(label, id, audience));
+		this.assertWritesInAudience(this.ownedClosure({ label, id }));
+		if (audience !== undefined) this.assertHoldersInAudience({ label, id }, audience);
+		await this.removeOwning({ label, id });
+	}
+
+	/** Returns `name` and each record of this store's own layer that it owns, transitively. */
+	private ownedClosure(name: TRecordName): TRecordName[] {
+		const closure = new Map<string, TRecordName>();
+		for (let pending = [name], next = pending.pop(); next !== undefined; next = pending.pop()) {
+			const key = subjectKey(next.label, next.id);
+			if (closure.has(key) || this.storeFor(next.label)) continue;
+			closure.set(key, next);
+			pending.push(...this.ownedBy(next));
+		}
+		return [...closure.values()];
+	}
+
+	/** Returns the records that the record `name` of this store's own layer owns. */
+	private ownedBy({ label, id }: TRecordName): TRecordName[] {
 		const owns = this.declarations?.().of(label)?.edges;
-		const owned = held.filter((q) => q.objectType !== undefined && owns?.[q.predicate]?.owns === true);
-		for (const q of this.removable(held)) this.quads.delete(q);
-		this.versions.removed(removal);
-		for (const q of owned) await this.remove({ label: String(q.objectType), id: String(q.object) });
+		return [...this.quads.ofSubject(label, id)]
+			.filter((q) => q.objectType !== undefined && owns?.[q.predicate]?.owns === true)
+			.map((q) => ({ label: String(q.objectType), id: String(q.object) }));
+	}
+
+	/** Removes the record `name` and each record it owns, after `remove` checked their audience. A backing store removes a record it holds. */
+	private async removeOwning(name: TRecordName): Promise<void> {
+		const backing = this.storeFor(name.label);
+		if (backing) return await backing.remove(name);
+		const owned = this.ownedBy(name);
+		for (const q of this.removableAtLevels([...this.quads.ofSubject(name.label, name.id)])) this.quads.delete(q);
+		this.versions.removed(name);
+		for (const part of owned) await this.removeOwning(part);
 	}
 
 	async all(): Promise<TQuad[]> {

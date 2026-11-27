@@ -2,6 +2,8 @@
  * A run of the cli: it parses the command line and the environment, reads the configuration its bases name, and runs their
  * features or statements, each through the ports the program's entry point builds.
  */
+import { parseEnv } from "node:util";
+import { holdEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resources.js";
 import { namesPackage, type TSpecl, type TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
@@ -11,7 +13,7 @@ import { BASE_PREFIX, CHECK_NO, CHECK_YES, INHERITED_OPTIONS, NDJSON, RECORDED_S
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { IHasOptions } from "@haibun/core/lib/astepper.js";
-import { resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
+import { HAIBUN_SITE_KEY_ENV, resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { holdModuleOptions } from "@haibun/core/lib/held-module-options.js";
 import { listedSteppers } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { getPre, getDefaultOptions, basesFrom, verifyRequiredOptions, verifyExtraOptions, errorDetail, createSteppers } from "@haibun/core/lib/domains/util.js";
@@ -28,7 +30,7 @@ import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { configFileFrom, DOTENV, getConfigFromBase, readsDotenv } from "./specl.js";
-import { unreadInherited } from "../domains/run.js";
+import { resolvedSiteKey, unreadInherited } from "../domains/run.js";
 import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/event-loop.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import { GROUP_OPTIONS } from "../domains/groups.js";
@@ -47,13 +49,16 @@ const OPTION_STATEMENT = "--statement";
  *  this option or HAIBUN_ONCE is given. */
 const OPTION_ONCE = "--once";
 
-export async function runCli(args: string[], env: NodeJS.ProcessEnv, ports: TCliPorts) {
+export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TCliPorts) {
 	if (args.includes(GROUP_OPTIONS.groups)) process.exit(await runGroups(args, ports));
 	const parsed = processArgs(args);
 	const bases = runBases(parsed.params[0], ports.fs);
 	const configBases = parsed.configLoc ? [parsed.configLoc] : bases;
 	const specl = await getSpeclOrExit(configBases, ports);
-	if (readsDotenv(specl) && ports.fs.existsSync(DOTENV)) process.loadEnvFile(DOTENV);
+	// This process's environment is a copy of the shell's, with the config's .env and env applied where the shell doesn't state a variable.
+	// process.env stays as the shell gave it, so a subprocess this process starts doesn't receive what the config states.
+	const env: NodeJS.ProcessEnv = { ...shell };
+	if (readsDotenv(specl) && ports.fs.existsSync(DOTENV)) for (const [name, value] of Object.entries(parseEnv(String(ports.fs.readFileSync(DOTENV))))) env[name] ??= value;
 	if (specl.env !== undefined) for (const [name, value] of Object.entries(specl.env)) env[name] ??= value;
 
 	if (parsed.showHelp) return await usageThenExit(specl, ports.steppers);
@@ -68,6 +73,11 @@ export async function runCli(args: string[], env: NodeJS.ProcessEnv, ports: TCli
 		const pr = new PhaseRunner();
 		protoOptions = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => processBaseEnvToOptionsAndErrors(env, specl));
 		holdModuleOptions(protoOptions.moduleOptions);
+		// The site key may name its port relative to the web server's, which only the merged options state, and the site principal is read
+		// from the environment.
+		const siteKey = env[HAIBUN_SITE_KEY_ENV];
+		if (siteKey !== undefined) env[HAIBUN_SITE_KEY_ENV] = resolvedSiteKey(siteKey, protoOptions.moduleOptions);
+		holdEnvironment(env);
 
 		world = getCliWorld(protoOptions, bases, ports);
 		pr.world = world;

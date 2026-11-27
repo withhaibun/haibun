@@ -20,6 +20,7 @@ import { Access, AccessLevelSchema, narrowerCeiling, type AccessLevel, type TTyp
 import {
 	capabilityAllows,
 	EVERY_ACTION,
+	audienceFields,
 	audienceRefused,
 	lackedAction,
 	narrowedAudience,
@@ -136,22 +137,23 @@ export const WITHOUT_READ_REFUSAL = refusalSaid(WITHOUT_READ);
 
 /** Returns the read scope at the broadest read that `held` allows, narrowed by `scope`. A scope derived from `held` itself is
  *  returned as it is, so a dispatch under the same list doesn't derive it again. Where `held` doesn't hold a read action, the
- *  scope refuses each read of records. A scope that refuses each read keeps its refusal. */
+ *  scope refuses each read of records. A scope that refuses each read keeps its refusal. Every scope keeps the audience of `scope`,
+ *  so a caller without a read action still writes within its audience. */
 function heldScope(scope: TReadScope | undefined, held: TActions): TReadScope {
 	if (scope !== undefined && held !== undefined && scope.from === held) return scope;
 	const ceiling = readCeilingOf(held);
-	if (ceiling === undefined) return { refusal: WITHOUT_READ, from: held };
+	if (ceiling === undefined) return { refusal: WITHOUT_READ, from: held, ...audienceOf(scope) };
 	if (scope !== undefined && "refusal" in scope) return scope;
 	return { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: held, ...audienceOf(scope) };
 }
 
 /** The audience a scope confines its reads to, as the fields of a scope that keeps it. */
-const audienceOf = (scope: TReadScope | undefined): { audience?: string } => (scope?.audience === undefined ? {} : { audience: scope.audience });
+const audienceOf = (scope: TReadScope | undefined): { audience?: string } => audienceFields(scope?.audience);
 
 /** Who a boundary states a call is: the actions it holds, the actions its request presented where they are narrower, as a
  *  transport's caller states them, the principal it acts as, the capabilities on which that principal's proof rests, and the
  *  audience whose private records it reads, where the boundary serves the calls of one audience. */
-type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal: string | undefined; restsOn?: TRestsOn; audience?: string };
+type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal: string | undefined; restsOn?: TRestsOn; audience?: string; ask?: string };
 
 /**
  * Returns the record of the caller a boundary states, in place of the record of the code that reached the boundary: it
@@ -162,12 +164,13 @@ type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal:
  * under this record to hold what it states rather than what that step held.
  */
 export function callerAt(caller: TBoundaryCaller): TCallContext {
-	const { held, principal, restsOn, audience } = caller;
+	const { held, principal, restsOn, audience, ask } = caller;
 	return CallContextSchema.parse({
 		capabilityAction: caller.capabilityAction ?? held,
 		held,
 		outside: true,
 		...(principal === undefined ? {} : { principal }),
+		...(ask === undefined ? {} : { ask }),
 		...(restsOn === undefined ? {} : { restsOn, delegation: restsOn.delegation }),
 		readScope: heldScope(audience === undefined ? undefined : { ceiling: undefined, audience }, held),
 	});
@@ -329,6 +332,12 @@ export function readingAsStated<T>(within: () => Promise<T>): Promise<T> {
 
 /** Returns the audience of the call in progress, as fields of the envelope to another instance. */
 export const callAudience = (): { audience?: string } => audienceOf(inCall()?.readScope);
+
+/** Returns the model's turn the call in progress runs in, as the field of an envelope that carries it to another instance. */
+export const callAsk = (): { ask?: string } => {
+	const ask = inCall()?.ask;
+	return ask === undefined ? {} : { ask };
+};
 
 /** Returns the bound of the call in progress: its ceiling, what its caller holds, and the audience it reads, where its scope names one.
  *  Throws the scope's refusal where the caller doesn't hold a read action. */

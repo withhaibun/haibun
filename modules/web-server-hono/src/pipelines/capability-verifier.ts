@@ -8,7 +8,7 @@ import type { MiddlewareHandler } from "hono";
 import { authorityRefusal, REFUSED_INVOCATION, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { sentByAnotherSite } from "@haibun/core/lib/request-context.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
-import { capabilityAllows } from "@haibun/core/lib/domains/actions.js";
+import { audienceFields, capabilityAllows } from "@haibun/core/lib/domains/actions.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { getAuthority, heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, type TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
@@ -79,7 +79,7 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 		principal: verdict.principal,
 		restsOn: verdict.restsOn,
 		// A capability over one audience confines its holder's reads to that audience on every path.
-		...(verdict.audience === undefined ? {} : { audience: verdict.audience }),
+		...audienceFields(verdict.audience),
 	};
 }
 

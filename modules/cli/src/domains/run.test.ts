@@ -1,0 +1,10 @@
+import { describe, expect, it } from "vitest";
+import { INSTANCE_PORT_ENV, resolvedSiteKey } from "./run.js";
+
+describe("a site key", () => {
+	it("resolves a port it states relative to the web server's against the web server's stated port", () => {
+		expect(resolvedSiteKey("did:web:127.0.0.1%3Aself+10", { [INSTANCE_PORT_ENV]: "8401" })).toBe("did:web:127.0.0.1%3A8411");
+		expect(resolvedSiteKey("did:web:127.0.0.1%3A8411", {}), "a key that names its port").toBe("did:web:127.0.0.1%3A8411");
+		expect(() => resolvedSiteKey("did:web:127.0.0.1%3Aself", {}), "a relative port without the server's").toThrow(`${INSTANCE_PORT_ENV} isn't stated`);
+	});
+});

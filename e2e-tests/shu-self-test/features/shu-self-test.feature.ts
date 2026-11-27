@@ -6,7 +6,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { SHU_TAG } from "@haibun/shu/domains/elements.js";
-import { createStepUI, paneOfComponent, registerTestIds, tapPane } from "@haibun/shu/test/step-ui.js";
+import { configuredServiceHost, createStepUI, paneOfComponent, registerTestIds, tapPane } from "@haibun/shu/test/step-ui.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
@@ -24,7 +24,7 @@ const { note } = withAction(new ResourcesStepper());
 const { feature, scenario } = withAction(new Haibun());
 const { enterStepMode, passesStepForm, chooseGraphLabel, collapseActionsBar } = createStepUI(wp);
 
-const host = "http://localhost:8239";
+const host = configuredServiceHost();
 const IDS = SHU_TEST_IDS;
 const q = (text: string): string => `"${text}"`;
 /** A line that waits for the element with the test id to attach. A bare test id locates by test id, which waits until it is

@@ -209,6 +209,15 @@ describe("runCli", () => {
 		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(0));
 		await expect(lib.runCli(s("--config modules/cli/test --show-steppers"), {}, cliPorts())).rejects.toThrow("exit with code 0");
 	});
+	it("applies its config's env to this process's own environment, and leaves the shell's environment as it was given, which a subprocess receives", async () => {
+		const dir = testTempDir("config-env");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ env: { HAIBUN_TEST_CONFIG_STATED: "from the config" }, steppers: ["variables-stepper"] }));
+		const shell: NodeJS.ProcessEnv = {};
+		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(0));
+		await expect(lib.runCli(s(`--config ${dir} --show-steppers`), shell, cliPorts())).rejects.toThrow("exit with code 0");
+		expect(shell, "the shell's environment").toEqual({});
+		expect(process.env.HAIBUN_TEST_CONFIG_STATED, "this process's environment").toBeUndefined();
+	});
 	it("fails without a config", async () => {
 		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(1));
 		await expect(lib.runCli(s("--config nowhere/noway"), {}, cliPorts())).rejects.toThrow("exit with code 1");

@@ -60,10 +60,16 @@ export type TRestsOn = z.infer<typeof RestsOnSchema>;
 export type TChain = Pick<TRestsOn, "capabilities" | "expires">;
 
 /** A verifier's verdict. An `ok` verdict states the principal that proved the evidence, the actions the chain allows, the action an
- *  invocation invoked, and `restsOn`. It states `audience` when the chain's capability has a narrower target than its root. A member's
- *  capability over a group is one example, and its holder reads that group's private records only. A verdict that isn't `ok` states why
- *  the verifier refused the evidence. */
-export type TVerdict = { ok: true; principal?: string; allowedAction?: string[]; invoked?: string; restsOn?: TRestsOn; audience?: string } | { ok: false; error: string };
+ *  invocation invoked, and `restsOn`. A verifier states `invocationTarget` when the chain's capability has a narrower target than its
+ *  root, as ZCAP-LD attenuates a target by its path. `SessionAuthority` states `audience` where that target is the audience a registered
+ *  scope names, such as a group, and its holder then reads that audience's private records only. A target narrowed to another path
+ *  doesn't state an audience. A verdict that isn't `ok` states why the verifier refused the evidence. */
+export type TVerdict =
+	| { ok: true; principal?: string; allowedAction?: string[]; invoked?: string; restsOn?: TRestsOn; invocationTarget?: string; audience?: string }
+	| { ok: false; error: string };
+
+/** Returns the audience that a registered scope names for the capability target `target`, or undefined where the scope doesn't name it. */
+export type TAudienceScope = (target: string) => string | undefined;
 
 /**
  * Verifies whether evidence supports what it claims, and returns what it supports. A request's verdict lists every action
@@ -125,6 +131,9 @@ export interface IAuthorityInvoker {
  */
 export interface IAuthority {
 	registerVerifier(verifier: IAuthorityVerifier): void;
+	/** Registers the audiences that the scoped paths under `route` name. A verdict whose capability targets one of them states it as its
+	 *  audience. A second registration under `route` replaces the first. */
+	registerAudienceScope(route: string, scope: TAudienceScope): void;
 	registerInvoker(invoker: IAuthorityInvoker): void;
 	/** Returns the registered verifier's delegations to a key. It reads them as the instance, and returns empty delegations
 	 *  where a verifier isn't registered. */

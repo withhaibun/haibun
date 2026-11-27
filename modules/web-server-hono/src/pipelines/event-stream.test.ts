@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ACTUALITY_HEADER, SSE_ROUTE } from "@haibun/core/lib/rpc-wire.js";
-import { FOLLOWS_THE_RUN } from "@haibun/core/lib/domains/actions.js";
+import { FOLLOWS_THE_RUN, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { LogEvent } from "@haibun/core/lib/domains/protocol.js";
 import { eventHubOfTest, getDefaultWorld } from "@haibun/core/lib/test/lib.js";
@@ -30,7 +30,9 @@ const following: TCapabilityVerifier = {
 };
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-const eventOf = (id: string) => LogEvent.parse({ id, timestamp: Date.now(), kind: "log", level: "info", message: id, accessLevel: Access.public });
+/** A log event named `id`, at `accessLevel`. */
+const eventAt = (id: string, accessLevel: string) => LogEvent.parse({ id, timestamp: Date.now(), kind: "log", level: "info", message: id, accessLevel });
+const eventOf = (id: string) => eventAt(id, Access.public);
 
 /** Reads `count` messages from a stream's reader, or fewer where the stream ends first, and returns each event's id. */
 async function idsRead(reader: ReadableStreamDefaultReader<Uint8Array>, count: number): Promise<{ ids: string[]; ended: boolean }> {
@@ -91,6 +93,25 @@ describe("the event stream's followers", () => {
 		expect(read.ended, "the stream ended the follower").toBe(true);
 		expect(read.ids.length).toBeLessThan(sent.length);
 		expect(read.ids).toEqual(sent.slice(0, read.ids.length));
+	});
+});
+
+describe("a follower confined to an audience", () => {
+	it("receives the public events alone, since an event doesn't state the audience of its record", async () => {
+		const world = getDefaultWorld();
+		const store = storeDeclaring({ [EndpointLabels.Endpoint]: {} });
+		const server = new ServerHono(eventHubOfTest(), "/tmp", () => store, { origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined });
+		const confined = { allowedAction: [FOLLOWS_THE_RUN], held: [FOLLOWS_THE_RUN, readAction(Access.private)], audience: "https://a.example/actors/circle" };
+		const verifier: TCapabilityVerifier = { ...following, allowing: () => Promise.resolve(confined) };
+		const transport = new SSETransport({ webserver: server, eventLogger: eventHubOfTest(), runtime: world.runtime, verifier, writesInFlight: WRITES_IN_FLIGHT });
+		const res = await server.app.request(SSE_ROUTE, { headers: { [ACTUALITY_HEADER]: world.runtime.actualityId } });
+		if (!res.body) throw new Error("the stream's response doesn't carry a body");
+		const reader = res.body.getReader();
+		transport.sendEvent(eventAt("private", Access.private));
+		transport.sendEvent(eventOf("public"));
+		expect(await idsRead(reader, 1)).toEqual({ ids: ["public"], ended: false });
+		await reader.cancel();
+		await server.close();
 	});
 });
 

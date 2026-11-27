@@ -24,3 +24,17 @@ export function requiredModuleOption(name: string): string {
 	if (value === undefined || value === "") throw new Error(`${name} isn't set. Set it in the moduleOptions of the config of this group, or in the environment.`);
 	return value;
 }
+
+/** The environment this process runs with, which the command line holds. */
+let heldEnvironmentOfRun: Record<string, string | undefined> | undefined;
+
+/** Holds `env`, the environment this process runs with: the shell's, with its config's `.env` and env applied where the shell doesn't
+ *  state a variable. The command line holds it and leaves `process.env` as the shell gave it, so a subprocess this process starts
+ *  doesn't receive what the config states. */
+export function holdEnvironment(env: Record<string, string | undefined>): void {
+	heldEnvironmentOfRun = { ...env };
+}
+
+/** Returns the environment this process runs with: the one the command line holds, or `process.env` in a process the command line didn't
+ *  start, such as a test runner's, whose environment is the shell's alone. */
+export const heldEnvironment = (): Record<string, string | undefined> => (heldEnvironmentOfRun === undefined ? process.env : heldEnvironmentOfRun);

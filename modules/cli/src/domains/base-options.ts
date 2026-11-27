@@ -33,7 +33,8 @@ export class BaseOptions implements IHasOptions {
 			desc: "the module options a supervisor's environment passed to this process, comma-separated, which the process leaves unread without a warning where it doesn't load their stepper. A supervisor sets it",
 			parse: (input: string) => (input === "" ? { parseError: `${INHERITED_OPTIONS} lists the module options a supervisor passed, and is empty` } : { result: input.split(",") }),
 		},
-		LOG_LEVEL: { desc: SHOWN_LOG_LEVELS.join(", "), parse: (result: string) => optionOrError(result, [...SHOWN_LOG_LEVELS]) },
+		// A run applies its log level to each process it starts.
+		LOG_LEVEL: { desc: SHOWN_LOG_LEVELS.join(", "), inherited: true, parse: (result: string) => optionOrError(result, [...SHOWN_LOG_LEVELS]) },
 		ENV: {
 			desc: "pass variables: var=value[,var2=value]",
 			parse: (input: string, cur: TEnvVariables) => {
@@ -122,3 +123,7 @@ export function processBaseEnvToOptionsAndErrors(env: TEnv, specl: TSpecl): TPro
 
 	return { options: BaseOptionsSchema.parse(options), moduleOptions };
 }
+
+/** Returns the environment names of the base options that declare `inherited`, which a process passes to each child it starts. */
+export const inheritedBaseOptionNames = (): string[] =>
+	Object.entries(BaseOptions.options).flatMap(([name, option]) => ("inherited" in option && option.inherited === true ? [`${BASE_PREFIX}${name}`] : []));

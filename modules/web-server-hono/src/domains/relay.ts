@@ -4,28 +4,49 @@
  * port as the origin an instance serves, so the exchanges a feature reads from its relays are a complete list of what crossed between
  * the instances behind them, read from outside the instances.
  */
+import { SELF_PORT, selfPortOffset } from "@haibun/core/lib/domains/self-port.js";
 import { z } from "zod";
 
 /** The domain of the exchanges every relay of this process holds, whose members a quantifier ranges over. */
 export const RELAYED_EXCHANGES = "relayed exchanges";
-/** A relay a config states: the port it listens on, and the origin that receives each request it forwards. */
+/** A relay a config states, after any `self` or `self+<offset>` ports resolve: the listening port and target origin. */
 export type TRelayed = { readonly port: number; readonly target: string };
-/** How a config states its relays: `port=origin` pairs, separated by commas. */
-export const RELAYS_FORMAT = "port=origin pairs separated by commas, such as 8411=http://127.0.0.1:8401";
+/** A parsed relay entry before `self` / `self+<offset>` resolution. */
+export type TRelayedSpec = { readonly port: string; readonly target: string };
+/** How a config states its relays: `port=origin` pairs, separated by commas. A port or a target may name a port relative to this process's
+ *  web server, as `self` or `self+<offset>`. */
+export const RELAYS_FORMAT = `port=origin (or ${SELF_PORT}[+<offset>]) pairs separated by commas, such as 8411=http://127.0.0.1:8401`;
 
 /** Parses the relays a config states, or returns why the text isn't relays. */
-export function parsedRelays(text: string): { result: TRelayed[] } | { parseError: string } {
-	const relays: TRelayed[] = [];
+export function parsedRelays(text: string): { result: TRelayedSpec[] } | { parseError: string } {
+	const relays: TRelayedSpec[] = [];
+	const seenPorts = new Set<string>();
 	for (const pair of text.split(",").map((part) => part.trim())) {
 		const [port, target, ...rest] = pair.split("=");
 		const listening = Number(port);
-		if (rest.length > 0 || target === undefined || !Number.isInteger(listening) || listening <= 0 || !URL.canParse(target))
-			return { parseError: `"${pair}" isn't a relay. State the relays as ${RELAYS_FORMAT}` };
-		relays.push({ port: listening, target });
+		const validPort = port !== undefined && (selfPortOffset(port) !== undefined || (Number.isInteger(listening) && listening > 0));
+		const validTarget = target !== undefined && (selfPortOffset(target) !== undefined || URL.canParse(target));
+		if (rest.length > 0 || !validPort || !validTarget) return { parseError: `"${pair}" isn't a relay. State the relays as ${RELAYS_FORMAT}` };
+		if (seenPorts.has(port)) return { parseError: `the relays state a port twice: ${port}. Give each relay its own port` };
+		seenPorts.add(port);
+		relays.push({ port, target });
 	}
-	const ports = relays.map(({ port }) => port);
-	if (new Set(ports).size !== ports.length) return { parseError: `the relays state a port twice: ${ports.join(", ")}. Give each relay its own port` };
 	return { result: relays };
+}
+
+/** Resolves `self` and `self+<offset>` relay specs against `selfPort` (when a web server is present). */
+export function resolveRelays(specs: readonly TRelayedSpec[], selfPort: number | undefined): TRelayed[] {
+	const resolved = specs.map(({ port, target }) => {
+		const portOffset = selfPortOffset(port);
+		const targetOffset = selfPortOffset(target);
+		if ((portOffset !== undefined || targetOffset !== undefined) && selfPort === undefined) throw new Error(`relay ${port}=${target} requires WebServerStepper`);
+		const resolvedPort = portOffset !== undefined ? (selfPort as number) + portOffset : Number(port);
+		const resolvedTarget = targetOffset !== undefined ? `http://127.0.0.1:${(selfPort as number) + targetOffset}` : target;
+		return { port: resolvedPort, target: resolvedTarget };
+	});
+	const ports = resolved.map(({ port }) => port);
+	if (new Set(ports).size !== ports.length) throw new Error(`the relays state a port twice: ${ports.join(", ")}. Give each relay its own port`);
+	return resolved;
 }
 
 const HeadersSchema = z.record(z.string(), z.string());

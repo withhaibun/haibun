@@ -4,21 +4,20 @@
  */
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { z } from "zod";
-import { BASE_PREFIX, INHERITED_OPTIONS, MODULE_OPTION_PREFIX, NDJSON, ONCE, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, INHERITED_OPTIONS, MODULE_OPTION_PREFIX, NDJSON, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { StepFailureSchema } from "@haibun/core/lib/actuality/domains/step-failure.js";
-import { HAIBUN_HOST_ID_ENV } from "@haibun/core/lib/domains/host-id.js";
+import { HAIBUN_HOST_ID_ENV, HAIBUN_SITE_KEY_ENV } from "@haibun/core/lib/domains/host-id.js";
+import { namesSelfPort, withSelfPorts } from "@haibun/core/lib/domains/self-port.js";
 import { NameSchema } from "@haibun/core/lib/domains/domains.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 
-/** Environment names of the per-process options that core owns: whether a process stays up, and whether it skips a group
- *  that passed. NDJSON_ENV selects NDJSON events on a child's output. `HAIBUN_HOST_ID_ENV` holds a process's host id.
- *  Each other per-process option declares itself (see `perProcessOptionNames`). */
+/** Environment names of the options a process sets for a child it starts: whether the child stays up, whether it skips a group that
+ *  passed, and NDJSON events on its output. `HAIBUN_HOST_ID_ENV` holds a process's host id. */
 const STAY_ENV = `${BASE_PREFIX}${STAY}`;
-const ONCE_ENV = `${BASE_PREFIX}${ONCE}`;
 const NDJSON_ENV = `${BASE_PREFIX}${NDJSON}`;
 const INHERITED_OPTIONS_ENV = `${BASE_PREFIX}${INHERITED_OPTIONS}`;
 /** The environment name of a process's key, which names its actuality and so its records. */
@@ -31,6 +30,16 @@ export const KEY_ENV = `${BASE_PREFIX}KEY`;
  * steppers the launcher registers.
  */
 export const INSTANCE_PORT_ENV = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_PORT`;
+
+/** Returns the site key `siteKey` with each port it names relative to the web server's own resolved against the port `moduleOptions`
+ *  state, as `did:web:127.0.0.1%3Aself+10` names the relay before the web server. Throws where it names one and the options don't
+ *  state the port. */
+export function resolvedSiteKey(siteKey: string, moduleOptions: Record<string, string | undefined>): string {
+	if (!namesSelfPort(siteKey)) return siteKey;
+	const port = moduleOptions[INSTANCE_PORT_ENV];
+	if (port === undefined) throw new Error(`${HAIBUN_SITE_KEY_ENV} "${siteKey}" names a port relative to the web server's, and ${INSTANCE_PORT_ENV} isn't stated. State the port`);
+	return withSelfPorts(siteKey, Number(port));
+}
 
 /** The number of characters of a run's output that RunTail keeps. RunTail drops older output. A read from a cursor
  *  before the kept output returns the dropped count, so a gap doesn't read as complete output. */
@@ -118,34 +127,60 @@ export class RunTail {
 	}
 }
 
+/** The operating system's variables a child receives, which node, a browser and a terminal read to run: where programs and the user's
+ *  files are, the user, the locale and time zone, the temporary directory, the display a headed browser opens on, where browsers are
+ *  installed, and the terminal's colours. A child doesn't receive the shell's other variables, so a secret in the shell, such as an API
+ *  key or a cloud credential, stays with this process. A child that needs one states it in its own config or `.env`. */
+const OS_VARIABLES = new Set([
+	"PATH",
+	"HOME",
+	"USER",
+	"LOGNAME",
+	"SHELL",
+	"LANG",
+	"LANGUAGE",
+	"TZ",
+	"TMPDIR",
+	"TMP",
+	"TEMP",
+	"TERM",
+	"NODE_ENV",
+	"DISPLAY",
+	"WAYLAND_DISPLAY",
+	"XDG_RUNTIME_DIR",
+	"DBUS_SESSION_BUS_ADDRESS",
+	"PLAYWRIGHT_BROWSERS_PATH",
+	"CI",
+	"FORCE_COLOR",
+	"NO_COLOR",
+	"SYSTEMROOT",
+	"USERPROFILE",
+	"APPDATA",
+	"LOCALAPPDATA",
+]);
+/** The prefix of the locale variables, which a child receives with the other variables of `OS_VARIABLES`. */
+const LOCALE_PREFIX = "LC_";
+
 /**
- * Returns the environment of a child process. `port` sets the port the child's web server listens on, so two children
- * can execute at once. `standing` sets whether the child stays up after its features finish.
- * The two are independent: a run can take another port and still end when its features finish.
- * This function sets both rather than letting the child inherit them. An inherited port would put the child on the
- * supervisor's own port, and an inherited STAY would keep the child up indefinitely when the supervisor stays up.
+ * Returns the environment of a child process, built from `shell`, the environment the shell gave this process, which `process.env` holds unchanged. The child receives the
+ * operating system's variables of `OS_VARIABLES`, and of haibun's options only those `inherited` names, the options that declare
+ * themselves inherited. Every other variable stays with this process, so a child takes its port, identity, origins, store, keys and
+ * secrets from its own configuration, and doesn't receive what this process's shell, `.env` or config's env state. `port` sets the port the child's web server listens on, so two children can execute
+ * at once, and `standing` sets whether the child stays up after its features finish. `hostId` sets the child's host id.
  */
-export function runEnvironment(inherited: NodeJS.ProcessEnv, port: number, standing: boolean, hostId: number | undefined, perProcess: string[]): NodeJS.ProcessEnv {
-	const env = { ...inherited };
-	// A child doesn't inherit a per-process option. Each option declares that it is per-process.
-	for (const name of perProcess) delete env[name];
-	delete env[STAY_ENV];
-	delete env[ONCE_ENV];
-	delete env[HAIBUN_HOST_ID_ENV];
-	// The child inherits the supervisor's module options, some of which name a stepper the child doesn't load, so it reads which it
-	// inherited, and leaves those unread without a warning.
-	delete env[INHERITED_OPTIONS_ENV];
-	const passed = Object.keys(env).filter((option) => option.startsWith(MODULE_OPTION_PREFIX));
-	if (passed.length > 0) env[INHERITED_OPTIONS_ENV] = passed.join(",");
-	// The child's web server takes the given port. Another per-process port, such as a monitor's, stays unset, since two
-	// servers in one child can't share a port.
+export function runEnvironment(shell: NodeJS.ProcessEnv, port: number, standing: boolean, hostId: number | undefined, inherited: readonly string[]): NodeJS.ProcessEnv {
+	const passed = new Set(inherited);
+	const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(shell).filter(([name]) => passed.has(name) || OS_VARIABLES.has(name) || name.startsWith(LOCALE_PREFIX)));
+	// A child that doesn't load an inherited option's stepper leaves the option unread, so it reads which options it inherited.
+	const options = Object.keys(env).filter((option) => option.startsWith(MODULE_OPTION_PREFIX));
+	if (options.length > 0) env[INHERITED_OPTIONS_ENV] = options.join(",");
 	if (port > 0) env[INSTANCE_PORT_ENV] = String(port);
 	if (standing) env[STAY_ENV] = STAY_ALWAYS;
-	// A child with a host id is a separate host. Its seqPaths identify the host that produced them, and this process
-	// can register its steps under that id.
+	// A child with a host id is a separate host. Its seqPaths identify the host that produced them, and this process can register its
+	// steps under that id.
 	if (hostId !== undefined) env[HAIBUN_HOST_ID_ENV] = String(hostId);
-	// This process reads the child's output, so the child writes its events as well as its formatted log. Only the
-	// events carry the failures, their seqPaths and the final outcome.
+	// This process reads the child's output, so the child writes its events as well as its formatted log. Only the events carry the
+	// failures, their seqPaths and the final outcome.
 	env[NDJSON_ENV] = "true";
 	return env;
 }

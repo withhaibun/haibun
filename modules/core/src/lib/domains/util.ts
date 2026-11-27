@@ -222,18 +222,16 @@ export function getStepperOptionName(stepper: AStepper | CStepper, name: string)
 }
 
 /**
- * Returns the environment names of the given steppers' options that declare `perProcess`.
- *
- * A process that starts another process removes these names from the child's environment. The child process then takes its own
- * value of each option. A listening port and an identity are such options. An option declares `perProcess` in its own definition,
- * so this function reads the definitions and doesn't list option names.
+ * Returns the environment names of the given steppers' options that declare `inherited`. A process that starts another passes only
+ * these of its options to the child. An option declares `inherited` in its own definition, so this function reads the definitions and
+ * doesn't list option names.
  */
-export function perProcessOptionNames(steppers: AStepper[]): string[] {
+export function inheritedOptionNames(steppers: AStepper[]): string[] {
 	const names: string[] = [];
 	for (const stepper of steppers) {
 		const options = (stepper as AStepper & IHasOptions).options;
 		if (!options) continue;
-		for (const [name, option] of Object.entries(options)) if (option.perProcess) names.push(getStepperOptionName(stepper, name));
+		for (const [name, option] of Object.entries(options)) if (option.inherited) names.push(getStepperOptionName(stepper, name));
 	}
 	return names;
 }

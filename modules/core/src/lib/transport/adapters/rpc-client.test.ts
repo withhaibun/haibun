@@ -54,18 +54,18 @@ describe("RpcClient.call", () => {
 		expect(body.under).toEqual([0, 1, 2, 3]);
 	});
 
-	it("carries the caller's audience, which confines the host's reads", async () => {
+	it("carries the caller's audience and turn, which confine the host's reads and posts", async () => {
 		const CIRCLE = "https://a.example/actors/circle";
 		const { fetchImpl, calls } = makeFakeFetch([
 			{ ok: true, bodyText: "{}" },
 			{ ok: true, bodyText: "{}" },
 		]);
 		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
-		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE });
+		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, ask: "turn-1" });
 		await runInCall(confined, () => client.call("Stepper-read", {}, z.object({}), undefined));
 		await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => client.call("Stepper-read", {}, z.object({}), undefined));
-		expect(JSON.parse(String(itemAt(calls, 0).init?.body))).toMatchObject({ readingAt: Access.private, audience: CIRCLE });
-		expect(JSON.parse(String(itemAt(calls, 1).init?.body)), "a caller without an audience").not.toHaveProperty("audience");
+		expect(JSON.parse(String(itemAt(calls, 0).init?.body)), "a model's turn confined to an audience").toMatchObject({ readingAt: Access.private, audience: CIRCLE, ask: "turn-1" });
+		expect(Object.keys(JSON.parse(String(itemAt(calls, 1).init?.body))), "a caller outside a turn, without an audience").not.toEqual(expect.arrayContaining(["audience", "ask"]));
 	});
 
 	it("signs a call that invokes an action over the address, the method and the body it sends", async () => {

@@ -6,6 +6,7 @@
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import type { TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import type { TAudienceScope } from "@haibun/core/lib/domains/authority-types.js";
 import type { TAuthorizedRequest, TRoutePurpose } from "../ports.js";
 
 /** The runtime key that holds the event stream of the feature in progress. */
@@ -34,6 +35,33 @@ export type TCallGuard = (call: TScopedCall) => Promise<TRpcRefusal | undefined>
 /** The scope of a path's calls: the guard each call is held to, and the audience the path's parameters name, such as a group's actor
  *  URI, whose private records alone the calls read. */
 export type TCallScope = { guard: TCallGuard; audience: (path: Record<string, string>) => string };
+
+/** The marker of a route segment that names a parameter, as in `/actors/:identifier`. */
+const ROUTE_PARAMETER = ":";
+
+/** Returns the parameters that `route` reads from `pathname`, or undefined where `pathname` isn't a path of `route`. */
+export function routeParameters(route: string, pathname: string): Record<string, string> | undefined {
+	const routeParts = route.split("/");
+	const pathParts = pathname.split("/");
+	if (routeParts.length !== pathParts.length) return undefined;
+	const parameters: Record<string, string> = {};
+	for (const [index, part] of routeParts.entries()) {
+		const given = pathParts[index];
+		if (given === undefined) return undefined;
+		if (part.startsWith(ROUTE_PARAMETER)) parameters[part.slice(ROUTE_PARAMETER.length)] = decodeURIComponent(given);
+		else if (part !== given) return undefined;
+	}
+	return parameters;
+}
+
+/** Returns the audience scope of the scoped path `route`: a capability target is that audience where it is a path of `route` and
+ *  `audience` names it as the audience of that path. */
+export const audienceScopeOf =
+	(route: string, audience: TCallScope["audience"]): TAudienceScope =>
+	(target) => {
+		const parameters = routeParameters(route, new URL(target).pathname);
+		return parameters !== undefined && audience(parameters) === target ? target : undefined;
+	};
 
 /**
  * A stepper that serves actuality's steps through a transport of its own. The Executor attaches each one to actuality's

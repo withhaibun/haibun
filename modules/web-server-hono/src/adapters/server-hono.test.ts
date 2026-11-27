@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ServerHono } from "./server-hono.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
-import { EndpointLabels, misdirected, REQUEST_BODY_LIMIT_BYTES } from "../domains/web-server.js";
+import { EndpointLabels, misdirected, PRESENTED_AUTHORITY_HEADER, REQUEST_BODY_LIMIT_BYTES, UNPROVED_BODY_LIMIT_BYTES } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { whyNotSignedInOnly } from "./auth.js";
@@ -199,14 +199,17 @@ describe("ServerHono", () => {
 			expect(await (await fetch(`http://127.0.0.1:${port}/public`)).json()).toEqual({ read: Access.public, authorized: [readAction(Access.public)] });
 		});
 
-		it("refuses a body past its limit before a route reads it", async () => {
+		it("refuses a body past its limit before a route reads it, with a smaller limit for a request without a proof", async () => {
 			let read = false;
 			server.addRoute("post", "/takes", P, async (c) => {
 				read = true;
 				return c.text(await c.req.text());
 			});
-			const answered = await server.app.request("/takes", { method: "POST", body: "x".repeat(REQUEST_BODY_LIMIT_BYTES + 1) });
-			expect([answered.status, read]).toEqual([413, false]);
+			const proving = { [PRESENTED_AUTHORITY_HEADER]: "a proof" };
+			const past = await server.app.request("/takes", { method: "POST", headers: proving, body: "x".repeat(REQUEST_BODY_LIMIT_BYTES + 1) });
+			expect([past.status, read], "a request that presents a proof, past the request limit").toEqual([413, false]);
+			const unproved = await server.app.request("/takes", { method: "POST", body: "x".repeat(UNPROVED_BODY_LIMIT_BYTES + 1) });
+			expect([unproved.status, read], "a request without a proof, past the smaller limit").toEqual([413, false]);
 			expect((await server.app.request("/takes", { method: "POST", body: "within" })).status).toBe(200);
 		});
 

@@ -22,6 +22,7 @@ import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
 import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { isDev, PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { namedOrigin } from "@haibun/core/lib/request-context.js";
+import { withSelfPorts } from "@haibun/core/lib/domains/self-port.js";
 import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The port the web server listens on where its PORT option isn't set. */
@@ -37,15 +38,32 @@ export const WEB_SERVER_ORIGINS_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_ST
 /** What the ORIGINS option holds, and an example, which each refusal of its value states. */
 const ORIGINS_HOLD = `${WEB_SERVER_ORIGINS_OPTION} holds each address the server is reached at with its scheme, comma-separated, such as https://example.org or http://localhost:8123`;
 
-/** The origins an ORIGINS value names. Throws, naming the entry, where an entry isn't an http or https origin. */
-export function originList(input: string): string[] {
+/** Returns the port the web server listens on, as `moduleOptions` state it, or `DEFAULT_PORT` where its PORT option isn't set. */
+export function statedPort(moduleOptions: Record<string, string | undefined>): number {
+	const stated = moduleOptions[WEB_SERVER_PORT_OPTION];
+	const port = stated === undefined ? DEFAULT_PORT : Number(stated);
+	if (!Number.isInteger(port) || port <= 0) throw new Error(`${WEB_SERVER_PORT_OPTION} "${stated}" must be a positive integer`);
+	return port;
+}
+
+/** Returns the origins the web server's ORIGINS option states in `moduleOptions`, each `self` port resolved against its PORT. Returns an
+ *  empty list where the option isn't set. */
+export const statedOrigins = (moduleOptions: Record<string, string | undefined>): string[] => {
+	const stated = moduleOptions[WEB_SERVER_ORIGINS_OPTION];
+	return stated === undefined ? [] : originList(stated, statedPort(moduleOptions));
+};
+
+/** The origins an ORIGINS value names, each `:self` or `:self+<offset>` port resolved against `selfPort`, the web server's own port.
+ *  Throws, naming the entry, where an entry isn't an http or https origin. */
+export function originList(input: string, selfPort: number): string[] {
 	return input
 		.split(",")
 		.map((entry) => entry.trim())
 		.filter((entry) => entry.length > 0)
 		.map((entry) => {
-			const url = URL.canParse(entry) ? new URL(entry) : undefined;
-			if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== entry.replace(/\/$/, "")) throw new Error(`"${entry}" isn't an origin. ${ORIGINS_HOLD}.`);
+			const resolved = withSelfPorts(entry, selfPort);
+			const url = URL.canParse(resolved) ? new URL(resolved) : undefined;
+			if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== resolved.replace(/\/$/, "")) throw new Error(`"${entry}" isn't an origin. ${ORIGINS_HOLD}.`);
 			return url.origin;
 		});
 }
@@ -126,6 +144,13 @@ export const EndpointLabels = { Endpoint: ENDPOINT_LABEL } as const;
 /** The most a request's body may hold, which the server refuses before it reads more: a file a person keeps travels as a
  *  data address inside a call, so the limit is set by the files a deployment keeps, not by a step's arguments. */
 export const REQUEST_BODY_LIMIT_BYTES = 64 * 1024 * 1024;
+/** The most the body of a request that doesn't present a proof may hold. Such a request carries a call's envelope alone, since a file
+ *  travels in a call that proves its caller, so an unproved caller can't hold the server reading a large body before it is refused. */
+export const UNPROVED_BODY_LIMIT_BYTES = 64 * 1024;
+
+/** Returns the most a request's body may hold: the request limit where the request presents a proof, and the unproved limit where it
+ *  doesn't. */
+export const bodyLimitOf = (presentsProof: boolean): number => (presentsProof ? REQUEST_BODY_LIMIT_BYTES : UNPROVED_BODY_LIMIT_BYTES);
 
 /** Whether a host name or address is this machine's loopback. */
 export const isLoopback = (host: string): boolean => host === "localhost" || host === "::1" || host === "[::1]" || IPV4_LOOPBACK.test(host);

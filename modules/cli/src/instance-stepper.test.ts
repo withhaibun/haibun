@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import InstanceStepper, { type TRun } from "./instance-stepper.js";
 import { RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
+import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { verifiedRun } from "./pipelines/run-conditions.js";
 import { supervisorPorts } from "./root.js";
 import { execFileSync } from "node:child_process";
@@ -313,35 +314,51 @@ describe("what a run is started with", () => {
 		expect(runEnvironment({}, 0, false, undefined, []).HAIBUN_NDJSON).toBe("true");
 	});
 
-	it("determines the child's port, host id, stay and once options, and doesn't pass on the supervisor's", () => {
-		// The caller passes runEnvironment the names of the options that declare themselves per-process. The web server's
-		// port option is one of them. `perProcess` holds its name here in place of that declaration.
-		const perProcess = ["HAIBUN_O_WEBSERVERSTEPPER_PORT"];
-		const supervisorEnv = { HAIBUN_O_WEBSERVERSTEPPER_PORT: "8290", HAIBUN_STAY: "always", HAIBUN_HOST_ID: "1", HAIBUN_ONCE: "true", HAIBUN_KEY: "kept" };
-		const reported = { HAIBUN_KEY: "kept", HAIBUN_NDJSON: "true" };
-		expect(runEnvironment(supervisorEnv, 0, false, undefined, perProcess), "a run that ends with its features serves on the ports its features declare").toEqual(reported);
-		expect(runEnvironment(supervisorEnv, 8331, false, undefined, perProcess), "a port of its own doesn't keep it running").toEqual({
-			...reported,
-			HAIBUN_O_WEBSERVERSTEPPER_PORT: "8331",
+	it("passes the operating system's variables and the options that declare themselves inherited, and keeps every other variable", () => {
+		const shell = {
+			PATH: "/usr/bin",
+			HOME: "/home/a",
+			LC_ALL: "en_CA.UTF-8",
+			OPENAI_API_KEY: "a secret",
+			OWNER_KEYS: "did:key:owner",
+			HAIBUN_SITE_KEY: "did:web:127.0.0.1%3A8411",
+			HAIBUN_KEY: "kept",
+			HAIBUN_ENV: "A=1",
+			HAIBUN_RUN_POLICY: "place a:read",
+			HAIBUN_STAY: "always",
+			HAIBUN_HOST_ID: "1",
+			HAIBUN_ONCE: "true",
+			HAIBUN_LOG_LEVEL: "debug",
+			HAIBUN_O_WEBSERVERSTEPPER_PORT: "8290",
+			HAIBUN_O_WEBSERVERSTEPPER_ORIGINS: "https://a.example",
+			HAIBUN_O_GRAPHSTEPPER_PERSIST: "/data",
+			HAIBUN_O_WEBPLAYWRIGHT_HEADLESS: "true",
+		};
+		const inherited = ["HAIBUN_LOG_LEVEL", "HAIBUN_O_WEBPLAYWRIGHT_HEADLESS"];
+		expect(runEnvironment(shell, 0, false, undefined, inherited), "a run that ends with its features").toEqual({
+			PATH: "/usr/bin",
+			HOME: "/home/a",
+			LC_ALL: "en_CA.UTF-8",
+			HAIBUN_LOG_LEVEL: "debug",
+			HAIBUN_O_WEBPLAYWRIGHT_HEADLESS: "true",
+			HAIBUN_INHERITED_OPTIONS: "HAIBUN_O_WEBPLAYWRIGHT_HEADLESS",
+			HAIBUN_NDJSON: "true",
 		});
-		expect(
-			runEnvironment({ ...supervisorEnv, HAIBUN_O_MONITORSTEPPER_PORT: "7777" }, 8331, false, undefined, [...perProcess, "HAIBUN_O_MONITORSTEPPER_PORT"]),
-			"a port the supervisor holds for its monitor isn't passed on or set to the run's port",
-		).toEqual({ ...reported, HAIBUN_O_WEBSERVERSTEPPER_PORT: "8331" });
-		expect(
-			runEnvironment({ HAIBUN_O_WEBPLAYWRIGHT_HEADLESS: "true", HAIBUN_INHERITED_OPTIONS: "HAIBUN_O_GONE_X" }, 0, false, undefined, []).HAIBUN_INHERITED_OPTIONS,
-			"the module options a child inherited, which it leaves unread where it doesn't load their stepper, read from its own environment",
-		).toBe("HAIBUN_O_WEBPLAYWRIGHT_HEADLESS");
-		expect(
-			runEnvironment({}, 8331, false, undefined, []).HAIBUN_O_WEBSERVERSTEPPER_PORT,
-			"an instance serves on the port it was given, whether or not the launcher holds a web server of its own",
-		).toBe("8331");
-		expect(runEnvironment(supervisorEnv, 8331, true, 9, perProcess), "a standing run serves on its port, takes its own host id, and stays up").toEqual({
-			...reported,
+	});
+
+	it("gives the child its own port, host id and stay, whatever the shell states", () => {
+		const shell = { HAIBUN_O_WEBSERVERSTEPPER_PORT: "8290", HAIBUN_STAY: "always", HAIBUN_HOST_ID: "1" };
+		expect(runEnvironment(shell, 8331, true, 9, []), "a standing run serves on its port, takes its own host id, and stays up").toEqual({
 			HAIBUN_O_WEBSERVERSTEPPER_PORT: "8331",
 			HAIBUN_HOST_ID: "9",
 			HAIBUN_STAY: "always",
+			HAIBUN_NDJSON: "true",
 		});
+		expect(runEnvironment(shell, 0, false, undefined, []), "a run that ends with its features serves on the ports its features declare").toEqual({ HAIBUN_NDJSON: "true" });
+	});
+
+	it("declares the options a child inherits: the log level and a browser's headless mode", () => {
+		expect(inheritedBaseOptionNames()).toEqual(["HAIBUN_LOG_LEVEL"]);
 	});
 });
 

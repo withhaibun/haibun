@@ -80,11 +80,12 @@ export type TStepperOption = {
 	altSource?: string;
 	default?: string;
 	/**
-	 * Set where each process takes its own value of the option. A listening port and an identity are such options. A
-	 * process that starts another doesn't pass these options to the child, since the child would then take what the parent
-	 * holds. The option declares this, so other code reads it without naming the option.
+	 * Set where a process that starts another passes the option to the child, as a browser's headless mode or a log level a run
+	 * applies to each process. A child takes every other option from its own configuration, so a listening port, an identity, an
+	 * origin, a store or a secret stays with the process that states it. The option declares this, so other code reads it without
+	 * naming the option.
 	 */
-	perProcess?: boolean;
+	inherited?: boolean;
 	desc: string;
 	parse: (input: string, existing?: TOptionValue) => { parseError?: string; env?: TEnvVariables; result?: TOptionValue };
 };

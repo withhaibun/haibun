@@ -30,7 +30,7 @@ import path from "path";
 import { z } from "zod";
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { actionNotOK, actionOKWithProducts, basesFrom, getStepperOption, intOrError, perProcessOptionNames } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts, basesFrom, getStepperOption, inheritedOptionNames, intOrError } from "@haibun/core/lib/domains/util.js";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { instanceSignIns, locatedBase, supervisorPorts } from "./root.js";
@@ -61,6 +61,7 @@ import {
 	runDomainDefinitions,
 	runEnvironment,
 } from "./domains/run.js";
+import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { DOMAIN_FILE_PATH, DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -384,7 +385,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// every key this process gave before.
 		this.lastKey = Math.max(this.getWorld().clock.now(), this.lastKey + 1);
 		const naming = { key: String(this.lastKey), hostId };
-		const env = { ...runEnvironment(process.env, port, standing, hostId, perProcessOptionNames(this.steppers)), [KEY_ENV]: naming.key };
+		const env = { ...runEnvironment(process.env, port, standing, hostId, this.inheritedOptions()), [KEY_ENV]: naming.key };
 		// A run whose features have a recorded outcome against their present dependencies isn't started, since it would
 		// repeat that outcome. The child records each outcome with the conditions it ran under. verifiedRun computes
 		// those conditions from the environment the child would receive, and looks up an outcome under them.
@@ -549,15 +550,22 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	/** Forks the CLI and waits for the action.begin handshake. startInstance and restartInstance both call it, so a
 	 *  restarted instance is launched as it was first launched. */
+	/** Returns the environment names of the options a child receives: the base options and this process's steppers' options that declare
+	 *  themselves inherited. */
+	private inheritedOptions(): string[] {
+		return [...inheritedBaseOptionNames(), ...inheritedOptionNames(this.steppers)];
+	}
+
 	private async launch({ dir, config, bases, port, hostId }: TLaunch): Promise<TLaunched> {
 		// The child inherits this process's environment with its own port, so it can't read the launcher's port from it.
 		// This process passes the launcher's origin as LAUNCHED_FROM in HAIBUN_ENV. A launched instance reads it as
 		// $LAUNCHED_FROM$ to mount the launcher's store and report to the launcher without naming a port in its source. The
 		// launcher's port is its module option, whether its group's config or its environment states it.
 		const launcherPort = this.getWorld().moduleOptions[INSTANCE_PORT_ENV];
-		const passed = [process.env.HAIBUN_ENV, launcherPort ? `${LAUNCHED_FROM}=${localOrigin(Number(launcherPort))}` : ""].filter(Boolean).join(",");
+		// The instance receives the launcher's origin alone of this process's variables, so it doesn't read what this process's env states.
+		const passed = launcherPort ? { HAIBUN_ENV: `${LAUNCHED_FROM}=${localOrigin(Number(launcherPort))}` } : {};
 		// An instance serves, so it stays after its features end, as a standing run does.
-		const env = { ...runEnvironment(process.env, port, true, hostId, perProcessOptionNames(this.steppers)), ...(passed ? { HAIBUN_ENV: passed } : {}) };
+		const env = { ...runEnvironment(process.env, port, true, hostId, this.inheritedOptions()), ...passed };
 		// The child's cwd is its base, since a base's config paths are relative to that base. A launched instance whose
 		// stepper paths resolved against the launcher's directory couldn't load its own steppers. The child ends with this
 		// process: a staying session that ends by signal terminates its children.

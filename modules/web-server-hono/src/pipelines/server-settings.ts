@@ -27,7 +27,7 @@ export function serverSettings(stepper: AStepper, moduleOptions: TModuleOptions)
 	if (!Number.isInteger(port) || port <= 0) throw new Error(`${WEB_SERVER_STEPPER}: PORT option "${portOption}" must be a positive integer`);
 	const hostname = getStepperOption(stepper, "INTERFACE", moduleOptions);
 	const originsOption = getStepperOption(stepper, "ORIGINS", moduleOptions);
-	const origins = originsOption === undefined ? [] : originList(originsOption);
+	const origins = originsOption === undefined ? [] : originList(originsOption, port);
 	if (origins.length === 0 && !isDev()) throw new Error(`${WEB_SERVER_STEPPER}: ${ORIGINS_REQUIRED}`);
 	const allowedWithoutDelegation = actionList(getStepperOption(stepper, "ALLOW_WITHOUT_DELEGATION", moduleOptions));
 	const originalUrlSecret = getStepperOption(stepper, "ORIGINAL_URL_SECRET", moduleOptions);

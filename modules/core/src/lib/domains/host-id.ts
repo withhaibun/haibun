@@ -7,6 +7,8 @@
  *
  * hostId follows OpenTelemetry's `service.instance.id` convention. A haibun instance is a service instance.
  */
+import { heldEnvironment } from "../actuality/domains/held-module-options.js";
+
 export const HAIBUN_HOST_ID_ENV = "HAIBUN_HOST_ID";
 export const DEFAULT_HOST_ID = 0;
 
@@ -17,7 +19,7 @@ export const SYNTHETIC_FEATURE_NUM = -1;
  * Reads hostId from the environment. Returns DEFAULT_HOST_ID when the variable is absent or empty. Throws on a
  * non-integer or negative value, since a misconfigured hostId would make seqPaths collide across hosts without an error.
  */
-export function resolveHostId(env: Record<string, string | undefined> = process.env): number {
+export function resolveHostId(env: Record<string, string | undefined> = heldEnvironment()): number {
 	const raw = env[HAIBUN_HOST_ID_ENV];
 	if (raw === undefined || raw === "") return DEFAULT_HOST_ID;
 	const n = Number(raw);
@@ -31,7 +33,7 @@ export const HAIBUN_SITE_KEY_ENV = "HAIBUN_SITE_KEY";
 export const SITE_DID_PREFIX = "did:site:";
 
 /** Returns this instance's default identity. That identity is `did:site:<hostId>` unless HAIBUN_SITE_KEY is set. A bare key becomes `did:site:<key>`, and a key that starts with `did:` is used as-is. */
-export function resolveSitePrincipal(env: Record<string, string | undefined> = process.env): string {
+export function resolveSitePrincipal(env: Record<string, string | undefined> = heldEnvironment()): string {
 	const raw = env[HAIBUN_SITE_KEY_ENV];
 	if (raw && raw.startsWith("did:")) return raw;
 	if (raw) return `${SITE_DID_PREFIX}${raw}`;
@@ -48,13 +50,13 @@ type TSitePrincipalWorld = { runtime: { keys?: Record<string, unknown> } };
  * env-resolved default when a peer hasn't assigned one. The site principal differs from the acting principal in principal.ts. A statement under a
  * capability changes the acting principal. It doesn't change the site principal that serves a store fact.
  */
-export function activeSitePrincipal(world: TSitePrincipalWorld, env: Record<string, string | undefined> = process.env): string {
+export function activeSitePrincipal(world: TSitePrincipalWorld, env: Record<string, string | undefined> = heldEnvironment()): string {
 	const adopted = world.runtime.keys?.[ADOPTED_SITE_PRINCIPAL];
 	return typeof adopted === "string" && adopted.length > 0 ? adopted : resolveSitePrincipal(env);
 }
 
 /** True when this instance still carries the default derived principal (`did:site:<hostId>`, without an adopted or operator-set principal). */
-export function hasDefaultSitePrincipal(world: TSitePrincipalWorld, env: Record<string, string | undefined> = process.env): boolean {
+export function hasDefaultSitePrincipal(world: TSitePrincipalWorld, env: Record<string, string | undefined> = heldEnvironment()): boolean {
 	return activeSitePrincipal(world, env) === `${SITE_DID_PREFIX}${resolveHostId(env)}` && !env[HAIBUN_SITE_KEY_ENV];
 }
 

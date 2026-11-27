@@ -6,7 +6,7 @@ import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { getStepperOptionName, actionNotOK, perProcessOptionNames } from "@haibun/core/lib/domains/util.js";
+import { getStepperOptionName, actionNotOK, inheritedOptionNames } from "@haibun/core/lib/domains/util.js";
 import WebServerStepper from "./web-server-stepper.js";
 import { BASIC_AUTH_OPTION } from "@haibun/core/lib/domains/basic-auth.js";
 import { DOMAIN_LINK, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
@@ -14,7 +14,7 @@ import { READS_A_SERVED_FOLDER } from "@haibun/core/lib/domains/actions.js";
 import { ARTIFACT_POLICY } from "@haibun/core/lib/domains/run-artifact.js";
 import { REFUSED_INVOCATION } from "@haibun/core/lib/rpc-wire.js";
 import { servedFileRefusal } from "./pipelines/served-folder.js";
-import { ORIGINS_REQUIRED, originList } from "./domains/web-server.js";
+import { DEFAULT_PORT, ORIGINS_REQUIRED, originList, statedOrigins, WEB_SERVER_ORIGINS_OPTION, WEB_SERVER_PORT_OPTION } from "./domains/web-server.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -88,8 +88,8 @@ const ALLOWING = getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATIO
 const SERVES_A_SITE = { [ALLOWING]: READS_A_SERVED_FOLDER };
 
 describe("what an instance a run launches holds", () => {
-	it("states what it allows without a delegation in its own configuration, rather than holding its launcher's", () => {
-		expect(perProcessOptionNames([new WebServerStepper()])).toContain(getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION"));
+	it("states its port, origins, secrets and what it allows without a delegation in its own configuration, rather than holding its launcher's", () => {
+		expect(inheritedOptionNames([new WebServerStepper()])).toEqual([]);
 	});
 });
 
@@ -127,7 +127,15 @@ describe("WebServerStepper Integration", () => {
 		} finally {
 			vi.unstubAllEnvs();
 		}
-		expect(() => originList("https://example.org/a-path")).toThrow(`"https://example.org/a-path" isn't an origin`);
+		expect(() => originList("https://example.org/a-path", DEFAULT_PORT)).toThrow(`"https://example.org/a-path" isn't an origin`);
+		expect(originList("http://127.0.0.1:self+10,http://localhost:self", 5555), "each `self` port against the server's own").toEqual([
+			"http://127.0.0.1:5565",
+			"http://localhost:5555",
+		]);
+		expect(statedOrigins({ [WEB_SERVER_ORIGINS_OPTION]: "http://127.0.0.1:self+10", [WEB_SERVER_PORT_OPTION]: "5556" }), "as module options state them").toEqual([
+			"http://127.0.0.1:5566",
+		]);
+		expect(statedOrigins({}), "where ORIGINS isn't set").toEqual([]);
 	});
 
 	it("refuses a served file to a caller that doesn't hold the read it requires, stating the cause and the remedy", async () => {

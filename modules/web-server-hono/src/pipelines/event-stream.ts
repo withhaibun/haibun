@@ -3,6 +3,7 @@
  * that may read at the event's level, awaiting each write, and ends a follower past a named count of writes in flight.
  * A call reaches each handler of the transport under the request it arrived in, whose proof covers its bytes.
  */
+import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { EventEmitter } from "events";
 import { z } from "zod";
@@ -24,11 +25,11 @@ import {
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import type { THaibunEvent, TLogEvent } from "@haibun/core/lib/domains/protocol.js";
 import { serializedEvent } from "@haibun/core/lib/steps/derivations/serialized-event.js";
-import { capabilityAllows, FOLLOWS_THE_RUN, isRead, readAction } from "@haibun/core/lib/domains/actions.js";
+import { capabilityAllows, FOLLOWS_THE_RUN, isRead, readAction, visibleInAudience } from "@haibun/core/lib/domains/actions.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pathParam } from "../domains/web-server.js";
 import type { IWebServer, TAuthorizedRequest, TCapabilityVerifier } from "../ports.js";
-import type { IStepTransport, ITransport, TCallScope, TMessageHandler } from "../domains/transport.js";
+import { audienceScopeOf, type IStepTransport, type ITransport, type TCallScope, type TMessageHandler } from "../domains/transport.js";
 import type { Context } from "hono";
 import { ROUTE } from "../domains/web-server.js";
 import type { TRoutePurpose } from "../ports.js";
@@ -72,7 +73,7 @@ export class SSETransport implements ITransport, IStepTransport {
 			const authority = await verifier.allowing(c, FOLLOWS_THE_RUN);
 			if (authority instanceof Response) return authority;
 			// Following is what the request names; which events it is sent is bounded by the reads its caller holds.
-			const { held } = authority;
+			const { held, audience } = authority;
 			// A follower states the actuality it follows, and the stream ends once this instance holds another.
 			const following = c.req.header(ACTUALITY_HEADER);
 			if (!following) return c.json({ error: `The event stream request doesn't name the actuality it follows in its ${ACTUALITY_HEADER} header.` }, 400);
@@ -91,6 +92,9 @@ export class SSETransport implements ITransport, IStepTransport {
 				const handler = (data: string, level: AccessLevel) => {
 					if (runtime.actualityId !== following) return followed.abort(`this instance holds actuality ${runtime.actualityId}`);
 					if (!capabilityAllows(held, readAction(level))) return;
+					// An event doesn't state the audience its record is posted in, so a follower confined to an audience receives the public and
+					// opened events alone.
+					if (!visibleInAudience(level, audience, () => false)) return;
 					const sent = counted.sent();
 					if (!sent.kept) return followed.abort(sent.reason);
 					writing = writing
@@ -114,6 +118,9 @@ export class SSETransport implements ITransport, IStepTransport {
 	/** Serves the `/rpc` calls under `path`, each held to the scope's guard before it is dispatched, as the `/rpc` route dispatches its
 	 *  own, and each reading within the audience the path names. */
 	scopedCalls(path: string, purpose: TRoutePurpose, scope: TCallScope): void {
+		// A capability over an audience this path names confines its holder to that audience on every path. Without an authority, a request
+		// doesn't present a capability.
+		getAuthority(this.parts.runtime)?.registerAudienceScope(path, audienceScopeOf(path, scope.audience));
 		this.parts.webserver.addRoute(ROUTE.post, `${path}${RPC_CALL_PATH}`, { ...purpose, service: true }, (c) => this.called(c, scope));
 	}
 

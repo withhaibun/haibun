@@ -7,9 +7,10 @@
  */
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { constructorName, getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { statedPort, WEB_SERVER_STEPPER } from "./domains/web-server.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { parsedRelays, RELAYED_EXCHANGES, RelayedExchangeSchema, RELAYS_FORMAT, type TRelayed, type TRelayedExchange } from "./domains/relay.js";
+import { parsedRelays, RELAYED_EXCHANGES, RelayedExchangeSchema, RELAYS_FORMAT, resolveRelays, type TRelayed, type TRelayedExchange } from "./domains/relay.js";
 import { relayInFrontOf, type TRecordingRelay } from "./root.js";
 
 /** The option that states the relays. */
@@ -31,7 +32,9 @@ export default class RecordingRelayStepper extends AStepper implements IHasCycle
 		if (typeof text !== "string") throw new Error(`${this.constructor.name} relays the ports ${RELAYS} states, which the config omits. State it as ${RELAYS_FORMAT}`);
 		const parsed = parsedRelays(text);
 		if ("parseError" in parsed) throw new Error(`${this.constructor.name}: ${parsed.parseError}`);
-		this.stated = parsed.result;
+		// A relay's `self` port is the web server's own, so it resolves only where the web server's stepper is loaded.
+		const selfPort = steppers.some((stepper) => constructorName(stepper) === WEB_SERVER_STEPPER) ? statedPort(world.moduleOptions) : undefined;
+		this.stated = resolveRelays(parsed.result, selfPort);
 	}
 
 	/** The exchanges every relay held, in the order the relays held them. */

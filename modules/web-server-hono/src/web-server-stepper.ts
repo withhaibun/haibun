@@ -66,18 +66,14 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	cycles: IStepperCycles = cycles(this);
 
 	options = {
-		PORT: {
-			desc: `Change web server port from ${DEFAULT_PORT}`,
-			// A port is one process's: a process that starts another gives the child its own, or lets it take the default.
-			perProcess: true,
-			parse: (port: string) => intOrError(port),
-		},
+		PORT: { desc: `Change web server port from ${DEFAULT_PORT}`, parse: (port: string) => intOrError(port) },
 		INTERFACE: { desc: "Change web server interface from default (127.0.0.1). e.g. 0.0.0.0", parse: (input: string) => ({ result: input }) },
 		ORIGINS: {
 			desc: "Each address of the server, with its scheme, comma-separated, such as https://example.org. The server serves a request addressed to the host of one of these, and in development also to a loopback name; a proxy's forwarded host is read only where it names one, and /mcp allows a cross-origin call from a page served at one. Required in production (NODE_ENV=production)",
 			parse: (input: string) => {
 				try {
-					originList(input);
+					// This parse checks the option's syntax before the PORT option is read, so the default port resolves each `self` port.
+					originList(input, DEFAULT_PORT);
 					return { result: input };
 				} catch (e) {
 					return { parseError: `ORIGINS: ${errorDetail(e)}` };
@@ -85,8 +81,6 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		ALLOW_WITHOUT_DELEGATION: {
-			// An instance a run launches states what it allows in its own configuration, rather than holding its launcher's.
-			perProcess: true,
 			desc: "Actions every caller may take without a delegation, comma-separated, beside what its delegation allows: Read:public for a site anyone may read. Unset, a caller holds only what it proves, and one that doesn't prove a key may call only a step that doesn't require an action",
 			parse: (input: string) => (actionList(input).length > 0 ? { result: input } : { parseError: "ALLOW_WITHOUT_DELEGATION: name at least one action, comma-separated" }),
 		},

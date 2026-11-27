@@ -26,8 +26,8 @@ import { callerAt, inCall, runInCall, shownTo } from "@haibun/core/lib/domains/c
 import { ACTUALITY_HEADER, actualityRefusal, refusalSaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.js";
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
-import { actionsOf } from "@haibun/core/lib/domains/actions.js";
-import { calledStep, recordedRefusal, type TCaller } from "./dispatch-call.js";
+import { actionsOf, audienceRefused } from "@haibun/core/lib/domains/actions.js";
+import { boundaryCaller, calledStep, recordedRefusal, type TCaller } from "./dispatch-call.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
 import { refuseInvocation } from "./capability-verifier.js";
 
@@ -137,16 +137,15 @@ function verifiedRequests({ world, verifier, webserver }: TMcpParts) {
 		// it carries runs under that and what the deployment allows without a delegation, and only those: the server was
 		// started inside a step of actuality, and a caller doesn't hold what that step held.
 		const body = c.req.method === "POST" ? await c.req.raw.clone().text() : undefined;
-		const authority = await verifier.authorityOf({ method: c.req.method, url: c.req.url, headers: c.req.header(), body });
-		const { allowedAction, held, principal, refused, restsOn } = authority;
-		if (refused) return refuseInvocation(c, refused);
+		const caller = boundaryCaller(verifier, await verifier.authorityOf({ method: c.req.method, url: c.req.url, headers: c.req.header(), body }), []);
+		if (audienceRefused(caller)) return refuseInvocation(c, caller.refused);
 		// A call that states the actuality it reads is held to it, as a follower of the event stream is; one that doesn't
 		// state it is served, so a client whose configuration names its headers isn't refused after a restart.
 		const otherActuality = actualityRefusal(c.req.header(ACTUALITY_HEADER), world.runtime.actualityId);
 		if (otherActuality) return c.json(otherActuality, 400);
 		// An event stream is sent uncompressed.
 		c.header("Cache-Control", "no-transform");
-		await runInCall(callerAt({ capabilityAction: allowedAction, held, principal, restsOn, ...(authority.audience === undefined ? {} : { audience: authority.audience }) }), next);
+		await runInCall(callerAt(caller), next);
 	};
 }
 

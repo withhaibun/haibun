@@ -26,7 +26,7 @@
 
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
 import { releaseSeqPaths } from "../actuality/pipelines/step-dispatch.js";
-import { callerAt, inCall, runInCall } from "../domains/capability-context.js";
+import { callAudience, callerAt, inCall, runInCall, turnBound } from "../domains/capability-context.js";
 import { capabilityAllows } from "../domains/actions.js";
 import type { TRestsOn } from "../domains/authority-types.js";
 import { getAuthority } from "../domains/session-authority.js";
@@ -92,6 +92,12 @@ export class UrakataRegistry implements IUrakataRegistry {
 	register(spec: IUrakataTicker): TUrakata {
 		const registered = this.entries.get(spec.id);
 		if (registered !== undefined && registered.urakata.stoppedAt === undefined) throw new Error(`an urakata of id "${spec.id}" is running; stop it, or register another id`);
+		// A tick runs under the ticker's needs, without the starting call's audience or turn, so a confined call or a model's turn doesn't
+		// start a ticker that reads and writes outside its bound.
+		if (callAudience().audience !== undefined || turnBound() !== undefined)
+			throw new Error(
+				`the urakata "${spec.id}" is started inside a model's turn or a call confined to an audience, and its ticks run outside that bound. Start it from a statement of actuality`,
+			);
 		// The registry checks the starting step here once, so a missing action fails at the start rather than on every tick.
 		// Outside a dispatch inCall()?.held returns undefined, and the check passes. A feature statement of actuality holds
 		// RUN_AUTHORITY, which allows every action.

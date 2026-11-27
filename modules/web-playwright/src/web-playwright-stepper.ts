@@ -124,7 +124,8 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 	cyclesWhen = { startActuality: CycleWhen.FIRST - 1, startFeature: CycleWhen.FIRST - 1 };
 	options = {
 		TWIN: { desc: "copy each element a step locates into a twin page", parse: (input: string) => boolOrError(input) },
-		HEADLESS: { desc: "run browsers without a window (true, false)", parse: (input: string) => boolOrError(input) },
+		// A run that starts another runs its browsers as it runs its own.
+		HEADLESS: { desc: "run browsers without a window (true, false)", inherited: true, parse: (input: string) => boolOrError(input) },
 		CHANNEL: {
 			desc: "the browser channel to launch, as chromium for Chromium's full browser without a window, which shows a PDF where the headless shell downloads it",
 			parse: (input: string) => stringOrError(input),

@@ -1,14 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { exchangeText, parsedRelays, RELAYS_FORMAT } from "./relay.js";
+import { exchangeText, parsedRelays, RELAYS_FORMAT, resolveRelays } from "./relay.js";
 
 describe("the relays a config states", () => {
-	it("are port=origin pairs, each its own port", () => {
-		expect(parsedRelays("8411=http://127.0.0.1:8401, 8412=http://127.0.0.1:8402")).toEqual({
+	it("are port=origin (or self[+<offset>]) pairs, each its own port", () => {
+		const parsed = parsedRelays("self+10=self, self+11=self+1, 8413=http://127.0.0.1:8403");
+		expect(parsed).toEqual({
 			result: [
-				{ port: 8411, target: "http://127.0.0.1:8401" },
-				{ port: 8412, target: "http://127.0.0.1:8402" },
+				{ port: "self+10", target: "self" },
+				{ port: "self+11", target: "self+1" },
+				{ port: "8413", target: "http://127.0.0.1:8403" },
 			],
 		});
+		if ("result" in parsed) {
+			expect(resolveRelays(parsed.result, 5555)).toEqual([
+				{ port: 5565, target: "http://127.0.0.1:5555" },
+				{ port: 5566, target: "http://127.0.0.1:5556" },
+				{ port: 8413, target: "http://127.0.0.1:8403" },
+			]);
+		}
 	});
 
 	it("are refused where a pair isn't a port and an origin, or two pairs state one port", () => {

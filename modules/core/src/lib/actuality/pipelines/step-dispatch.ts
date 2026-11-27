@@ -241,8 +241,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 					if (actionResult.products && recorded) actionResult = { ...actionResult, products: { ...actionResult.products, [TRACE_SEQ_PATH]: featureStep.seqPath } };
 					actionResult = augmentViewHypermedia(world, action.step, actionResult, steppers);
 					// A fact is a record of actuality. Actuality doesn't record a read over a transport as a step or assert its products.
-					const asserted = actionResult;
-					if (recorded) await recordingTheCall(() => autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, asserted));
+					if (recorded) await autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, actionResult);
 				}
 				// A nested call's failure is part of its line's proof, so only a line's failure is logged as an error.
 				if (!actionResult.ok && featureStep.isSubStep !== true) {
@@ -327,6 +326,11 @@ function callOf(): TStepCall {
  * `isViewOnlyDomain` states why.
  */
 async function autoAssertProducts(world: TWorld, stepName: TRecordName, step: TStepperStep, actionResult: TActionResult): Promise<void> {
+	await recordingTheCall(() => assertProducts(world, stepName, step, actionResult));
+}
+
+/** Writes the facts of `autoAssertProducts`, inside actuality's record of the call. */
+async function assertProducts(world: TWorld, stepName: TRecordName, step: TStepperStep, actionResult: TActionResult): Promise<void> {
 	// Actuality holds a fact for as long as it runs, so the fact holds only what the step retains, as the step's end event does.
 	const products = retainedProducts(actionResult.products, productsRetained(world, step));
 	if (!products) return;

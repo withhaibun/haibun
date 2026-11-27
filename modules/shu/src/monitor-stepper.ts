@@ -113,8 +113,6 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		[StepperKinds.STORAGE]: { desc: "Storage for standalone HTML output", parse: stringOrError },
 		PORT: {
 			desc: `The port the monitor serves the shu views of actuality on, at ${MONITOR_PATH}, apart from any server a feature starts. Unset, the monitor doesn't serve them`,
-			// A port is one process's: a process that starts another doesn't hand the child its monitor's port.
-			perProcess: true,
 			parse: intOrError,
 		},
 	};

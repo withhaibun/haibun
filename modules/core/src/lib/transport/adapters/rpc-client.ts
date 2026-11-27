@@ -2,7 +2,7 @@ import { z } from "zod";
 import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { errorDetail } from "../../domains/util.js";
 import { backoffMs } from "../../domains/pacing.js";
-import { callAudience, callWriteLevel, readingAt } from "../../domains/capability-context.js";
+import { callAsk, callAudience, callWriteLevel, readingAt } from "../../domains/capability-context.js";
 import { parsedAnswer, provesNothing, readNdjson, readRpcAnswer, type TActualityId, type THandshake } from "../domains/rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt } from "./rpc-call.js";
@@ -108,17 +108,7 @@ export class RpcClient {
 		// The envelope carries the caller's read ceiling (`readingAt`) and audience. The host reads at the narrower of this ceiling and its
 		// own, within the audience, so its response stays within what the caller reads. The call is signed once before the first send. A
 		// signing refusal comes from this process and isn't a network fault, so only the send is retried.
-		const envelope = {
-			id: `rpc-${Date.now()}`,
-			method,
-			params,
-			under,
-			readingAt: readingAt(),
-			writingAt: callWriteLevel(),
-			...callAudience(),
-			actualityId: await this.actualityId(opts?.signal),
-		};
-		const call = await buildRpcCall(this.baseUrl, envelope, this.proving(opts?.action));
+		const call = await buildRpcCall(this.baseUrl, await this.envelopeOf("rpc", method, params, under, opts?.signal), this.proving(opts?.action));
 		const outcome = await this.withRetry(async (signal): Promise<{ answered: unknown } | RpcError> => {
 			const res = await this.send(call.url, { ...call.init, signal });
 			const answer = await readRpcAnswer(method, res);
@@ -126,6 +116,22 @@ export class RpcClient {
 		}, opts?.signal);
 		if ("error" in outcome) throw new RpcCallFailed(method, this.baseUrl, outcome.error, outcome.answered);
 		return parsedAnswer(method, this.baseUrl, schema, outcome.answered);
+	}
+
+	/** Returns the envelope of a call to `method`: its id under `idPrefix`, its params, the caller's read and write levels and
+	 *  audience, and the actualityId the instance holds. */
+	private async envelopeOf(idPrefix: string, method: string, params: Record<string, unknown>, under: number[] | undefined, signal: AbortSignal | undefined) {
+		return {
+			id: `${idPrefix}-${Date.now()}`,
+			method,
+			params,
+			under,
+			readingAt: readingAt(),
+			writingAt: callWriteLevel(),
+			...callAudience(),
+			...callAsk(),
+			actualityId: await this.actualityId(signal),
+		};
 	}
 
 	/** Performs the instance's handshake and returns its hostId, site principal and actualityId. Every later call states that
@@ -164,21 +170,7 @@ export class RpcClient {
 		}
 		const timeoutHandle = setTimeout(() => controller.abort(), this.timeoutMs);
 		try {
-			const call = await buildRpcCall(
-				this.baseUrl,
-				{
-					id: `rpc-stream-${Date.now()}`,
-					method,
-					params,
-					under,
-					stream: true,
-					readingAt: readingAt(),
-					writingAt: callWriteLevel(),
-					...callAudience(),
-					actualityId: await this.actualityId(),
-				},
-				prove,
-			);
+			const call = await buildRpcCall(this.baseUrl, { ...(await this.envelopeOf("rpc-stream", method, params, under, undefined)), stream: true }, prove);
 			const res = await this.send(call.url, { ...call.init, signal: controller.signal });
 			if (!res.ok || !res.body) {
 				const text = res.body ? await res.text().catch((unread: unknown) => `its body didn't read: ${errorDetail(unread)}`) : "";

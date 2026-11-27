@@ -14,6 +14,7 @@ import {
 	callerAt,
 	confinedCall,
 	recordingTheCall,
+	turnBound,
 	writeBound,
 	delegatorOf,
 	inCall,
@@ -31,7 +32,7 @@ import {
 	shownTo,
 	type TCallContext,
 } from "./capability-context.js";
-import { ActionSchema, readAction } from "./actions.js";
+import { ActionSchema, readAction, writeAction } from "./actions.js";
 import { Access } from "./resources.js";
 import type { DispatchContext } from "../actuality/pipelines/step-dispatch.js";
 
@@ -190,6 +191,18 @@ describe("the audience a call reads and writes within", () => {
 	it("is stated in the write bound and in the envelope to another instance", async () => {
 		expect(await runInCall(confined, () => Promise.resolve({ writes: writeBound().audience, sends: callAudience() }))).toEqual({ writes: CIRCLE, sends: { audience: CIRCLE } });
 		expect(await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => Promise.resolve(callAudience())), "a call without one").toEqual({});
+	});
+
+	it("runs a boundary caller that states a model's turn inside that turn's bound", async () => {
+		const turn = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, ask: "turn-1" });
+		expect(await runInCall(turn, () => Promise.resolve(turnBound()))).toMatchObject({ ceiling: Access.private, audience: CIRCLE });
+		expect(await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => Promise.resolve(turnBound())), "a caller outside a turn").toBeUndefined();
+	});
+
+	it("keeps the audience of a caller that doesn't hold a read action, in its write bound and in the work beneath it", async () => {
+		const writer = callerAt({ held: [writeAction(Access.private)], principal: undefined, audience: CIRCLE });
+		expect(await runInCall(writer, () => Promise.resolve(writeBound().audience))).toBe(CIRCLE);
+		expect(await runInCall(nestedOf(writer), () => Promise.resolve(writeBound().audience)), "the work of a step it dispatches").toBe(CIRCLE);
 	});
 
 	it("doesn't bound actuality's record of the call, which keeps the call's ceiling", async () => {

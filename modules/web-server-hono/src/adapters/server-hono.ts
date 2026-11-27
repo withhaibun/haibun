@@ -19,7 +19,7 @@ import type { IEventLogger, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
 import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
-import { type TRouteTypes, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, REQUEST_BODY_LIMIT_BYTES } from "../domains/web-server.js";
+import { type TRouteTypes, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import type { Context, IWebServer, MiddlewareHandler, TRouteMap, TRoutePurpose, TRequestHandler } from "../ports.js";
 
@@ -73,14 +73,12 @@ export class ServerHono implements IWebServer {
 			if (!admitsHost(this.origins, host)) return c.text(misdirected(this.origins, host), MISDIRECTED);
 			await next();
 		});
-		// A body is refused past its limit as it arrives, before a gate reads it whole to check what it proves.
-		this._app.use(
-			"*",
-			bodyLimit({
-				maxSize: REQUEST_BODY_LIMIT_BYTES,
-				onError: (c) => c.text(`A request's body holds at most ${REQUEST_BODY_LIMIT_BYTES} bytes, and this one holds more.`, TOO_LARGE),
-			}),
-		);
+		// A body is refused past its limit as it arrives, before a gate reads it whole to check what it proves. A request that doesn't
+		// present a proof is held to the smaller limit.
+		this._app.use("*", (c, next) => {
+			const maxSize = bodyLimitOf(c.req.header(PRESENTED_AUTHORITY_HEADER) !== undefined);
+			return bodyLimit({ maxSize, onError: (refused) => refused.text(`A request's body holds at most ${maxSize} bytes, and this one holds more.`, TOO_LARGE) })(c, next);
+		});
 		const [first, ...others] = this.serving.admitted;
 		if (first) this._app.use("*", basicAuth(first, ...others));
 	}
