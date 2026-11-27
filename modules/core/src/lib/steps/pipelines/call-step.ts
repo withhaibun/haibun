@@ -129,22 +129,20 @@ function stepActions(world: TWorld, method: string): string[] {
 }
 
 /** Returns the grant of each component `steppers` declare: its declaration, with the methods of the steps it calls and the actions its
- *  delegation allows, which are the actions of those steps or the actions it states. Throws where two components share a name or a
- *  path, since a component's delegation is found by its target. */
+ *  delegation allows, which are the actions of those steps or the actions it states. Throws where two components share a name, since
+ *  a component's delegation is found by its target. */
 export function componentGrants(world: TWorld, steppers: readonly AStepper[]): TComponentGrant[] {
 	const grants = steppers.flatMap((stepper) =>
 		declaredComponents(stepper).map((declared): TComponentGrant => {
-			const { component, path, allows, because } = ComponentDelegationSchema.parse(declared);
+			const { component, allows, because } = ComponentDelegationSchema.parse(declared);
 			const name = constructorName(stepper);
-			if ("actions" in allows) return { component, stepper: name, path, steps: [], allowedAction: allows.actions, because };
+			if ("actions" in allows) return { component, stepper: name, steps: [], allowedAction: allows.actions, because };
 			const steps = allows.steps.map((step) => stepMethodName(name, step));
-			return { component, stepper: name, path, steps, allowedAction: [...new Set(steps.flatMap((method) => stepActions(world, method)))], because };
+			return { component, stepper: name, steps, allowedAction: [...new Set(steps.flatMap((method) => stepActions(world, method)))], because };
 		}),
 	);
-	for (const key of ["component", "path"] as const) {
-		const shared = grants.find((grant, i) => grants.findIndex((other) => other[key] === grant[key]) !== i);
-		if (shared !== undefined) throw new Error(`two components declare the ${key} ${shared[key]}, and each component's delegation is found by its own name and path`);
-	}
+	const shared = grants.find((grant, i) => grants.findIndex((other) => other.component === grant.component) !== i);
+	if (shared !== undefined) throw new Error(`two steppers declare the component ${shared.component}, and each component's delegation targets its own name`);
 	return grants;
 }
 

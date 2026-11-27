@@ -46,25 +46,30 @@ export type TOwnRoot = z.infer<typeof OwnRootSchema>;
 /**
  * A component of a stepper that runs calls a protocol of its own proves, such as an inbox that verifies an activity's HTTP Signature
  * before it runs the step the activity names. The instance records a delegation to each component, and the component's calls run
- * under the verdict on that delegation, so what a component does rests on a chain that can be read, revoked, and expires. `path` is the
- * path under the instance's origin that the delegation targets, narrowed from the origin's root as ZCAP-LD attenuates a target.
- * `allows` names the steps of its stepper that the component calls, and the delegation allows the actions each requires, or it names
- * the actions the component holds where it calls a store in place of a step. `because` states why the instance delegates to the
- * component, which the delegation's record and grants.json hold.
+ * under the verdict on that delegation, so what a component does rests on a chain that can be read, revoked, and expires. The delegation
+ * targets the component's own path, `componentPath`, narrowed from the origin's root as ZCAP-LD attenuates a target. `allows` names the
+ * steps of its stepper that the component calls, and the delegation allows the actions each requires, or it names the actions the
+ * component holds where it calls a store in place of a step. `because` states why the instance delegates to the component, which the
+ * delegation's record and grants.json hold.
  */
 export const ComponentDelegationSchema = z
 	.object({
 		component: z.string().regex(/^[a-z][a-z0-9-]*$/, "a component's name is lower-case words joined by hyphens"),
-		path: z.string().regex(/^\/[A-Za-z0-9/_.:-]*$/, "a component's path is a path under the origin, and starts with /"),
 		allows: z.union([z.object({ steps: z.array(z.string().min(1)).min(1) }).strict(), z.object({ actions: z.array(z.string().min(1)).min(1) }).strict()]),
 		because: z.string().min(1),
 	})
 	.strict();
 export type TComponentDelegation = z.infer<typeof ComponentDelegationSchema>;
 
-/** A component's delegation as the instance resolves it: the stepper that declares it, its path and reason, the methods of the steps it
- *  calls, and the actions its delegation allows. */
-export type TComponentGrant = { component: string; stepper: string; path: string; steps: readonly string[]; allowedAction: readonly string[]; because: string };
+/** The first segment of the target of each component's delegation, under each origin. The server serves routes outside it, so the
+ *  audience scope a route registers names a target outside every component's. */
+export const COMPONENTS_PATH = "/components";
+/** Returns the path under the origin that the delegation to `component` targets. */
+export const componentPath = (component: string): string => `${COMPONENTS_PATH}/${component}`;
+
+/** A component's delegation as the instance resolves it: the stepper that declares it, its reason, the methods of the steps it calls,
+ *  and the actions its delegation allows. */
+export type TComponentGrant = { component: string; stepper: string; steps: readonly string[]; allowedAction: readonly string[]; because: string };
 
 /** Whether a component holds its delegation: the delegation it presents and its chain's earliest expiry, or why it doesn't hold one. */
 export type TComponentHold = { held: true; delegation: string; expires: string } | { held: false; refused: string };

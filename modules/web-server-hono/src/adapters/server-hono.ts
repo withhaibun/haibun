@@ -18,6 +18,7 @@ import { esc } from "@haibun/core/lib/domains/document-content.js";
 import type { IEventLogger, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
+import { COMPONENTS_PATH } from "@haibun/core/lib/domains/authority-types.js";
 import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
 import { type TRouteTypes, ROUTE, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
@@ -292,6 +293,9 @@ export class ServerHono implements IWebServer {
 		const sanitized = path.replace(/[^a-zA-Z0-9/\-:_.]/g, "").replace(/:(?![a-zA-Z0-9_-])/g, "");
 		if (path !== sanitized) throw new Error(`ServerHono: path "${path}" has illegal characters`);
 		if (/\.\./g.test(path)) throw new Error(`ServerHono: path "${path}" has multiple dots`);
+		// A component's delegation targets a path under COMPONENTS_PATH, so a route there would register an audience scope over it.
+		if (path === COMPONENTS_PATH || path.startsWith(`${COMPONENTS_PATH}/`))
+			throw new Error(`ServerHono: path "${path}" is under ${COMPONENTS_PATH}, which the targets of components' delegations hold, and a route is served outside it`);
 	}
 
 	private ensureNotMounted(type: TRouteTypes, path: string): void {

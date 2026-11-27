@@ -166,6 +166,8 @@ export class SessionAuthority implements IAuthority {
 		if (!verdict.ok) throw new Error(`the delegation to ${component} doesn't verify: ${verdict.error}`);
 		const { allowedAction, restsOn } = verdict;
 		if (restsOn?.expires === undefined) throw new Error(`the delegation to ${component} doesn't rest on a chain that expires, and every delegation to a component expires`);
+		if (verdict.audience !== undefined)
+			throw new Error(`the delegation to ${component} is confined to the audience ${verdict.audience}, and a component's delegation targets its own path, outside every audience`);
 		const allowed = [...new Set(allowedAction)].sort();
 		const declared = [...new Set(grant.allowedAction)].sort();
 		if (allowed.join(" ") !== declared.join(" "))

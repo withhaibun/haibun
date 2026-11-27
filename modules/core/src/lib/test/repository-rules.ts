@@ -21,6 +21,7 @@ import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { constructorName } from "../domains/util.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
+import { componentPath } from "../domains/authority-types.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
 import { refusalFindings } from "./refusal-rules.js";
@@ -321,7 +322,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				);
 				const delegated = steppers.flatMap(({ stepper }) =>
 					declaredComponents(stepper).map(
-						({ component, path, allows, because }) => [`${constructorName(stepper)}.${component}`, { component: { path, allows, because } }] as const,
+						({ component, allows, because }) => [`${constructorName(stepper)}.${component}`, { component: { target: componentPath(component), allows, because } }] as const,
 					),
 				);
 				const grants = Object.fromEntries([...admitting, ...delegated].sort(([a], [b]) => a.localeCompare(b)));

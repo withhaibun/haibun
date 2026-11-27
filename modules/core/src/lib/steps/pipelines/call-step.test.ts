@@ -35,7 +35,7 @@ class ComponentStepper extends AStepper implements IHasCycles {
 					description: "A notice a component posts",
 				},
 			],
-			components: [{ component: POSTER, path: "/notices", allows: { steps: ["postNotice"] }, because: "the test's protocol proves who posts a notice" }],
+			components: [{ component: POSTER, allows: { steps: ["postNotice"] }, because: "the test's protocol proves who posts a notice" }],
 		}),
 	};
 	/** Calls `method` as the component, acting as the party its protocol proved. */

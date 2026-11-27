@@ -208,6 +208,7 @@ describe("ServerHono", () => {
 		it("runs a component's route under the call its delegation holds, refuses it where the component doesn't hold one, and records the component", async () => {
 			server.addRoute("get", "/statuslists/:id", { ...P, component: STATUS_LIST }, (c) => c.json({ read: readingAt(), principal: inCall()?.principal }));
 			expect(await (await server.app.request("/statuslists/1")).json()).toEqual({ read: Access.private, principal: "did:example:status-list" });
+			expect(() => server.addRoute("get", "/components/status-list", P, (c) => c.text("read")), "a route under the components' targets").toThrow("is under /components");
 			server.addRoute("get", "/elsewhere", { ...P, component: "unheld" }, (c) => c.text("read"));
 			expect((await server.app.request("/elsewhere")).status, "a route of a component without its delegation").toBe(500);
 			const endpoints = (await store.readRecords({ label: EndpointLabels.Endpoint, limit: 50, offset: 0 })).vertices;
