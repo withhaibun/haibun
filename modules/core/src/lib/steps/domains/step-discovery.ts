@@ -7,6 +7,7 @@
  * descriptors it reads. The browser imports this module, so it doesn't import the code that builds schemas.
  */
 import { z } from "zod";
+import { OwnRootSchema } from "../../domains/authority-types.js";
 import { ConcernCatalogSchema, CountedFields } from "../../domains/hypermedia.js";
 import { HYPERMEDIA, shownIn } from "../../domains/protocol.js";
 import { ActionSchema, isRead, readAction } from "../../domains/actions.js";
@@ -83,6 +84,8 @@ export const StepDescriptorSchema = z
 		capability: ActionSchema,
 		/** The access level of the records the step reads, where the step states one. A caller's read must reach this level. */
 		readsAt: AccessLevelSchema.optional(),
+		/** The reason a key calls the step by invoking its own root, where the step admits that root. */
+		admitsOwnRoot: OwnRootSchema.optional(),
 		/** The access levels of the records the step writes, where it states them for a route that calls it. */
 		/** Whether the step is a kaname step of the types it takes, shown and listed first. */
 		kaname: z.boolean(),

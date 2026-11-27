@@ -2,6 +2,7 @@
  * A step as a tool every transport reads: its descriptor and the domain of each parameter, which the predicate registry's parts
  * of the step state.
  */
+import { OwnRootSchema } from "../../domains/authority-types.js";
 import { DomainKeySchema } from "../../domains/domains.js";
 import { jsonSchemaFor } from "../../domains/json-schema-of.js";
 import type { AStepper, TStepperStep } from "../domains/stepper.js";
@@ -67,6 +68,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 		...(stepDef.recordData ? { recordData: stepDef.recordData } : {}),
 		capability: requiredAction(stepperName, stepName, stepDef),
 		...(stepDef.readsAt ? { readsAt: stepDef.readsAt } : {}),
+		...(stepDef.admitsOwnRoot === undefined ? {} : { admitsOwnRoot: OwnRootSchema.parse(stepDef.admitsOwnRoot) }),
 		kaname: stepDef.kaname === true,
 		fallback: stepDef.fallback === true,
 		answersTheTurn: stepDef.answersTheTurn === true,

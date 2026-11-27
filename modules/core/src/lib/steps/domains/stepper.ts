@@ -2,6 +2,7 @@
  * A stepper as haibun declares it: its steps, its options and its cycles, a step's shape and the feature step a line
  * resolves to, and the cycle methods a stepper may implement.
  */
+import type { TOwnRoot } from "../../domains/authority-types.js";
 import type { FeatureVariables } from "../../actuality/pipelines/feature-variables.js";
 import type { TWorld, TEnvVariables } from "../../actuality/domains/world.js";
 import type { TOptionValue, TFeatures, TSourceLocation, TStepInput } from "../../actuality/domains/actuality.js";
@@ -173,8 +174,8 @@ type TStepperStepBase = TStepReads & {
 	fallback?: boolean;
 	/** A step a key calls proving only that it holds itself: an invocation of the key's own root, without a delegation from the
 	 *  instance, as a key reads what was delegated to it. The verifier admits such a proof for the action of each step that states
-	 *  this, and a repository's rules name each step that may, so a key without a delegation calls those steps alone. */
-	admitsOwnRoot?: true;
+	 *  this, with its reason. The step's descriptor serves the reason, and a repository's grants.json records it. */
+	admitsOwnRoot?: TOwnRoot;
 	/** A step whose result is the response of the turn that called it. That turn ends with the result and doesn't send its
 	 *  model another request. A caller reads this flag from the step's definition, so it determines which steps end a turn
 	 *  without running one. */

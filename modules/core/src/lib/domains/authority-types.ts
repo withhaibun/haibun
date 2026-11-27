@@ -37,6 +37,11 @@ export type TDelegationRecord = z.infer<typeof DelegationRecordSchema>;
 export const DelegationsSchema = z.object({ delegations: z.array(z.record(z.string(), z.unknown())), records: z.record(z.string(), DelegationRecordSchema).optional() });
 export type TDelegations = z.infer<typeof DelegationsSchema>;
 
+/** A key's own root, which a step admits in place of a chain from the instance's root, and the reason it admits it. ZCAP-LD leaves
+ *  the roots a verifier accepts to the verifier, so each root beyond the instance's is declared with its reason. */
+export const OwnRootSchema = z.object({ because: z.string().min(1) });
+export type TOwnRoot = z.infer<typeof OwnRootSchema>;
+
 /** The RPC method a key calls to read the delegations to it. It is the `delegationsTo` step of core's AuthorityStepper.
  *  The step returns the delegations to the key that signs the call. */
 export const DELEGATIONS_READ_METHOD = "AuthorityStepper-delegationsTo";

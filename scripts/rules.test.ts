@@ -71,5 +71,4 @@ describeRepositoryRules({
 		"modules/tooling/src/adapters/bundles.ts",
 		"modules/utils/src/vcapture/adapters/vcapture.ts",
 	],
-	ownRootSteps: {},
 });

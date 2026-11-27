@@ -98,9 +98,6 @@ export type TRepositoryRules = {
 	/** The directories of the declarations the repository's build writes, which another project's check reads: a declaration the read
 	 *  holds, which shows the build ran, and each file allowed to declare `any`, with the reason its declaration's note states. */
 	declarations: { roots: readonly string[]; sample: string; allowedAny: Readonly<Record<string, string>> };
-	/** Each step, as `Stepper.step`, that a key calls with its own root, before the instance delegates it an action, with the
-	 *  reason the step admits it: a key without a delegation reaches these steps alone. */
-	ownRootSteps: Readonly<Record<string, string>>;
 };
 
 /** The pathspec that lists every file of a repository. */
@@ -314,14 +311,15 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expect(`${JSON.stringify(required, null, "\t")}\n`).toMatchFileSnapshot(join(rules.baselines, "required-actions.json"));
 			});
 
-			it("admits a key's own root only for the steps the repository names, each with its reason", async () => {
+			it("records each root beyond the instance's that a step admits, with its reason, as grants.json records it", async () => {
 				if (!touchesStepSurface) return;
 				const admitting = (await steppersUnder(repository, rules.stepperRoots)).flatMap(({ stepper }) =>
-					Object.entries(stepper.steps).flatMap(([key, step]) => (step.admitsOwnRoot === true ? [`${constructorName(stepper)}.${key}`] : [])),
+					Object.entries(stepper.steps).flatMap(([key, step]) =>
+						step.admitsOwnRoot === undefined ? [] : [[`${constructorName(stepper)}.${key}`, { admitsOwnRoot: step.admitsOwnRoot.because }] as const],
+					),
 				);
-				expect(admitting.sort(), "name the step in ownRootSteps with why a key calls it with its own root, or remove admitsOwnRoot").toEqual(
-					Object.keys(rules.ownRootSteps).sort(),
-				);
+				const grants = Object.fromEntries(admitting.sort(([a], [b]) => a.localeCompare(b)));
+				await expect(`${JSON.stringify(grants, null, "\t")}\n`).toMatchFileSnapshot(join(rules.baselines, "grants.json"));
 			});
 
 			it("names the persisted types each declared ticker works over", async () => {
