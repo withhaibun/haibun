@@ -30,7 +30,7 @@ import { callerAt, runInCall, runReadingAt, runWritingAt } from "@haibun/core/li
 import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
-import { boundaryCaller, calledStep, dispatchCall, recordedRefusal, type TCaller } from "./dispatch-call.js";
+import { boundaryCaller, calledStep, dispatchCall, recordedRefusal } from "./dispatch-call.js";
 
 /** What serving `/rpc` reads: actuality's world and steppers, the server and its transport, and the verifier of each
  *  request's authority. */
@@ -61,9 +61,8 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		const authority = await verifier.authorityOf(request);
 		// The path and the envelope can each state an audience beside the capability's. The envelope states one for a confined caller on
 		// another instance, and states `ask` for a model's turn there, which the call's posts are checked against.
-		const bounded = boundaryCaller(verifier, authority, [audience, msg.audience]);
-		if (audienceRefused(bounded)) return authorityRefusal(`${method}: ${bounded.refused}`);
-		const caller: TCaller = { ...bounded, ...(msg.ask === undefined ? {} : { ask: msg.ask }) };
+		const caller = boundaryCaller(verifier, authority, [audience, msg.audience], msg.ask);
+		if (audienceRefused(caller)) return authorityRefusal(`${method}: ${caller.refused}`);
 		const { capabilityAction: allowedAction, restsOn } = caller;
 		// A streamed call is held open only while the authority it was allowed under holds.
 		const stream = streamContext.getStore();

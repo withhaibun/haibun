@@ -2,7 +2,7 @@
  * Tests the action a step requires and what a caller's actions allow. Every step requires an action. Holding a read at
  * one level allows every narrower read.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	EVERY_ACTION,
 	actionUnder,
@@ -12,11 +12,13 @@ import {
 	delegatedActions,
 	lackedAction,
 	mayCall,
+	mayReadAt,
 	narrowing,
 	readAction,
 	readCeilingOf,
 	requiredAction,
 	seenAt,
+	visibleInAudience,
 	writeAction,
 	writesAtEveryLevel,
 	writtenAt,
@@ -69,13 +71,26 @@ describe("what an action held allows", () => {
 		expect(capabilityAllows(undefined, "Pool:enter"), "and not holding an action doesn't allow one").toBe(false);
 	});
 
-	it("allows a read at the level held and at each narrower level", () => {
-		expect(capabilityAllows([readAction(Access.private)], readAction(Access.public))).toBe(true);
-		expect(capabilityAllows([readAction(Access.private)], readAction(Access.opened))).toBe(true);
-		expect(capabilityAllows([readAction(Access.opened)], readAction(Access.public))).toBe(true);
-		expect(capabilityAllows([readAction(Access.public)], readAction(Access.private)), "and doesn't allow a broader one").toBe(false);
-		expect(capabilityAllows([readAction(Access.opened)], readAction(Access.private))).toBe(false);
-		expect(capabilityAllows(["Read:everything"], readAction(Access.public)), "and a level that doesn't exist doesn't allow a read").toBe(false);
+	it("allows a read at the level held and at each narrower level through mayReadAt, and refuses read actions in capabilityAllows at compile time", () => {
+		expect(mayReadAt([readAction(Access.private)], Access.public, undefined, () => false)).toBe(true);
+		expect(mayReadAt([readAction(Access.private)], Access.opened, undefined, () => false)).toBe(true);
+		expect(mayReadAt([readAction(Access.opened)], Access.public, undefined, () => false)).toBe(true);
+		expect(
+			mayReadAt([readAction(Access.public)], Access.private, undefined, () => false),
+			"and doesn't allow a broader one",
+		).toBe(false);
+		expect(mayReadAt([readAction(Access.opened)], Access.private, undefined, () => false)).toBe(false);
+		expect(
+			mayReadAt(["Read:everything"], Access.public, undefined, () => false),
+			"and a level that doesn't exist doesn't allow a read",
+		).toBe(false);
+		// @ts-expect-error direct readAction is rejected by capabilityAllows
+		void capabilityAllows(["*"], readAction(Access.public));
+		const indirectRead = readAction(Access.private);
+		// @ts-expect-error indirect TReadAction binding is rejected by capabilityAllows
+		void capabilityAllows(["*"], indirectRead);
+		// @ts-expect-error literal Read:... action is rejected by capabilityAllows
+		void capabilityAllows(["*"], "Read:public");
 	});
 });
 
@@ -228,5 +243,96 @@ describe("the audience a call reads within", () => {
 		expect(narrowedAudience(CIRCLE, "https://a.example/actors/other")).toEqual({
 			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call reads the private records of one audience. Make the call within one of them`,
 		});
+	});
+});
+
+describe("exhaustive audience and level checks", () => {
+	const LEVELS = [Access.public, Access.opened, Access.private] as const;
+	const AUD_A = "urn:group:a";
+	const AUD_B = "urn:group:b";
+
+	it("evaluates visibleInAudience across every level, audience, and membership tuple without probing non-private or unconfined calls", () => {
+		for (const level of LEVELS) {
+			for (const audience of [undefined, AUD_A]) {
+				for (const member of [true, false]) {
+					const inAudience = vi.fn(() => member);
+					const expected = audience === undefined || level !== Access.private || member;
+					expect(visibleInAudience(level, audience, inAudience), `${level} / ${String(audience)} / ${String(member)}`).toBe(expected);
+					expect(inAudience).toHaveBeenCalledTimes(audience !== undefined && level === Access.private ? 1 : 0);
+				}
+			}
+		}
+	});
+
+	it("evaluates mayReadAt across every held read action, record level, audience, and membership tuple", () => {
+		const heldCases = [
+			{ name: "none", held: [] as string[], reads: new Set<string>() },
+			{ name: "star", held: [EVERY_ACTION], reads: new Set(LEVELS) },
+			{ name: "public", held: [readAction(Access.public)], reads: new Set(levelsWithin(Access.public)) },
+			{ name: "opened", held: [readAction(Access.opened)], reads: new Set(levelsWithin(Access.opened)) },
+			{ name: "private", held: [readAction(Access.private)], reads: new Set(levelsWithin(Access.private)) },
+		];
+		for (const { name, held, reads } of heldCases) {
+			for (const level of LEVELS) {
+				for (const audience of [undefined, AUD_A]) {
+					for (const member of [true, false]) {
+						const inAudience = vi.fn(() => member);
+						const levelAllowed = reads.has(level);
+						const expected = levelAllowed && (audience === undefined || level !== Access.private || member);
+						expect(mayReadAt(held, level, audience, inAudience), `${name} / ${level} / ${String(audience)} / ${String(member)}`).toBe(expected);
+						expect(inAudience).toHaveBeenCalledTimes(levelAllowed && audience !== undefined && level === Access.private ? 1 : 0);
+					}
+				}
+			}
+		}
+	});
+
+	it("evaluates narrowedAudience over all 2- and 3-audience combinations", () => {
+		const choices = [undefined, AUD_A, AUD_B] as const;
+		const expectedOf = (list: ReadonlyArray<string | undefined>) => {
+			const distinct = [...new Set(list.filter((item): item is string => item !== undefined))];
+			if (distinct.length > 1) return { refused: true };
+			if (distinct.length === 1) return { audience: distinct[0] };
+			return {};
+		};
+		for (const a of choices) {
+			for (const b of choices) {
+				const out2 = narrowedAudience(a, b);
+				const exp2 = expectedOf([a, b]);
+				if ("refused" in exp2) expect("refused" in out2).toBe(true);
+				else expect(out2).toEqual(exp2);
+				for (const c of choices) {
+					const out3 = narrowedAudience(a, b, c);
+					const exp3 = expectedOf([a, b, c]);
+					if ("refused" in exp3) expect("refused" in out3).toBe(true);
+					else expect(out3).toEqual(exp3);
+				}
+			}
+		}
+	});
+
+	it("evaluates writesAtEveryLevel and writtenAt across every ceiling, stated level, and write action", () => {
+		const writeChoices: string[][] = [
+			[],
+			[EVERY_ACTION],
+			[writeAction(Access.public)],
+			[writeAction(Access.opened)],
+			[writeAction(Access.private)],
+			[writeAction(Access.opened), writeAction(Access.public)],
+		];
+		for (const ceiling of [undefined, ...LEVELS]) {
+			for (const held of writeChoices) {
+				const bound = { ceiling, held };
+				const canEverywhere =
+					ceiling === undefined || held.includes(EVERY_ACTION) || LEVELS.every((level) => levelsWithin(level).includes(ceiling) || held.includes(writeAction(level)));
+				expect(writesAtEveryLevel(bound), `writesAtEveryLevel ${String(ceiling)} ${held.join(",")}`).toBe(canEverywhere);
+				for (const stated of LEVELS) {
+					const declared = { type: "Note", levels: LEVELS };
+					const mayWriteStated = ceiling === undefined || held.includes(EVERY_ACTION) || levelsWithin(stated).includes(ceiling) || held.includes(writeAction(stated));
+					if (mayWriteStated) expect(writtenAt(stated, declared, bound)).toBe(stated);
+					else expect(() => writtenAt(stated, declared, bound)).toThrow();
+				}
+			}
+		}
 	});
 });

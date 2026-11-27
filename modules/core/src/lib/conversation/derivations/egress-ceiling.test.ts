@@ -69,3 +69,61 @@ describe("the egress rule of a conversation target", () => {
 		expect(() => refuseTurnAbove(target(Access.public), { ceiling: Access.private })).toThrow(StatedRefusalError);
 	});
 });
+
+describe("exhaustive egress matrix", () => {
+	const LEVELS = [Access.public, Access.opened, Access.private] as const;
+	const OTHER = "https://a.example/federation/actors/other";
+	const AUDIENCES = [undefined, CIRCLE, OTHER] as const;
+
+	const levelAdmitted = (recordLevel: (typeof LEVELS)[number], targetCeiling: (typeof LEVELS)[number]): boolean => {
+		const effective = recordLevel === Access.opened ? Access.public : recordLevel;
+		if (targetCeiling === Access.private) return true;
+		if (targetCeiling === Access.opened) return effective === Access.public;
+		return effective === Access.public;
+	};
+
+	it("evaluates all 81 context combinations and holds opened records identical to public records across all 27 target and record audience pairs", () => {
+		let checked = 0;
+		let openedPairs = 0;
+		for (const ceiling of LEVELS) {
+			for (const tAud of AUDIENCES) {
+				for (const rAud of AUDIENCES) {
+					const tgt = target(ceiling, tAud);
+					for (const rLevel of LEVELS) {
+						checked++;
+						const rec = at("rec-1", rLevel, rAud);
+						const ok = levelAdmitted(rLevel, ceiling) && (tAud === undefined || rLevel !== Access.private || rAud === tAud);
+						const above = contextAbove(tgt, [rec]);
+						const refusal = contextRefusal(tgt, [rec]);
+						expect(above, `${ceiling}/${String(tAud)} <- ${rLevel}/${String(rAud)}`).toEqual(ok ? undefined : rec);
+						expect(refusal !== undefined).toBe(!ok);
+					}
+					openedPairs++;
+					expect(contextAbove(tgt, [at("o", Access.opened, rAud)]) === undefined).toBe(contextAbove(tgt, [at("o", Access.public, rAud)]) === undefined);
+					expect(contextRefusal(tgt, [at("o", Access.opened, rAud)]) !== undefined).toBe(contextRefusal(tgt, [at("o", Access.public, rAud)]) !== undefined);
+				}
+			}
+		}
+		expect(checked).toBe(81);
+		expect(openedPairs).toBe(27);
+	});
+
+	it("evaluates all 108 turnRefusal combinations across target and turn bounds", () => {
+		let checked = 0;
+		for (const ceiling of LEVELS) {
+			for (const tAud of AUDIENCES) {
+				const tgt = target(ceiling, tAud);
+				for (const bCeiling of [...LEVELS, undefined]) {
+					for (const bAud of AUDIENCES) {
+						checked++;
+						const turnLevel = bCeiling ?? Access.private;
+						const expectedAdmitted = levelAdmitted(turnLevel, ceiling) && (tAud === undefined || turnLevel !== Access.private || bAud === tAud);
+						const refusal = turnRefusal(tgt, { ceiling: bCeiling, ...(bAud === undefined ? {} : { audience: bAud }) });
+						expect(refusal === undefined, `${ceiling}/${String(tAud)} <- turn ${String(bCeiling)}/${String(bAud)}`).toBe(expectedAdmitted);
+					}
+				}
+			}
+		}
+		expect(checked).toBe(108);
+	});
+});

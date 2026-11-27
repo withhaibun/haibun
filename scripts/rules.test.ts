@@ -53,5 +53,23 @@ describeRepositoryRules({
 	groupSample: "modules/shu/tests",
 	firstRead: ["README.md", "AGENTS.md", "CLAUDE.md", "docs/architecture.md", "docs/develop_haibun.md", "docs/new_modules.md"],
 	declarations: { roots: Object.values(packages).map(({ directory }) => `${directory}/${BUILD}`), sample: "modules/core/build/lib/domains/resources.d.ts", allowedAny: {} },
+	routeMounters: [
+		"modules/shu/src/monitor-stepper.ts",
+		"modules/shu/src/shu-stepper.ts",
+		"modules/web-playwright/src/root.ts",
+		"modules/web-server-hono/src/adapters/server-hono.ts",
+		"modules/web-server-hono/src/pipelines/event-stream.ts",
+		"modules/web-server-hono/src/pipelines/mcp.ts",
+		"modules/web-server-hono/src/web-server-stepper.ts",
+	],
+	envReaders: [
+		"modules/cli/src/cli.ts",
+		"modules/cli/src/instance-stepper.ts",
+		"modules/core/src/lib/actuality/domains/held-module-options.ts",
+		"modules/core/src/lib/adapters/listed-files.ts",
+		"modules/core/src/lib/domains/dev-mode.ts",
+		"modules/tooling/src/adapters/bundles.ts",
+		"modules/utils/src/vcapture/adapters/vcapture.ts",
+	],
 	ownRootSteps: {},
 });

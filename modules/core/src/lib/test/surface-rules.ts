@@ -202,3 +202,141 @@ const ABSENCE_CHECKS: readonly TWordFinding[] = [
 export function absenceCheckFindings(repository: string, roots: readonly string[], exclude: readonly RegExp[]): TFound[] {
 	return wordFindings(repository, roots, exclude, ABSENCE_CHECKS, (_file, text) => text);
 }
+
+export const MOUNTS_ROUTE_OUTSIDE_SURFACE = "mounts a route or touches the server app outside the allowed route surface";
+const ROUTE_MOUNT_METHODS = new Set(["addRoute", "addRouteIfAbsent", "addAll", "addRpcMethods", "checkAddStaticFolder", "checkAddIndexFolder", "addKnownStaticFolder", "use"]);
+
+/** Strips parentheses and type assertions from `expr`. */
+function unwrap(expr: ts.Expression): ts.Expression {
+	let current = expr;
+	while (
+		ts.isParenthesizedExpression(current) ||
+		ts.isAsExpression(current) ||
+		ts.isTypeAssertionExpression(current) ||
+		ts.isSatisfiesExpression(current) ||
+		ts.isNonNullExpression(current)
+	)
+		current = current.expression;
+	return current;
+}
+
+/** The accessed property or string-literal element name of `node`, where static. */
+function accessedPropertyName(node: ts.Expression): string | undefined {
+	const target = unwrap(node);
+	if (ts.isPropertyAccessExpression(target)) return target.name.text;
+	if (ts.isElementAccessExpression(target) && ts.isStringLiteralLike(target.argumentExpression)) return target.argumentExpression.text;
+	return undefined;
+}
+
+/** Each route mount, `.app` access, or `new Hono(...)` construction outside `allowedFiles`. */
+export function routeSurfaceFindings(sources: TSources, allowedFiles: readonly string[]): TFound[] {
+	const allowed = new Set(allowedFiles);
+	return [...sources]
+		.filter(([file]) => !allowed.has(file))
+		.flatMap(([file, source]) => {
+			const found: TFound[] = [];
+			const visit = (node: ts.Node): void => {
+				if (ts.isCallExpression(node)) {
+					const method = accessedPropertyName(node.expression);
+					if (method !== undefined && ROUTE_MOUNT_METHODS.has(method)) found.push({ file, finding: MOUNTS_ROUTE_OUTSIDE_SURFACE, line: lineOf(node) });
+				} else if ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && accessedPropertyName(node) === "app") {
+					found.push({ file, finding: MOUNTS_ROUTE_OUTSIDE_SURFACE, line: lineOf(node) });
+				} else if (ts.isNewExpression(node)) {
+					const constructed = unwrap(node.expression);
+					if ((ts.isIdentifier(constructed) && constructed.text === "Hono") || accessedPropertyName(constructed) === "Hono")
+						found.push({ file, finding: MOUNTS_ROUTE_OUTSIDE_SURFACE, line: lineOf(node) });
+				}
+				ts.forEachChild(node, visit);
+			};
+			visit(source);
+			return found;
+		});
+}
+
+export const READS_PROCESS_ENV = "reads process.env outside the allowed entry readers";
+export const MUTATES_PROCESS_ENV = "mutates process.env";
+const PROCESS_MODULES = new Set(["process", "node:process"]);
+const MUTATING_OBJECT_METHODS = new Set(["assign", "defineProperty", "defineProperties"]);
+const MUTATING_REFLECT_METHODS = new Set(["set", "deleteProperty"]);
+const GLOBAL_HOSTS = new Set(["globalThis", "global"]);
+
+function isProcessReceiver(expr: ts.Expression): boolean {
+	const target = unwrap(expr);
+	if (ts.isIdentifier(target) && target.text === "process") return true;
+	if ((ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) && accessedPropertyName(target) === "process") {
+		const host = unwrap(target.expression);
+		return ts.isIdentifier(host) && GLOBAL_HOSTS.has(host.text);
+	}
+	return false;
+}
+
+function asProcessEnvNode(expr: ts.Expression): ts.Expression | undefined {
+	const target = unwrap(expr);
+	if ((ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) && isProcessReceiver(target.expression) && accessedPropertyName(target) === "env")
+		return target;
+	return undefined;
+}
+
+function processEnvRootOfEntry(expr: ts.Expression): ts.Expression | undefined {
+	const target = unwrap(expr);
+	if (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) return asProcessEnvNode(target.expression);
+	return undefined;
+}
+
+function isMutatingCallOnProcessEnv(node: ts.CallExpression): ts.Expression | undefined {
+	const [first] = node.arguments;
+	if (first === undefined) return undefined;
+	const target = unwrap(node.expression);
+	if (!ts.isPropertyAccessExpression(target) && !ts.isElementAccessExpression(target)) return undefined;
+	const method = accessedPropertyName(target);
+	const receiver = unwrap(target.expression);
+	if (!ts.isIdentifier(receiver)) return undefined;
+	const mutatesObject = receiver.text === "Object" && method !== undefined && MUTATING_OBJECT_METHODS.has(method);
+	const mutatesReflect = receiver.text === "Reflect" && method !== undefined && MUTATING_REFLECT_METHODS.has(method);
+	if (!mutatesObject && !mutatesReflect) return undefined;
+	return asProcessEnvNode(first);
+}
+
+/** Each mutation of `process.env` in any file, and each read of `process.env` or `node:process` env import outside `allowedReaders`. */
+export function processEnvFindings(sources: TSources, allowedReaders: readonly string[]): TFound[] {
+	const allowed = new Set(allowedReaders);
+	return [...sources].flatMap(([file, source]) => {
+		const found: TFound[] = [];
+		const mutatedEnvNodes = new Set<ts.Node>();
+		const recordMutation = (envNode: ts.Expression, reportAt: ts.Node) => {
+			mutatedEnvNodes.add(envNode);
+			found.push({ file, finding: MUTATES_PROCESS_ENV, line: lineOf(reportAt) });
+		};
+		const visitMutations = (node: ts.Node): void => {
+			if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+				const direct = asProcessEnvNode(node.left) ?? processEnvRootOfEntry(node.left);
+				if (direct !== undefined) recordMutation(direct, node);
+			} else if (ts.isDeleteExpression(node)) {
+				const deleted = processEnvRootOfEntry(node.expression);
+				if (deleted !== undefined) recordMutation(deleted, node);
+			} else if (ts.isCallExpression(node)) {
+				const mutated = isMutatingCallOnProcessEnv(node);
+				if (mutated !== undefined) recordMutation(mutated, node);
+			}
+			ts.forEachChild(node, visitMutations);
+		};
+		visitMutations(source);
+		if (!allowed.has(file)) {
+			const visitReads = (node: ts.Node): void => {
+				if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && PROCESS_MODULES.has(node.moduleSpecifier.text)) {
+					const clause = node.importClause;
+					if (clause !== undefined && !clause.isTypeOnly && clause.namedBindings !== undefined) {
+						const importsNamespace = ts.isNamespaceImport(clause.namedBindings);
+						const importsEnv = ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.some((el) => !el.isTypeOnly && (el.propertyName ?? el.name).text === "env");
+						if (importsNamespace || importsEnv) found.push({ file, finding: READS_PROCESS_ENV, line: lineOf(node) });
+					}
+				} else if ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && !mutatedEnvNodes.has(node) && asProcessEnvNode(node) === node) {
+					found.push({ file, finding: READS_PROCESS_ENV, line: lineOf(node) });
+				}
+				ts.forEachChild(node, visitReads);
+			};
+			visitReads(source);
+		}
+		return found;
+	});
+}

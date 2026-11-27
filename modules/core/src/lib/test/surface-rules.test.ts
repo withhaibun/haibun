@@ -10,7 +10,18 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import ts from "typescript";
 import { gitEnv } from "../adapters/listed-files.js";
-import { absenceCheckFindings, downstreamNameFindings, unboundedReadFindings, untypedStepsFindings, UNTYPED_STEPS } from "./surface-rules.js";
+import {
+	absenceCheckFindings,
+	downstreamNameFindings,
+	MOUNTS_ROUTE_OUTSIDE_SURFACE,
+	MUTATES_PROCESS_ENV,
+	processEnvFindings,
+	READS_PROCESS_ENV,
+	routeSurfaceFindings,
+	unboundedReadFindings,
+	untypedStepsFindings,
+	UNTYPED_STEPS,
+} from "./surface-rules.js";
 
 const repository = mkdtempSync(join(tmpdir(), "haibun-surface-"));
 execFileSync("git", ["init", "-q"], { cwd: repository, env: gitEnv() });
@@ -57,5 +68,67 @@ describe("the rules over a repository's text", () => {
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
 		expect(untypedStepsFindings(sources).map(({ file }) => file)).toEqual(["src/literal.ts", "src/satisfied.ts", "src/declared-satisfied.ts"]);
 		expect(new Set(untypedStepsFindings(sources).map(({ finding }) => finding))).toEqual(new Set([UNTYPED_STEPS]));
+	});
+
+	it("finds route mounting, .app access, and Hono construction outside allowed routeMounters", () => {
+		const texts: Record<string, string> = {
+			"src/allowed.ts": "webserver.addRoute('get', '/ok', P, fn); webserver.addAll('/mcp', P, fn); new Hono(); webserver.app.use('/x', mw);",
+			"src/add-route.ts": "webserver.addRoute('get', '/bad', P, fn);",
+			"src/add-route-if-absent.ts": "webserver.addRouteIfAbsent('get', '/bad', P, fn);",
+			"src/add-all.ts": "webserver.addAll('/bad', P, fn);",
+			"src/add-rpc.ts": "webserver.addRpcMethods('bad.', P, methods);",
+			"src/static.ts": "webserver.checkAddStaticFolder('a', '/a', P);",
+			"src/index-folder.ts": "webserver.checkAddIndexFolder('a', '/a', P);",
+			"src/known-folder.ts": "webserver.addKnownStaticFolder('/tmp', '/a', P);",
+			"src/use.ts": "router.use('/x', mw);",
+			"src/app-access.ts": "const x = webserver.app; const y = webserver['app'];",
+			"src/new-hono.ts": "const h = new Hono(); const h2 = new mod.Hono();",
+			"src/clean.ts": "const ok = 1;",
+		};
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		const findings = routeSurfaceFindings(sources, ["src/allowed.ts"]);
+		expect(new Set(findings.map(({ file }) => file))).toEqual(
+			new Set([
+				"src/add-route.ts",
+				"src/add-route-if-absent.ts",
+				"src/add-all.ts",
+				"src/add-rpc.ts",
+				"src/static.ts",
+				"src/index-folder.ts",
+				"src/known-folder.ts",
+				"src/use.ts",
+				"src/app-access.ts",
+				"src/new-hono.ts",
+			]),
+		);
+		expect(new Set(findings.map(({ finding }) => finding))).toEqual(new Set([MOUNTS_ROUTE_OUTSIDE_SURFACE]));
+	});
+
+	it("allows process.env reads only in envReaders and refuses mutations anywhere", () => {
+		const texts: Record<string, string> = {
+			"src/entry-read.ts": "export const x = process.env.PORT;",
+			"src/entry-mutates.ts": "process.env.PORT = '1'; delete process.env.OLD; Object.assign(process.env, { A: '1' });",
+			"src/read-prop.ts": "export const a = process.env.SECRET;",
+			"src/read-bracket.ts": "export const b = process['env'].SECRET;",
+			"src/read-global.ts": "export const c = globalThis.process.env.SECRET;",
+			"src/read-import.ts": "import { env } from 'node:process'; export const d = env.SECRET;",
+			"src/read-ns-import.ts": "import * as proc from 'process'; export const e = proc.pid;",
+			"src/type-only-import.ts": "import type { env } from 'node:process'; import { stdin } from 'process'; export { stdin };",
+			"src/mutate-assign.ts": "process.env['X'] = '1'; process.env.X ??= '2';",
+			"src/mutate-reflect.ts": "Object.defineProperty(process.env, 'X', { value: '1' }); Reflect.set(process.env, 'Y', '2'); Reflect.deleteProperty(process.env, 'Z');",
+		};
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		const findings = processEnvFindings(sources, ["src/entry-read.ts", "src/entry-mutates.ts"]);
+		const byFile = (file: string) => findings.filter((f) => f.file === file).map((f) => f.finding);
+		expect(byFile("src/entry-read.ts")).toEqual([]);
+		expect(byFile("src/type-only-import.ts")).toEqual([]);
+		expect(byFile("src/entry-mutates.ts")).toEqual([MUTATES_PROCESS_ENV, MUTATES_PROCESS_ENV, MUTATES_PROCESS_ENV]);
+		expect(byFile("src/read-prop.ts")).toEqual([READS_PROCESS_ENV]);
+		expect(byFile("src/read-bracket.ts")).toEqual([READS_PROCESS_ENV]);
+		expect(byFile("src/read-global.ts")).toEqual([READS_PROCESS_ENV]);
+		expect(byFile("src/read-import.ts")).toEqual([READS_PROCESS_ENV]);
+		expect(byFile("src/read-ns-import.ts")).toEqual([READS_PROCESS_ENV]);
+		expect(byFile("src/mutate-assign.ts")).toEqual([MUTATES_PROCESS_ENV, MUTATES_PROCESS_ENV]);
+		expect(byFile("src/mutate-reflect.ts")).toEqual([MUTATES_PROCESS_ENV, MUTATES_PROCESS_ENV, MUTATES_PROCESS_ENV]);
 	});
 });

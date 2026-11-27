@@ -31,11 +31,14 @@ const ACTION_GRAMMAR = /^(\*|[A-Za-z][\w.-]*(:[\w.-]*)?\*?)$/;
 export const ActionSchema = z.string().regex(ACTION_GRAMMAR).brand<"Action">();
 export type TAction = z.infer<typeof ActionSchema>;
 
+/** A read action at an access level, distinct from non-read actions at the type level so read gates pass through `mayReadAt` and check audience confinement. */
+export type TReadAction = TAction & z.BRAND<"ReadAction">;
+
 /** The action a read at `level` requires. */
-export const readAction = (level: AccessLevel): TAction => `${READ_PREFIX}${level}` as TAction;
+export const readAction = (level: AccessLevel): TReadAction => `${READ_PREFIX}${level}` as TReadAction;
 
 /** The read action a reader holds to open a record, at the level the record states. */
-export const recordReadAction = (record: { accessLevel: AccessLevel }): TAction => readAction(record.accessLevel);
+export const recordReadAction = (record: { accessLevel: AccessLevel }): TReadAction => readAction(record.accessLevel);
 
 /** The level a read action names, or undefined for any other action. */
 function readLevelOf(action: string): AccessLevel | undefined {
@@ -86,8 +89,8 @@ export const actionsOf = (stated: string | string[] | undefined): string[] => (s
 /** Returns the action a caller holding `held` lacks to call `step`. That is the step's required action, or else a read at
  *  the step's `readsAt` level. Returns undefined where the caller holds both. */
 export function lackedAction(held: string | string[] | undefined, step: TCalled): TAction | undefined {
-	if (!capabilityAllows(held, step.capability)) return step.capability;
-	if (step.readsAt && !capabilityAllows(held, readAction(step.readsAt))) return readAction(step.readsAt);
+	if (!allowsAction(held, step.capability)) return step.capability;
+	if (step.readsAt && !allowsAction(held, readAction(step.readsAt))) return readAction(step.readsAt);
 	return undefined;
 }
 
@@ -98,12 +101,8 @@ export function mayCall(held: string | string[] | undefined, step: TCalled): boo
 	return lackedAction(held, step) === undefined;
 }
 
-/**
- * Returns whether what a caller holds allows `required`. An entry allows it where the entry is the action itself, `*`, or
- * a prefix ending in `*` that matches it. A read entry allows a read at its own level and at each narrower level, since a
- * reader who may see private records may see public ones.
- */
-export function capabilityAllows(delegated: string | string[] | undefined, required: string): boolean {
+/** Internal allowance matcher shared by `capabilityAllows`, `lackedAction`, `readCeilingOf`, and `mayReadAt`. */
+function allowsAction(delegated: string | string[] | undefined, required: string): boolean {
 	if (!delegated) return false;
 	const asked = readLevelOf(required);
 	return (Array.isArray(delegated) ? delegated : [delegated]).some((entry) => {
@@ -114,9 +113,29 @@ export function capabilityAllows(delegated: string | string[] | undefined, requi
 	});
 }
 
+/** Holds reads to `mayReadAt` by excluding branded and literal `Read:...` actions from `capabilityAllows`. */
+export type TNonReadAction<T extends string> = T extends TReadAction | `${typeof READ_PREFIX}${string}` ? never : T;
+
+/**
+ * Returns whether what a caller holds allows non-read action `required`. An entry allows it where the entry is the action
+ * itself, `*`, or a prefix ending in `*` that matches it. Direct `Read:...` checks must call `mayReadAt` so audience
+ * confinement is always evaluated.
+ */
+export function capabilityAllows<T extends string>(delegated: string | string[] | undefined, required: TNonReadAction<T>): boolean {
+	return allowsAction(delegated, required);
+}
+
+/**
+ * Returns whether a caller holding `held` confined to `audience` may read a record at `level`. Combines the caller's read
+ * ceiling check with audience confinement so non-store read paths check both together.
+ */
+export function mayReadAt(held: string | string[] | undefined, level: AccessLevel, audience: string | undefined, inAudience: () => boolean): boolean {
+	return allowsAction(held, readAction(level)) && visibleInAudience(level, audience, inAudience);
+}
+
 /** Returns the broadest read level that a caller's actions allow, or undefined where it doesn't hold a read. */
 export function readCeilingOf(delegated: string | string[] | undefined): AccessLevel | undefined {
-	return ACCESS_BROADEST_FIRST.find((level) => capabilityAllows(delegated, readAction(level)));
+	return ACCESS_BROADEST_FIRST.find((level) => allowsAction(delegated, readAction(level)));
 }
 
 /** The action that following actuality's events requires. It is a read at the narrowest level. Each event states the

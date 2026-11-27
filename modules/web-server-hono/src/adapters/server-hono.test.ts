@@ -344,3 +344,67 @@ describe("a server that admits people by basic auth", () => {
 		expect(() => basicAuthUsers("reader:one,a-secret-without-a-user")).toThrow("basic auth entry 2 isn't user:password");
 	});
 });
+
+describe("global middleware order across every mounting method", () => {
+	const ADMITTED = "reader:a-password-for-this-test";
+	const ORIGIN = "https://example.org";
+	const authHeader = { authorization: `Basic ${Buffer.from(ADMITTED).toString("base64")}` };
+
+	/** Mounts one route through every mounting method on `IWebServer` and returns their request paths and methods. */
+	function mountEveryWay(baseDir: string, options: TServing) {
+		mkdirSync(join(baseDir, "static"), { recursive: true });
+		mkdirSync(join(baseDir, "indexed"), { recursive: true });
+		mkdirSync(join(baseDir, "known"), { recursive: true });
+		writeFileSync(join(baseDir, "static", "page.txt"), "static");
+		writeFileSync(join(baseDir, "indexed", "page.txt"), "indexed");
+		writeFileSync(join(baseDir, "known", "page.txt"), "known");
+		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } }, TEST_LEVELS);
+		const server = new ServerHono(mockLogger, baseDir, () => store, options);
+		server.addRoute("post", "/by-route", P, (c) => c.text("ok"));
+		server.addRouteIfAbsent("post", "/by-route-if-absent", P, (c) => c.text("ok"));
+		server.addAll("/by-all", P, (c) => c.text("ok"));
+		server.checkAddStaticFolder("static", "/by-static", P);
+		server.checkAddIndexFolder("indexed", "/by-index", P);
+		server.addKnownStaticFolder(join(baseDir, "known"), "/by-known", P);
+		const mounted = [
+			{ method: "POST", path: "/by-route" },
+			{ method: "POST", path: "/by-route-if-absent" },
+			{ method: "POST", path: "/by-all" },
+			{ method: "GET", path: "/by-all/sub" },
+			{ method: "GET", path: "/by-static/page.txt" },
+			{ method: "GET", path: "/by-index/" },
+			{ method: "GET", path: "/by-known/page.txt" },
+		] as const;
+		return { server, mounted };
+	}
+
+	it("enforces host admission and unproved and proved body limits on every mounted route", async () => {
+		const { server, mounted } = mountEveryWay(testTempDir("mw-order-"), { ...OPEN, origins: [ORIGIN] });
+		const oversizedUnproved = "x".repeat(UNPROVED_BODY_LIMIT_BYTES + 1);
+		for (const { method, path } of mounted) {
+			const ok = await server.app.request(`${ORIGIN}${path}`, { method });
+			expect(ok.status, `${method} ${path} valid host`).toBe(200);
+			const badHost = await server.app.request(`https://evil.example${path}`, { method });
+			expect(badHost.status, `${method} ${path} disallowed host`).toBe(421);
+			const anonymousOver = await server.app.request(`${ORIGIN}${path}`, { method: "POST", body: oversizedUnproved });
+			expect(anonymousOver.status, `${path} unproved body over limit`).toBe(413);
+			const provedOver = await server.app.request(`${ORIGIN}${path}`, {
+				method: "POST",
+				headers: { [PRESENTED_AUTHORITY_HEADER]: "a proof", "content-length": String(REQUEST_BODY_LIMIT_BYTES + 1) },
+				body: "x",
+			});
+			expect(provedOver.status, `${path} proved body over limit`).toBe(413);
+		}
+	});
+
+	it("enforces basic auth before serving every mounted route", async () => {
+		// ServerHono applies basicAuth to "*" without exempting routes; list any future exemption here explicitly.
+		const { server, mounted } = mountEveryWay(testTempDir("mw-auth-"), { ...OPEN, origins: [ORIGIN], admitted: basicAuthUsers(ADMITTED) });
+		for (const { method, path } of mounted) {
+			const unauthenticated = await server.app.request(`${ORIGIN}${path}`, { method });
+			expect(unauthenticated.status, `${method} ${path} unauthenticated`).toBe(401);
+			const authenticated = await server.app.request(`${ORIGIN}${path}`, { method, headers: authHeader });
+			expect(authenticated.status, `${method} ${path} authenticated`).toBe(200);
+		}
+	});
+});

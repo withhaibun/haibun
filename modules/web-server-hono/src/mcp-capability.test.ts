@@ -2,19 +2,26 @@ import { describe, it, expect } from "vitest";
 
 import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { TEST_DOMAIN, declaresTestDomains } from "@haibun/core/lib/test/test-domains.js";
+import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOKWithProducts, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { inCall, readingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { accessBound, inCall, readingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
+import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
+import { actualityClock } from "@haibun/core/lib/actuality/root.js";
+import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
-import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker } from "@haibun/core/lib/test/fake-authority.js";
+import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker, stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
+import { readAction } from "@haibun/core/lib/domains/actions.js";
+import { Access, AccessQuery, LinkRelations, NOTE_LABEL, RESOURCE_LABEL, noteDomainDefinition, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import { z } from "zod";
 
 import McpStepper from "./mcp-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";
 import { DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
 import { ACTUALITY_HEADER, REFUSED_INVOCATION } from "@haibun/core/lib/rpc-wire.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -144,6 +151,93 @@ class ProtectedStepper extends AStepper {
 				if (first?.type !== "text" || !first.text?.includes("capability ProtectedStepper:admin required")) {
 					throw new Error(`Expected admin capability denial, got ${JSON.stringify(result)}`);
 				}
+				return OK;
+			},
+		},
+	});
+}
+
+const CIRCLE = "https://a.example/federation/actors/circle";
+const OTHER = "https://a.example/federation/actors/other";
+const CONFINED_DOMAIN = "mcp-confined-records";
+const ConfinedRecordsSchema = z.object({ audience: z.string().optional(), ids: z.array(z.string()) });
+
+class AudienceConfinedStepper extends AStepper {
+	description = "Tests that MCP preserves the capability's audience on reads.";
+	cycles = {
+		getConcerns: () => ({
+			domains: [
+				...testDomainDefinitions,
+				noteDomainDefinition,
+				{ selectors: [CONFINED_DOMAIN], schema: ConfinedRecordsSchema, description: "The audience and Note ids returned to a confined caller" },
+			],
+		}),
+	};
+	steps = declareSteps({
+		seedNotes: {
+			description: TEST_STEP,
+			exact: "seed mcp audience notes",
+			action: async () => {
+				const store = this.getWorld().shared.getStore();
+				const note = (name: string, accessLevel: AccessLevel, audience?: string) =>
+					store.merge({
+						"@type": NOTE_LABEL,
+						[LinkRelations.ATTACHMENT.rel]: referenceTo(RESOURCE_LABEL, `urn:mcp-test:${name}`),
+						author: "did:example:alice",
+						name,
+						accessLevel,
+						...(audience === undefined ? {} : { [LinkRelations.AUDIENCE.rel]: referenceTo(RESOURCE_LABEL, audience) }),
+						generatedAtTime: "2026-01-01T00:00:00.000Z",
+					});
+				await note("public-note", Access.public);
+				await note("opened-note", Access.opened);
+				await note("circle-note", Access.private, CIRCLE);
+				await note("other-note", Access.private, OTHER);
+				await note("private-note", Access.private);
+				return OK;
+			},
+		},
+		readNotes: {
+			description: TEST_STEP,
+			exact: "read mcp audience notes",
+			readsAt: Access.private,
+			contract: { read: true as const, products: CONFINED_DOMAIN },
+			action: async () => {
+				const found = await this.getWorld().shared.getStore().readRecords({ label: NOTE_LABEL, accessLevel: AccessQuery.all, limit: 20, offset: 0 });
+				return actionOKWithProducts({ audience: accessBound().audience, ids: found.vertices.map((vertex) => String(vertex.name)).sort() });
+			},
+		},
+		acceptConfined: {
+			description: TEST_STEP,
+			exact: "accept confined mcp authority",
+			action: async (_args, step) => {
+				const delegate = new SessionAuthority(actualityClock());
+				const delegateWorld = { ...this.getWorld(), runtime: { ...this.getWorld().runtime, keys: { [AUTHORITY_KEY]: delegate } } };
+				const fakeAuth = new FakeAuthorityStepper();
+				await fakeAuth.setWorld(delegateWorld, [fakeAuth]);
+				await fakeAuth.steps.acceptAuthority.action({ holder: "member", actions: [readAction(Access.private)] }, step);
+				heldAuthority(this.getWorld().runtime, "confined test").registerVerifier(
+					stubVerifier({
+						verify: async (evidence) => {
+							const verdict = await delegate.verifyEvidence(evidence);
+							return verdict.ok ? { ...verdict, audience: CIRCLE } : verdict;
+						},
+					}),
+				);
+				return OK;
+			},
+		},
+		verifyConfinedRead: {
+			description: TEST_STEP,
+			gwta: `verify confined mcp read on port {port: ${DOMAIN_NUMBER}} reads only its audience`,
+			action: async ({ port }) => {
+				const toolResult = getToolResult(await callTool(String(port), "AudienceConfinedStepper-readNotes", { holder: "member", action: readAction(Access.private) }));
+				const text = toolResult.content?.[0]?.text ?? "";
+				if (toolResult.isError) throw new Error(`MCP readNotes failed: ${text}`);
+				const parsed = JSON.parse(text) as { audience?: string; ids?: string[] };
+				if (parsed.audience !== CIRCLE) throw new Error(`Expected audience ${CIRCLE}, got ${JSON.stringify(toolResult)}`);
+				if (JSON.stringify(parsed.ids) !== JSON.stringify(["circle-note", "opened-note", "public-note"]))
+					throw new Error(`Expected only circle, opened, and public notes, got ${JSON.stringify(parsed)}`);
 				return OK;
 			},
 		},
@@ -327,6 +421,23 @@ verify admin mcp tool signed by "agent" for "ProtectedStepper:invoke" on port ${
 `,
 		};
 		const result = await passWithDefaults([feature], [WebServerStepper, McpStepper, AuthorityStepper, FakeAuthorityStepper, ProtectedStepper, LogicStepper], mcpOptions(port));
+		if (!result.ok) throw new Error(JSON.stringify(result.featureResults, null, 2));
+		expect(result.ok).toBe(true);
+	});
+
+	it("confines a read tool over MCP to the audience its capability names", async () => {
+		const port = await freePort();
+		const feature = {
+			path: "/features/mcp-audience-confined.feature",
+			content: `
+serve mcp tools at "/mcp"
+webserver is listening for "mcp audience confined"
+accept confined mcp authority
+seed mcp audience notes
+verify confined mcp read on port ${port} reads only its audience
+`,
+		};
+		const result = await passWithDefaults([feature], [WebServerStepper, McpStepper, AuthorityStepper, AudienceConfinedStepper, LogicStepper], mcpOptions(port));
 		if (!result.ok) throw new Error(JSON.stringify(result.featureResults, null, 2));
 		expect(result.ok).toBe(true);
 	});

@@ -12,7 +12,7 @@ import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } f
 import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { callWriteLevel } from "@haibun/core/lib/domains/capability-context.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
-import { calledStep, dispatchCall, type TCaller } from "./dispatch-call.js";
+import { boundaryCaller, calledStep, dispatchCall, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
 const RELAY = "Relay:run";
@@ -40,6 +40,12 @@ const WRITTEN_AT: Array<string | undefined> = [];
 
 const CALLER = "did:example:caller";
 const REVOKED = "urn:cap:revoked";
+/** Returns a branded caller from boundaryCaller for dispatch tests. */
+const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn): TCaller => {
+	const caller = boundaryCaller({ delegateOf: () => CALLER }, { allowedAction, held, principal: CALLER, restsOn }, []);
+	if ("refused" in caller) throw new Error(caller.refused);
+	return caller;
+};
 /** The chain a caller's proof rests on, whose delegation is `id`. */
 const chainOf = (id: string): TRestsOn => ({ capabilities: ["urn:cap:root", id], delegation: { label: "Capability", id } });
 
@@ -56,7 +62,7 @@ async function relayed(presented: string[], held: string[], restsOn?: TRestsOn) 
 	const steppers = [stepper];
 	await stepper.setWorld(world, steppers);
 	const within = { registry: new StepRegistry(steppers, world), world, steppers };
-	const caller: TCaller = { capabilityAction: presented, held, principal: CALLER, restsOn, delegate: CALLER };
+	const caller = callerOf(presented, held, restsOn);
 	const called = calledStep(within, { method: "RelayStepper-relay", params: { what: "guarded" }, asks: undefined, under: undefined }, caller);
 	if ("refused" in called) return { result: { refused: called.refused.error } };
 	const { seqPath } = called.featureStep;
@@ -106,7 +112,7 @@ describe("a call's write level", () => {
 		const stepper = new RelayStepper();
 		await stepper.setWorld(world, [stepper]);
 		const within = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
-		const caller: TCaller = { capabilityAction: [RELAY], held: ["*"], principal: CALLER, restsOn: undefined, delegate: CALLER };
+		const caller = callerOf([RELAY], ["*"]);
 		WRITTEN_AT.length = 0;
 		for (const writingAt of [Access.opened, undefined]) {
 			const called = calledStep(within, { method: "RelayStepper-notesItsWriteLevel", params: {}, asks: undefined, under: undefined }, caller);
@@ -114,5 +120,13 @@ describe("a call's write level", () => {
 			expect((await dispatchCall(within, caller, called.featureStep, { writingAt })).ok).toBe(true);
 		}
 		expect(WRITTEN_AT).toEqual([Access.opened, undefined]);
+	});
+});
+
+describe("TCaller boundary brand", () => {
+	it("refuses a plain object literal outside boundaryCaller at compile time", () => {
+		// @ts-expect-error a plain object literal isn't a branded TCaller
+		const forged: TCaller = { capabilityAction: [], held: [], principal: CALLER, restsOn: undefined, delegate: CALLER };
+		expect(forged.principal).toBe(CALLER);
 	});
 });

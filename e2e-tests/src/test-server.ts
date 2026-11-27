@@ -220,8 +220,15 @@ class TestServer extends AStepper {
 			const webserver: IWebServer = getFromRuntime(this.getWorld().runtime, WEBSERVER);
 
 			try {
-				webserver.app.use(loc, this.getDynamicAuthMiddleware());
-				webserver.addRoute(method, loc, { description: `e2e test server auth-protected route ${method.toUpperCase()} ${loc}` }, route);
+				const auth = this.getDynamicAuthMiddleware();
+				const guarded: TRequestHandler = async (c) => {
+					let response: Response | undefined;
+					const early = await auth(c, async () => {
+						response = await route(c);
+					});
+					return early ?? response ?? c.text("Unauthorized", 401);
+				};
+				webserver.addRoute(method, loc, { description: `e2e test server auth-protected route ${method.toUpperCase()} ${loc}` }, guarded);
 			} catch (error) {
 				const err = error instanceof Error ? error : new Error(String(error));
 				this.getWorld().eventLogger.error(`addAuthRoute failed: ${err.message}`);

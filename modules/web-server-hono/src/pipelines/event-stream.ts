@@ -25,7 +25,7 @@ import {
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import type { THaibunEvent, TLogEvent } from "@haibun/core/lib/domains/protocol.js";
 import { serializedEvent } from "@haibun/core/lib/steps/derivations/serialized-event.js";
-import { capabilityAllows, FOLLOWS_THE_RUN, isRead, readAction, visibleInAudience } from "@haibun/core/lib/domains/actions.js";
+import { FOLLOWS_THE_RUN, isRead, mayReadAt } from "@haibun/core/lib/domains/actions.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pathParam } from "../domains/web-server.js";
 import type { IWebServer, TAuthorizedRequest, TCapabilityVerifier } from "../ports.js";
@@ -91,10 +91,9 @@ export class SSETransport implements ITransport, IStepTransport {
 				let writing = Promise.resolve();
 				const handler = (data: string, level: AccessLevel) => {
 					if (runtime.actualityId !== following) return followed.abort(`this instance holds actuality ${runtime.actualityId}`);
-					if (!capabilityAllows(held, readAction(level))) return;
 					// An event doesn't state the audience its record is posted in, so a follower confined to an audience receives the public and
 					// opened events alone.
-					if (!visibleInAudience(level, audience, () => false)) return;
+					if (!mayReadAt(held, level, audience, () => false)) return;
 					const sent = counted.sent();
 					if (!sent.kept) return followed.abort(sent.reason);
 					writing = writing

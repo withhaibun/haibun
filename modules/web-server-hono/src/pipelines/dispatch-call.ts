@@ -18,6 +18,7 @@ import { callerAt, mayRun, runInCall, runReadingAt, runWritingAt } from "@haibun
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { notARead } from "../domains/web-server.js";
 import { audienceRefused, isRead, narrowedAudience } from "@haibun/core/lib/domains/actions.js";
+import type { z } from "zod";
 import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
 
 /** Who a call is: the actions it presents and holds, its principal, the capabilities its proof rests on, the key a remedy names as the one
@@ -30,16 +31,21 @@ export type TCaller = {
 	delegate: string | undefined;
 	audience?: string;
 	ask?: string;
-};
+} & z.BRAND<"BoundaryCaller">;
 
 /** Returns the caller a boundary serves from the authority its request proved, or the refusal of the request. The caller reads within the
  *  one audience that the capability and `audiences`, the audiences the boundary states, name. Two audiences refuse the call. */
-export function boundaryCaller(verifier: TCapabilityVerifier, authority: TRequestAuthority, audiences: ReadonlyArray<string | undefined>): TCaller | { refused: string } {
+export function boundaryCaller(
+	verifier: Pick<TCapabilityVerifier, "delegateOf">,
+	authority: TRequestAuthority,
+	audiences: ReadonlyArray<string | undefined>,
+	ask?: string,
+): TCaller | { refused: string } {
 	const { allowedAction, held, principal, refused, restsOn } = authority;
 	if (refused !== undefined) return { refused };
 	const confined = narrowedAudience(authority.audience, ...audiences);
 	if (audienceRefused(confined)) return confined;
-	return { capabilityAction: allowedAction, held, principal, restsOn, delegate: verifier.delegateOf(authority), ...confined };
+	return { capabilityAction: allowedAction, held, principal, restsOn, delegate: verifier.delegateOf(authority), ...confined, ...(ask === undefined ? {} : { ask }) } as TCaller;
 }
 
 /** A call as its transport states it: the method, its arguments, whether it requests a read, and the path of the step it acts under. */

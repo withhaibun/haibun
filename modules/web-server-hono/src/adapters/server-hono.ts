@@ -19,7 +19,7 @@ import type { IEventLogger, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
 import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
-import { type TRouteTypes, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
+import { type TRouteTypes, ROUTE, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import type { Context, IWebServer, MiddlewareHandler, TRouteMap, TRoutePurpose, TRequestHandler } from "../ports.js";
 
@@ -95,10 +95,6 @@ export class ServerHono implements IWebServer {
 
 	remoteAddressOf(c: Context): string | undefined {
 		return getConnInfo(c).remote.address;
-	}
-
-	use(middleware: MiddlewareHandler): void {
-		this._app.use(middleware);
 	}
 
 	listen(why: string, port: number, hostname?: string): Promise<void> {
@@ -188,6 +184,22 @@ export class ServerHono implements IWebServer {
 		this.eventLogger.debug(`ServerHono: adding ${type} route at ${path} (${purpose.description})`);
 		this.registerRoute(type, path, handlers, purpose);
 		this.mount(type, path, handlers.toString(), purpose);
+	}
+
+	/** Mounts every HTTP method at `path` and `${path}/*` after checking purpose, path validity, and mount conflicts. */
+	addAll(path: string, purpose: TRoutePurpose, handler: TRequestHandler): void {
+		this.validatePurpose(purpose);
+		this.validatePath(path);
+		this.ensureNotMounted(ROUTE.get, path);
+		this.ensureNotMounted(ROUTE.post, path);
+		const wildcard = path.endsWith("/") ? `${path}*` : `${path}/*`;
+		this.eventLogger.debug(`ServerHono: adding all routes at ${path} (${purpose.description})`);
+		this._app.all(path, handler);
+		this._app.all(wildcard, handler);
+		const what = handler.toString();
+		this._mounted.get[path] = what;
+		this._mounted.post[path] = what;
+		this.persistEndpoint(ROUTE.post, path, purpose);
 	}
 
 	/** Idempotent mount: no-op if the exact path is already mounted for the method. Use for

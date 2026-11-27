@@ -46,6 +46,8 @@ import {
 	downstreamNameFindings,
 	oneReadFindings,
 	onePathFindings,
+	processEnvFindings,
+	routeSurfaceFindings,
 	unboundedReadFindings,
 	untypedStepsFindings,
 	vocabularyFindings,
@@ -57,6 +59,10 @@ export type TRepositoryRules = {
 	repository: string;
 	/** The rules test, which an update of a baseline runs. */
 	testFile: string;
+	/** The source files that mount HTTP routes or touch the web server's app. */
+	routeMounters: readonly string[];
+	/** The source files that read `process.env`. */
+	envReaders: readonly string[];
 	/** The directory that holds the baselines and the prose allowance file. */
 	baselines: string;
 	/** The roots of the code the code rules read: the source, the libraries of waypoints and the scripts. */
@@ -178,6 +184,23 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				it("calls fetch only in the adapters fetchAdapters lists", () => {
 					expect(described(bareFetchFindings(sources, fetchAdapters)), "route HTTP requests through the configured adapters instead of calling fetch directly").toEqual([]);
 				});
+			const { routeMounters, envReaders } = rules;
+			it("mounts HTTP routes and touches the web app only in the files routeMounters lists", () => {
+				if (scoped === undefined)
+					expect(
+						routeMounters.filter((path) => !sources.has(path)),
+						"each routeMounters entry is a source the rules read",
+					).toEqual([]);
+				expect(described(routeSurfaceFindings(sources, routeMounters)), "mount routes through IWebServer in a listed mounter").toEqual([]);
+			});
+			it("never mutates process.env and reads it only in the files envReaders lists", () => {
+				if (scoped === undefined)
+					expect(
+						envReaders.filter((path) => !sources.has(path)),
+						"each envReaders entry is a source the rules read",
+					).toEqual([]);
+				expect(described(processEnvFindings(sources, envReaders)), "pass heldEnvironment instead of reading or mutating process.env").toEqual([]);
+			});
 
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`, apart from what adapter-assertions.baseline.json records", async () => {
 				const fix = "parse the value with its domain's schema, as core's json-text.ts parses a stored record, and use the parsed value";

@@ -43,6 +43,7 @@ export interface IWebServer extends IRouteRegistry {
 	readonly mounted: TRouteMap;
 	addRoute(type: TRouteTypes, path: string, purpose: TRoutePurpose, ...handlers: TRequestHandler[]): void;
 	addRouteIfAbsent(type: TRouteTypes, path: string, purpose: TRoutePurpose, ...handlers: TRequestHandler[]): void;
+	addAll(path: string, purpose: TRoutePurpose, handler: TRequestHandler): void;
 	/** Serve a family of `/rpc` methods under `prefix`, which ends in ".", each gated by the action it declares as a step is
 	 *  by its capability. A family doesn't add a route: its methods are called over `/rpc`. */
 	addRpcMethods(prefix: string, purpose: TRoutePurpose, methods: Record<string, TRpcMethod>): void;
@@ -55,11 +56,9 @@ export interface IWebServer extends IRouteRegistry {
 	readonly origins: readonly string[];
 	/** The shared secret verifying a trusted proxy's original-address header, or undefined when unset. */
 	readonly originalUrlSecret: string | undefined;
-	use(middleware: MiddlewareHandler): void;
 	/** The address of the connection a request arrived on, which the sender doesn't write, as a header could, or undefined where the
 	 *  connection doesn't state one. A limit by address reads it. */
 	remoteAddressOf(c: Context): string | undefined;
-	readonly app: Hono;
 	readonly port: number | undefined;
 }
 

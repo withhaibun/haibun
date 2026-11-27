@@ -97,7 +97,7 @@ describe("the event stream's followers", () => {
 });
 
 describe("a follower confined to an audience", () => {
-	it("receives the public events alone, since an event doesn't state the audience of its record", async () => {
+	it("receives the public and opened events alone, since an event doesn't state the audience of its record", async () => {
 		const world = getDefaultWorld();
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: {} });
 		const server = new ServerHono(eventHubOfTest(), "/tmp", () => store, { origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined });
@@ -108,8 +108,9 @@ describe("a follower confined to an audience", () => {
 		if (!res.body) throw new Error("the stream's response doesn't carry a body");
 		const reader = res.body.getReader();
 		transport.sendEvent(eventAt("private", Access.private));
+		transport.sendEvent(eventAt("opened", Access.opened));
 		transport.sendEvent(eventOf("public"));
-		expect(await idsRead(reader, 1)).toEqual({ ids: ["public"], ended: false });
+		expect(await idsRead(reader, 2)).toEqual({ ids: ["opened", "public"], ended: false });
 		await reader.cancel();
 		await server.close();
 	});

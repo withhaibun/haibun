@@ -22,11 +22,11 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { answeredFor } from "@haibun/core/lib/call-step.js";
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { statesObject, stepsInstructions, toolDefinition } from "@haibun/core/lib/step-discovery.js";
-import { callerAt, inCall, runInCall, shownTo } from "@haibun/core/lib/domains/capability-context.js";
+import { callerAt, runInCall, shownTo } from "@haibun/core/lib/domains/capability-context.js";
 import { ACTUALITY_HEADER, actualityRefusal, refusalSaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.js";
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
-import { actionsOf, audienceRefused } from "@haibun/core/lib/domains/actions.js";
+import { audienceRefused } from "@haibun/core/lib/domains/actions.js";
 import { boundaryCaller, calledStep, recordedRefusal, type TCaller } from "./dispatch-call.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
 import { refuseInvocation } from "./capability-verifier.js";
@@ -74,19 +74,12 @@ async function callTool(parts: TMcpParts, name: string, args: Record<string, unk
 	}
 }
 
-/** The caller of the request in progress, as the endpoint's middleware verified it. */
-function callerOfRequest(verifier: TCapabilityVerifier): TCaller {
-	const { principal, restsOn, ...call } = { ...inCall() };
-	const held = actionsOf(call.held);
-	return { capabilityAction: actionsOf(call.capabilityAction), held, principal, restsOn, delegate: verifier.delegateOf({ held, principal }) };
-}
-
 /**
  * The server that serves one request. A server and its transport hold the requests in flight by the id each caller
  * chose, so one shared by callers would give one caller's result to another where both chose one id. Each request has
  * its own, as the MCP SDK's stateless server does, and a caller's session is the requests it signs.
  */
-function mcpServerOf(parts: TMcpParts): McpServer {
+function mcpServerOf(parts: TMcpParts, caller: TCaller): McpServer {
 	const info = `mcp://${parts.path}/info`;
 	// A host places a server's instructions in its model's context. They are set before a caller's steps are read, so they
 	// don't name a stepper: a caller finds the steps it holds in the tool list and by discovery.
@@ -97,10 +90,10 @@ function mcpServerOf(parts: TMcpParts): McpServer {
 	// Each step the caller holds is a tool. Which of them a model receives at once is its host's choice, as the MCP client
 	// best practices place it; a host without a search of its own finds steps with the show steps step, which is a tool too.
 	mcpServer.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: mcpTools(parts.registry()) }));
-	// A call runs under what its request presented, which the middleware verified over the whole request.
+	// A call runs under what its request presented, which the boundary verified over the whole request.
 	mcpServer.server.setRequestHandler(CallToolRequestSchema, (request) => {
 		const args = request.params.arguments;
-		return callTool(parts, request.params.name, args === undefined ? {} : args, callerOfRequest(parts.verifier));
+		return callTool(parts, request.params.name, args === undefined ? {} : args, caller);
 	});
 	mcpServer.server.setRequestHandler(ListResourcesRequestSchema, () => ({
 		resources: [{ uri: info, name: "Haibun MCP Server Info", mimeType: MEDIA_TYPE.json, description: "Basic information about this MCP server" }],
@@ -112,21 +105,10 @@ function mcpServerOf(parts: TMcpParts): McpServer {
 	return mcpServer;
 }
 
-/** Mounts the MCP endpoint at its path: the middleware that verifies each request, and the routes that serve it. */
+/** Mounts the MCP endpoint at its path: one handler that verifies each request and serves it. */
 export function serveMcp(parts: TMcpParts): void {
-	const { webserver, path } = parts;
-	const middleware = verifiedRequests(parts);
-	const route = (c: Context) => servedRequest(parts, c);
-	for (const at of [path, `${path}/*`]) {
-		webserver.app.use(at, middleware);
-		webserver.app.all(at, route);
-	}
-}
-
-/** The endpoint's middleware: CORS for a page at an origin the server admits, and each request's authority verified over
- *  the whole request. */
-function verifiedRequests({ world, verifier, webserver }: TMcpParts) {
-	return async (c: Context, next: () => Promise<void>) => {
+	const { world, verifier, webserver, path } = parts;
+	webserver.addAll(path, { description: "MCP endpoint", service: true }, async (c) => {
 		const origin = c.req.header("origin");
 		c.header("Vary", "Origin");
 		if (origin !== undefined && admitsOrigin(webserver.origins, origin)) c.header("Access-Control-Allow-Origin", origin);
@@ -145,8 +127,8 @@ function verifiedRequests({ world, verifier, webserver }: TMcpParts) {
 		if (otherActuality) return c.json(otherActuality, 400);
 		// An event stream is sent uncompressed.
 		c.header("Cache-Control", "no-transform");
-		await runInCall(callerAt(caller), next);
-	};
+		return await runInCall(callerAt(caller), () => servedRequest(parts, c, caller));
+	});
 }
 
 /**
@@ -154,14 +136,14 @@ function verifiedRequests({ world, verifier, webserver }: TMcpParts) {
  * may leave out, so the request it reads states one. A POST's body is read once, so its request is proxied rather than
  * rebuilt, and every function of Hono's context stays bound to its own target, whose private fields it reads.
  */
-async function servedRequest(parts: TMcpParts, c: Context): Promise<Response> {
+async function servedRequest(parts: TMcpParts, c: Context, caller: TCaller): Promise<Response> {
 	if (c.req.method !== "POST" && c.req.method !== "GET") return c.body(null, 405, { Allow: "GET, POST" });
 	const headers = new Headers(c.req.raw.headers);
 	if (!headers.has(ACCEPT_HEADER)) headers.set(ACCEPT_HEADER, ACCEPTS);
 	const raw = c.req.method === "GET" ? new Request(c.req.raw, { headers }) : bound(c.req.raw, { headers });
 	const header = (name?: string) => (name ? headers.get(name) : Object.fromEntries(headers.entries()));
 	const context = bound(c, { req: bound(c.req, { raw, header }) });
-	const mcpServer = mcpServerOf(parts);
+	const mcpServer = mcpServerOf(parts, caller);
 	const transport = new StreamableHTTPTransport({ enableJsonResponse: true });
 	await mcpServer.connect(transport);
 	if (c.req.method === "GET") {
@@ -173,7 +155,7 @@ async function servedRequest(parts: TMcpParts, c: Context): Promise<Response> {
 		const held = new AbortController();
 		held.signal.addEventListener("abort", () => (stopListening(), void mcpServer.close()), { once: true });
 		c.req.raw.signal.addEventListener("abort", () => held.abort("the client left"), { once: true });
-		parts.verifier.endWhenLapsed(inCall()?.restsOn, held.signal, (reason) => held.abort(reason));
+		parts.verifier.endWhenLapsed(caller.restsOn, held.signal, (reason) => held.abort(reason));
 		const opened = await transport.handleRequest(context);
 		if (!opened) throw new Error("[MCP] the transport didn't open the stream; the request's Accept header must include text/event-stream");
 		return opened;
