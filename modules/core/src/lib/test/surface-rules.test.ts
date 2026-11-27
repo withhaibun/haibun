@@ -16,6 +16,8 @@ import {
 	MOUNTS_ROUTE_OUTSIDE_SURFACE,
 	MUTATES_PROCESS_ENV,
 	processEnvFindings,
+	callerFindings,
+	SETS_AUTHORITY_OUTSIDE_BOUNDARY,
 	READS_PROCESS_ENV,
 	routeSurfaceFindings,
 	unboundedReadFindings,
@@ -33,6 +35,20 @@ writeFileSync(join(repository, "features", "rules.test.ts"), "names Acme");
 afterAll(() => rmSync(repository, { recursive: true }));
 
 describe("the rules over a repository's text", () => {
+	it("finds a caller built, and a call's authority set, outside the boundaries, and leaves a narrowing and a listed boundary", () => {
+		const texts: Record<string, string> = {
+			"src/builds.ts": "const call = callerAt({ held: [], principal: undefined });",
+			"src/grants.ts": "runInCall({ ...inCall(), held: ['Read:private'] }, run);",
+			"src/acts-as.ts": "runInCall({ ...inCall(), principal }, run);",
+			"src/narrows.ts": "runInCall({ ...inCall(), step: undefined, ask }, run);",
+			"src/boundary.ts": "const call = callerAt({ held, principal }); runInCall({ ...call, readScope }, run);",
+		};
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		expect(callerFindings(sources, ["src/boundary.ts"]).map(({ file, finding }) => `${file}: ${finding}`)).toEqual(
+			["src/builds.ts", "src/grants.ts", "src/acts-as.ts"].map((file) => `${file}: ${SETS_AUTHORITY_OUTSIDE_BOUNDARY}`),
+		);
+	});
+
 	it("finds a safety check stated as an absence, and leaves a positive check", () => {
 		expect(absenceCheckFindings(repository, ["features"], []).map(({ line, finding }) => `${line} ${finding}`)).toEqual([
 			"1 states a safety check as an absence of a class expression's members",

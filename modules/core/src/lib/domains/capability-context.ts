@@ -147,6 +147,19 @@ function heldScope(scope: TReadScope | undefined, held: TActions): TReadScope {
 	return { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: held, ...audienceOf(scope) };
 }
 
+/** The fields of a call that state its authority: what it holds and invokes, who it acts as, the chain its proof rests on, what it reads
+ *  and the writes another instance's contract allows it. Only the boundaries a repository's callerBuilders rule lists set them. */
+export const AUTHORITY_FIELDS = [
+	"held",
+	"capabilityAction",
+	"principal",
+	"restsOn",
+	"delegation",
+	"readScope",
+	"outside",
+	"delegatedWrites",
+] as const satisfies readonly (keyof TCallContext)[];
+
 /** The audience a scope confines its reads to, as the fields of a scope that keeps it. */
 const audienceOf = (scope: TReadScope | undefined): { audience?: string } => audienceFields(scope?.audience);
 

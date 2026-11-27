@@ -62,6 +62,18 @@ describeRepositoryRules({
 		"modules/web-server-hono/src/pipelines/mcp.ts",
 		"modules/web-server-hono/src/web-server-stepper.ts",
 	],
+	callerBuilders: [
+		"modules/cli/src/test-runner-stepper.ts",
+		"modules/core/src/lib/domains/capability-context.ts",
+		"modules/core/src/lib/domains/store-protocol.ts",
+		"modules/core/src/lib/pipelines/session-authority.ts",
+		"modules/core/src/lib/pipelines/urakata.ts",
+		"modules/core/src/lib/steps/pipelines/call-step.ts",
+		"modules/core/src/steps/authority-stepper.ts",
+		"modules/web-server-hono/src/pipelines/dispatch-call.ts",
+		"modules/web-server-hono/src/pipelines/mcp.ts",
+		"modules/web-server-hono/src/pipelines/serve-rpc.ts",
+	],
 	envReaders: [
 		"modules/cli/src/cli.ts",
 		"modules/cli/src/instance-stepper.ts",

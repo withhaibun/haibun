@@ -6,6 +6,7 @@
  * expression as an absence (positive checks). A stepper declares its steps through declareSteps, which types each action's
  * arguments from its pattern (typed steps).
  */
+import { AUTHORITY_FIELDS } from "../domains/capability-context.js";
 import { readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import ts from "typescript";
@@ -229,6 +230,39 @@ function accessedPropertyName(node: ts.Expression): string | undefined {
 }
 
 /** Each route mount, `.app` access, or `new Hono(...)` construction outside `allowedFiles`. */
+/** A file outside the boundaries that builds a caller, or sets a field of a call's authority. */
+export const SETS_AUTHORITY_OUTSIDE_BOUNDARY = "builds a caller or sets a call's authority outside a boundary";
+
+/** Returns each call of `callerAt`, and each `runInCall` whose call states one of `AUTHORITY_FIELDS` as a property, in a file that
+ *  `allowedFiles` doesn't list. A call's authority comes from a verified verdict at a boundary, and work beneath it only narrows it. */
+export function callerFindings(sources: TSources, allowedFiles: readonly string[]): TFound[] {
+	const allowed = new Set(allowedFiles);
+	const authority = new Set<string>(AUTHORITY_FIELDS);
+	return [...sources]
+		.filter(([file]) => !allowed.has(file))
+		.flatMap(([file, source]) => {
+			const found: TFound[] = [];
+			const visit = (node: ts.Node): void => {
+				if (ts.isCallExpression(node)) {
+					const called = unwrap(node.expression);
+					const name = ts.isIdentifier(called) ? called.text : accessedPropertyName(called);
+					const [call] = node.arguments;
+					const statesAuthority =
+						name === "runInCall" &&
+						call !== undefined &&
+						ts.isObjectLiteralExpression(unwrap(call)) &&
+						(unwrap(call) as ts.ObjectLiteralExpression).properties.some(
+							(property) => (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) && authority.has(property.name.getText(source)),
+						);
+					if (name === "callerAt" || statesAuthority) found.push({ file, finding: SETS_AUTHORITY_OUTSIDE_BOUNDARY, line: lineOf(node) });
+				}
+				ts.forEachChild(node, visit);
+			};
+			visit(source);
+			return found;
+		});
+}
+
 export function routeSurfaceFindings(sources: TSources, allowedFiles: readonly string[]): TFound[] {
 	const allowed = new Set(allowedFiles);
 	return [...sources]

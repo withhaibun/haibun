@@ -48,6 +48,7 @@ import {
 	oneReadFindings,
 	onePathFindings,
 	processEnvFindings,
+	callerFindings,
 	routeSurfaceFindings,
 	unboundedReadFindings,
 	untypedStepsFindings,
@@ -64,6 +65,8 @@ export type TRepositoryRules = {
 	routeMounters: readonly string[];
 	/** The source files that read `process.env`. */
 	envReaders: readonly string[];
+	/** The source files that build a caller from a verdict or a boundary, or set a call's authority: the boundaries of a call. */
+	callerBuilders: readonly string[];
 	/** The directory that holds the baselines and the prose allowance file. */
 	baselines: string;
 	/** The roots of the code the code rules read: the source, the libraries of waypoints and the scripts. */
@@ -182,7 +185,15 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				it("calls fetch only in the adapters fetchAdapters lists", () => {
 					expect(described(bareFetchFindings(sources, fetchAdapters)), "route HTTP requests through the configured adapters instead of calling fetch directly").toEqual([]);
 				});
-			const { routeMounters, envReaders } = rules;
+			const { routeMounters, envReaders, callerBuilders } = rules;
+			it("builds a caller and sets a call's authority only in the files callerBuilders lists", () => {
+				if (scoped === undefined)
+					expect(
+						callerBuilders.filter((path) => !sources.has(path)),
+						"each callerBuilders entry is a source the rules read",
+					).toEqual([]);
+				expect(described(callerFindings(sources, callerBuilders)), "take a call's authority from a verdict at a listed boundary, and narrow it beneath").toEqual([]);
+			});
 			it("mounts HTTP routes and touches the web app only in the files routeMounters lists", () => {
 				if (scoped === undefined)
 					expect(

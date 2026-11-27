@@ -153,9 +153,9 @@ export function componentGrants(world: TWorld, steppers: readonly AStepper[]): T
  * doesn't hold its delegation or doesn't declare the step. The step's gate, record and proof are a call's, so what the component did
  * reads as that step, and why it holds reads as the delegation.
  */
-export function callStepAsComponent(world: TWorld, component: string, method: string, input: Record<string, unknown>, principal: string | undefined): Promise<TStepCall> {
+export async function callStepAsComponent(world: TWorld, component: string, method: string, input: Record<string, unknown>, principal: string | undefined): Promise<TStepCall> {
 	const call = heldAuthority(world.runtime, `a call of ${component}`).componentCall(component, method);
-	return runInCall({ ...call, ...(principal === undefined ? {} : { principal }) }, () =>
+	return await runInCall({ ...call, ...(principal === undefined ? {} : { principal }) }, () =>
 		callStatedStepFrom({ getWorld: () => world, steppers: runSteppers(world) }, method, input),
 	);
 }
