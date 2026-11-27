@@ -8,7 +8,7 @@
  * store with a query engine behind it reads the same records from an index, and actuality too large to hold in memory
  * reads its records through such a store.
  */
-import { audienceWrites } from "../../records/derivations/audience-writes.js";
+import { audienceWrites, openedParts } from "../../records/derivations/audience-writes.js";
 import { z } from "zod";
 import { unwrapToShape } from "../../domains/zod-unwrap.js";
 import { heldValue, RecordSchema, recordOf, schemaRecord } from "../../domains/json-text.js";
@@ -36,7 +36,7 @@ import { Access, AccessLevelSchema, AccessQuery, BODY_LABEL, HELD_BY, LinkRelati
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies, withOwnerLevels } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
-import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
+import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
 import {
 	distinctOf,
 	offeredLinksOf,
@@ -416,6 +416,7 @@ export class QuadStore implements IQuadStore {
 			unit.parts.map((part) => ({ part: this.keepingForms(part), held: this.holds(part) })),
 			({ part }) => this.writtenLevelOf(part),
 		);
+		this.assertOpensOutsideAudiences(parts);
 		if (this.levels)
 			assertWritesWithin(
 				parts.map(({ part }) => this.partChanges(part)),
@@ -473,13 +474,18 @@ export class QuadStore implements IQuadStore {
 		return contractChangesOf(part, [...changedFields(part, held.length === 0 ? undefined : fields, this.idFieldOf(part.label)), ...edges], this.partDeclaration);
 	}
 
+	/** Returns the level of the record `name` that this store's own layer holds, or undefined where it doesn't hold the record. */
+	private heldLevelOf({ label, id }: TRecordName): AccessLevel | undefined {
+		const [held] = this.quads.ofSubject(label, id);
+		return held?.accessLevel;
+	}
+
 	/** Returns the level of a part's record as this store writes it: the level the part states, else the level of the record this
 	 *  store's own layer holds, else the level the call writes at, else the level its type declares, within the caller's write bound. A store without levels doesn't
 	 *  state one. */
 	private writtenLevelOf(part: TPart): AccessLevel | undefined {
 		const stated = part.fields.accessLevel;
-		const [held] = this.quads.ofSubject(part.label, part.id);
-		const level = stated === undefined || stated === null ? (held?.accessLevel ?? callWriteLevel()) : AccessLevelSchema.parse(stated);
+		const level = stated === undefined || stated === null ? (this.heldLevelOf(part) ?? callWriteLevel()) : AccessLevelSchema.parse(stated);
 		return this.levels ? writtenAt(level, this.levels.declared(part.label), this.levels.writeBound()) : level;
 	}
 
@@ -568,13 +574,21 @@ export class QuadStore implements IQuadStore {
 		// An edge of a record the unit writes is held at the record's level, which the store doesn't hold before the unit is applied.
 		const written = records.find(({ holds }) => holds?.accessLevel !== undefined)?.holds?.accessLevel;
 		const level = written === undefined ? {} : { accessLevel: written };
+		// A record's quads are held at one level, so a read at a level reads the record whole. A part that moves a held record to
+		// another level moves each quad of the record, and the part's own changes then replace the quads they write.
+		const moved =
+			held && written !== undefined && written !== this.heldLevelOf(part)
+				? [...this.quads.ofSubject(label, id)].map(({ timestamp: _timestamp, ...q }) =>
+						holding({ ...q, accessLevel: written }, (h) => h.predicate === q.predicate && h.object === q.object && h.objectType === q.objectType),
+					)
+				: [];
 		const edges = part.edges.map(({ rel, label: toLabel, id: toId, replaces }): TChange => {
 			// objectType states the target's type, so the quad reads back as an edge rather than a literal property.
 			const quad = this.classified({ subject: id, predicate: rel, object: toId, namedGraph: label, objectType: toLabel, ...level });
 			// An edge replaces edges alone: an edge field holds its target's id as a field beside the edge.
 			return holding(quad, (q) => q.objectType !== undefined && q.predicate === rel && (replaces || q.object === toId));
 		});
-		return [...records, ...edges];
+		return [...moved, ...records, ...edges];
 	}
 
 	/**
@@ -651,8 +665,26 @@ export class QuadStore implements IQuadStore {
 	/** The records this store's own layer holds that are posted in `audience`, by their type and id: each record whose audience edge
 	 *  reaches it, and each record those own, transitively, as a Note owns its Body. */
 	private audienceMembers(audience: string): Set<string> {
+		return this.postedIn((target) => target === audience);
+	}
+
+	/** Refuses a unit that opens a private record of an audience: a part held at private that states opened or public, where an
+	 *  audience holds its record. */
+	private assertOpensOutsideAudiences(parts: readonly { part: TPart; held: boolean }[]): void {
+		const opened = openedParts(parts, ({ part, held }) => (held ? this.heldLevelOf(part) : undefined));
+		if (opened.length === 0) return;
+		const posted = this.postedIn(() => true);
+		const inAudience = opened.find(({ held: { part } }) => posted.has(subjectKey(part.label, part.id)));
+		if (inAudience !== undefined) throw new Error(widenedInAudience(inAudience.held.part.label, inAudience.held.part.id, inAudience.level));
+	}
+
+	/** The records this store's own layer holds that are posted in an audience `posted` admits, by their type and id: each record
+	 *  whose audience edge reaches such an audience, and each record those own, transitively. */
+	private postedIn(posted: (audience: string) => boolean): Set<string> {
 		const members = new Set<string>();
-		const pending = [...this.quads.candidates({ predicate: LinkRelations.AUDIENCE.rel })].filter((q) => q.object === audience).map((q) => ({ label: q.namedGraph, id: q.subject }));
+		const pending = [...this.quads.candidates({ predicate: LinkRelations.AUDIENCE.rel })]
+			.filter((q) => posted(String(q.object)))
+			.map((q) => ({ label: q.namedGraph, id: q.subject }));
 		for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
 			const key = subjectKey(next.label, next.id);
 			if (members.has(key)) continue;
@@ -664,7 +696,7 @@ export class QuadStore implements IQuadStore {
 		return members;
 	}
 
-	/** Refuses the removal of a quad the caller may not write at, or of a private record outside the caller's audience. Removing a fact
+	/** Refuses the removal of a quad the caller may not write at, or of a record outside the caller's audience. Removing a fact
 	 *  is written into its subject, as adding one is. */
 	private removable(quads: TQuad[]): TQuad[] {
 		this.assertWritesInAudience(quads.map((q) => ({ label: q.namedGraph, id: q.subject })));
@@ -678,8 +710,9 @@ export class QuadStore implements IQuadStore {
 		return quads;
 	}
 
-	/** Refuses a write into a private record of this layer outside the caller's audience. A caller confined to an audience reads and
-	 *  writes that audience's private records only. A record that this layer doesn't hold yet is new, and the write proceeds. */
+	/** Refuses a write into a record of this layer outside the caller's audience. A caller confined to an audience writes that
+	 *  audience's records and records outside every other audience. A record that this layer doesn't hold yet is new, and the write
+	 *  proceeds. */
 	private assertWritesInAudience(names: readonly TRecordName[]): void {
 		const audience = this.levels?.writeBound().audience;
 		if (audience === undefined) return;
@@ -687,11 +720,15 @@ export class QuadStore implements IQuadStore {
 		if (outside !== undefined) throw new Error(outsideAudience(outside.label, outside.id, audience));
 	}
 
-	/** Returns the first of `names` that is a private record of this layer outside `audience`, or undefined where each is in it. */
+	/** Returns the first of `names` outside `audience`, or undefined where each is in it: a private record of this layer that
+	 *  `audience` doesn't hold, or a record of this layer that another audience holds, at any level. */
 	private firstOutside(names: readonly TRecordName[], audience: string): TRecordName | undefined {
 		const distinct = new Map(names.map((name) => [subjectKey(name.label, name.id), name]));
 		let members: Set<string> | undefined;
+		let others: Set<string> | undefined;
 		for (const [key, name] of distinct) {
+			others = others === undefined ? this.postedIn((target) => target !== audience) : others;
+			if (others.has(key)) return name;
 			if (!this.holdsPrivate(name.label, name.id)) continue;
 			members = members === undefined ? this.audienceMembers(audience) : members;
 			if (!visibleInAudience(Access.private, audience, () => members?.has(key) === true)) return name;

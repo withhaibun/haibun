@@ -1,10 +1,11 @@
 /**
  * The records a write unit of a call confined to an audience writes into, as a store checks them. A unit writes into each record it
  * holds, and into each record an owning edge of it reaches: an owning edge places its target in its owner's audience. A store refuses
- * the unit where any of those records is a private record outside the audience. A unit refuses an audience edge to another audience
- * outright, so a confined call posts records in its own audience only.
+ * the unit where any of those records is a private record outside the audience, or a record of another audience at any level. A unit
+ * refuses an audience edge to another audience outright, so a confined call posts records in its own audience only. Every store also
+ * refuses a write that opens a private record of an audience, since every reader at the opened level reads it.
  */
-import { LinkRelations } from "../../domains/resources.js";
+import { Access, AccessLevelSchema, LinkRelations, type AccessLevel } from "../../domains/resources.js";
 import type { TRecordName } from "../domains/unit.js";
 import type { TPart } from "./unit-parts.js";
 
@@ -21,4 +22,15 @@ export function audienceWrites(parts: readonly TPart[], audience: string, owns: 
 		}),
 	);
 	return [...parts.map(({ label, id }) => ({ label, id })), ...targets];
+}
+
+/** Returns each of `parts` that opens a private record its store holds, with the level it states: a part held at private whose
+ *  stated level is opened or public. `heldLevel` reads the level of the record the store holds, or undefined where it doesn't hold it. */
+export function openedParts<T extends { part: TPart }>(parts: readonly T[], heldLevel: (held: T) => unknown): { held: T; level: AccessLevel }[] {
+	return parts.flatMap((held) => {
+		const stated = held.part.fields[LinkRelations.ACCESS_LEVEL.rel];
+		if (stated === undefined || stated === null || heldLevel(held) !== Access.private) return [];
+		const level = AccessLevelSchema.parse(stated);
+		return level === Access.private ? [] : [{ held, level }];
+	});
 }

@@ -177,7 +177,12 @@ export const audienceFields = (audience: string | undefined): { audience?: strin
  *  store doesn't hold. The refusal reads the same for both, so it doesn't reveal to a confined caller whether a record outside its audience
  *  exists (RFC 9110 §15.5.5). */
 export const outsideAudience = (label: string, id: string, audience: string): string =>
-	`${label} "${id}" isn't a record of ${audience}. A call confined to an audience writes into that audience's records and public records. Make the call without the audience, or write a record of ${audience}`;
+	`${label} "${id}" isn't a record of ${audience}. A call confined to an audience writes into that audience's records and into records outside every other audience. Make the call without the audience, or write a record of ${audience}`;
+
+/** Returns the refusal of a write that opens the private record `label` `id`, which an audience holds, at `level`. Every reader at
+ *  `level` reads an opened or public record, whatever its audience, so opening a record of an audience is a write of its own. */
+export const widenedInAudience = (label: string, id: string, level: AccessLevel): string =>
+	`${label} "${id}" is a private record of an audience, and the write states ${level}. A reader at ${level} reads the record outside its audience. Remove the record's audience edge, then write it at ${level}`;
 
 /** Returns the refusal of a removal of the record `label` `id` when a private record outside `audience` holds an edge to it. The
  *  refusal doesn't name that private record, because the caller doesn't read it. */

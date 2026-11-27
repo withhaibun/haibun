@@ -2,8 +2,9 @@
  * The specification of a call confined to an audience, which each store that holds records by their level runs: core's store with levels,
  * and a consumer's graph engine. A confined call reads the private Notes posted in its audience, with the Bodies they own, and each public
  * and opened record. It writes into those records and creates new ones. It is refused a write into, or a removal of, a private record
- * outside its audience, a record posted in another audience, and an owning edge to a private record outside it. An update or a removal of
- * a record the store doesn't hold reads the same refusal, so the refusal doesn't reveal whether a record outside the audience exists.
+ * outside its audience, a record of another audience at any level, and an owning edge to a private record outside it. An update or a
+ * removal of a record the store doesn't hold reads the same refusal, so the refusal doesn't reveal whether a record outside the audience
+ * exists. Every caller is refused a write that opens a private record of an audience, and opens it once its audience edge is removed.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -24,7 +25,7 @@ import {
 import { bodyDomainDefinition } from "../domains/resource-domains.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
-import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, readAction } from "../domains/actions.js";
+import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, readAction, widenedInAudience } from "../domains/actions.js";
 import { callerAt, runInCall } from "../domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { referenceTo } from "../records/domains/unit.js";
@@ -165,6 +166,40 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.private, CIRCLE, { [HAS_BODY_EDGE]: referenceTo(BODY_LABEL, String(elsewhere.id)) }))),
 			).rejects.toThrow(outsideAudience(BODY_LABEL, String(elsewhere.id), CIRCLE));
 			expect(await privateBodies(store, CIRCLE), "the private Bodies the audience reads after the refusals").toHaveLength(1);
+		});
+
+		it("refuses a write into, and a removal of, a public or an opened Note of another audience", async () => {
+			const { store } = await held();
+			const notes = [
+				await store.merge(noteOf("public in another group", Access.public, OTHER, {})),
+				await store.merge(noteOf("opened in another group", Access.opened, OTHER, {})),
+			];
+			for (const id of notes) {
+				const version = await store.versionOf({ label: NOTE_LABEL, id });
+				await expect(
+					callingAs(CIRCLE, () => store.update({ "@type": NOTE_LABEL, "@id": id, body: "overwritten" }, version)),
+					id,
+				).rejects.toThrow(`isn't a record of ${CIRCLE}`);
+				// A store refuses the Note or the Body it owns, as the store removes them.
+				await expect(
+					callingAs(CIRCLE, () => store.remove({ label: NOTE_LABEL, id })),
+					id,
+				).rejects.toThrow(`isn't a record of ${CIRCLE}`);
+			}
+			expect(await idsOf(store, NOTE_LABEL, OTHER), "the Notes of the other audience after the refusals").toEqual(expect.arrayContaining(notes));
+		});
+
+		it("refuses to open a private Note of an audience, within the audience or without one, and opens it once its audience edge is removed", async () => {
+			const { store, ids } = await held();
+			const open = async (audience: string | undefined) =>
+				callingAs(audience, async () =>
+					store.update({ "@type": NOTE_LABEL, "@id": ids.inCircle, accessLevel: Access.public }, await store.versionOf({ label: NOTE_LABEL, id: ids.inCircle })),
+				);
+			for (const audience of [CIRCLE, undefined]) await expect(open(audience), String(audience)).rejects.toThrow(widenedInAudience(NOTE_LABEL, ids.inCircle, Access.public));
+			expect(await idsOf(store, NOTE_LABEL, OTHER), "the Notes another audience reads after the refusals").not.toContain(ids.inCircle);
+			await callingAs(undefined, () => store.remove({ label: NOTE_LABEL, id: ids.inCircle, edge: { rel: LinkRelations.AUDIENCE.rel, to: { label: LEDGER, id: CIRCLE } } }));
+			await open(undefined);
+			expect(await idsOf(store, NOTE_LABEL, OTHER), "the Notes another audience reads once the Note is opened").toContain(ids.inCircle);
 		});
 
 		it("refuses to remove a Note that a private record outside its audience targets, without naming that record", async () => {
