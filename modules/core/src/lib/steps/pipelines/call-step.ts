@@ -13,7 +13,7 @@
 import { runSteppers, type TWorld } from "../../actuality/domains/world.js";
 import { runRegistry, type StepTool } from "./step-registry.js";
 import { hostOfMethodName, stepMethodName } from "../domains/step-method.js";
-import type { AStepper, TStepperStep, TFeatureStep } from "../domains/stepper.js";
+import { declaredComponents, type AStepper, type TStepperStep, type TFeatureStep } from "../domains/stepper.js";
 import { lineOfCall, mapInputToStepValues } from "../derivations/named-vars.js";
 import { validateToolInput } from "../derivations/tool-validation.js";
 import { actionNotOK } from "../../domains/util.js";
@@ -21,7 +21,10 @@ import { DOMAIN_STATEMENT, registeredDomain } from "../../domains/domains.js";
 import { proveClaimed, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
-import { callerAt, runInCall } from "../../domains/capability-context.js";
+import { runInCall } from "../../domains/capability-context.js";
+import { heldAuthority } from "../../domains/session-authority.js";
+import { ComponentDelegationSchema, type TComponentGrant } from "../../domains/authority-types.js";
+import { constructorName } from "../../domains/util.js";
 import { actionsToReadAndWrite } from "../../domains/actions.js";
 import { writeLevels } from "../domains/contract.js";
 
@@ -115,20 +118,48 @@ export async function callStatedStepFrom(from: { getWorld: () => TWorld; stepper
 	return await proveCall(ctx, method, (tool, seqPath) => validatedFeatureStep(tool, input, seqPath, world, from.steppers));
 }
 
-/**
- * Calls a step by name from a route, as the caller the route states. A route that writes, or reads what isn't public, acts
- * through a declared step: the call holds the step's required action, the read at the step's `readsAt` level, and the write
- * action of each level its contract writes at (`writeLevels`), acting as `principal`, the party for which the route acts once
- * it has checked what its protocol requires, such as a request's state. The step's gate, record and proof are a call's, so
- * what the route did reads as that step and why it holds.
- */
-export function callStepAsRoute(world: TWorld, method: string, input: Record<string, unknown>, principal: string | undefined): Promise<TStepCall> {
+/** Returns the actions a call of the step `method` holds: the step's required action, the read at its `readsAt` level, and the write
+ *  action of each level its contract writes at (`writeLevels`). Throws where another host runs the step or it doesn't state `readsAt`. */
+function stepActions(world: TWorld, method: string): string[] {
 	const { descriptor, stepDef } = runRegistry(world).named(method);
 	const { capability, readsAt } = descriptor;
-	if (stepDef === undefined) throw new Error(`${method} runs at another host, and a route calls a step this process runs. Name a step of this process`);
-	if (readsAt === undefined) throw new Error(`${method} is called from a route and doesn't state readsAt, the level of the records it reads`);
-	const held = [capability, ...actionsToReadAndWrite(readsAt, writeLevels(stepDef, world.domains))];
-	return runInCall(callerAt({ held, principal }), () => callStatedStepFrom({ getWorld: () => world, steppers: runSteppers(world) }, method, input));
+	if (stepDef === undefined) throw new Error(`${method} runs at another host, and a component calls a step this process runs. Name a step of this process`);
+	if (readsAt === undefined) throw new Error(`${method} is called from a component and doesn't state readsAt, the level of the records it reads`);
+	return [capability, ...actionsToReadAndWrite(readsAt, writeLevels(stepDef, world.domains))];
+}
+
+/** Returns the grant of each component `steppers` declare: its declaration, with the methods of the steps it calls and the actions its
+ *  delegation allows, which are the actions of those steps or the actions it states. Throws where two components share a name or a
+ *  path, since a component's delegation is found by its target. */
+export function componentGrants(world: TWorld, steppers: readonly AStepper[]): TComponentGrant[] {
+	const grants = steppers.flatMap((stepper) =>
+		declaredComponents(stepper).map((declared): TComponentGrant => {
+			const { component, path, allows, because } = ComponentDelegationSchema.parse(declared);
+			const name = constructorName(stepper);
+			if ("actions" in allows) return { component, stepper: name, path, steps: [], allowedAction: allows.actions, because };
+			const steps = allows.steps.map((step) => stepMethodName(name, step));
+			return { component, stepper: name, path, steps, allowedAction: [...new Set(steps.flatMap((method) => stepActions(world, method)))], because };
+		}),
+	);
+	for (const key of ["component", "path"] as const) {
+		const shared = grants.find((grant, i) => grants.findIndex((other) => other[key] === grant[key]) !== i);
+		if (shared !== undefined) throw new Error(`two components declare the ${key} ${shared[key]}, and each component's delegation is found by its own name and path`);
+	}
+	return grants;
+}
+
+/**
+ * Calls a step by name from a component, under the delegation the instance recorded to it, acting as `principal`, the party for which
+ * the component acts once its protocol proved that party, such as an activity's signer. A component that doesn't name a party acts as
+ * the key its delegation names. The actions the call holds are its delegation's, and the authority refuses a call of a component that
+ * doesn't hold its delegation or doesn't declare the step. The step's gate, record and proof are a call's, so what the component did
+ * reads as that step, and why it holds reads as the delegation.
+ */
+export function callStepAsComponent(world: TWorld, component: string, method: string, input: Record<string, unknown>, principal: string | undefined): Promise<TStepCall> {
+	const call = heldAuthority(world.runtime, `a call of ${component}`).componentCall(component, method);
+	return runInCall({ ...call, ...(principal === undefined ? {} : { principal }) }, () =>
+		callStatedStepFrom({ getWorld: () => world, steppers: runSteppers(world) }, method, input),
+	);
 }
 
 /** Returns the result of `tool` for a caller that reads what the step changed. It calls the read step that the

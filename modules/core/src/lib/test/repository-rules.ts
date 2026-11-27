@@ -20,7 +20,7 @@ import { requiredAction } from "../domains/actions.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { constructorName } from "../domains/util.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
-import { declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
+import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
 import { refusalFindings } from "./refusal-rules.js";
@@ -311,14 +311,20 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expect(`${JSON.stringify(required, null, "\t")}\n`).toMatchFileSnapshot(join(rules.baselines, "required-actions.json"));
 			});
 
-			it("records each root beyond the instance's that a step admits, with its reason, as grants.json records it", async () => {
+			it("records each root beyond the instance's that a step admits, and each component's delegation, with its reason, as grants.json records it", async () => {
 				if (!touchesStepSurface) return;
-				const admitting = (await steppersUnder(repository, rules.stepperRoots)).flatMap(({ stepper }) =>
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				const admitting = steppers.flatMap(({ stepper }) =>
 					Object.entries(stepper.steps).flatMap(([key, step]) =>
 						step.admitsOwnRoot === undefined ? [] : [[`${constructorName(stepper)}.${key}`, { admitsOwnRoot: step.admitsOwnRoot.because }] as const],
 					),
 				);
-				const grants = Object.fromEntries(admitting.sort(([a], [b]) => a.localeCompare(b)));
+				const delegated = steppers.flatMap(({ stepper }) =>
+					declaredComponents(stepper).map(
+						({ component, path, allows, because }) => [`${constructorName(stepper)}.${component}`, { component: { path, allows, because } }] as const,
+					),
+				);
+				const grants = Object.fromEntries([...admitting, ...delegated].sort(([a], [b]) => a.localeCompare(b)));
 				await expect(`${JSON.stringify(grants, null, "\t")}\n`).toMatchFileSnapshot(join(rules.baselines, "grants.json"));
 			});
 

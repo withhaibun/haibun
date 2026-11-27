@@ -3,7 +3,7 @@
  * on it, and records each mounted route as an endpoint.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { readerAt, REQUEST_CALL, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { readerAt, REQUEST_CALL, runInCall, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
 import { Hono } from "hono";
 import { LinearRouter } from "hono/router/linear-router";
 import { bodyLimit } from "hono/body-limit";
@@ -56,6 +56,8 @@ export class ServerHono implements IWebServer {
 		/** The origins the server is reached at, what every caller may do without a delegation, and the people every route
 		 *  admits by HTTP basic auth before anything else reads a request: empty, the server admits every visitor. */
 		private readonly serving: TServing,
+		/** Returns the call a route of a component runs under, which the authority holds while the component's delegation lasts. */
+		private readonly componentCall: (component: string) => TCallContext,
 	) {
 		this.allowedWithoutDelegation = serving.allowedWithoutDelegation;
 		this.origins = serving.origins;
@@ -302,11 +304,12 @@ export class ServerHono implements IWebServer {
 		if (!statSync(folder).isDirectory()) throw new Error(`ServerHono: "${folder}" is not a directory`);
 	}
 
-	/** Mounts a route's handlers. A route whose purpose states a read runs its handler as a reader at that level, since a
-	 *  request holds only what its route states. */
-	private registerRoute(type: TRouteTypes, path: string, [handler, ...more]: TRequestHandler[], { reads }: TRoutePurpose): void {
+	/** Mounts a route's handlers. A route whose purpose states a public read runs its handler as a public reader, and a route of a
+	 *  component runs it under the component's delegation, since a request holds only what its route states. */
+	private registerRoute(type: TRouteTypes, path: string, [handler, ...more]: TRequestHandler[], { reads, component }: TRoutePurpose): void {
 		if (!handler) throw new Error(`ServerHono: a ${type} route at "${path}" doesn't have a handler`);
-		const answering: TRequestHandler = reads === undefined ? handler : (c) => runInCall(readerAt(reads), async () => await handler(c));
+		const callOf = component !== undefined ? () => this.componentCall(component) : reads !== undefined ? () => readerAt(reads) : undefined;
+		const answering: TRequestHandler = callOf === undefined ? handler : (c) => runInCall(callOf(), async () => await handler(c));
 		this._app.on(type.toUpperCase(), path, answering, ...more);
 	}
 
@@ -328,6 +331,7 @@ export class ServerHono implements IWebServer {
 				description: purpose.description,
 				endpointClass: purpose.service ? ENDPOINT_CLASS.service : ENDPOINT_CLASS.route,
 				reads: purpose.reads,
+				component: purpose.component,
 			})
 			.catch((e) => this.eventLogger.error(`persistEndpoint ${type} ${path}: ${String(e)}`));
 	}

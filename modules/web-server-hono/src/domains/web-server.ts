@@ -7,16 +7,7 @@
  */
 import { z } from "zod";
 import type { Context } from "hono";
-import {
-	Access,
-	AccessLevelSchema,
-	ENDPOINT_CLASS,
-	ENDPOINT_LABEL,
-	HTTP_HOST_LABEL,
-	LinkRelations,
-	PersistedVertexSchema,
-	type TDomainDefinition,
-} from "@haibun/core/lib/domains/resources.js";
+import { Access, ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_HOST_LABEL, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
 import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
@@ -105,8 +96,10 @@ const EndpointSchema = PersistedVertexSchema.extend({
 	method: z.string(),
 	description: z.string(),
 	endpointClass: z.enum([ENDPOINT_CLASS.route, ENDPOINT_CLASS.service]).optional(),
-	/** The level of records the route reads, where its purpose states one. */
-	reads: AccessLevelSchema.optional(),
+	/** Set on a route that serves what every reader may read. */
+	reads: z.literal(Access.public).optional(),
+	/** The component whose delegation a route of a component runs under. */
+	component: z.string().optional(),
 	generatedAtTime: z.coerce.date(),
 });
 const DOMAIN_ENDPOINT = "haibun-endpoint";
@@ -183,6 +176,7 @@ export const endpointDomainDefinition: TDomainDefinition = {
 			description: LinkRelations.NAME.rel,
 			endpointClass: LinkRelations.TAG.rel,
 			reads: LinkRelations.TAG.rel,
+			component: LinkRelations.TAG.rel,
 		},
 		// An endpoint is part of the host that serves it, which a request observed reaching it names, so the edge records what
 		// actuality did.

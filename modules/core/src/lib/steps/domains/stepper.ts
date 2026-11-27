@@ -2,7 +2,7 @@
  * A stepper as haibun declares it: its steps, its options and its cycles, a step's shape and the feature step a line
  * resolves to, and the cycle methods a stepper may implement.
  */
-import type { TOwnRoot } from "../../domains/authority-types.js";
+import type { TComponentDelegation, TOwnRoot } from "../../domains/authority-types.js";
 import type { FeatureVariables } from "../../actuality/pipelines/feature-variables.js";
 import type { TWorld, TEnvVariables } from "../../actuality/domains/world.js";
 import type { TOptionValue, TFeatures, TSourceLocation, TStepInput } from "../../actuality/domains/actuality.js";
@@ -108,6 +108,12 @@ export function hasCycles(stepper: AStepper): stepper is AStepper & IHasCycles {
 /** Returns the tickers a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or tickers. */
 export function declaredTickers(stepper: AStepper): readonly TTickerDeclaration[] {
 	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.tickers : undefined;
+	return declared === undefined ? [] : declared;
+}
+
+/** Returns the components a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or components. */
+export function declaredComponents(stepper: AStepper): readonly TComponentDelegation[] {
+	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.components : undefined;
 	return declared === undefined ? [] : declared;
 }
 
@@ -429,6 +435,9 @@ export interface IStepperConcerns {
 	quadStore?: { store: IQuadStore; namedGraphs: string[] };
 	/** The tickers the stepper runs. The stepper that owns the urakata registry registers each one its options start in the featureStarted cycle, once each stepper's startFeature has returned. */
 	tickers?: readonly TTickerDeclaration[];
+	/** The components of the stepper that run calls a protocol of their own proves, each under the delegation the instance records to
+	 *  it. The stepper that registers the authority's verifier records each one as actuality starts. */
+	components?: readonly TComponentDelegation[];
 }
 
 export interface IStepperCycles {

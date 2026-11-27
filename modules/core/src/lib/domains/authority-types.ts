@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AccessLevelSchema } from "./resources.js";
 import type { TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import type { TCallContext } from "./capability-context.js";
 
 /**
  * This module declares only the framework's model of authority. A step declares the action it requires, a caller
@@ -41,6 +42,32 @@ export type TDelegations = z.infer<typeof DelegationsSchema>;
  *  the roots a verifier accepts to the verifier, so each root beyond the instance's is declared with its reason. */
 export const OwnRootSchema = z.object({ because: z.string().min(1) });
 export type TOwnRoot = z.infer<typeof OwnRootSchema>;
+
+/**
+ * A component of a stepper that runs calls a protocol of its own proves, such as an inbox that verifies an activity's HTTP Signature
+ * before it runs the step the activity names. The instance records a delegation to each component, and the component's calls run
+ * under the verdict on that delegation, so what a component does rests on a chain that can be read, revoked, and expires. `path` is the
+ * path under the instance's origin that the delegation targets, narrowed from the origin's root as ZCAP-LD attenuates a target.
+ * `allows` names the steps of its stepper that the component calls, and the delegation allows the actions each requires, or it names
+ * the actions the component holds where it calls a store in place of a step. `because` states why the instance delegates to the
+ * component, which the delegation's record and grants.json hold.
+ */
+export const ComponentDelegationSchema = z
+	.object({
+		component: z.string().regex(/^[a-z][a-z0-9-]*$/, "a component's name is lower-case words joined by hyphens"),
+		path: z.string().regex(/^\/[A-Za-z0-9/_.:-]*$/, "a component's path is a path under the origin, and starts with /"),
+		allows: z.union([z.object({ steps: z.array(z.string().min(1)).min(1) }).strict(), z.object({ actions: z.array(z.string().min(1)).min(1) }).strict()]),
+		because: z.string().min(1),
+	})
+	.strict();
+export type TComponentDelegation = z.infer<typeof ComponentDelegationSchema>;
+
+/** A component's delegation as the instance resolves it: the stepper that declares it, its path and reason, the methods of the steps it
+ *  calls, and the actions its delegation allows. */
+export type TComponentGrant = { component: string; stepper: string; path: string; steps: readonly string[]; allowedAction: readonly string[]; because: string };
+
+/** Whether a component holds its delegation: the delegation it presents and its chain's earliest expiry, or why it doesn't hold one. */
+export type TComponentHold = { held: true; delegation: string; expires: string } | { held: false; refused: string };
 
 /** The RPC method a key calls to read the delegations to it. It is the `delegationsTo` step of core's AuthorityStepper.
  *  The step returns the delegations to the key that signs the call. */
@@ -159,6 +186,17 @@ export interface IAuthority {
 	/** Returns why `chain` doesn't hold now: its expiry passed, or one of its capabilities was revoked, as the revocation records
 	 *  state at the time of the call. Returns undefined while the chain holds. A nested step's gate reads it. */
 	lapsed(chain: TChain): Promise<string | undefined>;
+	/** Holds `verdict`, the verdict on the delegation the instance recorded to the component `grant` resolves, as the call each of the
+	 *  component's calls runs under, until a capability its chain rests on is revoked or expires. The component's earlier verdict is
+	 *  released once this one is held. Throws where the verdict isn't `ok`, doesn't rest on a chain that expires, or allows other
+	 *  actions than the grant. */
+	holdComponent(grant: TComponentGrant, verdict: TVerdict): void;
+	/** Returns the call a call of `component` runs under: `method` names the step the call runs, or is undefined where the component calls
+	 *  a store in place of a step. Throws with why the component doesn't hold its delegation, where the instance didn't record one or a
+	 *  capability of its chain was revoked or expired, and where its declaration doesn't name the step. */
+	componentCall(component: string, method: string | undefined): TCallContext;
+	/** Returns whether `component` holds its delegation, and until when, or why it doesn't. */
+	componentHold(component: string): TComponentHold;
 	/** The number of calls held open on each capability. */
 	heldCalls(): THeldCalls;
 	clear(): void;

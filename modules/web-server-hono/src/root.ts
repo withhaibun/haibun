@@ -2,6 +2,7 @@
  * The composition root of the web server: the Hono server each feature serves through, the runtime that holds it, the
  * ports this process listens on, and what the server reaches outside the process.
  */
+import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import path from "path";
 import type { TWorld, TRuntime } from "@haibun/core/lib/world.js";
 import { WEBSERVER } from "./domains/web-server.js";
@@ -21,7 +22,13 @@ export const servedVersion = currentVersion;
 
 /** A server of this instance: it serves its files and its store at the origins the settings name, and admits whom they name. */
 export function newServer(world: TWorld, serving: TServing): IWebServer {
-	return new ServerHono(world.eventLogger, path.join(process.cwd(), SERVED_FILES), () => world.shared.getStore(), serving);
+	return new ServerHono(
+		world.eventLogger,
+		path.join(process.cwd(), SERVED_FILES),
+		() => world.shared.getStore(),
+		serving,
+		(component) => heldAuthority(world.runtime, `a route of ${component}`).componentCall(component, undefined),
+	);
 }
 
 /** Holds the feature's server in the runtime, where other steppers read it under WEBSERVER. */

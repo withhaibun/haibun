@@ -5,7 +5,7 @@
  * cryptography, so it doesn't read a proof or sign a request itself.
  */
 import type { TClock } from "../actuality/ports.js";
-import { actingFor, runReadingAsTheInstance } from "../domains/capability-context.js";
+import { actingFor, callerAt, runReadingAsTheInstance, type TCallContext } from "../domains/capability-context.js";
 import type {
 	IAuthority,
 	IAuthorityInvoker,
@@ -14,6 +14,8 @@ import type {
 	TAuthorityAct,
 	TAuthorityEvidence,
 	TChain,
+	TComponentGrant,
+	TComponentHold,
 	TDelegations,
 	THeldCalls,
 	TOutgoingRequest,
@@ -25,8 +27,18 @@ import { audienceFields } from "../domains/actions.js";
 /** The longest delay a timer accepts. A longer delay fires at once. */
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
+/** The event a held call's signal dispatches as the call ends. */
+const ABORT_EVENT = "abort";
+
+/** Whether a component's entry states why it doesn't hold its delegation. */
+const isRefused = (held: THeldComponent | { refused: string }): held is { refused: string } => "refused" in held;
+
 /** Why a call stops where the chain it rests on expired at `expires`. */
 const expiredAt = (expires: string) => `the authority it rests on expired at ${expires}`;
+
+/** A component's held call: its grant, the call its calls run under, the delegation it presents, its chain's earliest expiry, and the hold that
+ *  ends once a capability of the chain is revoked or expires. */
+type THeldComponent = { grant: TComponentGrant; call: TCallContext; delegation: string; expires: string; hold: { signal: AbortSignal; release(): void } };
 
 export class SessionAuthority implements IAuthority {
 	/** Reads the time an expiry is compared with, and runs the task that ends a held call at its expiry. */
@@ -35,6 +47,8 @@ export class SessionAuthority implements IAuthority {
 	private invoker?: IAuthorityInvoker;
 	/** The held calls that rest on each capability, keyed by the capability's id. */
 	private held = new Map<string, Set<AbortController>>();
+	/** Each component's held call, with the delegation it presents, its expiry and its hold, or why it doesn't hold its delegation. */
+	private readonly components = new Map<string, THeldComponent | { refused: string }>();
 	/** The audience scopes that the server's scoped paths register, by route. */
 	private readonly audienceScopes = new Map<string, TAudienceScope>();
 
@@ -143,8 +157,45 @@ export class SessionAuthority implements IAuthority {
 				if (calls?.size === 0) this.held.delete(id);
 			}
 		};
-		call.signal.addEventListener("abort", release, { once: true });
+		call.signal.addEventListener(ABORT_EVENT, release, { once: true });
 		return { signal: call.signal, release };
+	}
+
+	holdComponent(grant: TComponentGrant, verdict: TVerdict): void {
+		const { component } = grant;
+		if (!verdict.ok) throw new Error(`the delegation to ${component} doesn't verify: ${verdict.error}`);
+		const { allowedAction, restsOn } = verdict;
+		if (restsOn?.expires === undefined) throw new Error(`the delegation to ${component} doesn't rest on a chain that expires, and every delegation to a component expires`);
+		const allowed = [...new Set(allowedAction)].sort();
+		const declared = [...new Set(grant.allowedAction)].sort();
+		if (allowed.join(" ") !== declared.join(" "))
+			throw new Error(
+				`the delegation to ${component} allows ${allowed.join(", ")}, and ${grant.stepper} declares ${declared.join(", ")} for it. Reissue the delegation from the declaration`,
+			);
+		const call = callerAt({ held: allowed, principal: verdict.principal, restsOn, ...audienceFields(verdict.audience) });
+		const hold = this.holdWhile(restsOn);
+		const before = this.components.get(component);
+		const held: THeldComponent = { grant, call, delegation: restsOn.delegation.id, expires: restsOn.expires, hold };
+		this.components.set(component, held);
+		hold.signal.addEventListener(ABORT_EVENT, () => this.components.get(component) === held && this.components.set(component, { refused: String(hold.signal.reason) }), {
+			once: true,
+		});
+		if (before !== undefined && !isRefused(before)) before.hold.release();
+	}
+
+	componentCall(component: string, method: string | undefined): TCallContext {
+		const held = this.components.get(component);
+		if (held === undefined) throw new Error(`the instance didn't record a delegation to ${component}, so ${component} doesn't run a call`);
+		if (isRefused(held)) throw new Error(`${component} doesn't hold its delegation, since ${held.refused}. An operator reissues the delegation to ${component}`);
+		if (method !== undefined && !held.grant.steps.includes(method))
+			throw new Error(`${component} calls ${held.grant.steps.join(", ")}, as ${held.grant.stepper} declares, and doesn't call ${method}. Declare ${method} in its delegation`);
+		return held.call;
+	}
+
+	componentHold(component: string): TComponentHold {
+		const held = this.components.get(component);
+		if (held === undefined) return { held: false, refused: `the instance didn't record a delegation to ${component}` };
+		return isRefused(held) ? { held: false, refused: held.refused } : { held: true, delegation: held.delegation, expires: held.expires };
 	}
 
 	clear(): void {
