@@ -1,0 +1,87 @@
+/**
+ * The domains of an actuality with what each stepper adds to the types other packages declare (`IStepperConcerns.augment`): links,
+ * tallies and how the index shows a type. A package declares a type without naming a downstream type, and a downstream stepper adds
+ * its links and tallies to it. Each addition is refused where it names a type actuality doesn't declare, or where two sources claim
+ * one link, one tally or two layouts of one type.
+ */
+import { ACTOR_BY_CALLER, isPersisted, type TDomainAugmentation, type TDomainDefinition, type TIncomingTally, type TIndexView } from "../../domains/resources.js";
+import type { TActorResolver } from "../domains/stepper.js";
+
+/** A stepper's additions, by the label of each type that takes them. */
+export type TStepperAugment = { stepperName: string; augment: Readonly<Record<string, TDomainAugmentation>> };
+
+/** Returns `definitions` with each stepper's additions merged into the topology of the type each names. */
+export function augmentedDomains(definitions: readonly TDomainDefinition[], augments: readonly TStepperAugment[]): TDomainDefinition[] {
+	const merged = [...definitions];
+	for (const { stepperName, augment } of augments) {
+		for (const [label, addition] of Object.entries(augment)) {
+			const at = merged.findIndex(({ topology }) => isPersisted(topology) && topology.persistedAs === label);
+			const found = merged[at];
+			if (found === undefined || !isPersisted(found.topology)) throw new Error(`${stepperName} adds to the type ${label}, which the loaded steppers don't declare`);
+			const topology = found.topology;
+			const where = `${stepperName}'s addition to ${label}`;
+			merged[at] = {
+				...found,
+				topology: {
+					...topology,
+					...(addition.links === undefined ? {} : { links: unclaimed(where, "link", topology.links, addition.links) }),
+					...(addition.incomingTallies === undefined ? {} : { incomingTallies: talliesWith(where, topology.incomingTallies, addition.incomingTallies) }),
+					...(addition.index === undefined ? {} : { index: indexWith(where, topology.index, addition.index) }),
+				},
+			};
+		}
+	}
+	return merged;
+}
+
+/** Returns `held` with `added`, refusing a key that both hold. */
+function unclaimed<T>(where: string, what: string, held: Readonly<Record<string, T>> | undefined, added: Readonly<Record<string, T>>): Record<string, T> {
+	const claimed = held === undefined ? [] : Object.keys(added).filter((key) => key in held);
+	if (claimed.length > 0) throw new Error(`${where} claims the ${what} ${claimed.join(", ")}, which the type holds`);
+	return { ...held, ...added };
+}
+
+/** Returns `held` with `added`, refusing a tally id that both hold. */
+function talliesWith(where: string, held: readonly TIncomingTally[] | undefined, added: readonly TIncomingTally[]): TIncomingTally[] {
+	const ids = new Set(held === undefined ? [] : held.map(({ id }) => id));
+	const claimed = added.filter(({ id }) => ids.has(id)).map(({ id }) => id);
+	if (claimed.length > 0) throw new Error(`${where} claims the tally ${claimed.join(", ")}, which the type holds`);
+	return [...(held === undefined ? [] : held), ...added];
+}
+
+/** Returns `held` with the fields of `added`, refusing a field both state with different values. */
+function indexWith(where: string, held: TIndexView | undefined, added: TIndexView): TIndexView {
+	if (held === undefined) return added;
+	const differing = Object.entries(added).filter(([key, value]) => key in held && JSON.stringify(held[key as keyof TIndexView]) !== JSON.stringify(value));
+	if (differing.length > 0) throw new Error(`${where} states the index ${differing.map(([key]) => key).join(", ")}, which the type states as another value`);
+	return { ...held, ...added };
+}
+
+/** Throws where a tally of `definitions` resolves its actor through a resolver that `resolvers` doesn't name. */
+export function assertActorResolvers(definitions: readonly TDomainDefinition[], resolvers: readonly string[]): void {
+	for (const { topology } of definitions) {
+		if (!isPersisted(topology)) continue;
+		for (const tally of topology.incomingTallies === undefined ? [] : topology.incomingTallies) {
+			if (tally.actorBy === undefined || tally.actorBy === ACTOR_BY_CALLER || resolvers.includes(tally.actorBy)) continue;
+			throw new Error(
+				`the tally ${tally.id} of ${topology.persistedAs} resolves its actor by ${tally.actorBy}, which the loaded steppers don't register. They register ${[ACTOR_BY_CALLER, ...resolvers].join(", ")}`,
+			);
+		}
+	}
+}
+
+/** A stepper's actor resolvers, by name. */
+export type TStepperResolvers = { stepperName: string; resolvers: Readonly<Record<string, TActorResolver>> };
+
+/** Returns the steppers' actor resolvers by name, refusing a name two steppers register or the name of the caller's own key. */
+export function actorResolversOf(registered: readonly TStepperResolvers[]): Record<string, TActorResolver> {
+	const resolvers: Record<string, TActorResolver> = {};
+	for (const { stepperName, resolvers: own } of registered) {
+		for (const [name, resolver] of Object.entries(own)) {
+			if (name in resolvers || name === ACTOR_BY_CALLER)
+				throw new Error(`${stepperName} registers the actor resolver ${name}, which another stepper or the caller's own key names`);
+			resolvers[name] = resolver;
+		}
+	}
+	return resolvers;
+}

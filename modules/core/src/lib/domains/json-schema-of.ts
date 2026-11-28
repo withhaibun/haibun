@@ -55,3 +55,30 @@ export function jsonSchemaFor(subject: string, schema: z.ZodType, io: "input" | 
 /** Zod types without a JSON Schema representation. A date isn't listed, since it converts to a date-time string. A
  * domain that declares one of these types can't have a form or client-side validation, so registration throws. */
 const UNREPRESENTABLE_ZOD_TYPES = new Set(["bigint", "symbol", "undefined", "void", "never", "function", "map", "set", "promise", "custom", "file"]);
+
+/** The JSON Schema keyword of a field that only the page sets, such as how the index presents a page. A model's tool leaves the
+ *  field out, so a turn's first request doesn't carry it. */
+export const UI_ONLY = "uiOnly";
+
+/** Marks `schema` as a field that only the page sets. */
+export const uiOnly = <T extends z.ZodType>(schema: T): T => schema.meta({ [UI_ONLY]: true });
+
+/** Returns `schema` without the fields `uiOnly` marks, at any depth, and without their names in each `required` list. */
+export function withoutUiOnly(schema: Record<string, unknown>): Record<string, unknown> {
+	const kept = Object.entries(schema).map(([key, value]) => {
+		if (key === "properties" && isSchemaRecord(value)) {
+			const fields = Object.entries(value).filter(([, field]) => !(isSchemaRecord(field) && field[UI_ONLY] === true));
+			return [key, Object.fromEntries(fields.map(([name, field]) => [name, isSchemaRecord(field) ? withoutUiOnly(field) : field]))];
+		}
+		if (Array.isArray(value)) return [key, value.map((item) => (isSchemaRecord(item) ? withoutUiOnly(item) : item))];
+		return [key, isSchemaRecord(value) ? withoutUiOnly(value) : value];
+	});
+	const stripped = Object.fromEntries(kept);
+	const properties = isSchemaRecord(stripped.properties) ? stripped.properties : undefined;
+	if (properties === undefined || !Array.isArray(stripped.required)) return stripped;
+	const required: unknown[] = stripped.required;
+	return { ...stripped, required: required.filter((name) => typeof name === "string" && name in properties) };
+}
+
+/** Whether `value` is an object of a JSON Schema, which holds keywords by name. */
+const isSchemaRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

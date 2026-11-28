@@ -53,6 +53,7 @@ import {
 } from "../../domains/resources.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { recordIri } from "./record-iri.js";
+import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "../../steps/domains/card-projection.js";
 import { edgeDeclarationsOf, type TEdgeDeclaration } from "./edge-declarations.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordNode } from "./unit-parts.js";
@@ -287,6 +288,8 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	const { label, textQuery, references, referencedBy, named, owned, filters, sortBy } = statedQuery(query);
 	const keyset = keysetRefusal(query);
 	if (keyset !== undefined) return keyset;
+	const cards = cardPageRefusal(query);
+	if (cards !== undefined) return cards;
 	if (label === undefined && textQuery === undefined && !references && !referencedBy && !named) return NOTHING_NAMED;
 	if (named && label === undefined) return `${READ_RECORDS} reads the named records of one type: name their type in label`;
 	if (owned && !named) return `${READ_RECORDS} embeds the records that named records own: name the records in named`;
@@ -317,6 +320,15 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 
 /** Returns why a read that states `after` isn't read, or undefined where it is. A page after an id is a page of one type in the order
  *  of its ids, ascending, so a read that orders or windows its page another way doesn't state it. */
+/** Returns the text that refuses a card page beyond `MAX_CARD_PAGE_ROWS` records, or a card page of each type's first records. */
+export function cardPageRefusal({ present, limit, perType }: TGraphQuery): string | undefined {
+	if (present !== READ_PRESENTATION.card) return undefined;
+	if (perType !== undefined) return `${READ_RECORDS} presents cards for one page, and perType reads a page of each type: state a limit in place of perType`;
+	if (limit !== undefined && limit > MAX_CARD_PAGE_ROWS)
+		return `${READ_RECORDS} presents a page of 1 to ${MAX_CARD_PAGE_ROWS} records as cards, and this read states a limit of ${limit}. Read the records as several pages.`;
+	return undefined;
+}
+
 export function keysetRefusal({ after, label, sortBy, sortOrder, offset, perType, named, textQuery, references, referencedBy }: TGraphQuery): string | undefined {
 	if (after === undefined) return undefined;
 	// A read after an id orders and windows its page by the id alone, so each of these, which order or window a page, is refused.

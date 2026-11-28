@@ -1014,6 +1014,9 @@ export type THypermediaTopology = {
 	 *  how much of a record's body a card shows, and the fields a card's header takes. Absent means the index opens on a table and
 	 *  threads by the type's own reply edges. */
 	index?: TIndexView;
+	/** The records of other types whose edges reach a record of the type, which a card counts beside the record. The index counts
+	 *  the replies of a type that threads (`threadEdgesOf`) where a tally doesn't count them. */
+	incomingTallies?: TIncomingTally[];
 };
 
 /** The layouts in which the index shows a type's records: rows of fields, a card for each record, or the cards threaded under the
@@ -1042,6 +1045,37 @@ export const IndexViewSchema = z
 	.strict();
 export type TIndexView = z.infer<typeof IndexViewSchema>;
 
+/** Who a tally's own record is attributed to: the key the caller proved (`ACTOR_BY_CALLER`), or the actor a stepper's resolver of
+ *  that name resolves from the caller (`IStepperConcerns.actorResolvers`). */
+export const ACTOR_BY_CALLER = "caller";
+
+/**
+ * The records of type `fromLabel` whose `edgeRel` edges reach a record, which a card counts: grouped by the values of
+ * `groupByProperty` where it names one, each group up to `MAX_TALLY_BUCKETS`. Where `actorEdgeRel` names the edge that attributes a
+ * record to its actor, the tally states the caller's own record, by the actor `actorBy` resolves from the verified caller. `actLink`
+ * and `undoLink` name the type's links that add and remove the caller's record.
+ */
+export const IncomingTallySchema = /* @__PURE__ */ z
+	.object({
+		id: z.string().min(1),
+		fromLabel: z.string().min(1),
+		edgeRel: z.string().min(1),
+		includeSubProperties: z.boolean().optional(),
+		groupByProperty: z.string().min(1).optional(),
+		actorEdgeRel: z.string().min(1).optional(),
+		actorBy: z.string().min(1).optional(),
+		label: z.string().min(1),
+		glyph: z.string().min(1).max(4).optional(),
+		actLink: z.string().min(1).optional(),
+		undoLink: z.string().min(1).optional(),
+	})
+	.strict()
+	.refine((tally) => tally.actorEdgeRel === undefined || tally.actorBy !== undefined, {
+		message: `a tally that names the edge to its records' actor names actorBy: "${ACTOR_BY_CALLER}", or a resolver a stepper registers`,
+		path: ["actorBy"],
+	});
+export type TIncomingTally = z.infer<typeof IncomingTallySchema>;
+
 /** How a type keeps its edits (`THypermediaTopology.edits`): each earlier state kept as a Revision, or replaced. */
 export const EDIT_REVISIONS = { kept: "kept", replaced: "replaced" } as const;
 export type TEditRevisions = (typeof EDIT_REVISIONS)[keyof typeof EDIT_REVISIONS];
@@ -1062,6 +1096,13 @@ export const OfferedCallSchema = z.union([
 	z.object({ method: z.string(), params: z.array(z.string()).readonly(), summary: z.string(), changedBy: ChangedBySchema }).strict(),
 ]);
 export type TOfferedCall = z.infer<typeof OfferedCallSchema>;
+
+/** What a stepper adds to a type another package declares (`IStepperConcerns.augment`): the type's links, its tallies, and how its
+ *  index shows it. Each is merged into the type's topology as actuality registers its domains. */
+export const DomainAugmentationSchema = /* @__PURE__ */ z
+	.object({ links: z.record(z.string(), OfferedCallSchema).optional(), incomingTallies: z.array(IncomingTallySchema).optional(), index: IndexViewSchema.optional() })
+	.strict();
+export type TDomainAugmentation = z.infer<typeof DomainAugmentationSchema>;
 
 /**
  * A lightweight topology for a non-persisted domain whose fields range over registered persisted domains. Step input

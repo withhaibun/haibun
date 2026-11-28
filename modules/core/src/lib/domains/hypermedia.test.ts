@@ -1,9 +1,20 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
-import { buildConcernCatalog, composeDisplayLabel, composeTitle, digestedFilters, indexedFields, MAX_DISPLAY_LABEL_LEN, queryableFields, threadEdgesOf } from "./hypermedia.js";
+import {
+	buildConcernCatalog,
+	composeDisplayLabel,
+	composeTitle,
+	digestedFilters,
+	indexedFields,
+	MAX_DISPLAY_LABEL_LEN,
+	queryableFields,
+	REPLIES_TALLY_LABEL,
+	talliesOf,
+	threadEdgesOf,
+} from "./hypermedia.js";
 import { itemAt } from "./item-at.js";
 import { contentHash } from "./content-address.js";
-import type { TDomainDefinition, THypermediaTopology } from "./resources.js";
+import type { TDomainDefinition, THypermediaTopology, TIncomingTally } from "./resources.js";
 import { mapDefinitionsToDomains } from "./domains.js";
 import { Access, isPersisted, LinkRelations, MAX_CARD_PREVIEW_CHARS, noteDomainDefinition } from "./resources.js";
 import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, principalDomainDefinition } from "./resource-domains.js";
@@ -352,5 +363,77 @@ describe("a type's index declaration", () => {
 		expect(() => concernOf({ defaultLayout: "thread" }, "Other")).toThrow("opens its index as a thread, and doesn't have an edge that reaches a Post");
 		expect(() => concernOf({ cardSlots: { actor: "author" } })).toThrow(`shows "author" on its cards, which isn't one of its properties or edges`);
 		expect(() => concernOf({ bodyPreviewChars: MAX_CARD_PREVIEW_CHARS + 1 }), "a preview past the most a card shows").toThrow();
+	});
+});
+
+describe("a type's tallies", () => {
+	const POST = "Post";
+	const LIKE = "Like";
+	const ids = { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel };
+	const own = { id: z.string(), generatedAtTime: z.string(), name: z.string() };
+	/** A Post that replies to a Post and offers a like, and a Like of a Post by an actor, with the tallies the case declares on the Post. */
+	const catalogOf = (incomingTallies: TIncomingTally[]) =>
+		buildConcernCatalog(
+			mapDefinitionsToDomains([
+				{
+					selectors: ["post"],
+					description: "d",
+					schema: z.object({ ...own, inReplyTo: z.string() }),
+					topology: {
+						persistedAs: POST,
+						accessLevel: Access.private,
+						id: "id",
+						properties: ids,
+						edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: POST } },
+						links: { like: { method: "Likes-like", param: "post", summary: "Like", changedBy: [] } },
+						incomingTallies,
+					},
+				},
+				{
+					selectors: ["like"],
+					description: "d",
+					schema: z.object({ ...own, object: z.string(), actor: z.string() }),
+					topology: {
+						persistedAs: LIKE,
+						accessLevel: Access.private,
+						id: "id",
+						properties: ids,
+						edges: { object: { rel: LinkRelations.TARGET.rel, range: POST }, actor: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: "Actor" } },
+					},
+				},
+			]),
+		).persisted;
+	const LIKES: TIncomingTally = {
+		id: "likes",
+		fromLabel: LIKE,
+		edgeRel: LinkRelations.TARGET.rel,
+		label: "Likes",
+		groupByProperty: "name",
+		actorEdgeRel: LinkRelations.ATTRIBUTED_TO.rel,
+		actorBy: "caller",
+		actLink: "like",
+	};
+
+	it("counts the tallies a type declares, and the replies of a type that threads", () => {
+		const post = catalogOf([LIKES])[POST];
+		if (post === undefined) throw new Error("the catalog holds the Post");
+		expect(talliesOf(post).map(({ id, label }) => [id, label])).toEqual([
+			["likes", "Likes"],
+			["inReplyTo", REPLIES_TALLY_LABEL],
+		]);
+		const like = catalogOf([])[LIKE];
+		if (like === undefined) throw new Error("the catalog holds the Like");
+		expect(talliesOf(like), "a type that doesn't thread or declare a tally").toEqual([]);
+	});
+
+	it("refuses a tally of a type, an edge, a group, an actor edge or a link the catalog doesn't hold, or a second tally of one id", () => {
+		expect(() => catalogOf([{ ...LIKES, fromLabel: "Boost" }])).toThrow("counts Boost records, a type the catalog doesn't hold");
+		expect(() => catalogOf([{ ...LIKES, edgeRel: LinkRelations.IN_REPLY_TO.rel }])).toThrow("Like doesn't declare an edge of it to Post");
+		expect(() => catalogOf([{ ...LIKES, groupByProperty: "colour" }])).toThrow("groups by colour, which isn't a property of Like");
+		expect(() => catalogOf([{ ...LIKES, actorEdgeRel: LinkRelations.AUDIENCE.rel }])).toThrow(`names the actor edge ${LinkRelations.AUDIENCE.rel}`);
+		expect(() => catalogOf([{ ...LIKES, undoLink: "unlike" }])).toThrow("names the link unlike, which Post doesn't offer");
+		expect(() => catalogOf([LIKES, LIKES])).toThrow("has the id of another of its tallies");
+		const { actorBy: _unstated, ...unattributed } = LIKES;
+		expect(() => catalogOf([unattributed]), "an actor edge without who resolves the caller's actor").toThrow(/actorBy/);
 	});
 });

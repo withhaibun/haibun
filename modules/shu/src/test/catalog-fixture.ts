@@ -60,6 +60,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			ui: spec.ui?.[label],
 			links: spec.links?.[label] ?? {},
 			description: label,
+			incomingTallies: [],
 		};
 	}
 	return { persisted, references: {} };

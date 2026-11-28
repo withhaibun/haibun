@@ -17,6 +17,7 @@ import { openRunRegistry, type StepRegistry } from "../../steps/pipelines/step-r
 import { featureAsData } from "../../domains/features.js";
 import { FeatureVariables } from "./feature-variables.js";
 import { FACT_LABEL, type TDomainDefinition } from "../../domains/resources.js";
+import { actorResolversOf, assertActorResolvers, augmentedDomains, type TStepperAugment, type TStepperResolvers } from "../../steps/derivations/augmented-domains.js";
 import { registerDomains, registerStepperNames } from "../../domains/domains.js";
 import { doStepperCycle, doStepperCycleSync } from "../../steps/pipelines/stepper-cycles.js";
 import { calculateShouldClose, actualityFailure, scenarioDigest, staysAfterActuality } from "../derivations/actuality-end.js";
@@ -240,19 +241,27 @@ export class FeatureExecutor {
 
 export const addStepperConcerns = (world: TWorld, steppers: AStepper[]) => {
 	const allDomains: TDomainDefinition[] = [];
+	const augments: TStepperAugment[] = [];
+	const resolving: TStepperResolvers[] = [];
 	for (const stepper of steppers) {
 		if (!hasCycles(stepper) || !stepper.cycles.getConcerns) continue;
 		const concerns = stepper.cycles.getConcerns();
+		const name = constructorName(stepper);
 		if (concerns?.domains) {
-			const name = constructorName(stepper);
 			for (const domain of concerns.domains) {
 				allDomains.push({ ...domain, stepperName: domain.stepperName ?? name });
 			}
 		}
+		if (concerns?.augment) augments.push({ stepperName: name, augment: concerns.augment });
+		if (concerns?.actorResolvers) resolving.push({ stepperName: name, resolvers: concerns.actorResolvers });
 	}
+	const resolvers = actorResolversOf(resolving);
+	const augmented = augmentedDomains(allDomains, augments);
+	assertActorResolvers(augmented, Object.keys(resolvers));
+	world.runtime.actorResolvers = resolvers;
 	registerStepperNames(
 		world,
 		steppers.map((stepper) => constructorName(stepper)),
 	);
-	registerDomains(world, [allDomains]);
+	registerDomains(world, [augmented]);
 };

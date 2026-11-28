@@ -9,7 +9,7 @@ import { CONTINUE_AFTER_ERROR, INHERITED_OPTIONS, LOGIC_STEPPER, NDJSON, ShownLo
 import type { TRecordNamespace, TRegisteredDomain } from "../../domains/resources.js";
 import type { StepRegistry } from "../../steps/pipelines/step-registry.js";
 import type { TFeature } from "./actuality.js";
-import type { AStepper } from "../../steps/domains/stepper.js";
+import type { AStepper, TActorResolver } from "../../steps/domains/stepper.js";
 import type { TActualityMachine } from "../machines/actuality.js";
 import type { TLevelRecords } from "../pipelines/move-actuality.js";
 import type { TDigest } from "../../domains/digest.js";
@@ -42,6 +42,8 @@ export type TRuntime = {
 	levels: TLevelRecords;
 	/** The digest of each dependency root of the features, which the actuality's record states, where the caller read them. */
 	digest?: TDigest;
+	/** The actor resolvers the steppers register, by name, which a card's tallies read. Actuality sets them as it registers its domains. */
+	actorResolvers?: Readonly<Record<string, TActorResolver>>;
 	/** Generic keyed store for subsystem runtime state. */
 	keys?: Record<string, unknown>;
 	backgrounds?: TFeature[];

@@ -18,7 +18,8 @@ import type {
 	THaibunEvent,
 	TProvenanceIdentifier,
 } from "../../domains/protocol.js";
-import type { TCoercionSite, TDomainDefinition } from "../../domains/resources.js";
+import type { TCoercionSite, TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
+import type { TCallContext } from "../../domains/capability-context.js";
 import type { TStepReads } from "../../domains/actions.js";
 import type { TListing, TListItem, TListQuery, TListStage } from "../../domains/lists.js";
 import type { IQuadStore } from "../ports.js";
@@ -438,7 +439,15 @@ export interface IStepperConcerns {
 	/** The components of the stepper that run calls a protocol of their own proves, each under the delegation the instance records to
 	 *  it. The stepper that registers the authority's verifier records each one as actuality starts. */
 	components?: readonly TComponentDelegation[];
+	/** What the stepper adds to types other packages declare, by the label of each type. */
+	augment?: Readonly<Record<string, TDomainAugmentation>>;
+	/** The actor of the caller by each resolver's name, which a tally's `actorBy` names to state the caller's own record. */
+	actorResolvers?: Readonly<Record<string, TActorResolver>>;
 }
+
+/** Returns the actor that a verified caller acts as, such as the instance's actor for a key that the instance delegated to, or
+ *  undefined where the caller doesn't act as one. */
+export type TActorResolver = (caller: TCallContext | undefined) => string | undefined;
 
 export interface IStepperCycles {
 	getConcerns?(): IStepperConcerns;

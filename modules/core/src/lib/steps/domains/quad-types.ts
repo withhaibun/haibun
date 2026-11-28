@@ -15,6 +15,8 @@ import { conditionExpression, KEYWORD, manchesterOf } from "../../records/domain
 import type { TRecordFrame } from "../../records/domains/axioms.js";
 import { referencedName } from "../../records/domains/unit.js";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
+import { uiOnly } from "../../domains/json-schema-of.js";
+import { ReadPresentationSchema } from "./card-projection.js";
 
 /**
  * The named graph of the variables actuality holds. The quad store reads it here, so it doesn't import feature-variables.
@@ -99,6 +101,9 @@ export const GraphQuerySchema = z
 		/** When true, each named record embeds each record it owns, transitively, under the edge its type declares `owns`, as a
 		 *  read of that record by its id returns it. A reader reads a record and its parts in one read. */
 		owned: z.literal(true).optional(),
+		/** How the page presents its records: as rows, or with a card for each record (`CARD_KEY`), which bounds the page at
+		 *  `MAX_CARD_PAGE_ROWS`. A read that doesn't state it presents rows. Only the page sets it. */
+		present: uiOnly(ReadPresentationSchema.optional()),
 	})
 	.strict();
 export type TGraphQuery = z.infer<typeof GraphQuerySchema>;
