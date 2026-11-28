@@ -269,6 +269,10 @@ import {
 	IncomingTallySchema,
 	isSubPropertyOf,
 	type TIncomingTally,
+	CALL_INVOKE,
+	CallInvokeSchema,
+	type TCallInvoke,
+	HAS_BODY_EDGE,
 } from "./resources.js";
 import { DOMAIN_UNION, hypermediaDomainMap, refTargetOf } from "./domains.js";
 import { jsonSchemaFor } from "./json-schema-of.js";
@@ -389,6 +393,14 @@ export function talliesOf(concern: Pick<THypermediaConcern, "label" | "edges" | 
 		return [{ id: field, fromLabel: concern.label, edgeRel: edge.rel, label: isReplyEdge(edge.rel) ? REPLIES_TALLY_LABEL : field }];
 	});
 	return [...declared, ...threading];
+}
+
+/** Returns the types whose records a card of `concern`'s type reads: the type's own, the bodies its records hold, the records its tallies
+ *  count, and the types whose changes its links state they follow. A change to a record of any of them changes a card. */
+export function cardReadsOf(concern: Pick<THypermediaConcern, "label" | "edges" | "index" | "incomingTallies" | "links">): string[] {
+	const bodies = Object.values(concern.edges).flatMap((edge) => (edge.rel === HAS_BODY_EDGE ? edge.targets : []));
+	const changing = Object.values(concern.links).flatMap((link) => (link.changedBy === undefined ? [] : link.changedBy));
+	return [...new Set([concern.label, ...bodies, ...talliesOf(concern).map(({ fromLabel }) => fromLabel), ...changing])];
 }
 
 /** Throws where a tally of `concern`'s type names a type, an edge or a property the catalog doesn't hold, a link the type doesn't
@@ -625,17 +637,49 @@ export const CallLinkSchema = z.object({
 	params: z.record(z.string(), z.unknown()).optional(),
 	/** What following the link does, where a reader is offered it: a link that states it is one a page offers as a control. */
 	summary: z.string().optional(),
+	/** How a page runs the call, where the call a record offers states it. */
+	invoke: CallInvokeSchema.optional(),
+	/** Whether a record's card shows the call first. */
+	primary: z.literal(true).optional(),
 });
 export type TCallLink = z.infer<typeof CallLinkSchema>;
 
 /** A link to a step that takes a record: the step's description as its summary, whether it reads or acts, the action a caller
  *  holds to call it, and whether it is a kaname step of the record's type, which a viewport shows first. */
-export const StepLinkSchema = CallLinkSchema.extend({ summary: z.string(), asks: z.enum(["read", "act"]), capability: z.string(), kaname: z.literal(true).optional() });
+/** What a step a link names does: it reads, or it acts. */
+export const STEP_ASKS = { read: "read", act: "act" } as const;
+
+export const StepLinkSchema = CallLinkSchema.extend({
+	summary: z.string(),
+	asks: z.enum([STEP_ASKS.read, STEP_ASKS.act]),
+	capability: z.string(),
+	kaname: z.literal(true).optional(),
+});
 export type TStepLink = z.infer<typeof StepLinkSchema>;
 
 /** A step offered on a record: its verb phrase as a control's label, how many inputs remain to be filled, and an optional link relation. */
-export const RecordStepSchema = StepLinkSchema.extend({ verb: z.string().min(1), unboundCount: z.number().int().nonnegative(), rel: z.string().optional() });
+export const RecordStepSchema = StepLinkSchema.extend({
+	verb: z.string().min(1),
+	unboundCount: z.number().int().nonnegative(),
+	rel: z.string().optional(),
+	invoke: CallInvokeSchema,
+	primary: z.literal(true).optional(),
+});
 export type TRecordStep = z.infer<typeof RecordStepSchema>;
+
+/**
+ * Returns how a page runs a step a record offers: a read whose inputs the record fills runs at once, and a call states it runs at
+ * once (`direct`) where the record fills its inputs, or with one field in place (`inline`) where one input remains. Another call
+ * opens its step's form. Throws where a call states a way its step's inputs don't fit, since a page wouldn't run it as stated.
+ */
+export function invokeOf(step: Pick<TRecordStep, "method" | "asks" | "unboundCount">, stated: TCallInvoke | undefined): TCallInvoke {
+	if (stated === CALL_INVOKE.direct && step.unboundCount !== 0)
+		throw new Error(`a call to ${step.method} states it runs at once, and ${step.unboundCount} of its inputs remain for a reader to fill`);
+	if (stated === CALL_INVOKE.inline && step.unboundCount !== 1)
+		throw new Error(`a call to ${step.method} states a reader fills its one input in place, and ${step.unboundCount} of its inputs remain`);
+	if (stated !== undefined) return stated;
+	return step.asks === STEP_ASKS.read && step.unboundCount === 0 ? CALL_INVOKE.direct : CALL_INVOKE.form;
+}
 
 /** Returns the link to a step, from what its declaration states, with `params` naming the record it takes. */
 export const stepLinkOf = (
@@ -645,7 +689,7 @@ export const stepLinkOf = (
 	method: step.method,
 	...(params === undefined ? {} : { params }),
 	summary: describedWithContract(step),
-	asks: step.read ? "read" : "act",
+	asks: step.read ? STEP_ASKS.read : STEP_ASKS.act,
 	capability: step.capability,
 	...(step.kaname ? { kaname: true } : {}),
 });

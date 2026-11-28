@@ -162,7 +162,15 @@ export const SHU_TEST_IDS = {
 		FROM_STORE: "entity-from-store",
 	},
 	/** The steps a record offers or takes, rendered as controls beside it. */
-	RECORD_STEPS: { ROOT: "record-steps", STEP: "record-step", MORE: "record-steps-more", OUTCOME: "record-step-outcome" },
+	RECORD_STEPS: {
+		ROOT: "record-steps",
+		STEP: "record-step",
+		MORE: "record-steps-more",
+		OUTCOME: "record-step-outcome",
+		/** The one field a call a reader fills in place, and its send control. */
+		INLINE_FIELD: "record-step-inline-field",
+		INLINE_SEND: "record-step-inline-send",
+	},
 	MONITOR: {
 		/** What a step produced, shown on its own row: a screenshot taken during it. */
 		PRODUCED: "monitor-produced",

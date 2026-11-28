@@ -3,8 +3,9 @@
  * its access, its time, its headline, its body's excerpt or a summary of its fields, and its tallies. Each slot reads what the type
  * declares, so a card doesn't take a component's own rule for any type.
  */
-import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { talliesOf, threadEdgesOf, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import { Access, LinkRelations, type TIncomingTally } from "@haibun/core/lib/domains/resources.js";
+import { z } from "zod";
+import { CallLinkSchema, talliesOf, threadEdgesOf, type TCallLink, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 
@@ -22,6 +23,11 @@ export type TCardCount = {
 	saturated: boolean;
 	mine: boolean;
 	buckets: NonNullable<TCardProjection["tallies"]>[string]["buckets"];
+	/** The caller's own record of an ungrouped tally, which its undo takes. */
+	mineId?: string;
+	/** The record's links that add and remove the caller's record of the tally, and the value its act sends where it doesn't group. */
+	act?: { link: TCallLink; value?: string };
+	undo?: TCallLink;
 };
 
 /** A record's card, slot by slot. */
@@ -37,6 +43,8 @@ export type TCardModel = {
 	counts: TCardCount[];
 	threadParents: NonNullable<TCardProjection["threadParents"]>;
 	threadParentsTruncated: boolean;
+	/** The calls the record offers, which a selected card shows. */
+	links: Record<string, TCallLink>;
 };
 
 /** The rels of the edges and properties that name who made a record, in the order a card's actor slot reads them. */
@@ -55,6 +63,24 @@ function originOf(value: string): string | undefined {
 
 /** Returns the text of a field's value where it holds one, or undefined. */
 const textOf = (value: unknown): string | undefined => (typeof value === "string" && value.trim().length > 0 ? value : typeof value === "number" ? String(value) : undefined);
+
+/** Returns the calls a record offers, which its `_links` states, or an empty set where the record doesn't state them. */
+function linksOf(record: Readonly<Record<string, unknown>>): Record<string, TCallLink> {
+	const stated = record._links;
+	return stated === undefined ? {} : z.record(z.string(), CallLinkSchema).parse(stated);
+}
+
+/** Returns the link that adds the caller's record of `tally`, with the value it sends, where the record offers it. */
+function actOf(links: Readonly<Record<string, TCallLink>>, tally: TIncomingTally): Pick<TCardCount, "act"> {
+	const link = tally.actLink === undefined ? undefined : links[tally.actLink];
+	return link === undefined ? {} : { act: { link, ...(tally.actValue === undefined ? {} : { value: tally.actValue }) } };
+}
+
+/** Returns the link that removes the caller's record of `tally`, where the record offers it. */
+function undoOf(links: Readonly<Record<string, TCallLink>>, tally: TIncomingTally): Pick<TCardCount, "undo"> {
+	const link = tally.undoLink === undefined ? undefined : links[tally.undoLink];
+	return link === undefined ? {} : { undo: link };
+}
 
 /** Returns the card a record carries. Throws where the record doesn't carry one, since a card page states a card for each record. */
 export function cardOf(record: Readonly<Record<string, unknown>>): TCardProjection {
@@ -130,6 +156,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 				})
 			: [];
 	const threads = threadEdgesOf(concern);
+	const links = linksOf(record);
 	const counts = talliesOf(concern).flatMap((tally): TCardCount[] => {
 		const counted = card.tallies?.[tally.id];
 		if (counted === undefined || counted.total === 0) return [];
@@ -143,6 +170,9 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 				saturated: counted.saturated === true,
 				mine: counted.mineId !== undefined,
 				buckets: counted.buckets,
+				...(counted.mineId === undefined ? {} : { mineId: counted.mineId }),
+				...actOf(links, tally),
+				...undoOf(links, tally),
 			},
 		];
 	});
@@ -158,5 +188,6 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 		counts,
 		threadParents: card.threadParents === undefined ? [] : card.threadParents,
 		threadParentsTruncated: card.threadParentsTruncated === true,
+		links,
 	};
 }

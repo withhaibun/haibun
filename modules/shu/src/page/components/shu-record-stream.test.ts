@@ -4,7 +4,8 @@
  * <shu-virtual-column> renders every row, which lets these cases read each card, its slots, the order of a thread, a collapsed
  * branch and the selection a press makes.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, NOTE_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
@@ -65,6 +66,8 @@ const within = (card: ShuRecordCard, selector: string): HTMLElement => {
 };
 
 describe("the records of the index as cards and threads", () => {
+	// A selected card offers its record's steps, which the page reads from its registry.
+	beforeEach(() => declareRegistry({ steps: [], domains: {}, concerns: catalogOf({ types: [NOTE_LABEL] }), predicates: [] }));
 	afterEach(() => document.body.replaceChildren());
 
 	it("shows a card for each record, with its body and the counts of its tallies", async () => {
@@ -95,8 +98,8 @@ describe("the records of the index as cards and threads", () => {
 			return found;
 		};
 		expect(countOf("🎉").textContent?.trim()).toBe("🎉 2");
-		expect(countOf("🎉").classList.contains("mine")).toBe(true);
-		expect(countOf("😀").classList.contains("mine")).toBe(false);
+		expect(countOf("🎉").classList.contains("held")).toBe(true);
+		expect(countOf("😀").classList.contains("held")).toBe(false);
 	});
 
 	it("threads each record under the record it threads under, and keeps a link to an off-page parent beside it", async () => {

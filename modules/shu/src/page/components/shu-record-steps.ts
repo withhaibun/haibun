@@ -13,17 +13,19 @@ import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { recordSteps } from "../controllers/registry-controller.js";
+import { findStep, recordSteps } from "../controllers/registry-controller.js";
 import { pageMay } from "../controllers/authority-controller.js";
 import { conduit } from "../controllers/conduit-controller.js";
-import { reads } from "../domains/links.js";
+import { acts, reads } from "../domains/links.js";
+import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
+import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
 import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
 import { saveFile, showFile } from "../controllers/file-controller.js";
-import type { TCallLink, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
+import { STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { onStepsChanged } from "../controllers/registry-controller.js";
 import "./shu-step-caller.js";
 import "./shu-refusal.js";
@@ -121,8 +123,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 
 		const primary = steps.slice(0, MAX_PRIMARY);
 		const more = steps.slice(MAX_PRIMARY);
-		const acts = more.filter((s) => s.asks === "act");
-		const reads = more.filter((s) => s.asks === "read");
+		const acts = more.filter((s) => s.asks === STEP_ASKS.act);
+		const reads = more.filter((s) => s.asks === STEP_ASKS.read);
 
 		return html`
 			<div class="record-steps-bar" data-testid=${SHU_TEST_IDS.RECORD_STEPS.ROOT}>
@@ -148,7 +150,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				class="record-step-btn entity-step entity-offer ${step.asks} ${active ? "active" : ""}"
 				data-testid=${testId}
 				data-step=${normalized}
-				?disabled=${!allowed}
+				?disabled=${!allowed || this.#running.has(step.method)}
+				aria-busy=${String(this.#running.has(step.method))}
 				title=${tooltip}
 				aria-label=${step.verb}
 				aria-description=${tooltip}
@@ -186,20 +189,15 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		`;
 	}
 
-	async #choose(step: TRecordStep): Promise<void> {
-		if (!pageMay(step.capability)) return;
+	/** The steps in flight, whose controls are busy until each ends, so a second press doesn't run a step twice. */
+	readonly #running = new Set<string>();
 
-		// Zero-input read runs immediately in place
-		if (step.asks === "read" && step.unboundCount === 0) {
-			try {
-				const params = step.params === undefined ? {} : step.params;
-				// The record's step is any step, so the read keeps what it returns, which the result's handler reads by its shape.
-				const result = await conduit().follow(reads(step.method, params), step.summary, z.unknown());
-				this.#handleReadResult(step, result);
-			} catch (err: unknown) {
-				const message = err instanceof Error ? err.message : String(err);
-				this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: `${step.verb} refused`, refusal: { error: message } } });
-			}
+	async #choose(step: TRecordStep): Promise<void> {
+		if (!pageMay(step.capability) || this.#running.has(step.method)) return;
+
+		// A step that runs at once on a press: a read the record fills, or a call that states it runs at once.
+		if (step.invoke === CALL_INVOKE.direct) {
+			await this.#run(step, step.params === undefined ? {} : step.params);
 			return;
 		}
 
@@ -208,6 +206,25 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			this.setState({ activeMethod: undefined });
 		} else {
 			this.setState({ activeMethod: step.method });
+		}
+	}
+
+	/** Runs `step` with `params` in place, as a read or an act, and shows what it returned or why it was refused. */
+	async #run(step: TRecordStep, params: Record<string, unknown>): Promise<void> {
+		this.#running.add(step.method);
+		this.requestUpdate();
+		try {
+			// The record's step is any step, so the call keeps what it returns, which the result's handler reads by its shape.
+			const link = step.asks === STEP_ASKS.read ? reads(step.method, params) : acts(step.method, params);
+			const result = await conduit().follow(link, step.summary, z.unknown());
+			if (step.asks === STEP_ASKS.read) this.#handleReadResult(step, result);
+			else this.#onStepSuccess(step, result);
+		} catch (err: unknown) {
+			const message = err instanceof Error ? err.message : String(err);
+			this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: `${step.verb} refused`, refusal: { error: message } } });
+		} finally {
+			this.#running.delete(step.method);
+			this.requestUpdate();
 		}
 	}
 
@@ -227,7 +244,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			}
 		}
 
-		const path = step.asks === "read" ? undefined : seqPathOf(result);
+		const path = step.asks === STEP_ASKS.read ? undefined : seqPathOf(result);
 		this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: step.verb, path } });
 	}
 
@@ -239,6 +256,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		if (!step) return nothing;
 
 		const params = step.params === undefined ? {} : step.params;
+		if (step.invoke === CALL_INVOKE.inline) return this.#renderInline(step, params);
 		return html`
 			<div class="record-step-caller-box">
 				<shu-step-caller
@@ -251,8 +269,45 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		`;
 	}
 
+	/** The one field a reader fills in place, and its send control: a text field for a text input, else a line. */
+	#renderInline(step: TRecordStep, params: Record<string, unknown>): TemplateResult {
+		const definition = findStep(step.method);
+		const name = definition === undefined ? undefined : Object.keys(definition.paramDomains).find((param) => !(param in params));
+		if (definition === undefined || name === undefined) throw new Error(`the call ${step.method} is filled in place, and the page doesn't hold its one open input`);
+		const ids = SHU_TEST_IDS.RECORD_STEPS;
+		// A text input, such as a reply's words, is a text field; any other is a line.
+		const multiline = definition.paramDomains[name] === DOMAIN_TEXT;
+		const send = (e: Event) => {
+			e.preventDefault();
+			const field = (e.currentTarget as HTMLFormElement).elements.namedItem(name);
+			const value = field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement ? field.value : "";
+			if (value.trim().length === 0) return;
+			void this.#run(step, { ...params, [name]: value });
+		};
+		const busy = this.#running.has(step.method);
+		return html`
+			<form class="record-step-caller-box inline" @submit=${send} @keydown=${(e: KeyboardEvent) => this.#submitOnModEnter(e)}>
+				${
+					multiline
+						? html`<textarea name=${name} data-testid=${ids.INLINE_FIELD} aria-label=${step.verb} rows="3"></textarea>`
+						: html`<input name=${name} data-testid=${ids.INLINE_FIELD} aria-label=${step.verb} />`
+				}
+				<div class="inline-controls">
+					<button type="button" @click=${() => this.setState({ activeMethod: undefined })}>Cancel</button>
+					<button type="submit" data-testid=${ids.INLINE_SEND} ?disabled=${busy} aria-busy=${String(busy)}>${step.verb}</button>
+				</div>
+			</form>
+		`;
+	}
+
+	/** Sends the form a field is in on Ctrl or Cmd with Enter, and closes it on Escape. */
+	#submitOnModEnter(e: KeyboardEvent): void {
+		if (e.key === "Escape") this.setState({ activeMethod: undefined });
+		else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) (e.currentTarget as HTMLFormElement).requestSubmit();
+	}
+
 	#onStepSuccess(step: TRecordStep, result: unknown): void {
-		const path = step.asks === "read" ? undefined : seqPathOf(result);
+		const path = step.asks === STEP_ASKS.read ? undefined : seqPathOf(result);
 		this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: step.verb, path } });
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: result }));
 	}

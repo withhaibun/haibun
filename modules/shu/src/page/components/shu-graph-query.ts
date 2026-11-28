@@ -11,7 +11,7 @@ import { openRef } from "./ref-navigation.js";
 import { titlePane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { CountedSchema, MAX_PAGE_ROWS, counted, viewCollection, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { CountedSchema, MAX_PAGE_ROWS, cardReadsOf, counted, viewCollection, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { QueryViewSchema } from "../../domains/schemas.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
@@ -184,6 +184,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (!isOffline()) {
 			this.autoTeardown(this.subscribeBatched({ onBatch: (events) => this.applyLiveQuads(events) }));
 		}
+		// A call a record's card or steps make changes the records the index shows, so the index reads them again.
+		this.autoListen(this, SHU_EVENT.STEP_SUCCESS, () => this.#requeryOnArrival());
 	}
 
 	/** Apply filters from the actions bar and re-execute the query. */
@@ -374,6 +376,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	private applyLiveQuads(events: Record<string, unknown>[]): void {
 		if (!this.qLabel) return;
 		const quads = extractQuadsFromEvents(events);
+		// A card reads its record's bodies, the records its tallies count and the records its links change, so a change to any of
+		// them, or to a record of the type, reads the page again; a card repaints from the page it reads.
+		const watched = this.#cardsWatch();
+		if (watched !== undefined) {
+			if (quads.some(({ namedGraph }) => namedGraph !== undefined && watched.has(namedGraph))) this.#requeryOnArrival();
+			return;
+		}
 		let changed = false;
 		let arrived = false;
 		for (const quad of quads) {
@@ -392,6 +401,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		}
 		if (arrived) this.#requeryOnArrival();
 		else if (changed) this.requestUpdate();
+	}
+
+	/** The types whose changes a card or thread layout reads the page again on, or undefined where the index shows a table. */
+	#cardsWatch(): ReadonlySet<string> | undefined {
+		const concern = this.indexedType;
+		if (this.#layout === DEFAULT_INDEX_LAYOUT || concern === undefined) return undefined;
+		return new Set(cardReadsOf(concern));
 	}
 
 	readonly #clock = new ClockController(this);

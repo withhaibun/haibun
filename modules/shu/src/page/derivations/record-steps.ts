@@ -2,7 +2,7 @@
  * Derives the steps offered on a record, as a viewport shows them: the record type's kaname steps first, then the steps
  * the record's own `_links` offer, then its other acts and reads.
  */
-import type { TCallLink, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
+import { invokeOf, STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TStepList } from "../machines/registry.js";
 import { stepNamed } from "./steps.js";
 import { isRead } from "@haibun/core/lib/domains/actions.js";
@@ -60,16 +60,19 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 			const bound = link.params === undefined ? {} : link.params;
 			const boundKeys = Object.keys(bound);
 			const unboundCount = Math.max(0, Object.keys(step.paramDomains).length - boundKeys.length);
+			const asks = isRead(step) ? STEP_ASKS.read : STEP_ASKS.act;
 			result.push({
 				method: step.method,
 				params: bound,
 				verb: stepVerb(step, boundKeys, label),
 				summary: link.summary ?? step.description,
-				asks: isRead(step) ? "read" : "act",
+				asks,
 				capability: step.capability,
 				...(step.kaname ? { kaname: true } : {}),
 				unboundCount,
 				rel,
+				invoke: invokeOf({ method: step.method, asks, unboundCount }, link.invoke),
+				...(link.primary === undefined ? {} : { primary: link.primary }),
 			});
 		}
 	}
@@ -112,28 +115,33 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 		const boundKeys = Object.keys(bound);
 		const unboundCount = Math.max(0, paramEntries.length - boundKeys.length);
 		seenMethods.add(step.method);
+		const asks = isRead(step) ? STEP_ASKS.read : STEP_ASKS.act;
 		result.push({
 			method: step.method,
 			params: bound,
 			verb: stepVerb(step, boundKeys, label),
 			summary: step.description,
-			asks: isRead(step) ? "read" : "act",
+			asks,
 			capability: step.capability,
 			...(step.kaname && !anyRecord ? { kaname: true } : {}),
 			unboundCount,
+			invoke: invokeOf({ method: step.method, asks, unboundCount }, undefined),
 		});
 	}
 
 	// A type's kaname steps lead, as the kaname contract states, then the steps the record's own links offer, then the rest.
 	const rank = (s: TRecordStep): number => {
-		if (s.kaname) return s.asks === "act" ? 0 : 1;
-		if (s.rel !== undefined) return s.asks === "act" ? 2 : 3;
-		return s.asks === "act" ? 4 : 5;
+		if (s.kaname) return s.asks === STEP_ASKS.act ? 0 : 1;
+		if (s.rel !== undefined) return s.asks === STEP_ASKS.act ? 2 : 3;
+		return s.asks === STEP_ASKS.act ? 4 : 5;
 	};
 
+	// A call a type states first leads the steps of its rank.
 	return result.sort((a, b) => {
 		const rDiff = rank(a) - rank(b);
 		if (rDiff !== 0) return rDiff;
+		const pDiff = Number(b.primary === true) - Number(a.primary === true);
+		if (pDiff !== 0) return pDiff;
 		const uDiff = a.unboundCount - b.unboundCount;
 		if (uDiff !== 0) return uDiff;
 		return a.verb.localeCompare(b.verb);

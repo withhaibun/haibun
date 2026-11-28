@@ -107,7 +107,8 @@ export const offeredLinksOf = (calls: Readonly<Record<string, TOfferedCall>>, id
 	Object.fromEntries(
 		Object.entries(calls).flatMap(([rel, call]) => {
 			const params = offeredParams(call, id, record);
-			return params === undefined ? [] : [[rel, { method: call.method, params, summary: call.summary }]];
+			const presented = { ...(call.invoke === undefined ? {} : { invoke: call.invoke }), ...(call.primary === undefined ? {} : { primary: call.primary }) };
+			return params === undefined ? [] : [[rel, { method: call.method, params, summary: call.summary, ...presented }]];
 		}),
 	);
 

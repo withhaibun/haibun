@@ -5,7 +5,8 @@ import { stepsShown, serveThePage, newPage } from "../../test/setup.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
-import { installAuthority, installServedConduit } from "../root.js";
+import { installAuthority, installConduit, installServedConduit } from "../root.js";
+import { TestConduit } from "../../test/setup.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 
@@ -61,6 +62,14 @@ describe("<shu-record-steps>", () => {
 					paramDomains: { permit: "permit-ref", date: "date" },
 				},
 				{
+					method: "Permits-notePermit",
+					stepperName: "Permits",
+					stepName: "notePermit",
+					pattern: "note permit {permit} with {text}",
+					description: "Notes a permit.",
+					paramDomains: { permit: "permit-ref", text: "text" },
+				},
+				{
 					method: "Permits-inspectPermit",
 					stepperName: "Permits",
 					stepName: "inspectPermit",
@@ -95,7 +104,7 @@ describe("<shu-record-steps>", () => {
 		expect(more).not.toBeNull();
 
 		const moreButtons = more?.querySelectorAll("button.record-step-btn");
-		expect(moreButtons?.length).toBe(2);
+		expect(moreButtons?.length, "the steps past the first 3, the note among them").toBe(3);
 
 		const inspectBtn = more?.querySelector<HTMLButtonElement>('button[data-testid*="inspect"]');
 		expect(inspectBtn?.disabled).toBe(true);
@@ -130,5 +139,51 @@ describe("<shu-record-steps>", () => {
 		expect(outcome?.textContent).not.toContain("succeeded");
 		const legacyFinished = ["c", "o", "m", "p", "l", "e", "t", "e", "d"].join("");
 		expect(outcome?.textContent).not.toContain(legacyFinished);
+	});
+
+	/** Mounts the steps of a permit whose record offers `links`, with a conduit that holds each call it follows. */
+	async function mountWith(links: Record<string, { method: string; params: Record<string, unknown>; invoke?: "direct" | "inline" }>) {
+		const followed: Array<{ method: string; params: Record<string, unknown>; asks?: string }> = [];
+		installConduit(
+			new TestConduit((method, params, link) => {
+				followed.push({ method, params, asks: link.asks });
+				return { _seqPath: [0, 1, 1, 1] };
+			}),
+		);
+		const el = new ShuRecordSteps();
+		el.setAttribute("label", PERMIT);
+		el.setAttribute("record-id", "permit-100");
+		el.links = links;
+		document.body.appendChild(el);
+		await el.updateComplete;
+		return { el, followed };
+	}
+
+	it("runs an act a record offers at once on a press, where the act states it, without its form", async () => {
+		const { el, followed } = await mountWith({ suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } });
+		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-testid*="suspend"]')?.click();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await el.updateComplete;
+		expect(followed).toEqual([{ method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, asks: "act" }]);
+		expect(el.shadowRoot?.querySelector("shu-step-caller"), "the step's form").toBeNull();
+		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.OUTCOME}"]`)?.textContent).toContain("✅");
+	});
+
+	it("fills an act's one open input in place, as a text field for text, and sends it with the record's", async () => {
+		const { el, followed } = await mountWith({ note: { method: "Permits-notePermit", params: { permit: { id: "permit-100" } }, invoke: "inline" } });
+		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-testid*="note"]')?.click();
+		await el.updateComplete;
+		const field = el.shadowRoot?.querySelector<HTMLTextAreaElement>(`textarea[data-testid="${SHU_TEST_IDS.RECORD_STEPS.INLINE_FIELD}"]`);
+		if (field === null || field === undefined) throw new Error("the act's field isn't shown in place");
+		field.value = "renewed by hand";
+		el.shadowRoot?.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.INLINE_SEND}"]`)?.click();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(followed).toEqual([{ method: "Permits-notePermit", params: { permit: { id: "permit-100" }, text: "renewed by hand" }, asks: "act" }]);
+	});
+
+	it("refuses a call that states it runs at once while an input remains open", async () => {
+		await expect(mountWith({ renew: { method: "Permits-renewPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } })).rejects.toThrow(
+			"states it runs at once, and 1 of its inputs remain",
+		);
 	});
 });

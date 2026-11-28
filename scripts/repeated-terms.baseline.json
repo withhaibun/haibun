@@ -66,7 +66,7 @@
 		"writes a term more than once in place of a constant": 1
 	},
 	"modules/core/src/lib/domains/hypermedia.ts": {
-		"writes a term more than once in place of a constant": 11
+		"writes a term more than once in place of a constant": 9
 	},
 	"modules/core/src/lib/domains/lists.ts": {
 		"writes a term more than once in place of a constant": 1
@@ -387,7 +387,7 @@
 		"writes a term more than once in place of a constant": 5
 	},
 	"modules/shu/src/page/components/shu-record-steps.ts": {
-		"writes a term more than once in place of a constant": 6
+		"writes a term more than once in place of a constant": 3
 	},
 	"modules/shu/src/page/components/shu-result-table.ts": {
 		"writes a term more than once in place of a constant": 4
@@ -438,7 +438,7 @@
 		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/derivations/record-steps.ts": {
-		"writes a term more than once in place of a constant": 6
+		"writes a term more than once in place of a constant": 1
 	},
 	"modules/shu/src/page/derivations/step-input.ts": {
 		"writes a term more than once in place of a constant": 1

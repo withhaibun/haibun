@@ -20,7 +20,14 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { shuBaseStyles } from "./styles.js";
 import { originLink, recordRef } from "./shu-ref.js";
 import { formatInstant, readerZone } from "../derivations/time-format.js";
-import type { TCardModel, TCardRef } from "../derivations/card-model.js";
+import type { TCardCount, TCardModel, TCardRef } from "../derivations/card-model.js";
+import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import { z } from "zod";
+import { findStep } from "../controllers/registry-controller.js";
+import { pageMay } from "../controllers/authority-controller.js";
+import { conduit } from "../controllers/conduit-controller.js";
+import { acts } from "../domains/links.js";
+import "./shu-record-steps.js";
 import type { TParentEdge } from "../derivations/spanning-forest.js";
 
 /** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
@@ -50,8 +57,34 @@ function slotTpl(slot: TCardRef | { text: string; origin?: string }): TemplateRe
 	return html`<span>${slot.text}</span>`;
 }
 
+/** The class of a count, marked held where the caller holds a record it counts. */
+const countClass = (held: boolean): string => (held ? "count held" : "count");
+
 /** Returns a count of a card, marked where the caller holds a record it counts. */
-const countTpl = (text: string, mine: boolean, testid: string): TemplateResult => html`<span class="count ${mine ? "mine" : ""}" data-testid=${testid}>${text}</span>`;
+const countTpl = (text: string, mine: boolean, testid: string): TemplateResult => html`<span class=${countClass(mine)} data-testid=${testid}>${text}</span>`;
+
+/** What a press on a count does: the call that removes the caller's record of it where the caller holds one, else the call that adds
+ *  one, each with its one open input filled, and the action the call requires. */
+type TToggle = { method: string; params: Record<string, unknown>; capability: string };
+
+/** Returns the call a press on a count makes with `link`, its one open input taking `value`. Throws where the step leaves more than one
+ *  input open, since a press doesn't fill another. */
+function toggleOf(link: TCallLink, value: string): TToggle {
+	const step = findStep(link.method);
+	if (step === undefined) throw new Error(`a card's count calls ${link.method}, which the page's steps don't hold`);
+	const bound = link.params === undefined ? {} : link.params;
+	const open = Object.keys(step.paramDomains).filter((param) => !(param in bound));
+	const [input, ...others] = open;
+	if (input === undefined || others.length > 0) throw new Error(`a card's count calls ${link.method}, which leaves ${open.length} inputs open where a press fills one`);
+	return { method: link.method, params: { ...bound, [input]: value }, capability: step.capability };
+}
+
+/** Returns what a press on a count does: undo the caller's record `mineId` where it holds one and the count offers its undo, else add
+ *  one with `value`, where the count offers its act. */
+function toggleFor(count: TCardCount, mineId: string | undefined, value: string | undefined): TToggle | undefined {
+	if (mineId !== undefined) return count.undo === undefined ? undefined : toggleOf(count.undo, mineId);
+	return count.act === undefined || value === undefined ? undefined : toggleOf(count.act.link, value);
+}
 
 /** Returns a record a thread edge reaches, as a link to it. */
 const parentTpl = (edge: TParentEdge): TemplateResult => recordRef({ persistedAs: edge.persistedAs, id: edge.id }, edge.displayLabel ?? edge.id);
@@ -97,7 +130,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			.summary { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 			.card-footer { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); color: var(--shu-fg-muted); font-size: var(--shu-font-sm); font-variant-numeric: tabular-nums; }
 			.count { border: 1px solid var(--shu-border); border-radius: var(--shu-radius); padding: 0 var(--shu-space-1); background: var(--shu-bg-soft); }
-			.count.mine { background: var(--shu-accent-soft); border-color: var(--shu-accent); color: var(--shu-fg); }
+			.count.held { background: var(--shu-accent-soft); border-color: var(--shu-accent); color: var(--shu-fg); }
 			.card-footer button { font-size: var(--shu-font-sm); padding: 0 var(--shu-space-1); }
 			.depth { color: var(--shu-fg-faded); }
 			.thread { display: flex; gap: 0; }
@@ -193,11 +226,26 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		// A grouped tally shows each group by its value, each marked where the caller holds a record of it; another shows its count.
 		// A thread shows a record's replies under it, with the control that collapses them, so its count of replies isn't shown again.
 		const shown = place === undefined ? model.counts : model.counts.filter((count) => !count.threads);
+		// A selected card's counts are controls: a press adds the caller's record of the count, or removes it where the caller holds one.
+		const shownCount = (count: TCardCount, text: string, mineId: string | undefined, value: string | undefined, id: string) => {
+			const toggle = this.selected ? toggleFor(count, mineId, value) : undefined;
+			if (toggle === undefined) return countTpl(text, mineId !== undefined, id);
+			const allowed = pageMay(toggle.capability);
+			return html`<button
+				type="button"
+				class=${countClass(mineId !== undefined)}
+				data-testid=${id}
+				aria-pressed=${String(mineId !== undefined)}
+				?disabled=${!allowed || this.#toggling}
+				title=${allowed ? (mineId === undefined ? count.label : `Undo ${count.label}`) : `requires ${toggle.capability}`}
+				@click=${() => void this.#toggle(toggle)}
+			>${allowed ? nothing : html`<span aria-hidden="true">🔒</span>`}${text}</button>`;
+		};
 		const counts = shown.flatMap((count) =>
 			count.buckets === undefined
-				? [countTpl(`${count.glyph === undefined ? count.label : count.glyph} ${count.total}`, count.mine, `${testid}-${count.id}`)]
+				? [shownCount(count, `${count.glyph === undefined ? count.label : count.glyph} ${count.total}`, count.mineId, count.act?.value, `${testid}-${count.id}`)]
 				: [
-						...count.buckets.map((bucket) => countTpl(`${bucket.key} ${bucket.count}`, bucket.mineId !== undefined, `${testid}-${count.id}-${bucket.key}`)),
+						...count.buckets.map((bucket) => shownCount(count, `${bucket.key} ${bucket.count}`, bucket.mineId, bucket.key, `${testid}-${count.id}-${bucket.key}`)),
 						...(count.saturated ? [countTpl(`+ ${count.label}`, false, `${testid}-${count.id}`)] : []),
 					],
 		);
@@ -208,8 +256,28 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 						${place.collapsed ? "▸" : "▾"} ${place.descendantCount} ${place.descendantCount === 1 ? "reply" : "replies"}${place.collapsed ? " hidden" : ""}
 					</button>`;
 		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;
-		if (counts.length === 0 && branch === nothing && deeper === nothing) return nothing;
-		return html`<footer class="card-footer">${counts}${deeper}${branch}</footer>`;
+		// A selected card offers the record's calls beside its counts, as its column does.
+		const steps = this.selected
+			? html`<shu-record-steps compact label=${model.address.persistedAs} record-id=${model.address.id} .links=${model.links}></shu-record-steps>`
+			: nothing;
+		if (counts.length === 0 && branch === nothing && deeper === nothing && steps === nothing) return nothing;
+		return html`<footer class="card-footer">${counts}${deeper}${branch}${steps}</footer>`;
+	}
+
+	/** Whether a press on a count is in flight, so a second press doesn't make its call twice. */
+	#toggling = false;
+
+	/** Makes the call a press on a count makes, and states its success, after which the index reads its records again. */
+	async #toggle({ method, params }: TToggle): Promise<void> {
+		this.#toggling = true;
+		this.requestUpdate();
+		try {
+			const result = await conduit().follow(acts(method, params), `card: ${method}`, z.unknown());
+			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: result }));
+		} finally {
+			this.#toggling = false;
+			this.requestUpdate();
+		}
 	}
 }
 

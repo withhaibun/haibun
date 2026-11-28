@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
+import { cardReadsOf, invokeOf } from "./hypermedia.js";
 import {
 	buildConcernCatalog,
 	composeDisplayLabel,
@@ -444,6 +445,7 @@ describe("a type's tallies", () => {
 			talliesOf(twoEdges).map(({ id }) => id),
 			"two thread edges of one rel",
 		).toEqual(["inReplyTo"]);
+		expect(cardReadsOf(post), "the types a card of a Post reads: its own, and its likes").toEqual([POST, LIKE]);
 	});
 
 	it("refuses a tally of a type, an edge, a group, an actor edge or a link the catalog doesn't hold, or a second tally of one id", () => {
@@ -458,5 +460,22 @@ describe("a type's tallies", () => {
 		expect(() => catalogOf([unlinked]), "who resolves the caller's actor, without the edge to it").toThrow(/actorEdgeRel/);
 		const { actorBy: _unstated, ...unattributed } = LIKES;
 		expect(() => catalogOf([unattributed]), "an actor edge without who resolves the caller's actor").toThrow(/actorBy/);
+	});
+});
+
+describe("how a page runs a step a record offers", () => {
+	const step = (asks: "read" | "act", unboundCount: number) => ({ method: "Notes-replyToNote", asks, unboundCount });
+	it("runs a read the record fills at once, and opens the form of another step that doesn't state a way", () => {
+		expect(invokeOf(step("read", 0), undefined)).toBe("direct");
+		expect(invokeOf(step("act", 0), undefined), "an act runs at once only where it states it").toBe("form");
+		expect(invokeOf(step("read", 1), undefined)).toBe("form");
+	});
+
+	it("runs a call as it states where its inputs fit, and refuses a way they don't", () => {
+		expect(invokeOf(step("act", 0), "direct")).toBe("direct");
+		expect(invokeOf(step("act", 1), "inline")).toBe("inline");
+		expect(invokeOf(step("act", 2), "form")).toBe("form");
+		expect(() => invokeOf(step("act", 1), "direct")).toThrow("states it runs at once, and 1 of its inputs remain");
+		expect(() => invokeOf(step("act", 2), "inline")).toThrow("fills its one input in place, and 2 of its inputs remain");
 	});
 });
