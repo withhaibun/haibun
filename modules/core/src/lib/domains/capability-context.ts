@@ -63,8 +63,10 @@ export type TReadScope = ({ ceiling: AccessLevel | undefined } | { refusal: TRpc
  *   call is attributed, such as the model whose turn made it.
  * - `readScope` bounds what the call reads. `stated` holds the read scope of the statement a dispatch states, and `asOf`
  *   the path of the step whose actuality a read reads.
- * - `ask` is the id of the exchange that called the step, `shown` what a listing of steps shows, `step` the step in flight,
- *   and `delegatedWrites` the writes the contract of another instance's step allows for a store call that instance sends.
+ * - `ask` is the id of the exchange that called the step, which bounds what the call sends by the turn's reads; `askedIn` the
+ *   question a reader's call replies to, as a reader runs a call its turn was refused, which the step's record names without the
+ *   call running in the turn; `shown` what a listing of steps shows, `step` the step in flight, and `delegatedWrites` the writes
+ *   the contract of another instance's step allows for a store call that instance sends.
  */
 const CallContextSchema = z
 	.object({
@@ -83,6 +85,7 @@ const CallContextSchema = z
 		/** The named store targeted by `at store {store}, {statement}` for the duration of the call. */
 		storeName: z.string().min(1).optional(),
 		ask: z.string().optional(),
+		askedIn: z.string().optional(),
 		shown: ActionsSchema,
 		step: z.custom<TStepInFlight>().optional(),
 		delegatedWrites: z.custom<TStepWrites>().optional(),
@@ -176,7 +179,7 @@ const audienceOf = (scope: TReadScope | undefined): { audience?: string } => aud
 /** Who a boundary states a call is: the actions it holds, the actions its request presented where they are narrower, as a
  *  transport's caller states them, the principal it acts as, the capabilities on which that principal's proof rests, and the
  *  audience whose private records it reads, where the boundary serves the calls of one audience. */
-type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal: string | undefined; restsOn?: TRestsOn; audience?: string; ask?: string };
+type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal: string | undefined; restsOn?: TRestsOn; audience?: string; ask?: string; askedIn?: string };
 
 /**
  * Returns the record of the caller a boundary states, in place of the record of the code that reached the boundary: it
@@ -187,13 +190,14 @@ type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal:
  * under this record to hold what it states rather than what that step held.
  */
 export function callerAt(caller: TBoundaryCaller): TCallContext {
-	const { held, principal, restsOn, audience, ask } = caller;
+	const { held, principal, restsOn, audience, ask, askedIn } = caller;
 	return CallContextSchema.parse({
 		capabilityAction: caller.capabilityAction ?? held,
 		held,
 		outside: true,
 		...(principal === undefined ? {} : { principal }),
 		...(ask === undefined ? {} : { ask }),
+		...(askedIn === undefined ? {} : { askedIn }),
 		...(restsOn === undefined ? {} : { restsOn, delegation: restsOn.delegation }),
 		readScope: heldScope(audience === undefined ? undefined : { ceiling: undefined, audience }, held),
 	});

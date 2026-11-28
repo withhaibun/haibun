@@ -22,7 +22,8 @@ import type { z } from "zod";
 import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
 
 /** Who a call is: the actions it presents and holds, its principal, the capabilities its proof rests on, the key a remedy names as the one
- *  to delegate, the audience it reads within, and `ask`, the model's turn on another instance that made the call. */
+ *  to delegate, the audience it reads within, `ask`, the model's turn on another instance that made the call, and `askedIn`, the
+ *  question of the caller's own to which its call replies. */
 export type TCaller = {
 	capabilityAction: string[];
 	held: string[];
@@ -31,6 +32,7 @@ export type TCaller = {
 	delegate: string | undefined;
 	audience?: string;
 	ask?: string;
+	askedIn?: string;
 } & z.BRAND<"BoundaryCaller">;
 
 /** Returns the caller a boundary serves from the authority its request proved, or the refusal of the request. The caller reads within the

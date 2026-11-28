@@ -312,10 +312,12 @@ function refusalOf(authorize: () => void): Error | undefined {
 }
 
 /** Returns the call a step's record states: the level at which the call writes a SeqPath record, which is its read level, the
- *  ask that holds the call, and the agent to which the call is attributed. */
+ *  question the call replies to, as the model's turn that holds the call or the question a reader's call replies to, and the agent to
+ *  which the call is attributed. */
 function callOf(): TStepCall {
-	const { ask, attributedTo } = { ...inCall() };
-	return { accessLevel: writtenLevel(SEQ_PATH_LEVELS), ...(ask === undefined ? {} : { askedIn: ask }), ...(attributedTo === undefined ? {} : { attributedTo }) };
+	const { ask, askedIn, attributedTo } = { ...inCall() };
+	const question = ask === undefined ? askedIn : ask;
+	return { accessLevel: writtenLevel(SEQ_PATH_LEVELS), ...(question === undefined ? {} : { askedIn: question }), ...(attributedTo === undefined ? {} : { attributedTo }) };
 }
 
 /**

@@ -4,7 +4,8 @@
  * and discovers the same steps as every other caller of actuality.
  */
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { TRACE_RECORD, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -31,7 +32,7 @@ import { callerAt, runInCall, runReadingAt, runWritingAt } from "@haibun/core/li
 import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
-import { boundaryCaller, calledStep, dispatchCall, recordedRefusal } from "./dispatch-call.js";
+import { boundaryCaller, calledStep, dispatchCall, recordedRefusal, type TCaller } from "./dispatch-call.js";
 
 /** What serving `/rpc` reads: actuality's world and steppers, the server and its transport, and the verifier of each
  *  request's authority. */
@@ -62,8 +63,12 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		const authority = await verifier.authorityOf(request);
 		// The path and the envelope can each state an audience beside the capability's. The envelope states one for a confined caller on
 		// another instance, and states `ask` for a model's turn there, which the call's posts are checked against.
-		const caller = boundaryCaller(verifier, authority, [audience, msg.audience], msg.ask);
-		if (audienceRefused(caller)) return authorityRefusal(`${method}: ${caller.refused}`);
+		const proved = boundaryCaller(verifier, authority, [audience, msg.audience], msg.ask);
+		if (audienceRefused(proved)) return authorityRefusal(`${method}: ${proved.refused}`);
+		// A reader's call that replies to a question names one the reader asked, so a call doesn't attach itself to another's turn.
+		const refusedReply = msg.askedIn === undefined ? undefined : await refusedReplyTo(world, proved, msg.askedIn);
+		if (refusedReply !== undefined) return callFailed(method, refusedReply);
+		const caller: TCaller = msg.askedIn === undefined ? proved : { ...proved, askedIn: msg.askedIn };
 		const { capabilityAction: allowedAction, restsOn } = caller;
 		// A streamed call is held open only while the authority it was allowed under holds.
 		const stream = streamContext.getStore();
@@ -112,6 +117,22 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 	return registry;
 }
 
+/** Returns why a call that replies to the question `question` is refused, or undefined where `caller` wrote it: the caller proved a
+ *  key, and the question is a Note it reads whose author is that key. */
+async function refusedReplyTo(world: TWorld, caller: TCaller, question: string): Promise<string | undefined> {
+	const { principal } = caller;
+	if (principal === undefined) return `a call replies to the question ${question} only where its caller proved the key that wrote it, and this caller didn't prove a key`;
+	let note: Record<string, unknown> | undefined;
+	try {
+		note = await runInCall(callerAt(caller), () => recordOf(world.shared.getStore(), NOTE_LABEL, question));
+	} catch (err) {
+		return `the question ${question} that the call replies to isn't read for its caller: ${errorDetail(err)}`;
+	}
+	if (note === undefined) return `the question ${question} that the call replies to isn't a Note its caller reads`;
+	return note[LinkRelations.AUTHOR.rel] === principal
+		? undefined
+		: `the question ${question} that the call replies to was written by another key, and a call replies to its own caller's question`;
+}
 /**
  * The handshake a session's first call receives. `hostId` is the first part of every seqPath this host allocates, stated
  * so a remote caller doesn't read it from a seqPath. `site` is this instance's site principal, which federation reads to

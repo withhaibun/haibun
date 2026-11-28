@@ -12,7 +12,7 @@ import { nothing, html, css, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { shuBaseStyles } from "../../components/styles.js";
-import { acts, actsInTurn, reads } from "../../domains/links.js";
+import { acts, actsInReplyTo, reads } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
@@ -147,8 +147,9 @@ function restoreQuestion(input: HTMLTextAreaElement, prompt: string): void {
 	askDraft.set(input.value);
 }
 
-/** The key of a refused call: its step and its arguments, so two calls of one step with other arguments run apart. */
-const refusedKey = ({ step, args }: TRefusedCall): string => `${step} ${JSON.stringify(args)}`;
+/** The key of a refused call: its turn's question, its step and its arguments, so two calls of one step with other arguments, or of
+ *  another turn, run apart. The step leads the key, so a reader locates a call's control by its step. */
+const runKey = (askId: string, { step, args }: TRefusedCall): string => `${step} ${askId} ${JSON.stringify(args)}`;
 /** What a run of a refused call returns: the record of the step it ran. */
 const RanSchema = z.looseObject({ [TRACE_RECORD]: IndividualAddressSchema });
 
@@ -230,11 +231,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** The files the reader added to the question being written: the record actuality keeps each as, which the question
 	 *  names among the records it is about, and the page's own copy of an image, which it shows. */
 	#files: TAddedFile[] = [];
-	/** Each refused call the reader ran, by its step and its arguments, with how its run ended: the record of its step, or why it failed. */
-	#ran = new Map<string, { record: TIndividualAddress } | { failed: string }>();
-	/** The records of the steps the reader ran since the last question, which the next question names among the records it is about,
-	 *  so the model reads what each run did. */
-	#runsCarried: TContextPattern[] = [];
+	/** Each refused call the reader ran, by its turn, its step and its arguments: running, or how it ended, as the record of its step
+	 *  or why it failed. A call is marked running before its request is sent, so a second press doesn't run it twice. */
+	#ran = new Map<string, { running: true } | { record: TIndividualAddress } | { failed: string }>();
+	/** The records of the steps the reader ran since the last question, each with the session of its turn, which the next question
+	 *  of that session names among the records it is about, so the model reads what each step did. */
+	#runsCarried: Array<{ session: string | null; pattern: TContextPattern }> = [];
 	/** A question from the history put in the input to edit: the records it was about and the turn it replied to, which
 	 *  the edited question is sent with in place of the active record and the bar's turn. */
 	#forking: Omit<TQuestionFork, "prompt" | "send"> | null = null;
@@ -489,13 +491,14 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 						? html`<ul>
 							${refused.map((call) => {
 								const { step, action, args } = call;
-								const ran = this.#ran.get(refusedKey(call));
-								const runs = ended && pageMay(action) && asked?.askId !== null && ran === undefined;
+								const key = asked?.askId === null || asked === null ? undefined : runKey(asked.askId, call);
+								const ran = key === undefined ? undefined : this.#ran.get(key);
+								const runs = ended && pageMay(action) && key !== undefined && ran === undefined;
 								return html`<li>
 									${stepRef(step)} with <code data-testid=${`${prefix}turn-refused-args`}>${JSON.stringify(args)}</code> was refused: the turn didn't hold ${actionRef(action)}.
-									${runs ? html`<button type="button" data-testid=${`${prefix}turn-run`} value=${refusedKey(call)} @click=${this.onRun}>Run it with this page's key</button>` : nothing}
+									${runs ? html`<button type="button" data-testid=${`${prefix}turn-run`} value=${key} @click=${this.onRun}>Run it with this page's key</button>` : nothing}
 									${ended && pageMay(action) && !allowed.includes(action) ? html`<button type="button" data-testid=${`${prefix}turn-allow`} value=${action} @click=${this.onAllow}>Allow ${action} for this page's turns</button>` : nothing}
-									${ran === undefined ? nothing : "record" in ran ? html`<span data-testid=${`${prefix}turn-ran`}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>` : html`<span data-testid=${`${prefix}turn-run-failed`}>Running it failed: ${ran.failed}</span>`}
+									${ran === undefined || "running" in ran ? nothing : "record" in ran ? html`<span data-testid=${`${prefix}turn-ran`}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>` : html`<span data-testid=${`${prefix}turn-run-failed`}>Running it failed: ${ran.failed}</span>`}
 								</li>`;
 							})}
 						</ul>`
@@ -522,15 +525,18 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private onRun = (e: Event): void => {
 		const key = (e.currentTarget as HTMLButtonElement).value;
 		const asked = this.#conversation.state.asked;
-		const call = asked?.refused.find((refused) => refusedKey(refused) === key);
-		if (!asked || asked.askId === null || call === undefined) return;
-		const { askId } = asked;
+		if (!asked || asked.askId === null || this.#ran.has(key)) return;
+		const { askId, session } = asked;
+		const call = asked.refused.find((refused) => runKey(askId, refused) === key);
+		if (call === undefined) return;
+		this.#ran.set(key, { running: true });
+		this.requestUpdate();
 		void (async () => {
 			try {
-				const ran = await conduit().follow(actsInTurn(call.step, call.args, askId), "ask: run a refused call with the page's key", RanSchema);
+				const ran = await conduit().follow(actsInReplyTo(call.step, call.args, askId), "ask: run a refused call with the page's key", RanSchema);
 				const record = ran[TRACE_RECORD];
 				this.#ran.set(key, { record });
-				this.#runsCarried = [...this.#runsCarried, anIndividual(record.persistedAs, record.id)];
+				this.#runsCarried = [...this.#runsCarried, { session, pattern: anIndividual(record.persistedAs, record.id) }];
 			} catch (err) {
 				this.#ran.set(key, { failed: errorDetail(err) });
 			}
@@ -649,7 +655,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			this.#forking = null;
 			// A file the reader added is a record actuality keeps, so the question names it as it names any record, and so is each
 			// step the reader ran.
-			const added = [...this.#files.map((file) => file.record), ...this.#runsCarried];
+			const { session } = this.#conversation.state;
+			const added = [...this.#files.map((file) => file.record), ...this.#runsCarried.filter((run) => run.session === session).map(({ pattern }) => pattern)];
 			this.#runsCarried = [];
 			const asking = forking
 				? this.askWith(prompt, [...forking.patterns, ...added], forking.inReplyTo)

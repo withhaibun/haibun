@@ -53,8 +53,8 @@ export class LiveConduit implements TConduit {
 	) {}
 
 	async follow<S extends z.ZodType>(link: TLink, _why: string, schema: S): Promise<z.output<S>> {
-		const inTurn = link.ask === undefined ? {} : { ask: link.ask };
-		const res = await this.post(link.method, { method: link.method, params: argumentsOf(link), under: this.underOf(link), asks: link.asks, ...inTurn });
+		const inReply = link.askedIn === undefined ? {} : { askedIn: link.askedIn };
+		const res = await this.post(link.method, { method: link.method, params: argumentsOf(link), under: this.underOf(link), asks: link.asks, ...inReply });
 		return parsedAnswer(link.method, res.url, schema, await this.answerOf(link.method, res));
 	}
 

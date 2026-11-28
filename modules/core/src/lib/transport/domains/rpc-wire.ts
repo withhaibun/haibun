@@ -36,7 +36,7 @@ export const ACTION_BEGIN = "action.begin";
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 11;
+export const RPC_PROTOCOL = 12;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -62,6 +62,9 @@ export const RpcEnvelopeSchema = z.object({
 	/** The id of the model's turn that makes the call. The server runs the call as that turn, so a post the call makes is checked against
 	 *  the turn's read ceiling and audience, which `readingAt` and `audience` state. */
 	ask: z.string().min(1).optional(),
+	/** The question a reader's call replies to, as a reader runs a call its turn was refused with the page's own key. The server records
+	 *  the step as a reply to it where the caller is the question's author, and doesn't run the call in the turn. */
+	askedIn: z.string().min(1).optional(),
 	/** Whether the call requests a read or an action. A read doesn't leave a record in actuality. A server refuses a read
 	 *  of a method that doesn't declare itself a read. A call that doesn't state `asks` requests an action. */
 	asks: z.enum(["read", "act"]).optional(),

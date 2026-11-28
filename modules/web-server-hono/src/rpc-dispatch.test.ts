@@ -19,7 +19,7 @@ import { GraphQuerySchema } from "@haibun/core/lib/quad-types.js";
 import { z } from "zod";
 import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { TEST_DOMAIN, declaresTestDomains } from "@haibun/core/lib/test/test-domains.js";
+import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { nextSeqPath } from "@haibun/core/lib/step-dispatch.js";
 import { LogEvent, OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -34,7 +34,9 @@ import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, SHOW_STEPS_METHOD, rea
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { streamContext, type TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import { inCall, readingAt } from "@haibun/core/lib/domains/capability-context.js";
-import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, NOTE_LABEL, PersistedVertexSchema, SEQ_PATH_LABEL, noteDomainDefinition, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
@@ -46,6 +48,10 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 /** A family of protocol methods a test serves, and the action its method declares. */
 const [PROBE_PREFIX, PROBE_NAME, PROBE_ACTION] = ["probe.", "held", "Probe:held"];
 const PROBE_METHOD = `${PROBE_PREFIX}${PROBE_NAME}`;
+
+/** The step a reader's call runs as a reply to a question, and the action it requires. */
+const REPLIES_METHOD = "PingStepper-repliesTo";
+const REPLIES_ACTION = "PingStepper:replies";
 
 class PingStepper extends AStepper {
 	description = "Steps that respond to a ping, one of them protected and one gated by an admin capability.";
@@ -60,6 +66,13 @@ class PingStepper extends AStepper {
 			action: async () => actionOKWithProducts({ pong: true }),
 		},
 		adminPing: { description: TEST_STEP, gwta: "admin ping", capability: "PingStepper:admin", action: async () => OK },
+		repliesTo: {
+			description: TEST_STEP,
+			gwta: "replies to a question outside a model's turn",
+			capability: REPLIES_ACTION,
+			action: () =>
+				inCall()?.askedIn !== undefined && inCall()?.ask === undefined ? Promise.resolve(OK) : Promise.resolve(actionNotOK(`the call states ${JSON.stringify(inCall())}`)),
+		},
 		readsAt: {
 			description: TEST_STEP,
 			gwta: "level this reads at",
@@ -183,10 +196,42 @@ async function levelsFollowed(base: string, signer: { holder: string; action: st
 
 class RpcVerifyStepper extends AStepper {
 	description = "Steps that call a run over RPC and check what it returns.";
-	cycles = declaresTestDomains();
+	// The questions a reply names are Notes, each with the Body it owns.
+	cycles = { getConcerns: () => ({ domains: [...testDomainDefinitions, noteDomainDefinition, bodyDomainDefinition] }) };
 	private heldStream?: ReadableStreamDefaultReader<Uint8Array>;
 	private heldCall?: AsyncGenerator<TStreamChunk>;
 	steps = declareSteps({
+		repliesOnlyToOwnQuestion: {
+			description: TEST_STEP,
+			gwta: `rpc call at {url: ${DOMAIN_LINK}} replies to a question {holder: ${DOMAIN_FAKE_HOLDER}} wrote, and is refused a reply to another's question and an unsigned reply`,
+			action: async ({ url, holder }) => {
+				const store = this.getWorld().shared.getStore();
+				const question = (author: string) =>
+					store.merge({
+						"@type": NOTE_LABEL,
+						author,
+						body: `written by ${author}`,
+						accessLevel: Access.public,
+						[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "asked.0"),
+					});
+				const [own, another] = [await question(String(holder)), await question("another-key")];
+				const reply = async (askedIn: string, signed: boolean) => {
+					const body = await rpcBody(String(url), { method: REPLIES_METHOD, under: [0, 1, 1, 1], askedIn });
+					const headers = { "content-type": "application/json" };
+					const res = await fetch(String(url), {
+						method: "POST",
+						headers: signed ? await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, REPLIES_ACTION) : headers,
+						body,
+					});
+					return (await res.json()) as { error?: string };
+				};
+				const outcomes = [await reply(own, true), await reply(another, true), await reply(own, false)].map(({ error }) => error);
+				const [ownReply, anothers, unsigned] = outcomes;
+				if (ownReply !== undefined) return actionNotOK(`a reply to the signer's question was refused: ${ownReply}`);
+				if (!anothers?.includes("written by another key")) return actionNotOK(`a reply to another's question wasn't refused for it: ${String(anothers)}`);
+				return unsigned === undefined ? actionNotOK("an unsigned reply wasn't refused") : OK;
+			},
+		},
 		shownStepsPresentingNothing: {
 			description: TEST_STEP,
 			gwta: `steps shown at {url: ${DOMAIN_LINK}} presenting nothing include {included: ${DOMAIN_STEP_METHOD}}`,
@@ -1027,6 +1072,20 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" without a c
 		};
 		const result = await passWithDefaults([feature], [...signedSteppers, NoticeStepper], makeOptions(port));
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+	});
+
+	it("records a call that replies to a question its signer wrote, outside the model's turn, and refuses a reply to another's question and an unsigned one", async () => {
+		const port = await freePort();
+		const feature = {
+			path: "/features/replies.feature",
+			content: `
+webserver is listening for "rpc-replies"
+accept authority from "agent" for "${REPLIES_ACTION},Read:public"
+rpc call at "http://localhost:${port}/rpc/${REPLIES_METHOD}" replies to a question "agent" wrote, and is refused a reply to another's question and an unsigned reply
+`,
+		};
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
+		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
 	it("denies protected RPC steps without capability and allows them with capability", async () => {
