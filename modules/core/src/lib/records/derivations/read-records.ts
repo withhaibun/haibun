@@ -320,9 +320,11 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 
 /** Returns why a read that states `after` isn't read, or undefined where it is. A page after an id is a page of one type in the order
  *  of its ids, ascending, so a read that orders or windows its page another way doesn't state it. */
-/** Returns the text that refuses a card page beyond `MAX_CARD_PAGE_ROWS` records, or a card page of each type's first records. */
-export function cardPageRefusal({ present, limit, perType }: TGraphQuery): string | undefined {
+/** Returns the text that refuses a card page beyond `MAX_CARD_PAGE_ROWS` records, a card page of each type's first records, or a card
+ *  page that projects fields, since a card reads its record's edges and bodies whatever fields a page projects. */
+export function cardPageRefusal({ present, limit, perType, fields }: TGraphQuery): string | undefined {
 	if (present !== READ_PRESENTATION.card) return undefined;
+	if (fields !== undefined) return `${READ_RECORDS} presents cards of whole records, and fields projects some of their fields: leave fields out of a card page`;
 	if (perType !== undefined) return `${READ_RECORDS} presents cards for one page, and perType reads a page of each type: state a limit in place of perType`;
 	if (limit !== undefined && limit > MAX_CARD_PAGE_ROWS)
 		return `${READ_RECORDS} presents a page of 1 to ${MAX_CARD_PAGE_ROWS} records as cards, and this read states a limit of ${limit}. Read the records as several pages.`;

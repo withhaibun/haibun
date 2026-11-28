@@ -26,6 +26,7 @@ describe("a page presented as cards", () => {
 		expect(cardPageRefusal({ present: "card" }), "the page a read reads without a limit").toBeUndefined();
 		expect(cardPageRefusal({ present: "card", limit: MAX_CARD_PAGE_ROWS + 1 })).toMatch(`1 to ${MAX_CARD_PAGE_ROWS} records as cards`);
 		expect(cardPageRefusal({ present: "card", perType: 5 })).toMatch("state a limit in place of perType");
+		expect(cardPageRefusal({ present: "card", fields: ["name"] })).toMatch("leave fields out of a card page");
 		expect(cardPageRefusal({ limit: MAX_CARD_PAGE_ROWS + 1 }), "a page of rows").toBeUndefined();
 	});
 });
