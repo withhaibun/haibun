@@ -656,8 +656,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			// A file the reader added is a record actuality keeps, so the question names it as it names any record, and so is each
 			// step the reader ran.
 			const { session } = this.#conversation.state;
-			const added = [...this.#files.map((file) => file.record), ...this.#runsCarried.filter((run) => run.session === session).map(({ pattern }) => pattern)];
-			this.#runsCarried = [];
+			// The runs of this session are carried, and the runs of another session wait for its next question.
+			const carried = this.#runsCarried.filter((run) => run.session === session);
+			const added = [...this.#files.map((file) => file.record), ...carried.map(({ pattern }) => pattern)];
+			this.#runsCarried = this.#runsCarried.filter((run) => run.session !== session);
+			// A question that isn't sent leaves its runs for the next question, as it leaves its files.
+			const keepCarried = () => (this.#runsCarried = [...carried, ...this.#runsCarried]);
 			const asking = forking
 				? this.askWith(prompt, [...forking.patterns, ...added], forking.inReplyTo)
 				: this.askWith(prompt, carries === null ? added : [...carries.bundle.patterns, ...added], repliesTo?.turn);
@@ -668,10 +672,14 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			chatInput.style.height = "auto";
 			const ended = await asking.catch((err: unknown) => {
 				this.#files = files;
+				keepCarried();
 				throw err;
 			});
 			for (const file of files) if (file.shown) URL.revokeObjectURL(file.shown);
-			if (ended.askId === null) restoreQuestion(chatInput, prompt);
+			if (ended.askId === null) {
+				restoreQuestion(chatInput, prompt);
+				keepCarried();
+			}
 		} catch (err) {
 			restoreQuestion(chatInput, prompt);
 			this.#refusal = errorDetail(err);

@@ -61,7 +61,7 @@ describe("RpcClient.call", () => {
 			{ ok: true, bodyText: "{}" },
 		]);
 		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
-		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, ask: "turn-1" });
+		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, remoteAsk: "turn-1" });
 		await runInCall(confined, () => client.call("Stepper-read", {}, z.object({}), undefined));
 		await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => client.call("Stepper-read", {}, z.object({}), undefined));
 		expect(JSON.parse(String(itemAt(calls, 0).init?.body)), "a model's turn confined to an audience").toMatchObject({ readingAt: Access.private, audience: CIRCLE, ask: "turn-1" });

@@ -63,7 +63,9 @@ export type TReadScope = ({ ceiling: AccessLevel | undefined } | { refusal: TRpc
  *   call is attributed, such as the model whose turn made it.
  * - `readScope` bounds what the call reads. `stated` holds the read scope of the statement a dispatch states, and `asOf`
  *   the path of the step whose actuality a read reads.
- * - `ask` is the id of the exchange that called the step, which bounds what the call sends by the turn's reads; `askedIn` the
+ * - `ask` is the id of the exchange that called the step, which bounds what the call sends by the turn's reads; `remoteAsk` the id
+ *   of a model's turn on another instance that made the call, which bounds what it sends the same way and which a record here
+ *   doesn't name, since this instance doesn't hold that question; `askedIn` the
  *   question a reader's call replies to, as a reader runs a call its turn was refused, which the step's record names without the
  *   call running in the turn; `shown` what a listing of steps shows, `step` the step in flight, and `delegatedWrites` the writes
  *   the contract of another instance's step allows for a store call that instance sends.
@@ -85,6 +87,7 @@ const CallContextSchema = z
 		/** The named store targeted by `at store {store}, {statement}` for the duration of the call. */
 		storeName: z.string().min(1).optional(),
 		ask: z.string().optional(),
+		remoteAsk: z.string().optional(),
 		askedIn: z.string().optional(),
 		shown: ActionsSchema,
 		step: z.custom<TStepInFlight>().optional(),
@@ -179,7 +182,7 @@ const audienceOf = (scope: TReadScope | undefined): { audience?: string } => aud
 /** Who a boundary states a call is: the actions it holds, the actions its request presented where they are narrower, as a
  *  transport's caller states them, the principal it acts as, the capabilities on which that principal's proof rests, and the
  *  audience whose private records it reads, where the boundary serves the calls of one audience. */
-type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal: string | undefined; restsOn?: TRestsOn; audience?: string; ask?: string; askedIn?: string };
+type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal: string | undefined; restsOn?: TRestsOn; audience?: string; remoteAsk?: string; askedIn?: string };
 
 /**
  * Returns the record of the caller a boundary states, in place of the record of the code that reached the boundary: it
@@ -190,13 +193,13 @@ type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal:
  * under this record to hold what it states rather than what that step held.
  */
 export function callerAt(caller: TBoundaryCaller): TCallContext {
-	const { held, principal, restsOn, audience, ask, askedIn } = caller;
+	const { held, principal, restsOn, audience, remoteAsk, askedIn } = caller;
 	return CallContextSchema.parse({
 		capabilityAction: caller.capabilityAction ?? held,
 		held,
 		outside: true,
 		...(principal === undefined ? {} : { principal }),
-		...(ask === undefined ? {} : { ask }),
+		...(remoteAsk === undefined ? {} : { remoteAsk }),
 		...(askedIn === undefined ? {} : { askedIn }),
 		...(restsOn === undefined ? {} : { restsOn, delegation: restsOn.delegation }),
 		readScope: heldScope(audience === undefined ? undefined : { ceiling: undefined, audience }, held),
@@ -360,10 +363,17 @@ export function readingAsStated<T>(within: () => Promise<T>): Promise<T> {
 /** Returns the audience of the call in progress, as fields of the envelope to another instance. */
 export const callAudience = (): { audience?: string } => audienceOf(inCall()?.readScope);
 
-/** Returns the model's turn the call in progress runs in, as the field of an envelope that carries it to another instance. */
+/** Returns the model's turn the call in progress runs in, here or on the instance that sent the call, as the field of an envelope
+ *  that carries it to another instance. */
 export const callAsk = (): { ask?: string } => {
-	const ask = inCall()?.ask;
+	const ask = turnAsk();
 	return ask === undefined ? {} : { ask };
+};
+
+/** The model's turn the call in progress runs in: this instance's own, or the one on another instance that made the call. */
+const turnAsk = (): string | undefined => {
+	const call = inCall();
+	return call?.ask === undefined ? call?.remoteAsk : call.ask;
 };
 
 /** Returns the bound of the call in progress: its ceiling, what its caller holds, and the audience it reads, where its scope names one.
@@ -375,7 +385,7 @@ export function accessBound(): TAccessBound {
 
 /** Returns the access bound of the call in progress when it runs in a model's turn, and undefined outside a turn. The model writes its
  *  text from what the turn's calls read. */
-export const turnBound = (): TAccessBound | undefined => (inCall()?.ask === undefined ? undefined : accessBound());
+export const turnBound = (): TAccessBound | undefined => (turnAsk() === undefined ? undefined : accessBound());
 
 /** Returns the bound of the writes and events of the call in progress: the call's ceiling, what its caller holds, and its audience.
  *  The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't read a record, so a ceiling doesn't bound its writes. Its

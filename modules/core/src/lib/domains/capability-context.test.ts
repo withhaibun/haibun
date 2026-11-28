@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { recordChange, stepWrites } from "../steps/domains/contract.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
+	callAsk,
 	actsAsItself,
 	callAudience,
 	callerAt,
@@ -194,8 +195,9 @@ describe("the audience a call reads and writes within", () => {
 	});
 
 	it("runs a boundary caller that states a model's turn inside that turn's bound", async () => {
-		const turn = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, ask: "turn-1" });
+		const turn = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, remoteAsk: "turn-1" });
 		expect(await runInCall(turn, () => Promise.resolve(turnBound()))).toMatchObject({ ceiling: Access.private, audience: CIRCLE });
+		expect(await runInCall(turn, () => Promise.resolve(callAsk())), "and sends that turn on to the next instance").toEqual({ ask: "turn-1" });
 		expect(await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => Promise.resolve(turnBound())), "a caller outside a turn").toBeUndefined();
 	});
 

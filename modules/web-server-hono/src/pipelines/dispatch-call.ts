@@ -22,7 +22,7 @@ import type { z } from "zod";
 import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
 
 /** Who a call is: the actions it presents and holds, its principal, the capabilities its proof rests on, the key a remedy names as the one
- *  to delegate, the audience it reads within, `ask`, the model's turn on another instance that made the call, and `askedIn`, the
+ *  to delegate, the audience it reads within, `remoteAsk`, the model's turn on another instance that made the call, and `askedIn`, the
  *  question of the caller's own to which its call replies. */
 export type TCaller = {
 	capabilityAction: string[];
@@ -31,7 +31,7 @@ export type TCaller = {
 	restsOn: TRestsOn | undefined;
 	delegate: string | undefined;
 	audience?: string;
-	ask?: string;
+	remoteAsk?: string;
 	askedIn?: string;
 } & z.BRAND<"BoundaryCaller">;
 
@@ -41,13 +41,21 @@ export function boundaryCaller(
 	verifier: Pick<TCapabilityVerifier, "delegateOf">,
 	authority: TRequestAuthority,
 	audiences: ReadonlyArray<string | undefined>,
-	ask?: string,
+	remoteAsk?: string,
 ): TCaller | { refused: string } {
 	const { allowedAction, held, principal, refused, restsOn } = authority;
 	if (refused !== undefined) return { refused };
 	const confined = narrowedAudience(authority.audience, ...audiences);
 	if (audienceRefused(confined)) return confined;
-	return { capabilityAction: allowedAction, held, principal, restsOn, delegate: verifier.delegateOf(authority), ...confined, ...(ask === undefined ? {} : { ask }) } as TCaller;
+	return {
+		capabilityAction: allowedAction,
+		held,
+		principal,
+		restsOn,
+		delegate: verifier.delegateOf(authority),
+		...confined,
+		...(remoteAsk === undefined ? {} : { remoteAsk }),
+	} as TCaller;
 }
 
 /** A call as its transport states it: the method, its arguments, whether it requests a read, and the path of the step it acts under. */

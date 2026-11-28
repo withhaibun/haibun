@@ -107,7 +107,7 @@ describe("UrakataRegistry", () => {
 			tick: () => undefined,
 		});
 		const starting = (call: Parameters<typeof callerAt>[0], id: string) => () => runInCall(callerAt(call), () => registry.register(ticker(id)));
-		expect(starting({ held: [EVERY_ACTION], principal: undefined, ask: "turn-1" }, "in-a-turn")).toThrow("inside a model's turn or a call confined to an audience");
+		expect(starting({ held: [EVERY_ACTION], principal: undefined, remoteAsk: "turn-1" }, "in-a-turn")).toThrow("inside a model's turn or a call confined to an audience");
 		expect(starting({ held: [EVERY_ACTION], principal: undefined, audience: "https://a.example/actors/circle" }, "confined")).toThrow(
 			"inside a model's turn or a call confined to an audience",
 		);

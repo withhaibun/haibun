@@ -36,6 +36,7 @@ import { streamContext, type TStreamChunk } from "@haibun/core/lib/step-stream-c
 import { inCall, readingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { Access, LinkRelations, NOTE_LABEL, PersistedVertexSchema, SEQ_PATH_LABEL, noteDomainDefinition, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import { SEQ_PATH_EDGE } from "@haibun/core/lib/seq-path.js";
 import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -201,6 +202,31 @@ class RpcVerifyStepper extends AStepper {
 	private heldStream?: ReadableStreamDefaultReader<Uint8Array>;
 	private heldCall?: AsyncGenerator<TStreamChunk>;
 	steps = declareSteps({
+		remoteTurnNamesNoQuestion: {
+			description: TEST_STEP,
+			gwta: `rpc call at {url: ${DOMAIN_LINK}} in another instance's turn naming a Note {holder: ${DOMAIN_FAKE_HOLDER}} didn't write isn't recorded as a reply to it`,
+			action: async ({ url, holder }) => {
+				const store = this.getWorld().shared.getStore();
+				const note = await store.merge({
+					"@type": NOTE_LABEL,
+					author: "another-key",
+					body: "another key's question",
+					accessLevel: Access.public,
+					[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "asked.1"),
+				});
+				const body = await rpcBody(String(url), { method: "PingStepper-ping", under: [0, 1, 1, 1], ask: note });
+				const headers = { "content-type": "application/json" };
+				const res = await fetch(String(url), {
+					method: "POST",
+					headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, "PingStepper:ping"),
+					body,
+				});
+				const answered = (await res.json()) as { error?: string; _record?: { id: string } };
+				if (answered._record === undefined) return actionNotOK(`the call didn't run: ${String(answered.error)}`);
+				const step = await recordOf(store, SEQ_PATH_LABEL, answered._record.id);
+				return step?.[SEQ_PATH_EDGE.askedIn] === undefined ? OK : actionNotOK(`the step's record replies to ${String(step?.[SEQ_PATH_EDGE.askedIn])}`);
+			},
+		},
 		repliesOnlyToOwnQuestion: {
 			description: TEST_STEP,
 			gwta: `rpc call at {url: ${DOMAIN_LINK}} replies to a question {holder: ${DOMAIN_FAKE_HOLDER}} wrote, and is refused a reply to another's question and an unsigned reply`,
@@ -1082,6 +1108,20 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" without a c
 webserver is listening for "rpc-replies"
 accept authority from "agent" for "${REPLIES_ACTION},Read:public"
 rpc call at "http://localhost:${port}/rpc/${REPLIES_METHOD}" replies to a question "agent" wrote, and is refused a reply to another's question and an unsigned reply
+`,
+		};
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
+		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+	});
+
+	it("doesn't record a call in another instance's turn as a reply to a Note that turn names, which this instance holds", async () => {
+		const port = await freePort();
+		const feature = {
+			path: "/features/remote-turn.feature",
+			content: `
+webserver is listening for "rpc-remote-turn"
+accept authority from "agent" for "PingStepper:ping,Read:public"
+rpc call at "http://localhost:${port}/rpc/PingStepper-ping" in another instance's turn naming a Note "agent" didn't write isn't recorded as a reply to it
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
