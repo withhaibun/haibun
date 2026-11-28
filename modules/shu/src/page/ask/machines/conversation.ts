@@ -14,6 +14,7 @@ import {
 	type TRequestEvent,
 	type TTurn,
 } from "../domains/conversation.js";
+import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { TURN_STATUS } from "@haibun/core/lib/conversation/domains/turn-status.js";
 
@@ -31,6 +32,9 @@ export function askRefusal(conversation: TConversationState): string | null {
 export function asksIn(conversation: TConversationState): boolean {
 	return conversation.status === "open" && conversation.asked !== null && conversation.asked.session === conversation.session;
 }
+
+/** Whether two refused calls are one call: the same step with the same arguments. */
+const sameCall = (a: TRefusedCall, b: TRefusedCall): boolean => a.step === b.step && JSON.stringify(a.args) === JSON.stringify(b.args);
 
 /** The turn as the conversation holds it, without what only the page's request holds. */
 export function turnOf({ session: _session, stoppedBy: _stoppedBy, delegated: _delegated, refused: _refused, ...turn }: TAskedTurn): TTurn {
@@ -69,8 +73,8 @@ function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
 			if (!running) return asked;
 			return asked.askId === null ? { ...asked, askId: event.record.id, session: asked.session ?? event.record.id } : { ...asked, sayId: event.record.id };
 		case "refused":
-			// A person allows a refused action once for every call that needs it, so the turn lists each refused action once.
-			return running && !asked.refused.some((refused) => refused.action === event.call.action) ? { ...asked, refused: [...asked.refused, event.call] } : asked;
+			// A reader runs a refused call with its own arguments, so the turn lists each refused call once, by its step and its arguments.
+			return running && !asked.refused.some((refused) => sameCall(refused, event.call)) ? { ...asked, refused: [...asked.refused, event.call] } : asked;
 		case "stop":
 			return asked.stoppedBy ? asked : { ...asked, stoppedBy: event.reason };
 		case "ended":

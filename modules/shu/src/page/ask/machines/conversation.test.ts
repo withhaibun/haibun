@@ -8,6 +8,8 @@
  * turn once. The transcript cases read a session that branches. The transcript shows the branch from the first turn through
  * `onTurn` to the newest leaf below `onTurn`. It offers the newest other branch at each turn where other branches leave.
  */
+import { CALLED_BY, type TCalled } from "@haibun/core/lib/domains/called.js";
+import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import { describe, expect, it } from "vitest";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { TTurnStatus } from "../../../domains/schemas.js";
@@ -49,9 +51,9 @@ const readBack = (turn: string, inReplyTo?: string): TSessionTurn => aReadBack(t
 
 /** The actions the page delegates to its turn, and a refused call whose action the delegation doesn't hold. */
 const DELEGATED = [ActionSchema.parse("Read:private"), ActionSchema.parse("Example:ask")];
-const REFUSED = { step: StepMethodSchema.parse("Example-act"), action: ActionSchema.parse("Example:act") };
+const REFUSED: TRefusedCall = { step: StepMethodSchema.parse("Example-act"), action: ActionSchema.parse("Example:act"), args: { target: "a" } };
 /** A call the page's turn made and the record that call wrote. */
-const CALL = { name: "Example-read", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" } };
+const CALL: TCalled = { name: "Example-read", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, by: CALLED_BY.model };
 
 /** One event of each type. Each event that takes a session names SESSION. The `ask` event starts a turn in SESSION. That turn replies to the first turn. */
 const EVENT: Record<TConversationEventType, TConversationEvent> = {
@@ -251,10 +253,10 @@ describe("each move of the page's turn", () => {
 			expect(transition(TURN_AT.asking, EVENT[type]), `${TURN_AT.asking.status} + ${type}`).toBe(TURN_AT.asking);
 	});
 
-	it("`refused` adds each refused action of a running turn once, and doesn't change a turn that isn't running", () => {
-		const another = { step: StepMethodSchema.parse("Example-actAgain"), action: REFUSED.action };
-		const refused = run(EVENT.open, EVENT.read, EVENT.ask, EVENT.started, EVENT.refused, { type: "refused", call: another });
-		expect(refused.asked?.refused, "a person allows an action once for every call that needs it").toEqual([REFUSED]);
+	it("`refused` adds each refused call of a running turn once, by its step and its arguments, and doesn't change a turn that isn't running", () => {
+		const otherArgs = { ...REFUSED, args: { target: "b" } };
+		const refused = run(EVENT.open, EVENT.read, EVENT.ask, EVENT.started, EVENT.refused, EVENT.refused, { type: "refused", call: otherArgs });
+		expect(refused.asked?.refused, "a reader runs each call with its own arguments").toEqual([REFUSED, otherArgs]);
 		expect(transition(TURN_AT.asking, EVENT.refused)).toBe(TURN_AT.asking);
 	});
 

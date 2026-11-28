@@ -3,6 +3,7 @@
  * A chat message reads in the order its turn was made: what the response was made of comes before the response. A question
  * links to the records it carries, so a reader opens what was asked about from the message itself.
  */
+import { CALLED_BY } from "@haibun/core/lib/domains/called.js";
 import { declareSpec } from "../../../test/catalog-fixture.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { anIndividual, aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -62,7 +63,7 @@ afterEach(() => document.removeEventListener("click", followPaneLink, { capture:
 
 describe("the order a chat message reads in", () => {
 	it("puts the context sent and the calls made above the response, each closed until a reader opens it", async () => {
-		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" } }];
+		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, by: CALLED_BY.model }];
 		const el = await rendered({ id: "m1", role: "llm", text: "an answer", status: "completed", context: ["Email -> total -> 1"], calls });
 		const [context, called] = [SHU_TEST_IDS.APP.CHAT_CONTEXT, SHU_TEST_IDS.APP.CHAT_CALLS].map((id) => el.querySelector<HTMLDetailsElement>(`[data-testid="${id}"]`));
 		const answer = el.querySelector(".chat-text");
@@ -154,7 +155,7 @@ describe("the records a message names", () => {
 
 	it("links each call to its record, marked as a handed-out call is, and each context line to what it is about, and its spinner shows the words that name a record", async () => {
 		const line = markdownRef(CALLED, TOOL_CALL, CALL_ID);
-		const calls = [true, false].map((ok) => ({ name: CALLED, ok, record: { persistedAs: TOOL_CALL, id: CALL_ID } }));
+		const calls = [true, false].map((ok) => ({ name: CALLED, ok, record: { persistedAs: TOOL_CALL, id: CALL_ID }, by: ok ? CALLED_BY.model : CALLED_BY.reader }));
 		const context = [markdownRef("ask-1 -> self -> the question", NOTE_LABEL, "ask-1")];
 		const el = await rendered({ id: "a1", role: "llm", status: "running", context, calls, spinnerStatus: line, spinnerVisible: true });
 		const within = (id: string) => el.querySelector(`[data-testid="${id}"]`) as ParentNode;
@@ -163,6 +164,10 @@ describe("the records a message names", () => {
 			`${ICON_STEP_COMPLETED} ${CALLED}`,
 			`${RETURNED_TO_CALLER} ${CALLED}`,
 		]);
+		expect(
+			within(SHU_TEST_IDS.APP.CHAT_CALLS).querySelectorAll(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CALL_BY_READER}"]`),
+			"the call the reader ran is marked as theirs",
+		).toHaveLength(1);
 		expect(refs(within(SHU_TEST_IDS.APP.CHAT_CONTEXT))).toEqual([[REF_DENOTES.individual, { persistedAs: NOTE_LABEL, id: "ask-1" }]]);
 		expect((el.querySelector("shu-spinner") as HTMLElement & { status?: string }).status).toBe(CALLED);
 	});

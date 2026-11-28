@@ -31,6 +31,8 @@ export const SHU_TEST_IDS = {
 		CHAT_TEXT: "app-chat-text",
 		CHAT_CONTEXT: "app-chat-context",
 		CHAT_CALLS: "app-chat-calls",
+		/** In a turn's calls: marks a call the reader ran, under the page's key, rather than the turn's model. */
+		CHAT_CALL_BY_READER: "app-chat-call-by-reader",
 		/** A message's link to the Note actuality recorded for it. */
 		CHAT_RECORD: "app-chat-record",
 		/** On a view whose reader scrolled away from the end: the control that states what arrived and returns them to it. */
@@ -45,6 +47,14 @@ export const SHU_TEST_IDS = {
 		CHAT_CARRIES: "app-chat-carries",
 		/** Under the ask, for an action the last turn was refused: allows it for the page's turns. Its value is the action. */
 		TURN_ALLOW: "app-turn-allow",
+		/** Under the ask, for a call the last turn was refused: runs it with its arguments under the page's key. Its value names the call. */
+		TURN_RUN: "app-turn-run",
+		/** Beside a refused call the reader ran: the record of the step it ran, which the next question carries. */
+		TURN_RAN: "app-turn-ran",
+		/** Beside a refused call the reader ran: why running it failed. */
+		TURN_RUN_FAILED: "app-turn-run-failed",
+		/** Beside a refused call: the arguments of the model's call. */
+		TURN_REFUSED_ARGS: "app-turn-refused-args",
 		SESSION_SELECT: "app-session-select",
 		STEP_SELECT: "app-step-select",
 		MODE_SELECT: "app-mode-select",

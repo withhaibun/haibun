@@ -18,7 +18,7 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { MarkdownRendererController } from "../../controllers/markdown-renderer-controller.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { patternRef, recordRef } from "../../components/shu-ref.js";
-import { CalledSchema } from "@haibun/core/lib/domains/called.js";
+import { CALLED_BY, CalledSchema } from "@haibun/core/lib/domains/called.js";
 import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
 import { BundleSchema, ChatRoleSchema, type TBundle, type TChatRole, type TQuestionFork } from "../../../domains/schemas.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
@@ -213,7 +213,7 @@ export class ShuChatMessage extends ShuElement<typeof EmptyStateSchema> {
 						m.calls.length > 0
 							? html`<details class="chat-made-of" data-testid=${SHU_TEST_IDS.APP.CHAT_CALLS}>
 								<summary>calls (${m.calls.length})</summary>
-								<ol>${m.calls.map(({ name, ok, record }) => html`<li>${recordRef(record, `${ok ? ICON_STEP_COMPLETED : RETURNED_TO_CALLER} ${name}`)}</li>`)}</ol>
+								<ol>${m.calls.map(({ name, ok, record, by }) => html`<li>${recordRef(record, `${ok ? ICON_STEP_COMPLETED : RETURNED_TO_CALLER} ${name}`)}${by === CALLED_BY.reader ? html` <span data-testid=${SHU_TEST_IDS.APP.CHAT_CALL_BY_READER}>run by the reader</span>` : ""}</li>`)}</ol>
 							</details>`
 							: ""
 					}

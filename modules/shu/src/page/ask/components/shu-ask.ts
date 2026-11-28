@@ -7,14 +7,15 @@
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { z } from "zod";
+import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import { nothing, html, css, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { shuBaseStyles } from "../../components/styles.js";
-import { acts, reads } from "../../domains/links.js";
+import { acts, actsInTurn, reads } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
-import { IndividualAddressSchema } from "@haibun/core/lib/domains/typed-links.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
 import {
@@ -39,7 +40,7 @@ import { anIndividual, type TContextIndividual, type TContextPattern } from "@ha
 import { GraphQueryResultSchema } from "@haibun/core/lib/quad-types.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { STATUS, TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import { hasEventStream, subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { SignalController } from "../../controllers/signal-controller.js";
@@ -146,6 +147,11 @@ function restoreQuestion(input: HTMLTextAreaElement, prompt: string): void {
 	askDraft.set(input.value);
 }
 
+/** The key of a refused call: its step and its arguments, so two calls of one step with other arguments run apart. */
+const refusedKey = ({ step, args }: TRefusedCall): string => `${step} ${JSON.stringify(args)}`;
+/** What a run of a refused call returns: the record of the step it ran. */
+const RanSchema = z.looseObject({ [TRACE_RECORD]: IndividualAddressSchema });
+
 export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -224,6 +230,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** The files the reader added to the question being written: the record actuality keeps each as, which the question
 	 *  names among the records it is about, and the page's own copy of an image, which it shows. */
 	#files: TAddedFile[] = [];
+	/** Each refused call the reader ran, by its step and its arguments, with how its run ended: the record of its step, or why it failed. */
+	#ran = new Map<string, { record: TIndividualAddress } | { failed: string }>();
+	/** The records of the steps the reader ran since the last question, which the next question names among the records it is about,
+	 *  so the model reads what each run did. */
+	#runsCarried: TContextPattern[] = [];
 	/** A question from the history put in the input to edit: the records it was about and the turn it replied to, which
 	 *  the edited question is sent with in place of the active record and the bar's turn. */
 	#forking: Omit<TQuestionFork, "prompt" | "send"> | null = null;
@@ -476,17 +487,17 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				${
 					refused.length > 0
 						? html`<ul>
-							${refused.map(
-								({ step, action }) =>
-									html`<li>
-										${stepRef(step)} was refused: the turn didn't hold ${actionRef(action)}.
-										${
-											ended && pageMay(action) && !allowed.includes(action)
-												? html`<button type="button" data-testid=${`${prefix}turn-allow`} value=${action} @click=${this.onAllow}>Allow ${action} for this page's turns and send again</button>`
-												: nothing
-										}
-									</li>`,
-							)}
+							${refused.map((call) => {
+								const { step, action, args } = call;
+								const ran = this.#ran.get(refusedKey(call));
+								const runs = ended && pageMay(action) && asked?.askId !== null && ran === undefined;
+								return html`<li>
+									${stepRef(step)} with <code data-testid=${`${prefix}turn-refused-args`}>${JSON.stringify(args)}</code> was refused: the turn didn't hold ${actionRef(action)}.
+									${runs ? html`<button type="button" data-testid=${`${prefix}turn-run`} value=${refusedKey(call)} @click=${this.onRun}>Run it with this page's key</button>` : nothing}
+									${ended && pageMay(action) && !allowed.includes(action) ? html`<button type="button" data-testid=${`${prefix}turn-allow`} value=${action} @click=${this.onAllow}>Allow ${action} for this page's turns</button>` : nothing}
+									${ran === undefined ? nothing : "record" in ran ? html`<span data-testid=${`${prefix}turn-ran`}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>` : html`<span data-testid=${`${prefix}turn-run-failed`}>Running it failed: ${ran.failed}</span>`}
+								</li>`;
+							})}
 						</ul>`
 						: nothing
 				}
@@ -502,17 +513,29 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		`;
 	}
 
-	/** Allow the action for the page's turns, and send the refused question again from where it was sent: a turn that
-	 *  replies where the refused one replied forks the conversation there, and holds what the reader allowed. */
-	private onAllow = (e: Event): void => {
-		const action = (e.currentTarget as HTMLButtonElement).value;
-		const refused = this.#conversation.state.asked;
-		if (!refused) return;
-		void this.showingRefusal(async () => {
-			await allowForTurns(action);
-			await this.loadModels();
-			await this.askWith(refused.prompt, refused.bundle, refused.inReplyTo);
-		});
+	/** Allow the action for the page's later turns. The refused turn stays as it ended; the reader runs its call, or asks again. */
+	private onAllow = (e: Event): void => void this.showingRefusal(() => allowForTurns((e.currentTarget as HTMLButtonElement).value));
+
+	/** Run a call the turn was refused, with the arguments of the model's call, under the page's own key, as a reply to the turn's
+	 *  question, so the step's record replies to that question. The next question names the step's record, so the model reads what
+	 *  the step did. Where running it fails, the page states why beside the call. */
+	private onRun = (e: Event): void => {
+		const key = (e.currentTarget as HTMLButtonElement).value;
+		const asked = this.#conversation.state.asked;
+		const call = asked?.refused.find((refused) => refusedKey(refused) === key);
+		if (!asked || asked.askId === null || call === undefined) return;
+		const { askId } = asked;
+		void (async () => {
+			try {
+				const ran = await conduit().follow(actsInTurn(call.step, call.args, askId), "ask: run a refused call with the page's key", RanSchema);
+				const record = ran[TRACE_RECORD];
+				this.#ran.set(key, { record });
+				this.#runsCarried = [...this.#runsCarried, anIndividual(record.persistedAs, record.id)];
+			} catch (err) {
+				this.#ran.set(key, { failed: errorDetail(err) });
+			}
+			this.requestUpdate();
+		})();
 	};
 	private onWithdraw = (e: Event): void => void this.showingRefusal(() => withdrawFromTurns((e.currentTarget as HTMLButtonElement).value));
 
@@ -624,8 +647,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			const { carries, repliesTo } = nextQuestion(currentSubjectState.get());
 			const forking = this.#forking;
 			this.#forking = null;
-			// A file the reader added is a record actuality keeps, so the question names it as it names any record.
-			const added = this.#files.map((file) => file.record);
+			// A file the reader added is a record actuality keeps, so the question names it as it names any record, and so is each
+			// step the reader ran.
+			const added = [...this.#files.map((file) => file.record), ...this.#runsCarried];
+			this.#runsCarried = [];
 			const asking = forking
 				? this.askWith(prompt, [...forking.patterns, ...added], forking.inReplyTo)
 				: this.askWith(prompt, carries === null ? added : [...carries.bundle.patterns, ...added], repliesTo?.turn);

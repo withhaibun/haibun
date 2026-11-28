@@ -4,7 +4,8 @@
  * and discovers the same steps as every other caller of actuality.
  */
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
-import { TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
+import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { TRACE_RECORD, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -97,9 +98,11 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 			const hr = await runWithRequestContext({ baseIri }, () => dispatchCall(within, caller, featureStep, { readingAt: msg.readingAt, writingAt: msg.writingAt }));
 			// A step that isn't a read leaves its record, from which a reader reads why it was refused.
 			if (!hr.ok) return callFailed(method, hr.errorMessage, hr.remedy, isRead(tool.descriptor) ? undefined : stepRecordOf(world.tag, featureStep.seqPath), hr.contract?.statement);
-			// A step without products that isn't a read states the path of its record, from which a reader reads why it holds.
-			if (hr.products !== undefined) return hr.products;
-			return isRead(tool.descriptor) ? ANSWERED_WITHOUT_PRODUCTS : { ...ANSWERED_WITHOUT_PRODUCTS, [TRACE_SEQ_PATH]: featureStep.seqPath };
+			// A step that isn't a read states the path and the id of its record, from which a reader reads why it holds and names what it did.
+			const answered = hr.products === undefined ? ANSWERED_WITHOUT_PRODUCTS : hr.products;
+			if (isRead(tool.descriptor)) return answered;
+			const record = { persistedAs: SEQ_PATH_LABEL, id: stepRecordOf(world.tag, featureStep.seqPath) };
+			return { ...answered, [TRACE_SEQ_PATH]: featureStep.seqPath, [TRACE_RECORD]: record };
 		} catch (err) {
 			const detail = errorDetail(err);
 			world.eventLogger.error(`[RPC] ${method}: ${detail}`);

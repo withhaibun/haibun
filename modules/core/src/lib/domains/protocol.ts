@@ -1,3 +1,4 @@
+import type { TIndividualAddress } from "./typed-links.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import { z } from "zod";
 import { AccessLevelSchema } from "./resources.js";
@@ -324,6 +325,9 @@ export class EventFormatter {
 
 /** The field of products that holds the trace of the step that returned them. */
 export const TRACE_SEQ_PATH = "_seqPath";
+/** The field of a call's products that addresses the record of the step the call ran, by its type and its id, for a caller outside
+ *  actuality, which reads or names that record by it. */
+export const TRACE_RECORD = "_record";
 
 /** Hypermedia product field keys. Use these constants instead of string literals. */
 export const HYPERMEDIA = {
@@ -343,12 +347,13 @@ export const HYPERMEDIA = {
 	UNDO: "_undo",
 } as const;
 
-/** Returns a product's own data. The result omits the `_seqPath` trace and the `_type`, `_summary`, `_description`,
+/** Returns a product's own data. The result omits the `_seqPath` and `_record` traces and the `_type`, `_summary`, `_description`,
  *  `_component`, `_view` and `_links` markers that dispatch adds to a product of a named domain. A reader parses the result with the product's own
  *  schema. */
 export function productData(products: Record<string, unknown>): Record<string, unknown> {
 	const {
 		[TRACE_SEQ_PATH]: _trace,
+		[TRACE_RECORD]: _record,
 		[HYPERMEDIA.TYPE]: _type,
 		[HYPERMEDIA.SUMMARY]: _summary,
 		[HYPERMEDIA.DESCRIPTION]: _description,
@@ -366,6 +371,7 @@ export const shownIn = <S extends z.ZodType<unknown, Record<string, unknown>>>(s
 
 export type THypermediaProducts = {
 	[TRACE_SEQ_PATH]?: TSeqPath;
+	[TRACE_RECORD]?: TIndividualAddress;
 	[HYPERMEDIA.TYPE]?: string;
 	[HYPERMEDIA.SUMMARY]?: string;
 	[HYPERMEDIA.DESCRIPTION]?: string;
