@@ -258,13 +258,28 @@ export const prettifyGwta = (gwta: string): string =>
 		.replace(/ {2,}/g, " ")
 		.trim();
 
+/** The text by which the matching combinator keeps steps, and how a caller states it. */
+const MATCHING_TEXT = `${MATCHING_METHOD} keeps the steps that hold its text as one phrase, so pass one name or phrase a step holds, such as its method or a verb of its pattern, and a shorter one where a lookup doesn't find one.`;
+
+/** Returns `ask` with each stepper of the steps the caller holds, with its name, what it does and how many of its steps it holds. */
+const withSteppers = (ask: string, steppers: TStepperSummary[]): string =>
+	steppers.length === 0
+		? ask
+		: `${ask}\n\nSteppers whose steps you hold:\n${steppers.map((entry) => `- ${entry.stepper} (${entry.steps} steps): ${entry.description}`).join("\n")}`;
+
 /** The instructions a caller receives before its first request. They name the step that reads actuality's declarations.
  *  They list each stepper of the steps the caller holds, with its name, what it does and how many of its steps the caller
- *  holds. The definition of show steps states how to read the declarations. A model's turn puts these instructions in its
- *  standing instruction. An MCP host sets its instructions before any caller connects, so they don't list a stepper. */
+ *  holds. The definition of show steps states how to read the declarations. An MCP host sets its instructions before any
+ *  caller connects, so they don't list a stepper. */
 export function stepsInstructions(steppers: TStepperSummary[]): string {
-	const ask = `Call ${SHOW_STEPS_METHOD} to list the steps, ${MATCHING_METHOD} with a text and the statement "${SHOW_STEPS_LINE}" to find the step a request needs, and ${SHOW_STEP_DEFINITIONS_METHOD} under ${MATCHING_METHOD} to read its definition. ${MATCHING_METHOD} keeps the steps that hold its text as one phrase, so pass one name or phrase a step holds, such as its method or a verb of its pattern, and a shorter one where a lookup doesn't find one.`;
-	if (steppers.length === 0) return ask;
-	const listed = steppers.map((entry) => `- ${entry.stepper} (${entry.steps} steps): ${entry.description}`).join("\n");
-	return `${ask}\n\nSteppers whose steps you hold:\n${listed}`;
+	const ask = `Call ${SHOW_STEPS_METHOD} to list the steps, ${MATCHING_METHOD} with a text and the statement "${SHOW_STEPS_LINE}" to find the step a request needs, and ${SHOW_STEP_DEFINITIONS_METHOD} under ${MATCHING_METHOD} to read its definition. ${MATCHING_TEXT}`;
+	return withSteppers(ask, steppers);
+}
+
+/** The instructions of a caller that reads the definitions of the steps a request needs in one call, as a model's turn does: each
+ *  definition links its call, which the caller then makes. A text that matches more than `mostLinked` steps returns their summaries
+ *  without their calls, so the caller narrows it. They list each stepper of the steps the caller holds. */
+export function definitionsInstructions(steppers: TStepperSummary[], mostLinked: number): string {
+	const ask = `Call ${MATCHING_METHOD} with a text and the statement "${SHOW_STEP_DEFINITIONS_LINE}" to read the definitions of the steps a request needs; each definition links its call, which you then make. A text that matches more than ${mostLinked} steps returns their summaries without their calls: pass a narrower text. ${MATCHING_TEXT}`;
+	return withSteppers(ask, steppers);
 }
