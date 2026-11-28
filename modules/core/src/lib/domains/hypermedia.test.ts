@@ -424,6 +424,26 @@ describe("a type's tallies", () => {
 		const like = catalogOf([])[LIKE];
 		if (like === undefined) throw new Error("the catalog holds the Like");
 		expect(talliesOf(like), "a type that doesn't thread or declare a tally").toEqual([]);
+		const replies = { id: "replies", fromLabel: POST, edgeRel: LinkRelations.IN_REPLY_TO.rel, label: "Answers" };
+		expect(
+			talliesOf({ ...post, incomingTallies: [replies] }).map(({ id }) => id),
+			"a declared tally of the type's replies",
+		).toEqual(["replies"]);
+		const reply = { term: "inReplyTo", rel: LinkRelations.IN_REPLY_TO.rel, targets: [POST] };
+		const informed = { ...post, edges: { inReplyTo: reply, informedBy: { term: "informedBy", rel: LinkRelations.WAS_INFORMED_BY.rel, targets: [POST] } } };
+		expect(
+			talliesOf({ ...informed, incomingTallies: [replies] }).map(({ id }) => id),
+			"a rel below the declared one",
+		).toEqual(["replies", "informedBy"]);
+		expect(
+			talliesOf({ ...informed, incomingTallies: [{ ...replies, includeSubProperties: true }] }).map(({ id }) => id),
+			"a tally of the rels below it",
+		).toEqual(["replies"]);
+		const twoEdges = { ...post, edges: { inReplyTo: reply, answers: { ...reply, term: "answers" } }, incomingTallies: [] };
+		expect(
+			talliesOf(twoEdges).map(({ id }) => id),
+			"two thread edges of one rel",
+		).toEqual(["inReplyTo"]);
 	});
 
 	it("refuses a tally of a type, an edge, a group, an actor edge or a link the catalog doesn't hold, or a second tally of one id", () => {
@@ -433,6 +453,9 @@ describe("a type's tallies", () => {
 		expect(() => catalogOf([{ ...LIKES, actorEdgeRel: LinkRelations.AUDIENCE.rel }])).toThrow(`names the actor edge ${LinkRelations.AUDIENCE.rel}`);
 		expect(() => catalogOf([{ ...LIKES, undoLink: "unlike" }])).toThrow("names the link unlike, which Post doesn't offer");
 		expect(() => catalogOf([LIKES, LIKES])).toThrow("has the id of another of its tallies");
+		expect(() => catalogOf([{ ...LIKES, id: "inReplyTo" }]), "the id of the replies the type threads by").toThrow("has the id of another of its tallies, or of the replies");
+		const { actorEdgeRel: _unnamed, ...unlinked } = LIKES;
+		expect(() => catalogOf([unlinked]), "who resolves the caller's actor, without the edge to it").toThrow(/actorEdgeRel/);
 		const { actorBy: _unstated, ...unattributed } = LIKES;
 		expect(() => catalogOf([unattributed]), "an actor edge without who resolves the caller's actor").toThrow(/actorBy/);
 	});

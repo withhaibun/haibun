@@ -1073,6 +1073,10 @@ export const IncomingTallySchema = /* @__PURE__ */ z
 	.refine((tally) => tally.actorEdgeRel === undefined || tally.actorBy !== undefined, {
 		message: `a tally that names the edge to its records' actor names actorBy: "${ACTOR_BY_CALLER}", or a resolver a stepper registers`,
 		path: ["actorBy"],
+	})
+	.refine((tally) => tally.actorBy === undefined || tally.actorEdgeRel !== undefined, {
+		message: "a tally that names actorBy names the edge to its records' actor in actorEdgeRel",
+		path: ["actorEdgeRel"],
 	});
 export type TIncomingTally = z.infer<typeof IncomingTallySchema>;
 

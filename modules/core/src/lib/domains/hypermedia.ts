@@ -369,30 +369,41 @@ export function tallyEdgesOf(from: Pick<THypermediaConcern, "edges">, tally: Pic
 	);
 }
 
+/** Returns the edges of `from` that a tally counts and that reach a record of the type `label`, so a count joins those edges alone. */
+export function tallyEdgesReaching(from: Pick<THypermediaConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel" | "includeSubProperties">, label: string): string[] {
+	const counted = tallyEdgesOf(from, tally);
+	return Object.entries(from.edges).flatMap(([field, edge]) => (counted.includes(field) && reachesItsType(label, edge) ? [field] : []));
+}
+
 /** Returns the tallies a card of `concern`'s type counts: the ones it declares, and a tally of the records of its type that thread
- *  under it by each thread edge a declared tally doesn't count. */
+ *  under it for each rel of its thread edges that a declared tally of its type doesn't count. Thread edges of one rel take one tally,
+ *  named by the first of them. */
 export function talliesOf(concern: Pick<THypermediaConcern, "label" | "edges" | "index" | "incomingTallies">): TIncomingTally[] {
 	const declared = concern.incomingTallies;
-	const counted = (rel: string) => declared.some((tally) => tally.fromLabel === concern.label && tally.edgeRel === rel);
+	const counted = new Set(declared.filter(({ fromLabel }) => fromLabel === concern.label).flatMap((tally) => tallyEdgesOf(concern, tally)));
 	const threads = threadEdgesOf(concern);
-	const threading = Object.entries(concern.edges).flatMap(([field, edge]) =>
-		threads.includes(field) && !counted(edge.rel) ? [{ id: field, fromLabel: concern.label, edgeRel: edge.rel, label: isReplyEdge(edge.rel) ? REPLIES_TALLY_LABEL : field }] : [],
-	);
+	const rels = new Set<string>();
+	const threading = Object.entries(concern.edges).flatMap(([field, edge]) => {
+		if (!threads.includes(field) || counted.has(field) || rels.has(edge.rel)) return [];
+		rels.add(edge.rel);
+		return [{ id: field, fromLabel: concern.label, edgeRel: edge.rel, label: isReplyEdge(edge.rel) ? REPLIES_TALLY_LABEL : field }];
+	});
 	return [...declared, ...threading];
 }
 
 /** Throws where a tally of `concern`'s type names a type, an edge or a property the catalog doesn't hold, a link the type doesn't
- *  offer, or an id another of its tallies holds. */
+ *  offer, or an id another of its tallies holds, the replies `talliesOf` adds among them. */
 function assertTallies(concern: THypermediaConcern, persisted: Readonly<Record<string, THypermediaConcern>>): void {
 	const seen = new Set<string>();
+	for (const { id } of talliesOf(concern)) {
+		if (seen.has(id)) throw new Error(`the tally ${id} of ${concern.label} has the id of another of its tallies, or of the replies it threads by`);
+		seen.add(id);
+	}
 	for (const tally of concern.incomingTallies) {
 		const where = `the tally ${tally.id} of ${concern.label}`;
-		if (seen.has(tally.id)) throw new Error(`${where} has the id of another of its tallies`);
-		seen.add(tally.id);
 		const from = persisted[tally.fromLabel];
 		if (from === undefined) throw new Error(`${where} counts ${tally.fromLabel} records, a type the catalog doesn't hold`);
-		const counted = tallyEdgesOf(from, tally);
-		if (!Object.entries(from.edges).some(([field, edge]) => counted.includes(field) && reachesItsType(concern.label, edge)))
+		if (tallyEdgesReaching(from, tally, concern.label).length === 0)
 			throw new Error(`${where} counts ${tally.fromLabel} records by ${tally.edgeRel}, and ${tally.fromLabel} doesn't declare an edge of it to ${concern.label}`);
 		if (tally.groupByProperty !== undefined && from.properties[tally.groupByProperty] === undefined)
 			throw new Error(`${where} groups by ${tally.groupByProperty}, which isn't a property of ${tally.fromLabel}`);
