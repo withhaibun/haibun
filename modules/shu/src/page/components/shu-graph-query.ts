@@ -6,7 +6,7 @@ import { firstDeclaredType, getConcernCatalog, getTypes } from "../controllers/c
 import { html, css, nothing, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { defineElement } from "../controllers/element-controller.js";
+import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
 import { titlePane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
@@ -16,7 +16,10 @@ import { QueryViewSchema } from "../../domains/schemas.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
 import type { TAccessQueryLevel, TRemedyLink, TViewQuery } from "../domains/view-query.js";
-import type { TIndexLayout } from "@haibun/core/lib/domains/resources.js";
+import { DEFAULT_INDEX_LAYOUT, INDEX_LAYOUTS, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
+import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projection.js";
+import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
+import { selectedAfter } from "../derivations/row-selection.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { shuBaseStyles, shuSegmentedStyles } from "./styles.js";
@@ -37,6 +40,11 @@ import type { TPageRefusal } from "../domains/refusal.js";
 
 /** The name of the delay before the query reads again after arrivals. */
 const ARRIVAL = "arrival";
+/** The cards and threads of the index, loaded the first time a reader shows a type as cards or threads, since a type opens in its
+ *  table. */
+const recordStream = loadedOnFirstUse(() => import("./shu-record-stream.js").then(() => undefined));
+/** Whether the stream's element is defined, so its host gives it its records. */
+const streamLoaded = (): boolean => customElements.get(SHU_TAG.RECORD_STREAM) !== undefined;
 
 /** A vertex row: flat property object. */
 type VertexRow = Record<string, unknown>;
@@ -46,7 +54,7 @@ type VertexRow = Record<string, unknown>;
 const ARRIVAL_DEBOUNCE_MS = 400;
 
 /** The layouts in which this pane renders records. The index offers a layout a type has where the pane renders it. */
-const RENDERED_LAYOUTS: readonly TIndexLayout[] = ["table"];
+const RENDERED_LAYOUTS: readonly TIndexLayout[] = INDEX_LAYOUTS;
 
 export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static styles = [
@@ -73,6 +81,10 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	#counted: TCounted = counted(0);
 	#source: WindowedSource<VertexRow> = arrayWindowedSource<VertexRow>([], []);
 	#installedSource: WindowedSource<VertexRow> | null = null;
+	/** The view the installed source was given: a table or a stream remounted with the same source takes it again. */
+	#installedOn: Element | null = null;
+	/** The layout the current query shows, which the address names or the type declares. */
+	#layout: TIndexLayout = DEFAULT_INDEX_LAYOUT;
 
 	/** The current search as linked data: the rows the visible page shows, with the query that produced them.
 	 *  `totalItems` carries the count. `saturated` reports whether the count stopped at a ceiling. */
@@ -96,6 +108,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** Why the query wasn't read, where it was refused. */
 	#refusal: TPageRefusal | undefined = undefined;
 	readonly #table = createRef<ShuResultTable>();
+	readonly #stream = createRef<ShuRecordStream>();
 	/** The links a refusal offers: the query of each type actuality holds, where the address names a type it doesn't hold. */
 	#remedies: TRemedyLink[] = [];
 
@@ -204,6 +217,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (this.selectedIds.size === 0) return;
 		this.selectedIds.clear();
 		this.#table.value?.deselectAll();
+		this.#stream.value?.select(undefined);
 		this.dispatchContextChange();
 	}
 
@@ -276,9 +290,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			);
 		const sortBy = this.qSort;
 		const sortOrder = this.qOrder;
+		this.#layout = layout.layout;
+		// A card page joins each record's body, reached records and tallies, so it reads at most MAX_CARD_PAGE_ROWS records at once.
+		const cards = layout.layout !== DEFAULT_INDEX_LAYOUT;
+		const pageRows = cards ? Math.min(this.limit, MAX_CARD_PAGE_ROWS) : Math.min(this.limit, MAX_PAGE_ROWS);
 
 		const expression = this.qExpression;
-		const queryKey = JSON.stringify({ label, textQuery, expression, sortBy: sortBy || "", sortOrder, offset: this.qOffset, limit: this.limit });
+		const queryKey = JSON.stringify({ label, textQuery, expression, sortBy: sortBy || "", sortOrder, offset: this.qOffset, limit: this.limit, layout: layout.layout });
 		// Coalesce concurrent identical fires (e.g. hashchange + initial connect).
 		if (this.inflightPromise && this.lastQueryKey === queryKey) return this.inflightPromise;
 		const resultsChanged = queryKey !== this.lastQueryKey;
@@ -305,9 +323,11 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 					textQuery: textQuery || undefined,
 					...(sortBy ? { sortBy } : {}),
 					sortOrder,
-					// A request reads at most MAX_PAGE_ROWS rows. The source reads the rest of a larger window after these rows.
-					limit: Math.min(this.limit, MAX_PAGE_ROWS),
+					// A request reads at most MAX_PAGE_ROWS rows, or MAX_CARD_PAGE_ROWS cards. The source reads the rest of a larger
+					// window after these rows.
+					limit: pageRows,
 					offset: this.qOffset,
+					...(cards ? { present: READ_PRESENTATION.card } : {}),
 				};
 				const data = await this.#query.run(payload);
 				// Out-of-order guard: a newer query (e.g. a type switch) replaced this queryKey while this
@@ -317,7 +337,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				if (this.lastQueryKey !== queryKey) return;
 				this.results = data.vertices;
 				this.#counted = CountedSchema.parse(data);
-				this.#buildSource(payload, this.results, this.qOffset);
+				// A thread threads the records of one page, the records a reader reads together, since a record's parent can be on any page.
+				if (layout.layout === "thread") {
+					// The page's records, which the server counted past the page: the count states what the server read.
+					const page = arrayWindowedSource<VertexRow>(this.results, []);
+					const pageCount = this.#counted;
+					this.#source = { ...page, stated: () => pageCount };
+				} else this.#buildSource(payload, this.results, this.qOffset, pageRows);
 				this.sortableFields = data.sort?.fields ?? [];
 				// Reflect the server's resolved sort, including the per-type default the client didn't explicitly pick, so the result-table indicator highlights the active column.
 				if (data.sort?.current?.field && !this.qSort) viewQuery.set({ sort: data.sort.current.field, order: data.sort.current.order });
@@ -378,9 +404,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 	/** The rows of the current query, read a page at a time by the same graphQuery the first read used, with that page
 	 *  already in hand so the first paint doesn't need a second read. */
-	#buildSource(payload: Record<string, unknown>, page0: readonly VertexRow[], startRow: number): void {
+	#buildSource(payload: Record<string, unknown>, page0: readonly VertexRow[], startRow: number, size: number): void {
 		this.#source = readWindowedSource<VertexRow>({
-			size: this.limit,
+			size,
 			read: (start, end) => this.#query.run({ ...payload, limit: end - start, offset: start }),
 			held: { vertices: page0, ...this.#counted },
 			from: startRow,
@@ -404,15 +430,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			return;
 		}
 		if (vid === null) return;
-		if (ctrlKey === true) {
-			if (this.selectedIds.has(vid)) this.selectedIds.delete(vid);
-			else this.selectedIds.add(vid);
-		} else if (this.selectedIds.has(vid) && this.selectedIds.size === 1) {
-			this.selectedIds.clear();
-		} else {
-			this.selectedIds.clear();
-			this.selectedIds.add(vid);
-		}
+		this.selectedIds = selectedAfter(this.selectedIds, vid, ctrlKey === true);
 		this.dispatchContextChange();
 		// The result table is the source, since the pruning of the columns starts from the query's pane.
 		if (this.selectedIds.size > 0)
@@ -429,17 +447,29 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		this.requestUpdate();
 	}
 
-	/** Gives the table the query's sort, selection mode, type and rows. */
+	/** Gives the table the query's sort, selection mode, type and rows, or the stream the type's concern, layout and records. */
 	protected override updated(): void {
+		const stream = this.#stream.value;
+		if (stream !== undefined) {
+			if (!streamLoaded()) return;
+			stream.concern = this.indexedType;
+			if (this.#source !== this.#installedSource || this.#installedOn !== stream) {
+				stream.setSource(this.#source);
+				this.#installedSource = this.#source;
+				this.#installedOn = stream;
+			}
+			return;
+		}
 		const table = this.#table.value;
 		if (table === undefined) return;
 		table.updateState({ sortBy: this.qSort, sortOrder: this.qOrder, selectable: true, paginated: this.#counted.saturated || this.#counted.total > this.limit });
 		if (this.qLabel !== undefined) table.persistedAs = this.qLabel;
 		table.collection = viewQuery.hashWith({ offset: 0 });
 		table.setSortableFields(this.sortableFields);
-		if (this.#source !== this.#installedSource) {
+		if (this.#source !== this.#installedSource || this.#installedOn !== table) {
 			table.setSource(this.#source);
 			this.#installedSource = this.#source;
+			this.#installedOn = table;
 		}
 	}
 
@@ -449,7 +479,21 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			const links = this.#remedies.map(({ label, href, testid }) => html`<a href=${href} data-testid=${testid}>${label}</a>`);
 			return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}><shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal>${links.length === 0 ? nothing : html`<nav class="remedies">${links}</nav>`}</div>`;
 		}
-		return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}>${this.layoutToolbar()}<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table></div>`;
+		// A stream shows one type's records, so a text query across every type shows the table.
+		const streamed = this.#layout !== DEFAULT_INDEX_LAYOUT && this.indexedType !== undefined;
+		// The stream's element upgrades once its module loads, and its host then gives it its records.
+		if (streamed && !streamLoaded()) void recordStream().then(() => this.requestUpdate());
+		const shown = streamed
+			? html`<shu-record-stream ${ref(this.#stream)} .layout=${this.#layout as TStreamLayout} @row-click=${this.onRowClick}></shu-record-stream>`
+			: html`<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table>`;
+		return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}>${this.layoutToolbar()}${shown}</div>`;
+	}
+
+	/** Shows the index in `layout`. The address takes the layout without a hashchange, as each control's write does, so the index
+	 *  reads its records again itself. */
+	#showAs(layout: TIndexLayout): void {
+		viewQuery.set({ layout });
+		void this.executeQuery();
 	}
 
 	/** The control that shows the index in each layout the type has, where it has more than one. */
@@ -462,7 +506,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			<div class="group" role="group" aria-label="Layout">
 				${layouts.map(
 					(layout) =>
-						html`<button type="button" aria-pressed=${String(layout === pressed)} data-testid=${`${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`} @click=${() => viewQuery.set({ layout })}>${layout}</button>`,
+						html`<button type="button" aria-pressed=${String(layout === pressed)} data-testid=${`${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`} @click=${() => this.#showAs(layout)}>${layout}</button>`,
 				)}
 			</div>
 		</div>`;

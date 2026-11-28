@@ -29,12 +29,13 @@ import { getIdField, getPropertyOrder } from "../controllers/catalog-controller.
 import "./shu-virtual-column.js";
 import "./shu-record-steps.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
-import { arrayWindowedSource, statedCountOf, type WindowedSource } from "../derivations/windowed-source.js";
+import { arrayWindowedSource, residentRows, statedCountOf, type WindowedSource } from "../derivations/windowed-source.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { renderRef } from "../derivations/markdown.js";
 import { countRef } from "./shu-ref.js";
 import { idOf, isVisibleKey } from "../controllers/record-controller.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
+import { selectedAfter } from "../derivations/row-selection.js";
 
 /** The narrowest a column gets before the table scrolls sideways instead of squeezing further. */
 const MIN_COLUMN = "12ch";
@@ -100,7 +101,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		return viewCollection({
 			id: "view:result-table",
 			name: "the rows this table shows",
-			items: this.#residentSample(),
+			items: this.#residentSample(Number.POSITIVE_INFINITY),
 			totalItems: total,
 			stated: { saturated, ...(this.persistedAs ? { queryType: this.persistedAs } : {}) },
 		});
@@ -186,14 +187,8 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	/** The rows the source holds: all of a resident set, or the fetched windows of a lazy one. `cap` is for a caller that
 	 *  reads a sample, as deriving the columns does; a caller stating what the view holds takes them all, since how many
 	 *  of them a page carries is what the harvest holds. */
-	#residentSample(cap = Number.POSITIVE_INFINITY): VertexRow[] {
-		const n = Math.min(this.#source.count(), cap);
-		const rows: VertexRow[] = [];
-		for (let i = 0; i < n; i++) {
-			const r = this.#source.rowAt(i);
-			if (r) rows.push(r);
-		}
-		return rows;
+	#residentSample(cap: number): VertexRow[] {
+		return residentRows(this.#source, cap);
 	}
 
 	#deriveFromResident(): void {
@@ -309,15 +304,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		e.stopPropagation(); // an empty-area click deselects; a row click must not also reach #onAreaClick
 		if (!this.state.selectable || !vid) return;
 		const multi = (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey;
-		if (multi) {
-			if (this.selectedIds.has(vid)) this.selectedIds.delete(vid);
-			else this.selectedIds.add(vid);
-		} else if (this.selectedIds.has(vid) && this.selectedIds.size === 1) {
-			this.selectedIds.clear();
-		} else {
-			this.selectedIds.clear();
-			this.selectedIds.add(vid);
-		}
+		this.selectedIds = selectedAfter(this.selectedIds, vid, multi);
 		this.requestUpdate();
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.ROW_CLICK, { detail: { individualId: vid, label: vlabel, ctrlKey: multi }, bubbles: true, composed: true }));
 	}

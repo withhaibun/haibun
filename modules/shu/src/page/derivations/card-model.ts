@@ -62,11 +62,20 @@ export function cardOf(record: Readonly<Record<string, unknown>>): TCardProjecti
 	return parsed.data;
 }
 
+/** A slot of a card: the field that fills it, and what it shows. */
+type TSlot = { field: string; shown: TCardRef | { text: string; origin?: string } };
+
 /**
  * Returns the slot `field` of `concern`'s type names, or the first slot of `rels` the record holds: a record a card edge reaches,
  * which the caller reads, else a property's text.
  */
-function slotOf(concern: THypermediaConcern, record: Readonly<Record<string, unknown>>, card: TCardProjection, field: string | undefined, rels: readonly string[]) {
+function slotOf(
+	concern: THypermediaConcern,
+	record: Readonly<Record<string, unknown>>,
+	card: TCardProjection,
+	field: string | undefined,
+	rels: readonly string[],
+): TSlot | undefined {
 	const fields =
 		field === undefined
 			? rels.flatMap((rel) => [...Object.entries(concern.edges), ...Object.entries(concern.properties)].flatMap(([key, declared]) => (declared.rel === rel ? [key] : [])))
@@ -74,11 +83,14 @@ function slotOf(concern: THypermediaConcern, record: Readonly<Record<string, unk
 	for (const key of fields) {
 		const reached = card.refs[key]?.[0];
 		if (reached !== undefined)
-			return { address: { persistedAs: reached.persistedAs, id: reached.id }, text: reached.displayLabel, ...(reached.origin === undefined ? {} : { origin: reached.origin }) };
+			return {
+				field: key,
+				shown: { address: { persistedAs: reached.persistedAs, id: reached.id }, text: reached.displayLabel, ...(reached.origin === undefined ? {} : { origin: reached.origin }) },
+			};
 		const text = concern.properties[key] === undefined ? undefined : textOf(record[key]);
 		if (text !== undefined) {
 			const origin = originOf(text);
-			return { text, ...(origin === undefined ? {} : { origin }) };
+			return { field: key, shown: { text, ...(origin === undefined ? {} : { origin }) } };
 		}
 	}
 	return undefined;
@@ -101,8 +113,14 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 	const bodyText = card.body?.text;
 	// A headline the body's text opens with, as a type that names a record by its body states it, isn't shown twice.
 	const repeats = (headline: string) => bodyText !== undefined && bodyText.trimStart().startsWith(headline.replace(/…$/, "").trim());
-	const headline = headlineSlot === undefined || repeats(headlineSlot.text) ? undefined : headlineSlot.text;
-	const shown = new Set([concern.idField, concern.validTimeField, LinkRelations.ACCESS_LEVEL.rel, ...(headlineField === undefined ? [] : [headlineField])]);
+	const headline = headlineSlot === undefined || repeats(headlineSlot.shown.text) ? undefined : headlineSlot.shown.text;
+	// A field a slot already shows isn't summarized again.
+	const shown = new Set([
+		concern.idField,
+		concern.validTimeField,
+		LinkRelations.ACCESS_LEVEL.rel,
+		...[headlineField, actor?.field, scope?.field].flatMap((one) => (one === undefined ? [] : [one])),
+	]);
 	const summary =
 		card.body === undefined
 			? Object.keys(concern.properties).flatMap((field) => {
@@ -127,8 +145,8 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 	});
 	return {
 		address: { persistedAs: concern.label, id },
-		...(actor === undefined ? {} : { actor }),
-		...(scope === undefined ? {} : { scope }),
+		...(actor === undefined ? {} : { actor: actor.shown }),
+		...(scope === undefined ? {} : { scope: scope.shown }),
 		...(level === Access.private || level === Access.opened ? { access: level } : {}),
 		...(at === undefined ? {} : { time: { iso: at, edited: updated !== undefined && updated !== at } }),
 		...(headline === undefined ? {} : { headline }),

@@ -99,6 +99,20 @@ export const SHU_TEST_IDS = {
 		RESULTS: "query-results",
 		HELD_TYPE: "query-held-type",
 		LAYOUT: "query-layout",
+		/** The cards or the threads of the index, which a card or thread layout shows in place of the table. */
+		STREAM: "query-stream",
+	},
+	CARD: {
+		/** A record's card, by the record's id after it. */
+		ROOT: "card",
+		HEADLINE: "card-headline",
+		BODY: "card-body",
+		/** A tally of a card, by the tally's id after it. */
+		COUNT: "card-count",
+		/** The record a card's record threads under past its parent: off the page, in another thread, or in its own cycle. */
+		RELATION: "card-relation",
+		/** The control that collapses or opens a thread's replies, by the record's id after it. */
+		BRANCH: "card-branch",
 	},
 	QUAD_ITEM: { ROOT: "shu-quad-item" },
 	COLUMN_BROWSER: {

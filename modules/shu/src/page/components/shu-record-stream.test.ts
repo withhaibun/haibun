@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+/**
+ * shu-record-stream renders the records of the index as cards and as threads. jsdom doesn't have a ResizeObserver, so the inner
+ * <shu-virtual-column> renders every row, which lets these cases read each card, its slots, the order of a thread, a collapsed
+ * branch and the selection a press makes.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
+import { Access, NOTE_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
+import { CARD_KEY, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
+import "./shu-record-stream.js";
+import type { ShuRecordStream } from "./shu-record-stream.js";
+import type { ShuRecordCard } from "./shu-record-card.js";
+import { arrayWindowedSource } from "../derivations/windowed-source.js";
+import { SHU_EVENT } from "../../domains/elements.js";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+
+const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition])).persisted[NOTE_LABEL];
+if (NOTE === undefined) throw new Error("the catalog holds the Note");
+const REPLY = "narrate";
+
+/** A Note that threads under `under`, with its card. */
+const note = (id: string, under: string[], card: Partial<TCardProjection> = {}) => ({
+	"@id": `record:note/${id}`,
+	"@type": NOTE_LABEL,
+	id,
+	author: "https://site.test/actors/me",
+	generatedAtTime: `2026-11-28T10:0${id.length}:00.000Z`,
+	accessLevel: Access.public,
+	[CARD_KEY]: {
+		refs: {},
+		body: { text: `the text of ${id}`, mediaType: "text/markdown", truncated: false, totalChars: 12 },
+		threadParents: under.map((parent) => ({ id: parent, persistedAs: NOTE_LABEL, rel: REPLY, edgeLabel: REPLY })),
+		threadParentsTruncated: false,
+		...card,
+	},
+});
+
+async function mount(layout: "cards" | "thread", records: Record<string, unknown>[]): Promise<ShuRecordStream> {
+	const stream = document.createElement("shu-record-stream") as ShuRecordStream;
+	stream.concern = NOTE;
+	stream.layout = layout;
+	document.body.appendChild(stream);
+	stream.setSource(arrayWindowedSource(records, []));
+	await settle(stream);
+	return stream;
+}
+
+async function settle(stream: ShuRecordStream): Promise<void> {
+	await stream.updateComplete;
+	const column = stream.shadowRoot?.querySelector("shu-virtual-column") as (HTMLElement & { updateComplete?: Promise<unknown> }) | null;
+	if (column?.updateComplete) await column.updateComplete;
+	for (const card of cardsOf(stream)) await card.updateComplete;
+}
+
+const cardsOf = (stream: ShuRecordStream): ShuRecordCard[] => Array.from(stream.shadowRoot?.querySelectorAll("shu-record-card") ?? []) as ShuRecordCard[];
+/** Returns the id of each card the stream shows, in order, after the depth of its record in its thread. */
+const shown = (stream: ShuRecordStream): string[] => cardsOf(stream).map((card) => `${"·".repeat(card.place?.visualDepth ?? 0)}${card.model?.address.id}`);
+const within = (card: ShuRecordCard, selector: string): HTMLElement => {
+	const found = card.shadowRoot?.querySelector(selector);
+	if (!(found instanceof HTMLElement)) throw new Error(`the card of ${card.model?.address.id} didn't render ${selector}`);
+	return found;
+};
+
+describe("the records of the index as cards and threads", () => {
+	afterEach(() => document.body.replaceChildren());
+
+	it("shows a card for each record, with its body and the counts of its tallies", async () => {
+		const stream = await mount("cards", [note("a", [], { tallies: { [REPLY]: { total: 2 } } }), note("bb", ["a"])]);
+		expect(shown(stream)).toEqual(["a", "bb"]);
+		const [first] = cardsOf(stream);
+		if (first === undefined) throw new Error("the stream shows the first card");
+		expect(within(first, `[data-testid="${SHU_TEST_IDS.CARD.BODY}"]`).textContent).toBe("the text of a");
+		expect(within(first, `[data-testid="${SHU_TEST_IDS.CARD.COUNT}-${REPLY}"]`).textContent?.trim()).toBe("Replies 2");
+	});
+
+	it("threads each record under the record it threads under, and keeps a link to an off-page parent beside it", async () => {
+		const stream = await mount("thread", [note("a", []), note("bb", ["a"]), note("ccc", ["bb", "gone"]), note("dddd", ["a"])]);
+		expect(shown(stream)).toEqual(["a", "·bb", "··ccc", "·dddd"]);
+		const ccc = cardsOf(stream)[2];
+		if (ccc === undefined) throw new Error("the stream shows ccc");
+		expect(within(ccc, `[data-testid="${SHU_TEST_IDS.CARD.RELATION}"]`).textContent).toContain("gone");
+	});
+
+	it("hides the replies of a record whose branch a reader collapses, and shows them again", async () => {
+		const stream = await mount("thread", [note("a", []), note("bb", ["a"]), note("ccc", ["bb"])]);
+		const branchOf = (id: string) => {
+			const card = cardsOf(stream).find((one) => one.model?.address.id === id);
+			if (card === undefined) throw new Error(`the stream shows ${id}`);
+			return within(card, `[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-${id}"]`);
+		};
+		branchOf("a").click();
+		await settle(stream);
+		expect(shown(stream)).toEqual(["a"]);
+		branchOf("a").click();
+		await settle(stream);
+		expect(shown(stream)).toEqual(["a", "·bb", "··ccc"]);
+	});
+
+	it("selects a card's record on a press on the card, and follows a link inside the card alone", async () => {
+		const stream = await mount("cards", [note("a", [])]);
+		const presses: CustomEvent[] = [];
+		stream.addEventListener(SHU_EVENT.ROW_CLICK, (e) => presses.push(e as CustomEvent));
+		const [card] = cardsOf(stream);
+		if (card === undefined) throw new Error("the stream shows the card");
+		within(card, `[data-testid="${SHU_TEST_IDS.CARD.ROOT}-a"]`).click();
+		await settle(stream);
+		expect(presses.map((press) => press.detail)).toEqual([{ individualId: "a", label: NOTE_LABEL, ctrlKey: false }]);
+		expect(cardsOf(stream)[0]?.selected).toBe(true);
+		const link = within(card, "a");
+		link.addEventListener("click", (e) => e.preventDefault());
+		link.click();
+		expect(presses, "a press on the link to the author's origin").toHaveLength(1);
+	});
+
+	it("threads the records it holds once its layout turns to threads, without a new source", async () => {
+		const stream = await mount("cards", [note("a", []), note("bb", ["a"])]);
+		stream.layout = "thread";
+		await settle(stream);
+		expect(shown(stream)).toEqual(["a", "·bb"]);
+	});
+
+	it("keeps an ancestor's rail in its own column past the deepest indent", async () => {
+		// a has two replies, so the rail of its first reply's thread continues past each of that thread's records.
+		const chain = Array.from({ length: 7 }, (_, n) => note(`c${n}`, [n === 0 ? "a" : `c${n - 1}`]));
+		const stream = await mount("thread", [note("a", []), ...chain, note("zz", ["a"])]);
+		const deepest = cardsOf(stream).find((card) => card.model?.address.id === "c6");
+		if (deepest === undefined) throw new Error("the stream shows c6");
+		const rails = Array.from(deepest.shadowRoot?.querySelectorAll(".rail") ?? []).map((rail) => rail.classList.contains("continues"));
+		expect(rails[0], "the rail of a's first reply, which has a later sibling").toBe(true);
+	});
+});

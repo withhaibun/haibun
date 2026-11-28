@@ -31,6 +31,16 @@ export interface WindowedSource<T> {
 	rail?: TSourceRail;
 }
 
+/** Returns the rows `source` holds, in order, the first `cap` of them: a row the source hasn't read isn't returned. */
+export function residentRows<T>(source: WindowedSource<T>, cap: number): T[] {
+	const rows: T[] = [];
+	for (let at = 0; at < Math.min(source.count(), cap); at++) {
+		const row = source.rowAt(at);
+		if (row !== undefined) rows.push(row);
+	}
+	return rows;
+}
+
 /** Returns `source.stated()` where the source implements it. Returns the exact count otherwise. */
 export const statedCountOf = (source: WindowedSource<unknown>): TCounted => source.stated?.() ?? counted(source.count());
 

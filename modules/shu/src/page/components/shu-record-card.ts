@@ -1,0 +1,198 @@
+/**
+ * <shu-record-card>: a record as the index shows it in a card or a thread: who made it, where it is posted, its access and its time,
+ * its headline, its body's excerpt or a summary of its fields, and the counts of the records that reach it. In a thread it states
+ * the records it threads under past its parent, and the control that collapses its replies. The slots come from `cardModel`, so the
+ * card doesn't hold a rule of its own for any type.
+ *
+ * A press on the card selects its record, as a row of the table does, and a press on a link or a control inside it follows that
+ * target alone.
+ *
+ * Events dispatched:
+ *   row-click: { individualId, label, ctrlKey }
+ *   branch-toggle: { individualId }
+ */
+import { html, css, nothing, type TemplateResult } from "lit";
+import { property } from "lit/decorators.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { defineElement } from "../controllers/element-controller.js";
+import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
+import { shuBaseStyles } from "./styles.js";
+import { originLink, recordRef } from "./shu-ref.js";
+import { formatInstant, readerZone } from "../derivations/time-format.js";
+import type { TCardModel, TCardRef } from "../derivations/card-model.js";
+import type { TParentEdge } from "../derivations/spanning-forest.js";
+
+/** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
+export const BRANCH_TOGGLE = "branch-toggle";
+
+/** The elements inside a card that follow their own target, so a press on one doesn't select the card's record. */
+const OWN_TARGETS = "a, button, input, textarea, select, summary, label, form, shu-ref, shu-record-steps, shu-step-caller";
+
+/** A record's place in a thread, as its card shows it. */
+export type TCardPlace = {
+	visualDepth: number;
+	overflowDepth: number;
+	ancestorRails: readonly boolean[];
+	hasChildren: boolean;
+	descendantCount: number;
+	collapsed: boolean;
+	offPageParents: readonly TParentEdge[];
+	crossParents: readonly TParentEdge[];
+	cycleParents: readonly TParentEdge[];
+};
+
+/** Returns a slot that names a record as a link to it, else as its text. */
+const slotTpl = (slot: TCardRef | { text: string; origin?: string }): TemplateResult =>
+	"address" in slot ? recordRef(slot.address, slot.text) : html`<span>${slot.text}</span>${slot.origin === undefined ? nothing : html` (${originLink(slot.origin)})`}`;
+
+/** Returns a record a thread edge reaches, as a link to it. */
+const parentTpl = (edge: TParentEdge): TemplateResult => recordRef({ persistedAs: edge.persistedAs, id: edge.id }, edge.displayLabel ?? edge.id);
+
+export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
+	/** The card is part of the stream that shows it, which summarizes the records it shows for a conversation. */
+	summarizeForContext(): TLinkedData | null {
+		return null;
+	}
+
+	static styles = [
+		shuBaseStyles,
+		css`
+			:host { display: block; }
+			.card {
+				background: var(--shu-bg);
+				border: 1px solid var(--shu-border);
+				border-radius: var(--shu-radius);
+				padding: var(--shu-space-3);
+				cursor: pointer;
+				container-type: inline-size;
+			}
+			.card:hover { border-color: var(--shu-border-strong); }
+			.card.selected { border-left: 3px solid var(--shu-accent); background: var(--shu-bg-info-soft); }
+			.card-header { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+			.card-header time { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+			.scope { background: var(--shu-bg-soft); border: 1px solid var(--shu-border); border-radius: var(--shu-radius); padding: 0 var(--shu-space-1); }
+			.relations { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
+			.card-headline { margin: var(--shu-space-1) 0 0; font-size: var(--shu-font-lg); font-weight: 600; color: var(--shu-fg); }
+			.card-body {
+				max-inline-size: 68ch;
+				line-height: 1.5;
+				white-space: pre-wrap;
+				overflow-wrap: anywhere;
+				user-select: text;
+				display: -webkit-box;
+				-webkit-line-clamp: 6;
+				-webkit-box-orient: vertical;
+				overflow: hidden;
+				color: var(--shu-fg);
+			}
+			.summary { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+			.card-footer { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); color: var(--shu-fg-muted); font-size: var(--shu-font-sm); font-variant-numeric: tabular-nums; }
+			.count.mine { background: var(--shu-accent-soft); border: 1px solid var(--shu-accent); color: var(--shu-fg); border-radius: var(--shu-radius); padding: 0 var(--shu-space-1); }
+			.depth { color: var(--shu-fg-faded); }
+			.thread { display: flex; gap: 0; }
+			.rail { inline-size: calc(16px * var(--shu-scale)); flex: none; }
+			.rail.continues { border-inline-start: 2px solid var(--shu-border); }
+			.thread .card { flex: 1; min-inline-size: 0; }
+			@container (max-width: 520px) {
+				.card-header { flex-direction: column; align-items: flex-start; }
+				.card-header time { margin-inline-start: 0; }
+			}
+			@media (max-width: 600px), (orientation: portrait) {
+				button { min-height: 36px; }
+			}
+		`,
+	];
+
+	/** The record's card. */
+	@property({ attribute: false }) accessor model: TCardModel | undefined = undefined;
+	/** Whether the record is selected. */
+	@property({ type: Boolean }) accessor selected = false;
+	/** The record's place in a thread, where the card shows a thread. */
+	@property({ attribute: false }) accessor place: TCardPlace | undefined = undefined;
+
+	constructor() {
+		super(EmptyStateSchema);
+	}
+
+	#onPress = (e: MouseEvent): void => {
+		const model = this.model;
+		if (model === undefined) return;
+		if (e.composedPath().some((target) => target instanceof Element && target !== this && target.matches(OWN_TARGETS))) return;
+		e.stopPropagation();
+		this.dispatchEvent(
+			new CustomEvent(SHU_EVENT.ROW_CLICK, {
+				detail: { individualId: model.address.id, label: model.address.persistedAs, ctrlKey: e.ctrlKey || e.metaKey },
+				bubbles: true,
+				composed: true,
+			}),
+		);
+	};
+
+	#toggleBranch = (): void => {
+		const model = this.model;
+		if (model === undefined) return;
+		this.dispatchEvent(new CustomEvent(BRANCH_TOGGLE, { detail: { individualId: model.address.id }, bubbles: true, composed: true }));
+	};
+
+	render(): TemplateResult {
+		const model = this.model;
+		if (model === undefined) return html``;
+		const card = this.#card(model);
+		const place = this.place;
+		if (place === undefined) return card;
+		const rails = Array.from({ length: place.visualDepth }, (_, at) => html`<span class="rail ${place.ancestorRails[at] === true ? "continues" : ""}"></span>`);
+		return html`<div class="thread">${rails}${card}</div>`;
+	}
+
+	#card(model: TCardModel): TemplateResult {
+		const ids = SHU_TEST_IDS.CARD;
+		const id = model.address.id;
+		const place = this.place;
+		const zone = readerZone();
+		return html`<article class="card ${this.selected ? "selected" : ""}" data-testid="${ids.ROOT}-${id}" @click=${this.#onPress}>
+			<header class="card-header">
+				${model.actor === undefined ? nothing : slotTpl(model.actor)}
+				${model.scope === undefined ? nothing : html`<span class="scope">${slotTpl(model.scope)}</span>`}
+				${model.access === undefined ? nothing : html`<span class="access-badge ${model.access}">${model.access}</span>`}
+				${model.time === undefined ? nothing : html`<time datetime=${model.time.iso} title=${model.time.iso}>${formatInstant(model.time.iso, new Date(), zone)}${model.time.edited ? " · edited" : ""}</time>`}
+			</header>
+			${place === undefined ? nothing : this.#relations(place, model)}
+			${model.headline === undefined ? nothing : html`<h3 class="card-headline" data-testid=${ids.HEADLINE}>${recordRef(model.address, model.headline)}</h3>`}
+			${model.body === undefined ? nothing : html`<div class="card-body" data-testid=${ids.BODY}>${model.body.text}</div>`}
+			${model.summary.length === 0 ? nothing : html`<div class="summary">${model.summary.map(({ field, value }) => html`<span>${field}: ${value}</span> `)}</div>`}
+			${this.#footer(model, place)}
+		</article>`;
+	}
+
+	/** The records the card's record threads under past its parent, as links to them. */
+	#relations(place: TCardPlace, model: TCardModel): TemplateResult | typeof nothing {
+		const testid = SHU_TEST_IDS.CARD.RELATION;
+		const links = [
+			...place.offPageParents.map((edge) => html`<span data-testid=${testid}>→ ${parentTpl(edge)}</span>`),
+			...place.crossParents.map((edge) => html`<span data-testid=${testid}>→ Also ${parentTpl(edge)}</span>`),
+			...place.cycleParents.map((edge) => html`<span data-testid=${testid}>↔ ${edge.id === model.address.id ? "Self-link" : parentTpl(edge)}</span>`),
+			...(model.threadParentsTruncated ? [html`<span data-testid=${testid}>${recordRef(model.address, "+ more links")}</span>`] : []),
+		];
+		return links.length === 0 ? nothing : html`<div class="relations">${links}</div>`;
+	}
+
+	/** The card's counts, and in a thread its depth past the deepest indent and the control of its replies. */
+	#footer(model: TCardModel, place: TCardPlace | undefined): TemplateResult | typeof nothing {
+		const counts = model.counts.map(
+			(count) =>
+				html`<span class="count ${count.mine ? "mine" : ""}" data-testid="${SHU_TEST_IDS.CARD.COUNT}-${count.id}">${count.glyph === undefined ? count.label : count.glyph} ${count.total}${count.saturated ? "+" : ""}</span>`,
+		);
+		const branch =
+			place === undefined || !place.hasChildren
+				? nothing
+				: html`<button type="button" data-testid="${SHU_TEST_IDS.CARD.BRANCH}-${model.address.id}" aria-expanded=${!place.collapsed} @click=${this.#toggleBranch}>
+						${place.collapsed ? "▸" : "▾"} ${place.descendantCount} ${place.collapsed ? "collapsed" : "replies"}
+					</button>`;
+		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;
+		if (counts.length === 0 && branch === nothing && deeper === nothing) return nothing;
+		return html`<footer class="card-footer">${counts}${deeper}${branch}</footer>`;
+	}
+}
+
+defineElement(SHU_TAG.RECORD_CARD, ShuRecordCard);

@@ -139,6 +139,8 @@ export const SHU_TAG = {
 	PAGE_KEY: "shu-page-key",
 	GRAPH_QUERY: "shu-graph-query",
 	RESULT_TABLE: "shu-result-table",
+	RECORD_CARD: "shu-record-card",
+	RECORD_STREAM: "shu-record-stream",
 	/** The column container that holds every view. A view selects its hosting column by this tag. */
 	COLUMN_PANE: "shu-column-pane",
 	COLUMN_STRIP: "shu-column-strip",

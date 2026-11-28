@@ -56,6 +56,10 @@ describe("a record's card", () => {
 		const bare = cardModel(note({}, { seqPath: "0.1.2", startedAtTime: AT, endedAtTime: AT }), NOTE);
 		expect(bare.summary.length).toBeLessThanOrEqual(MAX_SUMMARY_FIELDS);
 		expect(bare.summary.map(({ field }) => field)).not.toContain("id");
+		expect(
+			bare.summary.map(({ field }) => field),
+			"the field the actor slot shows",
+		).not.toContain("author");
 	});
 
 	it("counts each tally that holds a record, and marks the caller's own", () => {
