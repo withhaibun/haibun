@@ -76,9 +76,35 @@ describe("the records of the index as cards and threads", () => {
 		expect(within(first, `[data-testid="${SHU_TEST_IDS.CARD.COUNT}-${REPLY}"]`).textContent?.trim()).toBe("Replies 2");
 	});
 
+	it("shows each group of a grouped tally by its value, and marks the group of the caller's own record", async () => {
+		const reacted = {
+			buckets: [
+				{ key: "🎉", count: 2, mineId: "r1" },
+				{ key: "😀", count: 1 },
+			],
+			total: 3,
+			mineId: "r1",
+		};
+		const stream = await mount("cards", [note("a", [], { tallies: { [REPLY]: reacted } })]);
+		const [card] = cardsOf(stream);
+		if (card === undefined) throw new Error("the stream shows the card");
+		// jsdom's attribute selector doesn't match an emoji, so each count is found by its test id.
+		const countOf = (key: string) => {
+			const found = Array.from(card.shadowRoot?.querySelectorAll(".count") ?? []).find((one) => one.getAttribute("data-testid") === `${SHU_TEST_IDS.CARD.COUNT}-${REPLY}-${key}`);
+			if (found === undefined) throw new Error(`the card doesn't show the group ${key}`);
+			return found;
+		};
+		expect(countOf("🎉").textContent?.trim()).toBe("🎉 2");
+		expect(countOf("🎉").classList.contains("mine")).toBe(true);
+		expect(countOf("😀").classList.contains("mine")).toBe(false);
+	});
+
 	it("threads each record under the record it threads under, and keeps a link to an off-page parent beside it", async () => {
 		const stream = await mount("thread", [note("a", []), note("bb", ["a"]), note("ccc", ["bb", "gone"]), note("dddd", ["a"])]);
 		expect(shown(stream)).toEqual(["a", "·bb", "··ccc", "·dddd"]);
+		const [root] = cardsOf(stream);
+		if (root === undefined) throw new Error("the stream shows a");
+		expect(within(root, `[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-a"]`).textContent?.trim(), "the replies a thread shows, counted once").toBe("▾ 3 replies");
 		const ccc = cardsOf(stream)[2];
 		if (ccc === undefined) throw new Error("the stream shows ccc");
 		expect(within(ccc, `[data-testid="${SHU_TEST_IDS.CARD.RELATION}"]`).textContent).toContain("gone");

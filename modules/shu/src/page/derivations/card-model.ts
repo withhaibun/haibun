@@ -4,7 +4,7 @@
  * declares, so a card doesn't take a component's own rule for any type.
  */
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { talliesOf, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import { talliesOf, threadEdgesOf, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 
@@ -12,9 +12,10 @@ import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js
 export type TCardRef = { address: TIndividualAddress; text: string; origin?: string };
 
 /** A tally a card shows: its id, label and glyph, its count, whether its count stops at its groups, whether the caller holds a record
- *  of it, and its groups. */
+ *  of it, its groups, and whether it counts the replies that thread under the record, which a thread shows as the record's replies. */
 export type TCardCount = {
 	id: string;
+	threads: boolean;
 	label: string;
 	glyph?: string;
 	total: number;
@@ -128,12 +129,14 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 					return value === undefined ? [] : [{ field, value }];
 				})
 			: [];
+	const threads = threadEdgesOf(concern);
 	const counts = talliesOf(concern).flatMap((tally): TCardCount[] => {
 		const counted = card.tallies?.[tally.id];
 		if (counted === undefined || counted.total === 0) return [];
 		return [
 			{
 				id: tally.id,
+				threads: tally.fromLabel === concern.label && threads.includes(tally.id),
 				label: tally.label,
 				...(tally.glyph === undefined ? {} : { glyph: tally.glyph }),
 				total: counted.total,

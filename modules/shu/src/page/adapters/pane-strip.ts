@@ -25,12 +25,23 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 	/** Returns the pane `source` is in: an element's closest pane, or the first pane on an event's path, its target's or its
 	 *  current target's, each of which an event states in a different phase of its dispatch. */
 	const sourcePane = (source: Element | Event): Element | null => {
-		if (source instanceof Element) return source.closest(marks.paneTag);
+		if (source instanceof Element) return paneAround(source);
 		const onPath = source.composedPath().find((el): el is Element => el instanceof Element && el.tagName === tag);
 		if (onPath !== undefined) return onPath;
 		for (const at of [source.target, source.currentTarget]) {
-			const pane = at instanceof Element ? at.closest(marks.paneTag) : null;
+			const pane = at instanceof Element ? paneAround(at) : null;
 			if (pane !== null) return pane;
+		}
+		return null;
+	};
+	/** Returns the pane that holds `element`, through each shadow root between them: a link a column's view renders is in the view's
+	 *  shadow root, where `closest` stops, so a press on it finds its pane through the hosts that hold it. */
+	const paneAround = (element: Element): Element | null => {
+		for (let at: Element | null = element; at !== null; ) {
+			const pane = at.closest(marks.paneTag);
+			if (pane !== null) return pane;
+			const root = at.getRootNode();
+			at = root instanceof ShadowRoot ? root.host : null;
 		}
 		return null;
 	};

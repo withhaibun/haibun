@@ -472,6 +472,36 @@ describe("the page's panes", () => {
 		expect(ids).toEqual(["shu-polymorphic-graph-view", "e:Email:msg-x"]);
 	});
 
+	it("requestFrom from an element in a view's shadow root, nested twice, prunes every unpinned pane to the right of the view's pane", async () => {
+		restorePanes();
+		requestPane({ paneType: "component", tag: "shu-polymorphic-graph-view", label: "G" });
+		requestPane({ paneType: "component", tag: "shu-monitor-column", label: "M" });
+		requestPane({ paneType: "component", tag: "shu-affordances-panel", label: "A" });
+		await flush();
+		const paneOf = (key: string) => {
+			const pane = Array.from(document.querySelectorAll<HTMLElement>("shu-column-pane")).find((p) => p.dataset.columnKey === key);
+			if (pane === undefined) throw new Error(`the strip doesn't hold the pane ${key}`);
+			return pane;
+		};
+		paneOf("shu-affordances-panel").setAttribute("pinned", "true");
+		// A link inside a card inside the index, as a press on a record of a view reaches the strip: two shadow roots deep.
+		const view = document.createElement("div");
+		paneOf("shu-polymorphic-graph-view").appendChild(view);
+		const card = document.createElement("div");
+		view.attachShadow({ mode: "open" }).appendChild(card);
+		const link = document.createElement("a");
+		card.attachShadow({ mode: "open" }).appendChild(link);
+		requestPaneFrom(link, { paneType: "entity", persistedAs: "Email", id: "msg-deep" }, false);
+		await flush();
+		const ids = () => Array.from(document.querySelectorAll<HTMLElement>("shu-column-pane")).map((p) => p.dataset.columnKey);
+		expect(ids(), "the unpinned pane to the right closes, the pinned one stays").toEqual(["shu-polymorphic-graph-view", "shu-affordances-panel", "e:Email:msg-deep"]);
+		// A second press from the same view replaces the record's column, so the strip holds one column per press.
+		requestPaneFrom(link, { paneType: "entity", persistedAs: "Email", id: "msg-next" }, false);
+		await flush();
+		expect(ids()).toEqual(["shu-polymorphic-graph-view", "shu-affordances-panel", "e:Email:msg-next"]);
+		expect(new URLSearchParams(ShuElement.getHash().slice(2)).getAll("col")).toEqual(["shu-polymorphic-graph-view", "shu-affordances-panel", "e:Email:msg-next"]);
+	});
+
 	it("requestFrom honours pinned panes and addToSelection skips the prune (hash kept in sync)", async () => {
 		restorePanes(); // hydrate, production reads the reloaded hash on boot before any runtime open (writeHash is gated until then)
 		requestPane({ paneType: "component", tag: "shu-polymorphic-graph-view", label: "G" });

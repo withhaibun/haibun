@@ -64,7 +64,7 @@ describe("a record's card", () => {
 
 	it("counts each tally that holds a record, and marks the caller's own", () => {
 		const model = cardModel(note({ tallies: { narrate: { total: 2 }, measure: { total: 0 } } }), NOTE);
-		expect(model.counts).toEqual([{ id: "narrate", label: "Replies", total: 2, saturated: false, mine: false, buckets: undefined }]);
+		expect(model.counts).toEqual([{ id: "narrate", threads: true, label: "Replies", total: 2, saturated: false, mine: false, buckets: undefined }]);
 	});
 
 	it("refuses a record that doesn't carry its card", () => {

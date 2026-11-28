@@ -42,9 +42,16 @@ export type TCardPlace = {
 	cycleParents: readonly TParentEdge[];
 };
 
-/** Returns a slot that names a record as a link to it, else as its text. */
-const slotTpl = (slot: TCardRef | { text: string; origin?: string }): TemplateResult =>
-	"address" in slot ? recordRef(slot.address, slot.text) : html`<span>${slot.text}</span>${slot.origin === undefined ? nothing : html` (${originLink(slot.origin)})`}`;
+/** Returns a slot that names a record as a link to it; a web address, as a link that shows it without its scheme; else its text. */
+function slotTpl(slot: TCardRef | { text: string; origin?: string }): TemplateResult {
+	if ("address" in slot) return html`${recordRef(slot.address, slot.text)}${slot.origin === undefined ? nothing : html` · ${originLink(slot.origin)}`}`;
+	if (slot.origin !== undefined && slot.text.startsWith(slot.origin))
+		return html`<a href=${slot.text} target="_blank" rel="noopener" @click=${(e: Event) => e.stopPropagation()}>${slot.text.replace(/^https?:\/\//, "")}</a>`;
+	return html`<span>${slot.text}</span>`;
+}
+
+/** Returns a count of a card, marked where the caller holds a record it counts. */
+const countTpl = (text: string, mine: boolean, testid: string): TemplateResult => html`<span class="count ${mine ? "mine" : ""}" data-testid=${testid}>${text}</span>`;
 
 /** Returns a record a thread edge reaches, as a link to it. */
 const parentTpl = (edge: TParentEdge): TemplateResult => recordRef({ persistedAs: edge.persistedAs, id: edge.id }, edge.displayLabel ?? edge.id);
@@ -58,14 +65,15 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { display: block; }
+			/* The host is a size container, so its header and body wrap by the card's width: a host's width is the column's, which a
+			   virtualized row states, and doesn't depend on the card's content. */
+			:host { display: block; container-type: inline-size; }
 			.card {
 				background: var(--shu-bg);
 				border: 1px solid var(--shu-border);
 				border-radius: var(--shu-radius);
 				padding: var(--shu-space-3);
 				cursor: pointer;
-				container-type: inline-size;
 			}
 			.card:hover { border-color: var(--shu-border-strong); }
 			.card.selected { border-left: 3px solid var(--shu-accent); background: var(--shu-bg-info-soft); }
@@ -88,7 +96,9 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			}
 			.summary { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 			.card-footer { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); color: var(--shu-fg-muted); font-size: var(--shu-font-sm); font-variant-numeric: tabular-nums; }
-			.count.mine { background: var(--shu-accent-soft); border: 1px solid var(--shu-accent); color: var(--shu-fg); border-radius: var(--shu-radius); padding: 0 var(--shu-space-1); }
+			.count { border: 1px solid var(--shu-border); border-radius: var(--shu-radius); padding: 0 var(--shu-space-1); background: var(--shu-bg-soft); }
+			.count.mine { background: var(--shu-accent-soft); border-color: var(--shu-accent); color: var(--shu-fg); }
+			.card-footer button { font-size: var(--shu-font-sm); padding: 0 var(--shu-space-1); }
 			.depth { color: var(--shu-fg-faded); }
 			.thread { display: flex; gap: 0; }
 			.rail { inline-size: calc(16px * var(--shu-scale)); flex: none; }
@@ -179,15 +189,23 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The card's counts, and in a thread its depth past the deepest indent and the control of its replies. */
 	#footer(model: TCardModel, place: TCardPlace | undefined): TemplateResult | typeof nothing {
-		const counts = model.counts.map(
-			(count) =>
-				html`<span class="count ${count.mine ? "mine" : ""}" data-testid="${SHU_TEST_IDS.CARD.COUNT}-${count.id}">${count.glyph === undefined ? count.label : count.glyph} ${count.total}${count.saturated ? "+" : ""}</span>`,
+		const testid = SHU_TEST_IDS.CARD.COUNT;
+		// A grouped tally shows each group by its value, each marked where the caller holds a record of it; another shows its count.
+		// A thread shows a record's replies under it, with the control that collapses them, so its count of replies isn't shown again.
+		const shown = place === undefined ? model.counts : model.counts.filter((count) => !count.threads);
+		const counts = shown.flatMap((count) =>
+			count.buckets === undefined
+				? [countTpl(`${count.glyph === undefined ? count.label : count.glyph} ${count.total}`, count.mine, `${testid}-${count.id}`)]
+				: [
+						...count.buckets.map((bucket) => countTpl(`${bucket.key} ${bucket.count}`, bucket.mineId !== undefined, `${testid}-${count.id}-${bucket.key}`)),
+						...(count.saturated ? [countTpl(`+ ${count.label}`, false, `${testid}-${count.id}`)] : []),
+					],
 		);
 		const branch =
 			place === undefined || !place.hasChildren
 				? nothing
 				: html`<button type="button" data-testid="${SHU_TEST_IDS.CARD.BRANCH}-${model.address.id}" aria-expanded=${!place.collapsed} @click=${this.#toggleBranch}>
-						${place.collapsed ? "▸" : "▾"} ${place.descendantCount} ${place.collapsed ? "collapsed" : "replies"}
+						${place.collapsed ? "▸" : "▾"} ${place.descendantCount} ${place.descendantCount === 1 ? "reply" : "replies"}${place.collapsed ? " hidden" : ""}
 					</button>`;
 		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;
 		if (counts.length === 0 && branch === nothing && deeper === nothing) return nothing;
