@@ -147,10 +147,27 @@ function heldScope(scope: TReadScope | undefined, held: TActions): TReadScope {
 	return { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: held, ...audienceOf(scope) };
 }
 
-/** The functions of this module that set or widen a call's authority: what it holds and invokes, who it acts as, the chain its proof rests
- *  on and what it reads. A repository's callPrimitives rule lists the files that import each, which are the boundaries of a call. The work
- *  beneath a boundary runs through the narrow helpers, which set a call's fields apart from its authority. */
-export const CALL_PRIMITIVES = ["runInCall", "callerAt", "runAuthorizedWith", "readerAt", "runReadingAsTheInstance", "recordingTheCall"] as const;
+/** The functions of this module that set or widen what a call holds, reads or writes, or restore a call: its authority, the writes
+ *  its step's contract allows, the scope of its statement, its turn, its attribution and the step at which it reads actuality. A repository's
+ *  callPrimitives rule lists the files that import each, which are the boundaries of a call. A function that only narrows a call, such
+ *  as runReadingAt and runNested, is imported by any file. */
+export const CALL_PRIMITIVES = [
+	"runInCall",
+	"callerAt",
+	"runAuthorizedWith",
+	"readerAt",
+	"runReadingAsTheInstance",
+	"recordingTheCall",
+	"runOutsideStep",
+	"runWritingIn",
+	"writingAsCycle",
+	"runDelegatedWrites",
+	"readingAsStated",
+	"resumingCall",
+	"runAttributedTo",
+	"runAsOf",
+	"runInTurn",
+] as const;
 export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 
 /** The audience a scope confines its reads to, as the fields of a scope that keeps it. */

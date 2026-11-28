@@ -17,6 +17,7 @@ import {
 	MUTATES_PROCESS_ENV,
 	processEnvFindings,
 	callPrimitiveFindings,
+	type TCallPrimitives,
 	IMPORTS_CALL_CONTEXT_WHOLE,
 	IMPORTS_CALL_PRIMITIVE,
 	RE_EXPORTS_CALL_CONTEXT,
@@ -46,12 +47,29 @@ describe("the rules over a repository's text", () => {
 			"src/widens.ts": `import { runReadingAsTheInstance, runAuthorizedWith, readerAt, recordingTheCall } from "${CONTEXT}";`,
 			"src/whole.ts": `import * as context from "${CONTEXT}"; const loaded = import("${CONTEXT}");`,
 			"src/re-exports.ts": `export { runInCall } from "${CONTEXT}";`,
-			"src/narrows.ts": `import { runOutsideStep, runInTurn, type TCallContext } from "${CONTEXT}"; import type { runInCall } from "${CONTEXT}"; runInTurn(ask, run);`,
+			"src/narrows.ts": `import { runNested, runReadingAt, type TCallContext } from "${CONTEXT}"; import type { runInCall } from "${CONTEXT}"; runNested(run);`,
+			"src/writes.ts": `import { runOutsideStep, runWritingIn, runDelegatedWrites, readingAsStated } from "${CONTEXT}";`,
 			"src/boundary.ts": `import { callerAt, runInCall } from "${CONTEXT}"; runInCall(callerAt({ held, principal }), run);`,
 		};
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
 		const boundary = ["src/boundary.ts"];
-		const allowed = { runInCall: boundary, callerAt: boundary, runAuthorizedWith: [], readerAt: [], runReadingAsTheInstance: [], recordingTheCall: [] };
+		const allowed: TCallPrimitives = {
+			runInCall: boundary,
+			callerAt: boundary,
+			runAuthorizedWith: [],
+			readerAt: [],
+			runReadingAsTheInstance: [],
+			recordingTheCall: [],
+			runOutsideStep: [],
+			runWritingIn: [],
+			writingAsCycle: [],
+			runDelegatedWrites: [],
+			readingAsStated: [],
+			resumingCall: [],
+			runAttributedTo: [],
+			runAsOf: [],
+			runInTurn: [],
+		};
 		expect(callPrimitiveFindings(sources, allowed).map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
 			`src/builds.ts: ${IMPORTS_CALL_PRIMITIVE}: callerAt`,
 			`src/indirect.ts: ${IMPORTS_CALL_PRIMITIVE}: runInCall`,
@@ -60,6 +78,7 @@ describe("the rules over a repository's text", () => {
 			`src/whole.ts: ${IMPORTS_CALL_CONTEXT_WHOLE}`,
 			`src/whole.ts: ${IMPORTS_CALL_CONTEXT_WHOLE}`,
 			`src/re-exports.ts: ${RE_EXPORTS_CALL_CONTEXT}`,
+			...["runOutsideStep", "runWritingIn", "runDelegatedWrites", "readingAsStated"].map((primitive) => `src/writes.ts: ${IMPORTS_CALL_PRIMITIVE}: ${primitive}`),
 		]);
 	});
 
