@@ -35,6 +35,6 @@ export const conversationDomainDefinitions: TDomainDefinition[] = [
 		list: listOf(SessionListSchema, "sessions", { time: "generatedAtTime" }),
 		description: "The sessions of conversations a store holds",
 	},
-	{ selectors: [CONVERSATION_DOMAIN.TURN_KEY], schema: TurnKeySchema, description: "A key made for one turn, and what a turn takes beyond its read" },
+	{ selectors: [CONVERSATION_DOMAIN.TURN_KEY], schema: TurnKeySchema, description: "A key made for an asker's turns, and what a turn takes beyond its read" },
 	questionFileDomainDefinition,
 ];

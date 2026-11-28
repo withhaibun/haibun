@@ -11,6 +11,7 @@ import type { TSubjectEvent } from "../machines/current-subject.js";
 import type { TConversationEvent, TConversationState } from "./domains/conversation.js";
 import type { TConversation } from "./derivations/ask-steps.js";
 import type { TDelegationTo } from "../authority/delegation/pipelines/delegate.js";
+import type { THeldTurn } from "./derivations/held-turn.js";
 
 /** What reading and following a conversation reads and writes: the conversation, the turns the page read of each session,
  *  the read of actuality's steps, the conversation the reader chose of those the steps offer, the conduit, actuality's stream
@@ -32,12 +33,15 @@ export type TConversationScope = {
 /** What a page keeps beside its key, which outlives a reload. */
 export type TKept = { read(name: string): Promise<unknown>; keep(name: string, value: unknown): Promise<void> };
 
+/** The delegation a page holds for its turns, where it holds one. */
+export type THeldTurnHolder = { turn?: THeldTurn };
+
 /** What the page allows its turns: the store it is kept in, and the actions as the page holds them. */
 export type TAllowanceScope = { kept: TKept; allowed: ICell<readonly string[]>; reading: { read?: Promise<void> } };
 
 /** What sending a turn reads and writes, beside a conversation's scope: whether the deployment verifies delegations, the
  *  delegation the page signs, the actions the page holds and may grant, what the reader allowed its turns, the page's
- *  origin, and the clock that paces a turn's text to the page's frames. */
+ *  origin, the clock that paces a turn's text to the page's frames, and the delegation the page holds for its turns. */
 export type TTurnScope = TConversationScope & {
 	verifiesDelegations: () => boolean;
 	delegate: (to: TDelegationTo) => Promise<Record<string, unknown>>;
@@ -46,4 +50,5 @@ export type TTurnScope = TConversationScope & {
 	allowance: () => Promise<readonly string[]>;
 	origin: () => string;
 	clock: TClock;
+	held: THeldTurnHolder;
 };

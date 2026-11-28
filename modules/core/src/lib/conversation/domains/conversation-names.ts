@@ -13,7 +13,7 @@ export const CONVERSATION_DOMAIN = {
 	SESSION: "conversation-session",
 	/** The sessions a store holds. */
 	SESSIONS: "conversation-sessions",
-	/** A key made for one turn, and what a turn takes beyond its read. */
+	/** A key made for an asker's turns, and what a turn takes beyond its read. */
 	TURN_KEY: "conversation-turn-key",
 	/** The record a file a person adds to a question is kept as. */
 	FILE: "conversation-file",

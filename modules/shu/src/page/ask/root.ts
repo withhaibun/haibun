@@ -9,13 +9,15 @@ import { Machine, type TMove } from "@haibun/core/lib/machines/machine.js";
 import { pageKeyStore } from "../authority/root.js";
 import type { TConversationEvent, TConversationState } from "./domains/conversation.js";
 import { CLOSED_CONVERSATION, transition } from "./machines/conversation.js";
-import type { TAllowanceScope, TKept } from "./ports.js";
+import type { TAllowanceScope, THeldTurnHolder, TKept } from "./ports.js";
 
 const ALLOWANCE_KEY = "__SHU_TURN_ALLOWANCE__";
+const HELD_TURN_KEY = "__SHU_HELD_TURN__";
 
 declare global {
 	interface TShuPageValues {
 		[ALLOWANCE_KEY]: { read?: Promise<void> };
+		[HELD_TURN_KEY]: THeldTurnHolder;
 	}
 	interface TShuPageCells {
 		conversation: TConversationState;
@@ -50,4 +52,7 @@ const kept = (): TKept => {
 };
 
 /** What the page allows its turns, kept in its store and held in a cell, read once per page. */
+/** The delegation the page holds for its turns, one per page. */
+export const heldTurn = (): THeldTurnHolder => pagePinned(HELD_TURN_KEY, () => ({}));
+
 export const allowanceScope = (): TAllowanceScope => ({ kept: kept(), allowed: turnAllowance, reading: pagePinned(ALLOWANCE_KEY, () => ({})) });

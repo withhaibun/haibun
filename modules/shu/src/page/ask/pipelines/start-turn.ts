@@ -19,6 +19,7 @@ import { acts } from "../../domains/links.js";
 import { recordOf } from "../../domains/current-subject.js";
 import type { TAskedTurn } from "../domains/conversation.js";
 import { askRefusal } from "../machines/conversation.js";
+import { heldTurnDelegation } from "./held-turn.js";
 import type { TTurnScope } from "../ports.js";
 
 /** What a turn sends: its words, the envelope that states its subject and the turn it replies to, and the target model. */
@@ -27,7 +28,8 @@ export type TTurnRequest = { prompt: string; envelope: TTurnEnvelope; target: st
 /**
  * Returns the delegation the page signs to the turn's key, which states what a turn from this page may do. It grants a
  * read at the page's access level, capped at the page's read ceiling. It grants each action the page holds from two lists:
- * the actions the instance names for a turn, and the actions the reader allowed its turns. Returns undefined where the
+ * the actions the instance names for a turn, and the actions the reader allowed its turns. The page holds the delegation and
+ * sends it with each later question while it serves (`heldTurnDelegation`), and opens another key once it doesn't. Returns undefined where the
  * deployment doesn't verify a delegation; there a turn holds what the deployment allows without one. Returns undefined too
  * where the conversation's stepper doesn't declare a step that returns `CONVERSATION_DOMAIN.TURN_KEY`: a turn of that
  * conversation, such as a post in a group, acts as the page itself, which the page's own delegation bounds, and a turn
@@ -37,15 +39,20 @@ async function turnDelegation(scope: TTurnScope): Promise<Record<string, unknown
 	if (!scope.verifiesDelegations()) return undefined;
 	const open = scope.chosen()?.steps.turnKey;
 	if (open === undefined) return undefined;
-	const turn = await scope.conduit().follow(acts(open.method), "start-turn: open the turn's key", TurnKeySchema);
 	const ceiling = readCeilingOf([...scope.holds()]);
 	if (ceiling === undefined)
 		throw new Error(
 			`a turn reads records, and this page's key doesn't hold a read action: capability ${readAction(Access.public)} required. Request it from the key that delegates the page's actions.`,
 		);
-	const reads = seenAt(storeScopeFor(scope.readLevel()), ceiling);
-	const given = [...new Set([...turn.actions, ...(await scope.allowance())])].filter((action) => scope.may(action));
-	return await scope.delegate({ controller: turn.controller, wanted: [readAction(reads), ...given], expires: turn.expires, target: scope.origin() });
+	const reads = readAction(seenAt(storeScopeFor(scope.readLevel()), ceiling));
+	const allowed = await scope.allowance();
+	const wantedFor = (turnActions: readonly string[]) => [reads, ...[...new Set([...turnActions, ...allowed])].filter((action) => scope.may(action))];
+	return await heldTurnDelegation(scope.held, {
+		now: () => scope.clock.now(),
+		wantedFor,
+		open: () => scope.conduit().follow(acts(open.method), "start-turn: open the turn's key", TurnKeySchema),
+		delegate: (key, wanted) => scope.delegate({ controller: key.controller, wanted: [...wanted], expires: key.expires, target: scope.origin() }),
+	});
 }
 
 /** Raises the conversation events a turn's streamed chunks carry. Text, context lines and calls are raised at most once a
@@ -129,6 +136,9 @@ export async function startTurn(scope: TTurnScope, { prompt, envelope, target }:
 	}
 	const ended = scope.conversation.state.get().asked;
 	if (!ended) throw new Error("the conversation doesn't hold the turn this page started, because the turn was cleared while it ran. Send the question again.");
+	// A failed turn can be one the instance refused for the key the page holds, which it no longer holds once it restarts, so
+	// the next question opens another key.
+	if (ended.status === STATUS.failed) scope.held.turn = undefined;
 	if (ended.status === STATUS.failed || ended.status === STATUS.stopped) scope.report(`chat turn ${ended.status}: ${ended.error}`);
 	return ended;
 }

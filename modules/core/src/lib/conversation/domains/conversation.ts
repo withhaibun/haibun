@@ -151,5 +151,6 @@ declare module "../../domains/domains.js" {
 	}
 }
 
-/** A key made for one turn: its did:key, when a delegation to it must end, and the actions a turn takes beyond its read. */
+/** A key made for an asker's turns: its did:key, when a delegation to it must end, and the actions a turn takes beyond its read. */
 export const TurnKeySchema = z.object({ controller: z.string(), expires: z.string(), actions: z.array(z.string()) });
+export type TTurnKey = z.infer<typeof TurnKeySchema>;

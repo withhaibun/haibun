@@ -15,7 +15,7 @@ import { mergeHashParams } from "../../controllers/hash-controller.js";
 import { deploymentVerifiesDelegations } from "../../controllers/hydration-controller.js";
 import { pageHolds, pageMay } from "../../authority/controllers/page-authority-controller.js";
 import { delegateFromPage } from "../../authority/delegation/controllers/delegation-controller.js";
-import { allowanceScope, conversationMachine, sessionsRead } from "../root.js";
+import { allowanceScope, conversationMachine, heldTurn, sessionsRead } from "../root.js";
 import type { TConversationScope, TTurnScope } from "../ports.js";
 import type { TAskedTurn, TConversationEvent, TConversationState } from "../domains/conversation.js";
 import * as Sessions from "../pipelines/sessions.js";
@@ -58,6 +58,7 @@ const turnScope = (): TTurnScope => ({
 	allowance: () => Allowance.readTurnAllowance(allowanceScope()),
 	origin: () => location.origin,
 	clock: pageClock(),
+	held: heldTurn(),
 });
 
 /** The conversation's state, which a view reads as a signal. */
