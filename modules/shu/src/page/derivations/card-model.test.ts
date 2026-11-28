@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
+import { Access, LinkRelations, NOTE_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
+import { CARD_KEY, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
+import { cardModel, cardOf, MAX_SUMMARY_FIELDS } from "./card-model.js";
+
+const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition])).persisted[NOTE_LABEL];
+if (NOTE === undefined) throw new Error("the catalog holds the Note");
+const AT = "2026-11-28T10:00:00.000Z";
+const ME = "https://site.test/actors/me";
+/** A Note with its card. */
+const note = (card: Partial<TCardProjection>, fields: Record<string, unknown> = {}) => ({
+	"@id": "record:note/n1",
+	"@type": NOTE_LABEL,
+	id: "n1",
+	author: ME,
+	generatedAtTime: AT,
+	accessLevel: Access.public,
+	...fields,
+	[CARD_KEY]: { refs: {}, ...card },
+});
+
+describe("a record's card", () => {
+	it("names who made the record and where it is posted, by the records its card edges reach, else by a property", () => {
+		const reached = cardModel(
+			note({
+				refs: {
+					[LinkRelations.ATTRIBUTED_TO.rel]: [{ id: ME, persistedAs: "Person", displayLabel: "Me", origin: "https://site.test" }],
+					audience: [{ id: "g1", persistedAs: "Group", displayLabel: "dev-group" }],
+				},
+			}),
+			NOTE,
+		);
+		expect(reached.actor).toEqual({ address: { persistedAs: "Person", id: ME }, text: "Me", origin: "https://site.test" });
+		expect(reached.scope).toEqual({ address: { persistedAs: "Group", id: "g1" }, text: "dev-group" });
+		expect(cardModel(note({}), NOTE).actor, "the author property, where the caller doesn't read the record").toEqual({ text: ME, origin: "https://site.test" });
+	});
+
+	it("marks a private or opened record, and states its time and whether it was edited", () => {
+		expect(cardModel(note({}), NOTE).access, "a public record").toBeUndefined();
+		expect(cardModel(note({}, { accessLevel: Access.private }), NOTE).access).toBe(Access.private);
+		expect(cardModel(note({}), NOTE).time).toEqual({ iso: AT, edited: false });
+		expect(cardModel(note({}, { updated: "2026-11-28T11:00:00.000Z" }), NOTE).time?.edited).toBe(true);
+	});
+
+	it("shows the body's excerpt, without a headline its text opens with, else a summary of the record's fields", () => {
+		const withBody = cardModel(
+			note({ body: { text: "Retries now record each attempt.", mediaType: "text/markdown", truncated: true, totalChars: 900 } }, { name: "Retries now record each…" }),
+			NOTE,
+		);
+		expect(withBody.body).toEqual({ text: "Retries now record each attempt.", truncated: true });
+		expect(withBody.headline, "the name the body opens with").toBeUndefined();
+		expect(withBody.summary).toEqual([]);
+		const bare = cardModel(note({}, { seqPath: "0.1.2", startedAtTime: AT, endedAtTime: AT }), NOTE);
+		expect(bare.summary.length).toBeLessThanOrEqual(MAX_SUMMARY_FIELDS);
+		expect(bare.summary.map(({ field }) => field)).not.toContain("id");
+	});
+
+	it("counts each tally that holds a record, and marks the caller's own", () => {
+		const model = cardModel(note({ tallies: { narrate: { total: 2 }, measure: { total: 0 } } }), NOTE);
+		expect(model.counts).toEqual([{ id: "narrate", label: "Replies", total: 2, saturated: false, mine: false, buckets: undefined }]);
+	});
+
+	it("refuses a record that doesn't carry its card", () => {
+		expect(() => cardOf({ "@id": "record:note/n1" })).toThrow(`carries its card under ${CARD_KEY}`);
+	});
+});
