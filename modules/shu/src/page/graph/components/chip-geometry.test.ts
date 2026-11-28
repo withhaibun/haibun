@@ -3,7 +3,7 @@
  * inside the chip, that the label clears it, and that adding a badge does not move the node's point off the chip.
  */
 import { describe, expect, it } from "vitest";
-import { avatarLeadX, chipGeometry } from "./troika-label.js";
+import { avatarLeadX, chipGeometry, compactChipGeometry } from "./troika-label.js";
 
 const FONT = 10;
 /** A measured label, as troika reports it: anchorX left / anchorY top, so it starts at the origin and flows right + down. */
@@ -66,5 +66,20 @@ describe("chipGeometry", () => {
 		expect(short.glow.w).toBeGreaterThan(short.w);
 		expect(short.glow.h).toBeGreaterThan(short.h);
 		expect(long.glow.w - long.w).toBeCloseTo(short.glow.w - short.w, 6); // the reach is the same on both, though one chip is ten times wider
+	});
+});
+
+describe("compactChipGeometry", () => {
+	it("draws an unlabelled chip as a centred square with hairline border and symmetric glow", () => {
+		const g = compactChipGeometry(FONT);
+		expect(g.w).toBe(g.h);
+		expect(g.w).toBeGreaterThan(FONT);
+		expect(g.cx).toBe(0);
+		expect(g.cy).toBe(0);
+		expect(g.badge).toBeUndefined();
+		expect(g.border.w).toBeGreaterThan(g.w);
+		expect(g.border.h).toBeGreaterThan(g.h);
+		expect(g.glow.w).toBeGreaterThan(g.w);
+		expect(g.glow.h).toBe(g.glow.w);
 	});
 });

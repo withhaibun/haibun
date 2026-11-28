@@ -18,7 +18,7 @@ import { SETTINGS_GROUP, type TSettingsGroup } from "../../../domains/elements.j
 export const SETTINGS_GROUPS: ReadonlyArray<{ group: TSettingsGroup; glyph: string; title: string }> = [
 	// How the graph is laid out is one choice made of several: which way it is faced, what it reads as, how it gathers,
 	// and what places depth. Split across three icons a reader set one and went looking for the next.
-	{ group: SETTINGS_GROUP.layout, glyph: "∠", title: "layout: orientation, the view, grouping, depth" },
+	{ group: SETTINGS_GROUP.layout, glyph: "∠", title: "layout: orientation, the view, grouping, depth, labels" },
 	{ group: SETTINGS_GROUP.filters, glyph: "∇", title: "filters: types, properties, limits" },
 	{ group: SETTINGS_GROUP.scenes, glyph: "☆", title: "scenes: save this way of looking, return to one" },
 ];

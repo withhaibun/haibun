@@ -183,6 +183,7 @@ export class SceneLayout {
 			},
 			setGanttAdornment: (_adornment: Adornment) => undefined,
 			setGanttShapeSig: () => undefined,
+			zFactor: () => this.renderType.zFactor,
 			laneZ: (id) => this.renderType.lanePlacement(id)?.z,
 			lanePinXY: (id) => {
 				const lp = this.renderType.lanePlacement(id);

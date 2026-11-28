@@ -18,10 +18,17 @@
 
 import { nothing, type TemplateResult } from "lit";
 import { mapGraphToSeq, mapGraphToSeqLayout, type TSeqModel, type SeqNode, type SeqEdge, type SeqLayout, type TSeqMapOptions } from "../derivations/sequence-model.js";
-import { layeredPositions, type LayeredDirection, LAYERED_MIN_FLOW_SPAN } from "../derivations/layered-solver.js";
+import { layeredPositions, type LayeredDirection, LAYERED_MIN_FLOW_SPAN, LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
+import { GRAPH_LINK_CURVATURE } from "../derivations/ego-layout.js";
+import { linkKey } from "../derivations/model-hash.js";
+import { DEFAULT_SPINE_RELATIONS, spineLayout, spineLinkCurvature, spineLinkWidth, type TSpineModel, type TSpineRelations } from "../derivations/spine-layout.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
 import type { GanttTarget } from "../derivations/gantt-layout.js";
+import { linkEndId, type FGLink } from "../domains/graph-types.js";
 import { VIEW, type ViewType, REFRAME, type ReframeMode, FRAME, type FrameMove } from "../domains/views.js";
+
+/** Default line width for views that draw uniform edges. */
+export const DEFAULT_LINK_WIDTH = 0.5;
 
 /** Sentinel a render type's `controls()` returns when it doesn't add a control to the shared control bar (lit's no-render value). */
 type ControlsFragment = TemplateResult | typeof nothing;
@@ -49,7 +56,12 @@ export type RenderTypeDeps = {
 /** The data the SequenceRenderType reads to derive its actors/messages + lane layout: the visible graph (nodes + edges,
  *  with each node's merged role + recorded time), the human form of an edge predicate, and the display label for a
  *  participant id. Read at CALL time so the layout reflects the current model. */
-export type SeqRenderDeps = { seqNodes: () => ReadonlyArray<SeqNode>; seqEdges: () => ReadonlyArray<SeqEdge>; seqOptions: () => TSeqMapOptions };
+export type SeqRenderDeps = {
+	seqNodes: () => ReadonlyArray<SeqNode>;
+	seqEdges: () => ReadonlyArray<SeqEdge>;
+	seqOptions: () => TSeqMapOptions;
+	spineRelations?: () => TSpineRelations;
+};
 
 /** The layout options a view overrides while active. */
 export type TViewForces = { grouped?: boolean; flatten?: boolean; labelAsZ?: boolean };
@@ -103,11 +115,19 @@ export interface RenderType {
 	readonly suppressesGrouping: boolean;
 	/** This view's OWN control fragment for the shared control bar, or `nothing` when the view doesn't add controls of its own. */
 	controls(ctx: RenderTypeControlsCtx): ControlsFragment;
+	/** Depth scale factor multiplying free `depthZ` (`1` in force, `LAYERED_Z_FACTOR` in structural `{x,y}` layouts). */
+	readonly zFactor: number;
+	/** Per-link stroke width for the visual renderer. */
+	linkWidth(link: FGLink): number;
+	/** Per-link Bezier curvature for the visual renderer. */
+	linkCurvature(link: FGLink): number;
 	/** The actors + messages model for inspect()/tests (the sequence's protocol read). Present only on the sequence view. */
 	seqModel?(): TSeqModel;
 	/** The 3D sequence layout (participant lanes + per-node placement): the pillars, framing extent, and inspect read it.
 	 *  Present only on the sequence view. */
 	seqLayout?(): SeqLayout;
+	/** The spine layout model (positions, trunk sequence, branch sides, edge roles) for inspect()/tests. Present only on spine view. */
+	spineModel?(): TSpineModel;
 }
 
 abstract class BaseRenderType implements RenderType {
@@ -142,12 +162,19 @@ abstract class BaseRenderType implements RenderType {
 	readonly dragReschedules: boolean = false;
 	readonly timeIsHorizontal: boolean = false;
 	readonly hashFoldsZ: boolean = false;
+	readonly zFactor: number = 1;
 	/** Grouping controls are offered unless the view forces grouping off: the same declaration, read for the controls. */
 	get suppressesGrouping(): boolean {
 		return this.forces.grouped === false;
 	}
 	controls(_ctx: RenderTypeControlsCtx): ControlsFragment {
 		return nothing;
+	}
+	linkWidth(_link: FGLink): number {
+		return DEFAULT_LINK_WIDTH;
+	}
+	linkCurvature(_link: FGLink): number {
+		return GRAPH_LINK_CURVATURE;
 	}
 }
 
@@ -166,6 +193,7 @@ export class ForceRenderType extends BaseRenderType {
  *  hands a fresh array), the same caching the sequence uses, so per-node lanePlacement reads are fast. z stays the
  *  recorded-time depth, so the flow reads structurally in x/y while time reads in depth (the option can still flatten it). */
 class LayeredRenderType extends BaseRenderType {
+	override readonly zFactor = LAYERED_Z_FACTOR;
 	constructor(
 		readonly viewType: "td" | "lr",
 		deps: RenderTypeDeps,
@@ -281,6 +309,42 @@ export class SequenceRenderType extends BaseRenderType {
 	}
 }
 
+/** spine: general trunk-and-branch structural layout keeping every reader depth/group/colour option active. */
+class SpineRenderType extends BaseRenderType {
+	readonly viewType = VIEW.spine;
+	override readonly zFactor = LAYERED_Z_FACTOR;
+	constructor(
+		deps: RenderTypeDeps,
+		private modelDeps: SeqRenderDeps,
+	) {
+		super(deps);
+	}
+	private cacheRef?: ReadonlyArray<SeqNode>;
+	private cached?: TSpineModel;
+	spineModel(): TSpineModel {
+		const nodes = this.modelDeps.seqNodes();
+		if (this.cacheRef !== nodes || !this.cached) {
+			this.cacheRef = nodes;
+			const rels = this.modelDeps.spineRelations ? this.modelDeps.spineRelations() : DEFAULT_SPINE_RELATIONS;
+			this.cached = spineLayout(nodes, this.modelDeps.seqEdges(), rels);
+		}
+		return this.cached;
+	}
+	override lanePlacement(id: string): LanePlacement | undefined {
+		const p = this.spineModel().positions.get(id);
+		return p ? { x: p.x, y: p.y } : undefined;
+	}
+	private edgeInfo(link: FGLink) {
+		return this.spineModel().edgeRoles.get(linkKey({ source: linkEndId(link.source), target: linkEndId(link.target), predicate: link.predicate }));
+	}
+	override linkWidth(link: FGLink): number {
+		return spineLinkWidth(this.edgeInfo(link));
+	}
+	override linkCurvature(link: FGLink): number {
+		return spineLinkCurvature(this.edgeInfo(link));
+	}
+}
+
 /** Build the registry: one RenderType per view-type, all sharing the one injected deps so the active one always reads
  *  the component's current layout-target caches. The component holds this Map and the active RenderType. */
 export const buildRenderTypeRegistry = (deps: RenderTypeDeps, seqDeps: SeqRenderDeps): Map<ViewType, RenderType> =>
@@ -290,4 +354,5 @@ export const buildRenderTypeRegistry = (deps: RenderTypeDeps, seqDeps: SeqRender
 		[VIEW.lr, new LayeredRenderType(VIEW.lr, deps, seqDeps)],
 		[VIEW.gantt, new GanttRenderType(deps)],
 		[VIEW.sequence, new SequenceRenderType(deps, seqDeps)],
+		[VIEW.spine, new SpineRenderType(deps, seqDeps)],
 	]);

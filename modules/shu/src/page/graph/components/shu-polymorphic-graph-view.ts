@@ -98,6 +98,10 @@ const PolymorphicStateSchema = z.object({
 	zBasis: z.enum(["valid", "indexed", "connections"]),
 	/** Label chips with each node's z factor (the date under a time basis, the connection count under connections) instead of its usual name/subject, to read the depth value straight off the graph. */
 	labelAsZ: z.boolean(),
+	/** Draw node text labels (false collapses chips and tokens to compact coloured markers). */
+	nodeLabels: z.boolean(),
+	/** Draw edge predicate labels along links. */
+	edgeLabels: z.boolean(),
 	/** Positions the user pinned by dragging, id → [x,y]. Persisted so a dragged layout survives a reload (a page-wide layout choice). */
 	pins: z.record(z.string(), z.tuple([z.number(), z.number()])),
 	/** Keep the active (selected) node centred and readable through selection changes and re-layouts. */
@@ -123,6 +127,8 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 	groupBy: "type",
 	zBasis: "valid",
 	labelAsZ: false,
+	nodeLabels: true,
+	edgeLabels: true,
 	pins: {},
 	follow: false,
 	prune: false,
@@ -146,7 +152,22 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicStateSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** Layout choices persist across reloads (ShuElement.persistFields; singleton key). */
-	static persistFields = ["viewType", "flatten", "grouped", "groupBy", "zBasis", "labelAsZ", "pins", "follow", "prune", "readAsDocument", "dl", "showControls"] as const;
+	static persistFields = [
+		"viewType",
+		"flatten",
+		"grouped",
+		"groupBy",
+		"zBasis",
+		"labelAsZ",
+		"nodeLabels",
+		"edgeLabels",
+		"pins",
+		"follow",
+		"prune",
+		"readAsDocument",
+		"dl",
+		"showControls",
+	] as const;
 
 	// Control-bar inputs the scene derives from its data/layout (via graph-scene-changed): the axes that vary with the
 	// data. type + role are always offered, so they seed the pre-data render; suppressesGrouping is false in the force view.
@@ -513,6 +534,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			groupBy: s.groupBy,
 			zBasis: s.zBasis,
 			labelAsZ: s.labelAsZ,
+			nodeLabels: s.nodeLabels,
+			edgeLabels: s.edgeLabels,
 			follow: s.follow,
 			prune: s.prune,
 			readAsDocument: s.readAsDocument,

@@ -92,8 +92,11 @@ type ChipDeps = {
 	borderColor: string; // the chip's own edge, so a pale type colour still has a shape against a light page
 	highlightColor: string; // the colour the active-node glow is drawn in when the chip wears one (setHighlighted)
 	avatar?: string; // the type's initials, badged at the chip's leading edge; absent for a chip without a type to show
+	showLabel: boolean; // false collapses the chip to a compact coloured marker centred on its point
 	laidOut: () => void; // called each time the chip is laid out from measured text, which arrives off the main thread, so a resting scene draws it
 };
+/** Side length (in fontSize units) of the square marker drawn when labels are hidden. */
+const COMPACT_SIZE = 1.35;
 /** Background padding around the measured text, in fontSize units. */
 const PAD_X = 0.55;
 const PAD_Y = 0.32;
@@ -142,6 +145,19 @@ export function chipGeometry(textBounds: readonly [number, number, number, numbe
 	};
 }
 
+/** A compact chip without its label text or badge: a square marker centred on the node's point. */
+export function compactChipGeometry(fontSize: number): ChipGeometry {
+	const side = fontSize * COMPACT_SIZE;
+	return {
+		w: side,
+		h: side,
+		cx: 0,
+		cy: 0,
+		border: { w: side + fontSize * BORDER_WIDTH * 2, h: side + fontSize * BORDER_WIDTH * 2 },
+		glow: { w: side + side * GLOW_SPREAD, h: side * (1 + GLOW_SPREAD) },
+	};
+}
+
 /** Build a chip visual: a solid type-coloured background quad behind an avatar badge and an SDF text label, the node's
  *  exact point at the chip's TOP-LEFT corner (content flows right + down, so the point stays eyeball-able against the
  *  axes). sync() builds the SDF on troika's worker and, when done, sizes the background to the measured content. */
@@ -160,8 +176,8 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 	const bg = new three.Mesh(sharedPlane, bgMaterial);
 	bg.renderOrder = d.renderOrder + 1;
 
-	// The chip's glow sizes to its measured box, which the async text layout supplies; a glow built before that sizes
-	// itself on the next layout.
+	// The chip's glow sizes to its measured box, which the async text layout supplies (or compact geometry when unlabelled);
+	// a glow built before that sizes itself on the next layout.
 	let box: { w: number; h: number; cx: number; cy: number } | undefined;
 	const glow = new MarkGlow(
 		() => {
@@ -176,6 +192,15 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 		},
 	);
 
+	const applyGeometry = (g: ChipGeometry) => {
+		bg.scale.set(g.w, g.h, 1);
+		bg.position.set(g.cx, g.cy, 0);
+		border.scale.set(g.border.w, g.border.h, 1);
+		border.position.set(g.cx, g.cy, 0);
+		box = { w: g.glow.w, h: g.glow.h, cx: g.cx, cy: g.cy };
+		if (glow.isLit) glow.set(true, FULL_BURN);
+	};
+
 	const makeText = (content: string, color: string, renderOrder: number) => {
 		const t = depthlessText(content, { fontSize: d.fontSize, color, renderOrder, anchor: CHIP_ANCHOR });
 		t.outlineWidth = CHIP_OUTLINE;
@@ -183,11 +208,11 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 		return t;
 	};
 
-	const text = makeText(label, d.textColor, d.renderOrder + 2);
+	const text = d.showLabel ? makeText(label, d.textColor, d.renderOrder + 2) : undefined;
 
 	// The badge sets itself apart by its surface alone, a plain block beside the type-coloured body, so the initials keep
 	// the label's own dark colour and don't need a second colour per type.
-	const avatarText = d.avatar ? makeText(d.avatar, AVATAR_TEXT_COLOR, d.renderOrder + 3) : undefined;
+	const avatarText = d.showLabel && d.avatar ? makeText(d.avatar, AVATAR_TEXT_COLOR, d.renderOrder + 3) : undefined;
 	let avatarBg: Obj3D | undefined;
 	let avatarMaterial: { opacity: number } | undefined;
 	if (avatarText) {
@@ -199,7 +224,7 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 	group.add(border);
 	group.add(bg);
 	if (avatarBg) group.add(avatarBg);
-	group.add(text);
+	if (text) group.add(text);
 	if (avatarText) group.add(avatarText);
 
 	const boundsOf = (t: Text): [number, number, number, number] | undefined => t.textRenderInfo?.blockBounds;
@@ -211,37 +236,36 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 	// Runs on EVERY measurement that lands, laying out from whatever is measured so far: the label's own build is never
 	// gated on the avatar's, so a chip whose badge is slow (or never measures) still draws its whole body. The badge is
 	// held at zero size until its own measurement arrives, so it never flashes at the unit plane's size.
-	const layout = () => {
-		const labelBounds = boundsOf(text);
-		if (!labelBounds) return;
-		const initials = avatarText ? boundsOf(avatarText) : undefined;
-		const leadX = initials ? avatarLeadX(initials[2] - initials[0], d.fontSize) : 0;
-		text.position.x = leadX;
-		const g = chipGeometry(labelBounds, leadX, d.fontSize);
-		bg.scale.set(g.w, g.h, 1);
-		bg.position.set(g.cx, g.cy, 0);
-		border.scale.set(g.border.w, g.border.h, 1);
-		border.position.set(g.cx, g.cy, 0);
-		if (avatarBg && g.badge) {
-			avatarBg.scale.set(g.badge.w, g.h, 1);
-			avatarBg.position.set(g.badge.cx, g.cy, 0);
+	let measuring = 0;
+	if (text) {
+		const layout = () => {
+			const labelBounds = boundsOf(text);
+			if (!labelBounds) return;
+			const initials = avatarText ? boundsOf(avatarText) : undefined;
+			const leadX = initials ? avatarLeadX(initials[2] - initials[0], d.fontSize) : 0;
+			text.position.x = leadX;
+			const g = chipGeometry(labelBounds, leadX, d.fontSize);
+			applyGeometry(g);
+			if (avatarBg && g.badge) {
+				avatarBg.scale.set(g.badge.w, g.h, 1);
+				avatarBg.position.set(g.badge.cx, g.cy, 0);
+			}
+			d.laidOut();
+		};
+		measuring = avatarText ? 2 : 1;
+		const landed = () => {
+			measuring--;
+			layout();
+		};
+		if (avatarText) {
+			avatarText.position.x = d.fontSize * AVATAR_PAD_X;
+			avatarBg?.scale.set(0, 0, 1);
+			avatarText.sync(landed);
 		}
-		box = { w: g.glow.w, h: g.glow.h, cx: g.cx, cy: g.cy };
-		if (glow.isLit) glow.set(true, FULL_BURN);
-		d.laidOut();
-	};
-
-	let measuring = avatarText ? 2 : 1;
-	const landed = () => {
-		measuring--;
-		layout();
-	};
-	if (avatarText) {
-		avatarText.position.x = d.fontSize * AVATAR_PAD_X;
-		avatarBg?.scale.set(0, 0, 1);
-		avatarText.sync(landed);
+		text.sync(landed);
+	} else {
+		applyGeometry(compactChipGeometry(d.fontSize));
 	}
-	text.sync(landed);
 
 	return {
 		object: group,
@@ -254,14 +278,16 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 		},
 		setHighlighted: (on, burn) => glow.set(on, burn),
 		get opacity() {
-			return text.fillOpacity;
+			return bgMaterial.opacity;
 		},
 		set opacity(o: number) {
 			borderMaterial.opacity = o;
 			bgMaterial.opacity = o;
 			if (avatarMaterial) avatarMaterial.opacity = o;
-			text.fillOpacity = o;
-			text.outlineOpacity = o; // troika drives the glyph alpha from fill/outline, not the material
+			if (text) {
+				text.fillOpacity = o;
+				text.outlineOpacity = o; // troika drives the glyph alpha from fill/outline, not the material
+			}
 			if (avatarText) {
 				avatarText.fillOpacity = o;
 				avatarText.outlineOpacity = o;
@@ -360,6 +386,7 @@ export function makeTroikaText(content: string, d: { fontSize: number; color: st
 		set opacity(o: number) {
 			t.fillOpacity = o;
 			t.outlineOpacity = o; // troika drives the glyph alpha from fill and outline, not the material
+			t.visible = o > 0;
 		},
 		get width() {
 			const bounds = t.textRenderInfo?.blockBounds;

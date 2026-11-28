@@ -2,9 +2,9 @@
 // declare them as bare literals: the render types, the camera, the data pipeline, the view, and the controls all
 // reference VIEW.* / REFRAME.*. A rename or a new view is one edit here.
 
-/** The view types the polymorphic view can render. force/td/lr are force-layout variants; gantt + sequence are time-on-z views. */
-export const VIEW = { force: "force", td: "td", lr: "lr", gantt: "gantt", sequence: "sequence" } as const;
-export const VIEW_TYPES = [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.sequence] as const;
+/** The view types the polymorphic view can render. force/td/lr/spine place x/y over recorded depth z; gantt + sequence are time-on-z views. */
+export const VIEW = { force: "force", td: "td", lr: "lr", gantt: "gantt", sequence: "sequence", spine: "spine" } as const;
+export const VIEW_TYPES = [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.sequence, VIEW.spine] as const;
 export type ViewType = (typeof VIEW_TYPES)[number];
 
 /** The views that draw every node on one lane plane with time along it: gantt and sequence. */
@@ -12,7 +12,7 @@ const LANE_VIEWS: readonly ViewType[] = [VIEW.gantt, VIEW.sequence];
 export const isLaneView = (v: ViewType): boolean => LANE_VIEWS.includes(v);
 
 /** Display label per view type: the view control renders the whole catalog from this, so every view type is always offered. */
-export const VIEW_LABELS: Record<ViewType, string> = { force: "force 3D", td: "top-down", lr: "left-right", gantt: "gantt", sequence: "sequence" };
+export const VIEW_LABELS: Record<ViewType, string> = { force: "force 3D", td: "top-down", lr: "left-right", gantt: "gantt", sequence: "sequence", spine: VIEW.spine };
 
 /** The camera aim a view queues once its layout settles: front is the force-family default; gantt + sequence frame the
  *  lane plane (gantt looks down +x with time horizontal; sequence rolls 90° so participants read across and time down). */

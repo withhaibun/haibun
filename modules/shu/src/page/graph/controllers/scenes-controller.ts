@@ -7,15 +7,26 @@
  * gate that carries every other write.
  */
 import { z } from "zod";
-import { AccessLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { AccessLevelSchema, isSubPropertyOf, LinkRelations, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { sceneRecord, sceneType, scenesOf, type TScene, type TSceneState } from "../derivations/scenes.js";
-import { fromActorEdgeLabels, getEdgeRanges, getPropertyDefinition, getRels, getTypes, toActorEdgeLabels } from "../../controllers/catalog-controller.js";
+import {
+	fromActorEdgeLabels,
+	getEdgeRanges,
+	getFieldRel,
+	getPropertyDefinition,
+	getRels,
+	getTypes,
+	instrumentationTypes,
+	toActorEdgeLabels,
+} from "../../controllers/catalog-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import type { ShuElement } from "../../components/shu-element.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { callStep, listRecords } from "../../controllers/read-controller.js";
 import { PROV_WAS_ASSOCIATED_WITH } from "@haibun/core/lib/domains/vocabularies.js";
+import { VIEW } from "../domains/views.js";
+import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 
 /** Read the durable options of the given views, keyed by tag: what a scene saves. */
 export function captureScene(views: Array<ShuElement<never> | (Element & { captureSceneState(): Record<string, unknown> })>): TSceneState {
@@ -55,6 +66,9 @@ export function saveScene(name: string, state: TSceneState, why: string): Promis
 /** The scene every deployment has: what it exchanged with what, and under what authority. */
 export const NETWORK_SCENE = "network";
 
+/** The scene every deployment recording actuality traces has: steps, substeps, attachments, and context anchors on a spine. */
+export const ACTUALITY_SCENE = "actuality";
+
 /** The vocabulary that marks a type as part of an exchange: who acted, and what they were allowed. `sec:` is the
  *  capability and key vocabulary; `prov:wasAssociatedWith` is the actor of an activity, which is what a request and a
  *  step each name. A type is in by what it declares, so one added later for this purpose is in without an edit here. */
@@ -93,15 +107,75 @@ export function networkSceneTypes(): string[] {
 	return [...new Set([...seed, ...reached])].filter((label) => getTypes().includes(label)).sort();
 }
 
+const edgeEntriesOf = (label: string): Array<[string, string[]]> => {
+	const ranges = getEdgeRanges(label);
+	return ranges === undefined ? [] : Object.entries(ranges);
+};
+
+/**
+ * The types the built-in actuality scene shows, derived from the site's declarations:
+ * 1) instrumentation spine seeds declaring `precededBy` or self-referential `isPartOf`;
+ * 2) 1-hop incoming attachments targeting those seeds via `isPartOf` or `wasGeneratedBy`;
+ * 3) 1-hop concrete context targets reached directly from the seeds.
+ */
+export function actualitySceneTypes(): string[] {
+	const declaredList = getTypes();
+	const declared = new Set(declaredList);
+	const inst = instrumentationTypes();
+	const seeds = declaredList.filter((label) => {
+		if (!inst.has(label)) return false;
+		return edgeEntriesOf(label).some(([edgeName, targets]) => {
+			const rel = getFieldRel(label, edgeName);
+			if (rel === undefined) return false;
+			return isSubPropertyOf(rel, LinkRelations.PRECEDED_BY.rel) || (isSubPropertyOf(rel, LinkRelations.PART_OF.rel) && targets.includes(label));
+		});
+	});
+	if (seeds.length === 0) return [];
+	const seedSet = new Set(seeds);
+	const attachments = declaredList.filter((label) =>
+		edgeEntriesOf(label).some(([edgeName, targets]) => {
+			const rel = getFieldRel(label, edgeName);
+			if (rel === undefined) return false;
+			const attaches = isSubPropertyOf(rel, LinkRelations.PART_OF.rel) || isSubPropertyOf(rel, LinkRelations.WAS_GENERATED_BY.rel);
+			return attaches && targets.some((t) => seedSet.has(t));
+		}),
+	);
+	const anchors = seeds.flatMap((seed) =>
+		edgeEntriesOf(seed)
+			.flatMap(([, targets]) => targets)
+			.filter((target) => target !== RESOURCE_LABEL && declared.has(target)),
+	);
+	return [...new Set([...seeds, ...attachments, ...anchors])].sort();
+}
+
+const typeOverrides = (types: readonly string[]): Record<string, boolean> => {
+	const shown = new Set(types);
+	return Object.fromEntries(getTypes().map((type) => [type, shown.has(type)]));
+};
+
 /** The scenes a deployment always has, whatever anyone saved. Their state is derived, so it is right for this site. */
 export function builtInScenes(): TScene[] {
-	const types = networkSceneTypes();
-	if (types.length === 0) return [];
-	// Every type is named, the exchange shown and the rest hidden. Naming only what to show leaves whatever is visible
-	// by default visible beside it, and the scene reads as the whole graph with the exchange added to it.
-	const shown = new Set(types);
-	const overrides = Object.fromEntries(getTypes().map((type) => [type, shown.has(type)]));
-	return [{ id: NETWORK_SCENE, state: { [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: "sequence" }, "shu-graph-filter": { overrides } } }];
+	const scenes: TScene[] = [];
+	const netTypes = networkSceneTypes();
+	if (netTypes.length > 0) {
+		// Every type is named, the exchange shown and the rest hidden. Naming only what to show leaves whatever is visible
+		// by default visible beside it, and the scene reads as the whole graph with the exchange added to it.
+		scenes.push({
+			id: NETWORK_SCENE,
+			state: { [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.sequence, nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(netTypes) } },
+		});
+	}
+	const actTypes = actualitySceneTypes();
+	if (actTypes.length > 0) {
+		scenes.push({
+			id: ACTUALITY_SCENE,
+			state: {
+				[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.spine, nodeLabels: false, edgeLabels: false },
+				[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(actTypes), perTypeLimit: MAX_PER_TYPE_LIMIT },
+			},
+		});
+	}
+	return scenes;
 }
 
 /** The scenes saved here, newest first, which a reader picks among. */

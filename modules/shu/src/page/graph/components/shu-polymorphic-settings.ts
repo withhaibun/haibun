@@ -103,8 +103,8 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	}
 
 	override render(): TemplateResult {
-		// One group holds how the graph is laid out: what it reads as and how it gathers, then what places its depth.
-		if (this.group === "layout") return html`${this.renderLayout()}${this.renderDepth()}`;
+		// One group holds how the graph is laid out: what it reads as and how it gathers, what places its depth, and its labels.
+		if (this.group === "layout") return html`${this.renderLayout()}${this.renderDepth()}${this.renderLabels()}`;
 		return this.renderScenes();
 	}
 
@@ -166,6 +166,19 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	 *  control would offer a choice that cannot be made: one test, used by every option that a view can settle. */
 	private offers(option: keyof TViewForces): boolean {
 		return this.forces[option] === undefined;
+	}
+
+	/** Labels: whether node chips and edge predicates show text on the canvas. */
+	private renderLabels(): TemplateResult {
+		const o = this.options;
+		return html`
+			<shu-field label="node labels" trailing>
+				<input type="checkbox" data-testid=${IDS.NODE_LABELS} .checked=${o.nodeLabels} @change=${(e: Event) => this.onChange({ nodeLabels: (e.target as HTMLInputElement).checked })}>
+			</shu-field>
+			<shu-field label="edge labels" trailing>
+				<input type="checkbox" data-testid=${IDS.EDGE_LABELS} .checked=${o.edgeLabels} @change=${(e: Event) => this.onChange({ edgeLabels: (e.target as HTMLInputElement).checked })}>
+			</shu-field>
+		`;
 	}
 
 	/** ☆ scenes: return to a saved way of looking, or name and save this one. */

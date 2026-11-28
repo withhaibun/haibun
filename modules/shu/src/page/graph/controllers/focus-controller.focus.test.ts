@@ -8,7 +8,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PolymorphicFocus, type FocusDeps } from "./focus-controller.js";
 import type { TGraphPreview } from "../derivations/focus-policy.js";
-import type { FGLink, FGNode, NodeVisual } from "../domains/graph-types.js";
+import type { FGLink, FGNode, LabelVisual, NodeVisual } from "../domains/graph-types.js";
 
 const TIERS = { full: 1, dimmed: 0.15, resting: 0.6 };
 /** A hover pop past this reads as huge rather than readable. */
@@ -29,19 +29,34 @@ const visual = (): NodeVisual => {
 	return v;
 };
 
+const labelVisual = (text: string): LabelVisual => ({
+	object: { position: { x: 0, y: 0, z: 0, set: () => undefined }, scale: { x: 1, y: 1, z: 1, set: () => undefined }, renderOrder: 0 },
+	text,
+	color: "#555555",
+	opacity: 1,
+	width: 10,
+	faceCamera: () => undefined,
+	dispose: () => undefined,
+});
+
 /** The canvas a line colour is normalised through, which jsdom doesn't paint: the colour falls back to its resting grey. */
 beforeAll(() => vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null));
 
 /** Messages linked as a mailbox links them: b replies to a, c references a, d references e. */
-function mailbox(over: { worldPerPx?: number } = {}) {
+function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean } = {}) {
 	const node = (id: string, type: string, x: number): FGNode => ({ id, name: id, type, x, y: x / 2, z: 0, __k: 1, __baseScale: { x: 1, y: 1 }, __visual: visual() });
 	const nodes = [node("a", "Email", 0), node("b", "Email", 40), node("c", "Email", -40), node("d", "Email", 80), node("e", "Email", -80), node("p", "Person", 120)];
 	const links: FGLink[] = [
-		{ source: "b", target: "a", predicate: "inReplyTo" },
-		{ source: "c", target: "a", predicate: "references" },
-		{ source: "d", target: "e", predicate: "references" },
+		{ source: "b", target: "a", predicate: "inReplyTo", __label: labelVisual("inReplyTo") },
+		{ source: "c", target: "a", predicate: "references", __label: labelVisual("references") },
+		{ source: "d", target: "e", predicate: "references", __label: labelVisual("references") },
 	];
-	const state = { selected: null as string | null, hovered: null as string | null, preview: null as TGraphPreview | null };
+	const state = {
+		selected: null as string | null,
+		hovered: null as string | null,
+		preview: null as TGraphPreview | null,
+		edgeLabels: over.edgeLabels === undefined ? true : over.edgeLabels,
+	};
 	const deps = {
 		focusId: () => state.selected ?? state.hovered,
 		selectedId: () => state.selected,
@@ -59,6 +74,7 @@ function mailbox(over: { worldPerPx?: number } = {}) {
 		disjointEdgeColor: () => "#c00000",
 		edgeLineColor: () => "#888888",
 		edgeLabelColor: () => "#555555",
+		edgeLabels: () => state.edgeLabels,
 		focusTextPx: () => 13,
 		glowRamp: () => ["#ffcc88"],
 		nodeTiers: TIERS,
@@ -169,5 +185,26 @@ describe("the hovered chip's pop", () => {
 		state.hovered = null;
 		focus.applyFocus();
 		expect(byId("a").__k).toBe(1);
+	});
+});
+
+describe("edge label visibility", () => {
+	it("shows edge labels by focus tier when edgeLabels is enabled, and hides all of them when disabled", () => {
+		const { focus, state, links } = mailbox({ edgeLabels: true });
+		const labelOpacities = () => links.map((l) => l.__label?.opacity);
+		focus.applyFocus();
+		expect(labelOpacities(), "at rest all edge labels show at resting opacity").toEqual([TIERS.resting, TIERS.resting, TIERS.resting]);
+
+		state.selected = "a";
+		focus.applyFocus();
+		expect(labelOpacities(), "incident edge labels brighten, non-incident dim").toEqual([TIERS.full, TIERS.full, TIERS.dimmed]);
+
+		state.edgeLabels = false;
+		focus.applyFocus();
+		expect(labelOpacities(), "disabling edgeLabels hides every label even under focus").toEqual([0, 0, 0]);
+
+		state.selected = null;
+		focus.applyFocus();
+		expect(labelOpacities(), "disabled edgeLabels stays hidden at rest").toEqual([0, 0, 0]);
 	});
 });

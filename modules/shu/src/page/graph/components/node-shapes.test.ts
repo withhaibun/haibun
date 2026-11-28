@@ -79,7 +79,7 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 		}
 	}
 	const three = { Mesh, BoxGeometry, MeshBasicMaterial } as unknown as ShapeThree;
-	return { deps: { three, makeLabel, textColor: "#111", sceneTextColor: "#eee", borderColor: "#ccc", renderOrder: 20 }, labels };
+	return { deps: { three, makeLabel, textColor: "#111", sceneTextColor: "#eee", borderColor: "#ccc", renderOrder: 20, showLabel: true }, labels };
 };
 
 describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
@@ -116,5 +116,16 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect((paintMarkScene(boxMark(40), deps).object as unknown as RecBox).geometry.d).toBe(40);
 		expect(() => paintMarkScene(chipMark(), deps)).toThrow(/troika chip/);
 		expect(() => paintMarkScene(chipMark({ kind: "mesh" }), deps)).toThrow(/not implemented/);
+	});
+
+	it("boxShape omits its child label when showLabel is false while preserving the coloured box geometry", () => {
+		const { deps, labels } = harness();
+		const painted = boxShape(boxMark(40), { ...deps, showLabel: false });
+		const box = painted.object as unknown as RecBox;
+		expect(box.geometry).toMatchObject({ w: GANTT_BAR_D, h: GANTT_BAR_H, d: 40 });
+		expect(box.material.color).toBe("colour:Task");
+		expect(painted.labels).toEqual([]);
+		expect(labels).toEqual([]);
+		expect(box.children).toEqual([]);
 	});
 });

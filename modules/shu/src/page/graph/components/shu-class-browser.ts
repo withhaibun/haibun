@@ -62,7 +62,7 @@ type VertexData = Record<string, unknown>;
 
 /** The browser's fixed layout: the schema is a small, timeless graph: one force layout, grouped by @type so the
  *  vocabulary reads as its two containers. It doesn't persist layout choices; the only persisted state is the chip scope. */
-const BROWSER_CONFIG = { viewType: VIEW.force, flatten: false, grouped: true, groupBy: "type", zBasis: "valid", labelAsZ: false } as const;
+const BROWSER_CONFIG = { viewType: VIEW.force, flatten: false, grouped: true, groupBy: "type", zBasis: "valid", labelAsZ: false, nodeLabels: true, edgeLabels: true } as const;
 
 const FILTER_SCOPE = "class-browser";
 

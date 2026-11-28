@@ -34,8 +34,8 @@ import { CameraController } from "../controllers/camera-controller.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
 import { EgoOverlay, type EgoThree } from "./ego-overlay.js";
-import { GRAPH_LINK_CURVATURE } from "../derivations/ego-layout.js";
 import { sceneDataHash, visibleGraph, type TSceneData } from "../derivations/scene-data.js";
+import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { RenderContext } from "./render-context.js";
@@ -47,6 +47,8 @@ import {
 	actorTypesFor,
 	fromActorEdgeLabels,
 	ganttTimeFieldsFor,
+	getEdgeRelMap,
+	hasCatalog,
 	relationOfPredicate,
 	roleEdgeLabels,
 	roleNounFor,
@@ -119,6 +121,10 @@ export interface GraphSceneConfig {
 	groupBy: GroupKeyMode;
 	zBasis: "valid" | "indexed" | "connections";
 	labelAsZ: boolean;
+	/** Draw text labels on node marks; false collapses chips and tokens to compact coloured markers. */
+	nodeLabels: boolean;
+	/** Draw predicate labels along edges; false hides them from the canvas. */
+	edgeLabels: boolean;
 	/** Keep the active (selected) node centred and readable: every selection change and every settle re-frames its
 	 *  local context (the node + its 1-hop neighbours), keeping the user's orbit. */
 	follow: boolean;
@@ -175,6 +181,7 @@ const LINK_OPACITY = 0.55; // resting edge opacity; focus raises incident edges 
 // layout: rather than a per-node reheat that keeps the whole graph wiggling. A layout change (flatten / dag / group /
 // type-filter) coalesces longer so rapid toggles collapse into ONE transition, then animates as a controlled tween.
 const DATA_DEBOUNCE_MS = 500;
+const WAKE_LABEL: TWakeCause = "label";
 // The scene renders on demand: a discrete change (data, selection, resize, theme) is drawn on the next frame, and then
 // the scene idles. A change made between gate ticks is seen by the next tick, which starts the renderer's loop, and the
 // renderer draws before the tick after it stops the loop: two ticks draw one frame. A motion (layout settle, tween,
@@ -236,8 +243,8 @@ export interface FGInstance {
 	nodeThreeObject(fn: (n: FGNode) => unknown): FGInstance;
 	linkColor(fn: (l: FGLink) => string): FGInstance;
 	linkOpacity(o: number): FGInstance;
-	linkWidth(w: number): FGInstance;
-	linkCurvature(c: number): FGInstance;
+	linkWidth(w: number | ((l: FGLink) => number)): FGInstance;
+	linkCurvature(c: number | ((l: FGLink) => number)): FGInstance;
 	linkThreeObjectExtend(v: boolean): FGInstance;
 	linkThreeObject(fn: (l: FGLink) => unknown): FGInstance;
 	linkPositionUpdate(fn: (obj: unknown, coords: { start: { x: number; y: number; z: number }; end: { x: number; y: number; z: number } }, link: FGLink) => void): FGInstance;
@@ -279,6 +286,8 @@ const DEFAULT_CONFIG: GraphSceneConfig = {
 	groupBy: "type",
 	zBasis: "valid",
 	labelAsZ: false,
+	nodeLabels: true,
+	edgeLabels: true,
 	follow: false,
 	prune: false,
 	readAsDocument: false,
@@ -366,6 +375,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 	private get labelAsZ(): boolean {
 		return this.effective.labelAsZ;
+	}
+	private get nodeLabels(): boolean {
+		return this.effective.nodeLabels;
+	}
+	private get edgeLabels(): boolean {
+		return this.effective.edgeLabels;
 	}
 	private get groupBy(): GroupKeyMode {
 		return this.config.groupBy;
@@ -469,6 +484,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.ganttAdornment = a;
 		},
 		setGanttShapeSig: (sig) => this.setGanttShapeSig(sig),
+		zFactor: () => this.renderType.zFactor,
 		// THE crux: node-z reads the SAME RenderType.lanePlacement the force lane-y reads (layoutForFeed), so the
 		// force target and the data-assigned z come from one source and can't diverge mid-settle.
 		laneZ: (id) => this.renderType.lanePlacement(id)?.z,
@@ -503,6 +519,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		disjointEdgeColor: () => this.disjointEdgeColor,
 		edgeLineColor: () => this.edgeLineColor,
 		edgeLabelColor: () => this.edgeLabelColor,
+		edgeLabels: () => this.edgeLabels,
 		focusTextPx: () => this.focusTextPx,
 		glowRamp: () => this.glowRamp,
 		nodeTiers: NODE_TIERS,
@@ -538,6 +555,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				labelOf: (participantId) => seqLabelOf(participantId, this.nodeMap.get(participantId), roleNounFor),
 				actorEdges: { from: fromActorEdgeLabels(), to: toActorEdgeLabels() },
 			}),
+			spineRelations: () => (hasCatalog() ? spineRelationsFrom(getEdgeRelMap()) : DEFAULT_SPINE_RELATIONS),
 		},
 	);
 	private get renderType(): RenderType {
@@ -783,8 +801,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (this.graph) this.scheduleData();
 	}
 
-	/** Patch the layout choices. Owns the reframe + node-rebuild decisions a view/z/label change entails, then repaints:
-	 *  a label-as-z change re-renders chip text only (data path); every other change is a layout transition (tween path). */
+	/** Patch the layout choices. Owns the reframe + node-rebuild + label decisions a config change entails, then repaints:
+	 *  node/depth-label changes rebuild visuals via the data path, edge-label changes re-style in place, and layout changes
+	 *  trigger a tweened relayout. */
 	setConfig(patch: Partial<GraphSceneConfig>): void {
 		const prev = this.config;
 		this.config = { ...prev, ...patch };
@@ -793,45 +812,45 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.emitSceneChanged();
 			return;
 		}
-		if (patch.viewType !== undefined && patch.viewType !== prev.viewType) {
-			const prevType = this.renderTypes.get(prev.viewType) ?? this.renderTypes.get(VIEW.force);
+		const nextView = patch.viewType;
+		const viewChanged = nextView !== undefined && nextView !== prev.viewType;
+		const prevType = viewChanged ? (this.renderTypes.get(prev.viewType) ?? this.renderTypes.get(VIEW.force)) : undefined;
+		if (viewChanged) {
 			// A view built on ACTORS needs its actors: a hidden actor type leaves the exchange without a participant, so
 			// choosing the view reveals them, exactly as it settles the layout options it cannot honour.
 			if (this.renderType.needsActors) this.revealActorTypes();
 			// The new view may force options the old one honoured (a lane view settles grouping, flatten and label-as-depth),
 			// so the enclosures and the chip text both still show the view being left.
 			if (this.renderType.forces.grouped === false) this.enclosureCtl.clearEnclosures();
-			if ((prevType?.forces.labelAsZ ?? this.config.labelAsZ) !== this.labelAsZ) this.nodeRebuildPending = true;
 			const nextMode = this.renderType.reframeMode();
 			if (prevType && nextMode !== prevType.reframeMode()) this.cameraCtl.camera.queueFrame(nextMode);
 			// Crossing a node-shape boundary (chip ↔ gantt bar ↔ sequence activation bar) must rebuild the lib's identity-cached
-			// node objects; a force↔td↔lr switch keeps the chips and must not.
-			if (viewChangeRebuildsNodes(prev.viewType, patch.viewType)) this.nodeRebuildPending = true;
+			// node objects; a force↔td↔lr↔spine switch keeps the chips and must not.
+			if (viewChangeRebuildsNodes(prev.viewType, nextView)) this.nodeRebuildPending = true;
+			this.graph?.linkWidth((l) => this.renderType.linkWidth(l)).linkCurvature((l) => this.renderType.linkCurvature(l));
 		}
 		if (patch.follow !== undefined && patch.follow && !prev.follow && this.activeSubject) this.cameraCtl.follow(this.activeSubject); // turning follow on centres the active node at once
-		if (patch.readAsDocument !== undefined && patch.readAsDocument !== prev.readAsDocument) {
-			// Showing or hiding the reading changes one attribute on a region the renderer already keeps current: the
-			// model and the layout don't move, so this re-renders the template and stops there.
-			this.requestUpdate();
-			this.emitSceneChanged();
-			return;
-		}
-		if (patch.prune !== undefined && patch.prune !== prev.prune) {
-			// A node-set change is the data path (the layout keeps placed nodes and settles the difference), never a re-layout.
-			this.scheduleData();
-			this.emitSceneChanged();
-			return;
-		}
-		if (patch.zBasis !== undefined && patch.zBasis !== prev.zBasis && this.labelAsZ) this.nodeRebuildPending = true;
-		if (patch.labelAsZ !== undefined && patch.labelAsZ !== prev.labelAsZ) {
-			this.nodeRebuildPending = true; // the chip text changes → re-run the shape factory for every node
-			this.scheduleData();
-			this.emitSceneChanged();
-			return;
+		if (patch.readAsDocument !== undefined && patch.readAsDocument !== prev.readAsDocument) this.requestUpdate();
+		const zBasisChanged = patch.zBasis !== undefined && patch.zBasis !== prev.zBasis;
+		if (zBasisChanged && this.labelAsZ) this.nodeRebuildPending = true;
+		const prevLabelAsZ = prevType?.forces.labelAsZ === undefined ? prev.labelAsZ : prevType.forces.labelAsZ;
+		const labelAsZChanged = (patch.labelAsZ !== undefined && patch.labelAsZ !== prev.labelAsZ) || (viewChanged && prevLabelAsZ !== this.labelAsZ);
+		const nodeLabelsChanged = patch.nodeLabels !== undefined && patch.nodeLabels !== prev.nodeLabels;
+		const edgeLabelsChanged = patch.edgeLabels !== undefined && patch.edgeLabels !== prev.edgeLabels;
+		if (nodeLabelsChanged || labelAsZChanged) this.nodeRebuildPending = true; // the chip text/geometry changes → re-run the shape factory for every node
+		if (edgeLabelsChanged) {
+			this.focusCtl.applyFocus();
+			this.markDirty(WAKE_LABEL);
 		}
 		// Tear the boxes down at once when grouping turns off or its axis changes; the next geometry pass draws the new set.
 		if ((patch.grouped !== undefined && !this.groupingActive()) || patch.groupBy !== undefined) this.enclosureCtl.clearEnclosures();
-		this.relayout();
+		const flattenChanged = patch.flatten !== undefined && patch.flatten !== prev.flatten;
+		const groupedChanged = patch.grouped !== undefined && patch.grouped !== prev.grouped;
+		const groupByChanged = patch.groupBy !== undefined && patch.groupBy !== prev.groupBy;
+		const layoutChanged = viewChanged || flattenChanged || groupedChanged || groupByChanged || zBasisChanged;
+		const pruneChanged = patch.prune !== undefined && patch.prune !== prev.prune;
+		if (layoutChanged) this.relayout();
+		else if (pruneChanged || nodeLabelsChanged || labelAsZChanged) this.scheduleData();
 		this.emitSceneChanged();
 	}
 
@@ -1012,7 +1031,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 						borderColor: NODE_BORDER_COLOR,
 						highlightColor: this.activeHighlightColor,
 						avatar: typeAvatar(mark.type),
-						laidOut: () => this.markDirty("label"),
+						showLabel: this.nodeLabels,
+						laidOut: () => this.markDirty(WAKE_LABEL),
 					})
 				: spriteVisual(
 						paintMarkScene(mark, {
@@ -1022,6 +1042,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 							sceneTextColor: this.sceneTextColor, // off a chip (box label): foreground on the scene bg
 							borderColor: NODE_BORDER_COLOR,
 							renderOrder: NODE_RENDER_ORDER,
+							showLabel: this.nodeLabels,
 							headerLabel: this.renderType.capsNodeLabels,
 						}),
 						{ three, color: this.activeHighlightColor, renderOrder: NODE_RENDER_ORDER - 1 },
@@ -1087,8 +1108,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			// without rebuilding objects or reheating the layout. It doesn't hold mesh handles or clone a material per link.
 			.linkColor((l) => this.focusCtl.lineRgbaFor(l))
 			.linkOpacity(1)
-			.linkWidth(0.5)
-			.linkCurvature(GRAPH_LINK_CURVATURE)
+			.linkWidth((l) => this.renderType.linkWidth(l))
+			.linkCurvature((l) => this.renderType.linkCurvature(l))
 			.linkDirectionalParticleWidth(1.8)
 			.linkDirectionalParticleColor(() => this.particleColor)
 			// A persistent arrowhead marks each edge's direction; its colour comes from lineRgbaFor so it dims/highlights with
@@ -1105,6 +1126,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 					anchor: { x: "center", y: "middle" },
 					emphasis: false,
 				});
+				if (!this.edgeLabels) label.opacity = 0;
 				l.__label = label;
 				return label.object;
 			})

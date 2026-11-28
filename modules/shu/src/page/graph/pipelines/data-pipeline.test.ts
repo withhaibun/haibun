@@ -111,6 +111,7 @@ const placementDeps = (over: Partial<DataPipelineDeps>): DataPipelineDeps =>
 		setGanttScale: () => undefined,
 		setGanttAdornment: () => undefined,
 		setGanttShapeSig: () => undefined,
+		zFactor: () => 1,
 		laneZ: () => undefined,
 		lanePinXY: () => undefined,
 		userPinXY: () => undefined,

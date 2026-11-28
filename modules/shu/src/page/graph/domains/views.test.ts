@@ -17,11 +17,16 @@ describe("viewChangeRebuildsNodes, node-shape boundary → rebuild", () => {
 	it("rebuilds entering OR leaving gantt (chip ↔ duration bar)", () => {
 		expect(viewChangeRebuildsNodes(VIEW.force, VIEW.gantt)).toBe(true);
 		expect(viewChangeRebuildsNodes(VIEW.gantt, VIEW.lr)).toBe(true);
+		expect(viewChangeRebuildsNodes(VIEW.spine, VIEW.sequence)).toBe(true);
+		expect(viewChangeRebuildsNodes(VIEW.spine, VIEW.gantt)).toBe(true);
 	});
-	it("does NOT rebuild within the chip family (force ↔ td ↔ lr keep their chips)", () => {
+	it("does NOT rebuild within the chip family (force ↔ td ↔ lr ↔ spine keep their chips)", () => {
 		expect(viewChangeRebuildsNodes(VIEW.force, VIEW.td)).toBe(false);
 		expect(viewChangeRebuildsNodes(VIEW.td, VIEW.lr)).toBe(false);
 		expect(viewChangeRebuildsNodes(VIEW.lr, VIEW.force)).toBe(false);
+		expect(viewChangeRebuildsNodes(VIEW.force, VIEW.spine)).toBe(false);
+		expect(viewChangeRebuildsNodes(VIEW.spine, VIEW.td)).toBe(false);
+		expect(viewChangeRebuildsNodes(VIEW.spine, VIEW.force)).toBe(false);
 		expect(viewChangeRebuildsNodes(VIEW.force, VIEW.force)).toBe(false);
 	});
 });

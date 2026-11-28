@@ -130,7 +130,7 @@ describe("the force view of the mailbox", () => {
 });
 
 describe("grouping the mailbox", () => {
-	for (const viewType of [VIEW.force, VIEW.td, VIEW.lr]) {
+	for (const viewType of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) {
 		it(`draws an exclusive, packed box around each kind of node in the ${viewType} view`, () => {
 			const layout = laidOut({}, { withPeople: true });
 			layout.relayout({ grouped: true, viewType });
@@ -145,6 +145,33 @@ describe("grouping the mailbox", () => {
 		const layout = laidOut({ grouped: true }, { withPeople: true });
 		expect(extentOf(layout)).toBeGreaterThan(SPREAD);
 		expect(layout.boxes().size).toBeGreaterThan(0);
+	});
+});
+
+describe("the spine view of the mailbox", () => {
+	it("places every node on a balanced spine, keeps zBasis depth until flatten, preserves userPins, and switches back to force", () => {
+		const layout = laidOut({}, { withPeople: false });
+		layout.relayout({ viewType: VIEW.spine });
+		const spine = layout.renderType.spineModel?.();
+		expect(spine, "spine view produces a spine model").toBeDefined();
+		expect(spine?.trunkIds.length, "extracts a central spine").toBeGreaterThanOrEqual(2);
+		expect(Math.max(...layout.nodes.map((n) => Math.abs(n.z))), "keeps compressed z depth when unflattened").toBeGreaterThan(0);
+
+		layout.relayout({ flatten: true });
+		expect(
+			layout.nodes.every((n) => n.z === 0),
+			"flatten collapses z to 0",
+		).toBe(true);
+
+		const pinned = itemAt(MAILBOX.messages, 1).id;
+		layout.userPins.set(pinned, { x: 180, y: -40 });
+		layout.relayout({ flatten: false });
+		const moved = layout.nodes.find((n) => n.id === pinned);
+		expect([moved?.x, moved?.y], "userPin outranks spine placement").toEqual([180, -40]);
+
+		layout.userPins.clear();
+		layout.relayout({ viewType: VIEW.force });
+		expect(extentOf(layout)).toBeGreaterThan(SPREAD);
 	});
 });
 

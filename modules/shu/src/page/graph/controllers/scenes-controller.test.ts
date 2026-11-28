@@ -9,7 +9,8 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { html, type TemplateResult } from "lit";
 import { z } from "zod";
 import { ShuElement } from "../../components/shu-element.js";
-import { applyScene, builtInScenes, captureScene, networkSceneTypes, storedAccessLevel, NETWORK_SCENE } from "./scenes-controller.js";
+import { ACTUALITY_SCENE, actualitySceneTypes, applyScene, builtInScenes, captureScene, networkSceneTypes, storedAccessLevel, NETWORK_SCENE } from "./scenes-controller.js";
+import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { clearStoredFields } from "../../../test/setup.js";
 
 const StateSchema = z.object({ overrides: z.record(z.string(), z.boolean()).default({}), limit: z.number().default(10), hovered: z.string().optional() });
@@ -120,7 +121,7 @@ describe("the scene every deployment has", () => {
 		declareSpec(site);
 		const scene = itemAt(builtInScenes(), 0);
 		expect(scene.id).toBe(NETWORK_SCENE);
-		expect(scene.state["shu-polymorphic-graph-view"], "an exchange reads as a sequence").toEqual({ viewType: "sequence" });
+		expect(scene.state["shu-polymorphic-graph-view"], "an exchange reads as a sequence").toEqual({ viewType: "sequence", nodeLabels: true, edgeLabels: true });
 		expect(scene.state["shu-graph-filter"], "the exchange shown and everything else hidden, so the scene is the exchange rather than the graph with it added").toEqual({
 			overrides: { Endpoint: true, HttpRequest: true, Principal: true, SeqPath: true, Note: false, Email: false, Body: false },
 		});
@@ -129,5 +130,48 @@ describe("the scene every deployment has", () => {
 	it("doesn't offer a scene where a site doesn't declare an exchange", () => {
 		declareSpec({ ...site, types: ["Email"], rels: { Email: { subject: "name" } }, edgeRanges: {} } as unknown as TCatalogSpec);
 		expect(builtInScenes(), "a deployment without an exchange to show isn't offered a scene of one").toEqual([]);
+	});
+});
+
+describe("the actuality scene every deployment with step records has", () => {
+	const actualitySite = {
+		types: ["SeqPath", "LogMessage", "Fact", "RunArtifact", "Principal", "Note", "Email", "Body"],
+		instrumentationTypes: ["SeqPath", "LogMessage", "Fact", "RunArtifact"],
+		rels: {
+			SeqPath: { isPartOf: "isPartOf", precededBy: "precededBy", performedBy: "performedBy", askedIn: "inReplyTo", delegation: "capability" },
+			LogMessage: { isPartOf: "isPartOf" },
+			Fact: { wasGeneratedBy: "wasGeneratedBy" },
+			RunArtifact: { isPartOf: "isPartOf" },
+			Email: { subject: "name" },
+		},
+		edgeRanges: {
+			SeqPath: { isPartOf: ["SeqPath"], precededBy: ["SeqPath"], performedBy: ["Principal"], askedIn: ["Note"], delegation: ["Resource"] },
+			LogMessage: { isPartOf: ["SeqPath"] },
+			Fact: { wasGeneratedBy: ["SeqPath"] },
+			RunArtifact: { isPartOf: ["SeqPath"] },
+		},
+		queryable: {},
+		validTimeFields: {},
+		ui: {},
+	} as unknown as TCatalogSpec;
+
+	it("selects the spine seed, 1-hop attachments, and concrete context anchors while excluding generic Resource and unrelated domain types", () => {
+		declareSpec(actualitySite);
+		const types = actualitySceneTypes();
+		expect(types).toEqual(["Fact", "LogMessage", "Note", "Principal", "RunArtifact", "SeqPath"]);
+		expect(types).not.toContain("Email");
+		expect(types).not.toContain("Body");
+		expect(types).not.toContain("Resource");
+	});
+
+	it("offers the built-in actuality scene with spine view and uncluttered markers without locking view toggles", () => {
+		declareSpec(actualitySite);
+		const scene = builtInScenes().find((s) => s.id === ACTUALITY_SCENE);
+		expect(scene).toBeDefined();
+		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "spine", nodeLabels: false, edgeLabels: false });
+		expect(scene?.state["shu-graph-filter"]).toEqual({
+			overrides: { Body: false, Email: false, Fact: true, LogMessage: true, Note: true, Principal: true, RunArtifact: true, SeqPath: true },
+			perTypeLimit: MAX_PER_TYPE_LIMIT,
+		});
 	});
 });

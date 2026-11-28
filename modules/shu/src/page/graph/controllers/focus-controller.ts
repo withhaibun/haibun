@@ -91,6 +91,7 @@ export type FocusDeps = {
 	disjointEdgeColor: () => string; // a disjointness a vocabulary states between two classes, in the theme's error colour
 	edgeLineColor: () => string; // resting line colour
 	edgeLabelColor: () => string; // resting edge-label colour
+	edgeLabels: () => boolean; // whether edge predicate labels are drawn on screen
 	focusTextPx: () => number; // the on-screen target size the focus chip pops to
 	glowRamp: () => readonly string[]; // the active node's glow colours, cycled per frame (theme-chosen)
 	// Per-kind opacity for each focus tier (see focus-policy). Injected so the enclosure/line/label tier values stay
@@ -196,13 +197,16 @@ export class PolymorphicFocus {
 		graph?.linkColor((l) => this.lineRgbaFor(l));
 		graph?.linkDirectionalArrowColor((l) => this.lineRgbaFor(l));
 		// One pass over links for the consumer-owned label sprites.
+		const showEdgeLabels = this.deps.edgeLabels();
 		for (const l of this.deps.currentLinks()) {
 			const state = this.linkFocusState(l);
 			const label = l.__label;
 			if (label) {
-				label.opacity = opacityFor(state, this.deps.edgeLabelTiers);
-				const wantColor = isFullContrast(state) ? this.deps.focusEdgeColor() : this.deps.edgeLabelColor();
-				if (label.color !== wantColor) label.color = wantColor;
+				label.opacity = showEdgeLabels ? opacityFor(state, this.deps.edgeLabelTiers) : 0;
+				if (showEdgeLabels) {
+					const wantColor = isFullContrast(state) ? this.deps.focusEdgeColor() : this.deps.edgeLabelColor();
+					if (label.color !== wantColor) label.color = wantColor;
+				}
 			}
 		}
 		const freshFocus = focus !== this.lastMagnifiedFocus; // a NEW focus fires the attention pop; a re-assert (theme/camera, same focus) does not

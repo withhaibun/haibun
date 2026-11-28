@@ -160,6 +160,7 @@ export class EgoOverlay {
 				borderColor: colors.accent,
 				highlightColor: colors.highlight,
 				avatar,
+				showLabel: true,
 				laidOut: () => {
 					const { scale, position } = visual.pickTarget;
 					outline.draw(frame(scale.x, scale.y, position.x, position.y));

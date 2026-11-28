@@ -33,6 +33,7 @@ export type NodeShapeDeps = {
 	sceneTextColor: string; // text OFF a token, on the scene background (the box label), foreground colour
 	borderColor: string;
 	renderOrder: number;
+	showLabel: boolean;
 	headerLabel?: boolean; // a box mark's label stands upright, centred above the bar's start face: a sequence participant's name over its vertical lifeline
 };
 
@@ -46,6 +47,7 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	// Time is the z axis: the box spans z by its duration (thin on x = depth, GANTT_BAR_H tall on y = its lane).
 	const box = new d.three.Mesh(new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen), new d.three.MeshBasicMaterial({ color: mark.color, transparent: true, depthWrite: false }));
 	box.renderOrder = d.renderOrder;
+	if (!d.showLabel) return { object: box, labels: [] };
 	// The bar label is plain text that overflows a short bar onto the dark scene, use the scene foreground, not the
 	// on-chip dark text, so it reads (white on black in dark mode) instead of vanishing black-on-black.
 	// A sequence participant's name is an upright HEADER centred above its vertical lifeline (screen-up is earliest-z
@@ -69,7 +71,7 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	ctx.font = `bold ${font}px sans-serif`;
 	const padX = font * 0.35,
 		padY = font * 0.22;
-	const rectW = ctx.measureText(mark.label).width + 2 * padX; // the flat middle that holds the name
+	const rectW = d.showLabel ? ctx.measureText(mark.label).width + 2 * padX : 0; // the flat middle that holds the name
 	const h = font + 2 * padY;
 	const cap = h * 0.55; // the pointed left/right ends: the "diamond"
 	const w = rectW + 2 * cap;
@@ -91,8 +93,10 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	ctx.lineWidth = 2;
 	ctx.strokeStyle = d.borderColor;
 	ctx.stroke();
-	ctx.fillStyle = d.textColor;
-	ctx.fillText(mark.label, w / 2, h / 2 + font * 0.05);
+	if (d.showLabel) {
+		ctx.fillStyle = d.textColor;
+		ctx.fillText(mark.label, w / 2, h / 2 + font * 0.05);
+	}
 	const sprite = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(canvas), transparent: true, opacity: mark.faint ? 0.4 : 1, depthTest: false, depthWrite: false }));
 	const worldH = chipTextHeight(mark) * (h / font); // scale so the NAME renders at the same world height as a chip's text
 	sprite.scale.set(worldH * (w / h), worldH, 1);

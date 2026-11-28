@@ -14,6 +14,7 @@ declare module "troika-three-text" {
 		outlineColor: string | number;
 		fillOpacity: number;
 		outlineOpacity: number;
+		visible: boolean;
 		renderOrder: number;
 		material: unknown;
 		scale: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };

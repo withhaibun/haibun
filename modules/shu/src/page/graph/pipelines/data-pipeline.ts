@@ -28,7 +28,6 @@ const TIME_DEPTH_MAX = 700; // depth range in world units, full span of the visi
 
 import type { ViewType } from "../domains/views.js";
 import { VIEW, isLaneView } from "../domains/views.js";
-import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
 import { gridSlot } from "../derivations/group-grid.js";
 export type GanttScale = { min: number; span: number };
@@ -61,6 +60,7 @@ export type DataPipelineDeps = {
 	setGanttScale: (scale: GanttScale | undefined) => void;
 	setGanttAdornment: (adornment: Adornment) => void;
 	setGanttShapeSig: (sig: string) => void;
+	zFactor: () => number; // depth compression factor for structural {x,y} layouts (1 in free force, LAYERED_Z_FACTOR in td/lr/spine)
 	laneZ: (id: string) => number | undefined; // the node's z on a lane view's time axis: the SAME RenderType.lanePlacement source the force lane-y reads, so force target and node-z can't diverge mid-settle
 	lanePinXY: (id: string) => { x: number; y: number } | undefined; // the layered (td/lr) view's EXACT Sugiyama {x,y}, seeded into the data on a re-place so the deterministic layout isn't force-approximated (and compressed); undefined off td/lr
 	userPinXY: (id: string) => { x: number; y: number } | undefined; // where the user dropped this node (persisted across reloads). It outranks every deterministic pin: a placement by hand is a decision, and a layout that puts the node back rejects it
@@ -304,8 +304,7 @@ export class DataPipeline {
 			else if (isLaneView(viewType)) {
 				const laneZ = this.deps.laneZ(n.id);
 				fgNode.z = laneZ === undefined ? 0 : laneZ; // a node off the calendar rests on the front z=0 plane
-			} else if (viewType === VIEW.td || viewType === VIEW.lr) fgNode.z = depthZ * LAYERED_Z_FACTOR;
-			else fgNode.z = depthZ;
+			} else fgNode.z = depthZ * this.deps.zFactor();
 			nextMap.set(n.id, fgNode);
 			fgNodes.push(fgNode);
 		}

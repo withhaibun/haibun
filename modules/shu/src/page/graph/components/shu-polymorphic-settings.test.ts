@@ -22,12 +22,14 @@ const OPTIONS: GraphSceneConfig = {
 	groupBy: "type",
 	zBasis: "valid",
 	labelAsZ: false,
+	nodeLabels: true,
+	edgeLabels: true,
 	follow: false,
 	prune: false,
 	readAsDocument: false,
 };
 /** Settings icons, toggles and actions on the head, and the controls of each group, by test id. */
-const LAYOUT = [IDS.VIEW_TYPE, IDS.GROUPED, IDS.GROUP_BY, IDS.FLATTEN, IDS.Z_BASIS, IDS.LABEL_AS_Z];
+const LAYOUT = [IDS.VIEW_TYPE, IDS.GROUPED, IDS.GROUP_BY, IDS.FLATTEN, IDS.Z_BASIS, IDS.LABEL_AS_Z, IDS.NODE_LABELS, IDS.EDGE_LABELS];
 const SCENES = [IDS.SCENE_PICKER, IDS.SCENE_NAME, IDS.SCENE_SAVE];
 
 type TSettings = HTMLElement & { group: "layout" | "scenes"; options: GraphSceneConfig; choices: readonly string[]; forces: TViewForces; updateComplete: Promise<boolean> };
@@ -63,7 +65,20 @@ describe("the graph view's settings groups", () => {
 	it("doesn't offer the grouping a lane view settles, whose lifelines are its grouping", async () => {
 		const el = await settings("layout", { grouped: false, flatten: false, labelAsZ: false });
 		expect(shown(el, [IDS.GROUPED, IDS.GROUP_BY, IDS.FLATTEN, IDS.LABEL_AS_Z])).toEqual([]);
-		expect(shown(el, [IDS.VIEW_TYPE, IDS.Z_BASIS])).toEqual([IDS.VIEW_TYPE, IDS.Z_BASIS]);
+		expect(shown(el, [IDS.VIEW_TYPE, IDS.Z_BASIS, IDS.NODE_LABELS, IDS.EDGE_LABELS])).toEqual([IDS.VIEW_TYPE, IDS.Z_BASIS, IDS.NODE_LABELS, IDS.EDGE_LABELS]);
+	});
+
+	it("reports nodeLabels and edgeLabels changes through onChange when toggled", async () => {
+		const changes: Array<Partial<GraphSceneConfig>> = [];
+		const el = await settings("layout");
+		(el as unknown as { onChange: (c: Partial<GraphSceneConfig>) => void }).onChange = (c) => changes.push(c);
+		const nodeBox = el.querySelector(`[data-testid="${IDS.NODE_LABELS}"]`) as HTMLInputElement;
+		const edgeBox = el.querySelector(`[data-testid="${IDS.EDGE_LABELS}"]`) as HTMLInputElement;
+		nodeBox.checked = false;
+		nodeBox.dispatchEvent(new Event("change"));
+		edgeBox.checked = false;
+		edgeBox.dispatchEvent(new Event("change"));
+		expect(changes).toEqual([{ nodeLabels: false }, { edgeLabels: false }]);
 	});
 });
 

@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildRenderTypeRegistry, type RenderTypeDeps, type SeqRenderDeps } from "./render-type.js";
+import { buildRenderTypeRegistry, DEFAULT_LINK_WIDTH, type RenderTypeDeps, type SeqRenderDeps } from "./render-type.js";
+import { GRAPH_LINK_CURVATURE } from "../derivations/ego-layout.js";
+import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
 import { VIEW } from "../domains/views.js";
 import type { GanttTarget } from "../derivations/gantt-layout.js";
 
@@ -20,19 +22,19 @@ describe("what each view type declares about its own drawing", () => {
 	it("only the sequence draws in one plane, and it shows which", () => {
 		const r = registry();
 		expect(r.get(VIEW.sequence)?.lanePlaneX).toBe(0);
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt]) expect(r.get(v)?.lanePlaneX).toBeUndefined();
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.spine]) expect(r.get(v)?.lanePlaneX).toBeUndefined();
 	});
 
 	it("only the sequence caps a node with its label, since a participant's name heads its lifeline", () => {
 		const r = registry();
 		expect(r.get(VIEW.sequence)?.capsNodeLabels).toBe(true);
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt]) expect(r.get(v)?.capsNodeLabels).toBe(false);
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.spine]) expect(r.get(v)?.capsNodeLabels).toBe(false);
 	});
 
 	it("only gantt draws a calendar ruler: the sequence's lifelines are its actor chips", () => {
 		const r = registry();
 		expect(r.get(VIEW.gantt)?.drawsCalendarAxis).toBe(true);
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence]) expect(r.get(v)?.drawsCalendarAxis).toBe(false);
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.drawsCalendarAxis).toBe(false);
 	});
 });
 
@@ -59,7 +61,7 @@ describe("the axis legend names what the axes mean, and only gantt's do", () => 
 
 	it("every other view leaves its axes unnamed", () => {
 		const r = registry({ ganttPlacement: () => ({ scale, count: 4 }) });
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence]) expect(r.get(v)?.axisLegend()).toBeNull();
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.axisLegend()).toBeNull();
 	});
 });
 
@@ -72,7 +74,48 @@ describe("a layered view shows which way its ranks read", () => {
 
 	it("a view that is not a layered flow doesn't have one", () => {
 		const r = registry();
-		for (const v of [VIEW.force, VIEW.gantt, VIEW.sequence]) expect(r.get(v)?.layeredFlow()).toBeNull();
+		for (const v of [VIEW.force, VIEW.gantt, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.layeredFlow()).toBeNull();
+	});
+});
+
+describe("depth factor and per-link geometry defaults vs spine overrides", () => {
+	it("compresses depth on td, lr, and spine while keeping unit depth on force", () => {
+		const r = registry();
+		expect(r.get(VIEW.force)?.zFactor).toBe(1);
+		expect(r.get(VIEW.td)?.zFactor).toBe(LAYERED_Z_FACTOR);
+		expect(r.get(VIEW.lr)?.zFactor).toBe(LAYERED_Z_FACTOR);
+		expect(r.get(VIEW.spine)?.zFactor).toBe(LAYERED_Z_FACTOR);
+	});
+
+	it("keeps uniform default link geometry on existing views and distinguishes trunk, branch, and cross links on spine", () => {
+		const r = registry(
+			{},
+			{
+				seqNodes: () => [
+					{ id: "s0", type: "SeqPath", __t: 1 },
+					{ id: "s1", type: "SeqPath", __t: 2 },
+					{ id: "b0", type: "LogMessage", __t: 3 },
+					{ id: "p0", type: "Principal", __t: 4 },
+				],
+				seqEdges: () => [
+					{ from: "s1", to: "s0", predicate: "precededBy" },
+					{ from: "b0", to: "s0", predicate: "isPartOf" },
+					{ from: "s0", to: "p0", predicate: "performedBy" },
+				],
+			},
+		);
+		const trunkLink = { source: "s1", target: "s0", predicate: "precededBy" };
+		const branchLink = { source: "b0", target: "s0", predicate: "isPartOf" };
+		const crossLink = { source: "s0", target: "p0", predicate: "performedBy" };
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.sequence]) {
+			expect(r.get(v)?.linkWidth(trunkLink)).toBe(DEFAULT_LINK_WIDTH);
+			expect(r.get(v)?.linkCurvature(trunkLink)).toBe(GRAPH_LINK_CURVATURE);
+		}
+		const spine = r.get(VIEW.spine);
+		expect(spine?.linkWidth(trunkLink)).toBeGreaterThan(spine?.linkWidth(branchLink) ?? 0);
+		expect(spine?.linkWidth(branchLink)).toBeGreaterThan(spine?.linkWidth(crossLink) ?? 0);
+		expect(spine?.linkCurvature(trunkLink)).toBeLessThan(spine?.linkCurvature(branchLink) ?? 0);
+		expect(spine?.linkCurvature(branchLink)).toBeLessThan(spine?.linkCurvature(crossLink) ?? 0);
 	});
 });
 
