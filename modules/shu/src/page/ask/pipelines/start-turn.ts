@@ -48,6 +48,7 @@ async function turnDelegation(scope: TTurnScope): Promise<Record<string, unknown
 	const allowed = await scope.allowance();
 	const wantedFor = (turnActions: readonly string[]) => [reads, ...[...new Set([...turnActions, ...allowed])].filter((action) => scope.may(action))];
 	return await heldTurnDelegation(scope.held, {
+		method: open.method,
 		now: () => scope.clock.now(),
 		wantedFor,
 		open: () => scope.conduit().follow(acts(open.method), "start-turn: open the turn's key", TurnKeySchema),

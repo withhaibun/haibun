@@ -10,6 +10,7 @@ const SPAN_MS = 10_000;
 function aPage(at: { now: number }, allowed: { actions: string[] }) {
 	const opened: TTurnKey[] = [];
 	const ports: THeldTurnPorts = {
+		method: "AskingStepper-openTurn",
 		now: () => at.now,
 		wantedFor: (turnActions) => ["Read:private", ...turnActions, ...allowed.actions],
 		open: () => {
@@ -45,6 +46,13 @@ describe("the delegation a page sends with its turns", () => {
 		const third = await heldTurnDelegation(holder, ports);
 		expect(third.allowedAction, "the action the reader allowed").toContain("WebPlaywright:act");
 		expect(opened).toHaveLength(3);
+	});
+
+	it("opens another key for a conversation of another stepper", async () => {
+		const { ports, opened, holder } = aPage({ now: 0 }, { actions: [] });
+		await heldTurnDelegation(holder, ports);
+		await heldTurnDelegation(holder, { ...ports, method: "OtherStepper-openTurn" });
+		expect(opened).toHaveLength(2);
 	});
 
 	it("opens another key once the page lets the held one go, as it does after a failed turn", async () => {
