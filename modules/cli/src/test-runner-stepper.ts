@@ -28,7 +28,7 @@ import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts, boolOrError, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
 import { callStepFrom } from "@haibun/core/lib/call-step.js";
-import { inCall, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { inCall, runAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { RECORDED_STATUS, type TRecordedStatus } from "@haibun/core/lib/domains/protocol.js";
@@ -529,7 +529,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		});
 	}
 
-	/** Starts a test run through the supervisor, as the principal that the call's boundary verified or else as this agent,
+	/** Starts a test run through the supervisor, as the principal that the call's boundary verified or else attributed to this agent,
 	 *  so the record of the test run's actuality names who started it. */
 	private async startRun(where: string, filter: string): Promise<{ ok: true; started: z.infer<typeof runStartedSchema> } | { ok: false; why: string }> {
 		await this.ensureAgentPrincipal();
@@ -542,7 +542,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		// doesn't take one.
 		const hostId = stands ? this.cap("RUN_HOST_ID", RUNNER_DEFAULTS.hostId) : 0;
 		const start = () => this.callSupervisor(runStartedSchema, SUPERVISOR.start, { where, filter, from, port, run: id, hostId });
-		const started = inCall()?.principal === undefined ? await runInCall({ ...inCall(), principal: TEST_RUNNER_AUTHOR, step: undefined }, start) : await start();
+		const started = inCall()?.principal === undefined ? await runAttributedTo(TEST_RUNNER_AUTHOR, start) : await start();
 		if (started.ok === false) return { ok: false, why: started.why };
 		const tracked: TTrackedRun = { id, filter, where, record: started.products.record, cursor: 0, host: hostId };
 		this.inFlight = tracked;

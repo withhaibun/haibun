@@ -23,7 +23,7 @@ import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
 import { runInCall } from "../../domains/capability-context.js";
 import { heldAuthority } from "../../domains/session-authority.js";
-import { ComponentDelegationSchema, type TComponentGrant } from "../../domains/authority-types.js";
+import { ComponentDelegationSchema, type TComponentGrant, type TComponentStep } from "../../domains/authority-types.js";
 import { constructorName } from "../../domains/util.js";
 import { actionsToReadAndWrite } from "../../domains/actions.js";
 import { writeLevels } from "../domains/contract.js";
@@ -128,17 +128,20 @@ function stepActions(world: TWorld, method: string): string[] {
 	return [capability, ...actionsToReadAndWrite(readsAt, writeLevels(stepDef, world.domains))];
 }
 
-/** Returns the grant of each component `steppers` declare: its declaration, with the methods of the steps it calls and the actions its
- *  delegation allows, which are the actions of those steps or the actions it states. Throws where two components share a name, since
- *  a component's delegation is found by its target. */
+/** Returns the grant of each component `steppers` declare: its declaration, with each step it calls and the actions a call of that step
+ *  holds, and the actions its delegation allows, which are the actions of those steps or the actions it states. Throws where two
+ *  components share a name, since a component's delegation is found by its target. */
 export function componentGrants(world: TWorld, steppers: readonly AStepper[]): TComponentGrant[] {
 	const grants = steppers.flatMap((stepper) =>
 		declaredComponents(stepper).map((declared): TComponentGrant => {
 			const { component, allows, because } = ComponentDelegationSchema.parse(declared);
 			const name = constructorName(stepper);
 			if ("actions" in allows) return { component, stepper: name, steps: [], allowedAction: allows.actions, because };
-			const steps = allows.steps.map((step) => stepMethodName(name, step));
-			return { component, stepper: name, steps, allowedAction: [...new Set(steps.flatMap((method) => stepActions(world, method)))], because };
+			const steps = allows.steps.map((step): TComponentStep => {
+				const method = stepMethodName(name, step);
+				return { method, allowedAction: stepActions(world, method) };
+			});
+			return { component, stepper: name, steps, allowedAction: [...new Set(steps.flatMap(({ allowedAction }) => allowedAction))], because };
 		}),
 	);
 	const shared = grants.find((grant, i) => grants.findIndex((other) => other.component === grant.component) !== i);
@@ -148,16 +151,14 @@ export function componentGrants(world: TWorld, steppers: readonly AStepper[]): T
 
 /**
  * Calls a step by name from a component, under the delegation the instance recorded to it, acting as `principal`, the party for which
- * the component acts once its protocol proved that party, such as an activity's signer. A component that doesn't name a party acts as
- * the key its delegation names. The actions the call holds are its delegation's, and the authority refuses a call of a component that
- * doesn't hold its delegation or doesn't declare the step. The step's gate, record and proof are a call's, so what the component did
- * reads as that step, and why it holds reads as the delegation.
+ * the component acts once its protocol proved that party, such as an activity's signer, or as an unnamed principal where its protocol
+ * doesn't prove one. The call holds the actions of that step alone, within the component's delegation, and the authority refuses a call
+ * of a component that doesn't hold its delegation or doesn't declare the step. The step's gate, record and proof are a call's, so what
+ * the component did reads as that step, and why it holds reads as the delegation.
  */
 export async function callStepAsComponent(world: TWorld, component: string, method: string, input: Record<string, unknown>, principal: string | undefined): Promise<TStepCall> {
-	const call = heldAuthority(world.runtime, `a call of ${component}`).componentCall(component, method);
-	return await runInCall({ ...call, ...(principal === undefined ? {} : { principal }) }, () =>
-		callStatedStepFrom({ getWorld: () => world, steppers: runSteppers(world) }, method, input),
-	);
+	const call = heldAuthority(world.runtime, `a call of ${component}`).componentCall(component, { method, principal });
+	return await runInCall(call, () => callStatedStepFrom({ getWorld: () => world, steppers: runSteppers(world) }, method, input));
 }
 
 /** Returns the result of `tool` for a caller that reads what the step changed. It calls the read step that the

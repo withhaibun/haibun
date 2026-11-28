@@ -18,7 +18,7 @@ import { StatementStepsSchema, validateProducts } from "../derivations/tool-vali
 import { argumentsOf } from "./populate-action-args.js";
 import { CONTRACT_CHECK, contractProducts, namedWrites } from "../domains/contract.js";
 import { assumedChecked, callPrincipal, contractChecked, contractRefusal } from "./contract-check.js";
-import { inCall, runInCall, writesInFlight, writingIn } from "../../domains/capability-context.js";
+import { runWritingIn, writesInFlight } from "../../domains/capability-context.js";
 import { writeProducts } from "./product-writes.js";
 
 /** A registered step tool. Every transport (RPC, MCP, a model's turn) dispatches a step through one. */
@@ -259,11 +259,9 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			const required = await contractChecked(world, stepDef, CONTRACT_CHECK.requires, checked);
 			if (required?.refused !== undefined) return contractRefusal(required.refused, [required.checked]);
 			// A step that writes the type a parameter names writes it within the writes its contract allows, once the argument is read.
-			const [current, writes] = [inCall(), writesInFlight()];
+			const writes = writesInFlight();
 			const act = () => stepDef.action(call.args, featureStep);
-			const acted = await (current === undefined || writes === undefined || writes.typeOf.length === 0
-				? act()
-				: runInCall(writingIn(current, namedWrites(writes, read.args)), act));
+			const acted = await (writes === undefined || writes.typeOf.length === 0 ? act() : runWritingIn(namedWrites(writes, read.args), act));
 			const result = acted.ok && call.declared !== undefined ? listedResult(acted, call.declared, call.stages) : acted;
 			// A failed result states its reason in errorMessage. Code that the types don't check can omit it, and that failure
 			// is replaced by one that names the step.

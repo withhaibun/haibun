@@ -46,7 +46,7 @@ import { actualityEnded, transition, type TActuality, type TActualityMove } from
 import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
-import { inCall } from "@haibun/core/lib/domains/capability-context.js";
+import { inCall, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { signInOf, verifiedRun } from "./pipelines/run-conditions.js";
 import {
 	INSTANCE_DOMAIN,
@@ -401,7 +401,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		if (port > 0) this.holdSignInAt(port, signInOf(supervisorPorts, bases, cwd, env));
 		// A standing run can outlive its feature, but not this process.
 		const child = supervisorPorts.processes.forkCli(["-c", config, bases.join(","), filter], { cwd, env });
-		const performedBy = inCall()?.principal;
+		// A run is performed by the principal its caller proved, else by the agent its call is attributed to, such as the test runner.
+		const performedBy = inCall()?.principal ?? stepAttributedTo();
 		const ask = inCall()?.ask;
 		const stated = {
 			...(performedBy === undefined ? {} : { [SEQ_PATH_EDGE.performedBy]: performedBy }),

@@ -31,7 +31,7 @@ import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import nodeFS from "node:fs";
 import path from "node:path";
 import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js";
-import { inCall, RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
+import { inCall, RUN_AUTHORITY, runAuthorizedWith, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { RUN_DOMAIN, SUPERVISOR_CAPABILITIES, runDomainDefinitions } from "./domains/run.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
@@ -67,7 +67,7 @@ class InstanceStepper extends AStepper implements IHasCycles {
 			capability: SUPERVISOR_CAPABILITIES.run,
 			contract: { products: RUN_DOMAIN.started },
 			action: (input) => {
-				this.calls.push({ step: "startRun", input, actingAs: inCall()?.principal });
+				this.calls.push({ step: "startRun", input, actingAs: inCall()?.principal ?? stepAttributedTo() });
 				if (this.refusal !== undefined) return Promise.resolve(actionNotOK(this.refusal));
 				return Promise.resolve(actionOKWithProducts({ run: input.run, where: input.where, filter: input.filter, record: "1700000000000-0" }));
 			},

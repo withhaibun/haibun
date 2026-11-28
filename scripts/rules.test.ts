@@ -62,18 +62,31 @@ describeRepositoryRules({
 		"modules/web-server-hono/src/pipelines/mcp.ts",
 		"modules/web-server-hono/src/web-server-stepper.ts",
 	],
-	callerBuilders: [
-		"modules/cli/src/test-runner-stepper.ts",
-		"modules/core/src/lib/domains/capability-context.ts",
-		"modules/core/src/lib/domains/store-protocol.ts",
-		"modules/core/src/lib/pipelines/session-authority.ts",
-		"modules/core/src/lib/pipelines/urakata.ts",
-		"modules/core/src/lib/steps/pipelines/call-step.ts",
-		"modules/core/src/steps/authority-stepper.ts",
-		"modules/web-server-hono/src/pipelines/dispatch-call.ts",
-		"modules/web-server-hono/src/pipelines/mcp.ts",
-		"modules/web-server-hono/src/pipelines/serve-rpc.ts",
-	],
+	// Each call primitive, with the boundaries that import it: a server's request, a verified caller's RPC, MCP or transport call, a component's
+	// delegation, a ticker's hold, actuality's own features, a statement that narrows what it holds, and step dispatch's records.
+	callPrimitives: {
+		runInCall: [
+			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
+			"modules/core/src/lib/pipelines/urakata.ts",
+			"modules/core/src/lib/steps/pipelines/call-step.ts",
+			"modules/core/src/steps/authority-stepper.ts",
+			"modules/web-server-hono/src/adapters/server-hono.ts",
+			"modules/web-server-hono/src/pipelines/dispatch-call.ts",
+			"modules/web-server-hono/src/pipelines/mcp.ts",
+			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
+		],
+		callerAt: [
+			"modules/core/src/lib/pipelines/session-authority.ts",
+			"modules/core/src/lib/pipelines/urakata.ts",
+			"modules/web-server-hono/src/pipelines/dispatch-call.ts",
+			"modules/web-server-hono/src/pipelines/mcp.ts",
+			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
+		],
+		runAuthorizedWith: ["modules/core/src/lib/actuality/pipelines/executor.ts", "modules/core/src/steps/authority-stepper.ts"],
+		readerAt: ["modules/web-server-hono/src/adapters/server-hono.ts"],
+		runReadingAsTheInstance: ["modules/core/src/lib/pipelines/session-authority.ts"],
+		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],
+	},
 	envReaders: [
 		"modules/cli/src/cli.ts",
 		"modules/cli/src/instance-stepper.ts",

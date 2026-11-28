@@ -19,7 +19,8 @@ import { TEST_LEVELS } from "../../test/declared-types.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { getSteppers } from "../../adapters/workspace-lib.js";
 import { LOGIC_STEPPER } from "../../domains/protocol.js";
-import { inCall, runInCall } from "../../domains/capability-context.js";
+import { callerAt, inCall, runInCall } from "../../domains/capability-context.js";
+import { EVERY_ACTION } from "../../domains/actions.js";
 import { ChangedSinceRead, WRITE_VERB, WriteOutsideContract, type TUnitWrite } from "../../records/domains/unit.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
@@ -38,6 +39,9 @@ const WIDGET = {
 };
 const WIDGET_ONE = { "@id": heldRecordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One" };
 
+/** The caller a serving instance's boundary verified: in this test, one that holds every action. */
+const SERVED_CALLER = callerAt({ held: [EVERY_ACTION], principal: undefined });
+
 /** A canned serving instance: a real in-memory QuadStore behind the real protocol handler, plus the handshake. */
 function servingPeer(store: QuadStore) {
 	const calls: Array<{ method: string; params: Record<string, unknown>; invoked?: string }> = [];
@@ -49,7 +53,8 @@ function servingPeer(store: QuadStore) {
 		if (body.method === ACTION_BEGIN) return json(hostHandshake(7, "did:site:main"));
 		if (!isStoreMethod(body.method)) return json({ error: `unexpected ${body.method}` }, 422);
 		try {
-			return json(await handleStoreCall(store, body.method, body.params));
+			// A serving instance runs each store call as the caller its boundary verified, outside the client's call and step.
+			return json(await runInCall(SERVED_CALLER, () => handleStoreCall(store, body.method, body.params)));
 		} catch (err) {
 			return json({ error: String(err) }, 422);
 		}

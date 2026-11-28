@@ -18,7 +18,7 @@ import { esc } from "@haibun/core/lib/domains/document-content.js";
 import type { IEventLogger, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
-import { COMPONENTS_PATH } from "@haibun/core/lib/domains/authority-types.js";
+import { COMPONENTS_PATH, isUnderComponents } from "@haibun/core/lib/domains/authority-types.js";
 import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
 import { type TRouteTypes, ROUTE, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
@@ -197,8 +197,9 @@ export class ServerHono implements IWebServer {
 		this.ensureNotMounted(ROUTE.post, path);
 		const wildcard = path.endsWith("/") ? `${path}*` : `${path}/*`;
 		this.eventLogger.debug(`ServerHono: adding all routes at ${path} (${purpose.description})`);
-		this._app.all(path, handler);
-		this._app.all(wildcard, handler);
+		const served = this.servedAs(purpose, handler);
+		this._app.all(path, served);
+		this._app.all(wildcard, served);
 		const what = handler.toString();
 		this._mounted.get[path] = what;
 		this._mounted.post[path] = what;
@@ -294,7 +295,7 @@ export class ServerHono implements IWebServer {
 		if (path !== sanitized) throw new Error(`ServerHono: path "${path}" has illegal characters`);
 		if (/\.\./g.test(path)) throw new Error(`ServerHono: path "${path}" has multiple dots`);
 		// A component's delegation targets a path under COMPONENTS_PATH, so a route there would register an audience scope over it.
-		if (path === COMPONENTS_PATH || path.startsWith(`${COMPONENTS_PATH}/`))
+		if (isUnderComponents(path))
 			throw new Error(`ServerHono: path "${path}" is under ${COMPONENTS_PATH}, which the targets of components' delegations hold, and a route is served outside it`);
 	}
 
@@ -308,13 +309,18 @@ export class ServerHono implements IWebServer {
 		if (!statSync(folder).isDirectory()) throw new Error(`ServerHono: "${folder}" is not a directory`);
 	}
 
-	/** Mounts a route's handlers. A route whose purpose states a public read runs its handler as a public reader, and a route of a
-	 *  component runs it under the component's delegation, since a request holds only what its route states. */
-	private registerRoute(type: TRouteTypes, path: string, [handler, ...more]: TRequestHandler[], { reads, component }: TRoutePurpose): void {
-		if (!handler) throw new Error(`ServerHono: a ${type} route at "${path}" doesn't have a handler`);
+	/** Returns `handler` running as its route's purpose states: a public reader for a route that states a public read, and the component's
+	 *  call for a route of a component, since a request holds only what its route states. */
+	private servedAs({ reads, component }: TRoutePurpose, handler: TRequestHandler): TRequestHandler {
 		const callOf = component !== undefined ? () => this.componentCall(component) : reads !== undefined ? () => readerAt(reads) : undefined;
-		const answering: TRequestHandler = callOf === undefined ? handler : (c) => runInCall(callOf(), async () => await handler(c));
-		this._app.on(type.toUpperCase(), path, answering, ...more);
+		return callOf === undefined ? handler : (c) => runInCall(callOf(), async () => await handler(c));
+	}
+
+	/** Mounts a route's handlers, each running as its route's purpose states. */
+	private registerRoute(type: TRouteTypes, path: string, handlers: TRequestHandler[], purpose: TRoutePurpose): void {
+		const [first, ...more] = handlers.map((handler) => this.servedAs(purpose, handler));
+		if (!first) throw new Error(`ServerHono: a ${type} route at "${path}" doesn't have a handler`);
+		this._app.on(type.toUpperCase(), path, first, ...more);
 	}
 
 	/** What is served is recorded as its Endpoint, so the graph holds every route the instance serves. */

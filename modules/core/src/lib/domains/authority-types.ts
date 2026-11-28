@@ -66,10 +66,23 @@ export type TComponentDelegation = z.infer<typeof ComponentDelegationSchema>;
 export const COMPONENTS_PATH = "/components";
 /** Returns the path under the origin that the delegation to `component` targets. */
 export const componentPath = (component: string): string => `${COMPONENTS_PATH}/${component}`;
+/** Returns whether `path` is under COMPONENTS_PATH in any letter case, which a route and an audience scope stay outside. */
+export const isUnderComponents = (path: string): boolean => {
+	const lower = path.toLowerCase();
+	return lower === COMPONENTS_PATH || lower.startsWith(`${COMPONENTS_PATH}/`);
+};
 
-/** A component's delegation as the instance resolves it: the stepper that declares it, its reason, the methods of the steps it calls,
- *  and the actions its delegation allows. */
-export type TComponentGrant = { component: string; stepper: string; steps: readonly string[]; allowedAction: readonly string[]; because: string };
+/** A step a component calls: its method, and the actions a call of it holds, which are the step's required action, the read at its
+ *  `readsAt` level and the write action of each level at which its contract writes. */
+export type TComponentStep = { method: string; allowedAction: readonly string[] };
+
+/** A component's delegation as the instance resolves it: the stepper that declares it, its reason, the steps it calls, and the actions
+ *  its delegation allows, which are the actions of every step it calls or the actions it states. */
+export type TComponentGrant = { component: string; stepper: string; steps: readonly TComponentStep[]; allowedAction: readonly string[]; because: string };
+
+/** A step a component calls, acting as `principal`: the party its protocol proved, such as an activity's signer, or undefined where its
+ *  protocol doesn't prove a party. */
+export type TComponentStepCall = { method: string; principal: string | undefined };
 
 /** Whether a component holds its delegation: the delegation it presents and its chain's earliest expiry, or why it doesn't hold one. */
 export type TComponentHold = { held: true; delegation: string; expires: string } | { held: false; refused: string };
@@ -196,10 +209,12 @@ export interface IAuthority {
 	 *  released once this one is held. Throws where the verdict isn't `ok`, doesn't rest on a chain that expires, or allows other
 	 *  actions than the grant. */
 	holdComponent(grant: TComponentGrant, verdict: TVerdict): void;
-	/** Returns the call a call of `component` runs under: `method` names the step the call runs, or is undefined where the component calls
-	 *  a store in place of a step. Throws with why the component doesn't hold its delegation, where the instance didn't record one or a
-	 *  capability of its chain was revoked or expired, and where its declaration doesn't name the step. */
-	componentCall(component: string, method: string | undefined): TCallContext;
+	/** Returns the call a call of `component` runs under, resting on its delegation. A call of a step holds that step's actions alone and
+	 *  acts as the principal `step` names. A call without a step, such as a route's or a store's, holds the actions the component states,
+	 *  and acts as an unnamed principal. Throws with why the component doesn't hold its delegation, where the instance didn't record one
+	 *  or a capability of its chain was revoked or expired, where its declaration doesn't name the step, and for a call without a step of
+	 *  a component that declares steps. */
+	componentCall(component: string, step: TComponentStepCall | undefined): TCallContext;
 	/** Returns whether `component` holds its delegation, and until when, or why it doesn't. */
 	componentHold(component: string): TComponentHold;
 	/** The number of calls held open on each capability. */

@@ -6,7 +6,7 @@
  * expression as an absence (positive checks). A stepper declares its steps through declareSteps, which types each action's
  * arguments from its pattern (typed steps).
  */
-import { AUTHORITY_FIELDS } from "../domains/capability-context.js";
+import { CALL_PRIMITIVES, type TCallPrimitive } from "../domains/capability-context.js";
 import { readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import ts from "typescript";
@@ -229,40 +229,49 @@ function accessedPropertyName(node: ts.Expression): string | undefined {
 	return undefined;
 }
 
-/** Each route mount, `.app` access, or `new Hono(...)` construction outside `allowedFiles`. */
-/** A file outside the boundaries that builds a caller, or sets a field of a call's authority. */
-export const SETS_AUTHORITY_OUTSIDE_BOUNDARY = "builds a caller or sets a call's authority outside a boundary";
+/** The module that holds a call's context. Its call primitives set or widen a call's authority. */
+const CALL_CONTEXT_MODULE = /(^|\/)capability-context(\.js)?$/;
+export const IMPORTS_CALL_PRIMITIVE = "imports a call primitive outside the boundaries its callPrimitives entry lists";
+export const IMPORTS_CALL_CONTEXT_WHOLE = "imports the call context's namespace or default, or loads it at run time, which holds every call primitive";
+export const RE_EXPORTS_CALL_CONTEXT = "re-exports the call context, which hands its call primitives to files the callPrimitives rule doesn't list";
 
-/** Returns each call of `callerAt`, and each `runInCall` whose call states one of `AUTHORITY_FIELDS` as a property, in a file that
- *  `allowedFiles` doesn't list. A call's authority comes from a verified verdict at a boundary, and work beneath it only narrows it. */
-export function callerFindings(sources: TSources, allowedFiles: readonly string[]): TFound[] {
-	const allowed = new Set(allowedFiles);
-	const authority = new Set<string>(AUTHORITY_FIELDS);
-	return [...sources]
-		.filter(([file]) => !allowed.has(file))
-		.flatMap(([file, source]) => {
-			const found: TFound[] = [];
-			const visit = (node: ts.Node): void => {
-				if (ts.isCallExpression(node)) {
-					const called = unwrap(node.expression);
-					const name = ts.isIdentifier(called) ? called.text : accessedPropertyName(called);
-					const [call] = node.arguments;
-					const statesAuthority =
-						name === "runInCall" &&
-						call !== undefined &&
-						ts.isObjectLiteralExpression(unwrap(call)) &&
-						(unwrap(call) as ts.ObjectLiteralExpression).properties.some(
-							(property) => (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) && authority.has(property.name.getText(source)),
-						);
-					if (name === "callerAt" || statesAuthority) found.push({ file, finding: SETS_AUTHORITY_OUTSIDE_BOUNDARY, line: lineOf(node) });
+/** The files that may import each call primitive: the boundaries of a call. */
+export type TCallPrimitives = Readonly<Record<TCallPrimitive, readonly string[]>>;
+
+/**
+ * Returns each import of a call primitive in a file that its `allowed` entry doesn't list, and each namespace or default import, run-time
+ * load or re-export of the call context, which reaches every primitive. A call's authority comes from a verified verdict at a boundary,
+ * and the work beneath runs through the call context's narrow helpers, so what a file can't import, it can't set.
+ */
+export function callPrimitiveFindings(sources: TSources, allowed: TCallPrimitives): TFound[] {
+	const primitives = new Set<string>(CALL_PRIMITIVES);
+	const isPrimitive = (name: string): name is TCallPrimitive => primitives.has(name);
+	const isCallContext = (specifier: ts.Expression | undefined): boolean => specifier !== undefined && ts.isStringLiteralLike(specifier) && CALL_CONTEXT_MODULE.test(specifier.text);
+	return [...sources].flatMap(([file, source]) => {
+		const found: TFound[] = [];
+		const visit = (node: ts.Node): void => {
+			if (ts.isImportDeclaration(node) && isCallContext(node.moduleSpecifier) && node.importClause !== undefined && !node.importClause.isTypeOnly) {
+				const { name, namedBindings } = node.importClause;
+				if (name !== undefined || (namedBindings !== undefined && ts.isNamespaceImport(namedBindings)))
+					found.push({ file, finding: IMPORTS_CALL_CONTEXT_WHOLE, line: lineOf(node) });
+				const named = namedBindings !== undefined && ts.isNamedImports(namedBindings) ? namedBindings.elements.filter((element) => !element.isTypeOnly) : [];
+				for (const element of named) {
+					const imported = (element.propertyName ?? element.name).text;
+					if (isPrimitive(imported) && !allowed[imported].includes(file)) found.push({ file, finding: `${IMPORTS_CALL_PRIMITIVE}: ${imported}`, line: lineOf(element) });
 				}
-				ts.forEachChild(node, visit);
-			};
-			visit(source);
-			return found;
-		});
+			} else if (ts.isExportDeclaration(node) && isCallContext(node.moduleSpecifier)) {
+				found.push({ file, finding: RE_EXPORTS_CALL_CONTEXT, line: lineOf(node) });
+			} else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && isCallContext(node.arguments[0])) {
+				found.push({ file, finding: IMPORTS_CALL_CONTEXT_WHOLE, line: lineOf(node) });
+			}
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	});
 }
 
+/** Each route mount, `.app` access, or `new Hono(...)` construction outside `allowedFiles`. */
 export function routeSurfaceFindings(sources: TSources, allowedFiles: readonly string[]): TFound[] {
 	const allowed = new Set(allowedFiles);
 	return [...sources]

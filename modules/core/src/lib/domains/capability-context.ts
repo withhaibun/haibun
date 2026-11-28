@@ -147,18 +147,11 @@ function heldScope(scope: TReadScope | undefined, held: TActions): TReadScope {
 	return { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: held, ...audienceOf(scope) };
 }
 
-/** The fields of a call that state its authority: what it holds and invokes, who it acts as, the chain its proof rests on, what it reads
- *  and the writes another instance's contract allows it. Only the boundaries a repository's callerBuilders rule lists set them. */
-export const AUTHORITY_FIELDS = [
-	"held",
-	"capabilityAction",
-	"principal",
-	"restsOn",
-	"delegation",
-	"readScope",
-	"outside",
-	"delegatedWrites",
-] as const satisfies readonly (keyof TCallContext)[];
+/** The functions of this module that set or widen a call's authority: what it holds and invokes, who it acts as, the chain its proof rests
+ *  on and what it reads. A repository's callPrimitives rule lists the files that import each, which are the boundaries of a call. The work
+ *  beneath a boundary runs through the narrow helpers, which set a call's fields apart from its authority. */
+export const CALL_PRIMITIVES = ["runInCall", "callerAt", "runAuthorizedWith", "readerAt", "runReadingAsTheInstance", "recordingTheCall"] as const;
+export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 
 /** The audience a scope confines its reads to, as the fields of a scope that keeps it. */
 const audienceOf = (scope: TReadScope | undefined): { audience?: string } => audienceFields(scope?.audience);
@@ -282,7 +275,7 @@ export function writingAsCycle<T>(stepperName: string, changes: readonly TChange
 	if (call === undefined) return within();
 	const writes = stepWrites({ contract: { changes: [...changes] } }, stepperName, () => undefined);
 	if (writes === undefined) throw new Error(`${stepperName} lists the changes its cycle writes, so the store checks them`);
-	return runInCall(writingIn(call, writes), within);
+	return runWritingIn(writes, within);
 }
 
 /** Runs `within` without the audience of the call in progress. `within` writes actuality's record of the call, such as the step's
@@ -398,10 +391,11 @@ export const REQUEST_CALL = callerAt({ held: [], principal: undefined });
 export const readerAt = (level: AccessLevel): TCallContext => callerAt({ held: [readAction(level)], principal: undefined });
 
 /**
- * Runs `within` as the instance itself, without the ceiling of the call that contains it. Only the authority's own
- * operations call it. They verify a chain a caller presents, return the delegations of a key, and delegate, invoke or
- * revoke for a caller that holds the action each act requires. Each reads the instance's records and returns the
- * verdict, the delegations the key already holds, or the act's result.
+ * Runs `within` as the instance itself, without the ceiling or the audience of the call that contains it. The authority's own
+ * operations call it, to verify a chain a caller presents, return the delegations of a key, and delegate, invoke or revoke for a
+ * caller that holds the action each act requires. A boundary whose rule bounds what a caller receives calls it too, such as the Note
+ * a reader is served. Each reads the instance's records and returns the verdict, the act's result, or what its rule gives the caller.
+ * The callPrimitives rule lists each file that calls it.
  */
 export function runReadingAsTheInstance<T>(within: () => Promise<T>): Promise<T> {
 	return runInCall({ ...inCall(), readScope: { ceiling: undefined } }, within);
@@ -410,3 +404,56 @@ export function runReadingAsTheInstance<T>(within: () => Promise<T>): Promise<T>
 /** The agent the step in flight acts for: the one its call is attributed to, such as the model whose turn called the step, or undefined
  *  for a step that isn't attributed to an agent. */
 export const stepAttributedTo = (): string | undefined => inCall()?.step?.attributedTo;
+
+/** Runs `within` as the work beneath the call in progress, which holds less than its caller and never more (`nestedOf`). */
+export function runNested<T>(within: () => T): T {
+	return runInCall(nestedOf(inCall()), within);
+}
+
+/** Returns a runner that runs work in the call in progress now, as it is, such as the work a proof performs for a line it began
+ *  earlier. Outside a call, the runner runs the work as it is. */
+export function resumingCall(): <T>(within: () => T) => T {
+	const call = inCall();
+	return (within) => (call === undefined ? within() : runInCall(call, within));
+}
+
+/** Runs `within` outside the step in progress, in the call in force, so a step it calls is its own outermost step rather than one
+ *  nested beneath. */
+export function runOutsideStep<T>(within: () => T): T {
+	const call = inCall();
+	return call === undefined ? within() : runInCall({ ...call, step: undefined }, within);
+}
+
+/** Runs `within` attributed to the agent `agent`, so each step it calls records that agent, where the call in force doesn't already
+ *  state one. The agent isn't the call's principal, which only a boundary sets. */
+export function runAttributedTo<T>(agent: string, within: () => T): T {
+	const call = inCall();
+	return call?.attributedTo !== undefined ? within() : runInCall({ ...call, attributedTo: agent }, within);
+}
+
+/** Runs `within` as of the step of actuality `asOf`, so each read of actuality at a step reads it at that step. */
+export function runAsOf<T>(asOf: readonly number[], within: () => T): T {
+	return runInCall({ ...inCall(), asOf }, within);
+}
+
+/** Runs `within` in the model's turn `ask`, so each step it calls records the exchange that holds it. */
+export function runInTurn<T>(ask: string, within: () => T): T {
+	return runInCall({ ...inCall(), ask }, within);
+}
+
+/** Runs `within` with the writes the step in progress allows replaced by `writes`, which the step's contract states once its arguments
+ *  are read. Outside a step, it runs as it is. */
+export function runWritingIn<T>(writes: TStepWrites, within: () => T): T {
+	const call = inCall();
+	return call === undefined ? within() : runInCall(writingIn(call, writes), within);
+}
+
+/** Runs `within`, a store call from another instance's step, within the writes `writes` that step's contract allows. The call is a
+ *  boundary's, outside every step, so its writes are what the other step allows. Throws inside a step, or where the call already
+ *  states the writes of another instance's step, since those writes bound `within` and `writes` doesn't replace them. */
+export function runDelegatedWrites<T>(writes: TStepWrites, within: () => T): T {
+	const call = inCall();
+	if (call?.step !== undefined) throw new Error(`a store call states the writes of another instance's step inside the step ${call.step.seqPath}, whose own writes bound it`);
+	if (call?.delegatedWrites !== undefined) throw new Error("a store call states the writes of another instance's step, and the call already states that step's writes");
+	return runInCall({ ...call, delegatedWrites: writes }, within);
+}

@@ -16,12 +16,15 @@ import type {
 	TChain,
 	TComponentGrant,
 	TComponentHold,
+	TComponentStepCall,
 	TDelegations,
 	THeldCalls,
 	TOutgoingRequest,
 	TAudienceScope,
+	TRestsOn,
 	TVerdict,
 } from "../domains/authority-types.js";
+import { COMPONENTS_PATH, isUnderComponents } from "../domains/authority-types.js";
 import { audienceFields } from "../domains/actions.js";
 
 /** The longest delay a timer accepts. A longer delay fires at once. */
@@ -36,9 +39,9 @@ const isRefused = (held: THeldComponent | { refused: string }): held is { refuse
 /** Why a call stops where the chain it rests on expired at `expires`. */
 const expiredAt = (expires: string) => `the authority it rests on expired at ${expires}`;
 
-/** A component's held call: its grant, the call its calls run under, the delegation it presents, its chain's earliest expiry, and the hold that
- *  ends once a capability of the chain is revoked or expires. */
-type THeldComponent = { grant: TComponentGrant; call: TCallContext; delegation: string; expires: string; hold: { signal: AbortSignal; release(): void } };
+/** A component's held delegation: its grant, the chain its calls rest on, its chain's earliest expiry, and the hold that ends once a
+ *  capability of the chain is revoked or expires. */
+type THeldComponent = { grant: TComponentGrant; restsOn: TRestsOn; expires: string; hold: { signal: AbortSignal; release(): void } };
 
 export class SessionAuthority implements IAuthority {
 	/** Reads the time an expiry is compared with, and runs the task that ends a held call at its expiry. */
@@ -53,6 +56,8 @@ export class SessionAuthority implements IAuthority {
 	private readonly audienceScopes = new Map<string, TAudienceScope>();
 
 	registerAudienceScope(route: string, scope: TAudienceScope): void {
+		if (isUnderComponents(route))
+			throw new Error(`an audience scope at ${route} is under ${COMPONENTS_PATH}, which the targets of components' delegations hold, and every audience is outside it`);
 		this.audienceScopes.set(route, scope);
 	}
 
@@ -174,10 +179,9 @@ export class SessionAuthority implements IAuthority {
 			throw new Error(
 				`the delegation to ${component} allows ${allowed.join(", ")}, and ${grant.stepper} declares ${declared.join(", ")} for it. Reissue the delegation from the declaration`,
 			);
-		const call = callerAt({ held: allowed, principal: verdict.principal, restsOn, ...audienceFields(verdict.audience) });
 		const hold = this.holdWhile(restsOn);
 		const before = this.components.get(component);
-		const held: THeldComponent = { grant, call, delegation: restsOn.delegation.id, expires: restsOn.expires, hold };
+		const held: THeldComponent = { grant, restsOn, expires: restsOn.expires, hold };
 		this.components.set(component, held);
 		hold.signal.addEventListener(ABORT_EVENT, () => this.components.get(component) === held && this.components.set(component, { refused: String(hold.signal.reason) }), {
 			once: true,
@@ -185,19 +189,30 @@ export class SessionAuthority implements IAuthority {
 		if (before !== undefined && !isRefused(before)) before.hold.release();
 	}
 
-	componentCall(component: string, method: string | undefined): TCallContext {
+	componentCall(component: string, step: TComponentStepCall | undefined): TCallContext {
 		const held = this.components.get(component);
 		if (held === undefined) throw new Error(`the instance didn't record a delegation to ${component}, so ${component} doesn't run a call`);
 		if (isRefused(held)) throw new Error(`${component} doesn't hold its delegation, since ${held.refused}. An operator reissues the delegation to ${component}`);
-		if (method !== undefined && !held.grant.steps.includes(method))
-			throw new Error(`${component} calls ${held.grant.steps.join(", ")}, as ${held.grant.stepper} declares, and doesn't call ${method}. Declare ${method} in its delegation`);
-		return held.call;
+		const { grant, restsOn } = held;
+		const declared = grant.steps.map(({ method }) => method).join(", ");
+		if (step === undefined) {
+			if (grant.steps.length > 0) throw new Error(`${component} calls ${declared}, as ${grant.stepper} declares, so each of its calls names its step`);
+			return callerAt({ held: [...grant.allowedAction], principal: undefined, restsOn });
+		}
+		const called = grant.steps.find(({ method }) => method === step.method);
+		if (called === undefined)
+			throw new Error(
+				grant.steps.length === 0
+					? `${component} holds the actions ${grant.stepper} states for its routes and stores, and calls a step only where its declaration names it. Declare ${step.method} in its delegation`
+					: `${component} calls ${declared}, as ${grant.stepper} declares, and doesn't call ${step.method}. Declare ${step.method} in its delegation`,
+			);
+		return callerAt({ held: [...called.allowedAction], principal: step.principal, restsOn });
 	}
 
 	componentHold(component: string): TComponentHold {
 		const held = this.components.get(component);
 		if (held === undefined) return { held: false, refused: `the instance didn't record a delegation to ${component}` };
-		return isRefused(held) ? { held: false, refused: held.refused } : { held: true, delegation: held.delegation, expires: held.expires };
+		return isRefused(held) ? { held: false, refused: held.refused } : { held: true, delegation: held.restsOn.delegation.id, expires: held.expires };
 	}
 
 	clear(): void {

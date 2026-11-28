@@ -5,7 +5,7 @@ import { inCall, readingAt, runAuthorizedWith, runInCall, runReadingAt } from ".
 import { EVERY_ACTION, readAction } from "../domains/actions.js";
 import { AUTHORITY_CAPABILITIES } from "../domains/actions.js";
 import { Access } from "../domains/resources.js";
-import type { IAuthorityVerifier, TActingFor, TAuthorityEvidence, TOutgoingRequest } from "../domains/authority-types.js";
+import { COMPONENTS_PATH, componentPath, type IAuthorityVerifier, type TActingFor, type TAuthorityEvidence, type TOutgoingRequest } from "../domains/authority-types.js";
 import { stubVerifier } from "../test/fake-authority.js";
 import { actualityClock } from "../actuality/root.js";
 
@@ -24,6 +24,12 @@ describe("SessionAuthority", () => {
 			authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, principal: "did:example:holder" }) }));
 			const result = await authority.verifyEvidence(evidence);
 			expect(result).toEqual({ ok: true, principal: "did:example:holder" });
+		});
+
+		it("refuses an audience scope under the components' targets, in any letter case, since every audience is outside them", () => {
+			const authority = new SessionAuthority(actualityClock());
+			for (const route of [componentPath("inbox"), "/Components/inbox", COMPONENTS_PATH])
+				expect(() => authority.registerAudienceScope(route, () => "https://a.example/actors/circle"), route).toThrow(`is under ${COMPONENTS_PATH}`);
 		});
 
 		it("states the audience of a narrowed target that a registered scope names, and omits it for another narrowed path", async () => {

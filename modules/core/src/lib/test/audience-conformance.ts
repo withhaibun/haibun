@@ -131,6 +131,9 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			await callingAs(CIRCLE, () => store.remove({ label: NOTE_LABEL, id: ids.inCircle }));
 			expect(await idsOf(store, NOTE_LABEL, undefined), "the Notes after the removal").toEqual([ids.inOther, ids.opened, ids.public].sort());
 			expect(await privateBodies(store, undefined), "the private Body the removed Note owned").toHaveLength(1);
+			// A new private Note posted in the audience holds an edge to the Body it owns, which its unit writes.
+			const posted = await callingAs(CIRCLE, () => store.merge(noteOf("posted in the circle", Access.private, CIRCLE, {})));
+			expect(await idsOf(store, NOTE_LABEL, CIRCLE), "the new Note of the audience").toContain(posted);
 		});
 
 		it("refuses a private record outside its audience and a record the store doesn't hold with one refusal", async () => {

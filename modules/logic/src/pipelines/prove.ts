@@ -12,7 +12,7 @@ import { z } from "zod";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import type { DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { dispatchStep, nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
-import { inCall, nestedOf, runInCall, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
+import { resumingCall, runNested } from "@haibun/core/lib/domains/capability-context.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -100,7 +100,7 @@ class Proof {
 	private readonly opened = new Map<string, TOpened>();
 	private readonly contexts = new Map<string, TStepContext>();
 	/** The record of the work of the line's own node once it opens. Each node after it is a step dispatched beneath the line. */
-	private lineWork: TCallContext | undefined;
+	private lineWork: (<T>(within: () => T) => T) | undefined;
 	/** The arguments each open node read when it opened, by position. */
 	private readonly argsAt = new Map<string, TStepArgs>();
 	/** Each quantifier's members by the value its variable binds, by the quantifier's node. */
@@ -231,7 +231,7 @@ class Proof {
 
 	/** Performs the effect a query needs, and returns its outcome as the engine reads it. */
 	perform(need: Extract<TProofState, { need: string }>): Promise<string> {
-		return this.lineWork === undefined ? this.performed(need) : runInCall(this.lineWork, () => this.performed(need));
+		return this.lineWork === undefined ? this.performed(need) : this.lineWork(() => this.performed(need));
 	}
 
 	private async performed(need: Extract<TProofState, { need: string }>): Promise<string> {
@@ -318,15 +318,13 @@ class Proof {
 		const step = this.instance(node, path, request.bindings);
 		// A node reads its arguments and opens its context inside the contexts that enclose it, so a statement holds less than its
 		// caller, and never more.
-		const opening = await this.withinContexts(request.bindings, () => runInCall(nestedOf(inCall()), () => this.contextOf(node, step))).catch((caught: unknown) => ({
-			refused: errorDetail(caught),
-		}));
+		const opening = await this.withinContexts(request.bindings, () => runNested(() => this.contextOf(node, step))).catch((caught: unknown) => ({ refused: errorDetail(caught) }));
 		const at = this.ctx.world.clock.now();
 		const begun = Promise.withResolvers<"begun">();
 		const closed = Promise.withResolvers<TActionResult>();
 		const dispatched = this.withinContexts(request.bindings, () =>
 			dispatchStep(this.ctx, step, () => {
-				if (path.length === 0) this.lineWork = inCall();
+				if (path.length === 0) this.lineWork = resumingCall();
 				begun.resolve("begun");
 				return "refused" in opening ? Promise.resolve({ ok: false, errorMessage: opening.refused, verdict: VERDICT.unknown }) : closed.promise;
 			}),
@@ -421,7 +419,7 @@ class Proof {
 	 *  and returns them as rows, or the read's refusal. */
 	private async members(path: readonly number[], { node, bindings }: TNodeRequest): Promise<string> {
 		try {
-			const members = await this.withinContexts(bindings, () => runInCall(nestedOf(inCall()), () => this.membersOf(path, node)));
+			const members = await this.withinContexts(bindings, () => runNested(() => this.membersOf(path, node)));
 			return `rows(${list(members.map(atom))})`;
 		} catch (caught) {
 			return `refused(${atom(errorDetail(caught))})`;

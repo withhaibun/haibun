@@ -23,7 +23,7 @@ import {
 	type TUnitWrite,
 	type TUnitWritten,
 } from "../records/domains/unit.js";
-import { inCall, runInCall } from "./capability-context.js";
+import { runDelegatedWrites } from "./capability-context.js";
 import type { TStepWrites } from "../steps/domains/contract.js";
 
 export const STORE_METHOD_PREFIX = "store.";
@@ -212,7 +212,7 @@ async function inCallerWrites<T>(writes: z.infer<typeof StepWritesSchema> | unde
 	// A write outside a step doesn't add to a step's writes.
 	const recorded = () => (delegatedWrites === undefined ? { written: [], refused: [] } : { written: delegatedWrites.written, refused: delegatedWrites.refused });
 	try {
-		return { ...recorded(), value: await runInCall({ ...inCall(), delegatedWrites }, write) };
+		return { ...recorded(), value: await (delegatedWrites === undefined ? write() : runDelegatedWrites(delegatedWrites, write)) };
 	} catch (error) {
 		return { ...recorded(), refusal: refusalOf(error) };
 	}

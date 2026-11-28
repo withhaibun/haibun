@@ -19,6 +19,8 @@ const NOTICE = "Notice";
 /** The test's component, and the capability of its delegation. */
 const POSTER = "notice-poster";
 const DELEGATION = "urn:test:notice-poster";
+/** The party the poster's protocol proves. */
+const POSTER_PARTY = "did:example:poster";
 /** What the component's step held, and the principal it ran as. */
 let held: string | readonly string[] | undefined;
 let principal: string | undefined;
@@ -35,12 +37,12 @@ class ComponentStepper extends AStepper implements IHasCycles {
 					description: "A notice a component posts",
 				},
 			],
-			components: [{ component: POSTER, allows: { steps: ["postNotice"] }, because: "the test's protocol proves who posts a notice" }],
+			components: [{ component: POSTER, allows: { steps: ["postNotice", "readNotice"] }, because: "the test's protocol proves who posts a notice" }],
 		}),
 	};
-	/** Calls `method` as the component, acting as the party its protocol proved. */
-	private async asComponent(method: string) {
-		const { result } = await callStepAsComponent(this.getWorld(), POSTER, stepMethodName(this, method), {}, "did:example:poster");
+	/** Calls `method` as the component, acting as `party`, the party its protocol proved, or as an unnamed principal. */
+	private async asComponent(method: string, party: string | undefined) {
+		const { result } = await callStepAsComponent(this.getWorld(), POSTER, stepMethodName(this, method), {}, party);
 		return result.ok ? actionOK() : actionNotOK(result.errorMessage);
 	}
 	steps = declareSteps({
@@ -49,6 +51,16 @@ class ComponentStepper extends AStepper implements IHasCycles {
 			gwta: "post the notice",
 			readsAt: Access.private,
 			contract: { changes: [recordChange(NOTICE)] },
+			action: () => {
+				held = inCall()?.held;
+				principal = inCall()?.principal;
+				return actionOK();
+			},
+		},
+		readNotice: {
+			description: TEST_STEP,
+			gwta: "read the notice",
+			readsAt: Access.public,
 			action: () => {
 				held = inCall()?.held;
 				principal = inCall()?.principal;
@@ -74,8 +86,9 @@ class ComponentStepper extends AStepper implements IHasCycles {
 				return actionOK();
 			},
 		},
-		postAsThePoster: { description: TEST_STEP, gwta: "post as the poster", action: () => this.asComponent("postNotice") },
-		postUndeclared: { description: TEST_STEP, gwta: "call an undeclared step as the poster", action: () => this.asComponent("holdThePoster") },
+		postAsThePoster: { description: TEST_STEP, gwta: "post as the poster", action: () => this.asComponent("postNotice", POSTER_PARTY) },
+		readAsThePoster: { description: TEST_STEP, gwta: "read as the poster for an unproved party", action: () => this.asComponent("readNotice", undefined) },
+		postUndeclared: { description: TEST_STEP, gwta: "call an undeclared step as the poster", action: () => this.asComponent("holdThePoster", POSTER_PARTY) },
 	});
 }
 
@@ -85,7 +98,15 @@ describe("a component's call", () => {
 		expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.at(-1))).toBe(true);
 		expect(held, "the public notice the contract changes").toContain(writeAction(Access.public));
 		expect(held, "the read at the step's readsAt").toContain(readAction(Access.private));
-		expect(principal).toBe("did:example:poster");
+		expect(principal).toBe(POSTER_PARTY);
+	});
+
+	it("holds the actions of the step it calls alone, and acts as an unnamed principal where its protocol doesn't prove a party", async () => {
+		const res = await passWithDefaults(["hold the poster's delegation", "read as the poster for an unproved party"].join("\n"), [AuthorityStepper, ComponentStepper]);
+		expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.at(-1))).toBe(true);
+		expect(held, "the read step's own read").toContain(readAction(Access.public));
+		expect(held, "the other step's write, which the delegation allows").not.toContain(writeAction(Access.public));
+		expect(principal, "the component's own key").toBeUndefined();
 	});
 
 	it("is refused where the component doesn't hold its delegation, once it is revoked, and for a step it doesn't declare", async () => {

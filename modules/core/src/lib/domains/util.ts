@@ -330,6 +330,11 @@ export const intOrError = (val: string) => {
 	return { result: parseInt(val, 10) };
 };
 
+/** Parses `val` as an integer of at least `least`. */
+export const intAtLeastOrError = (val: string, least: number) => {
+	const parsed = intOrError(val);
+	return parsed.result !== undefined && parsed.result < least ? { parseError: `${val} is less than ${least}` } : parsed;
+};
 export const boolOrError = (val: string) => {
 	if (val !== "false" && val !== "true") {
 		return { parseError: `${val} is not true or false` };

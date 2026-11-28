@@ -331,6 +331,14 @@ export class QuadStore implements IQuadStore {
 	async setMany(quads: TQuad[]): Promise<void> {
 		const audience = this.levels?.writeBound().audience;
 		if (audience !== undefined) this.assertWritesInAudience(audienceWrites(quads.map(quadPart), audience, this.ownsEdge));
+		// A quad that states its level writes its record's field at that level, so a quad of a private record of an audience doesn't open it.
+		this.assertOpensOutsideAudiences(
+			quads.flatMap(({ namedGraph, subject, accessLevel }) => {
+				if (accessLevel === undefined) return [];
+				const part: TPart = { label: namedGraph, id: subject, fields: { [LinkRelations.ACCESS_LEVEL.rel]: accessLevel }, edges: [] };
+				return [{ part, held: this.holds(part) }];
+			}),
+		);
 		const changes = quads.map(({ timestamp: _, ...quad }) => {
 			this.refuseDerived(quad.namedGraph);
 			const declaration = this.declarations?.().of(quad.namedGraph);

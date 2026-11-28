@@ -72,7 +72,7 @@ import {
 	type TListing,
 	type TListQuery,
 } from "../lib/domains/lists.js";
-import { inCall, runAtStore, runInCall, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
+import { runAsOf, runAtStore, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
 
@@ -266,7 +266,7 @@ class Haibun extends AStepper implements IHasCycles {
 			description: "Proves the statement as of a step of actuality, so a read the statement makes that reads actuality at a step, such as the affordances, reads it at that step.",
 			contract: { read: true, products: STATEMENT_PRODUCTS },
 			reading: READING.within,
-			context: ({ asOf }) => Promise.resolve(<T>(run: () => Promise<T>) => runInCall({ ...inCall(), asOf: StepPathValueSchema.parse(asOf) }, run)),
+			context: ({ asOf }) => Promise.resolve(<T>(run: () => Promise<T>) => runAsOf(StepPathValueSchema.parse(asOf), run)),
 		},
 		atAccess: {
 			gwta: `at access {accessLevel: ${DOMAIN_WRITE_LEVEL}}, {statement: ${DOMAIN_STATEMENT}}`,

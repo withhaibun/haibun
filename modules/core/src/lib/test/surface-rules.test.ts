@@ -16,8 +16,10 @@ import {
 	MOUNTS_ROUTE_OUTSIDE_SURFACE,
 	MUTATES_PROCESS_ENV,
 	processEnvFindings,
-	callerFindings,
-	SETS_AUTHORITY_OUTSIDE_BOUNDARY,
+	callPrimitiveFindings,
+	IMPORTS_CALL_CONTEXT_WHOLE,
+	IMPORTS_CALL_PRIMITIVE,
+	RE_EXPORTS_CALL_CONTEXT,
 	READS_PROCESS_ENV,
 	routeSurfaceFindings,
 	unboundedReadFindings,
@@ -35,18 +37,30 @@ writeFileSync(join(repository, "features", "rules.test.ts"), "names Acme");
 afterAll(() => rmSync(repository, { recursive: true }));
 
 describe("the rules over a repository's text", () => {
-	it("finds a caller built, and a call's authority set, outside the boundaries, and leaves a narrowing and a listed boundary", () => {
+	it("finds each call primitive imported outside its boundaries, however the call is built, and leaves a narrow helper and a listed boundary", () => {
+		const CONTEXT = "@haibun/core/lib/capability-context.js";
 		const texts: Record<string, string> = {
-			"src/builds.ts": "const call = callerAt({ held: [], principal: undefined });",
-			"src/grants.ts": "runInCall({ ...inCall(), held: ['Read:private'] }, run);",
-			"src/acts-as.ts": "runInCall({ ...inCall(), principal }, run);",
-			"src/narrows.ts": "runInCall({ ...inCall(), step: undefined, ask }, run);",
-			"src/boundary.ts": "const call = callerAt({ held, principal }); runInCall({ ...call, readScope }, run);",
+			"src/builds.ts": `import { callerAt } from "${CONTEXT}"; const call = callerAt({ held: [], principal: undefined });`,
+			"src/indirect.ts": `import { inCall, runInCall } from "../domains/capability-context.js"; const c = { ...inCall(), held: ["*"] }; runInCall(c, run);`,
+			"src/quoted.ts": `import { runInCall as run } from "${CONTEXT}"; run({ ...inCall(), "held": ["*"], ["principal"]: p, ...patch }, go);`,
+			"src/widens.ts": `import { runReadingAsTheInstance, runAuthorizedWith, readerAt, recordingTheCall } from "${CONTEXT}";`,
+			"src/whole.ts": `import * as context from "${CONTEXT}"; const loaded = import("${CONTEXT}");`,
+			"src/re-exports.ts": `export { runInCall } from "${CONTEXT}";`,
+			"src/narrows.ts": `import { runOutsideStep, runInTurn, type TCallContext } from "${CONTEXT}"; import type { runInCall } from "${CONTEXT}"; runInTurn(ask, run);`,
+			"src/boundary.ts": `import { callerAt, runInCall } from "${CONTEXT}"; runInCall(callerAt({ held, principal }), run);`,
 		};
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
-		expect(callerFindings(sources, ["src/boundary.ts"]).map(({ file, finding }) => `${file}: ${finding}`)).toEqual(
-			["src/builds.ts", "src/grants.ts", "src/acts-as.ts"].map((file) => `${file}: ${SETS_AUTHORITY_OUTSIDE_BOUNDARY}`),
-		);
+		const boundary = ["src/boundary.ts"];
+		const allowed = { runInCall: boundary, callerAt: boundary, runAuthorizedWith: [], readerAt: [], runReadingAsTheInstance: [], recordingTheCall: [] };
+		expect(callPrimitiveFindings(sources, allowed).map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
+			`src/builds.ts: ${IMPORTS_CALL_PRIMITIVE}: callerAt`,
+			`src/indirect.ts: ${IMPORTS_CALL_PRIMITIVE}: runInCall`,
+			`src/quoted.ts: ${IMPORTS_CALL_PRIMITIVE}: runInCall`,
+			...["runReadingAsTheInstance", "runAuthorizedWith", "readerAt", "recordingTheCall"].map((primitive) => `src/widens.ts: ${IMPORTS_CALL_PRIMITIVE}: ${primitive}`),
+			`src/whole.ts: ${IMPORTS_CALL_CONTEXT_WHOLE}`,
+			`src/whole.ts: ${IMPORTS_CALL_CONTEXT_WHOLE}`,
+			`src/re-exports.ts: ${RE_EXPORTS_CALL_CONTEXT}`,
+		]);
 	});
 
 	it("finds a safety check stated as an absence, and leaves a positive check", () => {
