@@ -2,11 +2,12 @@
  * The page's view query, as views read and set it: the signals of the store the page holds, the hash a change writes, and
  * the access level the address states.
  */
-import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { ViewQuerySchema, QUERY_PARAMS, type TAccessQueryLevel, type TTypeNotHeld, type TViewQuery } from "../domains/view-query.js";
 import { parseViewQuery, queryParams } from "../derivations/view-query.js";
 import * as Address from "../derivations/address.js";
 import { Signal } from "@lit-labs/signals";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { pagePinned } from "../root.js";
 import * as PageHash from "./hash-controller.js";
 
@@ -28,6 +29,7 @@ type TViewQueryStore = {
 	offset: Signal.State<number>;
 	access: Signal.State<TAccessQueryLevel>;
 	x: Signal.State<string | null>;
+	layout: Signal.State<TIndexLayout | null>;
 	lastWrittenHash: string;
 };
 
@@ -43,6 +45,7 @@ const store = (): TViewQueryStore =>
 			offset: new Signal.State(d.offset),
 			access: new Signal.State<TAccessQueryLevel>(d.access),
 			x: new Signal.State(d.x),
+			layout: new Signal.State<TIndexLayout | null>(d.layout),
 			lastWrittenHash: "",
 		};
 	});
@@ -51,13 +54,13 @@ const store = (): TViewQueryStore =>
 export function typeNotHeld(label: string, held: readonly string[]): TTypeNotHeld {
 	return {
 		error: `The address names the type ${label}, and actuality doesn't hold that type.`,
-		held: held.map((type) => ({ label: type, href: viewQuery.hashWith({ label: type, sort: null, offset: 0 }) })),
+		held: held.map((type) => ({ label: type, href: viewQuery.hashWith({ label: type, sort: null, offset: 0, layout: null }), testid: `${SHU_TEST_IDS.QUERY.HELD_TYPE}-${type}` })),
 	};
 }
 
 function snapshot(): TViewQuery {
 	const s = store();
-	return { label: s.label.get(), q: s.q.get(), sort: s.sort.get(), order: s.order.get(), offset: s.offset.get(), access: s.access.get(), x: s.x.get() };
+	return { label: s.label.get(), q: s.q.get(), sort: s.sort.get(), order: s.order.get(), offset: s.offset.get(), access: s.access.get(), x: s.x.get(), layout: s.layout.get() };
 }
 
 function assign(q: TViewQuery): void {
@@ -69,6 +72,7 @@ function assign(q: TViewQuery): void {
 	s.offset.set(q.offset);
 	s.access.set(q.access);
 	s.x.set(q.x);
+	s.layout.set(q.layout);
 }
 
 /** Returns the current hash with its query params replaced by `next`'s. The pane and affordance params stay. */

@@ -236,7 +236,7 @@
 		"fills an absent value with a constant through ??": 2
 	},
 	"modules/shu/src/page/domains/view-query.ts": {
-		"states a schema's default value through .default()": 7
+		"states a schema's default value through .default()": 8
 	},
 	"modules/shu/src/page/machines/current-subject.ts": {
 		"fills an absent value with a constant through ??": 1

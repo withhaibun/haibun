@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
-import { buildConcernCatalog, composeDisplayLabel, composeTitle, digestedFilters, indexedFields, MAX_DISPLAY_LABEL_LEN, queryableFields } from "./hypermedia.js";
+import { buildConcernCatalog, composeDisplayLabel, composeTitle, digestedFilters, indexedFields, MAX_DISPLAY_LABEL_LEN, queryableFields, threadEdgesOf } from "./hypermedia.js";
+import { itemAt } from "./item-at.js";
 import { contentHash } from "./content-address.js";
 import type { TDomainDefinition, THypermediaTopology } from "./resources.js";
 import { mapDefinitionsToDomains } from "./domains.js";
-import { Access, isPersisted, LinkRelations, noteDomainDefinition } from "./resources.js";
+import { Access, isPersisted, LinkRelations, MAX_CARD_PREVIEW_CHARS, noteDomainDefinition } from "./resources.js";
 import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, principalDomainDefinition } from "./resource-domains.js";
 import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT } from "./vocabularies.js";
 
@@ -314,5 +315,42 @@ describe("a text a type indexes by its digest", () => {
 		expect(() => digestedFilters(topology, [{ predicate: "line", operator: "gt", value: "a" }])).toThrow(
 			"Step indexes line by its digest, so a filter compares it with is, not gt",
 		);
+	});
+});
+
+describe("a type's index declaration", () => {
+	const POST = "Post";
+	/** A Post that replies to a Post and mentions any record, and the index the case declares for it. */
+	const posts = (index?: THypermediaTopology["index"], reply: string = POST) =>
+		mapDefinitionsToDomains([
+			{
+				selectors: ["post"],
+				description: "d",
+				schema: z.object({ id: z.string(), generatedAtTime: z.string(), name: z.string(), inReplyTo: z.string(), mentions: z.string() }),
+				topology: {
+					persistedAs: POST,
+					accessLevel: Access.private,
+					id: "id",
+					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel },
+					edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: reply }, mentions: { rel: LinkRelations.MENTIONS.rel, range: "Other" } },
+					...(index === undefined ? {} : { index }),
+				},
+			},
+		]);
+	const concernOf = (index?: THypermediaTopology["index"], reply?: string) => itemAt(Object.values(buildConcernCatalog(posts(index, reply)).persisted), 0);
+
+	it("threads by the type's reply edges that reach its records, and by the edges it declares in their place", () => {
+		expect(threadEdgesOf(concernOf()), "a reply edge to the type").toEqual(["inReplyTo"]);
+		expect(threadEdgesOf(concernOf(undefined, "Other")), "a reply edge to another type").toEqual([]);
+		expect(threadEdgesOf(concernOf({ threadEdges: ["inReplyTo"], defaultLayout: "thread" }))).toEqual(["inReplyTo"]);
+		expect(concernOf({ defaultLayout: "cards", bodyPreviewChars: 200 }).index, "the declaration the catalog carries").toEqual({ defaultLayout: "cards", bodyPreviewChars: 200 });
+	});
+
+	it("refuses a thread edge the type doesn't declare or that reaches another type, a thread default without a thread edge, and a card slot the type doesn't hold", () => {
+		expect(() => concernOf({ threadEdges: ["repliesTo"] })).toThrow(`threads by "repliesTo", which isn't one of its edges`);
+		expect(() => concernOf({ threadEdges: ["mentions"] })).toThrow(`threads by "mentions", which reaches Other and not a ${POST}`);
+		expect(() => concernOf({ defaultLayout: "thread" }, "Other")).toThrow("opens its index as a thread, and doesn't have an edge that reaches a Post");
+		expect(() => concernOf({ cardSlots: { actor: "author" } })).toThrow(`shows "author" on its cards, which isn't one of its properties or edges`);
+		expect(() => concernOf({ bodyPreviewChars: MAX_CARD_PREVIEW_CHARS + 1 }), "a preview past the most a card shows").toThrow();
 	});
 });

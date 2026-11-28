@@ -1010,7 +1010,37 @@ export type THypermediaTopology = {
 	/** The content field whose text names each record, which a write states as the record's `name`, so an edit of the text renames
 	 *  the record. */
 	nameFrom?: string;
+	/** How the index shows the type's records: the layout it opens in, the edges that thread a record under another of its type,
+	 *  how much of a record's body a card shows, and the fields a card's header takes. Absent means the index opens on a table and
+	 *  threads by the type's own reply edges. */
+	index?: TIndexView;
 };
+
+/** The layouts in which the index shows a type's records: rows of fields, a card for each record, or the cards threaded under the
+ *  records to which they reply. */
+export const INDEX_LAYOUTS = ["table", "cards", "thread"] as const;
+export const IndexLayoutSchema = z.enum(INDEX_LAYOUTS);
+export type TIndexLayout = z.infer<typeof IndexLayoutSchema>;
+/** The layout of a type's index where the type doesn't declare one. */
+export const DEFAULT_INDEX_LAYOUT: TIndexLayout = IndexLayoutSchema.enum.table;
+/** The most of a record's body a card shows, and the share it shows where the type doesn't state one. */
+export const MAX_CARD_PREVIEW_CHARS = 800;
+export const DEFAULT_CARD_PREVIEW_CHARS = 400;
+
+/** How the index shows a type's records (`THypermediaTopology.index`): the layout it opens in, the edges that thread a record under
+ *  another record of its type, the characters of a body a card shows, and the field each slot of a card's header takes. */
+export const IndexViewSchema = z
+	.object({
+		defaultLayout: IndexLayoutSchema.optional(),
+		threadEdges: z.array(z.string().min(1)).min(1).optional(),
+		bodyPreviewChars: z.number().int().positive().max(MAX_CARD_PREVIEW_CHARS).optional(),
+		cardSlots: z
+			.object({ actor: z.string().min(1).optional(), scope: z.string().min(1).optional(), headline: z.string().min(1).optional() })
+			.strict()
+			.optional(),
+	})
+	.strict();
+export type TIndexView = z.infer<typeof IndexViewSchema>;
 
 /** How a type keeps its edits (`THypermediaTopology.edits`): each earlier state kept as a Revision, or replaced. */
 export const EDIT_REVISIONS = { kept: "kept", replaced: "replaced" } as const;

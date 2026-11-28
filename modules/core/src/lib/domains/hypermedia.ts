@@ -261,6 +261,9 @@ import {
 	HAIBUN_PREFIX,
 	fieldIri,
 	OfferedCallSchema,
+	IndexViewSchema,
+	RESOURCE_LABEL,
+	isReplyEdge,
 	type TRecordNamespace,
 	type TRegisteredDomain,
 } from "./resources.js";
@@ -334,8 +337,39 @@ const HypermediaConcernSchema = z.object({
 	links: z.record(z.string(), OfferedCallSchema),
 	/** The domain's human description, surfaced so the client can show what a type is. */
 	description: z.string(),
+	/** How the index shows the type's records (`topology.index`), where the type declares it. */
+	index: IndexViewSchema.optional(),
 });
-type THypermediaConcern = z.infer<typeof HypermediaConcernSchema>;
+export type THypermediaConcern = z.infer<typeof HypermediaConcernSchema>;
+
+/** Returns whether the edge `edge` of the type `label` reaches a record of that type, under which a record of it threads. */
+const reachesItsType = (label: string, edge: TEdgeConcern): boolean => edge.targets.includes(label) || edge.targets.includes(RESOURCE_LABEL);
+
+/** Returns the edges that thread a record of `concern`'s type under another of its type: the edges its index declares, else each of its
+ *  reply edges (`isReplyEdge`) that reaches a record of the type. */
+export function threadEdgesOf(concern: Pick<THypermediaConcern, "label" | "edges" | "index">): string[] {
+	const declared = concern.index?.threadEdges;
+	if (declared !== undefined) return [...declared];
+	return Object.entries(concern.edges).flatMap(([field, edge]) => (isReplyEdge(edge.rel) && reachesItsType(concern.label, edge) ? [field] : []));
+}
+
+/** Throws where the index declaration of the type `label` names a thread edge or a card slot the type doesn't declare, a thread edge
+ *  that doesn't reach a record of the type, or a thread default without a thread edge. */
+function assertIndexView(concern: Pick<THypermediaConcern, "label" | "domainKey" | "edges" | "properties" | "index">): void {
+	const { label, domainKey, index } = concern;
+	if (index === undefined) return;
+	for (const field of index.threadEdges === undefined ? [] : index.threadEdges) {
+		const edge = concern.edges[field];
+		if (edge === undefined) throw new Error(`persisted domain "${label}" (${domainKey}) threads by "${field}", which isn't one of its edges`);
+		if (!reachesItsType(label, edge))
+			throw new Error(`persisted domain "${label}" (${domainKey}) threads by "${field}", which reaches ${edge.targets.join(", ")} and not a ${label}`);
+	}
+	if (index.defaultLayout === "thread" && threadEdgesOf(concern).length === 0)
+		throw new Error(`persisted domain "${label}" (${domainKey}) opens its index as a thread, and doesn't have an edge that reaches a ${label}: declare one in index.threadEdges`);
+	for (const field of Object.values(index.cardSlots === undefined ? {} : index.cardSlots))
+		if (concern.properties[field] === undefined && concern.edges[field] === undefined)
+			throw new Error(`persisted domain "${label}" (${domainKey}) shows "${field}" on its cards, which isn't one of its properties or edges`);
+}
 
 /**
  * Reference-domain concern: a non-persisted composite whose `topology.ranges.id`
@@ -447,7 +481,9 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>):
 			...(domain.ui ? { ui: domain.ui } : {}),
 			links: topology.links === undefined ? {} : topology.links,
 			description: domain.description,
+			...(topology.index === undefined ? {} : { index: IndexViewSchema.parse(topology.index) }),
 		});
+		assertIndexView(persisted[label]);
 	}
 
 	// Reference domains: non-persisted composites whose `topology.ranges.id`

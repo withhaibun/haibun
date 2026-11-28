@@ -32,13 +32,14 @@ describe("viewQuery serialize/parse", () => {
 			{ ...DEFAULTS, access: "public" },
 			{ ...DEFAULTS, label: "Email", x: 'folder value "INBOX"' },
 			{ ...DEFAULTS, x: 'size some xsd:integer[>= "1"^^xsd:integer, <= "9"^^xsd:integer]' },
-			{ label: "Person", q: "ada", sort: "name", order: "asc", offset: 10, access: "opened", x: 'city some xsd:string[pattern "lon"]' },
+			{ ...DEFAULTS, label: "Note", layout: "thread" },
+			{ label: "Person", q: "ada", sort: "name", order: "asc", offset: 10, access: "opened", x: 'city some xsd:string[pattern "lon"]', layout: "cards" },
 		];
 		for (const q of queries) expect(parseViewQuery(serializeViewQuery(q))).toEqual(q);
 	});
 
 	it("canonical string round-trips: serialize(parse(h)) === h (pipe-free params)", () => {
-		for (const h of ["#?label=Email", "#?label=Email&q=INBOX", "#?order=asc", "#?offset=20", "#?access=public", "#?label=Email&order=asc&offset=5"]) {
+		for (const h of ["#?label=Email", "#?label=Email&q=INBOX", "#?order=asc", "#?offset=20", "#?access=public", "#?label=Email&order=asc&offset=5", "#?label=Note&layout=thread"]) {
 			expect(serializeViewQuery(parseViewQuery(h))).toBe(h);
 		}
 	});
@@ -54,6 +55,7 @@ describe("viewQuery serialize/parse", () => {
 		expect(() => parseViewQuery("#?offset=abc")).toThrow();
 		expect(() => parseViewQuery("#?offset=-3")).toThrow();
 		expect(() => parseViewQuery("#?access=root")).toThrow();
+		expect(() => parseViewQuery("#?layout=grid")).toThrow();
 	});
 });
 

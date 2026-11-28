@@ -2,7 +2,7 @@
  * <shu-graph-query>: the query of the graph store, as the address states it, and its rows in a result table: sorted,
  * read a window at a time, and selected one or several at a time.
  */
-import { firstDeclaredType, getTypes } from "../controllers/catalog-controller.js";
+import { firstDeclaredType, getConcernCatalog, getTypes } from "../controllers/catalog-controller.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
@@ -15,9 +15,11 @@ import { CountedSchema, MAX_PAGE_ROWS, counted, viewCollection, type TCounted } 
 import { QueryViewSchema } from "../../domains/schemas.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
-import type { TAccessQueryLevel, THeldTypeLink, TViewQuery } from "../domains/view-query.js";
+import type { TAccessQueryLevel, TRemedyLink, TViewQuery } from "../domains/view-query.js";
+import type { TIndexLayout } from "@haibun/core/lib/domains/resources.js";
+import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import { shuBaseStyles } from "./styles.js";
+import { shuBaseStyles, shuSegmentedStyles } from "./styles.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
 import "./shu-refusal.js";
@@ -43,13 +45,18 @@ type VertexRow = Record<string, unknown>;
  *  arrives in bursts, so a trailing pause turns a burst into one query. */
 const ARRIVAL_DEBOUNCE_MS = 400;
 
+/** The layouts in which this pane renders records. The index offers a layout a type has where the pane renders it. */
+const RENDERED_LAYOUTS: readonly TIndexLayout[] = ["table"];
+
 export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static styles = [
 		shuBaseStyles,
+		shuSegmentedStyles,
 		css`
 		:host { display: block; height: 100%; overflow: hidden; color: var(--shu-fg); }
 		.results-pane { display: flex; flex-direction: column; height: 100%; overflow: hidden; position: relative; }
 		.remedies { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-2) var(--shu-space-4); }
+		.index-toolbar { display: flex; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 	`,
 	];
 
@@ -90,12 +97,18 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	#refusal: TPageRefusal | undefined = undefined;
 	readonly #table = createRef<ShuResultTable>();
 	/** The links a refusal offers: the query of each type actuality holds, where the address names a type it doesn't hold. */
-	#remedies: THeldTypeLink[] = [];
+	#remedies: TRemedyLink[] = [];
 
 	// The query (type, search, sort, page, access, expression) IS the hash-backed viewQuery store: the single,
 	// schema-validated, reload-safe source of truth. These getters read it; writes call viewQuery.set().
 	private get qLabel(): string | undefined {
 		return viewQuery.signals.label.get() ?? undefined;
+	}
+
+	/** The concern of the query's type, or undefined for a query of text across every type. */
+	private get indexedType() {
+		const label = this.qLabel;
+		return label === undefined ? undefined : getConcernCatalog().persisted[label];
 	}
 	private get qText(): string | undefined {
 		return viewQuery.signals.q.get() ?? undefined;
@@ -168,7 +181,11 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			patch.label = filters.label || null;
 			// Sort columns are label-specific: the server rejects a sortBy not in the new label's topology.sortColumns:
 			// so switching type drops any sort carried over from the previous type (the new label sorts by its default).
-			if ((filters.label || null) !== (this.qLabel ?? null)) patch.sort = null;
+			// A layout is the type's too, so the new type opens in its own layout.
+			if ((filters.label || null) !== (this.qLabel ?? null)) {
+				patch.sort = null;
+				patch.layout = null;
+			}
 		}
 		if (filters.textQuery !== undefined) patch.q = filters.textQuery || null;
 		if (filters.expression !== undefined) patch.x = filters.expression || null;
@@ -250,6 +267,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			const refusal = typeNotHeld(label, this.labels);
 			return this.#refuse(refusal.error, refusal.held);
 		}
+		// An address that names a layout the type doesn't have is refused with a link to each layout it has.
+		const layout = resolveLayout(viewQuery.signals.layout.get(), this.indexedType, RENDERED_LAYOUTS);
+		if (!layout.ok)
+			return this.#refuse(
+				layout.reason,
+				layout.remedies.map((shown) => ({ label: shown, href: viewQuery.hashWith({ layout: shown }), testid: `${SHU_TEST_IDS.QUERY.LAYOUT}-${shown}` })),
+			);
 		const sortBy = this.qSort;
 		const sortOrder = this.qOrder;
 
@@ -396,7 +420,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	};
 
 	/** Show why the query wasn't sent, with the links that remedy it, and clear the rows. */
-	#refuse(why: string, remedies: THeldTypeLink[] = []): void {
+	#refuse(why: string, remedies: TRemedyLink[] = []): void {
 		this.#refusal = { error: why };
 		this.#remedies = remedies;
 		this.results = [];
@@ -422,10 +446,26 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	render(): TemplateResult {
 		const refusal = this.#refusal;
 		if (refusal !== undefined) {
-			const links = this.#remedies.map(({ label, href }) => html`<a href=${href} data-testid=${`${SHU_TEST_IDS.QUERY.HELD_TYPE}-${label}`}>${label}</a>`);
+			const links = this.#remedies.map(({ label, href, testid }) => html`<a href=${href} data-testid=${testid}>${label}</a>`);
 			return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}><shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal>${links.length === 0 ? nothing : html`<nav class="remedies">${links}</nav>`}</div>`;
 		}
-		return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}><shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table></div>`;
+		return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}>${this.layoutToolbar()}<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table></div>`;
+	}
+
+	/** The control that shows the index in each layout the type has, where it has more than one. */
+	private layoutToolbar(): TemplateResult | typeof nothing {
+		const layouts = availableLayouts(this.indexedType, RENDERED_LAYOUTS);
+		if (layouts.length < 2) return nothing;
+		const shown = resolveLayout(viewQuery.signals.layout.get(), this.indexedType, RENDERED_LAYOUTS);
+		const pressed = shown.ok ? shown.layout : undefined;
+		return html`<div class="index-toolbar">
+			<div class="group" role="group" aria-label="Layout">
+				${layouts.map(
+					(layout) =>
+						html`<button type="button" aria-pressed=${String(layout === pressed)} data-testid=${`${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`} @click=${() => viewQuery.set({ layout })}>${layout}</button>`,
+				)}
+			</div>
+		</div>`;
 	}
 }
 

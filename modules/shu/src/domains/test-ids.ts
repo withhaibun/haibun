@@ -88,8 +88,18 @@ export const SHU_TEST_IDS = {
 		RECENCY: "graph-filter-recency",
 		RECENCY_SCOPE: "graph-filter-recency-scope",
 	},
-	/** HELD_TYPE: a link to the query of a type actuality holds, offered where the address names a type it doesn't hold: `query-held-type-{type}`. */
-	QUERY: { ROOT: "shu-query", TABLE: "query-table", FIRST_ROW: "query-row-first", ROW: "query-row", RESULTS: "query-results", HELD_TYPE: "query-held-type" },
+	/** HELD_TYPE: a link to the query of a type actuality holds, offered where the address names a type it doesn't hold: `query-held-type-{type}`.
+	 *  LAYOUT: the control that shows the index in a layout, or a link to it where the address names a layout the type doesn't have:
+	 *  `query-layout-{layout}`. */
+	QUERY: {
+		ROOT: "shu-query",
+		TABLE: "query-table",
+		FIRST_ROW: "query-row-first",
+		ROW: "query-row",
+		RESULTS: "query-results",
+		HELD_TYPE: "query-held-type",
+		LAYOUT: "query-layout",
+	},
 	QUAD_ITEM: { ROOT: "shu-quad-item" },
 	COLUMN_BROWSER: {
 		COLUMN: "browser-column",
@@ -306,6 +316,8 @@ export const SHU_TEST_IDS = {
 		GROUP_BY: "polymorphic-group-by",
 		Z_BASIS: "polymorphic-z-time",
 		LABEL_AS_Z: "polymorphic-label-z",
+		NODE_LABELS: "polymorphic-node-labels",
+		EDGE_LABELS: "polymorphic-edge-labels",
 		FIT: "polymorphic-fit",
 		FOLLOW: "polymorphic-follow",
 		PRUNE: "polymorphic-prune",

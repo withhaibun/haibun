@@ -10,13 +10,13 @@
  * offset throws rather than silently resetting (without `|| default` or
  * `parseInt || 0`). The schema is the contract.
  *
- * SCOPE: this owns the QUERY params (label, q, sort, order, offset, access, x). The pane params
+ * SCOPE: this owns the QUERY params (label, q, sort, order, offset, access, x, layout). The pane params
  * (col, active) and affordance deep-links (aff-goal, aff-waypoint) are still the pane machine's and
  * the affordances panel; `set()` merges its params over the live hash so those survive untouched,
  * letting them be migrated into this store incrementally.
  */
 import { z } from "zod";
-import { AccessQuery, AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, AccessQueryLevelSchema, IndexLayoutSchema } from "@haibun/core/lib/domains/resources.js";
 import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 
 export type TAccessQueryLevel = z.infer<typeof AccessQueryLevelSchema>;
@@ -31,14 +31,16 @@ export const ViewQuerySchema = z.object({
 	access: AccessQueryLevelSchema.default(AccessQuery.all),
 	/** The class expression the records are members of, in Manchester syntax, which the instance reads. */
 	x: z.string().min(1).nullable().default(null),
+	/** The layout the reader chose for the index. Null shows the type's declared layout. */
+	layout: IndexLayoutSchema.nullable().default(null),
 });
 export type TViewQuery = z.infer<typeof ViewQuerySchema>;
 
-export const QUERY_PARAMS = ["label", "q", "sort", "order", "offset", "access", "x"] as const;
+export const QUERY_PARAMS = ["label", "q", "sort", "order", "offset", "access", "x", "layout"] as const;
 
-/** A link that opens the query of a type actuality holds. */
-export type THeldTypeLink = { label: string; href: string };
+/** A link a refused query offers in its place: what it opens, the address it opens, and the test id that names it. */
+export type TRemedyLink = { label: string; href: string; testid: string };
 
 /** What a page shows for an address that names a type actuality doesn't hold: the cause, and a link to the query of each
  *  type actuality holds. An address outlives the actuality it was made in, so the page keeps the type the address names. */
-export type TTypeNotHeld = { error: string; held: THeldTypeLink[] };
+export type TTypeNotHeld = { error: string; held: TRemedyLink[] };
