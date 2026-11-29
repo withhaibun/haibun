@@ -91,6 +91,8 @@ export const ChatMessageSchema = z.object({
 export type TChatMessage = z.infer<typeof ChatMessageSchema>;
 
 const ROLE_LABEL: Record<TChatRole, string> = { user: "🧘", llm: "🤖" };
+/** What each role's icon names, as its tooltip states it. */
+export const ROLE_TITLE: Record<TChatRole, string> = { user: "The question, as the reader asked it", llm: "The model's response" };
 
 /** The controls under a question's icon that fork the conversation at it, as each is named and described. */
 export const FORK_CONTROLS = {
@@ -183,7 +185,7 @@ export class ShuChatMessage extends ShuElement<typeof EmptyStateSchema> {
 		return html`
 			<div class="msg" @click=${this.onSelect}>
 				<span class="msg-label">
-					${m.recordId ? recordRef({ persistedAs: m.recordType, id: m.recordId }, ROLE_LABEL[m.role], SHU_TEST_IDS.APP.CHAT_RECORD) : ROLE_LABEL[m.role]}
+					<span class="role" title=${ROLE_TITLE[m.role]}>${m.recordId ? recordRef({ persistedAs: m.recordType, id: m.recordId }, ROLE_LABEL[m.role], SHU_TEST_IDS.APP.CHAT_RECORD) : ROLE_LABEL[m.role]}</span>
 					${
 						m.role === "user" && m.recordId && m.text
 							? html`<button type="button" title=${FORK_CONTROLS.fork.title} aria-label=${FORK_CONTROLS.fork.label} data-testid=${SHU_TEST_IDS.APP.CHAT_FORK} @click=${this.fork(true)}>⑂</button>

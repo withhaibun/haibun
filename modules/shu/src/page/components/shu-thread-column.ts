@@ -26,7 +26,7 @@ import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { extractBodyLiterals, idOf, instanceLabel, titleFields } from "../controllers/record-controller.js";
 import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
-import { replyTree, type TReplyBranch } from "../derivations/reply-tree.js";
+import { MAX_INDENT_DEPTH, spanningForest, threadRows } from "../derivations/spanning-forest.js";
 import { addsToSelection } from "../derivations/pane-kinds.js";
 import type { TThreadEdge, TThreadVertex } from "../domains/related-records.js";
 import { relatedRecords } from "../controllers/read-controller.js";
@@ -219,10 +219,18 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		`;
 	}
 
+	/** The thread as the index threads a page: each record under the record it replies to, each once, a cycle of replies under its
+	 *  oldest record, indented by its depth. */
 	private renderTreeTemplate(): TemplateResult {
-		const renderBranch = (branches: TReplyBranch<TThreadVertex>[]): TemplateResult =>
-			html`${branches.map(({ item, replies }) => html`${this.renderCardTemplate(item)}${replies.length > 0 ? html`<div class="indent">${renderBranch(replies)}</div>` : ""}`)}`;
-		return renderBranch(replyTree(this.thread, idOf, repliedTo));
+		const label = this.state.label;
+		const forest = spanningForest(this.thread, {
+			idOf,
+			parentsOf: (v) => (v._edges === undefined ? [] : v._edges.filter((e) => isReplyEdge(e.type)).map((e) => ({ id: e.targetId, persistedAs: label, rel: e.type }))),
+			timeOf: (v) => String(v[getValidTimeField(persistedTypeOf(v) || label)]),
+		});
+		return html`${threadRows(forest, new Set(), MAX_INDENT_DEPTH).map(
+			(row) => html`<div style=${`margin-inline-start: calc(${row.visualDepth} * 16px * var(--shu-scale))`}>${this.renderCardTemplate(row.item)}</div>`,
+		)}`;
 	}
 
 	private renderCardTemplate(v: TThreadVertex): TemplateResult {

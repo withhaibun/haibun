@@ -159,7 +159,8 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 	const links = linksOf(record);
 	const counts = talliesOf(concern).flatMap((tally): TCardCount[] => {
 		const counted = card.tallies?.[tally.id];
-		if (counted === undefined || counted.total === 0) return [];
+		// A tally a reader adds to stays at 0, so a selected card offers its act; another tally at 0 isn't shown.
+		if (counted === undefined || (counted.total === 0 && tally.actLink === undefined)) return [];
 		return [
 			{
 				id: tally.id,

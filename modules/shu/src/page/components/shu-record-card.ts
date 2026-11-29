@@ -28,6 +28,8 @@ import { pageMay } from "../controllers/authority-controller.js";
 import { conduit } from "../controllers/conduit-controller.js";
 import { acts } from "../domains/links.js";
 import "./shu-record-steps.js";
+import "./shu-refusal.js";
+import type { TPageRefusal } from "../domains/refusal.js";
 import type { TParentEdge } from "../derivations/spanning-forest.js";
 
 /** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
@@ -225,7 +227,9 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const testid = SHU_TEST_IDS.CARD.COUNT;
 		// A grouped tally shows each group by its value, each marked where the caller holds a record of it; another shows its count.
 		// A thread shows a record's replies under it, with the control that collapses them, so its count of replies isn't shown again.
-		const shown = place === undefined ? model.counts : model.counts.filter((count) => !count.threads);
+		// A card that isn't selected shows the counts that hold a record; a selected card offers each count that takes a reader's record.
+		const held = this.selected ? model.counts : model.counts.filter((count) => count.total > 0);
+		const shown = place === undefined ? held : held.filter((count) => !count.threads);
 		// A selected card's counts are controls: a press adds the caller's record of the count, or removes it where the caller holds one.
 		const shownCount = (count: TCardCount, text: string, mineId: string | undefined, value: string | undefined, id: string) => {
 			const toggle = this.selected ? toggleFor(count, mineId, value) : undefined;
@@ -260,20 +264,28 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const steps = this.selected
 			? html`<shu-record-steps compact label=${model.address.persistedAs} record-id=${model.address.id} .links=${model.links}></shu-record-steps>`
 			: nothing;
-		if (counts.length === 0 && branch === nothing && deeper === nothing && steps === nothing) return nothing;
-		return html`<footer class="card-footer">${counts}${deeper}${branch}${steps}</footer>`;
+		const refused = this.#refusal === undefined ? nothing : html`<shu-refusal data-testid=${SHU_TEST_IDS.CARD.REFUSAL} .refusal=${this.#refusal}></shu-refusal>`;
+		if (counts.length === 0 && branch === nothing && deeper === nothing && steps === nothing && refused === nothing) return nothing;
+		return html`<footer class="card-footer">${counts}${deeper}${branch}${steps}${refused}</footer>`;
 	}
 
 	/** Whether a press on a count is in flight, so a second press doesn't make its call twice. */
 	#toggling = false;
 
-	/** Makes the call a press on a count makes, and states its success, after which the index reads its records again. */
+	/** Why the last press on a count was refused, which the card shows until the next press. */
+	#refusal: TPageRefusal | undefined = undefined;
+
+	/** Makes the call a press on a count makes, and states its success, after which the index reads its records again, or shows why
+	 *  the call was refused. */
 	async #toggle({ method, params }: TToggle): Promise<void> {
 		this.#toggling = true;
+		this.#refusal = undefined;
 		this.requestUpdate();
 		try {
 			const result = await conduit().follow(acts(method, params), `card: ${method}`, z.unknown());
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: result }));
+		} catch (err: unknown) {
+			this.#refusal = { error: err instanceof Error ? err.message : String(err) };
 		} finally {
 			this.#toggling = false;
 			this.requestUpdate();

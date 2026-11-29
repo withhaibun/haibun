@@ -46,6 +46,7 @@ const modelOf = (mine: string | undefined): TCardModel => ({
 
 describe("a selected card's counts", () => {
 	let followed: Array<{ method: string; params: Record<string, unknown> }>;
+	let refusing: string | undefined;
 	let may: (action: string) => boolean;
 
 	beforeEach(() => {
@@ -55,9 +56,11 @@ describe("a selected card's counts", () => {
 		may = () => true;
 		installAuthority({ ...authorityPort(), may: (action: string) => may(action) });
 		followed = [];
+		refusing = undefined;
 		installConduit(
 			new TestConduit((method, params) => {
 				followed.push({ method, params });
+				if (refusing !== undefined) throw new Error(refusing);
 				return {};
 			}),
 		);
@@ -109,6 +112,18 @@ describe("a selected card's counts", () => {
 		expect(succeeded).toHaveLength(1);
 	});
 
+	it("shows why a press was refused, and doesn't state a success", async () => {
+		refusing = "a reaction to the Note n1 is refused: this instance doesn't hold it";
+		const card = await mount(modelOf(undefined), true);
+		const succeeded: Event[] = [];
+		card.addEventListener(SHU_EVENT.STEP_SUCCESS, (e) => succeeded.push(e));
+		likes(card)?.click();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await card.updateComplete;
+		expect(card.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.CARD.REFUSAL}"]`)?.shadowRoot?.textContent).toContain(refusing);
+		expect(succeeded).toHaveLength(0);
+	});
+
 	it("removes the caller's own like on a press, by the like's id", async () => {
 		const card = await mount(modelOf("like-7"), true);
 		expect(likes(card)?.getAttribute("aria-pressed")).toBe("true");
@@ -124,5 +139,13 @@ describe("a selected card's counts", () => {
 		const locked = likes(await mount(modelOf(undefined), true));
 		expect((locked as HTMLButtonElement | null | undefined)?.disabled).toBe(true);
 		expect(locked?.textContent).toContain("🔒");
+	});
+
+	it("offers a count of 0 a reader adds to on a selected card, and doesn't show it on a card that isn't selected", async () => {
+		const none = modelOf(undefined);
+		const atZero: TCardModel = { ...none, counts: none.counts.map((count) => ({ ...count, total: 0 })) };
+		expect(likes(await mount(atZero, false)), "a card that isn't selected").toBeNull();
+		document.body.replaceChildren();
+		expect(likes(await mount(atZero, true))?.textContent?.trim()).toBe("♥ 0");
 	});
 });

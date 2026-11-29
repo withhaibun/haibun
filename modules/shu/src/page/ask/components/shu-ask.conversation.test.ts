@@ -531,6 +531,14 @@ describe("the ask and the active record", () => {
 		keptFiles.length = 0;
 	});
 
+	it("offers a file control only where the conversation holds a step that keeps a question's file", async () => {
+		t.teardown();
+		t = setupShuTest({ dispatch: chatDispatch(respond, { steps: Object.values(CHAT_STEP).filter((step) => step !== CHAT_STEP.keepFile) }) });
+		const { pane } = await aPage();
+		expect(pane.shadowRoot?.querySelector(".chat-input"), "the pane renders").not.toBeNull();
+		expect(pane.shadowRoot?.querySelector("input[type=file]")).toBeNull();
+	});
+
 	it("sends a question asked while its file is kept once the keep ends, naming the file", async () => {
 		const NOTE = { name: "note.txt", type: "text/plain" };
 		holdingKeeps = true;

@@ -462,7 +462,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			}
 			<div class="input-line">
 				<slot name="mode-toggle"></slot>
-				<input type="file" multiple title="Add files to the question" data-testid=${`${this.testIdPrefix}ask-file`} @change=${this.onFilesChosen} />
+				${
+					// A file the reader adds is kept as a record by the conversation's step that keeps it, so the pane offers files only where the conversation holds that step.
+					chosenConversation()?.steps.file === undefined
+						? nothing
+						: html`<input type="file" multiple title="Add files to the question" data-testid=${`${this.testIdPrefix}ask-file`} @change=${this.onFilesChosen} />`
+				}
 				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-testid=${`${this.testIdPrefix}chat-input`} rows="1" autofocus .value=${askDraft.get()} @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
 				${unsafeHTML(uiExtensionTags.map((tag) => `<${tag}></${tag}>`).join(""))}
 				<button type="button" class="send-btn" data-testid=${`${this.testIdPrefix}chat-submit`} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>

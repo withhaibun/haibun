@@ -13,7 +13,7 @@ import { scopeEntry } from "../../derivations/current-subject.js";
 import { SCOPE } from "../../domains/current-subject.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
-import { ChatMessageSchema, FORK_CONTROLS, ShuChatMessage } from "./shu-chat-message.js";
+import { ChatMessageSchema, FORK_CONTROLS, ROLE_TITLE, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
 import { SHU_EVENT } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
@@ -121,6 +121,13 @@ describe("a question's controls", () => {
 		const el = await rendered({ id: "q4", role: "user", text: "what is this", turn: "question-0.1.4", recordId: "question-0.1.4", bundle: BUNDLE });
 		const named = [SHU_TEST_IDS.APP.CHAT_FORK, SHU_TEST_IDS.APP.CHAT_EDIT].map((control) => el.querySelector(`.msg-label [data-testid="${control}"]`)?.getAttribute("aria-label"));
 		expect(named).toEqual([FORK_CONTROLS.fork.label, FORK_CONTROLS.editAndFork.label]);
+	});
+
+	it("each state what it is as a tooltip, beside the asker's icon, which states what the message is", async () => {
+		const el = await rendered({ id: "q5", role: "user", text: "what is this", turn: "question-0.1.5", recordId: "question-0.1.5", bundle: BUNDLE });
+		const titled = [SHU_TEST_IDS.APP.CHAT_FORK, SHU_TEST_IDS.APP.CHAT_EDIT].map((control) => el.querySelector(`.msg-label [data-testid="${control}"]`)?.getAttribute("title"));
+		expect(titled).toEqual([FORK_CONTROLS.fork.title, FORK_CONTROLS.editAndFork.title]);
+		expect(el.querySelector(".msg-label .role")?.getAttribute("title")).toBe(ROLE_TITLE.user);
 	});
 
 	it("are on a recorded question only", async () => {

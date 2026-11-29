@@ -77,7 +77,6 @@ import { followRunningTurns } from "../src/page/ask/controllers/conversation-con
 const VIEWS_LOADED_ON_OPEN = {
 	[SHU_TAG.MONITOR_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-monitor-column.js").then(() => undefined)),
 	[SHU_TAG.THREAD_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-thread-column.js").then(() => undefined)),
-	[SHU_TAG.POST_TIMELINE]: loadedOnFirstUse(() => import("../src/page/components/shu-post-timeline.js").then(() => undefined)),
 	[SHU_TAG.STEP_DETAIL]: loadedOnFirstUse(() => import("../src/page/components/shu-step-detail.js").then(() => undefined)),
 	[SHU_TAG.DOCUMENT_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-document-column.js").then(() => undefined)),
 	[SHU_TAG.CLIENT_CACHE_COLUMN]: loadedOnFirstUse(() => import("../src/page/client-cache/components/shu-client-cache-column.js").then(() => undefined)),
