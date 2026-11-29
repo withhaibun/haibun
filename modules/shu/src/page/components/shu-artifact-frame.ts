@@ -194,7 +194,8 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 	};
 
 	render(): TemplateResult {
-		return html`<div class="frame"><div class=${this.caption === "" ? "caption bare" : "caption"}>${this.caption === "" ? nothing : html`<span>${this.caption}</span>`}${this.renderTapUndoButtons()}</div>
+		// A frame is a figure, an artifact with its caption, which names it where it holds one.
+		return html`<div class="frame" role="figure" aria-label=${this.caption === "" ? nothing : this.caption}><div class=${this.caption === "" ? "caption bare" : "caption"}>${this.caption === "" ? nothing : html`<span>${this.caption}</span>`}${this.renderTapUndoButtons()}</div>
 			<div class="content" @click=${this.onContentClick}><slot></slot></div>
 			<div class="step-caption">${this.stepText}</div></div>`;
 	}

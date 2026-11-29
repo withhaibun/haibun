@@ -62,7 +62,7 @@ import {
 } from "../controllers/conversation-controller.js";
 import { pageMay } from "../../controllers/authority-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { SHU_TAG } from "../../../domains/elements.js";
+import { runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
@@ -492,7 +492,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 								const runs = ended && pageMay(action) && key !== undefined && ran === undefined;
 								return html`<li>
 									${stepRef(step)} with <code data-testid=${`${prefix}turn-refused-args`}>${JSON.stringify(args)}</code> was refused: the turn didn't hold ${actionRef(action)}.
-									${runs ? html`<button type="button" data-testid=${`${prefix}turn-run`} value=${key} @click=${this.onRun}>Run it with this page's key</button>` : nothing}
+									${runs ? html`<button type="button" data-testid=${`${prefix}turn-run`} value=${key} aria-label=${runRefusedLabel(step)} @click=${this.onRun}>Run it with this page's key</button>` : nothing}
 									${ended && pageMay(action) && !allowed.includes(action) ? html`<button type="button" data-testid=${`${prefix}turn-allow`} value=${action} @click=${this.onAllow}>Allow ${action} for this page's turns</button>` : nothing}
 									${ran === undefined || "running" in ran ? nothing : "record" in ran ? html`<span data-testid=${`${prefix}turn-ran`}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>` : html`<span data-testid=${`${prefix}turn-run-failed`}>Running it failed: ${ran.failed}</span>`}
 								</li>`;

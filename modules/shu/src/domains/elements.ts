@@ -40,6 +40,10 @@ export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pi
 export const TapActionSchema = z.enum(SHU_TAP_ACTIONS);
 export type TTapAction = z.infer<typeof TapActionSchema>;
 
+/** The accessible name of the control that runs a refused call of `step` with the page's key, which names the step, so a reader
+ *  with several refused calls tells their controls apart. */
+export const runRefusedLabel = (step: string): string => `Run ${step} with this page's key`;
+
 /** The title and accessible name of the control that removes an entry from the actions bar's history. */
 export const DISMISS_LABEL = "Remove";
 
