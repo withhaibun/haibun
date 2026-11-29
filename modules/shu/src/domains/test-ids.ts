@@ -1,3 +1,4 @@
+import { SHU_TAG } from "./elements.js";
 /**
  * Test IDs for Playwright targeting of components defined in @haibun/shu.
  * The components that declare external-component test ids (domains via getConcerns()) hold
@@ -239,8 +240,12 @@ export const SHU_TEST_IDS = {
 	WHY: "why",
 	/** Whether a step's contract held, on the step's detail. */
 	STEP_CONTRACT: "step-contract",
+	/** A step's record, as its detail shows it, which a feature names as a container. */
+	STEP_DETAIL: "step-detail",
 	PLAYBACK: { PLAY: "playback-play", SPEED: "playback-speed", RESTART: "playback-restart", LIVE: "playback-live" },
 	COLUMN_PANE: {
+		/** The prefix of each pane's own test id, which `paneTestId` completes with the pane's address id. */
+		PANE: "pane-",
 		SPINE: "pane-spine",
 		/** The column's label in its header. A press on it activates the column. */
 		LABEL: "pane-label",
@@ -355,4 +360,17 @@ export const SHU_TEST_IDS = {
 		FINDINGS: "domain-chain-findings",
 		FINDING: "domain-chain-finding",
 	},
+} as const;
+
+/** The test id of the pane whose address id is `paneId`, such as a view's tag, which a feature names as a container. */
+export const paneTestId = (paneId: string): string => `${SHU_TEST_IDS.COLUMN_PANE.PANE}${paneId}`;
+
+/** The page's panes as containers a step names, `in ${PANES.GRAPH}, …`: each pane's test id, which a feature registers with
+ *  `registerTestIds(PANES)`. */
+export const PANES = {
+	GRAPH: paneTestId(SHU_TAG.POLYMORPHIC_GRAPH_VIEW),
+	ACTIONS: paneTestId(SHU_TAG.ACTIONS_BAR),
+	MONITOR: paneTestId(SHU_TAG.MONITOR_COLUMN),
+	DOCUMENT: paneTestId(SHU_TAG.DOCUMENT_COLUMN),
+	AFFORDANCES: paneTestId(SHU_TAG.AFFORDANCES_PANEL),
 } as const;

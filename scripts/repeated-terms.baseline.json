@@ -339,7 +339,7 @@
 		"writes a term more than once in place of a constant": 14
 	},
 	"modules/shu/src/page/components/shu-activity-history.ts": {
-		"writes a term more than once in place of a constant": 2
+		"writes a term more than once in place of a constant": 1
 	},
 	"modules/shu/src/page/components/shu-affordances-panel.ts": {
 		"writes a term more than once in place of a constant": 11
@@ -396,7 +396,7 @@
 		"writes a term more than once in place of a constant": 1
 	},
 	"modules/shu/src/page/components/shu-step-caller.ts": {
-		"writes a term more than once in place of a constant": 12
+		"writes a term more than once in place of a constant": 10
 	},
 	"modules/shu/src/page/components/shu-theme-switch.ts": {
 		"writes a term more than once in place of a constant": 1
@@ -462,7 +462,7 @@
 		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/graph/components/a11y-renderer.ts": {
-		"writes a term more than once in place of a constant": 10
+		"writes a term more than once in place of a constant": 9
 	},
 	"modules/shu/src/page/graph/components/ego-overlay.ts": {
 		"writes a term more than once in place of a constant": 4

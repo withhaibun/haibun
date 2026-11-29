@@ -103,16 +103,17 @@ export const acceptDialogs = (session: BrowserSession, keep: (said: TDialogSays)
 
 /** Runs `run` within the element `container` locates, or within the document it shows where it is an iframe. Every caller
  *  of a running instance shares the container scope, so the scope ends however `run` ends. */
-export const withinContainer = <T>(session: BrowserSession, container: string, run: () => Promise<T>): Promise<T> =>
+export const withinContainer = <T>(session: BrowserSession, container: TStepValue, run: () => Promise<T>): Promise<T> =>
 	session.withScope(async (scope) => {
 		// A step nested in the statement re-runs this context: the same container already holds the scope, so it isn't looked
 		// for again, which would search it inside the document the first look entered.
-		if (session.inContainerSource === container) return await run();
-		// A CSS locator reaches into shadow roots, and a container nested in another is found within it.
-		const located = scope.locator(container);
+		const source = `${locatorOf(container).domain} ${String(container.value)}`;
+		if (session.inContainerSource === source) return await run();
+		// A container is found as any page target is, and a container nested in another is found within it.
+		const located = locateByDomain(scope, container);
 		const outside = { scope: session.inContainer, source: session.inContainerSource };
 		session.inContainer = (await located.evaluate((element) => element.tagName)) === "IFRAME" ? located.contentFrame().locator(":root") : located;
-		session.inContainerSource = container;
+		session.inContainerSource = source;
 		try {
 			return await run();
 		} finally {

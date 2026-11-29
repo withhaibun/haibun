@@ -1,13 +1,17 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { RAIL_EDGE_TITLE, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS } from "@haibun/shu/domains/elements.js";
-import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
+import { PANES, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
 import { FEATURE_HEADING, wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
-/** A waypoint's placeholder for the view whose page it reads, which a feature names by its tag, quoted. */
+/** A waypoint's placeholder for the pane whose view it reads, which a feature names by one of `PANES`: the pane's test id. */
 const VIEW = "{view}";
+/** The variable that holds the pane a wayfare reads in, typed as a test id. */
+const SHU_VIEW = "shu view";
+/** The steps that run `step` in the pane whose test id `view` is, which a waypoint's argument passes as its value. */
+const inView = (view: string, step: string): string[] => [`set ${SHU_VIEW} as page-test-id to "${view}"`, `in ${SHU_VIEW}, ${step}`];
 /** The variable that holds the locator each wayfare composes, which it then waits for or presses. */
 const TARGET = "shu view target";
 const testId = (id: string): string => `[data-testid="${id}"]`;
@@ -15,8 +19,7 @@ const FRAME = SHU_TAG.ARTIFACT_FRAME;
 const PANE = SHU_TAG.COLUMN_PANE;
 /** A wayfare that reads the whole page rather than one view. */
 const PAGE = "the page";
-/** The document column, quoted as a literal container. */
-const DOCUMENT = `"${SHU_TAG.DOCUMENT_COLUMN}"`;
+const DOCUMENT = PANES.DOCUMENT;
 const GRAPH = SHU_TEST_IDS.POLYMORPHIC_VIEW;
 /** The axioms pane's lines, in the pane of their own. */
 const AXIOM_LINES = `${PANE}[data-column-key*="${SHU_TAG.GRAPH_SOURCE}"] ${testId(SHU_TEST_IDS.GRAPH_SOURCE.LINES)}`;
@@ -36,9 +39,9 @@ const DIMMED = `:has-text(", ${READ_STATE.dimmed})")`;
 const toggled = (wayfare: string, selector: string, from: boolean, head: string): string[] => [
 	wayfareHeading(`${wayfare}`),
 	`compose ${TARGET} as page-locator with ${selector}[aria-pressed="${from}"]`,
-	`in {view}, click ${TARGET}`,
+	...inView(VIEW, `click ${TARGET}`),
 	`compose ${TARGET} as page-locator with ${selector}[aria-pressed="${!from}"]`,
-	`in {view}, wait for ${TARGET}`,
+	...inView(VIEW, `wait for ${TARGET}`),
 	`waypoint ${head}`,
 ];
 /** The waypoints of a settings group, opened and closed by its icon on the graph's head. */
@@ -131,12 +134,14 @@ const onTarget = (step: TOnTarget): string => {
 const within = (wayfare: string, view: string, selector: string, step: TOnTarget, head: string): string[] => [
 	wayfareHeading(`${wayfare}`),
 	`compose ${TARGET} as page-locator with ${selector}`,
-	view === PAGE ? onTarget(step) : `in ${view}, ${onTarget(step)}`,
+	...(view === PAGE ? [onTarget(step)] : inView(view, onTarget(step))),
 	`waypoint ${head}`,
 ];
 
 /** The element of the actions bar's last step form whose test id ends with `suffix`. */
 const lastStepForm = (suffix: string): string => `${SHU_TAG.STEP_CALLER}:last-of-type [data-testid$="-${suffix}"]`;
+/** The actions bar's last step form, where it states the outcome whose test id ends with `suffix`, which the form carries itself. */
+const lastStepOutcome = (suffix: string): string => `${SHU_TAG.STEP_CALLER}:last-of-type[data-testid$="-${suffix}"]`;
 
 export const backgrounds: TKirejiExport = {
 	"Shu views": [
@@ -151,19 +156,19 @@ export const backgrounds: TKirejiExport = {
 		wayfareHeading("Run the last step form"),
 		`compose ${TARGET} as page-locator with ${lastStepForm("step-run")}`,
 		`click ${TARGET}`,
-		`compose ${TARGET} as page-locator with ${lastStepForm("step-result")}`,
+		`compose ${TARGET} as page-locator with ${lastStepOutcome("step-result")}`,
 		`wait for ${TARGET}`,
 		`waypoint ${views.runLastStepForm()}`,
 		wayfareHeading("Run the last step form to its refusal"),
 		`compose ${TARGET} as page-locator with ${lastStepForm("step-run")}`,
 		`click ${TARGET}`,
-		`compose ${TARGET} as page-locator with ${lastStepForm("step-error")}`,
+		`compose ${TARGET} as page-locator with ${lastStepOutcome("step-error")}`,
 		`wait for ${TARGET}`,
 		`waypoint ${views.runLastStepFormRefused()}`,
 		"A refused step, a step's result and a step's record offer why, which opens the proof actuality recorded for the step as frames in the axioms pane: each record of the proof with its line, its verdict and the actions that allowed it.",
 		wayfareHeading("Ask why"),
 		`compose ${TARGET} as page-locator with ${testId(SHU_TEST_IDS.WHY)} >> nth=-1`,
-		`in {view}, click ${TARGET}`,
+		...inView(VIEW, `click ${TARGET}`),
 		`compose ${TARGET} as page-locator with ${AXIOM_LINES} [role="option"][data-name^="${FRAME_KIND.individual} "] >> nth=0`,
 		`wait for ${TARGET}`,
 		`waypoint ${views.askWhy(VIEW)}`,
@@ -180,15 +185,15 @@ export const backgrounds: TKirejiExport = {
 
 		"A reader presses the rail's position glyphs to reach the column's first or last row.",
 		`${FEATURE_HEADING.wayfare}: Press the rail's start`,
-		`in {view}, click "${RAIL_EDGE_TITLE.start}" by title`,
+		...inView(VIEW, `click "${RAIL_EDGE_TITLE.start}" by title`),
 		`waypoint ${views.scrollToStart(VIEW)}`,
 		`${FEATURE_HEADING.wayfare}: Press the rail's end`,
-		`in {view}, click "${RAIL_EDGE_TITLE.end}" by title`,
+		...inView(VIEW, `click "${RAIL_EDGE_TITLE.end}" by title`),
 		`waypoint ${views.scrollToEnd(VIEW)}`,
 
 		"A reader grabs the rail's thumb to drag it, so a press at its middle reaches the thumb and not a mark drawn over it.",
 		`${FEATURE_HEADING.wayfare}: Press the rail's thumb`,
-		`in {view}, click "${SHU_TEST_IDS.SCROLLBAR.THUMB}" by test id`,
+		...inView(VIEW, `click "${SHU_TEST_IDS.SCROLLBAR.THUMB}" by test id`),
 		`waypoint ${views.railThumbTakesAPress(VIEW)}`,
 
 		"A view that follows the time cursor dims each row recorded after the cursor's moment, and a row's moment moves the cursor.",
@@ -202,7 +207,7 @@ export const backgrounds: TKirejiExport = {
 		wayfareHeading("Move to the next screenshot"),
 		`press "ArrowRight"`,
 		`compose ${TARGET} as page-locator with ${FRAME}.fullscreen:not([data-frame-ordinal$=":0"])`,
-		`in ${DOCUMENT}, wait for ${TARGET}`,
+		...inView(DOCUMENT, `wait for ${TARGET}`),
 		`waypoint ${views.arrowKeyMovesExpandedScreenshot()}`,
 		...within("Press the expanded screenshot", DOCUMENT, `${FRAME}.fullscreen img`, "click", views.expandedScreenshotTakesAPress()),
 
@@ -225,11 +230,11 @@ export const backgrounds: TKirejiExport = {
 
 		"A graph view opens the axioms of what it shows in a pane of their own, in Manchester syntax with their DL notation, a frame for each class, property and record, through the step that describes the graph on the server. The graph view stays whole beside it.",
 		`${FEATURE_HEADING.wayfare}: Open a graph's axioms in a pane`,
-		`in {view}, click "${GRAPH.AXIOMS}" by test id`,
+		...inView(VIEW, `click "${GRAPH.AXIOMS}" by test id`),
 		`compose ${TARGET} as page-locator with ${AXIOM_LINES} [role="option"] >> nth=0`,
 		`wait for ${TARGET}`,
 		`compose ${TARGET} as page-locator with ${SHU_TAG.GRAPH_SOURCE}`,
-		`in {view}, wait until ${TARGET} is gone`,
+		...inView(VIEW, `wait until ${TARGET} is gone`),
 		`waypoint ${views.openGraphAxioms(VIEW)}`,
 		...within("Read the axioms pane's line", PAGE, `${AXIOM_LINES} [data-name="{line}"][aria-selected="true"]`, "wait for", views.axiomsPaneIsOn("{line}")),
 		"A graph view's DL view draws the same nodes and edges with the axioms the ontology states of them: a class its superclasses, an edge its property's domain and range, and a record the type it asserts (∈) and the types the ontology entails (⊨ ∈). A node or an edge a reader chooses in it opens the frame that states it in the axioms pane.",
@@ -242,14 +247,14 @@ export const backgrounds: TKirejiExport = {
 		...within("Read that a graph doesn't draw a node", "{view}", ENTRY, "wait until gone", views.graphDoesntListNode(VIEW, "{id}")),
 		...within("Read how many nodes a graph draws", "{view}", `:nth-match(${READING} ol > li > [data-node-id], {count})`, "wait for", views.graphListsNodes(VIEW, "{count}")),
 		`${FEATURE_HEADING.wayfare}: Show a graph's reading`,
-		`in {view}, click "${GRAPH.READ}" by test id`,
+		...inView(VIEW, `click "${GRAPH.READ}" by test id`),
 		`compose ${TARGET} as page-locator with ${READING}[data-shown]`,
-		`in {view}, wait for ${TARGET}`,
+		...inView(VIEW, `wait for ${TARGET}`),
 		`waypoint ${views.showGraphReading(VIEW)}`,
 		`${FEATURE_HEADING.wayfare}: Put a graph's reading away`,
-		`in {view}, click "${GRAPH.READ}" by test id`,
+		...inView(VIEW, `click "${GRAPH.READ}" by test id`),
 		`compose ${TARGET} as page-locator with ${READING}[data-shown]`,
-		`in {view}, wait until ${TARGET} is gone`,
+		...inView(VIEW, `wait until ${TARGET} is gone`),
 		`waypoint ${views.putAwayGraphReading(VIEW)}`,
 		...within("Open a node from a graph's reading", "{view}", ENTRY, "click", views.openGraphNode(VIEW, "{id}")),
 		...within("Point at a node from a graph's reading", "{view}", ENTRY, "hover over", views.hoverGraphNode(VIEW, "{id}")),
@@ -280,17 +285,17 @@ export const backgrounds: TKirejiExport = {
 		"A graph's scenes group saves the way the graph is set up under a name, offers each scene saved anywhere, and returns the graph to the one a reader picks. The graph states the scene it was returned to once the return lands.",
 		`${FEATURE_HEADING.wayfare}: Save a graph's scene`,
 		`compose ${TARGET} as page-locator with ${testId(GRAPH.SCENE_NAME)}`,
-		`in {view}, enter "{name}" into ${TARGET}`,
-		`in {view}, click "${GRAPH.SCENE_SAVE}" by test id`,
+		...inView(VIEW, `enter "{name}" into ${TARGET}`),
+		...inView(VIEW, `click "${GRAPH.SCENE_SAVE}" by test id`),
 		`compose ${TARGET} as page-locator with ${SCENE_OFFERED}`,
-		`in {view}, wait for ${TARGET}`,
+		...inView(VIEW, `wait for ${TARGET}`),
 		`waypoint ${views.saveGraphScene(VIEW, "{name}")}`,
 		...within("Read a scene a graph offers", "{view}", SCENE_OFFERED, "wait for", views.graphOffersScene(VIEW, "{name}")),
 		wayfareHeading("Return a graph to a scene"),
 		`compose ${TARGET} as page-locator with ${testId(GRAPH.SCENE_PICKER)}`,
-		`in {view}, enter "{name}" into ${TARGET}`,
+		...inView(VIEW, `enter "{name}" into ${TARGET}`),
 		`compose ${TARGET} as page-locator with ${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}[${SHU_ATTR.SCENE}="{name}"]`,
-		`in {view}, wait for ${TARGET}`,
+		...inView(VIEW, `wait for ${TARGET}`),
 		`waypoint ${views.returnGraphToScene(VIEW, "{name}")}`,
 
 		"A graph's filter shows a chip for each type and predicate it draws, which a press toggles and the pointer previews, lighting what it names and dimming the rest.",

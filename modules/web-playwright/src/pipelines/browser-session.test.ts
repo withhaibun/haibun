@@ -2,7 +2,7 @@
  * A feature's session with the browser, over stand-in pages: the order of the actions run on a page, and when each page
  * comes to the front.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Page } from "playwright";
 import { inCall, inStep, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
@@ -42,8 +42,9 @@ function sessionOverStandIns(relayed = false) {
 		disconnect: () => Promise.resolve(),
 		release: () => Promise.resolve(),
 	};
-	const session = new BrowserSession({ world: getDefaultWorld(), openPages: () => pages, captureVideo: false, relayed: () => relayed, twin: () => undefined });
-	return { session, fronted, tab };
+	const world = getDefaultWorld();
+	const session = new BrowserSession({ world, openPages: () => pages, captureVideo: false, relayed: () => relayed, twin: () => undefined });
+	return { session, fronted, tab, world };
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -112,5 +113,15 @@ describe("the page in front (PF32)", () => {
 		await session.releaseAfter({ ...step, outermost: step.seqPath });
 		await runInCall(inStep(inCall(), step), () => session.withPage(() => "after the release"));
 		expect(fronted).toEqual(["tab 0", "tab 0"]);
+	});
+});
+
+describe("a page's console", () => {
+	it("reaches actuality's log, so actuality shows what the page reported", async () => {
+		const { session, tab, world } = sessionOverStandIns();
+		const logged = vi.spyOn(world.eventLogger, "debug");
+		await session.page();
+		await tab(0).fire("console", { type: () => "warning", text: () => "the follow paused" });
+		expect(logged).toHaveBeenCalledWith("[browser warning] the follow paused");
 	});
 });

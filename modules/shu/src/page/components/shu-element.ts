@@ -41,7 +41,7 @@ import { html, nothing, LitElement, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SignalWatcher } from "@lit-labs/signals";
 import { z } from "zod";
-import { SHU_TAG, SHU_ATTR, SHU_EVENT, SPINE_SLOT, SHU_TAP_ACTIONS, SHU_TAP_ACTION_ICONS, TapActionSchema, type TTapAction } from "../../domains/elements.js";
+import { SHU_TAG, SHU_ATTR, SHU_EVENT, SPINE_SLOT, SHU_TAP_ACTIONS, SHU_TAP_ACTION_ICONS, TapActionSchema, tapUndoLabel, type TTapAction } from "../../domains/elements.js";
 import { activePane } from "../controllers/page-cell-controller.js";
 import { copyToClipboard, getPageTapAction, type TTapActionState } from "../controllers/tap-action-controller.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
@@ -544,7 +544,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		if (actions.length === 0) return nothing;
 		return html`<span class="tap-undo-group">${actions.map(
 			(action) => html`<button class="pane-icon tap-undo" type="button" aria-pressed="true" data-tap-undo=${action}
-				title="Undo ${action}" aria-label="Undo ${action}" @click=${(e: Event) => {
+				title=${tapUndoLabel(action)} aria-label=${tapUndoLabel(action)} @click=${(e: Event) => {
 					e.stopPropagation();
 					this.applyTapAction(action);
 				}}>${SHU_TAP_ACTION_ICONS[action]}</button>`,

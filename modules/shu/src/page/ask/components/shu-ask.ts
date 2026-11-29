@@ -5,6 +5,7 @@
  * activity history renders the transcript from them into this element's transcript slot. This element doesn't hold either, so
  * the bar removes it when it closes and the conversation continues.
  */
+import type { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { z } from "zod";
 import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
@@ -632,6 +633,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			this.#runsCarried = this.#runsCarried.filter((run) => run.session !== session);
 			// A question that isn't sent leaves its runs for the next question, as it leaves its files.
 			const keepCarried = () => (this.#runsCarried = [...carried, ...this.#runsCarried]);
+			// The reader's own question returns the transcript to the newest, as sending a message does in any chat.
+			this.querySelector<ShuActivityHistory>(SHU_TAG.ACTIVITY_HISTORY)?.followNewest();
 			const asking = forking
 				? this.askWith(prompt, [...forking.patterns, ...added], forking.inReplyTo)
 				: this.askWith(prompt, carries === null ? added : [...carries.bundle.patterns, ...added], repliesTo?.turn);

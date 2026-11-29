@@ -560,8 +560,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			${this.auto ? nothing : this.#renderForm(desc)}
 			${this.#entailmentTpl()}
 			${call.calling ? html`<div class="loading" data-testid=${this.#testId("step-loading")}>loading...</div>` : nothing}
-			${returned === undefined ? nothing : html`<div data-testid=${this.#testId("step-result")}>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}
-			${refusal === undefined ? nothing : html`<div class="error" data-testid=${this.#testId("step-error")}><shu-refusal .refusal=${refusal}></shu-refusal></div>`}
+			${returned === undefined ? nothing : html`<div>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}
+			${refusal === undefined ? nothing : html`<div class="error"><shu-refusal .refusal=${refusal}></shu-refusal></div>`}
 			${returned !== undefined && desc.outputSchema === undefined ? html`<div class="success" data-testid=${this.#testId("step-success")}>done</div>` : nothing}
 			${call.executed ? html`<div hidden data-testid=${this.#testId("step-done")}></div>` : nothing}
 		</div>`;

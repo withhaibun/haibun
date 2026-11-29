@@ -11,7 +11,8 @@ import { timedOut } from "./browser-pages.js";
 const CANVAS_ATTACH_MS = 1000;
 
 /** The page as a snapshot reads it: its address, its title, and its aria snapshot in Playwright's AI mode, which names each
- *  element with the reference `click … by "reference"` takes, with `links` to the steps that act on it. */
+ *  element with the reference `click … by "reference"` takes, with `links` to the steps that act on it. Within `in {container}`,
+ *  the snapshot reads the container alone. */
 export async function readThePage(session: BrowserSession, links: Record<string, { method: string }>) {
 	const read = await session.withScope(async (scope) => {
 		const page = "page" in scope ? scope.page() : scope;

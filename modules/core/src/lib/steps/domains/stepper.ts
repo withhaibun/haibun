@@ -324,7 +324,7 @@ export type TStepContext = <T>(run: () => Promise<T>) => Promise<T>;
 type TReadingStep = {
 	reading: TReading;
 	rule?: TWaypointRule;
-	context?: (args: TStepArgs, featureStep: TFeatureStep) => Promise<TStepContext | { refused: string }>;
+	context?(args: TStepArgs, featureStep: TFeatureStep): Promise<TStepContext | { refused: string }>;
 	action?: undefined;
 };
 
@@ -390,8 +390,10 @@ type TDeclaredAction<P, Q> = {
 	rule?: undefined;
 	context?: undefined;
 };
+/** A reading as `declareSteps` takes it: the context it opens takes the arguments its pattern `P` states, as an action does. */
+type TDeclaredReading<P> = Omit<TReadingStep, "context"> & { context?(args: TArgsOf<P>, featureStep: TFeatureStep): Promise<TStepContext | { refused: string }> };
 /** A step as `declareSteps` takes it: its pattern `P`, as a gwta or an exact line, and an action typed by that pattern, or a reading. */
-export type TDeclaredStep<P, Q = unknown> = Omit<TStepperStepBase, "takesListQuery"> & { gwta?: P; exact?: P } & (TDeclaredAction<P, Q> | TReadingStep);
+export type TDeclaredStep<P, Q = unknown> = Omit<TStepperStepBase, "takesListQuery"> & { gwta?: P; exact?: P } & (TDeclaredAction<P, Q> | TDeclaredReading<P>);
 /** A stepper's steps as `declareSteps` returns them, each by its name with its pattern `T[K]` and its list arguments `Q[K]`. */
 type TDeclaredSteps<T extends Record<string, unknown>, Q = Record<never, never>> = { [K in keyof T]: TDeclaredStep<T[K], K extends keyof Q ? Q[K] : unknown> };
 /** The list arguments each step's `takesListQuery` returns, by the step's name. */

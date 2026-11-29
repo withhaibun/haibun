@@ -5,8 +5,9 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { createStepUI, paneOfComponent, registerTestIds, tapPane } from "@haibun/shu/test/step-ui.js";
-import { SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
+import { carries, createStepUI, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stepResult, tapPane } from "@haibun/shu/test/step-ui.js";
+import { PANES } from "@haibun/shu/domains/test-ids.js";
+import { SHU_ATTR, SHU_TAG, tapUndoLabel, type TTapAction } from "@haibun/shu/domains/elements.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 import { ontology } from "@haibun/shu/waypoints/backgrounds/ontology.feature.ts";
@@ -24,26 +25,18 @@ const { feature, scenario } = withAction(new Haibun());
 const { enterStepMode, passesStepForm } = createStepUI(wp);
 const host = "http://localhost:8237";
 const IDS = SHU_TEST_IDS;
-const MONITOR = `"${SHU_TAG.MONITOR_COLUMN}"`;
-const DOCUMENT = `"${SHU_TAG.DOCUMENT_COLUMN}"`;
+const MONITOR = PANES.MONITOR;
+const DOCUMENT = PANES.DOCUMENT;
 /** The instance check's step, and the line whose record its form picks by title. */
 const INSTANCE_CHECK = stepMethodName(LogicStepper, "individualIsA");
 const CLAIMED_LINE = "set claimed line to 5";
 
-const testIdSetup = registerTestIds(IDS);
-const MONITOR_PANE = paneOfComponent(SHU_TAG.MONITOR_COLUMN);
-const DOCUMENT_PANE = paneOfComponent(SHU_TAG.DOCUMENT_COLUMN);
+const testIdSetup = registerTestIds(IDS, PANES);
 /** States that the toolbar's notice reads `text`. */
-const notice = (text: string): string[] => [`set tap-notice as page-locator to [data-testid='${IDS.TAP_ACTIONS.NOTICE}']:has-text('${text}')`, "wait for tap-notice"];
+const notice = (text: string): string => holdsText(IDS.TAP_ACTIONS.NOTICE, text);
 /** Waits for the monitor's pane to carry `attribute`, and presses the undo control the pane's header shows for the action
  *  `undo`, which removes the attribute again. */
-const undone = (attribute: string, undo: string): string[] => [
-	`set applied-${undo} as page-locator to "${MONITOR_PANE}[${attribute}]"`,
-	`wait for applied-${undo}`,
-	`set undo-${undo} as page-locator to "${MONITOR_PANE} [${SHU_ATTR.TAP_UNDO}='${undo}']"`,
-	`click undo-${undo}`,
-	`wait until applied-${undo} is gone`,
-];
+const undone = (attribute: string, undo: TTapAction): string[] => [carries(MONITOR, attribute), `in ${MONITOR}, click "${tapUndoLabel(undo)}" by title`, lacks(MONITOR, attribute)];
 /** Event count larger than any viewport capacity to verify virtualized monitor window rendering. */
 const BULK_EVENTS = 200;
 const bulkEvents = Array.from({ length: BULK_EVENTS }, (_, i) => setAs({ what: `windowEvent${i}`, domain: "page-test-id", value: `"v${i}"` }));
@@ -100,7 +93,7 @@ export const features: TKirejiExport = {
 		"A claim's form offers the types the declarations state for the address it checks, and then the records of the chosen type by their titles. A step's record is titled by its line, so the form picks the record of the line below by that line, checks the record that id names, and states the verdict.",
 		CLAIMED_LINE,
 		...passesStepForm(INSTANCE_CHECK, { expression: `"${SEQ_PATH_LABEL}"` }, { "address-persistedAs": SEQ_PATH_LABEL }, { "address-id": CLAIMED_LINE }),
-		views.showsRowContaining(`"${SHU_TAG.STEP_CALLER}[step='${INSTANCE_CHECK}'] [data-testid='step-result-verdict']"`, `"${VERDICT.proved}"`),
+		views.showsRowContaining(stepResult(INSTANCE_CHECK, 0), `"${VERDICT.proved}"`),
 
 		scenario({ scenario: "Open monitor column via step" }),
 		"The show monitor step triggers the SPA to open a monitor log stream column.",
@@ -193,40 +186,37 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A tap action primed on the toolbar applies to the pane pressed next" }),
 		"Each tap action is primed on the strip's toolbar and applies to the pane a reader presses next. The toolbar's notice states the primed action. Settings show the monitor's own settings, and its undo control in the pane's header hides them again.",
-		`set tapped-pane as page-locator to "${MONITOR_PANE}"`,
 		click({ target: IDS.TAP_ACTIONS.SETTINGS }),
-		...notice("Settings"),
-		"click tapped-pane",
+		notice("Settings"),
+		`click ${MONITOR}`,
 		...undone(SHU_ATTR.DATA_CONTROLS_ON, "settings"),
 
 		scenario({ scenario: "Minimize, maximize, pin and position each apply and undo" }),
 		"Minimize collapses the pane, maximize fills the strip with it, pin keeps it through a prune, and position docks it along the bottom of the page. The undo control each one shows in the pane's header reverses it.",
-		...tapPane(IDS.TAP_ACTIONS.MINIMIZE, MONITOR_PANE),
+		...tapPane(IDS.TAP_ACTIONS.MINIMIZE, MONITOR),
 		...undone(SHU_ATTR.COLLAPSED, "minimize"),
-		...tapPane(IDS.TAP_ACTIONS.MAXIMIZE, MONITOR_PANE),
+		...tapPane(IDS.TAP_ACTIONS.MAXIMIZE, MONITOR),
 		...undone(SHU_ATTR.DATA_MAXIMIZED, "maximize"),
-		...tapPane(IDS.TAP_ACTIONS.PIN, MONITOR_PANE),
+		...tapPane(IDS.TAP_ACTIONS.PIN, MONITOR),
 		...undone(SHU_ATTR.PINNED, "pin"),
-		...tapPane(IDS.TAP_ACTIONS.POSITION, MONITOR_PANE),
+		...tapPane(IDS.TAP_ACTIONS.POSITION, MONITOR),
 		...undone(SHU_ATTR.DOCKED, "position"),
 
 		scenario({ scenario: "Copy takes the pressed view's text, and the notice states it" }),
 		"Prime copy and press the monitor: the page's clipboard takes the monitor's text, and the toolbar's notice states the copy.",
-		...tapPane(IDS.TAP_ACTIONS.COPY, MONITOR_PANE),
-		...notice("Copied"),
+		...tapPane(IDS.TAP_ACTIONS.COPY, MONITOR),
+		notice("Copied"),
 
 		scenario({ scenario: "Escape lets a primed action go" }),
 		"Prime close and press Escape: the toolbar doesn't hold close primed any more.",
 		click({ target: IDS.TAP_ACTIONS.CLOSE }),
-		...notice("Close"),
+		notice("Close"),
 		'press "Escape"',
-		`set primed-close as page-locator to [data-testid='${IDS.TAP_ACTIONS.CLOSE}'][aria-pressed='true']`,
-		"wait until primed-close is gone",
+		`until variable ${IDS.TAP_ACTIONS.CLOSE}.attribute.aria-pressed is "false" within ${SETTLES_WITHIN}`,
 
 		scenario({ scenario: "Close removes the pressed pane" }),
 		"Prime close and press the document: its pane leaves the strip.",
-		...tapPane(IDS.TAP_ACTIONS.CLOSE, DOCUMENT_PANE),
-		`set closed-document as page-locator to "${DOCUMENT_PANE}"`,
-		"wait until closed-document is gone",
+		...tapPane(IDS.TAP_ACTIONS.CLOSE, DOCUMENT),
+		`wait until ${DOCUMENT} is gone`,
 	],
 };

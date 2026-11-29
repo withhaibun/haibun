@@ -4,7 +4,7 @@
  * pages a relayed browser drives until the outermost step that drove them ends.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { Download, Locator, Page } from "playwright";
+import type { ConsoleMessage, Download, Locator, Page } from "playwright";
 import { inCall, type TStepInFlight } from "@haibun/core/lib/domains/capability-context.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { VideoStartArtifact } from "@haibun/core/lib/domains/protocol.js";
@@ -97,8 +97,12 @@ export class BrowserSession {
 			page.on("close", () => {
 				if (this.#front === page) this.#front = undefined;
 			});
-			// An adopted page's errors are its owner's browsing, not actuality's.
-			if (!pages.isAdopted(page)) page.on("pageerror", (error: Error) => this.browserErrors.push(error.message));
+			// An adopted page's errors and console are its owner's browsing, not actuality's. What the page writes to its console
+			// reaches actuality's log, which then shows what the page reported as a step went wrong.
+			if (!pages.isAdopted(page)) {
+				page.on("pageerror", (error: Error) => this.browserErrors.push(error.message));
+				page.on("console", (message: ConsoleMessage) => world.eventLogger.debug(`[browser ${message.type()}] ${message.text()}`));
+			}
 		}
 		return page;
 	}

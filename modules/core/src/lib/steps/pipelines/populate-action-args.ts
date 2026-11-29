@@ -5,7 +5,7 @@
 import { coercionSite, type AStepper, type TFeatureStep } from "../domains/stepper.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import type { TStepArgs, TStepValue } from "../../domains/protocol.js";
-import { DOMAIN_STRING, DOMAIN_VARIABLE_VALUE, domainParts, isPrimitiveDomain, paramDomainKey, registeredDomain } from "../../domains/domains.js";
+import { DOMAIN_STRING, DOMAIN_VARIABLE_VALUE, DOMAIN_WAYPOINT_ARGUMENT, domainParts, isPrimitiveDomain, paramDomainKey, registeredDomain } from "../../domains/domains.js";
 import { errorDetail } from "../../domains/util.js";
 
 /** One parameter read: its name, the domain it takes, and its resolved value coerced to that domain. */
@@ -79,8 +79,9 @@ export async function callInput(featureStep: TFeatureStep, world: TWorld, steppe
 
 /**
  * Coerces a resolved value to a parameter's domain. A value whose domain is the parameter's domain, or a member of its
- * union, passes unchanged, as does any value for a `string` or `variable-value` parameter: `string` doesn't name a domain
- * of a value, and the step graph's baseline records each such parameter. The parameter domain's schema coerces a
+ * union, passes unchanged, as does any value for a `string`, `variable-value` or `waypoint-argument` parameter: `string`
+ * doesn't name a domain of a value, the step graph's baseline records each such parameter, and a waypoint's argument is the
+ * value of the variable an unquoted name references, of whatever domain, which the waypoint's statements read in theirs. The parameter domain's schema coerces a
  * primitive value, and a record reference domain reads the record that the value names. Any other value is refused,
  * naming both domains.
  */
@@ -94,7 +95,8 @@ function readInDomain(
 ): { value: unknown } | { refused: string } {
 	const holds = resolved.domain;
 	const parts = domainParts(takes);
-	if (holds === takes || parts.includes(holds) || parts.includes(DOMAIN_STRING) || parts.includes(DOMAIN_VARIABLE_VALUE)) return { value: resolved.value };
+	if (holds === takes || parts.includes(holds) || parts.includes(DOMAIN_STRING) || parts.includes(DOMAIN_VARIABLE_VALUE) || parts.includes(DOMAIN_WAYPOINT_ARGUMENT))
+		return { value: resolved.value };
 	const domain = registeredDomain(world.domains, takes, inStep);
 	if (!isPrimitiveDomain(holds) && domain.topology?.ranges?.id !== holds) return { refused: `${inStep} takes ${takes}, and ${resolved.term} holds ${holds}` };
 	try {

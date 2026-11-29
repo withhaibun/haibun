@@ -1,13 +1,13 @@
 import { withAction, type TKirejiStep } from "@haibun/core/kireji/derivations/withAction.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import type WebPlaywright from "@haibun/web-playwright";
-import { DOMAIN_PAGE_TEST_ID } from "@haibun/web-playwright/domains.js";
+import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID } from "@haibun/web-playwright/domains.js";
 import { BASIC_AUTH_OPTION, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
-import { SHU_TEST_IDS } from "../domains/test-ids.js";
+import { PANES, SHU_TEST_IDS } from "../domains/test-ids.js";
 import { CHAT_MESSAGE_MATCH, SHU_TAG } from "../domains/elements.js";
 
 const { setAs } = withAction(new VariablesStepper());
@@ -43,12 +43,18 @@ function flattenTestIds(ids: Record<string, unknown>): string[] {
  *
  * Allows subsequent feature lines to refer to UI elements using bare identifier variables.
  */
-/** Locator variable storing the targeted pane selector for tap operations. */
-const TAPPED_PANE = "tapped-pane";
+/** Waits until the element `target` names holds `text` among its words, within `container` where one is named. */
+export const holdsText = (target: string, text: string, container?: string): string =>
+	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.text contains "${text}" within ${SETTLES_WITHIN}`;
+/** Waits until the element `target` names carries the state `attribute` names, such as `SHU_ATTR.DOCKED` or `aria-current`. */
+export const carries = (target: string, attribute: string): string => `until variable ${target}.attribute.${attribute} exists within ${SETTLES_WITHIN}`;
+/** Waits until the element `target` names leaves the state `attribute` names. */
+export const lacks = (target: string, attribute: string): string => `until didn't variable ${target}.attribute.${attribute} exists within ${SETTLES_WITHIN}`;
+/** Waits until the element `target` names is shown, which a hidden element that is present isn't. */
+export const shown = (target: string): string => `until variable ${target}.visible is "true" within ${SETTLES_WITHIN}`;
 
-/** Taps the pane that the selector `pane` matches with the tap action whose test id is `action`: the action's control, then
- *  the pane. A quoted target is the text of an element, so the pane is a page locator. */
-export const tapPane = (action: string, pane: string): TKirejiStep[] => [`set ${TAPPED_PANE} as page-locator to "${pane}"`, `click "${action}" by test id`, `click ${TAPPED_PANE}`];
+/** Taps `pane`, one of `PANES`, with the tap action whose test id is `action`: the action's control, then the pane. */
+export const tapPane = (action: string, pane: string): TKirejiStep[] => [`click "${action}" by test id`, `click ${pane}`];
 
 export const registerTestIds = (...idSets: Array<Record<string, unknown> | ReadonlyArray<string>>): TKirejiStep[] =>
 	[...new Set(idSets.flatMap((set) => (Array.isArray(set) ? [...set] : flattenTestIds(set as Record<string, unknown>))))].map(registerTestIdStep);
@@ -61,24 +67,32 @@ function registerTestIdStep(id: string): TKirejiStep {
 const IDS = SHU_TEST_IDS;
 
 /** The transcript's message that is the nth of those matching `match` (a `CHAT_MESSAGE_MATCH`), counted from the first. */
-export const nthChatMessage = (match: string, n: number): string => `${SHU_TAG.CHAT_MESSAGE}:nth-child(${n} of ${match})`;
+const nthChatMessage = (match: string, n: number): string => `${SHU_TAG.CHAT_MESSAGE}:nth-child(${n} of ${match})`;
 /** The transcript's last message matching `match`. */
-export const lastChatMessage = (match: string): string => `${SHU_TAG.CHAT_MESSAGE}:nth-last-child(1 of ${match})`;
+const lastChatMessage = (match: string): string => `${SHU_TAG.CHAT_MESSAGE}:nth-last-child(1 of ${match})`;
+
+/** The messages of the transcript a feature names, each a variable `chatMessagesNamed` sets, which a feature reads with `in`,
+ *  `holdsText` and `carries`: the first and the last completed reply, and the first and the last question. */
+export const CHAT_MESSAGES = { FIRST_REPLY: "first reply", LAST_REPLY: "last reply", FIRST_QUESTION: "first question", LAST_QUESTION: "last question" } as const;
+/** Sets the variables `CHAT_MESSAGES` names. */
+export const chatMessagesNamed: TKirejiStep[] = [
+	setAs({ what: `"${CHAT_MESSAGES.FIRST_REPLY}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${nthChatMessage(CHAT_MESSAGE_MATCH.COMPLETED_REPLY, 1)}"` }),
+	setAs({ what: `"${CHAT_MESSAGES.LAST_REPLY}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${lastChatMessage(CHAT_MESSAGE_MATCH.COMPLETED_REPLY)}"` }),
+	setAs({ what: `"${CHAT_MESSAGES.FIRST_QUESTION}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${nthChatMessage(CHAT_MESSAGE_MATCH.QUESTION, 1)}"` }),
+	setAs({ what: `"${CHAT_MESSAGES.LAST_QUESTION}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${lastChatMessage(CHAT_MESSAGE_MATCH.QUESTION)}"` }),
+];
 /** A value of each parameter of a step's form, by the parameter's test name. */
 type TByParam = Record<string, string>;
 /** The page-locator variables the ask helpers set. */
 const ASK_LOCATOR = { ANSWERED: "ask-answered", TURNS_SHOWN: "ask-turns-shown", STATED: "ask-stated" } as const;
-/** The page-locator variable the actions bar helpers set: the minimize control of the bar's pane. */
-const ACTIONS_PANE_CONTROL = "actions-pane-control";
-/** The actions bar's view, which a settings tap reaches: a tap on the pane's header doesn't reach the view the pane holds. */
-const ACTIONS_BAR_VIEW = "actions-bar-view";
 
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { normalizeStepKey } from "../page/derivations/steps.js";
 export { normalizeStepKey };
 const stepRun = (method: string, callIndex: number) => `${normalizeStepKey(method)}-${callIndex}-step-run`;
 const stepDone = (method: string, callIndex: number) => `${normalizeStepKey(method)}-${callIndex}-step-done`;
-const stepResult = (method: string, callIndex: number) => `${normalizeStepKey(method)}-${callIndex}-step-result`;
+/** The test id of the result the `callIndex`th caller of `method` shows, counted from 0, which a feature names as a container. */
+export const stepResult = (method: string, callIndex: number) => `${normalizeStepKey(method)}-${callIndex}-step-result`;
 const stepError = (method: string, callIndex: number) => `${normalizeStepKey(method)}-${callIndex}-step-error`;
 const stepInput = (method: string, callIndex: number, param: string) => `${normalizeStepKey(method)}-${callIndex}-step-input-${param}`;
 
@@ -102,27 +116,20 @@ function encodeCompositeFieldLiteral(value: unknown): string {
 	return JSON.stringify(text);
 }
 
-/** The pane of a column component, as a selector a step addresses. Single quotes let a feature embed it in a quoted
- *  step argument. */
-export const paneOfComponent = (tag: string): string => `${SHU_TAG.COLUMN_PANE}[column-type='${tag}']`;
-
-/** The page's actions pane, as a container a step addresses. */
-export const ACTIONS_PANE = paneOfComponent(SHU_TAG.ACTIONS_BAR);
+/** How long a step waits for the page to settle into a state, as `until {statement} within ${SETTLES_WITHIN}`. */
+export const SETTLES_WITHIN = '"10s"';
 
 export function createStepUI(wp: WebPlaywright) {
 	const { waitFor, click, setValue, selectionOption, press, type: typeText } = withAction(wp);
 
 	/** Wait for the bar's pane to attach. The bar opens its pane from the address as the pane attaches, so once the pane's
 	 *  header is on the page, whether the bar is open is settled, and a check of it doesn't race the address. */
-	const actionsPaneAttached: TKirejiStep[] = [
-		setAs({ what: ACTIONS_PANE_CONTROL, domain: "page-locator", value: `"${ACTIONS_PANE} .pane-header"` }),
-		waitFor({ target: ACTIONS_PANE_CONTROL }),
-	];
+	const actionsPaneAttached: TKirejiStep[] = [...registerTestIds(PANES, [IDS.COLUMN_BROWSER.COLUMN]), `in ${PANES.ACTIONS}, wait for ${IDS.COLUMN_BROWSER.COLUMN}`];
 
 	/** Ensure the actions bar is open: its pane's header or tap action opens a pane standing at its strip, and a click
 	 *  on an open pane leaves the pane as it stands. Uses MODE_SELECT (always present when the bar is open, regardless of Ask
 	 *  availability) so this works without an LLM provider. */
-	const expandActionsBar: TKirejiStep[] = [...actionsPaneAttached, `click ${ACTIONS_PANE_CONTROL}`, waitFor({ target: IDS.APP.MODE_SELECT })];
+	const expandActionsBar: TKirejiStep[] = [...actionsPaneAttached, `in ${PANES.ACTIONS}, click ${IDS.COLUMN_BROWSER.COLUMN}`, waitFor({ target: IDS.APP.MODE_SELECT })];
 
 	/** Close the actions bar: the minimize tap action, primed at the toolbar and applied by a press on the bar's own
 	 *  output area. The press lands while the page swallows it (the tap-action capture), so the messages under it stay
@@ -150,9 +157,9 @@ export function createStepUI(wp: WebPlaywright) {
 	 *  the pane's header, where its messages don't cover it. `marker` is a control those settings hold, which states whether
 	 *  they are shown. Idempotent: the priming is skipped where the marker is already on the page. */
 	const showPaneSettings = (marker: string): TKirejiStep[] => [
-		setAs({ what: ACTIONS_BAR_VIEW, domain: "page-locator", value: `"${ACTIONS_PANE} .pane-header"` }),
+		...actionsPaneAttached,
 		`where didn't has test id "${marker}", click "${IDS.TAP_ACTIONS.SETTINGS}" by test id`,
-		`where didn't has test id "${marker}", click ${ACTIONS_BAR_VIEW}`,
+		`where didn't has test id "${marker}", in ${PANES.ACTIONS}, click ${IDS.COLUMN_BROWSER.COLUMN}`,
 		waitFor({ target: marker }),
 	];
 

@@ -4,6 +4,7 @@
  * type is chosen, test ids that carry the caller's number, and a call's outcome. A value that doesn't parse refuses the
  * form's values without a call, a step the site refuses shows the site's refusal, and a result's rows read as one table.
  */
+import { SHU_TAG } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
@@ -87,7 +88,7 @@ async function aCaller(step: TStepSpec, attributes: Record<string, string> = {},
 
 const shown = (caller: ShuStepCaller): string => caller.shadowRoot?.innerHTML ?? "";
 const errorText = (caller: ShuStepCaller): string => {
-	const refusal = caller.shadowRoot?.querySelector('[data-testid$="-step-error"] shu-refusal');
+	const refusal = caller.shadowRoot?.querySelector(SHU_TAG.REFUSAL);
 	return refusal?.shadowRoot?.textContent ?? "";
 };
 

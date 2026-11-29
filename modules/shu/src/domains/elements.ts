@@ -40,6 +40,9 @@ export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pi
 export const TapActionSchema = z.enum(SHU_TAP_ACTIONS);
 export type TTapAction = z.infer<typeof TapActionSchema>;
 
+/** The title and accessible name of the control that undoes a tap action a pane holds. */
+export const tapUndoLabel = (action: TTapAction): string => `Undo ${action}`;
+
 export const SHU_TAP_ACTION_ICONS: Readonly<Record<TTapAction, string>> = { close: "×", minimize: "―", maximize: "⤢", settings: "⚙", pin: "📌", position: "⤓", copy: "⧉" };
 
 export const SHU_EVENT = {
@@ -201,6 +204,8 @@ export const SEARCH_SLOT = "search";
 export const PRODUCTS_LABEL = "Result";
 
 export const SHU_ATTR = {
+	/** The WAI-ARIA state that marks the current item of a set, such as the message or the node at which a reader is. */
+	ARIA_CURRENT: "aria-current",
 	TAP_ACTION: "data-tap-action",
 	TAP_TARGET: "data-tap-target",
 	TAP_ACTIVE: "data-tap-active",

@@ -208,6 +208,11 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 	}
 
 	/** The current tab's page. */
+	/** The links an accessibility snapshot carries: each step that acts on what it read, by its method. */
+	private snapshotLinks(): Record<string, { method: string }> {
+		return Object.fromEntries(SNAPSHOT_ACTIONS.map((step) => [step, { method: stepMethodName(constructorName(this), step) }]));
+	}
+
 	getPage(): Promise<Page> {
 		return this.session.page();
 	}
@@ -400,11 +405,12 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		},
 		inElement: {
 			capability: WEB_PLAYWRIGHT_ACTIONS.read,
-			gwta: `in {container: ${DOMAIN_PAGE_LOCATOR}}, {what: ${DOMAIN_STATEMENT}}`,
-			description: "Proves the statement within the element the locator finds, or within the document it shows where it is an iframe.",
+			gwta: `in {container: ${DOMAIN_PAGE_TARGET}}, {what: ${DOMAIN_STATEMENT}}`,
+			description:
+				"Proves the statement within the element the target finds, or within the document it shows where it is an iframe. The target is any page target, a test id, a role, a label or a locator, and the statement is any step, another `in` among them, so `in X, take an accessibility snapshot` reads X alone.",
 			contract: { changes: [] },
 			reading: READING.within,
-			context: ({ container }) => Promise.resolve(<T>(run: () => Promise<T>) => withinContainer(this.session, String(container), run)),
+			context: ({ container }) => Promise.resolve(<T>(run: () => Promise<T>) => withinContainer(this.session, container, run)),
 		},
 		clickBy: {
 			precludes: [`${constructorName(this)}.click`],
@@ -624,8 +630,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			description:
 				'Reads the page as Playwright\'s aria snapshot in its AI mode: YAML naming each element\'s role and accessible name, and its reference, such as [ref=e2], which `click "e2" by "reference"` clicks. Its links name the steps that act on what it read, and a caller of each of those receives this read.',
 			contract: { read: true, products: DOMAIN_ACCESSIBILITY_SNAPSHOT },
-			action: async () =>
-				actionOKWithProducts(await readThePage(this.session, Object.fromEntries(SNAPSHOT_ACTIONS.map((step) => [step, { method: stepMethodName(constructorName(this), step) }])))),
+			action: async () => actionOKWithProducts(await readThePage(this.session, this.snapshotLinks())),
 		},
 		resizeWindow: {
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,

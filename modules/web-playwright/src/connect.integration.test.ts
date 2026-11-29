@@ -18,7 +18,7 @@ import { BrowserFactory } from "./adapters/browser-factory.js";
 import { browserPorts } from "./root.js";
 import { VISITED_PAGE_LABEL } from "./domains/web-playwright.js";
 
-const PAGE = `<title>owned</title><button onclick="this.textContent='pressed'">press me</button>`;
+const PAGE = `<title>owned</title><p>beside the button</p><button onclick="this.textContent='pressed'">press me</button>`;
 const moduleOptions = { [getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem", [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
 const steppers = [WebPlaywright, VariablesStepper, StorageMem, LogicStepper];
 
@@ -50,7 +50,7 @@ afterAll(async () => {
 
 describe("connect to the browser at {endpoint}", () => {
 	it("acts on the one page the connected browser holds open, doesn't record its browsing, and leaves it open", { timeout: 30_000 }, async () => {
-		const feature = `connect to the browser at "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\nset web page target as page-locator to "body"\nvariable web page target.text contains "pressed"\ntake an accessibility snapshot\n`;
+		const feature = `connect to the browser at "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\nset web page target as page-locator to "body"\nvariable web page target.text contains "pressed"\ntake an accessibility snapshot\nset the button as page-locator to "button"\nin the button, take an accessibility snapshot\n`;
 		const res = await passWithDefaults([{ path: "/features/connect.feature", content: feature }], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
 		expect(res.ok).toBe(true);
 
@@ -69,6 +69,10 @@ describe("connect to the browser at {endpoint}", () => {
 		expect(snapshot.url).toBe(siteUrl);
 		expect(snapshot.title).toBe("owned");
 		expect(snapshot.snapshot).toContain('button "pressed"');
+		expect(snapshot.snapshot).toContain("beside the button");
+		const scoped = res.featureResults?.[0]?.stepResults.find((step) => step.in === "in the button, take an accessibility snapshot")?.products as { snapshot: string };
+		expect(scoped.snapshot, "a target's snapshot reads the element it locates").toContain('button "pressed"');
+		expect(scoped.snapshot, "and leaves out the rest of the page").not.toContain("beside the button");
 		const stepNames = Object.keys(new WebPlaywright().steps);
 		const linked = Object.values(snapshot._links).map((link) => link.method);
 		expect(linked).toContain("WebPlaywright-click");

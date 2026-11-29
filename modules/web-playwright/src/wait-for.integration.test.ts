@@ -53,9 +53,11 @@ describe("wait for", () => {
 		const server = createServer((_request, response) => response.end("<iframe srcdoc='<p data-testid=framed>In the frame</p>'></iframe>"));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
-		const inFrame = `in "iframe", variable framed.count is more than "0"`;
+		const inFrame = `in the frame, variable framed.count is more than "0"`;
 		const inPage = `variable framed.count is more than "0"`;
-		const content = [`go to the "http://127.0.0.1:${port}/" webpage`, `set framed as page-test-id to "framed"`, inFrame, inPage].join("\n");
+		const content = [`go to the "http://127.0.0.1:${port}/" webpage`, `set framed as page-test-id to "framed"`, `set the frame as page-locator to "iframe"`, inFrame, inPage].join(
+			"\n",
+		);
 		try {
 			const res = await failWithDefaults([{ path: "/features/frame.feature", content }], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
 			const outcome = (line: string) => res.featureResults?.[0]?.stepResults.findLast((step) => step.in === line)?.ok;

@@ -16,7 +16,7 @@
 import { type TemplateResult, html } from "lit";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { ShuChatMessage } from "../ask/components/shu-chat-message.js";
-import { CHAT_VIEW_PARAM, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { CHAT_VIEW_PARAM, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ScrollFollowController } from "../controllers/scroll-follow-controller.js";
@@ -50,6 +50,8 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		// they haven't read. The page's cursor is null while actuality is live, which wouldn't hold a place.
 		placeNow: () => this.#newestShown,
 	});
+	/** Where this view's last jump to the end set its scroll, which a scroll event at that place reports. */
+	#jumpedTo: number | undefined;
 	/** When the newest turn this view shows was sent. */
 	#newestShown: number | null = null;
 	/** The turns sent after the place this reader holds, which the history offers as a place to scroll. */
@@ -77,11 +79,15 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	protected onConnected(): void {
 		this.#arrived.setAttribute("data-testid", SHU_TEST_IDS.APP.CHAT_ARRIVED);
 		this.appendChild(this.#arrived);
-		// A reader's own input pauses the follow, as it does in every other followed view: a scroll this view makes as it
-		// grows reports the same geometry as a reader scrolling away, and pausing on that hides the turns that follow.
-		for (const raised of ["wheel", "touchmove"]) this.autoListen(this, raised, () => this.#follow.setAtBottom(false), { passive: true });
-		// Reaching the end resumes, however the view got there.
-		this.autoListen(this, "scroll", () => this.scrollHeight - (this.scrollTop + this.clientHeight) <= FOLLOW_EDGE_SLACK_PX && this.#follow.setAtBottom(true), { passive: true });
+		// The place a reader scrolls sets the follow: short of the end pauses it, and the end resumes it, whether by wheel, key,
+		// touch or scrollbar. A wheel that doesn't move the view, at the end or over a transcript too short to scroll, leaves it
+		// following. A scroll event at the place this view's own jump set is that jump, read after the content grew under it.
+		this.autoListen(
+			this,
+			"scroll",
+			() => this.scrollTop !== this.#jumpedTo && this.#follow.setAtBottom(this.scrollHeight - (this.scrollTop + this.clientHeight) <= FOLLOW_EDGE_SLACK_PX),
+			{ passive: true },
+		);
 		for (const settled of [SHU_EVENT.STEP_SUCCESS, SHU_EVENT.STEP_ERROR]) {
 			this.autoListen(this, settled, (e: Event) => {
 				const caller = (e.target as HTMLElement | null)?.closest?.("[data-entry-at]") as HTMLElement | null;
@@ -98,6 +104,11 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		this.keepNewestInView();
 	}
 
+	/** Return to the newest entry and follow from there, as the reader's own question does. */
+	followNewest(): void {
+		this.#follow.resume();
+	}
+
 	/** Pin the scroll to the newest entry, also called by a producer whose entry grows in place (a step's result). */
 	keepNewestInView(): void {
 		this.#recomputePlace(transcript(this.#conversation.state, nextQuestion(this.#subject.state).repliesTo?.turn, appAccessLevel()));
@@ -106,13 +117,19 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Scroll to the end immediately and on the next frame while following. A plain container holds every row it renders, so the jump always reaches its end. */
 	#jumpToEnd(): boolean {
-		this.scrollTop = this.scrollHeight;
+		this.#scrollToEnd();
 		if (typeof requestAnimationFrame === "function") {
 			requestAnimationFrame(() => {
-				if (this.#follow.isFollowing && this.#view.atLiveEdge) this.scrollTop = this.scrollHeight;
+				if (this.#follow.isFollowing && this.#view.atLiveEdge) this.#scrollToEnd();
 			});
 		}
 		return true;
+	}
+
+	/** Scroll to the end, noting the place the scroller settled, which the scroll event this jump raises reports. */
+	#scrollToEnd(): void {
+		this.scrollTop = this.scrollHeight;
+		this.#jumpedTo = this.scrollTop;
 	}
 
 	/** This control returns a paused reader to the end. It exists for the view's life and stays hidden while the view follows. */
@@ -179,8 +196,8 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 			}
 			// A view holding a place on the timeline shows the turns asked at or before it and hides the rest.
 			held.el.hidden = !visible;
-			if (current !== undefined && message.recordId === current) held.el.setAttribute("aria-current", "true");
-			else held.el.removeAttribute("aria-current");
+			if (current !== undefined && message.recordId === current) held.el.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
+			else held.el.removeAttribute(SHU_ATTR.ARIA_CURRENT);
 		}
 		if (pin) this.#follow.stick();
 	}

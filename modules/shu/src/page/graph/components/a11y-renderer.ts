@@ -21,6 +21,7 @@ import { READ_STATE } from "../domains/views.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
+import { SHU_ATTR } from "../../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 
 /** What the medium needs from its host. */
@@ -337,7 +338,7 @@ export class A11yRenderer implements TGraphRenderer {
 			entry.textContent = `${this.deps.labelOf(n)} (${states.join(", ")})`;
 			const li = entry.parentElement;
 			if (n.id === active) {
-				entry.setAttribute("aria-current", "true");
+				entry.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
 				if (li && !li.querySelector("shu-record-steps")) {
 					const stepsEl = document.createElement("shu-record-steps");
 					stepsEl.setAttribute("compact", "true");
@@ -346,7 +347,7 @@ export class A11yRenderer implements TGraphRenderer {
 					li.append(stepsEl);
 				}
 			} else {
-				entry.removeAttribute("aria-current");
+				entry.removeAttribute(SHU_ATTR.ARIA_CURRENT);
 				li?.querySelector("shu-record-steps")?.remove();
 			}
 		}

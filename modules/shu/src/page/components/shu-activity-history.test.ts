@@ -25,6 +25,18 @@ async function aHistory(turns: number): Promise<ShuActivityHistory> {
 	return history;
 }
 
+/** A reader scrolls `history` to `top`, by any input: the scroller moves and raises its scroll event. */
+function scrolledTo(history: ShuActivityHistory, top: number): void {
+	history.scrollTop = top;
+	history.dispatchEvent(new Event("scroll"));
+}
+
+/** Gives `history` a scroller `clientHeight` tall that holds what `height` reads, standing in for a browser's layout. */
+function withLayout(history: ShuActivityHistory, height: () => number, clientHeight = 100): void {
+	Object.defineProperty(history, "scrollHeight", { get: height, configurable: true });
+	Object.defineProperty(history, "clientHeight", { get: () => clientHeight, configurable: true });
+}
+
 /** The turns actuality holds, as a session read states them. */
 function alsoAsked(at: number): void {
 	const turns = [...conversationState.get().turns.map((turn) => ({ ...turn, askId: turn.askId ?? "" })), readBack(`0.1.${at}`, `0.1.${at - 1}`)];
@@ -46,7 +58,8 @@ describe("the actions bar's history", () => {
 
 	it("states the turns asked after a reader's place, and doesn't state one once they return to the newest", async () => {
 		const history = await aHistory(2);
-		history.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+		withLayout(history, () => 1000);
+		scrolledTo(history, 50);
 		alsoAsked(3);
 		await history.updateComplete;
 		const control = arrivedIn(history);
@@ -57,11 +70,10 @@ describe("the actions bar's history", () => {
 		expect(arrivedIn(history)?.hidden, "and pressing it returns them to the newest").toBe(true);
 	});
 
-	it("tracks the latest position as a running turn streams text while following, and holds the reader's place when wheeled up", async () => {
+	it("tracks the latest position as a running turn streams text while following, and holds the reader's place once they scroll up", async () => {
 		const history = await aHistory(1);
 		let height = 200;
-		Object.defineProperty(history, "scrollHeight", { get: () => height, configurable: true });
-		Object.defineProperty(history, "clientHeight", { get: () => 100, configurable: true });
+		withLayout(history, () => height);
 		history.scrollTop = 100;
 
 		dispatchConversationEvent({ type: "ask", prompt: "Explain the graph", patterns: [], session: SESSION, inReplyTo: SESSION, delegated: [] });
@@ -76,19 +88,17 @@ describe("the actions bar's history", () => {
 		await history.updateComplete;
 		expect(history.scrollTop, "subsequent chunks keep scrollTop at the growing scrollHeight").toBe(460);
 
-		history.scrollTop = 120;
-		history.dispatchEvent(new WheelEvent("wheel", { deltaY: -80 }));
+		scrolledTo(history, 120);
 		height = 600;
 		dispatchConversationEvent({ type: "text", piece: "\n\nThird paragraph after the reader scrolled up." });
 		await history.updateComplete;
-		expect(history.scrollTop, "streaming chunks do not move scrollTop after the reader wheels up").toBe(120);
+		expect(history.scrollTop, "streaming chunks leave scrollTop where the reader scrolled").toBe(120);
 	});
 
 	it("tracks appended step results while following and reports arrived entries when paused", async () => {
 		const history = await aHistory(1);
 		let height = 250;
-		Object.defineProperty(history, "scrollHeight", { get: () => height, configurable: true });
-		Object.defineProperty(history, "clientHeight", { get: () => 100, configurable: true });
+		withLayout(history, () => height);
 		history.scrollTop = 150;
 
 		const stepEntry = document.createElement("div");
@@ -97,8 +107,7 @@ describe("the actions bar's history", () => {
 		await history.updateComplete;
 		expect(history.scrollTop, "appending a step caller while following scrolls to the new bottom").toBe(400);
 
-		history.scrollTop = 80;
-		history.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+		scrolledTo(history, 80);
 		const laterStepEntry = document.createElement("div");
 		laterStepEntry.dataset.entryAt = String(Date.now() + 5000);
 		height = 550;
@@ -106,6 +115,56 @@ describe("the actions bar's history", () => {
 		await history.updateComplete;
 		expect(history.scrollTop, "appending while paused preserves the reader's scroll position").toBe(80);
 		expect(arrivedIn(history)?.hidden, "arrived control appears for the new entry").toBe(false);
+	});
+
+	it("keeps following after a wheel that leaves the view where it was, at the end or over a transcript too short to scroll", async () => {
+		const history = await aHistory(1);
+		let height = 80;
+		withLayout(history, () => height);
+		history.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+		history.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
+		height = 400;
+		alsoAsked(2);
+		await history.updateComplete;
+		expect(history.scrollTop, "the newest turn is shown").toBe(400);
+		expect(arrivedIn(history)?.hidden, "and the control stays hidden").toBe(true);
+	});
+
+	it("keeps following where its own jump's scroll event arrives after the content grew under it", async () => {
+		const history = await aHistory(1);
+		let height = 300;
+		withLayout(history, () => height);
+		history.append(document.createElement("div"));
+		height = 500;
+		history.dispatchEvent(new Event("scroll"));
+		alsoAsked(2);
+		await history.updateComplete;
+		expect(history.scrollTop, "the view still follows to the newest").toBe(500);
+	});
+
+	it("holds the reader's place after a scroll up by key or scrollbar, which doesn't raise a wheel event", async () => {
+		const history = await aHistory(1);
+		let height = 1000;
+		withLayout(history, () => height);
+		scrolledTo(history, 60);
+		height = 1200;
+		alsoAsked(2);
+		await history.updateComplete;
+		expect(history.scrollTop, "the reader's place is held").toBe(60);
+		expect(arrivedIn(history)?.hidden, "and the turn that arrived is stated").toBe(false);
+	});
+
+	it("returns to the newest and follows from there when the reader asks, after holding their place", async () => {
+		const history = await aHistory(1);
+		let height = 1000;
+		withLayout(history, () => height);
+		scrolledTo(history, 60);
+		history.followNewest();
+		height = 1200;
+		alsoAsked(2);
+		await history.updateComplete;
+		expect(history.scrollTop, "the newest turn is shown").toBe(1200);
+		expect(arrivedIn(history)?.hidden, "and the control stays hidden").toBe(true);
 	});
 
 	afterEach(() => teardown());

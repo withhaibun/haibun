@@ -28,7 +28,7 @@ import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
 import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { INDEX_PANE_KEY } from "../../domains/elements.js";
 import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
@@ -36,7 +36,7 @@ import { startPointerDrag } from "./pointer-drag.js";
 import { PaneDock } from "./pane-dock.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle" } as const;
-const TEST_ID = { SPINE: SHU_TEST_IDS.COLUMN_PANE.SPINE, BROWSER_COLUMN: "browser-column" } as const;
+const TEST_ID = { SPINE: SHU_TEST_IDS.COLUMN_PANE.SPINE, BROWSER_COLUMN: SHU_TEST_IDS.COLUMN_BROWSER.COLUMN } as const;
 
 const MIN_RESIZED_WIDTH = 120;
 
@@ -527,6 +527,11 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		view?.toggleAttribute(SHU_ATTR.DOCKED, this.docked);
 		const hasSpine = ownSpine || Array.from(this.children).some((child) => child.getAttribute("slot") === SPINE_SLOT);
 		this.toggleAttribute(SHU_ATTR.HAS_SPINE, hasSpine);
+		// A pane is a region named by its label, which a reader's assistive technology lists. Its test id names it by its address
+		// id, which is a view pane's tag and is unique among the panes, and the index pane, which the address leaves out, by its type.
+		this.setAttribute("role", "region");
+		this.setAttribute("aria-label", label);
+		this.setAttribute("data-testid", paneTestId(this.dataset.columnKey ?? columnType));
 		const controlsActive = !!this.columnView?.hasAttribute?.(SHU_ATTR.SHOW_CONTROLS);
 		this.toggleAttribute(SHU_ATTR.DATA_CONTROLS_ON, controlsActive);
 		const spine = html`<div class=${CLASS.SPINE} data-testid=${TEST_ID.SPINE}>

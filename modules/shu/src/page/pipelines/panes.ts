@@ -91,6 +91,12 @@ export function control(scope: TPanesScope, id: string, change: TPaneControl): v
 
 /** Reads the address into the panes it names, at an arrival at an address the page didn't write. The page's own write already
  *  matches the machine, and a read of it during an open removes the pane being opened. */
+/** The panes an address names and the one it makes active, as one value by which two addresses compare. */
+const panesNamedBy = (hash: string): string => {
+	const params = Address.hashParams(hash);
+	return JSON.stringify([params.getAll(Address.COLUMN_PARAM), params.get(Address.ACTIVE_PARAM)]);
+};
+
 export function restoreFromAddress(scope: TPanesScope): void {
 	// A frame the site recreates arrives without the address the app wrote, so at boot, before any write, this checks
 	// whether the arrival didn't name a pane and records the persisted layout to restore. The first restore applies it, puts it
@@ -108,8 +114,9 @@ export function restoreFromAddress(scope: TPanesScope): void {
 			scope.address.push(saved);
 		}
 	}
-	// A read of the address the page just wrote matches the machine, and a read of it during an open would remove the open pane.
-	if (!seeded && hash === scope.held.lastWritten) return;
+	// A read of the address the page just wrote matches the machine, and a read of it during an open would remove the open pane. An
+	// address that changes only what another view writes beside the panes, such as the chat's place, names the panes the machine holds.
+	if (!seeded && scope.held.lastWritten !== undefined && panesNamedBy(hash) === panesNamedBy(scope.held.lastWritten)) return;
 	const params = Address.hashParams(hash);
 	const named = new Map<string, DesiredPane>();
 	for (const raw of params.getAll(Address.COLUMN_PARAM)) {
