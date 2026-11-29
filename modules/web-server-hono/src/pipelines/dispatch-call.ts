@@ -69,15 +69,19 @@ type TCalledStep = { tool: StepTool; featureStep: TFeatureStep } | { refused: TR
  * step requires, and where it requests a read of a step that doesn't declare itself one. The step runs at the path this host
  * allocates under the step the call acts under, or at a synthetic path where the call, such as an external caller's or
  * MCP's, doesn't act under one. Throws where the input doesn't validate. A call of a step that isn't a read, refused for an
- * action its caller lacks, states the step its gate refused where its input validates, which `recordedRefusal` records; its
- * refusal reads the same whether or not the input validates.
+ * action a caller that proved its key lacks, states the step its gate refused where its input validates, which `recordedRefusal`
+ * records; its refusal reads the same whether or not the input validates. A caller that didn't prove a key receives the same
+ * refusal for any method.
  */
 export function calledStep({ registry, world, steppers }: DispatchContext, call: TStepCall, caller: TCaller): TCalledStep {
 	const { method, params, asks, under } = call;
 	const tool = registry.get(method);
 	const lacked = tool && mayRun(callerAt(caller), tool.descriptor);
 	const built = (step: StepTool) => validatedFeatureStep(step, params, allocateCallPath(world, under), world, steppers);
-	if (!tool || lacked) return { refused: refusal(method, lacked, caller.delegate), ...(tool && lacked && !isRead(tool.descriptor) ? gatedOf(() => built(tool)) : {}) };
+	// The refusal of a caller that didn't prove a key reads the same for every method, so its refused call isn't built or recorded: a
+	// record, or an input that validates, would show that the step exists.
+	const recorded = tool !== undefined && lacked !== undefined && caller.delegate !== undefined && !isRead(tool.descriptor);
+	if (!tool || lacked) return { refused: refusal(method, lacked, caller.delegate), ...(recorded ? gatedOf(() => built(tool)) : {}) };
 	if (asks === "read" && !isRead(tool.descriptor)) return { refused: { error: notARead(method) } };
 	return { tool, featureStep: built(tool) };
 }

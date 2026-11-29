@@ -7,7 +7,7 @@ import { Access, LinkRelations, type TIncomingTally } from "@haibun/core/lib/dom
 import { z } from "zod";
 import { CallLinkSchema, tallyEdgesOf, talliesOf, threadEdgesOf, type TCallLink, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_ACTOR_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
-import { webOriginOf } from "@haibun/core/lib/domains/document-content.js";
+import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 

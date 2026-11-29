@@ -6,7 +6,7 @@
  * that doesn't apply to the page doesn't state anything about it, so it is listed in the report and isn't recorded.
  */
 import type { AxeResults, Result } from "axe-core";
-import { isWebAddress } from "@haibun/core/lib/domains/document-content.js";
+import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
 import { EARL_MODE, EARL_OUTCOME, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
 
 /** Each list of rules axe states that is recorded, by the EARL outcome it is, the most severe first. */

@@ -642,19 +642,26 @@ class NoticeStepper extends AStepper {
 		},
 		refusedAtGate: {
 			description: TEST_STEP,
-			gwta: `rpc call to {url: ${DOMAIN_LINK}} without a capability invocation is refused at its gate, which records the step it refused for lacking {action: ${DOMAIN_TEXT}}`,
-			action: async ({ url, action }) => {
+			gwta: `rpc call to {url: ${DOMAIN_LINK}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} is refused at its gate, which records the step it refused for lacking {action: ${DOMAIN_TEXT}}, and an unsigned call is refused without a record`,
+			action: async ({ url, holder, action }) => {
 				const method = String(url).slice(String(url).lastIndexOf("/") + 1);
-				const res = await fetch(String(url), {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: await rpcBody(String(url), { method, under: [0, 1, 1, 2], params: {} }),
-				});
-				const refused = RpcRefusalSchema.parse(await res.json());
+				const called = async (signed: boolean) => {
+					const body = await rpcBody(String(url), { method, under: [0, 1, 1, 2], params: {} });
+					const headers = { "Content-Type": "application/json" };
+					const res = await fetch(String(url), {
+						method: "POST",
+						headers: signed ? await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, READS_PUBLIC) : headers,
+						body,
+					});
+					return RpcRefusalSchema.parse(await res.json());
+				};
+				const refused = await called(true);
 				if (refused.step === undefined) return actionNotOK(`the refusal doesn't name the record of the step it refused: ${JSON.stringify(refused)}`);
 				const record = await recordOf(this.getWorld().shared.getStore(), SEQ_PATH_LABEL, refused.step);
 				const holds = record?.[SEQ_PATH_FIELD.verdict] === VERDICT.refuted && String(record?.[SEQ_PATH_FIELD.error]).includes(String(action));
-				return holds ? OK : actionNotOK(`the record of the refused step doesn't state its refusal: ${JSON.stringify(record)}`);
+				if (!holds) return actionNotOK(`the record of the refused step doesn't state its refusal: ${JSON.stringify(record)}`);
+				const unsigned = await called(false);
+				return unsigned.step === undefined ? OK : actionNotOK(`an unsigned call's refusal names a record, which shows the step exists: ${JSON.stringify(unsigned)}`);
 			},
 		},
 	});
@@ -1087,13 +1094,14 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succ
 		expect(rpcResponse?.pong).toBe(true);
 	});
 
-	it("records a call its gate refuses, with the refusal and the action it lacked, and names that record in the refusal", async () => {
+	it("records a signed call its gate refuses, with the refusal and the action it lacked, and names that record in the refusal, and an unsigned one alone isn't recorded", async () => {
 		const port = await freePort();
 		const feature = {
 			path: "/features/gate-recorded.feature",
 			content: `
 webserver is listening for "rpc-gate-recorded"
-rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" without a capability invocation is refused at its gate, which records the step it refused for lacking "PingStepper:protected"
+accept authority from "agent" for "${READS_PUBLIC}"
+rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" signed by "agent" is refused at its gate, which records the step it refused for lacking "PingStepper:protected", and an unsigned call is refused without a record
 `,
 		};
 		const result = await passWithDefaults([feature], [...signedSteppers, NoticeStepper], makeOptions(port));

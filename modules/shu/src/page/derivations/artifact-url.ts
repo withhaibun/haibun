@@ -3,7 +3,7 @@
  * a file, its path in the file's own directory, since the report is written into the feature's directory.
  */
 import { artifactAddress } from "@haibun/core/lib/domains/run-artifact.js";
-import { isWebAddress } from "@haibun/core/lib/domains/document-content.js";
+import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
 
 /** An event's record of an artifact: its own URL, its path under actuality, and its path relative to its feature's directory. */
 export type TArtifactRecord = { url?: unknown; path?: unknown; featureRelativePath?: unknown };

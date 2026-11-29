@@ -14,6 +14,7 @@ import { callWriteLevel } from "@haibun/core/lib/domains/capability-context.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { boundaryCaller, calledStep, dispatchCall, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { UNPROVEN_REFUSAL } from "@haibun/core/lib/steps/pipelines/gate.js";
 
 const RELAY = "Relay:run";
 const GUARDED = "Relay:guarded";
@@ -102,6 +103,22 @@ describe("a call's nested steps", () => {
 		expect(await fieldOf([1], SEQ_PATH_FIELD.allowedAction)).toBe("*");
 		expect(await fieldOf([1], LinkRelations.PERFORMED_BY.rel)).toBe(CALLER);
 		expect(await fieldOf([1], SEQ_PATH_EDGE.delegation), "an edge to the record of the delegation").toBe("urn:cap:held");
+	});
+});
+
+describe("a call that doesn't prove a key", () => {
+	it("is refused alike for a registered step and an unregistered method, without a record of either", async () => {
+		const world = getDefaultWorld();
+		const stepper = new RelayStepper();
+		await stepper.setWorld(world, [stepper]);
+		const within = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
+		const unproven = boundaryCaller({ delegateOf: () => undefined }, { allowedAction: [], held: [], principal: undefined, restsOn: undefined }, []);
+		if ("refused" in unproven) throw new Error(unproven.refused);
+		const refusedOf = (method: string) => calledStep(within, { method, params: {}, asks: undefined, under: undefined }, unproven);
+		const registered = refusedOf("RelayStepper-guarded");
+		const unregistered = refusedOf("RelayStepper-absent");
+		expect(registered).toEqual({ refused: { error: `RelayStepper-guarded: ${UNPROVEN_REFUSAL}` } });
+		expect(unregistered).toEqual({ refused: { error: `RelayStepper-absent: ${UNPROVEN_REFUSAL}` } });
 	});
 });
 

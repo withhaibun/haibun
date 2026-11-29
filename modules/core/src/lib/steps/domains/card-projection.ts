@@ -4,6 +4,7 @@
  * records that reach it. A card page holds at most `MAX_CARD_PAGE_ROWS` records, so the joins its cards take stay bounded.
  */
 import { z } from "zod";
+import { webOriginOf } from "../../domains/web-address.js";
 
 /** How a read presents its page: as rows of fields, or as a card for each record. */
 export const READ_PRESENTATION = { row: "row", card: "card" } as const;
@@ -26,7 +27,18 @@ export const CardBodyExcerptSchema = /* @__PURE__ */ z
 	.strict();
 
 /** A record a card edge reaches, which the caller reads: its id, its type, its title, and the origin of its address where it has one. */
-export const CardRefTargetSchema = /* @__PURE__ */ z.object({ id: z.string(), persistedAs: z.string(), displayLabel: z.string(), origin: z.string().optional() }).strict();
+export const CardRefTargetSchema = /* @__PURE__ */ z
+	.object({
+		id: z.string(),
+		persistedAs: z.string(),
+		displayLabel: z.string(),
+		// The page links the origin, so it is the origin of a web address, and a server can't state a link of another scheme.
+		origin: z
+			.string()
+			.refine((origin) => webOriginOf(origin) === origin, "a card's origin is the origin of a web address")
+			.optional(),
+	})
+	.strict();
 
 /** A record the card's record threads under: its id, its type, the edge that reaches it, and its title where the caller reads it. */
 export const CardThreadParentSchema = /* @__PURE__ */ z

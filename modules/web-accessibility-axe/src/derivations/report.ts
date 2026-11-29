@@ -6,7 +6,8 @@
  * escaped, since the page is the one under test.
  */
 import type { AxeResults, NodeResult, Result } from "axe-core";
-import { esc, isWebAddress } from "@haibun/core/lib/domains/document-content.js";
+import { esc } from "@haibun/core/lib/domains/document-content.js";
+import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
 
 /** The outcomes axe states, in the order a reviewer reads them, and whether each opens by default. */
 const OUTCOMES = [

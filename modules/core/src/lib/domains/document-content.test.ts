@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { generateDocumentMarkdown, headingAnchor, stepAncestors, isWebAddress, webOriginOf } from "./document-content.js";
+import { generateDocumentMarkdown, headingAnchor, stepAncestors } from "./document-content.js";
+import { isWebAddress, webOriginOf } from "./web-address.js";
 import type { THaibunEvent } from "./protocol.js";
 import { LOG_LEVEL_INFO, LifecycleEvent } from "./protocol.js";
 import { itemAt } from "./item-at.js";
