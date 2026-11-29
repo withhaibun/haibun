@@ -1,8 +1,8 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { RAIL_EDGE_TITLE, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS } from "@haibun/shu/domains/elements.js";
 import { graphNodeTestId, PANES, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { carries, countsAtLeast, holdsText, holdsTextOf, lacks, lacksText, lacksTextOf, stateIs } from "@haibun/shu/test/step-ui.js";
-import { ROLE_NAMED, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
+import { carries, countsAtLeast, holdsText, holdsTextOf, inState, lacks, lacksText, lacksTextOf, stateIs } from "@haibun/shu/test/step-ui.js";
+import { ROLE_NAMED, TARGET_EXACTLY, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
@@ -29,8 +29,6 @@ const AXIOM_LINES = `${PANE}[data-column-key*="${SHU_TAG.GRAPH_SOURCE}"] ${testI
 const READING = testId(GRAPH.A11Y);
 /** The scene picker's option for a scene, by its name. */
 const SCENE_OFFERED = `${testId(GRAPH.SCENE_PICKER)}:has(option[value="{name}"])`;
-/** A chip of the graph's filter, by the name it shows before its count. */
-const CHIP = `${SHU_TAG.CHIP_GROUP} label.chip:text-matches("^{name}( |$)")`;
 /** What an entry states of a node a focus or a preview dims. */
 /** A wayfare that presses a toggle of `view` that `selector` locates while it states `from`, and waits for it to state the
  *  other, stated as the waypoint `head`. A press that doesn't reach the toggle fails the wayfare. */
@@ -133,6 +131,9 @@ const proved = (wayfare: string, statements: readonly string[], head: string): s
 const byTestId = (id: string): string => `set ${id} as page-test-id to "${id}"`;
 /** The first entry of a graph's reading whose name holds `{name}`, in the variable `TARGET`. */
 const NODE_BY_NAME = `compose ${TARGET} as page-role with ${TARGET_ORDINAL.first}button${ROLE_NAMED}{name}`;
+/** The chip of a graph's filter whose box is named `{name}`, the name of what it shows, whatever its count, in the variable
+ *  `TARGET`. The name is whole, since one type's name can hold another's. */
+const CHIP_NAMED = `compose ${TARGET} as page-role with checkbox${ROLE_NAMED}${TARGET_EXACTLY}{name}`;
 /** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
 const NODE = "shu graph node";
 const NODE_NAMED = `compose ${NODE} as page-test-id with ${graphNodeTestId("{id}")}`;
@@ -321,10 +322,10 @@ export const backgrounds: TKirejiExport = {
 		`waypoint ${views.returnGraphToScene(VIEW, "{name}")}`,
 
 		"A graph's filter shows a chip for each type and predicate it draws, which a press toggles and the pointer previews, lighting what it names and dimming the rest.",
-		...within("Toggle a chip", "{view}", CHIP, "click", views.toggleGraphChip(VIEW, "{name}")),
-		...within("Read a ticked chip", "{view}", `${CHIP}:has(input:checked)`, "wait for", views.graphChipIsTicked(VIEW, "{name}")),
-		...within("Read an unticked chip", "{view}", `${CHIP}:has(input:not(:checked))`, "wait for", views.graphChipIsntTicked(VIEW, "{name}")),
-		...within("Point at a chip", "{view}", CHIP, "hover over", views.pointAtGraphChip(VIEW, "{name}")),
+		...proved("Toggle a chip", [CHIP_NAMED, ...inView(VIEW, `click ${TARGET}`)], views.toggleGraphChip(VIEW, "{name}")),
+		...proved("Read a ticked chip", [CHIP_NAMED, ...inView(VIEW, inState(TARGET, "checked", true))], views.graphChipIsTicked(VIEW, "{name}")),
+		...proved("Read an unticked chip", [CHIP_NAMED, ...inView(VIEW, inState(TARGET, "checked", false))], views.graphChipIsntTicked(VIEW, "{name}")),
+		...proved("Point at a chip", [CHIP_NAMED, ...inView(VIEW, `hover over ${TARGET}`)], views.pointAtGraphChip(VIEW, "{name}")),
 		...within("Point at the head", "{view}", testId(GRAPH.FIT), "hover over", views.pointAtGraphHead(VIEW)),
 
 		"A reader who scrolls back through the chat's history leaves its newest turn, and the control that states what arrived meanwhile returns them to it and hides once they are there.",

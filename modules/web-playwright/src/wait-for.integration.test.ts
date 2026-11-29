@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { failWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
@@ -16,7 +16,7 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
-import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TARGET } from "./domains/web-playwright.js";
+import { DOMAIN_PAGE_LABEL, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, DOMAIN_PAGE_TARGET, ROLE_NAMED, TARGET_EXACTLY } from "./domains/web-playwright.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 
 /** The bound of a page's waits in these features. */
@@ -92,6 +92,35 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 				[outcome(`variable preview.visible is "true"`), outcome(`variable preview.visible is "false"`)],
 				"the preview shows while the pointer is on the chip, and goes when it leaves",
 			).toEqual([true, true]);
+		} finally {
+			server.close();
+		}
+	});
+
+	it("locates a name whole where a target states it exactly, and reads whether a box is checked, by its own state or its ARIA one", { timeout: 20_000 }, async () => {
+		const page = `<label><input type=checkbox checked>Note</label><label><input type=checkbox>Notebook</label><div role=checkbox aria-checked=true aria-label=Starred></div>`;
+		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const lines = [
+			`set the note as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}${TARGET_EXACTLY}Note"`,
+			`set the notes as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}Note"`,
+			`set the notebook as ${DOMAIN_PAGE_LABEL} to "${TARGET_EXACTLY}Notebook"`,
+			`set the star as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}${TARGET_EXACTLY}Starred"`,
+			'variable the note.count is "1"',
+			'variable the notes.count is "2"',
+			'variable the note.checked is "true"',
+			'variable the notebook.checked is "false"',
+			'variable the star.checked is "true"',
+			"click the note",
+			'variable the note.checked is "false"',
+		];
+		try {
+			const res = await passWithDefaults([{ path: "/features/exactly.feature", content: [`go to the "http://127.0.0.1:${port}/" webpage`, ...lines].join("\n") }], steppers, {
+				options: { DEST: DEFAULT_DEST },
+				moduleOptions,
+			});
+			expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 		} finally {
 			server.close();
 		}

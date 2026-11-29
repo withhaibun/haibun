@@ -28,11 +28,13 @@ const QUADS: TQuad[] = [
 	{ subject: "Email-2", predicate: "references", object: "Email-1", objectType: "Email", namedGraph: "Email", timestamp: 1 },
 ];
 
-/** Every chip the filter shows, across its groups: the chips render inside <shu-chip-group>'s own shadow root. */
-function chipsOf(el: ShuGraphFilter, group?: string): string[] {
+/** The chips the filter shows, across its groups: the chips render inside <shu-chip-group>'s own shadow root. */
+function chipLabels(el: ShuGraphFilter, group?: string): HTMLLabelElement[] {
 	const groups = Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).filter((g) => group === undefined || g.getAttribute("name") === group);
-	return groups.flatMap((g) => Array.from(g.shadowRoot?.querySelectorAll("label.chip") ?? []).map((c) => c.textContent?.trim().split(" ")[0] ?? ""));
+	return groups.flatMap((g) => Array.from(g.shadowRoot?.querySelectorAll<HTMLLabelElement>("label.chip") ?? []));
 }
+/** The name of each chip's box, by which a reader finds the chip. */
+const chipsOf = (el: ShuGraphFilter, group?: string): string[] => chipLabels(el, group).map((chip) => chip.querySelector("input")?.getAttribute("aria-label") ?? "");
 
 async function mount(schemaOnly: boolean, clusters: Map<string, TCluster> = CLUSTERS): Promise<ShuGraphFilter> {
 	const el = document.createElement("shu-graph-filter") as ShuGraphFilter;
@@ -62,6 +64,8 @@ describe("shu-graph-filter host modes", () => {
 		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.SCHEMA}']`)).not.toBeNull();
 		// A property chip stands for the edges of one predicate: the typed references in the data.
 		expect(chipsOf(el, "properties")).toEqual(["inReplyTo", "references"]);
+		const email = chipLabels(el, "types").find((chip) => chip.querySelector("input")?.getAttribute("aria-label") === "Email");
+		expect(email?.textContent?.replace(/\s+/g, " ").trim(), "a chip shows its count beside the name its box is named by").toBe("Email (2)");
 		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.LIMIT_VALUE}']`)).not.toBeNull();
 		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.SOLO}']`)).not.toBeNull();
 	});

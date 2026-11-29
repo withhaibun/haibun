@@ -16,7 +16,8 @@ import { shuBaseStyles } from "../../components/styles.js";
 import { statedTotal, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** One chip: its identity, what it shows, whether it is on, and (optionally) how many it stands for and its swatch. A count
- *  that stopped at its ceiling renders as a floor. */
+ *  that stopped at its ceiling renders as a floor. The chip's box is named by its label alone, so a reader finds a chip by the
+ *  name of what it shows, whatever its count. */
 export type TChip = { id: string; label: string; checked: boolean; count?: TCounted; color?: string };
 
 class ShuChipGroup extends ShuElement<z.ZodObject> {
@@ -81,7 +82,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 						style=${c.color ? `background:${c.color}` : ""}
 						@mouseenter=${() => this.onPreview?.(c.id)}
 						@mouseleave=${() => this.onPreview?.(null)}
-						><input type="checkbox" .checked=${c.checked} @change=${(e: Event) => this.toggle(c, e)} />${c.label}${
+						><input type="checkbox" aria-label=${c.label} .checked=${c.checked} @change=${(e: Event) => this.toggle(c, e)} />${c.label}${
 							c.count !== undefined ? html` <span class="count">(${statedTotal(c.count)})</span>` : ""
 						}</label
 					>`,

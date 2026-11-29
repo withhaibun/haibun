@@ -1,7 +1,7 @@
 import { withAction, type TKirejiStep } from "@haibun/core/kireji/derivations/withAction.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import type WebPlaywright from "@haibun/web-playwright";
-import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, DOMAIN_PAGE_TEST_ID, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
+import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, DOMAIN_PAGE_TEST_ID, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
 import { BASIC_AUTH_OPTION, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
@@ -64,8 +64,10 @@ export const lacks = (target: string, attribute: string): string => `until didn'
  *  states `aria-pressed`. */
 export const stateIs = (target: string, attribute: string, value: string, container?: string): string =>
 	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.attribute.${attribute} is "${value}" within ${SETTLES_WITHIN}`;
+/** Waits until the element `target` names is in `state`, one of web-playwright's `ELEMENT_STATES`, where `holds`, or out of it. */
+export const inState = (target: string, state: TElementState, holds: boolean): string => `until variable ${target}.${state} is "${holds}" within ${SETTLES_WITHIN}`;
 /** Waits until the element `target` names holds the keyboard's focus. */
-export const focusedOn = (target: string): string => `until variable ${target}.focused is "true" within ${SETTLES_WITHIN}`;
+export const focusedOn = (target: string): string => inState(target, "focused", true);
 /** Waits until the element `target` names is shown, which a hidden element that is present isn't. */
 export const shown = (target: string): string => `until variable ${target}.visible is "true" within ${SETTLES_WITHIN}`;
 

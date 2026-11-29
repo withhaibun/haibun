@@ -6,7 +6,7 @@ import { locateWith } from "./locate.js";
 import type { Locator, Page } from "playwright";
 import { globSource } from "@haibun/core/lib/domains/domains.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import type { TBrowserPages, TLocatorMode, TTextVerdict } from "../domains/web-playwright.js";
+import { ELEMENT_STATES, type TBrowserPages, type TLocatorMode, type TTextVerdict } from "../domains/web-playwright.js";
 import type { BrowserSession, TPageScope } from "./browser-session.js";
 
 /** The Playwright error a wait ends with once its bound passes without the element. */
@@ -29,9 +29,14 @@ async function pageOfTab(session: BrowserSession, world: TWorld, tab: number): P
 export function browserPages(session: BrowserSession, world: TWorld): TBrowserPages {
 	const { featureNum } = world.tag;
 	/** Runs the action at the first element the target locates, or undefined where the element doesn't arrive by the session's timeout. */
-	const atFirst = async <TReturn>(mode: TLocatorMode, target: string, action: (element: Element, argument: string) => TReturn | Promise<TReturn>): Promise<TReturn | undefined> => {
+	const atFirst = async <TReturn>(
+		mode: TLocatorMode,
+		target: string,
+		action: (element: Element, argument: string) => TReturn | Promise<TReturn>,
+		argument: string,
+	): Promise<TReturn | undefined> => {
 		try {
-			return await session.withScope(async (scope) => await locate(scope, mode, target).first().evaluate(action, ""));
+			return await session.withScope(async (scope) => await locate(scope, mode, target).first().evaluate(action, argument));
 		} catch (error) {
 			if (timedOut(error)) return undefined;
 			throw error;
@@ -40,8 +45,8 @@ export function browserPages(session: BrowserSession, world: TWorld): TBrowserPa
 	return {
 		matches: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).count()),
 		isVisible: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).first().isVisible()),
-		isFocused: async (mode, target) => (await atFirst(mode, target, (element) => element.matches(":focus"))) === true,
-		textOf: async (mode, target) => await atFirst(mode, target, (element) => element.textContent ?? undefined),
+		holdsState: async (mode, target, state) => (await atFirst(mode, target, (element, selector) => element.matches(selector), ELEMENT_STATES[state])) === true,
+		textOf: async (mode, target) => await atFirst(mode, target, (element) => element.textContent ?? undefined, ""),
 		checkText: async (mode, target, operator, expected): Promise<TTextVerdict | undefined> => {
 			// A glob is given as its text; the page checks the comparison, and only the verdict and the length cross.
 			const seek = operator === "matches" ? globSource(expected) : expected;
@@ -70,7 +75,7 @@ export function browserPages(session: BrowserSession, world: TWorld): TBrowserPa
 			return verdict;
 		},
 		valueOf: (mode, target) =>
-			atFirst(mode, target, (element) => ("value" in element && typeof (element as HTMLInputElement).value === "string" ? (element as HTMLInputElement).value : undefined)),
+			atFirst(mode, target, (element) => ("value" in element && typeof (element as HTMLInputElement).value === "string" ? (element as HTMLInputElement).value : undefined), ""),
 		attributeOf: async (mode, target, name) => {
 			try {
 				return (await session.withScope(async (scope) => await locate(scope, mode, target).first().getAttribute(name))) ?? undefined;

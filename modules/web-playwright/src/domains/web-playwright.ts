@@ -50,7 +50,7 @@ export const VISITED_PAGE_LABEL = "VisitedPage";
 
 export const DOMAIN_PAGE_LOCATOR = "page-locator";
 export const DOMAIN_PAGE_TEST_ID = "page-test-id";
-const DOMAIN_PAGE_LABEL = "page-label";
+export const DOMAIN_PAGE_LABEL = "page-label";
 export const DOMAIN_PAGE_PLACEHOLDER = "page-placeholder";
 export const DOMAIN_PAGE_ROLE = "page-role";
 const DOMAIN_PAGE_TITLE = "page-title";
@@ -59,18 +59,19 @@ const DOMAIN_PAGE_ALT_TEXT = "page-alt-text";
 export const DOMAIN_PAGE_TEXT = "page-text";
 /** The ways a step locates an element on a page, in the order a union of locator domains selects one. Each row holds the
  *  locator domain whose values it locates, the way a click by way names it, the Playwright method that locates it, whether a
- *  value of its domain matches the element's whole text, and the prefix the method's argument takes. The row of a Playwright
+ *  value of its domain matches the element's whole text, whether a value may state `TARGET_EXACTLY` to match the whole text or
+ *  name (a role target states it before its name), and the prefix the method's argument takes. The row of a Playwright
  *  selector doesn't name a way, and the row of a reference an accessibility snapshot names doesn't name a domain. */
 export const PAGE_LOCATORS = [
-	{ domain: DOMAIN_PAGE_TEXT, way: "text", method: "getByText", exact: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_TEST_ID, way: "test id", method: "getByTestId", exact: false, prefix: "" },
-	{ domain: DOMAIN_PAGE_LABEL, way: "label", method: "getByLabel", exact: false, prefix: "" },
-	{ domain: DOMAIN_PAGE_PLACEHOLDER, way: "placeholder", method: "getByPlaceholder", exact: false, prefix: "" },
-	{ domain: DOMAIN_PAGE_ROLE, way: "role", method: "getByRole", exact: false, prefix: "" },
-	{ domain: DOMAIN_PAGE_TITLE, way: "title", method: "getByTitle", exact: false, prefix: "" },
-	{ domain: DOMAIN_PAGE_ALT_TEXT, way: "alt text", method: "getByAltText", exact: false, prefix: "" },
-	{ domain: DOMAIN_PAGE_LOCATOR, way: undefined, method: "locator", exact: false, prefix: "" },
-	{ domain: undefined, way: "reference", method: "locator", exact: false, prefix: "aria-ref=" },
+	{ domain: DOMAIN_PAGE_TEXT, way: "text", method: "getByText", exact: true, exactly: false, prefix: "" },
+	{ domain: DOMAIN_PAGE_TEST_ID, way: "test id", method: "getByTestId", exact: false, exactly: false, prefix: "" },
+	{ domain: DOMAIN_PAGE_LABEL, way: "label", method: "getByLabel", exact: false, exactly: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_PLACEHOLDER, way: "placeholder", method: "getByPlaceholder", exact: false, exactly: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_ROLE, way: "role", method: "getByRole", exact: false, exactly: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_TITLE, way: "title", method: "getByTitle", exact: false, exactly: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_ALT_TEXT, way: "alt text", method: "getByAltText", exact: false, exactly: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_LOCATOR, way: undefined, method: "locator", exact: false, exactly: false, prefix: "" },
+	{ domain: undefined, way: "reference", method: "locator", exact: false, exactly: false, prefix: "aria-ref=" },
 ] as const;
 export type TPageLocator = (typeof PAGE_LOCATORS)[number];
 /** A row of `PAGE_LOCATORS` that locates the values of a domain. */
@@ -100,7 +101,7 @@ const TEXT_MAX_BYTES = 4 * 1024 * 1024;
 const ATTRIBUTE_MAX_BYTES = 4 * 1024;
 
 /** The way a row of `PAGE_LOCATORS` locates, held structurally so the property readers don't name Playwright to this module. */
-export type TLocatorMode = { method: string; prefix: string; exact: boolean };
+export type TLocatorMode = { method: string; prefix: string; exact: boolean; exactly: boolean };
 /** What a text comparison checked in the page returned: whether the expected value holds, and the text's length in bytes. Only these cross to Node. */
 export type TTextVerdict = { holds: boolean; byteLength: number };
 /** The browser actuality drives, as the property readers of the locator domains and of `browser-page` reach it: located by the
@@ -111,8 +112,8 @@ export type TBrowserPages = {
 	matches(mode: TLocatorMode, target: string): Promise<number>;
 	/** Whether the first element the target locates shows, right now: false where it is detached, hidden, or not there. */
 	isVisible(mode: TLocatorMode, target: string): Promise<boolean>;
-	/** Whether the first element the target locates holds the keyboard's focus, right now: false where it isn't there. */
-	isFocused(mode: TLocatorMode, target: string): Promise<boolean>;
+	/** Whether the first element the target locates is in `state`, one of `ELEMENT_STATES`, right now: false where it isn't there. */
+	holdsState(mode: TLocatorMode, target: string, state: TElementState): Promise<boolean>;
 	/** The first element's text, or undefined where the element isn't there or its text is empty. */
 	textOf(mode: TLocatorMode, target: string): Promise<string | undefined>;
 	/** Checks the first element's text against the expected value at the page: `operator` is one of is, contains,
@@ -146,12 +147,19 @@ function webPagesOf(world: TWorld, subject: unknown): TBrowserPages {
 const tabOf = (subject: unknown): number => Number(subject);
 
 /** The way a property reads the elements of a row of `PAGE_LOCATORS`. */
-const modeOf = ({ method, prefix, exact }: TDomainLocator): TLocatorMode => ({ method, prefix, exact });
+const modeOf = ({ method, prefix, exact, exactly }: TDomainLocator): TLocatorMode => ({ method, prefix, exact, exactly });
 /** Returns `value` as a string, or an empty string when absent. */
 const emptyOr = (value: string | null | undefined): string => (value === undefined || value === null ? "" : value);
 
 /** Returns the first subpath key, or an empty string when omitted. */
 const subkeyOf = (subpath?: readonly unknown[]): string => (subpath?.[0] === undefined || subpath[0] === null ? "" : String(subpath[0]));
+
+/** The property that reads whether the first element the mode the subject selects locates is in `state`. */
+const stateProperty = (modeFor: (subject: unknown) => TLocatorMode, state: TElementState): TSourceProperty => ({
+	domain: DOMAIN_BOOLEAN,
+	maxBytes: 8,
+	read: (subject, world) => webPagesOf(world, subject).holdsState(modeFor(subject), String(subject), state),
+});
 
 /** The properties of a locator domain, reading the elements located by the mode the subject selects. */
 function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<string, TSourceProperty> {
@@ -180,7 +188,7 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 			maxBytes: TEXT_MAX_BYTES,
 			read: async (subject, world) => emptyOr(await webPagesOf(world, subject).valueOf(modeFor(subject), String(subject))),
 		},
-		focused: { domain: DOMAIN_BOOLEAN, maxBytes: 8, read: (subject, world) => webPagesOf(world, subject).isFocused(modeFor(subject), String(subject)) },
+		...Object.fromEntries(ELEMENT_STATE_NAMES.map((state) => [state, stateProperty(modeFor, state)])),
 		visible: {
 			domain: DOMAIN_BOOLEAN,
 			maxBytes: 8,
@@ -356,6 +364,15 @@ export const ORDINAL_OF = " of ";
 export const TARGET_ORDINAL = { first: `first${ORDINAL_OF}`, last: `last${ORDINAL_OF}` } as const;
 /** A page target's value that states its position, `<n> of `, counted from 1. */
 export const NTH_OF = new RegExp(`^(\\d+)${ORDINAL_OF}`);
+/** What a page target states before a name or a text, as `checkbox named exactly Note`, to match the element's whole name or
+ *  text, case and all, in place of words it holds. The ways whose rows of `PAGE_LOCATORS` state `exactly` take it. */
+export const TARGET_EXACTLY = "exactly ";
+/** The states a located element reads as a boolean property, each the CSS its first element matches while it is in it:
+ *  `focused` while it holds the keyboard's focus, and `checked` while a checkbox, a radio or an option is chosen, by its own
+ *  state or as `aria-checked` states it. */
+export const ELEMENT_STATES = { focused: ":focus", checked: ':checked, [aria-checked="true"]' } as const;
+export type TElementState = keyof typeof ELEMENT_STATES;
+const ELEMENT_STATE_NAMES = Object.keys(ELEMENT_STATES) as TElementState[];
 /** The fate of the requests a page makes to a URL: refused, held without a response, or allowed. */
 export const REQUEST_STATE = { blocked: "blocked", unanswered: "unanswered", allowed: "allowed" } as const;
 export const DOMAIN_REQUEST_STATE = "request-state";
