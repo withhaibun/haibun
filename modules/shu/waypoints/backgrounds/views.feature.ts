@@ -1,6 +1,8 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { RAIL_EDGE_TITLE, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS } from "@haibun/shu/domains/elements.js";
-import { PANES, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
+import { graphNodeTestId, PANES, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
+import { carries, countsAtLeast, holdsText, holdsTextOf, lacks, lacksText, lacksTextOf, stateIs } from "@haibun/shu/test/step-ui.js";
+import { ROLE_NAMED, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
@@ -11,7 +13,11 @@ const VIEW = "{view}";
 /** The variable that holds the pane a wayfare reads in, typed as a test id. */
 const SHU_VIEW = "shu view";
 /** The steps that run `step` in the pane whose test id `view` is, which a waypoint's argument passes as its value. */
-const inView = (view: string, step: string): string[] => [`set ${SHU_VIEW} as page-test-id to "${view}"`, `in ${SHU_VIEW}, ${step}`];
+const inView = (view: string, step: string): string[] => [`set ${SHU_VIEW} as page-test-id to "${view}"`, scoped(SHU_VIEW, step)];
+/** The step `step` within `container`. A wait (`until …`) stands outside the container, `until in {container}, …`: a wait that runs
+ *  inside a container's step waits for the page that step holds, and doesn't end. */
+const UNTIL = "until ";
+const scoped = (container: string, step: string): string => (step.startsWith(UNTIL) ? `${UNTIL}in ${container}, ${step.slice(UNTIL.length)}` : `in ${container}, ${step}`);
 /** The variable that holds the locator each wayfare composes, which it then waits for or presses. */
 const TARGET = "shu view target";
 const testId = (id: string): string => `[data-testid="${id}"]`;
@@ -25,15 +31,11 @@ const GRAPH = SHU_TEST_IDS.POLYMORPHIC_VIEW;
 const AXIOM_LINES = `${PANE}[data-column-key*="${SHU_TAG.GRAPH_SOURCE}"] ${testId(SHU_TEST_IDS.GRAPH_SOURCE.LINES)}`;
 /** The graph's reading, and each entry of it, which names the node it opens. */
 const READING = testId(GRAPH.A11Y);
-const ENTRY = `${READING} ol > li > [data-node-id="{id}"]`;
-/** The way to the node an edge of an entry points at, by the edge's predicate. */
-const EDGE = `${READING} ol ul li:text-matches("^{predicate} → ") > [data-node-id]`;
 /** The scene picker's option for a scene, by its name. */
 const SCENE_OFFERED = `${testId(GRAPH.SCENE_PICKER)}:has(option[value="{name}"])`;
 /** A chip of the graph's filter, by the name it shows before its count. */
 const CHIP = `${SHU_TAG.CHIP_GROUP} label.chip:text-matches("^{name}( |$)")`;
 /** What an entry states of a node a focus or a preview dims. */
-const DIMMED = `:has-text(", ${READ_STATE.dimmed})")`;
 /** A wayfare that presses a toggle of `view` that `selector` locates while it states `from`, and waits for it to state the
  *  other, stated as the waypoint `head`. A press that doesn't reach the toggle fails the wayfare. */
 const toggled = (wayfare: string, selector: string, from: boolean, head: string): string[] => [
@@ -129,6 +131,26 @@ const onTarget = (step: TOnTarget): string => {
 	return `${step} ${TARGET}`;
 };
 
+/** A wayfare `wayfare` that proves `statements` and states the waypoint `head`. */
+const proved = (wayfare: string, statements: readonly string[], head: string): string[] => [wayfareHeading(wayfare), ...statements, `waypoint ${head}`];
+/** The steps that name the element of test id `id` by a variable of that name, which a wayfare's statements then name. */
+const byTestId = (id: string): string => `set ${id} as page-test-id to "${id}"`;
+/** The first entry of a graph's reading whose name holds `{name}`, in the variable `TARGET`. */
+const NODE_BY_NAME = `compose ${TARGET} as page-role with ${TARGET_ORDINAL.first}button${ROLE_NAMED}{name}`;
+/** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
+const NODE = "shu graph node";
+const NODE_NAMED = `compose ${NODE} as page-test-id with ${graphNodeTestId("{id}")}`;
+/** The attribute a graph's reading carries while it is shown. */
+const READING_SHOWN = "data-shown";
+/** The text a wayfare expects, composed where it holds a placeholder among other words, which a quoted text doesn't fill. */
+const EXPECTED = "shu expected text";
+const expecting = (template: string): string => `compose ${EXPECTED} as string with ${template}`;
+/** A node's line of the reading names it with its state after its chip's text, as "a@test.com (…, dimmed)". */
+const DIMMED_STATE = `, ${READ_STATE.dimmed})`;
+/** Proves `statements` about the reading of the graph in `{view}`, its test id named by a variable of that name. Its entries' test ids
+ *  are unique on the page, so the statements read them directly: a wait or a read inside a container's step, in a waypoint's
+ *  proof, waits for the page that step holds and doesn't end. */
+const inReading = (wayfare: string, statements: readonly string[], head: string): string[] => proved(wayfare, [byTestId(GRAPH.A11Y), ...statements], head);
 /** A wayfare that composes a locator from `selector` and runs `step` on it within `view`, or within the page, stated as the
  *  waypoint `head`. */
 const within = (wayfare: string, view: string, selector: string, step: TOnTarget, head: string): string[] => [
@@ -240,42 +262,46 @@ export const backgrounds: TKirejiExport = {
 		"A graph view's DL view draws the same nodes and edges with the axioms the ontology states of them: a class its superclasses, an edge its property's domain and range, and a record the type it asserts (∈) and the types the ontology entails (⊨ ∈). A node or an edge a reader chooses in it opens the frame that states it in the axioms pane.",
 		...toggled("Show a graph's DL view", testId(GRAPH.DL), false, views.showGraphDL(VIEW)),
 		...toggled("Put a graph's DL view away", testId(GRAPH.DL), true, views.putAwayGraphDL(VIEW)),
-		...within("Read a node's axiom", "{view}", `${ENTRY}:has-text("{axiom}")`, "wait for", views.graphNodeCarries(VIEW, "{id}", "{axiom}")),
+		...inReading("Read a node's axiom", [NODE_NAMED, holdsText(NODE, "{axiom}")], views.graphNodeCarries(VIEW, "{id}", "{axiom}")),
 
 		"A graph view reads its graph as a document beside the picture: an entry for each node it draws, which names the node as its chip reads, opens it, and states the node active, dimmed or pinned as the picture shows it, the title of each box it draws around a group, and each lifeline a view built on actors draws. The document is busy while what the graph shows still changes.",
-		...within("Read a node of a graph", "{view}", ENTRY, "wait for", views.graphListsNode(VIEW, "{id}")),
-		...within("Read that a graph doesn't draw a node", "{view}", ENTRY, "wait until gone", views.graphDoesntListNode(VIEW, "{id}")),
-		...within("Read how many nodes a graph draws", "{view}", `:nth-match(${READING} ol > li > [data-node-id], {count})`, "wait for", views.graphListsNodes(VIEW, "{count}")),
-		`${FEATURE_HEADING.wayfare}: Show a graph's reading`,
-		...inView(VIEW, `click "${GRAPH.READ}" by test id`),
-		`compose ${TARGET} as page-locator with ${READING}[data-shown]`,
-		...inView(VIEW, `wait for ${TARGET}`),
-		`waypoint ${views.showGraphReading(VIEW)}`,
-		`${FEATURE_HEADING.wayfare}: Put a graph's reading away`,
-		...inView(VIEW, `click "${GRAPH.READ}" by test id`),
-		`compose ${TARGET} as page-locator with ${READING}[data-shown]`,
-		...inView(VIEW, `wait until ${TARGET} is gone`),
-		`waypoint ${views.putAwayGraphReading(VIEW)}`,
-		...within("Open a node from a graph's reading", "{view}", ENTRY, "click", views.openGraphNode(VIEW, "{id}")),
-		...within("Point at a node from a graph's reading", "{view}", ENTRY, "hover over", views.hoverGraphNode(VIEW, "{id}")),
-		...within("Open a node by its name", "{view}", `${READING} ol > li > [data-node-id]:has-text("{name}") >> nth=0`, "click", views.openGraphNodeNamed(VIEW, "{name}")),
-		...within("Point at a node by its name", "{view}", `${READING} ol > li > [data-node-id]:has-text("{name}") >> nth=0`, "hover over", views.hoverGraphNodeNamed(VIEW, "{name}")),
+		...inReading("Read a node of a graph", [NODE_NAMED, `wait for ${NODE}`], views.graphListsNode(VIEW, "{id}")),
+		...inReading("Read that a graph doesn't draw a node", [NODE_NAMED, `wait until ${NODE} is gone`], views.graphDoesntListNode(VIEW, "{id}")),
+		...inReading("Read how many nodes a graph draws", [byTestId(GRAPH.NODE_LINE), countsAtLeast(GRAPH.NODE_LINE, "{count}")], views.graphListsNodes(VIEW, "{count}")),
+		...inReading("Show a graph's reading", [...inView(VIEW, `click "${GRAPH.READ}" by test id`), carries(GRAPH.A11Y, READING_SHOWN)], views.showGraphReading(VIEW)),
+		...inReading("Put a graph's reading away", [...inView(VIEW, `click "${GRAPH.READ}" by test id`), lacks(GRAPH.A11Y, READING_SHOWN)], views.putAwayGraphReading(VIEW)),
+		...inReading("Open a node from a graph's reading", [NODE_NAMED, `click ${NODE}`], views.openGraphNode(VIEW, "{id}")),
+		...inReading("Point at a node from a graph's reading", [NODE_NAMED, `hover over ${NODE}`], views.hoverGraphNode(VIEW, "{id}")),
+		...inReading("Open a node by its name", [NODE_BY_NAME, ...inView(VIEW, `click ${TARGET}`)], views.openGraphNodeNamed(VIEW, "{name}")),
+		...inReading("Point at a node by its name", [NODE_BY_NAME, ...inView(VIEW, `hover over ${TARGET}`)], views.hoverGraphNodeNamed(VIEW, "{name}")),
 		...within("Open a graph's active node", "{view}", `${READING} ol > li > [aria-current="true"]`, "click", views.openActiveGraphNode(VIEW)),
-		...within("Read a graph's active node", "{view}", `${ENTRY}[aria-current="true"]`, "wait for", views.graphNodeIsActive(VIEW, "{id}")),
+		...inReading("Read a graph's active node", [NODE_NAMED, carries(NODE, SHU_ATTR.ARIA_CURRENT)], views.graphNodeIsActive(VIEW, "{id}")),
 		...within("Read that a graph doesn't show an active node", "{view}", `${READING} ol > li > [aria-current="true"]`, "wait until gone", views.graphHasNoActiveNode(VIEW)),
-		...within("Read a dimmed node", "{view}", `${ENTRY}${DIMMED}`, "wait for", views.graphNodeIsDimmed(VIEW, "{id}")),
-		...within("Read a lit node", "{view}", `${ENTRY}:not(${DIMMED})`, "wait for", views.graphNodeIsLit(VIEW, "{id}")),
-		...within("Read that a graph dims what is outside its focus", "{view}", `${READING} ol > li > [data-node-id]${DIMMED}`, "wait for", views.graphDimsNodes(VIEW)),
-		...within("Read what a node's chip reads", "{view}", `${ENTRY}:text-matches("^{label} [(]")`, "wait for", views.graphNodeReads(VIEW, "{id}", "{label}")),
-		...within("Read that a node's chip reads otherwise", "{view}", `${ENTRY}:not(:text-matches("^{label} [(]"))`, "wait for", views.graphNodeDoesntRead(VIEW, "{id}", "{label}")),
-		...within("Read a group's box", "{view}", `${testId(GRAPH.A11Y_GROUPS)} li:text-is("{title}")`, "wait for", views.graphShowsGroup(VIEW, "{title}")),
-		...within("Read that a graph doesn't group its nodes", "{view}", testId(GRAPH.A11Y_GROUPS), "wait until gone", views.graphShowsNoGroup(VIEW)),
-		...within("Read a lifeline", "{view}", `${testId(GRAPH.A11Y_LANES)} li:text-is("{name}")`, "wait for", views.graphReadsActor(VIEW, "{name}")),
-		...within("Read an edge", "{view}", EDGE, "wait for", views.graphReadsEdge(VIEW, "{predicate}")),
-		...within("Read that a graph doesn't draw an edge", "{view}", EDGE, "wait until gone", views.graphDoesntReadEdge(VIEW, "{predicate}")),
-		...within("Read that a graph is at rest", "{view}", `${READING}[aria-busy="false"]`, "wait for", views.graphIsAtRest(VIEW)),
+		...inReading("Read a dimmed node", [NODE_NAMED, holdsText(NODE, DIMMED_STATE)], views.graphNodeIsDimmed(VIEW, "{id}")),
+		...inReading("Read a lit node", [NODE_NAMED, `wait for ${NODE}`, lacksText(NODE, DIMMED_STATE)], views.graphNodeIsLit(VIEW, "{id}")),
+		...inReading("Read that a graph dims what is outside its focus", [holdsText(GRAPH.A11Y, DIMMED_STATE)], views.graphDimsNodes(VIEW)),
+		...inReading("Read what a node's chip reads", [NODE_NAMED, expecting("{label} ("), holdsTextOf(NODE, EXPECTED)], views.graphNodeReads(VIEW, "{id}", "{label}")),
+		...inReading(
+			"Read that a node's chip reads otherwise",
+			[NODE_NAMED, `wait for ${NODE}`, expecting("{label} ("), lacksTextOf(NODE, EXPECTED)],
+			views.graphNodeDoesntRead(VIEW, "{id}", "{label}"),
+		),
+		...inReading("Read a group's box", [byTestId(GRAPH.A11Y_GROUPS), holdsText(GRAPH.A11Y_GROUPS, "{title}")], views.graphShowsGroup(VIEW, "{title}")),
+		...inReading("Read that a graph doesn't group its nodes", [byTestId(GRAPH.A11Y_GROUPS), `wait until ${GRAPH.A11Y_GROUPS} is gone`], views.graphShowsNoGroup(VIEW)),
+		...inReading("Read a lifeline", [byTestId(GRAPH.A11Y_LANES), holdsText(GRAPH.A11Y_LANES, "{name}")], views.graphReadsActor(VIEW, "{name}")),
+		...inReading("Read an edge", [expecting("{predicate} → "), holdsTextOf(GRAPH.A11Y, EXPECTED)], views.graphReadsEdge(VIEW, "{predicate}")),
+		...inReading(
+			"Read that a graph doesn't draw an edge",
+			[`wait for ${GRAPH.A11Y}`, expecting("{predicate} → "), lacksTextOf(GRAPH.A11Y, EXPECTED)],
+			views.graphDoesntReadEdge(VIEW, "{predicate}"),
+		),
+		...inReading("Read that a graph is at rest", [stateIs(GRAPH.A11Y, "aria-busy", "false")], views.graphIsAtRest(VIEW)),
 		"A view that gives its axes a meaning names it: the gantt names the calendar span its tasks are placed on and how many it places.",
-		...within("Read the tasks a calendar places", "{view}", `${testId(GRAPH.AXIS_LEGEND)}:has-text("{count} tasks")`, "wait for", views.graphPlacesTasks(VIEW, "{count}")),
+		...proved(
+			"Read the tasks a calendar places",
+			[byTestId(GRAPH.AXIS_LEGEND), expecting("{count} tasks"), holdsTextOf(GRAPH.AXIS_LEGEND, EXPECTED)],
+			views.graphPlacesTasks(VIEW, "{count}"),
+		),
 
 		"A graph's head shows which of its toggles are on and which settings group is open, and a group's icon opens and closes its row of controls.",
 		...within("Read that a graph follows", "{view}", `${testId(GRAPH.FOLLOW)}[aria-pressed="true"]`, "wait for", views.graphFollows(VIEW)),

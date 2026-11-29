@@ -43,9 +43,19 @@ function flattenTestIds(ids: Record<string, unknown>): string[] {
  *
  * Allows subsequent feature lines to refer to UI elements using bare identifier variables.
  */
+/** Waits until the element `target` names holds `expected`, a quoted text or a variable, among its words, within `container`
+ *  where one is named. */
+export const holdsTextOf = (target: string, expected: string, container?: string): string =>
+	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.text contains ${expected} within ${SETTLES_WITHIN}`;
 /** Waits until the element `target` names holds `text` among its words, within `container` where one is named. */
-export const holdsText = (target: string, text: string, container?: string): string =>
-	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.text contains "${text}" within ${SETTLES_WITHIN}`;
+export const holdsText = (target: string, text: string, container?: string): string => holdsTextOf(target, `"${text}"`, container);
+/** Waits until the element `target` names doesn't hold `expected`, a quoted text or a variable, within `container` where one is named. */
+export const lacksTextOf = (target: string, expected: string, container?: string): string =>
+	`until ${container === undefined ? "" : `in ${container}, `}didn't variable ${target}.text contains ${expected} within ${SETTLES_WITHIN}`;
+/** Waits until the element `target` names doesn't hold `text` among its words, within `container` where one is named. */
+export const lacksText = (target: string, text: string, container?: string): string => lacksTextOf(target, `"${text}"`, container);
+/** Waits until `target` names at least `count` elements. */
+export const countsAtLeast = (target: string, count: string): string => `until didn't variable ${target}.count is less than "${count}" within ${SETTLES_WITHIN}`;
 /** Waits until the element `target` names carries the state `attribute` names, such as `SHU_ATTR.DOCKED` or `aria-current`. */
 export const carries = (target: string, attribute: string): string => `until variable ${target}.attribute.${attribute} exists within ${SETTLES_WITHIN}`;
 /** Waits until the element `target` names leaves the state `attribute` names. */

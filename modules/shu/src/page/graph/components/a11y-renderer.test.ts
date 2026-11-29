@@ -9,7 +9,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { A11yRenderer, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
 import { READ_STATE } from "../domains/views.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
+import { SHU_TEST_IDS, graphNodeTestId } from "../../../domains/test-ids.js";
 
 const nodes: FGNode[] = [
 	{ id: "c1", name: "a note", type: "Note", z: 36 },
@@ -109,6 +109,16 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 			"and each states which node it opens",
 		).toBe(true);
 		expect(region.querySelector("[data-testid='polymorphic-a11y-copy']"), "the region doesn't offer another control to press: the text is copied by selecting it").toBeNull();
+	});
+
+	it("gives each node's own entry its test id once, though an edge from another node's line leads to it too", () => {
+		const { renderer, region } = harness();
+		renderer.draw({ nodes, links });
+		const byTestId = (id: string) => region.querySelectorAll(`[data-testid="${id}"]`);
+		expect(region.querySelectorAll("[data-node-id='p1']").length, "the agent is reached from the note's line as well as its own").toBeGreaterThan(1);
+		const holders = nodes.map(({ id }) => byTestId(graphNodeTestId(id)).length);
+		expect(holders, "one entry for each node holds its test id").toEqual(nodes.map(() => 1));
+		expect(byTestId(SHU_TEST_IDS.POLYMORPHIC_VIEW.NODE_LINE).length, "and each node's line carries the line's test id").toBe(nodes.length);
 	});
 
 	it("activating an entry opens the node and focusing one highlights it: the pointer's own paths", () => {

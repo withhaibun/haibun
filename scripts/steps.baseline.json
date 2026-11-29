@@ -85,7 +85,6 @@
 		"has at most one call site: WebPlaywright.connectToBrowser": 1,
 		"has at most one call site: WebPlaywright.expectDownload": 1,
 		"has at most one call site: WebPlaywright.goBack": 1,
-		"has at most one call site: WebPlaywright.hoverOver": 1,
 		"has at most one call site: WebPlaywright.listBrowserTabs": 1,
 		"has at most one call site: WebPlaywright.loadBrowserExtension": 1,
 		"has at most one call site: WebPlaywright.makePageCurrent": 1,

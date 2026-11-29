@@ -22,7 +22,7 @@ import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
+import { graphNodeTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 
 /** What the medium needs from its host. */
 export type TA11yRendererDeps = {
@@ -54,6 +54,8 @@ export type TReadingMarks = {
 };
 
 const NODE_ID_ATTR = "data-node-id";
+/** The attribute a test id is held in, by which a step finds an entry. */
+const TEST_ID_ATTR = "data-testid";
 const DIMMED: FocusState = "dimmed";
 
 /** A button that is the way to node `id`: activating it opens the node, focusing it hovers the node. */
@@ -66,7 +68,10 @@ const wayTo = (doc: Document, id: string): HTMLButtonElement => {
 /** A node's line of the script, holding the entry that is the way to the node. */
 const newLine = (doc: Document, id: string): { li: HTMLLIElement; entry: HTMLButtonElement } => {
 	const li = doc.createElement("li");
+	li.setAttribute(TEST_ID_ATTR, SHU_TEST_IDS.POLYMORPHIC_VIEW.NODE_LINE);
 	const entry = wayTo(doc, id);
+	// The node's own entry carries its test id; an edge's way to the same node, under another node's line, doesn't.
+	entry.setAttribute(TEST_ID_ATTR, graphNodeTestId(id));
 	li.append(entry);
 	return { li, entry };
 };
@@ -224,7 +229,7 @@ export class A11yRenderer implements TGraphRenderer {
 		const bars = this.deps.bars(); // null off a view built on actors, where a line doesn't name one
 		if (bars !== null) for (const bar of bars) for (const id of bar.nodeIds) actorOf.set(id, bar.label);
 		for (const testId of [SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_GROUPS, SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_LANES])
-			content.querySelector(`:scope > [data-testid="${testId}"]`)?.remove();
+			content.querySelector(`:scope > [${TEST_ID_ATTR}="${testId}"]`)?.remove();
 		const titled: Array<[string, string, readonly string[]]> = [
 			[SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_GROUPS, "the boxes drawn around groups", groups],
 			[SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_LANES, "the lifelines the view draws", bars === null ? [] : bars.map((bar) => bar.label)],
@@ -232,7 +237,7 @@ export class A11yRenderer implements TGraphRenderer {
 		for (const [testId, label, titles] of titled) {
 			if (titles.length === 0) continue;
 			const list = doc.createElement("ul");
-			list.setAttribute("data-testid", testId);
+			list.setAttribute(TEST_ID_ATTR, testId);
 			list.setAttribute("aria-label", label);
 			for (const title of titles) {
 				const li = doc.createElement("li");
@@ -300,7 +305,7 @@ export class A11yRenderer implements TGraphRenderer {
 			const readOn = doc.createElement("li");
 			const more = doc.createElement("button");
 			more.type = "button";
-			more.setAttribute("data-testid", SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_READ_ON);
+			more.setAttribute(TEST_ID_ATTR, SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_READ_ON);
 			more.textContent = `read on: ${script.length - stated.length} more, in the same order`;
 			more.addEventListener("click", () => {
 				this.reading += READING_LINES;

@@ -352,9 +352,10 @@ export const DOMAIN_FIND_WAY = "page-find-way";
 export const ROLE_NAMED = " named ";
 /** The positions a page target states before its value, as `last of claims-made-by`, among the elements its value locates: the
  *  first, the last, or the nth counted from 1 (`2 of`). */
-export const TARGET_ORDINAL = { first: "first of ", last: "last of " } as const;
+export const ORDINAL_OF = " of ";
+export const TARGET_ORDINAL = { first: `first${ORDINAL_OF}`, last: `last${ORDINAL_OF}` } as const;
 /** A page target's value that states its position, `<n> of `, counted from 1. */
-export const NTH_OF = /^(\d+) of /;
+export const NTH_OF = new RegExp(`^(\\d+)${ORDINAL_OF}`);
 /** The fate of the requests a page makes to a URL: refused, held without a response, or allowed. */
 export const REQUEST_STATE = { blocked: "blocked", unanswered: "unanswered", allowed: "allowed" } as const;
 export const DOMAIN_REQUEST_STATE = "request-state";

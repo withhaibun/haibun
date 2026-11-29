@@ -311,6 +311,10 @@ export const SHU_TEST_IDS = {
 		INDIVIDUALS_VIEW: "class-browser-individuals",
 	},
 	POLYMORPHIC_VIEW: {
+		/** The prefix of the entry of a node in the graph's reading, which `graphNodeTestId` completes with the node's id. */
+		NODE: "graph-node-",
+		/** Each node's line in the graph's reading, which a step counts. */
+		NODE_LINE: "graph-node-line",
 		ROOT: "polymorphic-graph-view-root",
 		SCENE: "polymorphic-a-scene",
 		GRAPH_CONTAINER: "polymorphic-graph-container",
@@ -378,3 +382,6 @@ export const PANES = {
 
 /** The test id of a link to an edge's target, by the edge's relation, such as `edge-references`. */
 export const edgeTestId = (rel: string): string => `${SHU_TEST_IDS.COLUMN_BROWSER.EDGE}${rel}`;
+
+/** The test id of the entry of the node `id` in a graph's reading. */
+export const graphNodeTestId = (id: string): string => `${SHU_TEST_IDS.POLYMORPHIC_VIEW.NODE}${id}`;

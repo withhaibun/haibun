@@ -462,7 +462,7 @@
 		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/graph/components/a11y-renderer.ts": {
-		"writes a term more than once in place of a constant": 9
+		"writes a term more than once in place of a constant": 8
 	},
 	"modules/shu/src/page/graph/components/ego-overlay.ts": {
 		"writes a term more than once in place of a constant": 4
@@ -552,7 +552,7 @@
 		"writes a term more than once in place of a constant": 10
 	},
 	"modules/shu/waypoints/backgrounds/views.feature.ts": {
-		"writes a term more than once in place of a constant": 9
+		"writes a term more than once in place of a constant": 7
 	},
 	"modules/tooling/src/adapters/bundles.ts": {
 		"writes a term more than once in place of a constant": 1
