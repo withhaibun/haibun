@@ -354,11 +354,15 @@ export type THypermediaConcern = z.infer<typeof HypermediaConcernSchema>;
 
 /** Returns whether the edge `edge` of the type `label` reaches a record of that type, under which a record of it threads. */
 /** Whether `edge` reaches a record of the type `label`: it names the type, or reaches a record of any type. */
-export const reachesItsType = (label: string, edge: TEdgeConcern): boolean => edge.targets.includes(label) || edge.targets.includes(RESOURCE_LABEL);
+export const reachesItsType = (label: string, edge: Pick<TEdgeConcern, "targets">): boolean => edge.targets.includes(label) || edge.targets.includes(RESOURCE_LABEL);
+
+/** The order of a threaded type's page by thread, which a read names as its sort: each thread's records together, the threads
+ *  ordered by the latest time among their records, newest first, and a thread's records by their own time, oldest first. */
+export const THREAD_ORDER = "lastReplyAt";
 
 /** Returns the edges that thread a record of `concern`'s type under another of its type: the edges its index declares, else each of its
  *  reply edges (`isReplyEdge`) that reaches a record of the type. */
-export function threadEdgesOf(concern: Pick<THypermediaConcern, "label" | "edges" | "index">): string[] {
+export function threadEdgesOf(concern: { label: string; index?: THypermediaConcern["index"]; edges: Readonly<Record<string, Pick<TEdgeConcern, "rel" | "targets">>> }): string[] {
 	const declared = concern.index?.threadEdges;
 	if (declared !== undefined) return [...declared];
 	return Object.entries(concern.edges).flatMap(([field, edge]) => (isReplyEdge(edge.rel) && reachesItsType(concern.label, edge) ? [field] : []));

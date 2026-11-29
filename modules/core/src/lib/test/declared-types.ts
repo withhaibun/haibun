@@ -46,6 +46,8 @@ export type TDeclaredType = {
 	observesActuality?: true;
 	/** The calls each record of the type offers, by the rel that names each, where the type declares one. */
 	links?: Readonly<Record<string, TOfferedCall>>;
+	/** The edges that thread a record of the type under another of its type, where it threads its records. */
+	threadEdges?: readonly string[];
 };
 
 /** Returns read declarations of the types `types` names. Each type's id field is the one it names or `id`, its filters
@@ -73,6 +75,7 @@ export function declaredTypes(types: Record<string, TDeclaredType>): TReadDeclar
 				surface: { label, properties, references },
 				defaultSort: type.time === undefined ? LinkRelations.GENERATED_AT_TIME.rel : type.time,
 				edges,
+				threadEdges: type.threadEdges === undefined ? [] : type.threadEdges,
 				properties: new Set<string>(),
 			};
 			return {

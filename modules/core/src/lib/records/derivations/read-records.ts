@@ -12,6 +12,8 @@ import {
 	pointsThrough,
 	querySurface,
 	reachedBy,
+	THREAD_ORDER,
+	threadEdgesOf,
 	titledByOf,
 	uniqueFieldsOf,
 	type TConcernCatalog,
@@ -38,6 +40,8 @@ import {
 import {
 	AccessQuery,
 	contentFieldsOf,
+	edgeRanges,
+	edgeRel,
 	LinkRelations,
 	isPersisted,
 	sortFieldOf,
@@ -55,6 +59,7 @@ import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { recordIri } from "./record-iri.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "../../steps/domains/card-projection.js";
 import { edgeDeclarationsOf, type TEdgeDeclaration } from "./edge-declarations.js";
+import { threadOrdered } from "./thread-order.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordNode } from "./unit-parts.js";
 
@@ -76,6 +81,8 @@ export type TReadDeclaration = {
 	unique?: readonly (readonly string[])[];
 	/** Each edge the type declares, as a write reads it. */
 	edges: Readonly<Record<string, TEdgeDeclaration>>;
+	/** The edges that thread a record of the type under another of its type (`threadEdgesOf`), which a page in `THREAD_ORDER` follows. */
+	threadEdges: readonly string[];
 	/** Each text field the type indexes by its digest, with the field that holds the digest. */
 	digests?: Readonly<Record<string, string>>;
 	/** The keys a record's id is derived from, where the type declares them. */
@@ -125,6 +132,14 @@ export type TReadPage = { limit: number; offset: number } | { perType: number };
 
 const unique = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 
+/** Returns the rel of the edge `field` of `label`: the rel it states, else the rel its field names. Throws where the edge leaves its rel out and its field isn't a known predicate,
+ *  as the concern catalog refuses such an edge. */
+function relOfEdge(label: string, field: string, stated: string | undefined): string {
+	const rel = stated ?? edgeRel(field);
+	if (rel === undefined) throw new Error(`persisted domain "${label}" edge "${field}" doesn't have a rel: add it to EdgePredicates or give an explicit rel`);
+	return rel;
+}
+
 /** The read declarations derived from a set of domains, and the count of registrations into the domains when they were derived. */
 const declarationsFor = new WeakMap<Record<string, TRegisteredDomain>, { registration: number; records: TRecordNamespace; declarations: TReadDeclarations }>();
 
@@ -149,6 +164,13 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 			defaultSort: sortFieldOf(domain.topology),
 			schema: domain.schema,
 			edges: edgeDeclarationsOf(topologyEdges(domain.topology)),
+			threadEdges: threadEdgesOf({
+				label,
+				index: domain.topology.index,
+				edges: Object.fromEntries(
+					Object.entries(topologyEdges(domain.topology)).map(([field, edge]) => [field, { rel: relOfEdge(label, field, edge.rel), targets: edgeRanges(edge) }]),
+				),
+			}),
 			...(heldBy ? { heldBy } : {}),
 			...(title ? { title } : {}),
 			...(unique.length > 0 ? { unique } : {}),
@@ -197,7 +219,7 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 					Object.entries(concern.edges).map(([relation, { targets, owns, reference, functional }]) => [relation, { range: targets, owns, reference, functional }]),
 				),
 			);
-			return { id: concern.idField, surface: { label, properties, references }, defaultSort: concern.validTimeField, edges };
+			return { id: concern.idField, surface: { label, properties, references }, defaultSort: concern.validTimeField, edges, threadEdges: threadEdgesOf(concern) };
 		},
 	};
 }
@@ -280,6 +302,10 @@ export const relationOperatorRefusal = (label: string, relation: string, operato
 
 const NOTHING_NAMED = `${READ_RECORDS} reads one type, a term across the types a search reads, the records that reference a record or that a record references, or named records: name a label, a textQuery, references, referencedBy or named`;
 
+/** Returns the text that refuses a page of `label` in `THREAD_ORDER`, where the type doesn't thread its records. */
+export const unthreadedRefusal = (label: string): string =>
+	`${label} doesn't declare an edge that threads its records under each other, so its page isn't ordered by thread (${THREAD_ORDER})`;
+
 /**
  * Returns the text of the refusal of a read the store doesn't reach, or undefined where the store reaches it. A store
  * rejects such a read with this text, so a reader is refused alike by every store, and the text names the routes that do
@@ -311,7 +337,9 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	const filterable = [...compared, ...relations];
 	const undeclared = unique(filters.map(({ predicate }) => predicate).filter((field) => !filterable.includes(field)));
 	if (undeclared.length > 0) return undeclaredRefusal(READ_RECORDS, label, undeclared, filterable, searched);
-	if (sortBy !== undefined && !compared.includes(sortBy)) return undeclaredRefusal(READ_RECORDS, label, [sortBy], compared, searched);
+	if (sortBy === THREAD_ORDER) {
+		if (declared.threadEdges.length === 0) return unthreadedRefusal(label);
+	} else if (sortBy !== undefined && !compared.includes(sortBy)) return undeclaredRefusal(READ_RECORDS, label, [sortBy], compared, searched);
 	const comparedRelation = filters.find(({ predicate, operator }) => relations.includes(predicate) && operator !== "eq" && operator !== "in");
 	if (comparedRelation) return relationOperatorRefusal(label, comparedRelation.predicate, comparedRelation.operator);
 	if (textQuery === undefined) return undefined;
@@ -371,6 +399,7 @@ export function readOrder(
 	if (query.named) return [{ key: ORDER_KEY.named, order: "asc" }, ID_ASCENDING];
 	if (query.textQuery !== undefined) return [TYPE_ASCENDING, SCORE_ASCENDING, ID_ASCENDING];
 	if (query.references || query.referencedBy) return [TYPE_ASCENDING, ID_ASCENDING];
+	if (query.sortBy === THREAD_ORDER) return [{ key: THREAD_ORDER, order: "desc" }, ID_ASCENDING];
 	const key = query.sortBy ?? defaultSort;
 	if (key === undefined) throw new Error(`${READ_RECORDS} orders a page of one type by a sort field, and this read doesn't name one or a type's default sort`);
 	return [
@@ -470,6 +499,17 @@ function filtered(record: THeldRecord, filter: TSearchCondition, relations: read
 	return record.edges.some((edge) => edge.rel === filter.predicate && ids.includes(edge.id));
 }
 
+/** Returns the reached records of one type in `THREAD_ORDER`, each threaded under the records of its type its thread edges reach. */
+const inThreadOrder = (reachedRecords: readonly TReached[], declared: TReadDeclaration): TReached[] =>
+	threadOrdered(
+		reachedRecords.map((one) => ({
+			id: one.record.id,
+			time: one.record.fields[declared.defaultSort],
+			parents: one.record.edges.filter((edge) => declared.threadEdges.includes(edge.rel) && edge.label === one.record.label).map((edge) => edge.id),
+			one,
+		})),
+	).map(({ one }) => one);
+
 /** Returns a comparison of two reached records by the read's order keys. */
 const byOrder = (keys: readonly TOrderKey[]): ((a: TReached, b: TReached) => number) =>
 	compareByOrder<TReached>(keys, (key, { record }) => (key === ORDER_KEY.id ? record.id : key === ORDER_KEY.type ? record.label : record.fields[key]));
@@ -495,7 +535,7 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 			readsAtLevel(record.level, query.accessLevel) &&
 			(query.after === undefined || compareHeld(record.id, query.after) > 0),
 	);
-	const matched = query.named ? narrowed : narrowed.sort(byOrder(order));
+	const matched = query.named ? narrowed : query.sortBy === THREAD_ORDER && declared !== undefined ? inThreadOrder(narrowed, declared) : narrowed.sort(byOrder(order));
 	const byKey = new Map(records.map((record) => [recordKeyOf(record.label, record.id), record]));
 	const nodeOf = (record: THeldRecord): Record<string, unknown> => ({
 		...recordNode(record.fields, record.edges),

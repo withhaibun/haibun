@@ -11,7 +11,7 @@ import { openRef } from "./ref-navigation.js";
 import { titlePane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { CountedSchema, MAX_PAGE_ROWS, cardReadsOf, counted, viewCollection, type TCounted, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import { CountedSchema, MAX_PAGE_ROWS, THREAD_ORDER, cardReadsOf, counted, viewCollection, type TCounted, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { QueryViewSchema } from "../../domains/schemas.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
@@ -289,7 +289,10 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				layout.reason,
 				layout.remedies.map((shown) => ({ label: shown, href: viewQuery.hashWith({ layout: shown }), testid: `${SHU_TEST_IDS.QUERY.LAYOUT}-${shown}` })),
 			);
-		const sortBy = this.qSort;
+		// A thread layout reads whole threads, newest activity first, so a thread stands together across pages; the reader's sort
+		// orders the other layouts.
+		const threaded = layout.layout === INDEX_LAYOUT.thread;
+		const sortBy = threaded ? THREAD_ORDER : this.qSort;
 		const sortOrder = this.qOrder;
 		this.#layout = layout.layout;
 		// A card page joins each record's body, reached records and tallies, so it reads at most MAX_CARD_PAGE_ROWS records at once.
@@ -338,8 +341,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				if (this.lastQueryKey !== queryKey) return;
 				this.results = data.vertices;
 				this.#counted = CountedSchema.parse(data);
-				// A thread threads the records of one page, the records a reader reads together, since a record's parent can be on any page.
-				if (layout.layout === INDEX_LAYOUT.thread) {
+				// A page in thread order holds whole threads; a thread that runs past the page threads under the parent the page states off it.
+				if (threaded) {
 					// The page's records, which the server counted past the page: the count states what the server read.
 					const page = arrayWindowedSource<VertexRow>(this.results, []);
 					const pageCount = this.#counted;
@@ -347,7 +350,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				} else this.#buildSource(payload, this.results, this.qOffset, pageRows);
 				this.sortableFields = data.sort?.fields ?? [];
 				// Reflect the server's resolved sort, including the per-type default the client didn't explicitly pick, so the result-table indicator highlights the active column.
-				if (data.sort?.current?.field && !this.qSort) viewQuery.set({ sort: data.sort.current.field, order: data.sort.current.order });
+				if (data.sort?.current?.field && !this.qSort && !threaded) viewQuery.set({ sort: data.sort.current.field, order: data.sort.current.order });
 				// The pane is titled by the type it shows rather than the query's text: its header shows the order and its search field the search.
 				const shown = this.qLabel;
 				if (shown) titlePane(this, () => shown);
