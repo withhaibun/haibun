@@ -13,11 +13,7 @@ const VIEW = "{view}";
 /** The variable that holds the pane a wayfare reads in, typed as a test id. */
 const SHU_VIEW = "shu view";
 /** The steps that run `step` in the pane whose test id `view` is, which a waypoint's argument passes as its value. */
-const inView = (view: string, step: string): string[] => [`set ${SHU_VIEW} as page-test-id to "${view}"`, scoped(SHU_VIEW, step)];
-/** The step `step` within `container`. A wait (`until …`) stands outside the container, `until in {container}, …`: a wait that runs
- *  inside a container's step waits for the page that step holds, and doesn't end. */
-const UNTIL = "until ";
-const scoped = (container: string, step: string): string => (step.startsWith(UNTIL) ? `${UNTIL}in ${container}, ${step.slice(UNTIL.length)}` : `in ${container}, ${step}`);
+const inView = (view: string, step: string): string[] => [`set ${SHU_VIEW} as page-test-id to "${view}"`, `in ${SHU_VIEW}, ${step}`];
 /** The variable that holds the locator each wayfare composes, which it then waits for or presses. */
 const TARGET = "shu view target";
 const testId = (id: string): string => `[data-testid="${id}"]`;

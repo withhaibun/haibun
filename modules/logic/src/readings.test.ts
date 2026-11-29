@@ -2,6 +2,7 @@
  * Each reading the logic engine holds, with each verdict a line can end with: a table of lines and whether their feature
  * passes, and the path of each record a proof writes.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { describe, expect, it } from "vitest";
 import { failWithDefaults, getDefaultWorld, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
@@ -17,6 +18,7 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { AStepper, READING, untilWithoutDuration, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
+import { actionOK } from "@haibun/core/lib/domains/util.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 
@@ -26,6 +28,29 @@ const STEPPERS = [Haibun, TestSteps, VariablesStepper, WayfareStepper, LogicStep
 class UntilWithoutDuration extends AStepper {
 	description = "Declares a step that reads as until without a duration";
 	steps = declareSteps({ retry: { description: TEST_STEP, gwta: `retry {statements: ${DOMAIN_STATEMENT}}`, reading: READING.until } });
+}
+
+/** A step that reads its statement within a resource one caller holds at a time, as a browser session holds its page: a call
+ *  nested in the chain that holds it acts at once, and any other waits its turn. */
+class HeldWithin extends AStepper {
+	description = "Proves statements within a resource one caller holds at a time";
+	readonly #holding = new AsyncLocalStorage<true>();
+	#queue: Promise<unknown> = Promise.resolve();
+	#held<T>(run: () => Promise<T>): Promise<T> {
+		if (this.#holding.getStore() === true) return run();
+		const turn = this.#queue.then(() => this.#holding.run(true, run));
+		this.#queue = turn.catch((): void => undefined);
+		return turn;
+	}
+	steps = declareSteps({
+		heldWithin: {
+			description: TEST_STEP,
+			gwta: `within the held resource, {what: ${DOMAIN_STATEMENT}}`,
+			reading: READING.within,
+			context: () => Promise.resolve(<T>(run: () => Promise<T>) => this.#held(run)),
+		},
+		touchHeld: { description: TEST_STEP, exact: "touch the held resource", action: () => this.#held(() => Promise.resolve(actionOK())) },
+	});
 }
 
 /** A line or lines, and whether their feature passes. */
@@ -171,6 +196,15 @@ describe("the readings of the logic engine", () => {
 		const result = await failWithDefaults("retry fails", [...STEPPERS, UntilWithoutDuration]);
 		expect(result.failure?.stage).toBe("Resolve");
 		expect(result.failure?.error.message).toContain(untilWithoutDuration("retry fails"));
+	});
+
+	it("runs the calls of a statement nested within a held resource in the chain that holds it, so they don't wait behind their own context", { timeout: 15_000 }, async () => {
+		const steppers = [...STEPPERS, HeldWithin];
+		const lines = ["within the held resource, until touch the held resource within 1s", "within the held resource, within the held resource, touch the held resource"];
+		for (const line of lines) expect((await passWithDefaults(line, steppers)).ok, line).toBe(true);
+		const waypoints = lines.flatMap((line, at) => [`${FEATURE_HEADING.wayfare}: Touch ${at}`, `waypoint Touched ${at} with ${line}`, `ensure Touched ${at}`]);
+		const proved = await passWithDefaults(waypoints.join("\n"), steppers);
+		expect(proved.ok, JSON.stringify(proved.failure)).toBe(true);
 	});
 
 	it("ends until at its deadline, however many attempts the deadline allows", { timeout: 15_000 }, async () => {
