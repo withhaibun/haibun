@@ -22,7 +22,7 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { nextSeqPath } from "@haibun/core/lib/step-dispatch.js";
-import { LogEvent, OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { LogEvent, OK, SUBSTEP_LEVEL, VERDICT, stepLevel } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, getFromRuntime, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker, fakeGrant } from "@haibun/core/lib/test/fake-authority.js";
@@ -202,6 +202,27 @@ class RpcVerifyStepper extends AStepper {
 	private heldStream?: ReadableStreamDefaultReader<Uint8Array>;
 	private heldCall?: AsyncGenerator<TStreamChunk>;
 	steps = declareSteps({
+		featureCallLevel: {
+			description: TEST_STEP,
+			gwta: `rpc call at {url: ${DOMAIN_LINK}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} records a feature's step at the step level and a page's at trace`,
+			action: async ({ url, holder }) => {
+				const store = this.getWorld().shared.getStore();
+				const levelOf = async (ofFeature: boolean) => {
+					const body = await rpcBody(String(url), { method: "PingStepper-ping", under: [0, 1, 1, 1], ...(ofFeature ? { ofFeature: true } : {}) });
+					const headers = { "content-type": "application/json" };
+					const res = await fetch(String(url), {
+						method: "POST",
+						headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, "PingStepper:ping"),
+						body,
+					});
+					const answered = (await res.json()) as { error?: string; _record?: { id: string } };
+					if (answered._record === undefined) throw new Error(`the call didn't run: ${String(answered.error)}`);
+					return (await recordOf(store, SEQ_PATH_LABEL, answered._record.id))?.[SEQ_PATH_FIELD.level];
+				};
+				const [feature, page] = [await levelOf(true), await levelOf(false)];
+				return feature === stepLevel(false) && page === SUBSTEP_LEVEL ? OK : actionNotOK(`a feature's step is at ${String(feature)} and a page's at ${String(page)}`);
+			},
+		},
 		remoteTurnNamesNoQuestion: {
 			description: TEST_STEP,
 			gwta: `rpc call at {url: ${DOMAIN_LINK}} in another instance's turn naming a Note {holder: ${DOMAIN_FAKE_HOLDER}} didn't write isn't recorded as a reply to it`,
@@ -1116,6 +1137,20 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" signed by "
 webserver is listening for "rpc-replies"
 accept authority from "agent" for "${REPLIES_ACTION},Read:public"
 rpc call at "http://localhost:${port}/rpc/${REPLIES_METHOD}" replies to a question "agent" wrote, and is refused a reply to another's question and an unsigned reply
+`,
+		};
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
+		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+	});
+
+	it("records a call that runs a feature's step, as on host does, at the step level, and a page's call at trace", async () => {
+		const port = await freePort();
+		const feature = {
+			path: "/features/feature-call-level.feature",
+			content: `
+webserver is listening for "rpc-feature-call-level"
+accept authority from "agent" for "PingStepper:ping,Read:public"
+rpc call at "http://localhost:${port}/rpc/PingStepper-ping" signed by "agent" records a feature's step at the step level and a page's at trace
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));

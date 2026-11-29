@@ -135,7 +135,7 @@ import {
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import { z } from "zod";
 import { STEPS_CHANGED } from "@haibun/core/lib/domains/protocol.js";
-import { PREFERENCES_COOKIE_PREFIX } from "../page/adapters/prefs-cookie.js";
+import { preferencesCookiePrefix } from "../page/adapters/prefs-cookie.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import type { TStatedContract } from "@haibun/core/lib/contract.js";
 
@@ -486,8 +486,9 @@ export function newPage(): void {
 
 /** Removes the stored fields of every tag, so a test starts as a reader's first page does. */
 export function clearEveryStoredField(): void {
+	const prefix = preferencesCookiePrefix(window.location);
 	for (const [name] of document.cookie.split("; ").map((cookie) => cookie.split("="))) {
-		if (name?.startsWith(PREFERENCES_COOKIE_PREFIX)) clearStoredFields(name.slice(PREFERENCES_COOKIE_PREFIX.length));
+		if (name?.startsWith(prefix)) clearStoredFields(name.slice(prefix.length));
 	}
 }
 
@@ -495,7 +496,7 @@ export function clearEveryStoredField(): void {
  *  them. */
 export function clearStoredFields(tag: string): void {
 	pagePreferences().flush();
-	document.cookie = `${PREFERENCES_COOKIE_PREFIX}${tag}=; path=/; max-age=0`;
+	document.cookie = `${preferencesCookiePrefix(window.location)}${tag}=; path=/; max-age=0`;
 }
 
 /** Returns the messages of the errors the page reports while `fn` runs, as an error a listener or an element's connection

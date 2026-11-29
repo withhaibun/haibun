@@ -42,6 +42,8 @@ type RpcCallOptions = {
 	signal?: AbortSignal;
 	/** The action the call invokes at the host. The call's signature names it. A call that doesn't name an action isn't signed. */
 	action?: string;
+	/** The call runs a step of the caller's feature, so the host logs it as one. */
+	ofFeature?: true;
 };
 
 /** The reason a call failed and whether the host returned that reason. A reason the host returned names the method it
@@ -108,7 +110,11 @@ export class RpcClient {
 		// The envelope carries the caller's read ceiling (`readingAt`) and audience. The host reads at the narrower of this ceiling and its
 		// own, within the audience, so its response stays within what the caller reads. The call is signed once before the first send. A
 		// signing refusal comes from this process and isn't a network fault, so only the send is retried.
-		const call = await buildRpcCall(this.baseUrl, await this.envelopeOf("rpc", method, params, under, opts?.signal), this.proving(opts?.action));
+		const call = await buildRpcCall(
+			this.baseUrl,
+			{ ...(await this.envelopeOf("rpc", method, params, under, opts?.signal)), ...(opts?.ofFeature ? { ofFeature: true } : {}) },
+			this.proving(opts?.action),
+		);
 		const outcome = await this.withRetry(async (signal): Promise<{ answered: unknown } | RpcError> => {
 			const res = await this.send(call.url, { ...call.init, signal });
 			const answer = await readRpcAnswer(method, res);

@@ -1,6 +1,7 @@
 import { answeringTheHandshake, HANDSHAKE_PATH, hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
 import { newActualityId, notFromActuality, provesNothing } from "../domains/rpc-wire.js";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, onTestFinished, vi } from "vitest";
+import { remoteSteps } from "../root.js";
 import { CALL_TIMEOUT_MS, postRpc } from "./rpc-call.js";
 import { z } from "zod";
 import { RpcCallFailed, RpcClient } from "./rpc-client.js";
@@ -52,6 +53,22 @@ describe("RpcClient.call", () => {
 		expect(body.method).toBe("Stepper-echo");
 		expect(body.params).toEqual({ message: "hi" });
 		expect(body.under).toEqual([0, 1, 2, 3]);
+	});
+
+	it("states that a call runs a feature's step, which a remote step's call does and the read of the host's steps doesn't", async () => {
+		const { fetchImpl, calls } = makeFakeFetch([
+			{ ok: true, bodyText: "{}" },
+			{ ok: true, bodyText: "{}" },
+		]);
+		vi.stubGlobal("fetch", fetchImpl);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		const steps = remoteSteps("http://host", () => Promise.resolve({}));
+		await steps.call("Stepper-echo", {}, z.unknown(), [0, 1], undefined);
+		await steps.call("Stepper-read", {}, z.unknown(), undefined, undefined);
+		expect(JSON.parse(String(itemAt(calls, 0).init?.body)).ofFeature, "a remote step's call").toBe(true);
+		expect(JSON.parse(String(itemAt(calls, 1).init?.body)), "the read of the host's steps").not.toHaveProperty("ofFeature");
 	});
 
 	it("carries the caller's audience and turn, which confine the host's reads and posts", async () => {

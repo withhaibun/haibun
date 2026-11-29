@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { SHU_TAG } from "../../domains/elements.js";
-import { PREFERENCES_COOKIE_PREFIX } from "../adapters/prefs-cookie.js";
+import { preferencesCookiePrefix } from "../adapters/prefs-cookie.js";
 import { pagePreferences } from "../root.js";
 import { endPage } from "../adapters/page-held.js";
 import { clearStoredFields } from "../../test/setup.js";
@@ -44,7 +44,7 @@ describe("the theme and the scale a reader chooses", () => {
 		await pressed("Dark");
 		await pressed("XL");
 		pagePreferences().flush();
-		expect(document.cookie).toContain(`${PREFERENCES_COOKIE_PREFIX}${SHU_TAG.THEME_SWITCH}=`);
+		expect(document.cookie).toContain(`${preferencesCookiePrefix(window.location)}${SHU_TAG.THEME_SWITCH}=`);
 		expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
 
 		endPage();

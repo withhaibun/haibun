@@ -19,6 +19,9 @@ export function remoteSteps(baseUrl: string, sign: TRequestSigner): TRemoteSteps
 	};
 	return {
 		handshake: () => rpc.handshake(),
-		call: (method, params, schema, under, action) => rpc.call(method, params, schema, under, { action }).then((result) => ({ served: true as const, result }), failed),
+		call: (method, params, schema, under, action) =>
+			rpc
+				.call(method, params, schema, under, { action, ...(under === undefined ? {} : { ofFeature: true as const }) })
+				.then((result) => ({ served: true as const, result }), failed),
 	};
 }

@@ -94,9 +94,9 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 			const called = calledStep(within, { method, params, asks: msg.asks, under: msg.under }, caller);
 			if ("refused" in called) return await recordedRefusal(within, caller, called);
 			const { tool, featureStep } = called;
-			// An RPC dispatch comes from a page, such as its polling of getClusteredQuads, not from a feature: it is logged at
-			// trace so it doesn't bury actuality's own steps in the timeline, and it is still visible at debug.
-			featureStep.isSubStep = true;
+			// A call that runs a feature's step, as `on host` does, is logged as that feature's step. Every other call, such as a
+			// page's polling of getClusteredQuads, is logged at trace so it doesn't bury actuality's own steps in the timeline.
+			featureStep.isSubStep = msg.ofFeature !== true;
 			// What a step reads is bounded by the read its caller holds, in dispatch, and by the level the call requested,
 			// which can only be narrower.
 			const baseIri = requestBaseIri(request?.headers, webserver.origins);
