@@ -139,7 +139,8 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 			// A group whose last run passed where every dependency holds the digest it held then would pass again, so it exits as
 			// passed without running. A group whose last run failed runs again, so a person can retry a failure whose cause is
 			// outside the sources without changing anything.
-			else if (verification && ports.actualities.outcomeAgainst(verification) === RECORDED_STATUS.completed) return verifiedExit(bases);
+			else if (verification && ports.actualities.outcomeAgainst(verification) === RECORDED_STATUS.completed)
+				return verifiedExit(bases, ports.actualities.lastResultsAgainst(verification));
 		}
 
 		const featuresBackgrounds = await pr.tryPhase("Collector", () => collect(ports, bases, featureFilter, parsed.statements, policyConfig));
@@ -242,9 +243,12 @@ export function resolveRunPolicy(cliPolicyConfig: TRunPolicyConfig | undefined, 
 	return policyConfig;
 }
 
-/** Reports the recorded pass and exits with 0, for a group whose dependencies haven't changed since it passed. */
-function verifiedExit(bases: TBase): never {
-	console.info(`\n${CHECK_YES} ${bases.join(",")} passed, and its dependencies haven't changed since then, so it did not run. Run without ${OPTION_ONCE} to run it anyway.\n`);
+/** Reports the recorded pass with each feature's last result and exits with 0, for a group whose dependencies haven't changed since it passed. */
+function verifiedExit(bases: TBase, results: ReturnType<TCliPorts["actualities"]["lastResultsAgainst"]>): never {
+	for (const { path: featurePath, steps, tookMs } of results) console.info(`  ${CHECK_YES} ${featurePath} (${steps} steps, ${(tookMs / 1000).toFixed(1)} s)`);
+	console.info(
+		`\n${CHECK_YES} ${bases.join(",")} passed${results.length > 0 ? ` (${results.length} features)` : ""}, and its dependencies haven't changed since then, so it did not run. Run without ${OPTION_ONCE} to run it anyway.\n`,
+	);
 	process.exit(0);
 }
 

@@ -9,7 +9,7 @@ import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js"
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { digestFields } from "@haibun/core/lib/domains/digest.js";
-import { forgetOutcome, forgetOutcomes, machineKey, outcomeAgainst, recordActuality, actualityConditions, verificationOf } from "./actualities.js";
+import { forgetOutcome, forgetOutcomes, lastResultsAgainst, machineKey, outcomeAgainst, recordActuality, actualityConditions, verificationOf } from "./actualities.js";
 
 /** Creates a group of features and a library in its own git repository. The group doesn't load steppers, so its only
  *  dependency is its own directory, or its features and its library where it names them as two roots. */
@@ -70,6 +70,9 @@ describe("how a group last ran against its state", () => {
 		expect(outcomeAgainst(before)).toBeUndefined();
 		recordFeatures(before, RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
 		expect(outcomeAgainst(await verified(dir, config, twoRoots)), "every dependency holds the digest it held, so --once skips the group").toBe(RECORDED_STATUS.completed);
+		expect(lastResultsAgainst(await verified(dir, config, twoRoots)), "the skip states each feature's last result").toEqual([
+			{ path: "/features/a.feature", status: RECORDED_STATUS.completed, steps: 2, tookMs: 1000 },
+		]);
 		nodeFS.appendFileSync(path.join(dir, "lib/a.ts"), "// changed\n");
 		const now = await verified(dir, config, twoRoots);
 		expect(now.digest.features, "the features hold their digest").toBe(before.digest.features);

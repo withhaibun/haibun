@@ -140,12 +140,27 @@ function writeActualities(file: string, actualities: TActualityFile): void {
 /** Returns each dependency whose digest differs between two states, or that one of them doesn't hold, in sorted order. */
 const changedDependencies = (held: TDigest, now: TDigest): string[] => [...new Set([...Object.keys(held), ...Object.keys(now)])].filter((at) => held[at] !== now[at]).sort();
 
+/** Returns the last actuality of the group under these conditions on this machine, where every dependency holds the digest it
+ *  held then, or undefined where the file doesn't hold that actuality. */
+function lastActualityAgainst(v: TVerification): TActualityEntry | undefined {
+	const entry = readActualities(v.file)[v.machine]?.[v.conditions];
+	const held = entry?.actuality.digest;
+	return held !== undefined && changedDependencies(held, v.digest).length === 0 ? entry : undefined;
+}
+
 /** Returns the outcome of the group's last actuality under these conditions on this machine, where every dependency holds the
  *  digest it held then, or undefined where the file doesn't hold that actuality. */
 export function outcomeAgainst(v: TVerification): TGroupEnded | undefined {
-	const held = readActualities(v.file)[v.machine]?.[v.conditions]?.actuality;
-	const status = held?.digest !== undefined && changedDependencies(held.digest, v.digest).length === 0 ? held.status : undefined;
+	const status = lastActualityAgainst(v)?.actuality.status;
 	return status === RECORDED_STATUS.completed || status === RECORDED_STATUS.failed ? status : undefined;
+}
+
+/** Returns each feature of that last actuality as the file holds it: its path, its status, its step count and its duration in
+ *  milliseconds, so a run that skips the group can state the results that justify the skip. */
+export function lastResultsAgainst(v: TVerification): { path: string; status: string; steps: number; tookMs: number }[] {
+	const features = lastActualityAgainst(v)?.features;
+	if (!features) return [];
+	return Object.entries(features).map(([featurePath, { status, steps, tookMs }]) => ({ path: featurePath, status, steps, tookMs }));
 }
 
 /** Returns a level record's line as the file holds it. Throws for a level that didn't end, since an actuality's levels have
