@@ -52,7 +52,7 @@ let refusedBeforeRecording: string | undefined;
 /** What actuality waits on between starting the turn's step and recording its question, where a case holds it there. */
 let recording: Promise<void> | undefined;
 /** The context envelope sent with each turn, so a case reads what the pane requested. */
-const sent: Array<{ contextReadBy?: string; patterns?: unknown[]; inReplyTo?: string; viewLd?: unknown[]; session?: string; target?: string; accessLevel?: string }> = [];
+const sent: Array<{ patterns?: unknown[]; inReplyTo?: string; viewLd?: unknown[]; session?: string; target?: string; accessLevel?: string }> = [];
 /** The type actuality keeps a file a person adds as, which the pane reads from what the keep step returns. */
 const KEPT_TYPE = "KeptFile";
 /** The record a kept file is returned as. */
@@ -110,7 +110,6 @@ function aTurn(params: Record<string, unknown>): DrivenStream {
 
 /** What actuality returns for each step the pane calls. */
 function respond(step: string, params: Record<string, unknown>): unknown {
-	// The registry as the server holds it: a model states who reads its context, which the pane shows on the default.
 	if (step === CHAT_STEP.catalog) return catalog((params as { query: { offset?: number; limit?: number } }).query);
 	if (step === CHAT_STEP.keepFile) {
 		const kept = { file: String(params.file), name: String(params.name) };
@@ -196,7 +195,6 @@ function inside<T extends Element>(root: ParentNode | null | undefined, selector
 const chatInput = (pane: Driven) => inside<HTMLTextAreaElement>(pane.shadowRoot, ".chat-input");
 const refusalOn = (pane: Driven) => pane.shadowRoot?.querySelector(".refusal")?.textContent ?? null;
 const hidden = (pane: Driven, selector: string) => inside<HTMLElement>(pane.shadowRoot, selector).style.display === "none";
-const reading = (pane: Driven) => inside<HTMLSelectElement>(pane.shadowRoot, ".context-read");
 const onHistory = (history: HTMLElement) => Array.from(history.querySelectorAll(":scope > shu-chat-message")) as Array<HTMLElement & { message: TChatMessage }>;
 const answers = (history: HTMLElement) => onHistory(history).filter((el) => el.message.role === "llm");
 const turnsShown = (history: HTMLElement) => [
@@ -410,48 +408,6 @@ describe("the model a question is sent to", () => {
 		const { pane } = await aPage();
 		await submit(pane, "what is this");
 		expect(sent.at(-1)?.target, "the question is sent to the model that responds within its turn").toBe("openai:nothink");
-	});
-});
-
-describe("who reads the context", () => {
-	it("stands at the model's default, named by what the model states, and the turn doesn't carry contextReadBy", async () => {
-		const { pane } = await aPage();
-		await submit(pane, "what do these have in common");
-		expect(reading(pane).value).toBe("");
-		expect(itemAt(reading(pane).options, 0).text).toBe("model default (sends tool cues)");
-		expect(sent.at(-1)?.contextReadBy).toBeUndefined();
-	});
-
-	it("carries what a reader states", async () => {
-		const { pane } = await aPage();
-		reading(pane).value = "model";
-		reading(pane).dispatchEvent(new Event("change"));
-		await submit(pane, "and now with the model reading it");
-		expect(sent.at(-1)?.contextReadBy).toBe("model");
-		expect(reading(pane).value).toBe("model");
-	});
-
-	it("returns to the model's own statement when the reader picks a different model, so a setting stated for one model does not stand for another", async () => {
-		catalog = () => ({
-			vertices: [
-				{ id: "openai:deep", displayName: "deep", capabilities: { tools: true, thinking: true } },
-				{ id: "openai:nothink", displayName: "nothink", capabilities: { tools: true, thinking: false } },
-			],
-			...counted(2),
-		});
-		const { pane } = await aPage();
-		const modelSelect = inside(pane.shadowRoot, ".model-select");
-		modelSelect.dispatchEvent(new CustomEvent("combo-change", { detail: { value: "openai:deep" } }));
-		await settle();
-		reading(pane).value = "run";
-		reading(pane).dispatchEvent(new Event("change"));
-		await settle();
-		modelSelect.dispatchEvent(new CustomEvent("combo-change", { detail: { value: "openai:nothink" } }));
-		await settle();
-		expect(reading(pane).value, "the setting returns to what the model states").toBe("");
-		await submit(pane, "what is this");
-		expect(sent.at(-1)?.target).toBe("openai:nothink");
-		expect(sent.at(-1)?.contextReadBy, "and the turn doesn't carry a value the reader has not stated").toBeUndefined();
 	});
 });
 

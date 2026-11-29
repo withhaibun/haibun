@@ -291,7 +291,7 @@
 		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/ask/components/shu-ask.ts": {
-		"writes a term more than once in place of a constant": 8
+		"writes a term more than once in place of a constant": 7
 	},
 	"modules/shu/src/page/ask/components/shu-chat-message.ts": {
 		"writes a term more than once in place of a constant": 3

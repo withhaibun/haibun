@@ -122,8 +122,7 @@ describe("the chat's settings", () => {
 		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 		const settings = el.shadowRoot?.querySelector(".chat-settings");
 		expect(settings?.querySelector(".session-select"), "the session").not.toBeNull();
-		expect(settings?.querySelector(".tool-limit"), "the tool limit").not.toBeNull();
-		expect(settings?.querySelector(".context-read"), "and what a turn sends").not.toBeNull();
+		expect(settings?.querySelector(".tool-limit"), "and the tool limit").not.toBeNull();
 		el.removeAttribute("data-show-controls");
 		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 		expect(el.shadowRoot?.querySelector(".chat-settings")).toBeNull();

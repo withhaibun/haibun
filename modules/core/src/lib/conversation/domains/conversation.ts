@@ -14,18 +14,14 @@ import type { TDomainDefinition } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
 import { CalledSchema } from "../../domains/called.js";
 
-/** Who reads a turn's records: actuality, which sends them, or the model, which is sent the calls that read them. */
-export const ContextReadBySchema = z.enum(["run", "model"]);
-
-/** A model as an ask lists it: what the endpoint reports it can do, whether it is the standing default, and what its
- *  profile states. A model's record holds more, which an ask doesn't read. */
+/** A model as an ask lists it: what the endpoint reports it can do, and whether it is the standing default. A model's record
+ *  holds more, which an ask doesn't read. */
 export const ConversationModelSchema = z.looseObject({
 	id: z.string(),
 	displayName: z.string().optional(),
 	capabilities: z.looseObject({ tools: z.boolean().optional(), thinking: z.boolean().optional() }).optional(),
 	/** Whether this is the standing default, the model that receives a call outside any turn. */
 	standing: z.boolean().optional(),
-	options: z.looseObject({ contextReadBy: ContextReadBySchema.optional() }).optional(),
 });
 export type TConversationModel = z.infer<typeof ConversationModelSchema>;
 
@@ -77,14 +73,13 @@ export const SessionListSchema = z.object({
 export type TSessionList = z.infer<typeof SessionListSchema>;
 
 /** What a turn sends beside its words: the patterns of the records it is about, the page's view, how many calls its model
- *  may chain, who reads the records, and the session and turn it replies in, each named by a question record. Strict, so a
+ *  may chain, and the session and turn it replies in, each named by a question record. Strict, so a
  *  key a sender renamed is refused rather than dropped. */
 export const TurnEnvelopeSchema = z
 	.object({
 		patterns: ContextQuerySchema,
 		viewLd: z.array(z.record(z.string(), z.unknown())),
 		maxToolCalls: z.number().int().min(0).max(99).optional(),
-		contextReadBy: ContextReadBySchema.optional(),
 		session: z.string().optional(),
 		inReplyTo: z.string().optional(),
 		/** The delegation the asker signed to the turn's key: what the turn may do, which an ask from a key carries. */

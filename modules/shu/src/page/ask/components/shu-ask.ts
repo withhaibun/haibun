@@ -29,7 +29,6 @@ import {
 import type { TComboboxOption, TQuestionFork } from "../../../domains/schemas.js";
 import { CONVERSATION_DOMAIN, FILE_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import {
-	ContextReadBySchema,
 	ConversationModelSchema,
 	ConversationProviderSchema,
 	SessionListSchema,
@@ -72,12 +71,6 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { readerZone } from "../../derivations/time-format.js";
 import { sessionLabel, type TListedSession } from "../derivations/session-label.js";
 import "../../components/shu-combobox.js";
-
-/** What a reader says a turn sends. The values are the words the registry and a profile state it in; what each of them
- *  sends is how a reader reads them, and "" means the reader doesn't state a value, which leaves it to the model. */
-const AS_MODEL_STATES = "";
-const SENDS: Record<z.infer<typeof ContextReadBySchema>, string> = { run: "context", model: "tool cues" };
-const ContextReadChoiceSchema = z.enum([AS_MODEL_STATES, ...ContextReadBySchema.options]);
 
 const STANDING_TOOL_LIMIT = 5;
 const TOOL_LIMIT_MIN = 0;
@@ -124,14 +117,12 @@ function readAsDataUrl(file: Blob): Promise<string> {
 	});
 }
 
-/** What the chat stores between visits: the model that receives a question, how many chained tool calls a turn may make,
- *  and who reads the records that a turn concerns. `contextReadBy` is unset until a reader states it, and unset means the
- *  model's own profile states which. The view hash addresses the conversation, so the chat doesn't store it. */
+/** What the chat stores between visits: the model that receives a question, and how many chained tool calls a turn may make.
+ *  The view hash addresses the conversation, so the chat doesn't store it. */
 const ChatSchema = z.object({
 	/** The model the reader chose; unset until the reader or the catalog names one. */
 	model: z.string().optional(),
 	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(TOOL_LIMIT_MAX),
-	contextReadBy: ContextReadChoiceSchema,
 	showControls: z.boolean(),
 });
 
@@ -186,7 +177,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		}
 		::slotted([slot="mode-toggle"]), ::slotted(.mode-select) { flex: 0 0 auto; }
 		.model-select { flex: 0 0 auto; max-width: 14em; }
-		.context-read { flex: 0 0 auto; max-width: 14em; font-size: var(--shu-font-sm); }
 		.tool-limit-label {
 			display: inline-flex; align-items: center; gap: var(--shu-space-1);
 			font-size: var(--shu-font-sm); color: var(--shu-fg-muted); flex: 0 0 auto;
@@ -209,7 +199,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	static schema = ChatSchema;
 	static domainSelector = SHU_TAG.ASK;
 	/** The chat's remembered options; a new visit restores the model, the tool limit, who reads the context, and controls visibility. */
-	static persistFields = ["model", "toolLimit", "contextReadBy", "showControls"] as const;
+	static persistFields = ["model", "toolLimit", "showControls"] as const;
 
 	private _models: TConversationModel[] = [];
 	/** The conversation target type of each target the reader may choose, by its id: the type whose conversation carries a turn to it. */
@@ -263,7 +253,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	constructor() {
 		// A deployment sets the tool limit an ask starts with, and a limit the reader chose is remembered over it.
 		const deployed = deploymentAskToolLimit();
-		super(ChatSchema, { toolLimit: deployed === undefined ? STANDING_TOOL_LIMIT : deployed, contextReadBy: AS_MODEL_STATES, showControls: false });
+		super(ChatSchema, { toolLimit: deployed === undefined ? STANDING_TOOL_LIMIT : deployed, showControls: false });
 	}
 
 	protected override onConnected(): void {
@@ -578,10 +568,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					<span>tool calls</span>
 					<input class="tool-limit" type="number" min=${TOOL_LIMIT_MIN} max=${TOOL_LIMIT_MAX} step="1" .value=${String(this.state.toolLimit)} data-testid=${`${this.testIdPrefix}tool-limit`} @change=${this.onToolLimitChange}>
 				</label>
-				<select class="context-read" data-testid=${`${this.testIdPrefix}context-read`} title="What a turn sends about the records of this conversation. Context sends the records themselves. Tool cues send what each type holds and the call that reads it, and the model reads what the question needs. Left at the model default, the model states which." .value=${this.state.contextReadBy} @change=${this.onContextReadChange}>
-					<option value=${AS_MODEL_STATES}>${this.modelDefaultLabel()}</option>
-					${Object.entries(SENDS).map(([reading, sends]) => html`<option value=${reading}>send ${sends}</option>`)}
-				</select>
 			</div>
 		`;
 	}
@@ -589,30 +575,9 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private onModelChange = (e: CustomEvent<{ value: string }>): void => {
 		const model = e.detail.value;
 		if (model === this.state.model) return;
-		// What a turn sends about the records is a setting of the responding model: a setting stated for one model, or
-		// persisted from an earlier one, no longer names what this model's turns do, so the choice returns to what the
-		// model states until the reader states one.
-		this.setState({ model, contextReadBy: AS_MODEL_STATES });
+		this.setState({ model });
 		this.#settleModel();
 	};
-	/**
-	 * The default named by what the chosen model sends, so a reader sees what leaving it alone does.
-	 *
-	 * A profile states it outright. Otherwise it follows what the endpoint reports the model can do: a model that takes
-	 * tool calls reads the records itself, and one that does not is sent them. A model the registry doesn't describe is
-	 * named as the default alone.
-	 */
-	private modelDefaultLabel(): string {
-		const chosen = this._models.find((m) => m.id === this.state.model);
-		const stated = chosen?.options?.contextReadBy ?? (chosen?.capabilities?.tools === undefined ? undefined : chosen.capabilities.tools ? "model" : "run");
-		return stated ? `model default (sends ${SENDS[stated]})` : "model default";
-	}
-
-	/** A reader stating what this conversation's turns send, or leaving it to the model. */
-	private onContextReadChange = (e: Event): void => {
-		this.setState({ contextReadBy: ContextReadChoiceSchema.parse((e.target as HTMLSelectElement).value) });
-	};
-
 	private onToolLimitChange = (e: Event): void => {
 		const el = e.target as HTMLInputElement;
 		const raw = Number.parseInt(el.value, 10);
@@ -702,7 +667,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				// The page the reader is on, where a page embedding shu posts it, is part of the view with only the bar open.
 				viewLd: [...harvestChatViewLd(document), ...embeddedViewLd(embeddedPageView.get())],
 				maxToolCalls: this.state.toolLimit,
-				contextReadBy: this.state.contextReadBy || undefined,
 				session: this.#conversation.state.session ?? undefined,
 				inReplyTo,
 			},
