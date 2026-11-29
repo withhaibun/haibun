@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { UrakataRegistry, type TTickReporter } from "./urakata.js";
 import { RETAINED_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
 import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
@@ -473,6 +473,21 @@ describe("UrakataRegistry persistence of transitions", () => {
 		await until(async () => expect((await readTask(world, u.id))?.stoppedAt).toBeDefined());
 		const afterStop = await readTask(world, u.id);
 		expect(afterStop?.stoppedAt).toBeDefined();
+	});
+
+	it("leaves the store as it was after a tick that holds, so a periodic sample writes only at its transitions", async () => {
+		const world = getDefaultWorld();
+		const registry = new UrakataRegistry(world, reporting());
+		const u = registry.register({ needs: [], id: "quiet", targetCollection: TICKED, description: "a quiet sample", intervalMs: 5, tick: () => undefined });
+		await until(async () => expect((await readTask(world, u.id))?.actuality).toBe(world.tag.key));
+		const merged = vi.spyOn(world.shared.getStore(), "merge");
+		onTestFinished(() => {
+			merged.mockRestore();
+		});
+		const from = u.tickIndex;
+		await until(() => expect(u.tickIndex).toBeGreaterThan(from + 3));
+		expect(merged).not.toHaveBeenCalled();
+		await registry.stop(u.id);
 	});
 
 	it("leaves a prior instance's row unchanged, and registering its id again overwrites it with the current instance", async () => {

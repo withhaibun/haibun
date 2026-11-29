@@ -124,6 +124,15 @@ describe("renderRefAnswer", () => {
 		expect(html).toContain('text="Survey preview"');
 		expect(html).toContain('inline-image="true"');
 	});
+
+	it("renders a record the model names in brackets as a live reference, and leaves other bracketed words as text", () => {
+		const html = renderRefAnswer("The last blip is on [SiteSurvey:ni:///sha-256;ZKA6g5S6i_87X1mbl]'s watch, [as noted], and [Unknown:x] stays.", refs);
+		expect(html).toContain('<shu-ref kind="entity"');
+		expect(html).toContain("ni:///sha-256;ZKA6g5S6i_87X1mbl");
+		expect(html).not.toContain("[SiteSurvey:");
+		expect(html).toContain("[as noted]");
+		expect(html).toContain("[Unknown:x]");
+	});
 });
 
 describe("a renderer for each reference context", () => {

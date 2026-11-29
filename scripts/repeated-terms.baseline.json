@@ -423,7 +423,7 @@
 		"writes a term more than once in place of a constant": 3
 	},
 	"modules/shu/src/page/derivations/markdown-render.ts": {
-		"writes a term more than once in place of a constant": 3
+		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/derivations/pane-kinds.ts": {
 		"writes a term more than once in place of a constant": 16

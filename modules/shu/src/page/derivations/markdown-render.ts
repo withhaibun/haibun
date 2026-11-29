@@ -8,9 +8,9 @@ import MarkdownIt from "markdown-it";
 import DOMPurify from "dompurify";
 import { esc, headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { jsonCarried } from "@haibun/core/lib/domains/json-text.js";
-import { parseRefHref } from "@haibun/core/lib/domains/typed-links.js";
+import { parseRefHref, REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { renderRef, textOf, type TRefContext } from "./markdown.js";
+import { renderRef, textOf, type TRef, type TRefContext } from "./markdown.js";
 
 /** A typed link renders its link text. A typed link without link text (`[:cites](…)`) renders the relation's declared
  *  display name and icon. */
@@ -26,38 +26,71 @@ function displayForLinkText(text: string, refs: TRefContext): string {
 	return definition.icon ? `${definition.icon} ${named}` : named;
 }
 
-/** Installs the reference-link rule: a reference link's `link_open … link_close` tokens, or an image token whose src
- *  names a reference, become one `<shu-ref>`. */
+/** The markdown-it token types the reference rule reads and writes. */
+const TOKEN = { inline: "inline", text: "text", html: "html_inline", image: "image", linkOpen: "link_open", linkClose: "link_close", code: "code_inline" } as const;
+
+/** A record named in brackets, `[Type:id]`, without a link target: the shortcut form of a reference that a model writes in
+ *  place of `[words](#Type:id)`. */
+const BRACKETED = /\[([^[\]\s]+:[^[\]\s]+)\]/g;
+
+/** Returns the parts of a text, each a run of its words or a record it names in brackets where `refs` declares the record's
+ *  type, or undefined where the text doesn't name such a record. */
+export function bracketedRefs(text: string, refs: TRefContext): Array<string | TRef> | undefined {
+	const parts: Array<string | TRef> = [];
+	let from = 0;
+	for (const match of text.matchAll(BRACKETED)) {
+		const ref = parseRefHref(`#${itemAt(match, 1)}`, refs.isType);
+		if (ref?.kind !== REF_DENOTES.individual) continue;
+		if (match.index > from) parts.push(text.slice(from, match.index));
+		parts.push(ref);
+		from = match.index + match[0].length;
+	}
+	if (parts.length === 0) return undefined;
+	if (from < text.length) parts.push(text.slice(from));
+	return parts;
+}
+
+/** Installs the reference-link rule: a reference link's `link_open … link_close` tokens, an image token whose src names a
+ *  reference, or a record a text names in brackets, become one `<shu-ref>` each. */
 export function refLinksPlugin(md: MarkdownIt, refs: TRefContext): void {
 	md.core.ruler.push("shu_ref_links", (state) => {
+		const tokenOf = (type: string, content: string) => {
+			const tok = new state.Token(type, "", 0);
+			tok.content = content;
+			return tok;
+		};
 		for (const block of state.tokens) {
-			if (block.type !== "inline" || !block.children) continue;
+			if (block.type !== TOKEN.inline || !block.children) continue;
 			const children = block.children;
 			for (let i = 0; i < children.length; i++) {
 				const token = itemAt(children, i);
-				if (token.type === "image") {
+				if (token.type === TOKEN.text) {
+					const parts = bracketedRefs(token.content, refs);
+					if (parts === undefined) continue;
+					const made = parts.map((part) => (typeof part === "string" ? tokenOf(TOKEN.text, part) : tokenOf(TOKEN.html, renderRef(part))));
+					children.splice(i, 1, ...made);
+					i += made.length - 1;
+					continue;
+				}
+				if (token.type === TOKEN.image) {
 					const ref = parseRefHref(token.attrGet("src"), refs.isType);
 					if (!ref) continue;
 					const alt = token.children?.map((child) => child.content).join("") || token.content;
-					const tok = new state.Token("html_inline", "", 0);
-					tok.content = renderRef(ref, alt ? displayForLinkText(alt, refs) : undefined, true);
-					children.splice(i, 1, tok);
+					children.splice(i, 1, tokenOf(TOKEN.html, renderRef(ref, alt ? displayForLinkText(alt, refs) : undefined, true)));
 					continue;
 				}
-				if (token.type !== "link_open") continue;
+				if (token.type !== TOKEN.linkOpen) continue;
 				const ref = parseRefHref(token.attrGet("href"), refs.isType);
 				if (!ref) continue;
 				let j = i + 1;
 				let text = "";
 				for (; j < children.length; j++) {
 					const child = itemAt(children, j);
-					if (child.type === "link_close") break;
-					if (child.type === "text" || child.type === "code_inline") text += child.content;
+					if (child.type === TOKEN.linkClose) break;
+					if (child.type === TOKEN.text || child.type === TOKEN.code) text += child.content;
 				}
 				if (j >= children.length) continue; // an unbalanced link stays as it is
-				const tok = new state.Token("html_inline", "", 0);
-				tok.content = renderRef(ref, text ? displayForLinkText(text, refs) : undefined);
-				children.splice(i, j - i + 1, tok);
+				children.splice(i, j - i + 1, tokenOf(TOKEN.html, renderRef(ref, text ? displayForLinkText(text, refs) : undefined)));
 			}
 		}
 	});
