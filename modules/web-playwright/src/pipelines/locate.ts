@@ -2,15 +2,39 @@
 import type { Locator } from "playwright";
 import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { OK, type TActionResult, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
-import type { TPageLocator } from "../domains/web-playwright.js";
+import { NTH_OF, ROLE_NAMED, TARGET_ORDINAL, type TLocatorMode, type TPageLocator } from "../domains/web-playwright.js";
 import { locatorOf } from "../derivations/locators.js";
 import type { TPageScope } from "./browser-session.js";
 
 /** The Playwright locator of a value, from the method a row of `PAGE_LOCATORS` names and the prefix it takes, matching the
- *  element's whole text where `exact` holds. */
-export function locateWith(scope: TPageScope, { method, prefix }: TPageLocator, value: string, exact: boolean): Locator {
-	const locate = scope[method].bind(scope) as (argument: string, options?: { exact: boolean }) => Locator;
+ *  element's whole text where `exact` holds. A value that opens with a position, `first of`, `last of` or `<n> of`, locates
+ *  the element at that position among those the rest locates. */
+export function locateWith(scope: TPageScope, mode: Pick<TLocatorMode, "method" | "prefix">, value: string, exact: boolean): Locator {
+	// A page's text can open with the words of an ordinal, so a text target is the text alone.
+	if (mode.method === TEXT_METHOD) return locateAll(scope, mode, value, exact);
+	if (value.startsWith(TARGET_ORDINAL.first)) return locateAll(scope, mode, value.slice(TARGET_ORDINAL.first.length), exact).first();
+	if (value.startsWith(TARGET_ORDINAL.last)) return locateAll(scope, mode, value.slice(TARGET_ORDINAL.last.length), exact).last();
+	const nth = NTH_OF.exec(value);
+	if (nth !== null) return locateAll(scope, mode, value.slice(nth[0].length), exact).nth(Number(nth[1]) - 1);
+	return locateAll(scope, mode, value, exact);
+}
+
+/** The method that locates a page's text, whose value doesn't state a position. */
+const TEXT_METHOD = "getByText";
+
+/** Every element a page target's value locates, by the row of `PAGE_LOCATORS` its domain selects. */
+function locateAll(scope: TPageScope, { method, prefix }: Pick<TLocatorMode, "method" | "prefix">, value: string, exact: boolean): Locator {
+	if (method === "getByRole") return locateRole(scope, value);
+	const locate = scope[method as TPageLocator["method"]].bind(scope) as (argument: string, options?: { exact: boolean }) => Locator;
 	return exact ? locate(`${prefix}${value}`, { exact }) : locate(`${prefix}${value}`);
+}
+
+/** Locates by an ARIA role, and by the accessible name a role target states after `ROLE_NAMED`, as `article named The dough`, of
+ *  which the element's name holds the words. */
+function locateRole(scope: TPageScope, value: string): Locator {
+	const at = value.indexOf(ROLE_NAMED);
+	const role = (at === -1 ? value : value.slice(0, at)) as Parameters<TPageScope["getByRole"]>[0];
+	return at === -1 ? scope.getByRole(role) : scope.getByRole(role, { name: value.slice(at + ROLE_NAMED.length) });
 }
 
 /** The Playwright locator of a page target, from the row of `PAGE_LOCATORS` its domain selects. */

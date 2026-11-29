@@ -9,7 +9,7 @@
 import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { type TemplateResult, html } from "lit";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import type { TViewQuery } from "../domains/view-query.js";
 
@@ -61,7 +61,7 @@ export class ShuSearchSummary extends ShuElement<typeof EmptyStateSchema> {
 	};
 
 	render(): TemplateResult {
-		return html`<button class="dismiss-btn" title="Remove" @click=${this.onDismiss}>x</button><span class="search-summary-text">${this.query ? describeSearch(this.query) : ""}</span>`;
+		return html`<button class="dismiss-btn" title=${DISMISS_LABEL} aria-label=${DISMISS_LABEL} @click=${this.onDismiss}>x</button><span class="search-summary-text">${this.query ? describeSearch(this.query) : ""}</span>`;
 	}
 }
 

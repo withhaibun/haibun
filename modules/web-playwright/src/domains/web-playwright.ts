@@ -5,7 +5,17 @@ import { RecordSchema, RecordsSchema } from "@haibun/core/lib/domains/json-text.
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { z } from "zod";
-import { DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_STRING, DOMAIN_TEXT, createEnumDomainDefinition, globSource, NameSchema, unionDomainKey } from "@haibun/core/lib/domains/domains.js";
+import {
+	DOMAIN_BOOLEAN,
+	DOMAIN_LINK,
+	DOMAIN_NUMBER,
+	DOMAIN_STRING,
+	DOMAIN_TEXT,
+	createEnumDomainDefinition,
+	globSource,
+	NameSchema,
+	unionDomainKey,
+} from "@haibun/core/lib/domains/domains.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import {
 	Access,
@@ -42,7 +52,7 @@ export const DOMAIN_PAGE_LOCATOR = "page-locator";
 export const DOMAIN_PAGE_TEST_ID = "page-test-id";
 const DOMAIN_PAGE_LABEL = "page-label";
 export const DOMAIN_PAGE_PLACEHOLDER = "page-placeholder";
-const DOMAIN_PAGE_ROLE = "page-role";
+export const DOMAIN_PAGE_ROLE = "page-role";
 const DOMAIN_PAGE_TITLE = "page-title";
 const DOMAIN_PAGE_ALT_TEXT = "page-alt-text";
 /** Text a page shows, located by `getByText` with an exact match. */
@@ -101,6 +111,8 @@ export type TBrowserPages = {
 	matches(mode: TLocatorMode, target: string): Promise<number>;
 	/** Whether the first element the target locates shows, right now: false where it is detached, hidden, or not there. */
 	isVisible(mode: TLocatorMode, target: string): Promise<boolean>;
+	/** Whether the first element the target locates holds the keyboard's focus, right now: false where it isn't there. */
+	isFocused(mode: TLocatorMode, target: string): Promise<boolean>;
 	/** The first element's text, or undefined where the element isn't there or its text is empty. */
 	textOf(mode: TLocatorMode, target: string): Promise<string | undefined>;
 	/** Checks the first element's text against the expected value at the page: `operator` is one of is, contains,
@@ -168,8 +180,9 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 			maxBytes: TEXT_MAX_BYTES,
 			read: async (subject, world) => emptyOr(await webPagesOf(world, subject).valueOf(modeFor(subject), String(subject))),
 		},
+		focused: { domain: DOMAIN_BOOLEAN, maxBytes: 8, read: (subject, world) => webPagesOf(world, subject).isFocused(modeFor(subject), String(subject)) },
 		visible: {
-			domain: "boolean",
+			domain: DOMAIN_BOOLEAN,
 			maxBytes: 8,
 			read: (subject, world) => webPagesOf(world, subject).isVisible(modeFor(subject), String(subject)),
 			evaluate: async (subject, operator, expected, world) => {
@@ -335,6 +348,13 @@ export const DOMAIN_HTTP_METHOD = "http-method";
 export const DOMAIN_HTTP_METHOD_WITH_BODY = "http-method-with-body";
 export const DOMAIN_HTTP_METHOD_WITHOUT_BODY = "http-method-without-body";
 export const DOMAIN_FIND_WAY = "page-find-way";
+/** What separates a role target's role from the accessible name it reads, as `article named The dough`. */
+export const ROLE_NAMED = " named ";
+/** The positions a page target states before its value, as `last of claims-made-by`, among the elements its value locates: the
+ *  first, the last, or the nth counted from 1 (`2 of`). */
+export const TARGET_ORDINAL = { first: "first of ", last: "last of " } as const;
+/** A page target's value that states its position, `<n> of `, counted from 1. */
+export const NTH_OF = /^(\d+) of /;
 /** The fate of the requests a page makes to a URL: refused, held without a response, or allowed. */
 export const REQUEST_STATE = { blocked: "blocked", unanswered: "unanswered", allowed: "allowed" } as const;
 export const DOMAIN_REQUEST_STATE = "request-state";
@@ -553,7 +573,12 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		properties: locatorRowProperties(DOMAIN_PAGE_PLACEHOLDER),
 		description: "Playwright getByPlaceholder selector (placeholder text)",
 	},
-	{ selectors: [DOMAIN_PAGE_ROLE], schema: locatorSchema, properties: locatorRowProperties(DOMAIN_PAGE_ROLE), description: "Playwright getByRole selector (ARIA role)" },
+	{
+		selectors: [DOMAIN_PAGE_ROLE],
+		schema: locatorSchema,
+		properties: locatorRowProperties(DOMAIN_PAGE_ROLE),
+		description: "An ARIA role, and the accessible name it reads after ` named `, as `article named The dough` (Playwright getByRole)",
+	},
 	{ selectors: [DOMAIN_PAGE_TITLE], schema: locatorSchema, properties: locatorRowProperties(DOMAIN_PAGE_TITLE), description: "Playwright getByTitle selector (title attribute)" },
 	{
 		selectors: [DOMAIN_PAGE_ALT_TEXT],

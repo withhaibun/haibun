@@ -143,7 +143,8 @@ export const SHU_TEST_IDS = {
 		BODY_READING: "body-reading-switch",
 		REF_SECTION: "ref-section",
 		ENTITY_STUB: "entity-stub",
-		EDGE_TARGET_FIRST: "edge-target-first",
+		/** The prefix of an edge target's link, which `edgeTestId` completes with the edge's relation. */
+		EDGE: "edge-",
 		SPINNER: "spinner",
 		ANNOTATED_BODY: "annotated-body",
 		/** The passage the annotated body shows selected, which holds the keyboard's focus. */
@@ -374,3 +375,6 @@ export const PANES = {
 	DOCUMENT: paneTestId(SHU_TAG.DOCUMENT_COLUMN),
 	AFFORDANCES: paneTestId(SHU_TAG.AFFORDANCES_PANEL),
 } as const;
+
+/** The test id of a link to an edge's target, by the edge's relation, such as `edge-references`. */
+export const edgeTestId = (rel: string): string => `${SHU_TEST_IDS.COLUMN_BROWSER.EDGE}${rel}`;

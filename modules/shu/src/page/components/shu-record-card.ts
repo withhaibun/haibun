@@ -221,7 +221,10 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const id = model.address.id;
 		const place = this.place;
 		const zone = readerZone();
-		return html`<article class="card ${this.selected ? "selected" : ""}" data-testid="${ids.ROOT}-${id}" tabindex="0" @click=${this.#onPress} @keydown=${this.#onKey}>
+		// A card is an article named by its headline, or by its body where it doesn't hold one, so a reader's assistive technology
+		// states which record it is, and a step finds it by its role and that name.
+		const name = model.headline ?? model.body?.text;
+		return html`<article class="card ${this.selected ? "selected" : ""}" aria-label=${name ?? nothing} data-testid="${ids.ROOT}-${id}" tabindex="0" @click=${this.#onPress} @keydown=${this.#onKey}>
 			<header class="card-header">
 				${model.actor === undefined ? nothing : slotTpl(model.actor)}
 				${model.scope === undefined ? nothing : html`<span class="scope">${slotTpl(model.scope)}</span>`}

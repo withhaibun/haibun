@@ -70,6 +70,8 @@ export const DOMAIN_GLOB = "glob";
 export const DOMAIN_TITLE = "title";
 /** An argument in a call to a waypoint, for a placeholder in the waypoint's outcome pattern. */
 export const DOMAIN_WAYPOINT_ARGUMENT = "waypoint-argument";
+/** The domain of a property that is true or false, such as whether an element shows. */
+export const DOMAIN_BOOLEAN = "boolean";
 /** A universal rule, `{x: D} where B, H`: its variable, its domain, its body and its head. */
 export const DOMAIN_UNIVERSAL = "universal";
 export const UNIVERSAL = /^\{(\w+):\s*([^}]+)\} where (.+), (.+)$/;

@@ -2,6 +2,7 @@
  * it, so a comparison of an element's text is checked at the page and only the verdict and the byte length cross to
  * Node. Every read runs inside the session's scope, so a statement the `in {container}, {what}` combinator scopes finds
  * its elements within the container, an iframe included. */
+import { locateWith } from "./locate.js";
 import type { Locator, Page } from "playwright";
 import { globSource } from "@haibun/core/lib/domains/domains.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -15,10 +16,7 @@ const TIMEOUT_ERROR = "TimeoutError";
 export const timedOut = (error: unknown): boolean => error instanceof Error && error.name === TIMEOUT_ERROR;
 
 /** The locator of the target, found the way the domain's row of `PAGE_LOCATORS` locates. */
-function locate(scope: TPageScope, mode: TLocatorMode, target: string): Locator {
-	const method = scope[mode.method as "locator"].bind(scope) as (argument: string, options?: { exact: boolean }) => Locator;
-	return mode.exact ? method(`${mode.prefix}${target}`, { exact: true }) : method(`${mode.prefix}${target}`);
-}
+const locate = (scope: TPageScope, mode: TLocatorMode, target: string): Locator => locateWith(scope, mode, target, mode.exact);
 
 /** The page of the tab the subject numbers, or undefined where that tab is absent: a read never opens one. */
 async function pageOfTab(session: BrowserSession, world: TWorld, tab: number): Promise<Page | undefined> {
@@ -42,6 +40,7 @@ export function browserPages(session: BrowserSession, world: TWorld): TBrowserPa
 	return {
 		matches: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).count()),
 		isVisible: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).first().isVisible()),
+		isFocused: async (mode, target) => (await atFirst(mode, target, (element) => element.matches(":focus"))) === true,
 		textOf: async (mode, target) => await atFirst(mode, target, (element) => element.textContent ?? undefined),
 		checkText: async (mode, target, operator, expected): Promise<TTextVerdict | undefined> => {
 			// A glob is given as its text; the page checks the comparison, and only the verdict and the length cross.

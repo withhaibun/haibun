@@ -10,6 +10,7 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { ROLE_NAMED } from "./domains/web-playwright.js";
 import { HTTP_REQUEST_LABEL } from "@haibun/core/lib/domains/resources.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
@@ -50,9 +51,9 @@ afterAll(async () => {
 
 describe("connect to the browser at {endpoint}", () => {
 	it("acts on the one page the connected browser holds open, doesn't record its browsing, and leaves it open", { timeout: 30_000 }, async () => {
-		const feature = `connect to the browser at "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\nset web page target as page-locator to "body"\nvariable web page target.text contains "pressed"\ntake an accessibility snapshot\nset the button as page-locator to "button"\nin the button, take an accessibility snapshot\n`;
+		const feature = `connect to the browser at "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\nset web page target as page-locator to "body"\nvariable web page target.text contains "pressed"\ntake an accessibility snapshot\nset the button as page-locator to "button"\nin the button, take an accessibility snapshot\nset the pressed button as page-role to "button${ROLE_NAMED}pressed"\nvariable the pressed button.text is "pressed"\nvariable the pressed button.focused is "true"\nset the last element as page-locator to "last of body > *"\nvariable the last element.text is "pressed"\n`;
 		const res = await passWithDefaults([{ path: "/features/connect.feature", content: feature }], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
-		expect(res.ok).toBe(true);
+		expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 
 		expect(ownersPage.isClosed(), "the owner's page is still open after the feature ends").toBe(false);
 		expect(await ownersPage.textContent("button"), "the click landed on the owner's page").toBe("pressed");

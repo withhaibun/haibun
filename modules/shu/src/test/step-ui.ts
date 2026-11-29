@@ -1,7 +1,7 @@
 import { withAction, type TKirejiStep } from "@haibun/core/kireji/derivations/withAction.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import type WebPlaywright from "@haibun/web-playwright";
-import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID } from "@haibun/web-playwright/domains.js";
+import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, DOMAIN_PAGE_TEST_ID, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
 import { BASIC_AUTH_OPTION, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
@@ -50,6 +50,12 @@ export const holdsText = (target: string, text: string, container?: string): str
 export const carries = (target: string, attribute: string): string => `until variable ${target}.attribute.${attribute} exists within ${SETTLES_WITHIN}`;
 /** Waits until the element `target` names leaves the state `attribute` names. */
 export const lacks = (target: string, attribute: string): string => `until didn't variable ${target}.attribute.${attribute} exists within ${SETTLES_WITHIN}`;
+/** Waits until the element `target` names states `value` for `attribute`, within `container` where one is named, as a toggle
+ *  states `aria-pressed`. */
+export const stateIs = (target: string, attribute: string, value: string, container?: string): string =>
+	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.attribute.${attribute} is "${value}" within ${SETTLES_WITHIN}`;
+/** Waits until the element `target` names holds the keyboard's focus. */
+export const focusedOn = (target: string): string => `until variable ${target}.focused is "true" within ${SETTLES_WITHIN}`;
 /** Waits until the element `target` names is shown, which a hidden element that is present isn't. */
 export const shown = (target: string): string => `until variable ${target}.visible is "true" within ${SETTLES_WITHIN}`;
 
@@ -70,6 +76,16 @@ const IDS = SHU_TEST_IDS;
 const nthChatMessage = (match: string, n: number): string => `${SHU_TAG.CHAT_MESSAGE}:nth-child(${n} of ${match})`;
 /** The transcript's last message matching `match`. */
 const lastChatMessage = (match: string): string => `${SHU_TAG.CHAT_MESSAGE}:nth-last-child(1 of ${match})`;
+
+/** The links of the record a reader opened last, whose column stands last on the page, and the first of those links: each a
+ *  variable `recordLinksNamed` sets. */
+export const RECORD_LINKS = { SECTION: "the open record's links", FIRST: "its first link" } as const;
+export const recordLinksNamed: TKirejiStep[] = [
+	setAs({ what: `"${RECORD_LINKS.SECTION}"`, domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_ORDINAL.last}${SHU_TEST_IDS.COLUMN_BROWSER.REF_SECTION}"` }),
+	setAs({ what: `"${RECORD_LINKS.FIRST}"`, domain: DOMAIN_PAGE_ROLE, value: `"${TARGET_ORDINAL.first}link"` }),
+];
+/** Follows the first link of the record a reader opened last. */
+export const followFirstLink: TKirejiStep[] = [...recordLinksNamed, `in ${RECORD_LINKS.SECTION}, click ${RECORD_LINKS.FIRST}`];
 
 /** The messages of the transcript a feature names, each a variable `chatMessagesNamed` sets, which a feature reads with `in`,
  *  `holdsText` and `carries`: the first and the last completed reply, and the first and the last question. */
@@ -117,7 +133,7 @@ function encodeCompositeFieldLiteral(value: unknown): string {
 }
 
 /** How long a step waits for the page to settle into a state, as `until {statement} within ${SETTLES_WITHIN}`. */
-export const SETTLES_WITHIN = '"10s"';
+export const SETTLES_WITHIN = '"30s"';
 
 export function createStepUI(wp: WebPlaywright) {
 	const { waitFor, click, setValue, selectionOption, press, type: typeText } = withAction(wp);

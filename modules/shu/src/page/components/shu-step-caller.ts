@@ -25,7 +25,7 @@ import { phraseParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { getConcernCatalog } from "../controllers/catalog-controller.js";
 import { listRecords } from "../controllers/read-controller.js";
@@ -556,7 +556,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		// The host carries the outcome's test id, so a driver reads it from the history.
 		if (call.executed) this.dataset.testid = this.#testId(refusal === undefined ? "step-result" : "step-error");
 		return html`<div class="step-caller" data-testid=${`step-caller-${this.step}`}>
-			${call.executed ? html`<button type="button" class="dismiss-btn" title="Remove" @click=${() => this.remove()}>x</button>` : nothing}
+			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} aria-label=${DISMISS_LABEL} @click=${() => this.remove()}>x</button>` : nothing}
 			${this.auto ? nothing : this.#renderForm(desc)}
 			${this.#entailmentTpl()}
 			${call.calling ? html`<div class="loading" data-testid=${this.#testId("step-loading")}>loading...</div>` : nothing}

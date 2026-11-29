@@ -54,6 +54,7 @@ import {
 	DOMAIN_VARIABLE_VALUE,
 	DOMAIN_TEMPLATE,
 	DOMAIN_WAYPOINT_ARGUMENT,
+	DOMAIN_BOOLEAN,
 	DOMAIN_UNIVERSAL,
 	UNIVERSAL,
 	DOMAIN_LINE_COMMENT,
@@ -191,7 +192,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 						.lstatToIFile(String(subject))
 						.then((file) => file.size),
 			},
-			exists: { domain: "boolean", maxBytes: 8, read: (subject, world) => Promise.resolve(storageFilesOf(world, subject).exists(String(subject))) },
+			exists: { domain: DOMAIN_BOOLEAN, maxBytes: 8, read: (subject, world) => Promise.resolve(storageFilesOf(world, subject).exists(String(subject))) },
 			mediaType: { domain: DOMAIN_STRING, maxBytes: 256, read: (subject) => Promise.resolve(mediaTypeForPath(String(subject))) },
 		},
 	},

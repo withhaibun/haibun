@@ -42,7 +42,7 @@ import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { titlePane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { pageAddress } from "../controllers/hash-controller.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { edgeTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { counted, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -199,7 +199,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private edges: EdgeData[] = [];
 	private incomingCount: TCounted = counted(0);
 	private predicateLinkCount = 0;
-	private edgeTargetCount = 0;
 	/** Whether the enclosing column pane is the active column. A column outside a pane, as a unit test's, stays active. */
 	#paneActive = true;
 	readonly #observers = new ObserverController(this);
@@ -397,9 +396,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return this.state.individualId ? [anIndividual(this.state.persistedAs, this.state.individualId)] : null;
 	}
 
-	/** The first edge target is the one the reader follows next, so it is testable only on the active column: with several columns
-	 *  open, a stamp on every column's first target is ambiguous. The enclosing pane reflects its active state to the `active`
-	 *  attribute; a change re-renders this column so the stamp follows the active column. */
+	/** The record's steps are offered on the active column. The enclosing pane reflects its active state to the `active` attribute,
+	 *  and a change re-renders this column. */
 	protected override onConnected(): void {
 		const pane = this.closest(SHU_TAG.COLUMN_PANE) as HTMLElement | null;
 		if (pane === null) return;
@@ -415,7 +413,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	render(): TemplateResult {
 		const { loading, persistedAs, individualId } = this.state;
 		this.predicateLinkCount = 0;
-		this.edgeTargetCount = 0;
 
 		if (loading) {
 			const { individualId: vid, persistedAs: lbl } = this.state;
@@ -542,11 +539,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		});
 	}
 
-	/** Render an edge target as a link to it. */
+	/** Render an edge target as a link to it, which carries the test id of its edge's relation. */
 	private renderEdgeTarget(target: VertexData, edgeType: string): TShown {
-		const testId = this.#paneActive && this.edgeTargetCount === 0 ? SHU_TEST_IDS.COLUMN_BROWSER.EDGE_TARGET_FIRST : undefined;
-		this.edgeTargetCount++;
-		return linkTpl(this.edgeTargetHref(edgeType, target), instanceLabel(target), { testId });
+		return linkTpl(this.edgeTargetHref(edgeType, target), instanceLabel(target), { testId: edgeTestId(edgeType) });
 	}
 
 	/** The address of an edge's target, typed by the edge's range where it names one type and by the target otherwise. */
