@@ -28,6 +28,7 @@ import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { DOMAIN_LINK, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { UNPROVEN_REFUSAL } from "@haibun/core/lib/steps/pipelines/gate.js";
 
 const PAGE = `<title>attached</title><button onclick="this.textContent='pressed'">press me</button><input aria-label="note" oninput="document.getElementById('echo').textContent=this.value"><p id="echo"></p>`;
 
@@ -131,7 +132,7 @@ describe("the browser relay", () => {
 			`accept authority from "extension" for "${WEB_PLAYWRIGHT_ACTIONS.attach}"`,
 			'accept authority from "reader" for "Read:public"',
 			`accept authority from "another extension" for "${WEB_PLAYWRIGHT_ACTIONS.attach}"`,
-			`an extension attaching at "${base}", signed by "nobody", is refused for "not a call this caller may make"`,
+			`an extension attaching at "${base}", signed by "nobody", is refused for "${UNPROVEN_REFUSAL}"`,
 			`an extension attaching at "${base}", signed by "reader", is refused for "doesn't hold a grant for ${WEB_PLAYWRIGHT_ACTIONS.attach}"`,
 			`the person's extension attaches their tab at "${base}", signed by "extension"`,
 			`an extension attaching at "${base}", signed by "another extension", is refused for "a browser is already attached"`,

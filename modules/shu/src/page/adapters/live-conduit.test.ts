@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { requiredActionOf } from "../controllers/registry-controller.js";
 import "fake-indexeddb/auto";
-import { ACTION_BEGIN, authorityRefusal, notFromActuality, REFUSED_INVOCATION } from "@haibun/core/lib/rpc-wire.js";
+import { ACTION_BEGIN, authorityRefusal, notFromActuality, REFUSED_INVOCATION, refusalCarried } from "@haibun/core/lib/rpc-wire.js";
 import { openPageAuthority, pageMay } from "../authority/controllers/page-authority-controller.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { reads, acts, type TLink } from "../domains/links.js";
@@ -148,6 +148,20 @@ describe("a server that does not respond", () => {
 			);
 			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: "no such step" }, 422));
 			await expect(installServedConduit("", requiredActionOf).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow("no such step");
+		} finally {
+			globalThis.fetch = fetchWas;
+		}
+	});
+
+	it("states what the page was doing ahead of actuality's refusal, and keeps the refusal's remedy", async () => {
+		const fetchWas = globalThis.fetch;
+		const remedy = { do: "request", action: "Read:private" } as const;
+		try {
+			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: `${SHOW_STEPS_METHOD}: capability Read:private required`, remedy }, 403));
+			const refused = await installServedConduit("", requiredActionOf)
+				.follow(reads(SHOW_STEPS_METHOD), "read Note:n1", z.unknown())
+				.catch((err: unknown) => refusalCarried(err));
+			expect(refused).toMatchObject({ error: `read Note:n1: ${SHOW_STEPS_METHOD}: capability Read:private required`, remedy });
 		} finally {
 			globalThis.fetch = fetchWas;
 		}

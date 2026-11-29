@@ -18,6 +18,7 @@ import type { TRuntime, TWorld } from "@haibun/core/lib/world.js";
 import type { IAuthorityVerifier, TAuthorityEvidence, TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
+import { UNPROVEN_REFUSAL } from "@haibun/core/lib/steps/pipelines/gate.js";
 
 const READER = "did:key:zReader";
 const ACTION = "note.grant";
@@ -201,11 +202,9 @@ describe("a route that requires an action", () => {
 	it("refuses a request that doesn't present authority, and one whose proof fails, 403, naming why, so a browser keeps its sign-in", async () => {
 		const unproven = await held([])();
 		expect(unproven.status).toBe(403);
-		expect(await unproven.json()).toEqual({ error: "/held/one: not a call this caller may make" });
+		expect(await unproven.json()).toEqual({ error: `/held/one: ${UNPROVEN_REFUSAL}` });
 		const ownKeyOnly = await held([])(signedRequest(DELEGATIONS_READ_ACTION).headers);
-		expect(await ownKeyOnly.json(), "a key without a delegated action receives the refusal of a caller without a proof").toEqual({
-			error: "/held/one: not a call this caller may make",
-		});
+		expect(await ownKeyOnly.json(), "a key without a delegated action receives the refusal of a caller without a proof").toEqual({ error: `/held/one: ${UNPROVEN_REFUSAL}` });
 		const failed = await held([])(signedRequest("note.revoke").headers);
 		expect(failed.status).toBe(REFUSED_INVOCATION);
 		expect(await failed.json()).toEqual({ error: "/held/one: the presented authority failed verification: not this one", remedy: RELOAD.authority });

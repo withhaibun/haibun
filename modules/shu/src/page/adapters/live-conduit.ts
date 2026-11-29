@@ -15,6 +15,7 @@ import {
 	authorityFailed,
 	parsedAnswer,
 	refusalCarried,
+	RefusedCall,
 } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { buildRpcCall } from "@haibun/core/lib/transport/adapters/rpc-call.js";
@@ -52,17 +53,17 @@ export class LiveConduit implements TConduit {
 		private readonly under: readonly number[] | undefined,
 	) {}
 
-	async follow<S extends z.ZodType>(link: TLink, _why: string, schema: S): Promise<z.output<S>> {
+	async follow<S extends z.ZodType>(link: TLink, why: string, schema: S): Promise<z.output<S>> {
 		const inReply = link.askedIn === undefined ? {} : { askedIn: link.askedIn };
 		const res = await this.post(link.method, { method: link.method, params: argumentsOf(link), under: this.underOf(link), asks: link.asks, ...inReply });
-		return parsedAnswer(link.method, res.url, schema, await this.answerOf(link.method, res));
+		return parsedAnswer(link.method, res.url, schema, await this.answerOf(link.method, res, why));
 	}
 
 	async followStream(link: TLink, onChunk: (chunk: TStreamChunk) => void, opts: { why: string; signal?: AbortSignal; onStart?: () => void }): Promise<void> {
 		opts.onStart?.();
 		const res = await this.post(link.method, { method: link.method, params: argumentsOf(link), under: this.underOf(link), stream: true, asks: link.asks }, opts.signal);
 		// A refused stream returns its refusal, as any refused call does.
-		if (!res.ok) await this.answerOf(link.method, res);
+		if (!res.ok) await this.answerOf(link.method, res, opts.why);
 		if (!res.body) throw new Error(`${link.method}: stream RPC didn't return a body`);
 		for await (const chunk of readNdjson<TStreamChunk>(res.body)) {
 			if (chunk.error) throw new Error(chunk.error);
@@ -113,14 +114,17 @@ export class LiveConduit implements TConduit {
 		}
 	}
 
-	/** Returns actuality's response to a call, or throws the refusal it states. Authority that actuality refused as failing
+	/** Returns actuality's response to a call, or throws the refusal it states, after what the page was doing, `why`, so a reader
+	 *  of the refusal reads what the page tried as well as why actuality refused it. Authority that actuality refused as failing
 	 *  verification, as revoked or lapsed authority is, is let go, so later calls are made without it. */
-	private async answerOf(method: string, res: Response): Promise<unknown> {
+	private async answerOf(method: string, res: Response, why: string): Promise<unknown> {
 		try {
 			return await answerBody(method, res);
 		} catch (err) {
-			if (authorityFailed(refusalCarried(err))) this.source.forgetAuthority();
-			throw err;
+			const refusal = refusalCarried(err);
+			if (refusal === undefined) throw err;
+			if (authorityFailed(refusal)) this.source.forgetAuthority();
+			throw new RefusedCall({ ...refusal, error: `${why}: ${refusal.error}` });
 		}
 	}
 
@@ -132,6 +136,6 @@ export class LiveConduit implements TConduit {
 	private async beginAction(why: string): Promise<number[]> {
 		// `action.begin` is part of the group: it allocates the place its calls act under.
 		const res = await this.post(ACTION_BEGIN, { method: ACTION_BEGIN, params: { why }, asks: "act" });
-		return ActionBeganSchema.parse(await this.answerOf(ACTION_BEGIN, res)).seqPath;
+		return ActionBeganSchema.parse(await this.answerOf(ACTION_BEGIN, res, why)).seqPath;
 	}
 }
