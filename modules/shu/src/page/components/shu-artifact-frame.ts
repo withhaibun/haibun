@@ -5,6 +5,7 @@
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { shownOrReported } from "../controllers/artifact-controller.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
@@ -194,10 +195,12 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 	};
 
 	render(): TemplateResult {
-		// A frame is a figure, an artifact with its caption, which names it where it holds one.
-		return html`<div class="frame" role="figure" aria-label=${this.caption === "" ? nothing : this.caption}><div class=${this.caption === "" ? "caption bare" : "caption"}>${this.caption === "" ? nothing : html`<span>${this.caption}</span>`}${this.renderTapUndoButtons()}</div>
+		// A frame is a figure, an artifact named by its caption, or by its image's name where the caption is empty. Expanded, it is a
+		// modal dialog of the same name, since it shows in the top layer over the document.
+		const name = this.caption !== "" ? this.caption : this.querySelector("img")?.alt;
+		return html`<div class="frame" role=${this.expanded ? "dialog" : "figure"} aria-modal=${this.expanded ? "true" : nothing} aria-label=${name === undefined || name === "" ? nothing : name}><div class=${this.caption === "" ? "caption bare" : "caption"}>${this.caption === "" ? nothing : html`<span>${this.caption}</span>`}${this.renderTapUndoButtons()}</div>
 			<div class="content" @click=${this.onContentClick}><slot></slot></div>
-			<div class="step-caption">${this.stepText}</div></div>`;
+			${this.expanded ? html`<div class="step-caption" data-testid=${SHU_TEST_IDS.DOCUMENT.STEP_CAPTION}>${this.stepText}</div>` : nothing}</div>`;
 	}
 }
 

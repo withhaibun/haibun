@@ -9,6 +9,7 @@ import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { splitDocumentBlocks, finalizeBlocks, blocksByEvent, blockIndexForHeading, type TArtifactResolver, type TDocBlock } from "./document-blocks.js";
 import { withHeadingAnchors } from "./markdown-render.js";
+import { screenshotLabel } from "../../domains/elements.js";
 
 /** The prefix of a document that names one page of actuality: none. */
 const NO_PAGE = "";
@@ -72,6 +73,12 @@ describe("finalizeBlocks", () => {
 		expect(row.className).toBe("thumb-row");
 		// A holder as the grid child would nest a step's frames in one cell, so every child must be a frame.
 		expect(Array.from(row.children).map((c) => c.tagName.toLowerCase())).toEqual(["shu-artifact-frame", "shu-artifact-frame", "shu-artifact-frame"]);
+	});
+	it("names each screenshot by its position among the page's, counted from 1", () => {
+		const html = `<div class="feature-artifacts" data-ids="img1"></div><div class="feature-artifacts" data-ids="img2"></div><div class="feature-artifacts" data-ids="img3"></div>`;
+		const tpl = document.createElement("template");
+		tpl.innerHTML = itemAt(finalizeBlocks(splitDocumentBlocks(html), resolver, NO_PAGE), 0).html;
+		expect(Array.from(tpl.content.querySelectorAll("shu-artifact-frame img")).map((img) => img.getAttribute("alt"))).toEqual([1, 2, 3].map(screenshotLabel));
 	});
 	it("spreads a multi-artifact holder (one step, several screenshots) into one tile per frame", () => {
 		const out = finalizeBlocks(splitDocumentBlocks(`<div class="feature-artifacts" data-ids="img1,img2"></div>`), resolver, NO_PAGE);

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { ShuArtifactFrame } from "./shu-artifact-frame.js";
 import "./shu-artifact-frame.js";
-import { SHU_EVENT } from "../../domains/elements.js";
+import { SHU_EVENT, screenshotLabel } from "../../domains/elements.js";
 
 const STEP = "the import authority's signing identity is created";
 const stepCaption = (frame: Element) => (frame.shadowRoot as ShadowRoot).querySelector(".step-caption")?.textContent;
@@ -25,7 +25,7 @@ const stamped = `<div class="thumb-row"><shu-artifact-frame class="thumb" data-s
 describe("shu-artifact-frame fullscreen step caption", () => {
 	it("shows the caption the column sets while fullscreen, and clears it on exit", async () => {
 		const frame = await frameIn(stamped);
-		expect(stepCaption(frame)).toBe(""); // not fullscreen
+		expect(stepCaption(frame), "a frame shows its caption only while expanded").toBeUndefined();
 		await toggleFullscreen(frame);
 		expect(frame.classList.contains("fullscreen")).toBe(true);
 		frame.showStep(STEP);
@@ -33,7 +33,16 @@ describe("shu-artifact-frame fullscreen step caption", () => {
 		expect(stepCaption(frame)).toBe(STEP);
 		await toggleFullscreen(frame);
 		expect(frame.classList.contains("fullscreen")).toBe(false);
-		expect(stepCaption(frame)).toBe("");
+		expect(stepCaption(frame), "and the caption goes with the expansion").toBeUndefined();
+	});
+
+	it("is a figure named by its image, and a modal dialog of the same name while fullscreen", async () => {
+		const frame = await frameIn(`<shu-artifact-frame class="thumb"><img src="x.png" alt="${screenshotLabel(1)}" /></shu-artifact-frame>`);
+		const shown = () => (frame.shadowRoot as ShadowRoot).querySelector(".frame");
+		const stated = () => [shown()?.getAttribute("role"), shown()?.getAttribute("aria-label"), shown()?.getAttribute("aria-modal")];
+		expect(stated()).toEqual(["figure", screenshotLabel(1), null]);
+		await toggleFullscreen(frame);
+		expect(stated()).toEqual(["dialog", screenshotLabel(1), "true"]);
 	});
 
 	it("doesn't show a caption until a column sets one", async () => {

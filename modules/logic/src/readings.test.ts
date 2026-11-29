@@ -214,6 +214,7 @@ describe("the readings of the logic engine", () => {
 		const withinMs = 1500 * UNTIL_RETRY_MS;
 		const result = await testWithWorld(world, `until variable ready is "never" within ${withinMs}ms`, STEPPERS);
 		expect(result.failure?.error.message).toContain(`didn't hold within ${withinMs}ms`);
+		expect(result.failure?.error.message, "and why the last attempt didn't hold").toContain('the last time since `variable ready is "never"` is refuted:');
 	});
 
 	it("proves a statement under a line, each part of the proof at its position", async () => {

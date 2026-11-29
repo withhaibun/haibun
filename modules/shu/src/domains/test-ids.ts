@@ -296,6 +296,8 @@ export const SHU_TEST_IDS = {
 		ROOT: "document-view",
 		/** A heading's block: this prefix and the heading's anchor (core's headingAnchor of its name). */
 		HEADING: "doc-heading-",
+		/** The step that took an expanded screenshot, which the expanded frame shows at its foot. */
+		STEP_CAPTION: "doc-step-caption",
 	},
 	/**
 	 * The polymorphic graph view: one graph painted as a force cloud, a layered flow, a gantt or a sequence, with the

@@ -50,6 +50,10 @@ export const RERUN_LABEL = "Re-run";
 /** The outcome a step's form states once its call ends (`SHU_ATTR.CALL_OUTCOME`): what the step returned, or its refusal. */
 export const CALL_OUTCOME = { result: "result", error: "error" } as const;
 
+/** The accessible name of a screenshot a document shows, by its position among the page's screenshots, counted from 1, or by the
+ *  placeholder a waypoint fills with it. */
+export const screenshotLabel = (position: number | string): string => `Screenshot ${position}`;
+
 /** The title and accessible name of the control that removes an entry from the actions bar's history. */
 export const DISMISS_LABEL = "Remove";
 

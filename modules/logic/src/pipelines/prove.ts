@@ -415,7 +415,11 @@ class Proof {
 	private why(path: readonly number[], request: TCloseRequest, step: TFeatureStep): string {
 		const { node, verdict, why } = request;
 		const line = this.node(node).step.in;
-		if (why === "expired") return `\`${line}\` is ${verdict}: its statements didn't hold within ${durationOf(step, this.openedArgs(path))}ms`;
+		if (why === "expired") {
+			const within = `\`${line}\` is ${verdict}: its statements didn't hold within ${durationOf(step, this.openedArgs(path))}ms`;
+			const failed = this.firstFailedPart(path);
+			return failed === undefined ? within : `${within}, the last time since \`${failed.in}\` is ${verdictOf(failed)}: ${failed.errorMessage}`;
+		}
 		if (typeof why === "string") return whyText(line, verdict, why);
 		const part = this.results.get(keyOf(why));
 		if (part === undefined) return `\`${line}\` is ${verdict}`;
@@ -423,6 +427,16 @@ class Proof {
 	}
 
 	/** The result of a node's last part, at which the proof of its statements ended. */
+	/** The first part of a node's statements that didn't hold, where one didn't. An attempt that stops at a part rewrites the
+	 *  results up to that part, so the first part that failed is the last attempt's. */
+	private firstFailedPart(path: readonly number[]): Extract<TStepResult, { ok: false }> | undefined {
+		for (let at = 1; this.results.has(keyOf([...path, at])); at += 1) {
+			const part = this.results.get(keyOf([...path, at]));
+			if (part !== undefined && !part.ok) return part;
+		}
+		return undefined;
+	}
+
 	private lastPart(path: readonly number[]): TStepResult {
 		let at = 1;
 		while (this.results.has(keyOf([...path, at + 1]))) at += 1;

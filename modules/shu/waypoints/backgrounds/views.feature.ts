@@ -1,7 +1,7 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
-import { CALL_OUTCOME, RAIL_EDGE_TITLE, RUN_LABEL, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS } from "@haibun/shu/domains/elements.js";
+import { CALL_OUTCOME, RAIL_EDGE_TITLE, RUN_LABEL, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
 import { graphNodeTestId, PANES, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { carries, countsAtLeast, holdsText, holdsTextOf, inState, lacks, lacksText, lacksTextOf, stateIs } from "@haibun/shu/test/step-ui.js";
+import { carries, countsAtLeast, holdsText, holdsTextOf, inState, lacks, lacksText, lacksTextOf, shown, stateIs } from "@haibun/shu/test/step-ui.js";
 import { ROLE_NAMED, TARGET_EXACTLY, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
@@ -17,7 +17,6 @@ const inView = (view: string, step: string): string[] => [`set ${SHU_VIEW} as pa
 /** The variable that holds the locator each wayfare composes, which it then waits for or presses. */
 const TARGET = "shu view target";
 const testId = (id: string): string => `[data-testid="${id}"]`;
-const FRAME = SHU_TAG.ARTIFACT_FRAME;
 const PANE = SHU_TAG.COLUMN_PANE;
 /** A wayfare that reads the whole page rather than one view. */
 const PAGE = "the page";
@@ -157,6 +156,12 @@ const within = (wayfare: string, view: string, selector: string, step: TOnTarget
 	`waypoint ${head}`,
 ];
 
+/** The document's screenshot at `position`, counted from 1, by the name its image takes, in the variable `TARGET`. */
+const screenshotNamed = (position: string): string => `compose ${TARGET} as page-role with img${ROLE_NAMED}${TARGET_EXACTLY}${screenshotLabel(position)}`;
+/** The screenshot a reader expanded, a dialog over the document. Its image is slotted into the dialog, outside the dialog's own
+ *  tree, so a step presses the dialog, which its image fills, in place of the image within it. */
+const EXPANDED = "shu expanded screenshot";
+const EXPANDED_NAMED = `set ${EXPANDED} as page-role to "dialog"`;
 /** The actions bar's last step form, the newest a reader entered, and the control that runs it, which a wayfare names in it. */
 const LAST_FORM = "shu last step form";
 const RUN_CONTROL = "shu step form's run";
@@ -224,15 +229,19 @@ export const backgrounds: TKirejiExport = {
 		...within("Press a row's moment", "{view}", `${testId(SHU_TEST_IDS.TIME_CURSOR.MOMENT)} >> nth=0`, "click", views.moveCursorToFirstMoment(VIEW)),
 
 		"The document shows actuality's screenshots as tiles, each once the page has read its artifact. A reader expands one over the column, where it is captioned with the step that took it and the arrow keys move through actuality's screenshots.",
-		...within("Read a screenshot", DOCUMENT, `:nth-match(${FRAME}.thumb img[src], {ordinal})`, "wait for", views.documentShowsScreenshot("{ordinal}")),
-		...within("Expand a screenshot", DOCUMENT, `${FRAME}.thumb img >> nth=0`, "click", views.expandFirstScreenshot()),
-		...within("Read the expanded caption", DOCUMENT, `${FRAME}.fullscreen .step-caption`, "wait for", views.expandedScreenshotShowsItsStep()),
-		wayfareHeading("Move to the next screenshot"),
-		`press "ArrowRight"`,
-		`compose ${TARGET} as page-locator with ${FRAME}.fullscreen:not([data-frame-ordinal$=":0"])`,
-		...inView(DOCUMENT, `wait for ${TARGET}`),
-		`waypoint ${views.arrowKeyMovesExpandedScreenshot()}`,
-		...within("Press the expanded screenshot", DOCUMENT, `${FRAME}.fullscreen img`, "click", views.expandedScreenshotTakesAPress()),
+		...proved("Read a screenshot", [screenshotNamed("{ordinal}"), ...inView(DOCUMENT, carries(TARGET, "src"))], views.documentShowsScreenshot("{ordinal}")),
+		...proved("Expand a screenshot", [screenshotNamed("1"), ...inView(DOCUMENT, `click ${TARGET}`)], views.expandFirstScreenshot()),
+		...proved(
+			"Read the expanded caption",
+			[byTestId(SHU_TEST_IDS.DOCUMENT.STEP_CAPTION), ...inView(DOCUMENT, shown(SHU_TEST_IDS.DOCUMENT.STEP_CAPTION))],
+			views.expandedScreenshotShowsItsStep(),
+		),
+		...proved(
+			"Move to the next screenshot",
+			['press "ArrowRight"', `set ${EXPANDED} as page-role to "dialog${ROLE_NAMED}${TARGET_EXACTLY}${screenshotLabel(2)}"`, ...inView(DOCUMENT, `wait for ${EXPANDED}`)],
+			views.arrowKeyMovesExpandedScreenshot(),
+		),
+		...proved("Press the expanded screenshot", [EXPANDED_NAMED, ...inView(DOCUMENT, `click ${EXPANDED}`)], views.expandedScreenshotTakesAPress()),
 
 		"A view's controls show what a reader chose: the option a select holds, and whether a box is ticked.",
 		...within("Read a control's option", "{view}", `[data-testid="{control}"]:has(option[value="{value}"]:checked)`, "wait for", views.controlShows(VIEW, "{control}", "{value}")),

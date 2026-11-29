@@ -8,6 +8,7 @@
  * page, so a test runs them without a live column.
  */
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { screenshotLabel } from "../../domains/elements.js";
 import { artifactOf } from "@haibun/core/lib/domains/run-artifact.js";
 import type { TArtifactEvent } from "@haibun/core/lib/domains/protocol.js";
 
@@ -104,7 +105,11 @@ export function finalizeBlocks(blocks: TDocBlock[], resolveArtifact: TArtifactRe
 	for (const b of filled) {
 		const frames = thumbFrames(b.el);
 		if (frames.length > 0) {
-			for (const f of frames) f.setAttribute("data-frame-ordinal", `${frameOrdinalPrefix}${ordinal++}`);
+			for (const f of frames) {
+				// A screenshot is named by its position among the page's, which the frame's figure and its expanded dialog take too.
+				f.querySelector("img")?.setAttribute("alt", screenshotLabel(ordinal + 1));
+				f.setAttribute("data-frame-ordinal", `${frameOrdinalPrefix}${ordinal++}`);
+			}
 			run.push({ frames, id: b.id, rawTime: b.rawTime });
 		} else {
 			flush();
