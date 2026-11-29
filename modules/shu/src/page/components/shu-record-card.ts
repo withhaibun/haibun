@@ -24,13 +24,15 @@ import type { TCardCount, TCardModel, TCardRef } from "../derivations/card-model
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { z } from "zod";
 import { findStep } from "../controllers/registry-controller.js";
+import { oneOpenParam } from "../derivations/record-steps.js";
+import { refusalOf } from "../derivations/refusal.js";
 import { pageMay } from "../controllers/authority-controller.js";
 import { conduit } from "../controllers/conduit-controller.js";
 import { acts } from "../domains/links.js";
 import "./shu-record-steps.js";
 import "./shu-refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
-import type { TParentEdge } from "../derivations/spanning-forest.js";
+import type { TParentEdge, TThreadRow } from "../derivations/spanning-forest.js";
 
 /** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
 export const BRANCH_TOGGLE = "branch-toggle";
@@ -44,17 +46,10 @@ const MOVES: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 const OWN_TARGETS = "a, button, input, textarea, select, summary, label, form, shu-ref, shu-record-steps, shu-step-caller";
 
 /** A record's place in a thread, as its card shows it. */
-export type TCardPlace = {
-	visualDepth: number;
-	overflowDepth: number;
-	ancestorRails: readonly boolean[];
-	hasChildren: boolean;
-	descendantCount: number;
-	collapsed: boolean;
-	offPageParents: readonly TParentEdge[];
-	crossParents: readonly TParentEdge[];
-	cycleParents: readonly TParentEdge[];
-};
+export type TCardPlace = Pick<
+	TThreadRow<unknown>,
+	"visualDepth" | "overflowDepth" | "ancestorRails" | "hasChildren" | "descendantCount" | "collapsed" | "offPageParents" | "crossParents" | "cycleParents"
+>;
 
 /** Returns a slot that names a record as a link to it; a web address, as a link that shows it without its scheme; else its text. */
 function slotTpl(slot: TCardRef | { text: string; origin?: string }): TemplateResult {
@@ -80,9 +75,7 @@ function toggleOf(link: TCallLink, value: string): TToggle {
 	const step = findStep(link.method);
 	if (step === undefined) throw new Error(`a card's count calls ${link.method}, which the page's steps don't hold`);
 	const bound = link.params === undefined ? {} : link.params;
-	const open = Object.keys(step.paramDomains).filter((param) => !(param in bound));
-	const [input, ...others] = open;
-	if (input === undefined || others.length > 0) throw new Error(`a card's count calls ${link.method}, which leaves ${open.length} inputs open where a press fills one`);
+	const input = oneOpenParam(step, bound, `a card's count calls ${link.method}, which`);
 	return { method: link.method, params: { ...bound, [input]: value }, capability: step.capability };
 }
 
@@ -318,7 +311,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			const result = await conduit().follow(acts(method, params), `card: ${method}`, z.unknown());
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: result }));
 		} catch (err: unknown) {
-			this.#refusal = { error: err instanceof Error ? err.message : String(err) };
+			this.#refusal = refusalOf(err);
 		} finally {
 			this.#toggling = false;
 			this.requestUpdate();

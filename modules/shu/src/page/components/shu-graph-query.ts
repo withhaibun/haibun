@@ -11,12 +11,12 @@ import { openRef } from "./ref-navigation.js";
 import { titlePane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { CountedSchema, MAX_PAGE_ROWS, cardReadsOf, counted, viewCollection, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { CountedSchema, MAX_PAGE_ROWS, cardReadsOf, counted, viewCollection, type TCounted, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { QueryViewSchema } from "../../domains/schemas.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
 import type { TAccessQueryLevel, TRemedyLink, TViewQuery } from "../domains/view-query.js";
-import { DEFAULT_INDEX_LAYOUT, INDEX_LAYOUTS, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
+import { DEFAULT_INDEX_LAYOUT, INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
@@ -54,7 +54,6 @@ type VertexRow = Record<string, unknown>;
 const ARRIVAL_DEBOUNCE_MS = 400;
 
 /** The layouts in which this pane renders records. The index offers a layout a type has where the pane renders it. */
-const RENDERED_LAYOUTS: readonly TIndexLayout[] = INDEX_LAYOUTS;
 
 export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static styles = [
@@ -284,7 +283,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			return this.#refuse(refusal.error, refusal.held);
 		}
 		// An address that names a layout the type doesn't have is refused with a link to each layout it has.
-		const layout = resolveLayout(viewQuery.signals.layout.get(), this.indexedType, RENDERED_LAYOUTS);
+		const layout = resolveLayout(viewQuery.signals.layout.get(), this.indexedType);
 		if (!layout.ok)
 			return this.#refuse(
 				layout.reason,
@@ -294,7 +293,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const sortOrder = this.qOrder;
 		this.#layout = layout.layout;
 		// A card page joins each record's body, reached records and tallies, so it reads at most MAX_CARD_PAGE_ROWS records at once.
-		const cards = layout.layout !== DEFAULT_INDEX_LAYOUT;
+		const cards = layout.layout !== INDEX_LAYOUT.table;
 		const pageRows = cards ? Math.min(this.limit, MAX_CARD_PAGE_ROWS) : Math.min(this.limit, MAX_PAGE_ROWS);
 
 		const expression = this.qExpression;
@@ -340,7 +339,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				this.results = data.vertices;
 				this.#counted = CountedSchema.parse(data);
 				// A thread threads the records of one page, the records a reader reads together, since a record's parent can be on any page.
-				if (layout.layout === "thread") {
+				if (layout.layout === INDEX_LAYOUT.thread) {
 					// The page's records, which the server counted past the page: the count states what the server read.
 					const page = arrayWindowedSource<VertexRow>(this.results, []);
 					const pageCount = this.#counted;
@@ -403,11 +402,15 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		else if (changed) this.requestUpdate();
 	}
 
+	/** The types a card of the indexed type reads, held for the concern they were read from, as each live batch reads them. */
+	#cardReads: { concern: THypermediaConcern; reads: ReadonlySet<string> } | undefined;
+
 	/** The types whose changes a card or thread layout reads the page again on, or undefined where the index shows a table. */
 	#cardsWatch(): ReadonlySet<string> | undefined {
 		const concern = this.indexedType;
-		if (this.#layout === DEFAULT_INDEX_LAYOUT || concern === undefined) return undefined;
-		return new Set(cardReadsOf(concern));
+		if (this.#layout === INDEX_LAYOUT.table || concern === undefined) return undefined;
+		if (this.#cardReads?.concern !== concern) this.#cardReads = { concern, reads: new Set(cardReadsOf(concern)) };
+		return this.#cardReads.reads;
 	}
 
 	readonly #clock = new ClockController(this);
@@ -496,7 +499,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}><shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal>${links.length === 0 ? nothing : html`<nav class="remedies">${links}</nav>`}</div>`;
 		}
 		// A stream shows one type's records, so a text query across every type shows the table.
-		const streamed = this.#layout !== DEFAULT_INDEX_LAYOUT && this.indexedType !== undefined;
+		const streamed = this.#layout !== INDEX_LAYOUT.table && this.indexedType !== undefined;
 		// The stream's element upgrades once its module loads, and its host then gives it its records.
 		if (streamed && !streamLoaded()) void recordStream().then(() => this.requestUpdate());
 		const shown = streamed
@@ -514,9 +517,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 	/** The control that shows the index in each layout the type has, where it has more than one. */
 	private layoutToolbar(): TemplateResult | typeof nothing {
-		const layouts = availableLayouts(this.indexedType, RENDERED_LAYOUTS);
+		const layouts = availableLayouts(this.indexedType);
 		if (layouts.length < 2) return nothing;
-		const shown = resolveLayout(viewQuery.signals.layout.get(), this.indexedType, RENDERED_LAYOUTS);
+		const shown = resolveLayout(viewQuery.signals.layout.get(), this.indexedType);
 		const pressed = shown.ok ? shown.layout : undefined;
 		return html`<div class="index-toolbar">
 			<div class="group" role="group" aria-label="Layout">

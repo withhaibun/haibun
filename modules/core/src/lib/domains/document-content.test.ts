@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { generateDocumentMarkdown, headingAnchor, stepAncestors, isWebAddress } from "./document-content.js";
+import { generateDocumentMarkdown, headingAnchor, stepAncestors, isWebAddress, webOriginOf } from "./document-content.js";
 import type { THaibunEvent } from "./protocol.js";
 import { LOG_LEVEL_INFO, LifecycleEvent } from "./protocol.js";
 import { itemAt } from "./item-at.js";
@@ -293,5 +293,14 @@ describe("prose step classification", () => {
 		const { md } = generateDocumentMarkdown([proseStep], LOG_LEVEL_INFO, 3000);
 		expect(md).toContain('class="prose-block"');
 		expect(md).not.toContain("log-row");
+	});
+});
+
+describe("the origin of a web address", () => {
+	it("states the origin of a web address alone", () => {
+		expect(webOriginOf("https://site.test/actors/me")).toBe("https://site.test");
+		expect(webOriginOf("urn:uuid:1")).toBeUndefined();
+		expect(webOriginOf("ni:///sha-256;abc")).toBeUndefined();
+		expect(webOriginOf("javascript:alert(1)"), "a scheme that runs script").toBeUndefined();
 	});
 });

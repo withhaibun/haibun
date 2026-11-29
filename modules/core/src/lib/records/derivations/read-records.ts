@@ -319,8 +319,6 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	return reachedBy(surface, REACHED_BY.search).length > 0 ? undefined : unsearchedRefusal(READ_RECORDS, label, surface, declared.id);
 }
 
-/** Returns why a read that states `after` isn't read, or undefined where it is. A page after an id is a page of one type in the order
- *  of its ids, ascending, so a read that orders or windows its page another way doesn't state it. */
 /** Returns the text that refuses a card page beyond `MAX_CARD_PAGE_ROWS` records, a card page of each type's first records, or a card
  *  page that projects fields, since a card reads its record's edges and bodies whatever fields a page projects. */
 export function cardPageRefusal({ present, limit, perType, fields }: TGraphQuery): string | undefined {
@@ -332,6 +330,8 @@ export function cardPageRefusal({ present, limit, perType, fields }: TGraphQuery
 	return undefined;
 }
 
+/** Returns why a read that states `after` isn't read, or undefined where it is. A page after an id is a page of one type in the order
+ *  of its ids, ascending, so a read that orders or windows its page another way doesn't state it. */
 export function keysetRefusal({ after, label, sortBy, sortOrder, offset, perType, named, textQuery, references, referencedBy }: TGraphQuery): string | undefined {
 	if (after === undefined) return undefined;
 	// A read after an id orders and windows its page by the id alone, so each of these, which order or window a page, is refused.
@@ -405,7 +405,8 @@ export function recordsOfQuads(quads: readonly TQuad[]): THeldRecord[] {
 /** A record a read reached, with the relations that reached it on a reference read. */
 type TReached = { record: THeldRecord; via?: string[] };
 
-const keyOf = (label: string, id: string): string => `${label}\u0000${id}`;
+/** The key of a record of `label` `id` in a map of records of several types. */
+export const recordKeyOf = (label: string, id: string): string => `${label}\u0000${id}`;
 
 /** Returns the relations of `edges` that end at `label` `id`, through the relations `via` names or every relation. */
 const relationsTo = (edges: readonly THeldEdge[], label: string, id: string, via: readonly string[] | undefined): string[] =>
@@ -439,22 +440,22 @@ const referenceOf = ({ label, id }: THeldEdge, level: unknown): THeldRecord => (
 /** Returns the records a read names before its narrowing: its named records in order, the records that reference a record or
  *  that a record references, a target the store doesn't hold as its reference, or the records of its type. */
 function reached(records: readonly THeldRecord[], query: TGraphQuery): TReached[] {
-	const byKey = new Map(records.map((record) => [keyOf(record.label, record.id), record]));
+	const byKey = new Map(records.map((record) => [recordKeyOf(record.label, record.id), record]));
 	const { label, named, references, referencedBy } = query;
-	if (named && label !== undefined) return named.flatMap((id) => [byKey.get(keyOf(label, id))].flatMap((record) => (record ? [{ record }] : [])));
+	if (named && label !== undefined) return named.flatMap((id) => [byKey.get(recordKeyOf(label, id))].flatMap((record) => (record ? [{ record }] : [])));
 	if (references)
 		return records.flatMap((record) => {
 			const via = relationsTo(record.edges, references.label, references.id, references.via);
 			return via.length > 0 ? [{ record, via }] : [];
 		});
 	if (referencedBy) {
-		const source = byKey.get(keyOf(referencedBy.label, referencedBy.id));
+		const source = byKey.get(recordKeyOf(referencedBy.label, referencedBy.id));
 		if (!source) return [];
 		const reached = source.edges.flatMap((edge) => {
 			if (referencedBy.via && !referencedBy.via.includes(edge.rel)) return [];
-			return [{ edge, target: byKey.get(keyOf(edge.label, edge.id)) ?? referenceOf(edge, source.level) }];
+			return [{ edge, target: byKey.get(recordKeyOf(edge.label, edge.id)) ?? referenceOf(edge, source.level) }];
 		});
-		return [...Map.groupBy(reached, ({ edge }) => keyOf(edge.label, edge.id))].map(([, held]) => ({
+		return [...Map.groupBy(reached, ({ edge }) => recordKeyOf(edge.label, edge.id))].map(([, held]) => ({
 			record: itemAt(held, 0).target,
 			via: unique(held.map(({ edge }) => edge.rel)),
 		}));
@@ -495,10 +496,10 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 			(query.after === undefined || compareHeld(record.id, query.after) > 0),
 	);
 	const matched = query.named ? narrowed : narrowed.sort(byOrder(order));
-	const byKey = new Map(records.map((record) => [keyOf(record.label, record.id), record]));
+	const byKey = new Map(records.map((record) => [recordKeyOf(record.label, record.id), record]));
 	const nodeOf = (record: THeldRecord): Record<string, unknown> => ({
 		...recordNode(record.fields, record.edges),
-		...(query.owned ? partsOf(record, declarations, (label, id) => byKey.get(keyOf(label, id)), nodeOf) : {}),
+		...(query.owned ? partsOf(record, declarations, (label, id) => byKey.get(recordKeyOf(label, id)), nodeOf) : {}),
 		"@id": declarations.idOf(record),
 		"@type": record.label,
 	});

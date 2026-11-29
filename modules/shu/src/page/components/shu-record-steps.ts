@@ -21,6 +21,8 @@ import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
+import { oneOpenParam } from "../derivations/record-steps.js";
+import { refusalOf } from "../derivations/refusal.js";
 import { shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
 import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
@@ -220,8 +222,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			if (step.asks === STEP_ASKS.read) this.#handleReadResult(step, result);
 			else this.#onStepSuccess(step, result);
 		} catch (err: unknown) {
-			const message = err instanceof Error ? err.message : String(err);
-			this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: `${step.verb} refused`, refusal: { error: message } } });
+			this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: `${step.verb} refused`, refusal: refusalOf(err) } });
 		} finally {
 			this.#running.delete(step.method);
 			this.requestUpdate();
@@ -244,8 +245,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			}
 		}
 
-		const path = step.asks === STEP_ASKS.read ? undefined : seqPathOf(result);
-		this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: step.verb, path } });
+		// A read isn't recorded in actuality, so its outcome doesn't name a step.
+		this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: step.verb } });
 	}
 
 	#renderCaller(steps: TRecordStep[]): TemplateResult | typeof nothing {
@@ -272,8 +273,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	/** The one field a reader fills in place, and its send control: a text field for a text input, else a line. */
 	#renderInline(step: TRecordStep, params: Record<string, unknown>): TemplateResult {
 		const definition = findStep(step.method);
-		const name = definition === undefined ? undefined : Object.keys(definition.paramDomains).find((param) => !(param in params));
-		if (definition === undefined || name === undefined) throw new Error(`the call ${step.method} is filled in place, and the page doesn't hold its one open input`);
+		if (definition === undefined) throw new Error(`the call ${step.method} is filled in place, and the page doesn't hold its step`);
+		const name = oneOpenParam(definition, params, `the call ${step.method}, filled in place,`);
 		const ids = SHU_TEST_IDS.RECORD_STEPS;
 		// A text input, such as a reply's words, is a text field; any other is a line.
 		const multiline = definition.paramDomains[name] === DOMAIN_TEXT;

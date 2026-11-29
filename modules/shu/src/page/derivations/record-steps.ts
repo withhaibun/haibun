@@ -41,6 +41,36 @@ export function stepVerb(step: { pattern: string; gwta?: string } | string, take
 	return result;
 }
 
+/** Returns the inputs of `step` that `bound` doesn't fill. */
+export const openParamsOf = (step: { paramDomains: Readonly<Record<string, string>> }, bound: Readonly<Record<string, unknown>>): string[] =>
+	Object.keys(step.paramDomains).filter((param) => !(param in bound));
+
+/** Returns the one input of `step` that `bound` leaves open, as a call filled in place fills it. Throws, naming `call`, where `bound`
+ *  leaves another number of inputs open. */
+export function oneOpenParam(step: { paramDomains: Readonly<Record<string, string>> }, bound: Readonly<Record<string, unknown>>, call: string): string {
+	const open = openParamsOf(step, bound);
+	const [input, ...others] = open;
+	if (input === undefined || others.length > 0) throw new Error(`${call} leaves ${open.length} inputs open where one is filled in place`);
+	return input;
+}
+
+/** Returns the link to `step` with the params `bound` fills, as a record of `label` offers it. */
+function stepLink(step: TStepList["steps"][number], bound: Record<string, unknown>, label: string, summary: string, kaname: boolean, invoke: TCallLink["invoke"]): TRecordStep {
+	const asks = isRead(step) ? STEP_ASKS.read : STEP_ASKS.act;
+	const unboundCount = openParamsOf(step, bound).length;
+	return {
+		method: step.method,
+		params: bound,
+		verb: stepVerb(step, Object.keys(bound), label),
+		summary,
+		asks,
+		capability: step.capability,
+		...(kaname ? { kaname: true as const } : {}),
+		unboundCount,
+		invoke: invokeOf({ method: step.method, asks, unboundCount }, invoke),
+	};
+}
+
 /**
  * Returns the links to the steps a record takes, as a viewport shows them: the record type's kaname steps first, then the
  * steps the record's own `_links` offer, then its other acts and reads. Each states its verb phrase, full description, required capability, and
@@ -58,20 +88,9 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 			if (!step) continue;
 			seenMethods.add(step.method);
 			const bound = link.params === undefined ? {} : link.params;
-			const boundKeys = Object.keys(bound);
-			const unboundCount = Math.max(0, Object.keys(step.paramDomains).length - boundKeys.length);
-			const asks = isRead(step) ? STEP_ASKS.read : STEP_ASKS.act;
 			result.push({
-				method: step.method,
-				params: bound,
-				verb: stepVerb(step, boundKeys, label),
-				summary: link.summary ?? step.description,
-				asks,
-				capability: step.capability,
-				...(step.kaname ? { kaname: true } : {}),
-				unboundCount,
+				...stepLink(step, bound, label, link.summary ?? step.description, step.kaname === true, link.invoke),
 				rel,
-				invoke: invokeOf({ method: step.method, asks, unboundCount }, link.invoke),
 				...(link.primary === undefined ? {} : { primary: link.primary }),
 			});
 		}
@@ -112,21 +131,8 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 
 		if (Object.keys(bound).length === 0) continue;
 
-		const boundKeys = Object.keys(bound);
-		const unboundCount = Math.max(0, paramEntries.length - boundKeys.length);
 		seenMethods.add(step.method);
-		const asks = isRead(step) ? STEP_ASKS.read : STEP_ASKS.act;
-		result.push({
-			method: step.method,
-			params: bound,
-			verb: stepVerb(step, boundKeys, label),
-			summary: step.description,
-			asks,
-			capability: step.capability,
-			...(step.kaname && !anyRecord ? { kaname: true } : {}),
-			unboundCount,
-			invoke: invokeOf({ method: step.method, asks, unboundCount }, undefined),
-		});
+		result.push(stepLink(step, bound, label, step.description, step.kaname === true && !anyRecord, undefined));
 	}
 
 	// A type's kaname steps lead, as the kaname contract states, then the steps the record's own links offer, then the rest.

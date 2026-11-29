@@ -15,9 +15,22 @@ const DAY_MS = 86_400_000;
 const COMPACT_FROM = 1_000_000;
 const DATE_RE = [/^\d{4}-\d{2}-\d{2}(T|\s)\d{2}:\d{2}/, /^\d{4}-\d{2}-\d{2}$/, /^[A-Z][a-z]{2},?\s+\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4}/];
 
+/** The date formats made so far, by locale and options: a format is costly to make, and each card's time reads several. */
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** Returns the date format of `locale` with `options`, made once. */
+function dateFormat(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+	const key = `${locale}\u0000${JSON.stringify(options)}`;
+	const held = dateFormats.get(key);
+	if (held !== undefined) return held;
+	const made = new Intl.DateTimeFormat(locale, options);
+	dateFormats.set(key, made);
+	return made;
+}
+
 /** Returns the locale and time zone the page's environment resolves. */
 export function readerZone(): TReaderZone {
-	const { locale, timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+	const { locale, timeZone } = dateFormat(undefined, {}).resolvedOptions();
 	return { locale, timeZone };
 }
 
@@ -27,7 +40,7 @@ export const isDateValue = (value: string): boolean => DATE_RE.some((re) => re.t
 /** The calendar day of `instant` in `timeZone`, as days since the epoch, and its ISO weekday. */
 function calendarDay(instant: Date, timeZone: string): { day: number; weekday: number; year: number } {
 	const parts = Object.fromEntries(
-		new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric", weekday: "short" })
+		dateFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric", weekday: "short" })
 			.formatToParts(instant)
 			.map(({ type, value }) => [type, value]),
 	);
@@ -41,13 +54,13 @@ function calendarDay(instant: Date, timeZone: string): { day: number; weekday: n
 export function formatInstant(value: string, now: Date, { locale, timeZone }: TReaderZone): string {
 	const instant = new Date(value);
 	if (Number.isNaN(instant.getTime())) throw new Error(`"${value}" doesn't state an instant, so it can't be formatted as one`);
-	const time = new Intl.DateTimeFormat(locale, { timeZone, hour: "2-digit", minute: "2-digit" }).format(instant);
+	const time = dateFormat(locale, { timeZone, hour: "2-digit", minute: "2-digit" }).format(instant);
 	const at = calendarDay(instant, timeZone);
 	const today = calendarDay(now, timeZone);
 	if (at.day === today.day) return `${new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(0, "day")}, ${time}`;
-	if (at.day - at.weekday === today.day - today.weekday) return `${new Intl.DateTimeFormat(locale, { timeZone, weekday: "long" }).format(instant)} ${time}`;
-	const date = at.year === today.year ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" };
-	return `${new Intl.DateTimeFormat(locale, { timeZone, ...date } as Intl.DateTimeFormatOptions).format(instant)} ${time}`;
+	if (at.day - at.weekday === today.day - today.weekday) return `${dateFormat(locale, { timeZone, weekday: "long" }).format(instant)} ${time}`;
+	const date: Intl.DateTimeFormatOptions = at.year === today.year ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" };
+	return `${dateFormat(locale, { timeZone, ...date }).format(instant)} ${time}`;
 }
 
 /** Returns a count in `locale`: grouped below a million, and in compact notation with one fraction digit from a million. */

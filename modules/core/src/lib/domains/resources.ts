@@ -1025,7 +1025,9 @@ export const INDEX_LAYOUTS = ["table", "cards", "thread"] as const;
 export const IndexLayoutSchema = z.enum(INDEX_LAYOUTS);
 export type TIndexLayout = z.infer<typeof IndexLayoutSchema>;
 /** The layout of a type's index where the type doesn't declare one. */
-export const DEFAULT_INDEX_LAYOUT: TIndexLayout = IndexLayoutSchema.enum.table;
+/** The layouts of the index, by name. */
+export const INDEX_LAYOUT = IndexLayoutSchema.enum;
+export const DEFAULT_INDEX_LAYOUT: TIndexLayout = INDEX_LAYOUT.table;
 /** The most of a record's body a card shows, and the share it shows where the type doesn't state one. */
 export const MAX_CARD_PREVIEW_CHARS = 800;
 export const DEFAULT_CARD_PREVIEW_CHARS = 400;

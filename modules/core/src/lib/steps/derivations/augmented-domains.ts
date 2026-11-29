@@ -6,6 +6,7 @@
  */
 import { ACTOR_BY_CALLER, isPersisted, type TDomainAugmentation, type TDomainDefinition, type TIncomingTally, type TIndexView } from "../../domains/resources.js";
 import type { TActorResolver } from "../domains/stepper.js";
+import { canonicalJson } from "../../domains/content-address.js";
 
 /** A stepper's additions, by the label of each type that takes them. */
 export type TStepperAugment = { stepperName: string; augment: Readonly<Record<string, TDomainAugmentation>> };
@@ -52,7 +53,7 @@ function talliesWith(where: string, held: readonly TIncomingTally[] | undefined,
 /** Returns `held` with the fields of `added`, refusing a field both state with different values. */
 function indexWith(where: string, held: TIndexView | undefined, added: TIndexView): TIndexView {
 	if (held === undefined) return added;
-	const differing = Object.entries(added).filter(([key, value]) => key in held && JSON.stringify(held[key as keyof TIndexView]) !== JSON.stringify(value));
+	const differing = Object.entries(added).filter(([key, value]) => key in held && canonicalJson(held[key as keyof TIndexView]) !== canonicalJson(value));
 	if (differing.length > 0) throw new Error(`${where} states the index ${differing.map(([key]) => key).join(", ")}, which the type states as another value`);
 	return { ...held, ...added };
 }

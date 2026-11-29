@@ -3,15 +3,16 @@
  */
 import { LinkRelations } from "../../domains/resources.js";
 
-/** The rels of the edges whose records a card names beside its own record, beside its thread edges: its maker, its addressee, the
- *  place of its posting, its source, the whole that holds it, and its target. */
+/** The rels of the edges and properties that name a card's actor, who made its record, in the order its slot reads them. */
+export const CARD_ACTOR_RELS: readonly string[] = [LinkRelations.AS_ACTOR.rel, LinkRelations.ATTRIBUTED_TO.rel, LinkRelations.WAS_ATTRIBUTED_TO.rel, LinkRelations.AUTHOR.rel];
+/** The rels of the edges and properties that name a card's scope, where its record is posted, in the order its slot reads them. */
+export const CARD_SCOPE_RELS: readonly string[] = [LinkRelations.AUDIENCE.rel, LinkRelations.CONTEXT.rel];
+
+/** The rels of the edges whose records a card names beside its own record, beside its thread edges: its actor, its scope, its
+ *  addressee, its source, the whole that holds it, and its target. */
 export const CARD_EDGE_RELS: readonly string[] = [
-	LinkRelations.ATTRIBUTED_TO.rel,
-	LinkRelations.WAS_ATTRIBUTED_TO.rel,
-	LinkRelations.AS_ACTOR.rel,
-	LinkRelations.AUTHOR.rel,
-	LinkRelations.AUDIENCE.rel,
-	LinkRelations.CONTEXT.rel,
+	...CARD_ACTOR_RELS,
+	...CARD_SCOPE_RELS,
 	LinkRelations.ADDRESSED_TO.rel,
 	LinkRelations.WAS_DERIVED_FROM.rel,
 	LinkRelations.ATTACHMENT.rel,

@@ -5,7 +5,9 @@
  */
 import { Access, LinkRelations, type TIncomingTally } from "@haibun/core/lib/domains/resources.js";
 import { z } from "zod";
-import { CallLinkSchema, talliesOf, threadEdgesOf, type TCallLink, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import { CallLinkSchema, tallyEdgesOf, talliesOf, threadEdgesOf, type TCallLink, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import { CARD_ACTOR_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
+import { webOriginOf } from "@haibun/core/lib/domains/document-content.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 
@@ -47,27 +49,19 @@ export type TCardModel = {
 	links: Record<string, TCallLink>;
 };
 
-/** The rels of the edges and properties that name who made a record, in the order a card's actor slot reads them. */
-const ACTOR_RELS: readonly string[] = [LinkRelations.AS_ACTOR.rel, LinkRelations.ATTRIBUTED_TO.rel, LinkRelations.WAS_ATTRIBUTED_TO.rel, LinkRelations.AUTHOR.rel];
-/** The rels of the edges and properties that name where a record is posted, in the order a card's scope slot reads them. */
-const SCOPE_RELS: readonly string[] = [LinkRelations.AUDIENCE.rel, LinkRelations.CONTEXT.rel];
 /** The most fields a card summarizes where its record doesn't hold a body. */
 export const MAX_SUMMARY_FIELDS = 2;
-
-/** Returns the origin of a web address, or undefined for a value that isn't one. */
-function originOf(value: string): string | undefined {
-	if (!URL.canParse(value)) return undefined;
-	const url = new URL(value);
-	return url.protocol === "https:" || url.protocol === "http:" ? url.origin : undefined;
-}
 
 /** Returns the text of a field's value where it holds one, or undefined. */
 const textOf = (value: unknown): string | undefined => (typeof value === "string" && value.trim().length > 0 ? value : typeof value === "number" ? String(value) : undefined);
 
+/** The calls a record's `_links` states, by rel. */
+const CallLinksSchema = z.record(z.string(), CallLinkSchema);
+
 /** Returns the calls a record offers, which its `_links` states, or an empty set where the record doesn't state them. */
 function linksOf(record: Readonly<Record<string, unknown>>): Record<string, TCallLink> {
 	const stated = record._links;
-	return stated === undefined ? {} : z.record(z.string(), CallLinkSchema).parse(stated);
+	return stated === undefined ? {} : CallLinksSchema.parse(stated);
 }
 
 /** Returns the link that adds the caller's record of `tally`, with the value it sends, where the record offers it. */
@@ -116,7 +110,7 @@ function slotOf(
 			};
 		const text = concern.properties[key] === undefined ? undefined : textOf(record[key]);
 		if (text !== undefined) {
-			const origin = originOf(text);
+			const origin = webOriginOf(text);
 			return { field: key, shown: { text, ...(origin === undefined ? {} : { origin }) } };
 		}
 	}
@@ -129,8 +123,8 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 	const slots = concern.index?.cardSlots;
 	const id = textOf(record[concern.idField]);
 	if (id === undefined) throw new Error(`a ${concern.label} record of a card page doesn't state its ${concern.idField}`);
-	const actor = slotOf(concern, record, card, slots?.actor, ACTOR_RELS);
-	const scope = slotOf(concern, record, card, slots?.scope, SCOPE_RELS);
+	const actor = slotOf(concern, record, card, slots?.actor, CARD_ACTOR_RELS);
+	const scope = slotOf(concern, record, card, slots?.scope, CARD_SCOPE_RELS);
 	const level = record[LinkRelations.ACCESS_LEVEL.rel];
 	const at = textOf(record[concern.validTimeField]);
 	const updatedField = Object.entries(concern.properties).find(([, property]) => property.rel === LinkRelations.UPDATED.rel)?.[0];
@@ -164,7 +158,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 		return [
 			{
 				id: tally.id,
-				threads: tally.fromLabel === concern.label && threads.includes(tally.id),
+				threads: tally.fromLabel === concern.label && tallyEdgesOf(concern, tally).some((field) => threads.includes(field)),
 				label: tally.label,
 				...(tally.glyph === undefined ? {} : { glyph: tally.glyph }),
 				total: counted.total,

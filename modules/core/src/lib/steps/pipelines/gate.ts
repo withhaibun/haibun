@@ -31,7 +31,7 @@ export function authorizeToolCapability(step: Pick<TStepDescriptor, "method" | "
 
 /** Why a call that doesn't prove a key is refused: what the call lacked, and why its refusal names only that. */
 export const UNPROVEN_REFUSAL =
-	"refused, since the call doesn't prove a key that holds this instance's delegation. The refusal of such a call leaves out whether the step exists and the action it requires; a page proves its key once its owner pairs it";
+	"refused, since the call doesn't prove a key that holds this instance's delegation. The refusal of such a call leaves out whether the step exists and the action it requires";
 
 /**
  * The refusal that a caller from outside actuality receives. A caller that proved a key receives a refusal that names the

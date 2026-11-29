@@ -254,6 +254,7 @@ function subPropertyOfRel(rel: string): string | string[] | undefined {
 import { NAMESPACE, RDFS_CLASS, RDF_PROPERTY, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
 import {
 	DeclaredLevelsSchema,
+	INDEX_LAYOUT,
 	DOMAIN_PERSISTED_TYPE,
 	topologyEdges,
 	GeneratedAtTimeTextSchema,
@@ -352,7 +353,8 @@ const HypermediaConcernSchema = z.object({
 export type THypermediaConcern = z.infer<typeof HypermediaConcernSchema>;
 
 /** Returns whether the edge `edge` of the type `label` reaches a record of that type, under which a record of it threads. */
-const reachesItsType = (label: string, edge: TEdgeConcern): boolean => edge.targets.includes(label) || edge.targets.includes(RESOURCE_LABEL);
+/** Whether `edge` reaches a record of the type `label`: it names the type, or reaches a record of any type. */
+export const reachesItsType = (label: string, edge: TEdgeConcern): boolean => edge.targets.includes(label) || edge.targets.includes(RESOURCE_LABEL);
 
 /** Returns the edges that thread a record of `concern`'s type under another of its type: the edges its index declares, else each of its
  *  reply edges (`isReplyEdge`) that reaches a record of the type. */
@@ -375,8 +377,10 @@ export function tallyEdgesOf(from: Pick<THypermediaConcern, "edges">, tally: Pic
 
 /** Returns the edges of `from` that a tally counts and that reach a record of the type `label`, so a count joins those edges alone. */
 export function tallyEdgesReaching(from: Pick<THypermediaConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel" | "includeSubProperties">, label: string): string[] {
-	const counted = tallyEdgesOf(from, tally);
-	return Object.entries(from.edges).flatMap(([field, edge]) => (counted.includes(field) && reachesItsType(label, edge) ? [field] : []));
+	return tallyEdgesOf(from, tally).filter((field) => {
+		const edge = from.edges[field];
+		return edge !== undefined && reachesItsType(label, edge);
+	});
 }
 
 /** Returns the tallies a card of `concern`'s type counts: the ones it declares, and a tally of the records of its type that thread
@@ -437,7 +441,7 @@ function assertIndexView(concern: Pick<THypermediaConcern, "label" | "domainKey"
 		if (!reachesItsType(label, edge))
 			throw new Error(`persisted domain "${label}" (${domainKey}) threads by "${field}", which reaches ${edge.targets.join(", ")} and not a ${label}`);
 	}
-	if (index.defaultLayout === "thread" && threadEdgesOf(concern).length === 0)
+	if (index.defaultLayout === INDEX_LAYOUT.thread && threadEdgesOf(concern).length === 0)
 		throw new Error(`persisted domain "${label}" (${domainKey}) opens its index as a thread, and doesn't have an edge that reaches a ${label}: declare one in index.threadEdges`);
 	for (const field of Object.values(index.cardSlots === undefined ? {} : index.cardSlots))
 		if (concern.properties[field] === undefined && concern.edges[field] === undefined)

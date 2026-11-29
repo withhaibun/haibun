@@ -9,9 +9,12 @@
  * record the cycle leads out from, so each record has one parent and the threads don't cycle. Each edge a record threads by
  * apart from its parent is kept: to a record of its own cycle or to itself, to a record of another thread, or to a record off the page.
  */
+import type { z } from "zod";
+import type { CardThreadParentSchema } from "@haibun/core/lib/steps/domains/card-projection.js";
 
-/** A record a record threads under: its id, its type, the rel of the edge, the edge's key, and its title where the reader reads it. */
-export type TParentEdge = { id: string; persistedAs: string; rel: string; edgeLabel?: string; displayLabel?: string };
+/** A record a record threads under: its id, its type, the rel of the edge, the edge's key, and its title where the reader reads it, as
+ *  a card page states it. */
+export type TParentEdge = z.infer<typeof CardThreadParentSchema>;
 
 /** A record's place in the threads: its parent, and the edges it threads by apart from the one to its parent. */
 export type TForestNode<T> = { item: T; id: string; spanningParent?: TParentEdge; offPageParents: TParentEdge[]; crossParents: TParentEdge[]; cycleParents: TParentEdge[] };
@@ -235,7 +238,8 @@ export function threadRows<T>(forest: ReadonlyMap<string, TForestNode<T>>, colla
 		if (isCollapsed) continue;
 		for (let at = own.length - 1; at >= 0; at -= 1) {
 			const child = own[at];
-			if (child !== undefined) work.push({ node: child, depth: depth + 1, rails: [...rails, at < own.length - 1] });
+			// A card draws the rails of its first `maxIndent` ancestors, so the rails stop there, and a long thread reads in linear time.
+			if (child !== undefined) work.push({ node: child, depth: depth + 1, rails: rails.length < maxIndent ? [...rails, at < own.length - 1] : rails });
 		}
 	}
 	return rows;
