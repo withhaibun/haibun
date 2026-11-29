@@ -453,6 +453,8 @@ export const seqPathDomainDefinition: TDomainDefinition = {
 			// may not hold where the delegation is the root of its chain.
 			[SEQ_PATH_EDGE.delegation]: { rel: LinkRelations.CAPABILITY.rel, range: RESOURCE_LABEL, reference: true },
 		},
+		// A step threads under the scenario it is part of, and a scenario under its feature, so the index shows an actuality's outline.
+		index: { threadEdges: [SEQ_PATH_EDGE.isPartOf] },
 		// endedAtTime orders steps by their end. A reader that follows actuality compares recordedAtTime with the time of
 		// its last read. actuality selects the steps of one feature of an actuality, called selects the steps that called one
 		// step, and lineDigest selects the steps of one line, so a quantifier over steps reads them by an index. A line's text

@@ -34,6 +34,11 @@ import type { TParentEdge } from "../derivations/spanning-forest.js";
 
 /** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
 export const BRANCH_TOGGLE = "branch-toggle";
+/** The event a focused card dispatches for an arrow key, whose detail is how many cards focus moves: 1 for the next card,
+ *  -1 for the one before it. */
+export const CARD_MOVE = "card-move";
+/** How many cards each arrow key moves focus. */
+const MOVES: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
 /** The elements inside a card that follow their own target, so a press on one doesn't select the card's record. */
 const OWN_TARGETS = "a, button, input, textarea, select, summary, label, form, shu-ref, shu-record-steps, shu-step-caller";
@@ -111,6 +116,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				cursor: pointer;
 			}
 			.card:hover { border-color: var(--shu-border-strong); }
+			.card:focus-visible { outline: 2px solid var(--shu-accent); outline-offset: 1px; }
 			.card.selected { border-left: 3px solid var(--shu-accent); background: var(--shu-bg-info-soft); }
 			.card-header { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 			.card-header time { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
@@ -161,18 +167,45 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	#onPress = (e: MouseEvent): void => {
-		const model = this.model;
-		if (model === undefined) return;
 		if (e.composedPath().some((target) => target instanceof Element && target !== this && target.matches(OWN_TARGETS))) return;
 		e.stopPropagation();
-		this.dispatchEvent(
-			new CustomEvent(SHU_EVENT.ROW_CLICK, {
-				detail: { individualId: model.address.id, label: model.address.persistedAs, ctrlKey: e.ctrlKey || e.metaKey },
-				bubbles: true,
-				composed: true,
-			}),
-		);
+		this.#select(e.ctrlKey || e.metaKey);
 	};
+
+	/** Selects the card's record, as a press on it does, with `ctrlKey` adding it to the selection. */
+	#select(ctrlKey: boolean): void {
+		const model = this.model;
+		if (model === undefined) return;
+		this.dispatchEvent(
+			new CustomEvent(SHU_EVENT.ROW_CLICK, { detail: { individualId: model.address.id, label: model.address.persistedAs, ctrlKey }, bubbles: true, composed: true }),
+		);
+	}
+
+	/** The keys of a focused card: Enter selects its record, an arrow key moves focus to the card next to it, and Escape in one of
+	 *  its controls returns focus to the card. A key in a control the card holds, such as an inline form's text, stays with it. */
+	#onKey = (e: KeyboardEvent): void => {
+		const article = this.#article();
+		if (e.key === "Escape" && e.target !== article) {
+			article?.focus();
+			return;
+		}
+		if (e.composedPath()[0] !== article) return;
+		const move = MOVES[e.key];
+		if (move !== undefined) {
+			e.preventDefault();
+			this.dispatchEvent(new CustomEvent(CARD_MOVE, { detail: move, bubbles: true, composed: true }));
+		} else if (e.key === "Enter") {
+			e.preventDefault();
+			this.#select(e.ctrlKey || e.metaKey);
+		}
+	};
+
+	#article = (): HTMLElement | null => this.shadowRoot?.querySelector<HTMLElement>("article") ?? null;
+
+	/** Focuses the card itself, as an arrow key moves focus across the cards. */
+	override focus(options?: FocusOptions): void {
+		this.#article()?.focus(options);
+	}
 
 	#toggleBranch = (): void => {
 		const model = this.model;
@@ -195,7 +228,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const id = model.address.id;
 		const place = this.place;
 		const zone = readerZone();
-		return html`<article class="card ${this.selected ? "selected" : ""}" data-testid="${ids.ROOT}-${id}" @click=${this.#onPress}>
+		return html`<article class="card ${this.selected ? "selected" : ""}" data-testid="${ids.ROOT}-${id}" tabindex="0" @click=${this.#onPress} @keydown=${this.#onKey}>
 			<header class="card-header">
 				${model.actor === undefined ? nothing : slotTpl(model.actor)}
 				${model.scope === undefined ? nothing : html`<span class="scope">${slotTpl(model.scope)}</span>`}

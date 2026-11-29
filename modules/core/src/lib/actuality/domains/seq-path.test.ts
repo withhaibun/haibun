@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+	SEQ_PATH_EDGE,
 	SEQ_PATH_FIELD,
 	RecordNameSchema,
 	SeqPathSchema,
@@ -14,9 +15,10 @@ import {
 	seqPathDomainDefinition,
 	stepLine,
 } from "./seq-path.js";
-import { LinkRelations, isPersisted } from "../../domains/resources.js";
+import { LinkRelations, SEQ_PATH_LABEL, isPersisted } from "../../domains/resources.js";
 import { VERDICT, RECORDED_STATUS } from "../../domains/protocol.js";
-import { queryableFields } from "../../domains/hypermedia.js";
+import { buildConcernCatalog, queryableFields, threadEdgesOf } from "../../domains/hypermedia.js";
+import { mapDefinitionsToDomains } from "../../domains/domains.js";
 
 /** Returns the persisted topology a step's record declares. */
 const seqPathTopology = () => {
@@ -200,5 +202,13 @@ describe("a step's line", () => {
 
 	it("refuses a record that isn't a step's", () => {
 		expect(() => stepLine({ id: "x" })).toThrow();
+	});
+});
+
+describe("the index of the steps of an actuality", () => {
+	it("threads a step under the record it is part of, so the index shows an actuality's outline", () => {
+		const concern = buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition])).persisted[SEQ_PATH_LABEL];
+		if (concern === undefined) throw new Error("the catalog holds the steps");
+		expect(threadEdgesOf(concern)).toEqual([SEQ_PATH_EDGE.isPartOf]);
 	});
 });

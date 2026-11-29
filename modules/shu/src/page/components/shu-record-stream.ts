@@ -20,8 +20,10 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { shuBaseStyles } from "./styles.js";
 import "./shu-virtual-column.js";
 import "./shu-record-card.js";
-import { BRANCH_TOGGLE } from "./shu-record-card.js";
-import { virtualColumnCss } from "./shu-virtual-column.js";
+import { BRANCH_TOGGLE, CARD_MOVE } from "./shu-record-card.js";
+import { virtualColumnCss, type ShuVirtualColumn } from "./shu-virtual-column.js";
+import { revealInDocument } from "./reveal.js";
+import { SubjectController } from "../controllers/subject-controller.js";
 import { arrayWindowedSource, residentRows, statedCountOf, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import { cardModel, cardOf } from "../derivations/card-model.js";
 import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TThreadRow } from "../derivations/spanning-forest.js";
@@ -32,6 +34,9 @@ type TRecord = Record<string, unknown>;
 /** The layouts the stream shows: a card for each record, or the threads of the records. */
 export const STREAM_LAYOUT = { cards: "cards", thread: "thread" } as const;
 export type TStreamLayout = (typeof STREAM_LAYOUT)[keyof typeof STREAM_LAYOUT];
+
+/** Where a focused card scrolls: the least that shows it whole. */
+const NEAREST: ScrollLogicalPosition = "nearest";
 
 export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 	static styles = [
@@ -55,11 +60,18 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 	#unsubscribe: (() => void) | undefined;
 	#collapsed = new Set<string>();
 	#selected = new Set<string>();
+	/** The page's active record: where it is a record of the stream's type that the selection doesn't hold, its card is selected,
+	 *  so a record activated in a column, the graph or the transcript is marked here as well. */
+	#subject = new SubjectController(this, (record) => {
+		if (record === null || record.label !== this.concern?.label || this.#selected.has(record.id)) return;
+		this.select(record.id);
+	});
 
 	constructor() {
 		super(EmptyStateSchema);
 		this.addEventListener(SHU_EVENT.ROW_CLICK, this.#onSelect);
 		this.addEventListener(BRANCH_TOGGLE, this.#onBranch);
+		this.addEventListener(CARD_MOVE, this.#onMove);
 	}
 
 	/** Shows the records of `source`. */
@@ -142,17 +154,40 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		this.#thread();
 	};
 
-	#cardRow = (_: number, row: unknown): TemplateResult => {
-		if (row === undefined) return html`<shu-record-card></shu-record-card>`;
+	#cardRow = (at: number, row: unknown): TemplateResult => {
+		if (row === undefined) return html`<shu-record-card data-row=${at}></shu-record-card>`;
 		const model = cardModel(row as TRecord, this.#concern());
-		return html`<shu-record-card .model=${model} ?selected=${this.#selected.has(model.address.id)}></shu-record-card>`;
+		return html`<shu-record-card data-row=${at} .model=${model} ?selected=${this.#selected.has(model.address.id)}></shu-record-card>`;
 	};
 
-	#threadRow = (_: number, row: unknown): TemplateResult => {
-		if (row === undefined) return html`<shu-record-card></shu-record-card>`;
+	#threadRow = (at: number, row: unknown): TemplateResult => {
+		if (row === undefined) return html`<shu-record-card data-row=${at}></shu-record-card>`;
 		const place = row as TThreadRow<TRecord>;
 		const model = cardModel(place.item, this.#concern());
-		return html`<shu-record-card class=${place.depth === 0 ? "root" : "reply"} .model=${model} .place=${place} ?selected=${this.#selected.has(model.address.id)}></shu-record-card>`;
+		return html`<shu-record-card data-row=${at} class=${place.depth === 0 ? "root" : "reply"} .model=${model} .place=${place} ?selected=${this.#selected.has(model.address.id)}></shu-record-card>`;
+	};
+
+	/** Moves focus from the card that dispatched the move to the card `detail` rows from it. A card outside the rendered window is
+	 *  scrolled into it first, so focus walks every card of a long stream. */
+	#onMove = async (e: Event): Promise<void> => {
+		// The stream listens on its host, where the event's target is the stream, so the card is read from the event's path.
+		const moved = e.composedPath().find((at): at is HTMLElement => at instanceof HTMLElement && at.dataset.row !== undefined);
+		const from = moved === undefined ? Number.NaN : Number(moved.dataset.row);
+		const step = (e as CustomEvent<number>).detail;
+		const column = this.shadowRoot?.querySelector<ShuVirtualColumn>("shu-virtual-column");
+		if (Number.isNaN(from) || column === null || column === undefined) return;
+		const at = from + step;
+		const { total } = statedCountOf(this.layout === STREAM_LAYOUT.thread ? this.#threads : this.#source);
+		if (at < 0 || at >= total) return;
+		const cardAt = () => this.shadowRoot?.querySelector<HTMLElement>(`shu-record-card[data-row="${at}"]`);
+		if (cardAt() === null || cardAt() === undefined) {
+			column.scrollToIndex(at, step > 0 ? "end" : "start");
+			await column.updateComplete;
+		}
+		const card = cardAt();
+		if (card === null || card === undefined) return;
+		card.focus({ preventScroll: true });
+		revealInDocument(card, { block: NEAREST, inline: NEAREST, behavior: "auto" });
 	};
 
 	render(): TemplateResult {

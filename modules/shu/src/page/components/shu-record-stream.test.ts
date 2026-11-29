@@ -4,7 +4,7 @@
  * <shu-virtual-column> renders every row, which lets these cases read each card, its slots, the order of a thread, a collapsed
  * branch and the selection a press makes.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -17,6 +17,10 @@ import type { ShuRecordCard } from "./shu-record-card.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
 import { SHU_EVENT } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
+import { currentSubjectState, dispatchSubjectEvent } from "../controllers/subject-controller.js";
+import { INITIAL_SUBJECT } from "../machines/current-subject.js";
+import { SCOPE, entryOf } from "../domains/current-subject.js";
 
 const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition])).persisted[NOTE_LABEL];
 if (NOTE === undefined) throw new Error("the catalog holds the Note");
@@ -142,6 +146,55 @@ describe("the records of the index as cards and threads", () => {
 		link.addEventListener("click", (e) => e.preventDefault());
 		link.click();
 		expect(presses, "a press on the link to the author's origin").toHaveLength(1);
+	});
+
+	it("selects the card of a record another view activates, where the record is of its type", async () => {
+		currentSubjectState.set(INITIAL_SUBJECT);
+		const stream = await mount("thread", [note("a", []), note("bb", ["a"])]);
+		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([anIndividual(NOTE_LABEL, "bb")], "private") });
+		await settle(stream);
+		expect(cardsOf(stream).map((card) => [card.model?.address.id, card.selected])).toEqual([
+			["a", false],
+			["bb", true],
+		]);
+		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([anIndividual("Email", "a")], "private") });
+		await settle(stream);
+		expect(cardsOf(stream).find((card) => card.selected)?.model?.address.id, "a record of another type leaves the selection").toBe("bb");
+		currentSubjectState.set(INITIAL_SUBJECT);
+	});
+
+	it("moves focus across its cards by the arrow keys, selects a focused card's record by Enter, and returns focus to the card by Escape", async () => {
+		// jsdom doesn't lay a document out or scroll it, so the test stands in for the scroll that reveals the focused card.
+		Object.defineProperty(Element.prototype, "scrollBy", { value: () => undefined, configurable: true });
+		onTestFinished(() => {
+			Reflect.deleteProperty(Element.prototype, "scrollBy");
+		});
+		const stream = await mount("thread", [note("a", []), note("bb", ["a"])]);
+		const presses: CustomEvent[] = [];
+		stream.addEventListener(SHU_EVENT.ROW_CLICK, (e) => presses.push(e as CustomEvent));
+		const [first, second] = cardsOf(stream);
+		if (first === undefined || second === undefined) throw new Error("the stream shows both cards");
+		const articleOf = (card: ShuRecordCard) => within(card, "article");
+		const focusedIn = (card: ShuRecordCard) => card.shadowRoot?.activeElement === articleOf(card);
+		const press = (target: HTMLElement, key: string) => target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true }));
+		first.focus();
+		press(articleOf(first), "ArrowDown");
+		await settle(stream);
+		expect(focusedIn(second), "the arrow down focuses the next card").toBe(true);
+		press(articleOf(second), "ArrowDown");
+		await settle(stream);
+		expect(focusedIn(second), "past the last card, focus stays").toBe(true);
+		press(articleOf(second), "Enter");
+		expect(presses.map((p) => p.detail.individualId)).toEqual(["bb"]);
+		press(articleOf(second), "ArrowUp");
+		await settle(stream);
+		expect(focusedIn(first), "the arrow up focuses the card before").toBe(true);
+		const link = within(first, "a");
+		press(link, "ArrowDown");
+		press(link, "Enter");
+		expect(presses, "a key in a control the card holds stays with the control").toHaveLength(1);
+		press(link, "Escape");
+		expect(focusedIn(first), "Escape returns focus to the card").toBe(true);
 	});
 
 	it("threads the records it holds once its layout turns to threads, without a new source", async () => {
