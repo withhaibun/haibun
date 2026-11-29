@@ -43,8 +43,8 @@ const JSON_FILE = ":(glob)**/*.json";
 const RELATIVE_PATH = /^\.\.?\//;
 /** What a pattern of paths, such as a tsconfig's `paths`, matches from: the part before its first wildcard. */
 const WILDCARD = /\*.*$/;
-/** A config of a group, which lists the steppers it loads and the external environments its features use. */
-const GroupConfigSchema = z.object({ steppers: z.array(z.unknown()), environments: z.array(z.string()).optional() });
+/** A config, which lists the steppers it loads and states whether a run reads its .env file. */
+const ConfigSchema = z.object({ steppers: z.array(z.unknown()), dotenv: z.boolean().optional() });
 /** A baseline that a rule test reads, a long-term tracking file beside a group's actualities file. */
 /** The suffix of every baseline file's name. */
 const BASELINE_SUFFIX = ".baseline.json";
@@ -75,7 +75,7 @@ export function linksAndParentPaths(repository: string): TFound[] {
 		.map((line) => ({ file: itemAt(line.split("\t"), 1), finding: "is a symbolic link, which a checkout elsewhere doesn't resolve" }));
 	const configs = trackedFiles(repository, ":(glob)**/config*.json").flatMap((file) => {
 		const text = readFileSync(join(repository, file), "utf-8");
-		if (!GroupConfigSchema.safeParse(JSON.parse(text)).success) return [];
+		if (!ConfigSchema.safeParse(JSON.parse(text)).success) return [];
 		return [...text.matchAll(PARENT_PATH)].map((m) => ({ file, finding: `names ${itemAt(m, 1)}, a parent path` }));
 	});
 	const scripts = trackedFiles(repository, "*package.json").flatMap((file) =>
@@ -175,8 +175,8 @@ function baselineFiles(repository: string): string[] {
 /**
  * Each long-term tracking file that a repository doesn't hold with its version. Every group directory, by its path from the repository
  * root, and every directory under it in the same package that holds a group's config, such as an instance a feature launches, holds its actualities file
- * tracked, since a commit holds the durations and outcomes of the code it measures. A config that declares an environment runs
- * where that environment is, which commits its actualities file from there. A baseline is tracked. A .gitignore entry doesn't
+ * tracked, since a commit holds the durations and outcomes of the code it measures. A config that reads a .env file runs where
+ * the services that file names are, which commits its actualities file from there. A baseline is tracked. A .gitignore entry doesn't
  * ignore either, since a later run would write a file git leaves out.
  */
 export function untrackedRecords(repository: string, groupDirectories: readonly string[]): TFound[] {
@@ -185,8 +185,8 @@ export function untrackedRecords(repository: string, groupDirectories: readonly 
 		trackedFiles(repository, `:(glob)${dir}/**/config*.json`)
 			.filter((file) => packagesHolding(repository, dirname(file)).join() === packagesHolding(repository, dir).join())
 			.filter((file) => {
-				const config = GroupConfigSchema.safeParse(JSON.parse(readFileSync(join(repository, file), "utf-8")));
-				return config.success && !config.data.environments?.length;
+				const config = ConfigSchema.safeParse(JSON.parse(readFileSync(join(repository, file), "utf-8")));
+				return config.success && config.data.dotenv !== true;
 			})
 			.map(dirname),
 	);

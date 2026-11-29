@@ -6,7 +6,7 @@
  * that contains it. A module resolves to the source directory its tsconfig.json declares. A module also resolves to each
  * linked package in the `dependencies` of its package.json, a workspace or a `file:` dependency. An application's configuration lists framework modules
  * and its own modules, so its dependencies include both without a separate declaration. A group adds its own paths
- * through `dependsOn`, and lists the external environments it uses through `environments`, which the conditions of its
+ * through `dependsOn`, and states through `dotenv` whether a run reads its .env file, which the conditions of its
  * actuality hold as part of its configuration.
  *
  * The state is the digest of each of those paths, over the content of every file under it that its repository tracks or would

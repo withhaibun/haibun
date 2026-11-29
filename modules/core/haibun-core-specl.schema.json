@@ -64,38 +64,27 @@
         "type": "string"
       }
     },
-    "group": {
-      "type": "object",
-      "properties": {
-        "bases": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "filter": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "set": {
-          "type": "string"
-        },
-        "after": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "clears": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "additionalProperties": false
+    "bases": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "filter": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "clears": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dotenv": {
+      "type": "boolean"
     },
     "moduleOptions": {
       "type": "object",
@@ -109,12 +98,6 @@
       }
     },
     "dependsOn": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "environments": {
       "type": "array",
       "items": {
         "type": "string"

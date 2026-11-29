@@ -271,7 +271,7 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env), "a changed dependency makes a new state that doesn't have a recorded outcome").toBeUndefined();
 	});
 
-	it("reads the .env file in a run's starting directory where its config declares an environment, as the child does", async () => {
+	it("reads the .env file in a run's starting directory where its config states dotenv, as the child does", async () => {
 		const { dir, config } = aGroup();
 		const env = runEnvironment({}, 0, false, undefined, []);
 		const passed = async () => {
@@ -284,11 +284,9 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 		const dotenv = path.join(dir, ".env");
 		await passed();
 		nodeFS.writeFileSync(dotenv, "HAIBUN_O_WEBSERVERSTEPPER_PORT=8399\n");
-		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env), "a config without an environment doesn't read the file, so its conditions stay the same").toBe(
-			"passed",
-		);
+		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env), "a config without dotenv doesn't read the file, so its conditions stay the same").toBe("passed");
 		nodeFS.rmSync(dotenv);
-		nodeFS.writeFileSync(config, JSON.stringify({ steppers: [], environments: ["mail"] }));
+		nodeFS.writeFileSync(config, JSON.stringify({ steppers: [], dotenv: true }));
 		await passed();
 		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env)).toBe("passed");
 		nodeFS.writeFileSync(dotenv, "HAIBUN_O_WEBSERVERSTEPPER_PORT=8399\n");

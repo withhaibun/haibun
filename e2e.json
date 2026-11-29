@@ -1,0 +1,18 @@
+{
+	"description": "The configs that run without a service or a model, in the order they run, which npm run test:e2e and CI run. tests-profile/config.json fills the profile that config-reopened.json reads.",
+	"configs": [
+		"config.agents.json",
+		"e2e-tests/capability",
+		"e2e-tests/policy-test/config-no-prod-writes.json",
+		"e2e-tests/policy-test/config-read-everything.json",
+		"e2e-tests/policy-test",
+		"e2e-tests/requirements",
+		"e2e-tests/shu-self-test",
+		"e2e-tests/tests",
+		"mcp-server",
+		"modules/shu/tests-basic-auth",
+		"modules/shu/tests-profile/config.json",
+		"modules/shu/tests-profile/config-reopened.json",
+		"modules/shu/tests"
+	]
+}

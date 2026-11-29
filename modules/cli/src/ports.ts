@@ -1,10 +1,11 @@
 /**
  * The ports of the cli: the file system it reads configurations, policies and environment files through, the source of the
  * features it runs, the steppers it loads, a group's actualities file, the processes a supervisor starts, and the clock,
- * prompter and event sink of the actuality it runs, the groups of features it finds and runs, the watch of its event loop, and
+ * prompter and event sink of the actuality it runs, the run of each config of a suite, the watch of its event loop, and
  * the hosts a supervisor calls.
  */
 import type { ChildProcess } from "node:child_process";
+import type nodeFS from "node:fs";
 import type { getSteppers, TFileSystem } from "@haibun/core/lib/adapters/workspace-lib.js";
 import type { TClock, TFeatureSource } from "@haibun/core/lib/actuality/ports.js";
 import type { IPrompter } from "@haibun/core/lib/prompts/ports.js";
@@ -13,7 +14,6 @@ import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js
 import type { THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import type { TRemoteSteps } from "@haibun/core/lib/transport/ports.js";
 import type * as actualities from "./adapters/actualities.js";
-import type { TGroup } from "./domains/groups.js";
 import type { TContainerSpec } from "./domains/containers.js";
 import type { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 
@@ -27,9 +27,9 @@ export type TProcesses = {
 	occupant(port: number): Promise<string | undefined>;
 };
 
-/** The file system a run reads its configurations, policies and environment files through, and where a package's export is, which
- *  a config names as the config it extends and a command line names as a base. */
-export type TConfigFiles = TFileSystem & { packageLocation(name: string, from: string): string };
+/** The file system a run reads its configurations, policies and environment files through, and removes what a config clears
+ *  through, and where a package's export is, which a config names as the config it extends and a command line names as a base. */
+export type TConfigFiles = TFileSystem & Pick<typeof nodeFS, "rmSync"> & { packageLocation(name: string, from: string): string };
 
 /** The ports a run of the cli reads and writes. */
 export type TCliPorts = {
@@ -40,12 +40,12 @@ export type TCliPorts = {
 	clock: TClock;
 	prompter: IPrompter;
 	events: TEventSink;
-	groups: TGroups;
+	suite: TSuite;
 	eventLoop: typeof watchEventLoop;
 };
 
-/** The groups of features of a repository: its files, by their paths from its root, and a group's run, which returns its exit code. */
-export type TGroups = { files(): string[]; run(group: TGroup, args: string[]): Promise<number> };
+/** A run of one config of a suite, by the arguments of its command line, from a directory, which returns its exit code. */
+export type TSuite = { run(args: readonly string[], cwd: string): Promise<number> };
 
 /** The hosts a supervisor calls: one handshake attempt with an instance, and the steps of a host, each call signed through `sign`. */
 export type THosts = { begin(origin: string): Promise<THandshake>; steps(origin: string, sign: TRequestSigner): TRemoteSteps };

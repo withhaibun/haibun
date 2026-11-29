@@ -1,11 +1,10 @@
 /** This repository held to the rules every repository built on haibun holds itself to, which core's rule suite states. */
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.js";
 import { sourceDirectoryOf, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
-import { groupPorts } from "@haibun/cli/adapters/groups.js";
 import { fileSystem } from "@haibun/cli/adapters/processes.js";
-import { foundGroups } from "@haibun/cli/pipelines/groups.js";
+import { suiteConfigFiles } from "@haibun/cli/pipelines/suite.js";
 
 const REPOSITORY = join(import.meta.dirname, "..");
 const MODULES = "modules";
@@ -49,8 +48,8 @@ describeRepositoryRules({
 	prose: { roots: [...sources, ...features, "e2e-tests", "docs", "scripts"], exclude: [] },
 	vocabularyTable: "docs/architecture.md",
 	downstreamNames: ["spopg", "muskeg", "Triton"],
-	groups: () => foundGroups(REPOSITORY, groupPorts(REPOSITORY).files(), fileSystem),
-	groupSample: "modules/shu/tests",
+	suite: () => suiteConfigFiles(join(REPOSITORY, "e2e.json"), fileSystem).map((config) => relative(REPOSITORY, config)),
+	suiteSample: "modules/shu/tests",
 	firstRead: ["README.md", "AGENTS.md", "CLAUDE.md", "docs/architecture.md", "docs/develop_haibun.md", "docs/new_modules.md"],
 	declarations: { roots: Object.values(packages).map(({ directory }) => `${directory}/${BUILD}`), sample: "modules/core/build/lib/domains/resources.d.ts", allowedAny: {} },
 	routeMounters: [

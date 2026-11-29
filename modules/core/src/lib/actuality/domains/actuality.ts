@@ -11,28 +11,11 @@ const RemoteStepperSchema = zr.object({ remote: zr.string() });
 const StepperEntrySchema = zr.union([zr.string(), RemoteStepperSchema]);
 export type TStepperEntry = z.infer<typeof StepperEntrySchema>;
 
-/** What makes a config a group of features, which `haibun-cli --groups` finds, selects and runs. A config states it for itself: a
- *  config that extends a group is a group where it states `group`, which takes the base's group with what it states replacing it. */
-const GroupSchema = zr.object({
-	/** The bases the group runs, the first holding its features, by path from the config's directory or by a package's export, such as
-	 *  `@haibun/shu/waypoints`. Without it, the group runs the config's directory alone. */
-	bases: zr.array(zr.string()).optional(),
-	/** The features the group runs, by the filters a command line gives. Without it, the group runs each feature of its bases. */
-	filter: zr.array(zr.string()).optional(),
-	/** The set of groups this group runs in, which `--set` names. Without it, the group runs in the set a call that doesn't name one runs. */
-	set: zr.string().optional(),
-	/** The configs, by path from this config's directory, whose groups run before this one. */
-	after: zr.array(zr.string()).optional(),
-	/** The paths, from the config's directory, that are removed before the group runs: a store or a browser's profile that its features
-	 *  fill and keep across their own processes, which an earlier run leaves. */
-	clears: zr.array(zr.string()).optional(),
-});
-
 export const SpeclSchema = zr.looseObject({
 	$schema: zr.string().optional(),
 	/** The config this config extends, by its path from this config or by a package's export, such as
-	 *  `@haibun/cli/config.base.json`: it adds its steppers, options, module options, parameters, `dependsOn` paths and
-	 *  environments to the base's. A stepper the base lists isn't listed again here, and a key this config states replaces the base's. */
+	 *  `@haibun/cli/config.base.json`: it adds its steppers, options, module options, parameters and `dependsOn` paths to the
+	 *  base's. A stepper the base lists isn't listed again here, and a key this config states replaces the base's. */
 	extends: zr.string().optional(),
 	steppers: zr.array(StepperEntrySchema),
 	runPolicy: zr.string().optional(),
@@ -43,7 +26,18 @@ export const SpeclSchema = zr.looseObject({
 	/** The variables of the process environment a run sets where the environment doesn't set them: what a service reads from its
 	 *  deployment's environment, which a group's features state for the service they start. */
 	env: zr.record(zr.string(), zr.string()).optional(),
-	group: GroupSchema.optional(),
+	/** The bases a direct run of the config runs, the first holding its features, by path from the directory of the config a run
+	 *  names or by a package's export, such as `@haibun/shu/waypoints`. Without it, a direct run reads that directory alone. */
+	bases: zr.array(zr.string()).min(1).optional(),
+	/** The features a direct run of the config runs, by the filters a command line gives, where the command line doesn't give one.
+	 *  Without it, a direct run reads each feature of its bases. */
+	filter: zr.array(zr.string()).optional(),
+	/** The paths, from the config's directory, that a direct run removes first: a store or a browser's profile that its features fill
+	 *  and keep across their own processes, which an earlier run leaves. */
+	clears: zr.array(zr.string()).optional(),
+	/** Whether a run reads the .env file of its starting directory, which holds the values of the external services its features
+	 *  use, such as a mail server or a model. Without it, a run skips the file, so it runs the same with or without one. */
+	dotenv: zr.boolean().optional(),
 	/** The steppers' options a base states for every run of it, by the name the environment gives them. The environment
 	 *  states an option over what the config states, so a deployment's `.env` or a caller changes it without an edit. */
 	moduleOptions: zr.record(zr.string().startsWith(MODULE_OPTION_PREFIX, `a module option is named ${MODULE_OPTION_PREFIX}{STEPPER}_{OPTION}`), zr.string()).optional(),
@@ -51,11 +45,6 @@ export const SpeclSchema = zr.looseObject({
 	 *  their steppers name: an application's own sources, fixtures a feature reads. A pass is recorded against their content, so
 	 *  a change to any of them runs the features again and a change elsewhere does not. */
 	dependsOn: zr.array(zr.string()).optional(),
-	/** External environments the features use, by name: a mail server, a model, a network service. A pass is recorded
-	 *  against the declaration, so the features run again when what speaks to the environment changed or on request;
-	 *  the environment's own state is not read. A run reads the .env file of its starting directory, which holds the
-	 *  environments' values, only where its configuration declares one. */
-	environments: zr.array(zr.string()).optional(),
 });
 
 export type TSpecl = z.infer<typeof SpeclSchema>;

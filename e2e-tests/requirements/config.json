@@ -1,7 +1,5 @@
 {
-	"group": {
-		"bases": [".", "@haibun/cli/waypoints", "@haibun/logic/waypoints", "@haibun/core/waypoints"]
-	},
+	"bases": [".", "@haibun/cli/waypoints", "@haibun/logic/waypoints", "@haibun/core/waypoints"],
 	"extends": "@haibun/cli/config.base.json",
 	"steppers": [
 		"wayfare-stepper",

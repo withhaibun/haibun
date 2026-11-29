@@ -16,12 +16,12 @@ A module's own `build` and `test` scripts run the same tools for that module alo
 
 `npm run lint` runs biome and `tsc -b`.
 
-`npm run test:e2e` is `haibun-cli --groups`, which runs each group of features: a config that declares `group`, such as those of
-`e2e-tests`, shu's `tests*`, `mcp-server` and `config.agents.json`, which runs the examples of `AGENTS.md`. Each runs from its
-config's directory with the bases and filter its group states, in the order its `after` states, and the group runner stops at the first that
-fails. A path after `--groups` narrows it to the configs it names or holds, another word is the feature filter each runs, `--set` and
-`--environments` select the groups of a set or that use those environments, `--list` prints the configs it would run, and every
-other option, such as `--once` or `--with-steppers=debugger-stepper`, reaches each run. Their browsers come from Playwright:
+`npm run test:e2e` is `haibun-cli e2e.json`, which runs the suite `e2e.json`: a JSON file whose `configs` lists the configs of
+`e2e-tests`, shu's `tests*`, `mcp-server` and `config.agents.json`, which runs the examples of `AGENTS.md`. It runs each config in
+the order the suite lists, from the config's directory with the `bases`, `filter` and `clears` the config states, and stops at the
+first that fails. A word after the suite is the feature filter each config runs, `--list` prints the configs, and every other
+option, such as `--once` or `--with-steppers=debugger-stepper`, reaches each run. `haibun-cli modules/shu/tests` runs one config
+the same way, and `haibun-cli modules/shu/tests a-` runs its features whose path holds `a-`. Their browsers come from Playwright:
 `npx playwright install chromium`.
 
 `npm run depcruise` writes `dependency-graph.html`, a graph of the modules' imports, which needs Graphviz's `dot`.

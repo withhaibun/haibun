@@ -94,10 +94,10 @@ export type TRepositoryRules = {
 	downstreamNames?: readonly string[];
 	/** The document whose vocabulary table names the terms of the concepts, where the repository holds one. */
 	vocabularyTable?: string;
-	/** Each group by its config, from the root, with the external environments it uses. */
-	groups: () => readonly { config: string; environments: readonly string[] }[];
-	/** A group directory the repository holds, which shows the groups are read. */
-	groupSample: string;
+	/** Each config the suite that CI runs lists, by its path from the root, which runs without a .env file. */
+	suite: () => readonly string[];
+	/** A config directory the suite lists, which shows the suite is read. */
+	suiteSample: string;
 	/** The documents a contributor reads first. */
 	firstRead: readonly string[];
 	/** The directories of the declarations the repository's build writes, which another project's check reads: a declaration the read
@@ -406,10 +406,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			expect(described(linksAndParentPaths(repository)), "name what the path names by its package, or move it into the group").toEqual([]);
 		});
 
-		it("tracks the actualities file of every group that runs without an environment, and of each instance under it, and every baseline", () => {
-			const groups = [...new Set(rules.groups().flatMap(({ config, environments }) => (environments.length === 0 ? [dirname(config)] : [])))];
-			expect(groups, "the configs declare the groups").toContain(rules.groupSample);
-			expect(described(untrackedRecords(repository, groups)), "commit each file with the code it measures").toEqual([]);
+		it("tracks the actualities file of every config the suite lists, and of each instance under it, and every baseline", () => {
+			const listed = [...new Set(rules.suite().map((config) => dirname(config)))];
+			expect(listed, "the suite lists the configs").toContain(rules.suiteSample);
+			expect(described(untrackedRecords(repository, listed)), "commit each file with the code it measures").toEqual([]);
 		});
 
 		it("names only paths that the repository holds (TX13)", () => {

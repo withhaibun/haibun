@@ -8,7 +8,7 @@ Haibun is an orchestrator that extends behaviour-driven developmen with literary
 
 The same file serves three purposes: defining expected behavior, verifying systems to that specification, and explaining the system to readers with up to date proof and artifacts such as screenshots and videos. All statements are reusable, built on a tested core and array of specialized steppers. Provided steppers usually wrap a widely used testing tool, such as Playwright.
 
-> 👉 This document can be verified; lines starting with lowercase letters are steps. Run `npx haibun-cli --groups config.agents.json` in the repository's root to execute all examples.
+> 👉 This document can be verified; lines starting with lowercase letters are steps. Run `npx haibun-cli config.agents.json` in the repository's root to execute all examples.
 
 ## What can be tested?
 

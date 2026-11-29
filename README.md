@@ -58,9 +58,14 @@ Adding `--help` to a folder lists the command's own options, followed by the opt
 command's own options.
 
 A folder's `config.json` states the options its features need in `moduleOptions`, and an environment variable states an
-option over it. The command reads the `.env` file of its directory only where `config.json` lists `environments`, the
+option over it. The command reads the `.env` file of its directory only where `config.json` states `"dotenv": true`, for the
 external services its features use, such as a mail server or a model, whose values that file holds. A folder that doesn't
-list one runs the same with or without a `.env` file.
+state it runs the same with or without a `.env` file.
+
+`npx haibun-cli tests` runs the config of the `tests` folder from that folder, with the `bases`, `filter` and `clears` its
+`config.json` states, and a word after it, such as `npx haibun-cli tests login`, runs only the features whose path holds it. A
+suite is a JSON file whose `configs` lists such folders or config files: `npx haibun-cli e2e.json` runs each in the order listed,
+and stops at the first that fails.
 
 The end-to-end tests in [e2e-tests](e2e-tests) are folders of this kind, `tests` and `shu-self-test`. From that
 directory, this lists the options available to the `tests` features:

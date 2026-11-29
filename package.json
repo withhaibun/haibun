@@ -30,7 +30,7 @@
 	},
 	"scripts": {
 		"test": "vitest run",
-		"test:e2e": "haibun-cli --groups",
+		"test:e2e": "haibun-cli e2e.json",
 		"test:integration": "vitest run --project integration",
 		"start:mcp": "haibun-cli --config mcp-server/config-serving.json mcp-server serve-mcp",
 		"test:watch": "vitest --hideSkippedTests",

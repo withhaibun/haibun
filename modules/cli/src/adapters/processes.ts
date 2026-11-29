@@ -15,6 +15,7 @@ export const fileSystem: TConfigFiles = {
 	readdirSync: nodeFS.readdirSync,
 	statSync: nodeFS.statSync,
 	readFileSync: nodeFS.readFileSync,
+	rmSync: nodeFS.rmSync,
 	packageLocation: (name, from) => packageLocation(name, from, nodeFS),
 };
 

@@ -68,7 +68,7 @@ describe("the parent paths and tracking files of a repository's groups", () => {
 		]);
 	});
 
-	it("find an untracked or ignored actualities file of a group or an instance under it that doesn't need an environment, and an untracked or ignored baseline outside an ignored directory", () => {
+	it("find an untracked or ignored actualities file of a group or an instance under it that doesn't read a .env file, and an untracked or ignored baseline outside an ignored directory", () => {
 		const group = { steppers: [] };
 		committed({
 			"e2e/p/config.json": JSON.stringify(group),
@@ -76,7 +76,7 @@ describe("the parent paths and tracking files of a repository's groups", () => {
 			"e2e/t/config.json": JSON.stringify(group),
 			"e2e/t/peer/config.json": JSON.stringify(group),
 			"e2e/t/peer/actualities.json": "{}\n",
-			"e2e/t/staging/config.json": JSON.stringify({ ...group, environments: ["staging"] }),
+			"e2e/t/staging/config.json": JSON.stringify({ ...group, dotenv: true }),
 			".gitignore": "e2e/t/peer/actualities.json\nscripts/old.baseline.json\nnode_modules\n",
 			"scripts/steps.baseline.json": "{}\n",
 		});
@@ -97,7 +97,7 @@ describe("the parent paths and tracking files of a repository's groups", () => {
 
 	it("find an option a script assigns, and a script that names a path in another package", () => {
 		committed({
-			"package.json": JSON.stringify({ scripts: { test: "HAIBUN_ENV=a=b haibun-cli --groups", start: "haibun-cli -c other/config.json other", own: "node scripts/run.ts" } }),
+			"package.json": JSON.stringify({ scripts: { test: "HAIBUN_ENV=a=b haibun-cli e2e.json", start: "haibun-cli -c other/config.json other", own: "node scripts/run.ts" } }),
 			"scripts/run.ts": "",
 			"other/package.json": "{}",
 			"other/config.json": JSON.stringify({ steppers: [] }),

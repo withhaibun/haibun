@@ -1,6 +1,6 @@
 /**
  * The conditions a supervisor's run starts under, read as the run reads them: from its directory's configuration and the
- * environment, with the .env file of its starting directory where the configuration declares an environment. They give the
+ * environment, with the .env file of its starting directory where the configuration states `dotenv`. They give the
  * outcome its actualities file records against its present dependencies, and the sign-in its web server requires.
  */
 import path from "node:path";
@@ -13,7 +13,7 @@ import type { TSupervisorPorts } from "../ports.js";
 import { DOTENV, getConfigFromBase, readsDotenv } from "./specl.js";
 
 /** Returns the environment of a run of `specl` started in `cwd`. A variable in `env` takes precedence over the same name in the
- *  .env file in `cwd`, which is read only where `specl` declares an environment. A run reads its own .env file the same way. */
+ *  .env file in `cwd`, which is read only where `specl` states `dotenv`. A run reads its own .env file the same way. */
 function environmentIn({ fs }: TSupervisorPorts, cwd: string, env: NodeJS.ProcessEnv, specl: TSpecl): NodeJS.ProcessEnv {
 	const dotenv = path.join(cwd, DOTENV);
 	if (!readsDotenv(specl) || !fs.existsSync(dotenv)) return env;

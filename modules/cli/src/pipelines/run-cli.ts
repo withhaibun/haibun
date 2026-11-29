@@ -2,6 +2,7 @@
  * A run of the cli: it parses the command line and the environment, reads the configuration its bases name, and runs their
  * features or statements, each through the ports the program's entry point builds.
  */
+import path from "node:path";
 import { parseEnv } from "node:util";
 import { holdEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
@@ -29,16 +30,18 @@ import { loadAndValidateRunPolicy } from "@haibun/core/run-policy/pipelines/poli
 import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { configFileFrom, DOTENV, getConfigFromBase, readsDotenv } from "./specl.js";
+import { configFileFrom, DOTENV, getConfigFromBase, namedConfig, readsDotenv } from "./specl.js";
 import { resolvedSiteKey, unreadInherited } from "../domains/run.js";
 import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/event-loop.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
-import { GROUP_OPTIONS } from "../domains/groups.js";
 import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
-import { runGroups } from "./groups.js";
+import { OPTION_LIST } from "../domains/suite.js";
+import { runSuite, suiteConfigs } from "./suite.js";
 
 const OPTION_CONFIG = "--config";
 const OPTION_CWD = "--cwd";
+const OPTION_HELP = "--help";
+const OPTION_HELP_SHORT = "-h";
 const OPTION_SHOW_STEPPERS = "--show-steppers";
 const OPTION_WITH_STEPPERS = "--with-steppers";
 /** Gives a statement on the command line. Each statement becomes one line of a feature. The option can be repeated.
@@ -49,12 +52,33 @@ const OPTION_STATEMENT = "--statement";
  *  this option or HAIBUN_ONCE is given. */
 const OPTION_ONCE = "--once";
 
+/** Runs the command line `args`. Its first word names a suite, whose configs run one after another; a config, which runs from its
+ *  own directory with the bases, filter and clears it states; or, after `--config`, the bases a run reads with that config. */
 export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TCliPorts) {
-	if (args.includes(GROUP_OPTIONS.groups)) process.exit(await runGroups(args, ports));
-	const parsed = processArgs(args);
-	const bases = runBases(parsed.params[0], ports.fs);
-	const configBases = parsed.configLoc ? [parsed.configLoc] : bases;
+	const started = process.cwd();
+	const parsed = processArgs([...args]);
+	const first = parsed.params[0]?.replace(/\/$/, "");
+	const direct = parsed.configLoc === undefined && first !== undefined ? namedConfig(first, ports.fs) : undefined;
+	if (direct !== undefined) {
+		let suite: string[] | undefined;
+		try {
+			suite = suiteConfigs(direct, ports.fs);
+		} catch (e) {
+			console.error(`\n${CHECK_NO} ${errorDetail(e)}`);
+			process.exit(1);
+		}
+		if (suite !== undefined) process.exit(await runSuite(String(parsed.params[0]), suite, args, started, ports));
+		process.chdir(path.dirname(direct));
+	}
+	if (parsed.list) {
+		console.error(`\n${CHECK_NO} ${OPTION_LIST} prints the configs a suite lists. Name a suite, a JSON file that states "configs".`);
+		process.exit(1);
+	}
+	const configBases = direct !== undefined ? [path.basename(direct)] : parsed.configLoc ? [parsed.configLoc] : runBases(first, ports.fs);
 	const specl = await getSpeclOrExit(configBases, ports);
+	// A direct run reads its bases and filter from its config, and a filter the command line states replaces the config's.
+	const bases = direct === undefined ? runBases(first, ports.fs) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs);
+	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
 	// This process's environment is a copy of the shell's, with the config's .env and env applied where the shell doesn't state a variable.
 	// process.env stays as the shell gave it, so a subprocess this process starts doesn't receive what the config states.
 	const env: NodeJS.ProcessEnv = { ...shell };
@@ -70,6 +94,7 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 	let loop: TLoopWatch | undefined;
 
 	try {
+		if (direct !== undefined && specl.clears !== undefined) clear(specl.clears, ports.fs);
 		const pr = new PhaseRunner();
 		protoOptions = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => processBaseEnvToOptionsAndErrors(env, specl));
 		holdModuleOptions(protoOptions.moduleOptions);
@@ -88,7 +113,7 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 			),
 		);
 		const policyConfig = resolveRunPolicy(parsed.policyConfig, protoOptions, specl, ports.fs);
-		const featureFilter = parsed.params[1] ? parsed.params[1].split(",") : undefined;
+		const featureFilter = filter ? filter.split(",") : undefined;
 
 		// Holds the record file, the conditions key and the present digest of each dependency of a run of features, which the
 		// actuality's record states. It is undefined for a run of statements, a rehearsal, or a run whose dependencies can't be read.
@@ -171,6 +196,17 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 		if (verification) ports.actualities.forgetOutcome(verification);
 		console.error(`\n${CHECK_NO} ${message}`);
 		process.exit(1);
+	}
+}
+
+/** Removes each path a config's direct run clears, by its path from the config's directory, where a direct run starts. Throws for a
+ *  path outside that directory. */
+function clear(clears: readonly string[], fs: TConfigFiles): void {
+	const dir = process.cwd();
+	for (const cleared of clears) {
+		const at = path.resolve(dir, cleared);
+		if (path.isAbsolute(cleared) || path.relative(dir, at).startsWith("..")) throw new Error(`the config clears ${cleared}, outside its directory. Name a path in ${dir}.`);
+		fs.rmSync(at, { recursive: true, force: true });
 	}
 }
 
@@ -315,19 +351,27 @@ const RUN_OPTIONS_HELP: readonly THelpEntry[] = [
 		does: "the config a run reads, in place of the config.json of its first base, or of the working directory where a base doesn't hold one",
 	},
 	{ name: "--cwd directory", does: "the working directory of a run" },
-	{ name: GROUP_OPTIONS.help, does: "prints this, with the variables the steppers of the config read" },
+	{ name: OPTION_HELP, does: "prints this, with the variables the steppers of the config read" },
 	{ name: OPTION_SHOW_STEPPERS, does: "prints each step of the steppers the config lists" },
 	{ name: `${OPTION_WITH_STEPPERS} stepper[,stepper]`, does: "loads these steppers with those the config lists" },
 	{ name: `${OPTION_RUN_POLICY} place dir:access[,dir:access]`, does: "a run policy, which selects the features by their directories" },
 	{ name: `${OPTION_STATEMENT} "a statement"`, does: "a line that runs after the filtered features, or alone; repeatable" },
 	{ name: OPTION_DRY_RUN, does: "lists the features a run policy and a filter select, without running them" },
 	{ name: OPTION_ONCE, does: "skips a group whose last run passed against unchanged dependencies" },
+	{ name: OPTION_LIST, does: "prints the configs a suite lists as a JSON array, in place of running them" },
 ];
+
+/** The words that name a config, a suite, and the features a run executes. */
+const CONFIG_WORD = "directory|config.json";
+const SUITE_WORD = "suite.json";
+const FILTER_WORD = "[filter[,filter]]";
 
 /** What each word of a run names. */
 const RUN_WORDS_HELP: readonly THelpEntry[] = [
+	{ name: CONFIG_WORD, does: "a config, which runs from its directory with the bases, filter and clears it states" },
+	{ name: SUITE_WORD, does: 'a JSON file whose "configs" lists configs, which run in that order with the filter and options, until one fails' },
 	{ name: "base[,base]", does: "each a directory that holds features or backgrounds, or a package's export, such as @haibun/shu/waypoints" },
-	{ name: "[filter[,filter]]", does: "regular expressions of feature paths; ^(?!.*name) leaves out each feature whose path holds name" },
+	{ name: FILTER_WORD, does: "regular expressions of feature paths; ^(?!.*name) leaves out each feature whose path holds name" },
 ];
 
 export async function usage(specl: TSpecl, loaded: TCliPorts["steppers"], message?: string) {
@@ -349,8 +393,9 @@ export async function usage(specl: TSpecl, loaded: TCliPorts["steppers"], messag
 	];
 	return [
 		"",
-		`usage: ${CLI} ${terms(RUN_OPTIONS_HELP)} ${RUN_WORDS_HELP.map(({ name }) => name).join(" ")}`,
-		`   or: ${CLI} ${GROUP_OPTIONS.groups} …, which ${CLI} ${GROUP_OPTIONS.groups} ${GROUP_OPTIONS.help} states`,
+		`usage: ${CLI} [option] ${CONFIG_WORD}|${SUITE_WORD} ${FILTER_WORD}`,
+		`   or: ${CLI} [option] ${OPTION_CONFIG} config.json base[,base] ${FILTER_WORD}`,
+		`options: ${terms(RUN_OPTIONS_HELP)}`,
 		"",
 		...columns([...RUN_OPTIONS_HELP, ...RUN_WORDS_HELP].map(({ name, does }) => [name, does])),
 		// A refused command reads its refusal last, without the variables a run that starts reads.
@@ -399,9 +444,13 @@ export async function collect(
 
 /** Returns the bases a command line names, comma-separated: each a directory by its path, or by a package's export, such as
  *  `@haibun/shu/waypoints`, which is found from the working directory as Node finds a package. */
-export function runBases(named: string | undefined, fs: TConfigFiles): TBase {
-	return basesFrom(named?.replace(/\/$/, "")).map((base) => (namesPackage(base) ? fs.packageLocation(base, process.cwd()) : base));
-}
+export const runBases = (named: string | undefined, fs: TConfigFiles): TBase => locatedBases(basesFrom(named?.replace(/\/$/, "")), fs);
+
+/** Returns each base by its path, with a base a package's export names found from the working directory as Node finds a package. */
+const locatedBases = (bases: readonly string[], fs: TConfigFiles): TBase => bases.map((base) => (namesPackage(base) ? fs.packageLocation(base, process.cwd()) : base));
+
+/** The bases of a direct run of a config that doesn't state them: the config's directory. */
+const DIRECT_BASES = ["."];
 
 /** Returns why a run given --once runs without reading the record of its group's last run, or undefined where a recorded pass
  *  skips it. A rehearsal, a run of statements and a run of features whose dependencies can't be read don't record a pass. A run
@@ -426,6 +475,7 @@ export function processArgs(args: string[]) {
 	let policyConfig: TRunPolicyConfig | undefined;
 	let dryRun = false;
 	let once = false;
+	let list = false;
 	const statements: string[] = [];
 	const params = [];
 	let configLoc;
@@ -438,7 +488,7 @@ export function processArgs(args: string[]) {
 			const dir = args.shift();
 			if (!dir) throw new Error(`${OPTION_CWD} requires a working directory`);
 			process.chdir(dir);
-		} else if (cur === GROUP_OPTIONS.help || cur === GROUP_OPTIONS.helpShort) {
+		} else if (cur === OPTION_HELP || cur === OPTION_HELP_SHORT) {
 			showHelp = true;
 		} else if (cur === OPTION_SHOW_STEPPERS) {
 			showSteppers = true;
@@ -466,11 +516,13 @@ export function processArgs(args: string[]) {
 			dryRun = true;
 		} else if (cur === OPTION_ONCE) {
 			once = true;
+		} else if (cur === OPTION_LIST) {
+			list = true;
 		} else if (cur === "--stdio" || cur === "--node-ipc" || cur?.startsWith("--socket=")) {
 			// Ignores the LSP transport arguments that vscode-languageclient adds.
 		} else {
 			params.push(cur);
 		}
 	}
-	return { params, configLoc, showHelp, showSteppers, withSteppers, policyConfig, dryRun, once, statements };
+	return { params, configLoc, showHelp, showSteppers, withSteppers, policyConfig, dryRun, once, list, statements };
 }

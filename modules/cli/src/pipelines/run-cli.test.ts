@@ -1,5 +1,5 @@
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { vitest, describe, it, expect } from "vitest";
 
@@ -20,6 +20,7 @@ import { getConfigFromBase, readsDotenv } from "./specl.js";
 import { processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { cliPorts } from "../root.js";
 import { fileSystem } from "../adapters/processes.js";
+import { OPTION_LIST } from "../domains/suite.js";
 
 // Mocks loadAndValidateRunPolicy so a test does not read test-policy.json.
 vitest.mock("@haibun/core/run-policy/pipelines/policy-file.js", () => ({ loadAndValidateRunPolicy: vitest.fn() }));
@@ -266,7 +267,7 @@ describe("getConfigFromBase with extends", () => {
 		steppers: ["variables-stepper", "haibun-stepper"],
 		options: { LOG_LEVEL: "debug" },
 		moduleOptions: { [OTHER_OPTION]: "base" },
-		environments: ["model"],
+		dotenv: true,
 		dependsOn: ["shared"],
 	};
 	/** A directory holding the base config in its parent folder and the given config beside its own folder. */
@@ -290,24 +291,20 @@ describe("getConfigFromBase with extends", () => {
 		expect(specl).not.toHaveProperty("extends");
 	});
 
-	it("takes the base's group where the config states one, with what the config states replacing it, and leaves a config that doesn't state one outside the groups", () => {
-		const grouped = { ...BASE, group: { bases: [".", "@haibun/shu/waypoints"], filter: ["a-"] } };
-		const root = testTempDir("extends-group-");
-		writeFileSync(join(root, "base.json"), JSON.stringify(grouped));
-		writeFileSync(join(root, "refined.json"), JSON.stringify({ extends: "./base.json", steppers: [], group: { filter: ["b-"] } }));
-		writeFileSync(join(root, "launched.json"), JSON.stringify({ extends: "./base.json", steppers: [] }));
-		expect(getConfigFromBase([join(root, "refined.json")], fileSystem).group).toEqual({ bases: [".", "@haibun/shu/waypoints"], filter: ["b-"] });
-		expect(getConfigFromBase([join(root, "launched.json")], fileSystem).group).toBeUndefined();
+	it("takes the base's bases, filter and clears, and a config's own replace them", () => {
+		const root = testTempDir("extends-run-");
+		writeFileSync(join(root, "base.json"), JSON.stringify({ ...BASE, bases: [".", "@haibun/shu/waypoints"], filter: ["a-"], clears: ["capture/profile"] }));
+		writeFileSync(join(root, "refined.json"), JSON.stringify({ extends: "./base.json", steppers: [], filter: ["b-"], clears: [] }));
+		expect(getConfigFromBase([join(root, "refined.json")], fileSystem)).toMatchObject({ bases: [".", "@haibun/shu/waypoints"], filter: ["b-"], clears: [] });
 	});
 
-	it("reads a base's dependsOn path from the config that extends it, and joins the environments", () => {
-		const specl = getConfigFromBase([group({ extends: "../base.json", steppers: [], environments: ["mail"] })], fileSystem);
-		expect(specl.dependsOn).toEqual(["../shared"]);
-		expect(specl.environments).toEqual(["model", "mail"]);
+	it("reads a base's dependsOn path from the config that extends it", () => {
+		expect(getConfigFromBase([group({ extends: "../base.json", steppers: [] })], fileSystem).dependsOn).toEqual(["../shared"]);
 	});
 
-	it("reads the .env file of a run's directory only where the config or its base declares an environment", () => {
+	it("reads the .env file of a run's directory only where the config or its base states dotenv", () => {
 		expect(readsDotenv(getConfigFromBase([group({ extends: "../base.json", steppers: [] })], fileSystem))).toBe(true);
+		expect(readsDotenv(getConfigFromBase([group({ extends: "../base.json", steppers: [], dotenv: false })], fileSystem))).toBe(false);
 		expect(readsDotenv(NO_CONFIG)).toBe(false);
 	});
 
@@ -326,5 +323,54 @@ describe("getConfigFromBase with extends", () => {
 
 	it("refuses a config that extends itself", () => {
 		expect(() => getConfigFromBase([group({ extends: "config.json", steppers: [] })], fileSystem)).toThrow(/extends itself through/);
+	});
+});
+
+describe("a direct run of a config", () => {
+	/** A config's directory, with features a-one and b-two and a profile its features would keep. */
+	const aConfig = (config: Record<string, unknown>): string => {
+		const dir = testTempDir("direct-");
+		mkdirSync(join(dir, "features"));
+		mkdirSync(join(dir, "capture", "profile"), { recursive: true });
+		for (const name of ["a-one", "b-two"]) writeFileSync(join(dir, "features", `${name}.feature`), `Feature: ${name}\n`);
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], ...config }));
+		return dir;
+	};
+	const ports = { ...cliPorts(), eventLoop: () => ({ summary: () => ({ maxMs: 0, p99Ms: 0, blocked: 0 }), stop: () => undefined }) };
+	/** Runs the command line, which ends the process with `code`, and returns what it printed and its working directory. */
+	const ran = async (args: string[], code: number): Promise<{ printed: string; cwd: string }> => {
+		const from = process.cwd();
+		const printed: string[] = [];
+		const info = vitest.spyOn(console, "info").mockImplementation((...line: unknown[]) => void printed.push(line.join(" ")));
+		const error = vitest.spyOn(console, "error").mockImplementation((...line: unknown[]) => void printed.push(line.join(" ")));
+		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(code));
+		try {
+			await expect(lib.runCli(args, {}, ports)).rejects.toThrow(`exit with code ${code}`);
+			return { printed: printed.join("\n"), cwd: process.cwd() };
+		} finally {
+			process.chdir(from);
+			info.mockRestore();
+			error.mockRestore();
+		}
+	};
+
+	it("runs from the config's directory with the config's filter, after it removes what the config clears", async () => {
+		const dir = aConfig({ filter: ["b-"], clears: ["capture/profile"] });
+		const { printed, cwd } = await ran([dir, OPTION_DRY_RUN], 0);
+		expect(cwd).toBe(dir);
+		expect(printed).toContain("b-two.feature");
+		expect(printed).not.toContain("a-one.feature");
+		expect(existsSync(join(dir, "capture", "profile"))).toBe(false);
+	});
+
+	it("runs the filter a command gives in place of the config's, and names a config by its file", async () => {
+		const { printed } = await ran([join(aConfig({ filter: ["b-"] }), "config.json"), "a-", OPTION_DRY_RUN], 0);
+		expect(printed).toContain("a-one.feature");
+		expect(printed).not.toContain("b-two.feature");
+	});
+
+	it("refuses a path a config clears outside its directory, and the listing a suite prints", async () => {
+		expect((await ran([aConfig({ clears: ["../elsewhere"] }), OPTION_DRY_RUN], 1)).printed).toContain("clears ../elsewhere, outside its directory");
+		expect((await ran([aConfig({}), OPTION_LIST], 1)).printed).toContain(`${OPTION_LIST} prints the configs a suite lists`);
 	});
 });

@@ -45,5 +45,6 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Run the groups of features
+      # e2e.json lists the configs in the order they run, since tests-profile/config-reopened.json reads what config.json leaves.
+      - name: Run the e2e suite
         run: npm run test:e2e

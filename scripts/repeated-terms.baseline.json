@@ -2,9 +2,6 @@
 	"modules/cli/src/instance-stepper.ts": {
 		"writes a term more than once in place of a constant": 6
 	},
-	"modules/cli/src/pipelines/specl.ts": {
-		"writes a term more than once in place of a constant": 3
-	},
 	"modules/cli/src/test-runner-stepper.ts": {
 		"writes a term more than once in place of a constant": 3
 	},
