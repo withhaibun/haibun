@@ -5,7 +5,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { carries, createStepUI, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stepResult, tapPane } from "@haibun/shu/test/step-ui.js";
+import { carries, createStepUI, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stepCall, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES } from "@haibun/shu/domains/test-ids.js";
 import { SHU_ATTR, SHU_TAG, tapUndoLabel, type TTapAction } from "@haibun/shu/domains/elements.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -93,7 +93,7 @@ export const features: TKirejiExport = {
 		"A claim's form offers the types the declarations state for the address it checks, and then the records of the chosen type by their titles. A step's record is titled by its line, so the form picks the record of the line below by that line, checks the record that id names, and states the verdict.",
 		CLAIMED_LINE,
 		...passesStepForm(INSTANCE_CHECK, { expression: `"${SEQ_PATH_LABEL}"` }, { "address-persistedAs": SEQ_PATH_LABEL }, { "address-id": CLAIMED_LINE }),
-		views.showsRowContaining(stepResult(INSTANCE_CHECK, 0), `"${VERDICT.proved}"`),
+		views.showsRowContaining(stepCall(INSTANCE_CHECK, 0), `"${VERDICT.proved}"`),
 
 		scenario({ scenario: "Open monitor column via step" }),
 		"The show monitor step triggers the SPA to open a monitor log stream column.",

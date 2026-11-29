@@ -7,8 +7,8 @@ import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
-import { PANES, SHU_TEST_IDS } from "../domains/test-ids.js";
-import { CHAT_MESSAGE_MATCH, SHU_TAG } from "../domains/elements.js";
+import { PANES, SHU_TEST_IDS, STEP_FORM } from "../domains/test-ids.js";
+import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG } from "../domains/elements.js";
 
 const { setAs } = withAction(new VariablesStepper());
 
@@ -117,12 +117,12 @@ const ASK_LOCATOR = { ANSWERED: "ask-answered", TURNS_SHOWN: "ask-turns-shown", 
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { normalizeStepKey } from "../page/derivations/steps.js";
 export { normalizeStepKey };
-const stepRun = (method: string, callIndex: number) => `${normalizeStepKey(method)}-${callIndex}-step-run`;
-const stepDone = (method: string, callIndex: number) => `${normalizeStepKey(method)}-${callIndex}-step-done`;
-/** The test id of the result the `callIndex`th caller of `method` shows, counted from 0, which a feature names as a container. */
-export const stepResult = (method: string, callIndex: number) => `${normalizeStepKey(method)}-${callIndex}-step-result`;
-const stepError = (method: string, callIndex: number) => `${normalizeStepKey(method)}-${callIndex}-step-error`;
-const stepInput = (method: string, callIndex: number, param: string) => `${normalizeStepKey(method)}-${callIndex}-step-input-${param}`;
+/** The test id of the part `part` (one of `STEP_FORM`) of the `callIndex`th form of `method`, counted from 0. */
+const stepPart = (method: string, callIndex: number, part: string) => `${normalizeStepKey(method)}-${callIndex}-${part}`;
+const stepRun = (method: string, callIndex: number) => stepPart(method, callIndex, STEP_FORM.RUN);
+/** The test id of the `callIndex`th form of `method`, counted from 0, which states its call's outcome and which a feature names as a container. */
+export const stepCall = (method: string, callIndex: number) => stepPart(method, callIndex, STEP_FORM.CALL);
+const stepInput = (method: string, callIndex: number, param: string) => stepPart(method, callIndex, `${STEP_FORM.INPUT}${param}`);
 
 /**
  * Encode a JS-literal composite sub-field value for the gwta form-input
@@ -276,17 +276,12 @@ export function createStepUI(wp: WebPlaywright) {
 			}
 		}
 		const runTarget = stepRun(method, callIndex);
-		const doneTarget = stepDone(method, callIndex);
-		const resultTarget = stepResult(method, callIndex);
-		const errorTarget = stepError(method, callIndex);
+		const callTarget = stepCall(method, callIndex);
 		const inputTargets = [...Object.keys(chosen), ...Object.keys(picked), ...expandedEntries.map(([name]) => name)].map((name) => stepInput(method, callIndex, name));
-		const branchTarget = passes ? resultTarget : errorTarget;
-		// The step-caller emits `step-done` once the step's call settles (success or
-		// error). Waiting for `step-done` returns as soon as the outcome lands;
-		// `has test id <branchTarget>` then asserts which branch fired,
-		// failing fast with the on-screen error text when the wrong one shows.
+		// The form states its call's outcome once the call ends, whichever it is, so the wait returns as soon as the outcome lands,
+		// and the read of which outcome it is fails at once where the other shows.
 		const body: TKirejiStep[] = [
-			...[runTarget, doneTarget, resultTarget, errorTarget, ...inputTargets].map(registerTestIdStep),
+			...[runTarget, callTarget, ...inputTargets].map(registerTestIdStep),
 			click({ target: IDS.APP.STEP_SELECT }),
 			setValue({ what: `"${method}"`, field: IDS.APP.STEP_SELECT }),
 			press({ key: '"Enter"' }),
@@ -304,8 +299,8 @@ export function createStepUI(wp: WebPlaywright) {
 					]
 				: [waitFor({ target: runTarget })]),
 			click({ target: runTarget }),
-			waitFor({ target: doneTarget }),
-			`has test id ${JSON.stringify(branchTarget)}`,
+			carries(callTarget, SHU_ATTR.CALL_OUTCOME),
+			`variable ${callTarget}.attribute.${SHU_ATTR.CALL_OUTCOME} is "${passes ? CALL_OUTCOME.result : CALL_OUTCOME.error}"`,
 		];
 		return body;
 	}

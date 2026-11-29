@@ -4,7 +4,7 @@
  * type is chosen, test ids that carry the caller's number, and a call's outcome. A value that doesn't parse refuses the
  * form's values without a call, a step the site refuses shows the site's refusal, and a result's rows read as one table.
  */
-import { SHU_TAG } from "../../domains/elements.js";
+import { CALL_OUTCOME, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
@@ -307,7 +307,11 @@ describe("shu-step-caller", () => {
 		});
 		await called(caller, { order: JSON.stringify({ type: ["bogus"] }) });
 		expect(errorText(caller)).toContain('"type" must include');
-		expect(caller.dataset.testid).toBe("create-order-0-step-error");
+		expect([caller.dataset.testid, caller.getAttribute(SHU_ATTR.CALL_OUTCOME)], "the form keeps its call's test id and states the refusal").toEqual([
+			"create-order-0-step-call",
+			CALL_OUTCOME.error,
+		]);
+		expect(caller.hasAttribute(SHU_ATTR.ARIA_BUSY), "and isn't busy once the call ends").toBe(false);
 		expect(shown(caller)).not.toMatch(/class="loading"/);
 	});
 
@@ -328,7 +332,11 @@ describe("shu-step-caller", () => {
 			["revoked", "", ""],
 			["suspended", "", "2"],
 		]);
-		expect(caller.dataset.testid).toBe("show-goals-0-step-result");
+		expect([caller.dataset.testid, caller.getAttribute(SHU_ATTR.CALL_OUTCOME)], "the form keeps its call's test id and states the result").toEqual([
+			"show-goals-0-step-call",
+			CALL_OUTCOME.result,
+		]);
+		expect(caller.shadowRoot?.querySelector("button[type=submit]")?.getAttribute("aria-label"), "its run control is named for running it again").toBe(RERUN_LABEL);
 	});
 
 	it("shows a refusal of a response too large to serialize, rather than calling without end", async () => {

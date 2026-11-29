@@ -1,5 +1,5 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
-import { RAIL_EDGE_TITLE, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS } from "@haibun/shu/domains/elements.js";
+import { CALL_OUTCOME, RAIL_EDGE_TITLE, RUN_LABEL, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS } from "@haibun/shu/domains/elements.js";
 import { graphNodeTestId, PANES, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { carries, countsAtLeast, holdsText, holdsTextOf, inState, lacks, lacksText, lacksTextOf, stateIs } from "@haibun/shu/test/step-ui.js";
 import { ROLE_NAMED, TARGET_EXACTLY, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
@@ -157,33 +157,37 @@ const within = (wayfare: string, view: string, selector: string, step: TOnTarget
 	`waypoint ${head}`,
 ];
 
-/** The element of the actions bar's last step form whose test id ends with `suffix`. */
-const lastStepForm = (suffix: string): string => `${SHU_TAG.STEP_CALLER}:last-of-type [data-testid$="-${suffix}"]`;
-/** The actions bar's last step form, where it states the outcome whose test id ends with `suffix`, which the form carries itself. */
-const lastStepOutcome = (suffix: string): string => `${SHU_TAG.STEP_CALLER}:last-of-type[data-testid$="-${suffix}"]`;
+/** The actions bar's last step form, the newest a reader entered, and the control that runs it, which a wayfare names in it. */
+const LAST_FORM = "shu last step form";
+const RUN_CONTROL = "shu step form's run";
+const lastStepForm = [
+	byTestId(PANES.ACTIONS),
+	`set ${LAST_FORM} as page-locator to "${TARGET_ORDINAL.last}${SHU_TAG.STEP_CALLER}"`,
+	`set ${RUN_CONTROL} as page-role to "button${ROLE_NAMED}${TARGET_EXACTLY}${RUN_LABEL}"`,
+];
+/** The steps that run the last step form and wait for it to state `outcome`, one of `CALL_OUTCOME`. */
+const runLastStepForm = (outcome: string): string[] => [
+	...lastStepForm,
+	`in ${PANES.ACTIONS}, in ${LAST_FORM}, click ${RUN_CONTROL}`,
+	stateIs(LAST_FORM, SHU_ATTR.CALL_OUTCOME, outcome, PANES.ACTIONS),
+];
 
 export const backgrounds: TKirejiExport = {
 	"Shu views": [
 		"The actions bar's step input takes a whole statement, such as set greeting to hello. It opens the form of the step the statement names, with the statement's values in its inputs, and the form runs that step.",
-		wayfareHeading("Enter a statement in the step input"),
-		`compose ${TARGET} as page-locator with ${testId(SHU_TEST_IDS.APP.STEP_SELECT)}`,
-		`enter {statement} into ${TARGET}`,
-		'press "Enter"',
-		`compose ${TARGET} as page-locator with ${lastStepForm("step-run")}`,
-		`wait for ${TARGET}`,
-		`waypoint ${views.enterInStepInput("{statement}")}`,
-		wayfareHeading("Run the last step form"),
-		`compose ${TARGET} as page-locator with ${lastStepForm("step-run")}`,
-		`click ${TARGET}`,
-		`compose ${TARGET} as page-locator with ${lastStepOutcome("step-result")}`,
-		`wait for ${TARGET}`,
-		`waypoint ${views.runLastStepForm()}`,
-		wayfareHeading("Run the last step form to its refusal"),
-		`compose ${TARGET} as page-locator with ${lastStepForm("step-run")}`,
-		`click ${TARGET}`,
-		`compose ${TARGET} as page-locator with ${lastStepOutcome("step-error")}`,
-		`wait for ${TARGET}`,
-		`waypoint ${views.runLastStepFormRefused()}`,
+		...proved(
+			"Enter a statement in the step input",
+			[
+				byTestId(SHU_TEST_IDS.APP.STEP_SELECT),
+				`enter {statement} into ${SHU_TEST_IDS.APP.STEP_SELECT}`,
+				'press "Enter"',
+				...lastStepForm,
+				`in ${PANES.ACTIONS}, in ${LAST_FORM}, wait for ${RUN_CONTROL}`,
+			],
+			views.enterInStepInput("{statement}"),
+		),
+		...proved("Run the last step form", runLastStepForm(CALL_OUTCOME.result), views.runLastStepForm()),
+		...proved("Run the last step form to its refusal", runLastStepForm(CALL_OUTCOME.error), views.runLastStepFormRefused()),
 		"A refused step, a step's result and a step's record offer why, which opens the proof actuality recorded for the step as frames in the axioms pane: each record of the proof with its line, its verdict and the actions that allowed it.",
 		wayfareHeading("Ask why"),
 		`compose ${TARGET} as page-locator with ${testId(SHU_TEST_IDS.WHY)} >> nth=-1`,

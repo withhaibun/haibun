@@ -380,6 +380,11 @@ export const PANES = {
 	AFFORDANCES: paneTestId(SHU_TAG.AFFORDANCES_PANEL),
 } as const;
 
+/** The parts of a step's form, each found by its call's prefix (`<step key>-<call index>`) and the part's suffix: the form itself,
+ *  its run control, each input by its parameter's test name after `INPUT`, the wait while the call runs, the success of a call
+ *  without an output schema, and the entailment it states. */
+export const STEP_FORM = { CALL: "step-call", RUN: "step-run", INPUT: "step-input-", LOADING: "step-loading", SUCCESS: "step-success", ENTAILMENT: "step-entailment" } as const;
+
 /** The test id of a link to an edge's target, by the edge's relation, such as `edge-references`. */
 export const edgeTestId = (rel: string): string => `${SHU_TEST_IDS.COLUMN_BROWSER.EDGE}${rel}`;
 

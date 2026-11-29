@@ -25,7 +25,8 @@ import { phraseParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
-import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { CALL_OUTCOME, DISMISS_LABEL, RERUN_LABEL, RUN_LABEL, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { STEP_FORM } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { getConcernCatalog } from "../controllers/catalog-controller.js";
 import { listRecords } from "../controllers/read-controller.js";
@@ -395,13 +396,13 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	#fieldError(name: string, testName: string): TemplateResult | typeof nothing {
 		const error = this.#call.fieldErrors[name];
-		return error === undefined ? nothing : html`<span class="field-error" data-testid=${this.#testId(`step-input-${testName}-error`)}>${error}</span>`;
+		return error === undefined ? nothing : html`<span class="field-error" data-testid=${this.#testId(`${STEP_FORM.INPUT}${testName}-error`)}>${error}</span>`;
 	}
 
 	#textInput(name: string, testName: string, placeholder: string, type: "text" | "number"): TemplateResult {
 		const saved = this.formValues[name] ?? "";
 		return html`<input type=${type} name=${name} class="inline-input" placeholder=${placeholder} .value=${saved} size=${Math.max(saved.length, placeholder.length, 4)}
-				data-testid=${this.#testId(`step-input-${testName}`)} @input=${this.#resize} />${this.#fieldError(name, testName)}`;
+				data-testid=${this.#testId(`${STEP_FORM.INPUT}${testName}`)} @input=${this.#resize} />${this.#fieldError(name, testName)}`;
 	}
 
 	/** The input of one parameter, by what its schema and domain declare. */
@@ -447,7 +448,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	 *  from that type. */
 	#choice(name: string, testName: string, shown: string, names: string[], typeChoice: boolean): TemplateResult {
 		const saved = this.formValues[name];
-		return html`<select name=${name} class="inline-select" data-testid=${this.#testId(`step-input-${testName}`)} @change=${typeChoice ? this.#onTypeChosen : nothing}>
+		return html`<select name=${name} class="inline-select" data-testid=${this.#testId(`${STEP_FORM.INPUT}${testName}`)} @change=${typeChoice ? this.#onTypeChosen : nothing}>
 			<option value="" ?selected=${saved === undefined}>${shown}</option>${names.map((v) => html`<option value=${v} ?selected=${v === saved}>${v}</option>`)}</select>`;
 	}
 
@@ -455,7 +456,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	#recordPicker(paramName: string, testName: string): TemplateResult {
 		const refusal = this.referenceRefusals[paramName];
 		// The combobox carries its test id to its input, so a driver fills it as a text input. A typed id is the value until a pick.
-		return html`<span class="ref-input"><shu-combobox testid=${this.#testId(`step-input-${testName}`)} placeholder=${`${testName} (pick or type id)`} .accepts=${true} .value=${valueAt(this.#referenceIds, paramName, "the id a reference holds")} .options=${this.referenceOptions[paramName] ?? []}
+		return html`<span class="ref-input"><shu-combobox testid=${this.#testId(`${STEP_FORM.INPUT}${testName}`)} placeholder=${`${testName} (pick or type id)`} .accepts=${true} .value=${valueAt(this.#referenceIds, paramName, "the id a reference holds")} .options=${this.referenceOptions[paramName] ?? []}
 				@combo-change=${(e: CustomEvent<{ value: string }>) => this.#referenceIds.set(paramName, e.detail.value)}
 				@input=${(e: Event) => this.#referenceIds.set(paramName, (e.composedPath()[0] as HTMLInputElement).value)}></shu-combobox>${refusal === undefined ? nothing : html`<shu-refusal .refusal=${refusal}></shu-refusal>`}</span>`;
 	}
@@ -482,7 +483,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		// Each symbolic form carries the claim's sentence as its accessible description, where the claim states one.
 		const symbolic = [shown.entails, shown.manchester, shown.dl].filter((line) => line !== undefined);
 		const said = (line: string) => html`<div aria-description=${shown.sentence ?? nothing}>${line}</div>`;
-		return html`<div class="entailment" data-testid=${this.#testId("step-entailment")}><div>${shown.task}</div>${shown.sentence === undefined ? nothing : html`<div>${shown.sentence}</div>`}${symbolic.map(said)}</div>`;
+		return html`<div class="entailment" data-testid=${this.#testId(STEP_FORM.ENTAILMENT)}><div>${shown.task}</div>${shown.sentence === undefined ? nothing : html`<div>${shown.sentence}</div>`}${symbolic.map(said)}</div>`;
 	}
 
 	/** The form: the step's pattern as a sentence, with an input in place of each parameter, described by the step's description and
@@ -493,7 +494,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const executed = this.#call.executed;
 		const described = describedWithContract(desc);
 		return html`<form class="step-form step-sentence" title=${described} aria-description=${described} @submit=${this.#onSubmit}>${parts}
-			<button type="submit" class=${executed ? "run-inline rerun" : "run-inline"} title=${executed ? "Re-run" : "Run"} data-testid=${this.#testId("step-run")}>${executed ? "⟳▶" : "▶"}</button></form>`;
+			<button type="submit" class=${executed ? "run-inline rerun" : "run-inline"} title=${executed ? RERUN_LABEL : RUN_LABEL} aria-label=${executed ? RERUN_LABEL : RUN_LABEL} data-testid=${this.#testId(STEP_FORM.RUN)}>${executed ? "⟳▶" : "▶"}</button></form>`;
 	}
 
 	/** What the call returned, by the step's output schema, or as JSON where the step doesn't declare one. */
@@ -553,17 +554,20 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const call = this.#call;
 		const returned = call.returned;
 		const refusal = call.refusal;
-		// The host carries the outcome's test id, so a driver reads it from the history.
-		if (call.executed) this.dataset.testid = this.#testId(refusal === undefined ? "step-result" : "step-error");
+		// The host carries its call's test id, and states the call's state, so a reader finds the form and reads how its call stands.
+		this.dataset.testid = this.#testId(STEP_FORM.CALL);
+		if (call.calling) this.setAttribute(SHU_ATTR.ARIA_BUSY, "true");
+		else this.removeAttribute(SHU_ATTR.ARIA_BUSY);
+		if (call.executed && !call.calling) this.setAttribute(SHU_ATTR.CALL_OUTCOME, refusal === undefined ? CALL_OUTCOME.result : CALL_OUTCOME.error);
+		else this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
 		return html`<div class="step-caller" data-testid=${`step-caller-${this.step}`}>
 			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} aria-label=${DISMISS_LABEL} @click=${() => this.remove()}>x</button>` : nothing}
 			${this.auto ? nothing : this.#renderForm(desc)}
 			${this.#entailmentTpl()}
-			${call.calling ? html`<div class="loading" data-testid=${this.#testId("step-loading")}>loading...</div>` : nothing}
+			${call.calling ? html`<div class="loading" data-testid=${this.#testId(STEP_FORM.LOADING)}>loading...</div>` : nothing}
 			${returned === undefined ? nothing : html`<div>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}
 			${refusal === undefined ? nothing : html`<div class="error"><shu-refusal .refusal=${refusal}></shu-refusal></div>`}
-			${returned !== undefined && desc.outputSchema === undefined ? html`<div class="success" data-testid=${this.#testId("step-success")}>done</div>` : nothing}
-			${call.executed ? html`<div hidden data-testid=${this.#testId("step-done")}></div>` : nothing}
+			${returned !== undefined && desc.outputSchema === undefined ? html`<div class="success" data-testid=${this.#testId(STEP_FORM.SUCCESS)}>done</div>` : nothing}
 		</div>`;
 	}
 }

@@ -44,6 +44,12 @@ export type TTapAction = z.infer<typeof TapActionSchema>;
  *  with several refused calls tells their controls apart. */
 export const runRefusedLabel = (step: string): string => `Run ${step} with this page's key`;
 
+/** The title and accessible name of the control that runs a step's form, and of the one that runs it again once it has run. */
+export const RUN_LABEL = "Run";
+export const RERUN_LABEL = "Re-run";
+/** The outcome a step's form states once its call ends (`SHU_ATTR.CALL_OUTCOME`): what the step returned, or its refusal. */
+export const CALL_OUTCOME = { result: "result", error: "error" } as const;
+
 /** The title and accessible name of the control that removes an entry from the actions bar's history. */
 export const DISMISS_LABEL = "Remove";
 
@@ -254,6 +260,10 @@ export const SHU_ATTR = {
 	/** On a graph view a reader returned to a saved scene: the scene's name, from when the return lands until a reader changes
 	 *  an option. */
 	SCENE: "data-scene",
+	/** On a step's form once its call ends: one of `CALL_OUTCOME`. The form states `aria-busy` while the call runs. */
+	CALL_OUTCOME: "data-outcome",
+	/** The WAI-ARIA state of an element whose content is changing, such as a step's form while its call runs. */
+	ARIA_BUSY: "aria-busy",
 } as const;
 
 /** The selectors a transcript's chat message matches, by the attributes it reflects. A selector places one of them in

@@ -5,7 +5,7 @@ import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { SHU_TAG } from "@haibun/shu/domains/elements.js";
+import { CALL_OUTCOME, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
 import { configuredServiceHost, createStepUI, registerTestIds, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES } from "@haibun/shu/domains/test-ids.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -180,7 +180,7 @@ export const features: TKirejiExport = {
 		setValue({ what: '"Ada"', field: "greeted-who" }),
 		setAs({ what: "greeted-run", domain: "page-locator", value: `"${ENSURE_CALLER} [data-testid$='-step-run']"` }),
 		click({ target: "greeted-run" }),
-		setAs({ what: "greeted-result", domain: "page-locator", value: `"${ENSURE_CALLER}[data-testid$='-step-result']"` }),
+		setAs({ what: "greeted-result", domain: "page-locator", value: `"${ENSURE_CALLER}[${SHU_ATTR.CALL_OUTCOME}='${CALL_OUTCOME.result}']"` }),
 		`wait for greeted-result`,
 		'variable greeted is "Ada"',
 
