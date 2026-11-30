@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { build } from "esbuild";
-import { lazyLoadsStatic } from "./bundles.ts";
+import { buildInMemory, lazyLoadsStatic } from "./bundles.ts";
 
 let dir: string;
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -36,5 +36,23 @@ describe("a single-file bundle's lazy loads", () => {
 		expect(wrapped).toContain("__esm");
 		expect(loadedStatically).not.toContain("__esm");
 		expect(loadedStatically).toContain('"loaded"');
+	});
+});
+
+describe("an entry that records its own module URL", () => {
+	/** Builds an entry that records `import.meta.url` in `format`, as a bundle script builds it, and returns its output. */
+	async function recording(format: "esm" | "iife"): Promise<string> {
+		dir = mkdtempSync(join(tmpdir(), "module-url-"));
+		writeFileSync(join(dir, "tsconfig.json"), "{}");
+		writeFileSync(join(dir, "entry.ts"), "(globalThis as { recorded?: string }).recorded = import.meta.url;\n");
+		const { outputs } = await buildInMemory(dir, { entryPoints: [{ out: "entry", in: "entry.ts" }], outdir: "out", format, splitting: false, sourcemap: false });
+		return Object.values(outputs).join("\n");
+	}
+
+	it("reads it in an esm bundle, and reads it as undefined in an iife bundle, which a page loads without a module URL", async () => {
+		expect(await recording("esm")).toContain("import.meta.url");
+		const script = await recording("iife");
+		expect(script).not.toContain("import.meta");
+		expect(script).toContain("recorded=void 0");
 	});
 });

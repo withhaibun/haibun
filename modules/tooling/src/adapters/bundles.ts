@@ -196,6 +196,10 @@ const DEVELOPMENT = "development";
  *  so a bundle selects production or development as the process that builds it does, in place of esbuild's choice by minification. */
 export const nodeEnvDefine = (): Record<string, string> => ({ "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV === undefined ? DEVELOPMENT : process.env.NODE_ENV) });
 
+/** An iife bundle is a script, which a page inlines or loads without a module URL, so its `import.meta.url` is undefined, as an
+ *  entry that records its own URL reads it. */
+const WITHOUT_MODULE_URL: Record<string, string> = { "import.meta.url": "undefined" };
+
 /** The options that build a bundle of the repository at `root` for a browser. The build reads the root's tsconfig for each file it
  *  compiles: esbuild's lookup of each file's own tsconfig resolves it apart from one build to the next, and a module states "use
  *  strict" where the tsconfig read for it is strict, so two builds of the same inputs would differ. */
@@ -213,7 +217,7 @@ const bundleOptions = (root: string, bundle: TBundle): BuildOptions & { metafile
 	target: "es2022",
 	minify: true,
 	conditions: bundle.conditions === undefined ? [] : [...bundle.conditions],
-	define: nodeEnvDefine(),
+	define: { ...nodeEnvDefine(), ...(bundle.format === "iife" ? WITHOUT_MODULE_URL : {}) },
 	plugins: [
 		onePackageCopy(root),
 		zodEnglishLocale,
