@@ -26,7 +26,8 @@ import {
 	type TReference,
 	type TWriteVerb,
 } from "../domains/unit.js";
-import { contentAddress, contentHash } from "../../domains/content-address.js";
+import { contentAddress } from "../../domains/content-address.js";
+import { textDigestOf } from "../../domains/body-digest.js";
 import { LinkRelations, SEQ_PATH_LABEL, textName, type TRecordKey } from "../../domains/resources.js";
 
 /** The field that names a record, which a type that names its records from a text states from it. */
@@ -247,7 +248,7 @@ function partsOf(
 	// A text the type indexes by its digest is written with its digest.
 	for (const [field, digest] of Object.entries(declaration?.digests === undefined ? {} : declaration.digests)) {
 		const text = part.fields[field];
-		if (typeof text === "string") part.fields[digest] = contentHash(text);
+		if (typeof text === "string") part.fields[digest] = textDigestOf(text);
 	}
 	const named = declaration?.nameFrom === undefined ? undefined : node[declaration.nameFrom];
 	if (typeof named === "string") {

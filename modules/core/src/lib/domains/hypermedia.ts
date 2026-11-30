@@ -28,7 +28,7 @@ import {
 import { ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
 import type { TSearchCondition } from "../steps/domains/quad-types.js";
 import { describedWithContract, type TContractSentences } from "../steps/domains/contract.js";
-import { contentHash } from "./content-address.js";
+import { textDigestOf } from "./body-digest.js";
 
 /** Resolve a property def to its rel, regardless of plain-string or object (content / term) form. */
 export function relOf(def: TPropertyDef): TRel {
@@ -92,7 +92,7 @@ export function digestedFilters(topology: THypermediaTopology, filters: readonly
 		const digest = topology.digests?.[filter.predicate];
 		if (digest === undefined) return filter;
 		if (filter.operator !== "eq") throw new Error(`${topology.persistedAs} indexes ${filter.predicate} by its digest, so a filter compares it with is, not ${filter.operator}`);
-		return { predicate: digest, operator: "eq", value: contentHash(String(filter.value)) };
+		return { predicate: digest, operator: "eq", value: textDigestOf(String(filter.value)) };
 	});
 }
 
