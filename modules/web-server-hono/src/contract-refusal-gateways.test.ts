@@ -4,7 +4,7 @@
  * from the failed tool's structured content, so each caller reads the same record of why its call was refused.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { RPC_PROTOCOL, RpcRefusalSchema, StatementRefusalSchema, type TRpcRefusal, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";

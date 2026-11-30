@@ -6,7 +6,7 @@
  * holds, `update` refuses a record that changed since the version its caller read, and `merge` applies the node's fields without
  * depending on a read. `remove` removes a record with what it owns.
  */
-import { z } from "zod";
+import * as z from "zod";
 
 /** The JSON-LD keywords a node states: the type of its record, and the id of a record a reference names. */
 export const NODE_KEY = { type: "@type", id: "@id" } as const;

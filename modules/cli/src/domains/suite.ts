@@ -3,7 +3,7 @@
  * config's .json file, by its path from the suite's directory. A suite is the one place that selects configs, so a config that
  * needs a service or a model runs where a person names it, and a suite that CI runs leaves it out.
  */
-import { z } from "zod";
+import * as z from "zod";
 
 /** The option that prints a suite's configs as a JSON array in place of running them, which a CI matrix reads. */
 export const OPTION_LIST = "--list";

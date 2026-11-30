@@ -3,7 +3,7 @@
  * and returns, which each side parses. A task that needs its process while it runs, such as a read or a call, requests an effect,
  * which crosses as a message on the task's own port and returns its reply the same way.
  */
-import { z } from "zod";
+import * as z from "zod";
 
 /** A task: its name, the module a worker imports to run it, and the schemas of what it takes and returns. */
 export type TWorkerTask<I, O> = { name: string; module: URL; input: z.ZodType<I>; output: z.ZodType<O> };

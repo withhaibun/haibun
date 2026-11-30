@@ -7,7 +7,7 @@
  * read as it arrives, because a bounded tail read afterwards holds only the latest output. A verbose run's output
  * exceeds any bounded tail.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ActualityMoveSchema, INITIAL_ACTUALITY, transition, type TActuality } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelMoved } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";

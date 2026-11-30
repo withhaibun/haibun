@@ -1,6 +1,6 @@
 import type { TIndividualAddress } from "./typed-links.js";
 import { MEDIA_TYPE } from "./media-types.js";
-import { z } from "zod";
+import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
 import type { TRemedy, TStatementRefusal } from "../transport/domains/rpc-wire.js";
 import type { TAssumedClaim } from "../records/domains/claim.js";

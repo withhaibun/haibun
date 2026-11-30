@@ -4,7 +4,7 @@
  * resolves each standard context's type-scoped terms to their IRIs, and the terms that the type's fields don't name are
  * returned. A context the processor can't resolve returns an empty list for that context.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { jsonld as jsonldRaw, documentLoader } from "../../domains/jsonld-loader.js";
 import { getJsonLdContext, JSON_LD_KEYWORD } from "../../domains/hypermedia.js";
 import { errorDetail } from "../../domains/util.js";

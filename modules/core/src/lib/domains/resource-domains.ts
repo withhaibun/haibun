@@ -5,7 +5,7 @@
  * a server registered from the served concern catalog and doesn't import these definitions, so they are kept in a
  * module of their own that page bundles don't include.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { OA_FRAGMENT_SELECTOR, OA_SPECIFIC_RESOURCE, OA_TEXT_QUOTE_SELECTOR, PROV_ACTIVITY, PROV_AGENT, PROV_ENTITY, SCHEMA_ENCODING, SEC_CONTROLLER } from "./vocabularies.js";
 import { fromJsonText } from "./json-text.js";
 import {

@@ -2,7 +2,7 @@
  * What a reading reads from its step beside the steps of its statements: a quantifier's variable and range, a disjunction's
  * alternatives, and the parameters that state statements, in the order the step's phrase names them.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import { DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";

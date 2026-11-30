@@ -8,7 +8,7 @@
  * level that isn't running, and a feature or a scenario after its actuality ended. A reader that reads a stream twice,
  * or joins it after an actuality started, holds each level once.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { ACTUALITY_LEVELS, STATUS, isHandedOutEvent, isNestedEvent, type TActualityLevel, LIFECYCLE_STAGE } from "../../domains/protocol.js";
 import { machine, type Machine } from "../../machines/machine.js";
 import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";

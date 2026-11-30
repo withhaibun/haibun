@@ -1,6 +1,6 @@
 /** The claim scope the claim tests check: three declared types under PROV-O's classes, a Person's email FOAF's mailbox, and a Step
  *  and the Note it generated recorded, the Note's edge to the Step stated as a reference. The conformance test replays the sessions of these checks through translated clauses. */
-import { z } from "zod";
+import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, GeneratedAtTimeSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { FOAF_MBOX, PROV_ACTIVITY, PROV_AGENT, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";

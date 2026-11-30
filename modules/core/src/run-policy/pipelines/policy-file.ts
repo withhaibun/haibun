@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { fromJsonText } from "../../lib/domains/json-text.js";
 import { RUN_ACCESS_LEVELS, type TRunPolicyConfig } from "../domains/run-policy.js";
 import type { TFileSystem } from "../../lib/adapters/workspace-lib.js";

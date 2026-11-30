@@ -4,7 +4,7 @@
  * is that record, with the mailbox in the proof. Dispatch records each claim as an EARL assertion the step made.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, GeneratedAtTimeSchema, GeneratedAtTimeTextSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations, openWorld } from "@haibun/core/lib/domains/resources.js";

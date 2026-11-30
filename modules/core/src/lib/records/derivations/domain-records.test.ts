@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { Access, CLASS_LABEL } from "../../domains/resources.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { classDomainDefinition } from "../domains/ontology.js";

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { getDefaultWorld, getTestWorldWithOptions } from "../../test/lib.js";
 import { populateActionArgs } from "./populate-action-args.js";
 import { Origin, type TOrigin } from "../../domains/protocol.js";

@@ -3,7 +3,7 @@
  * every remote surface, and the step descriptors through the host's show steps step. Each proxy StepTool forwards its call
  * through the remote steps port. A call is signed for the capability the remote step declares where the step declares one.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { RecordSchema } from "../../domains/json-text.js";
 import { runSteppers } from "../../actuality/domains/world.js";
 import type { TActionResult } from "../../domains/protocol.js";

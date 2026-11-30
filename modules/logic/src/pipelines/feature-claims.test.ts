@@ -4,7 +4,7 @@
  * first names. Where the step's contract doesn't state it, the claim is unknown, and names the first link the chain doesn't derive.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { holds, parameter, PRODUCTS, RELATION_NAMESPACE, type TRelation, type TStepContract } from "@haibun/core/lib/steps/domains/contract.js";
 import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";

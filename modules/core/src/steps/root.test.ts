@@ -6,7 +6,7 @@ import type { AStepper, CStepper } from "../lib/steps/domains/stepper.js";
 import type { TStepDescriptor } from "../lib/steps/domains/step-discovery.js";
 import { constructorName } from "../lib/domains/util.js";
 import { declaredSources } from "./root.js";
-import { z } from "zod";
+import * as z from "zod";
 import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 

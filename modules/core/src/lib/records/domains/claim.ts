@@ -6,7 +6,7 @@
  * doesn't check an axiom: it retrieves the named individuals entailed to be an E, and holds where there is one; and `feature F
  * entails C` checks that the contracts of F's steps entail the statement C for every value of the domains they bind.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { VERDICT } from "../../domains/protocol.js";
 import type { TRecordName } from "./unit.js";
 

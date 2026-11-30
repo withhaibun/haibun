@@ -9,7 +9,7 @@
  * failed bind both call this function, so both describe the occupant the same way.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 import { localOrigin } from "../domains/local-origin.js";
 import { ACTION_BEGIN, RPC_ROUTE, rpcEnvelope } from "../transport/domains/rpc-wire.js";

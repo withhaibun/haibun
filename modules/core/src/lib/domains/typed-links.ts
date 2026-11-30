@@ -20,7 +20,7 @@
  * their facts, apart from this module, so a page that reads a reference doesn't load the parser. `readTypedLinks` in
  * records/pipelines/typed-link-reading.ts writes the facts and resolves each target against the store.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { itemAt } from "./item-at.js";
 import type { TPart, TQuoteAnchor, TRelRange } from "./resources.js";
 import { MEDIA_FRAGMENTS, isFragment, type TFragment } from "./media-fragments.js";

@@ -5,7 +5,7 @@
  * loopback addresses, the origins a server is reached at and the hosts it serves, and the headers of a request that
  * presents authority.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { Context } from "hono";
 import { Access, ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_HOST_LABEL, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";

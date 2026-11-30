@@ -5,7 +5,7 @@
  * wrapper in place without an error.
  */
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { unwrap, unwrapToObject, unwrapToShape } from "./zod-unwrap.js";
 import { fromJsonText } from "./json-text.js";
 

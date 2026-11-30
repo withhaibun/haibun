@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { getJsonLdContext, iriIn } from "../../domains/hypermedia.js";
-import { z } from "zod";
+import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { Access, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "../../domains/resources.js";
 import { recordIri, recordOfIri } from "./record-iri.js";

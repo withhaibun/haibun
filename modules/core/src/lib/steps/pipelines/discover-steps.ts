@@ -3,7 +3,7 @@
  * predicates of the registry, and the steppers of the steps. The declarations are derived once for each version of the
  * registry's steps and set of registered domains.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { jsonSchemaFor } from "../../domains/json-schema-of.js";
 import { keptEntries, listOf, type TListItem } from "../../domains/lists.js";
 import { phraseParts } from "../domains/phrase.js";

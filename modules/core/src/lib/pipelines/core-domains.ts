@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { DOMAIN_GRAPH_QUERY, RecordQuerySchema, DOMAIN_DENSITY_QUERY, DensityRequestSchema } from "../steps/domains/quad-types.js";
 import { fromJsonText, JsonObjectTextSchema } from "../domains/json-text.js";
 import { fieldComparisonSchema } from "../domains/lists.js";

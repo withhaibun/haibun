@@ -5,7 +5,7 @@
 import type { THaibunEvent, TArtifactEvent, THaibunLogLevel, TStepEvent, TLifecycleEvent, TLogEvent } from "./protocol.js";
 import { HAIBUN_LOG_LEVELS, isTechnicalStep } from "./protocol.js";
 import { parseRecordName } from "../actuality/domains/seq-path.js";
-import { z } from "zod";
+import * as z from "zod";
 import { EVENT_KIND, EVENT_TYPE } from "./protocol.js";
 
 /** The classes of a row of a step or a log message in the document. */

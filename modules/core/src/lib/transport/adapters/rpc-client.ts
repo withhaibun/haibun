@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { errorDetail } from "../../domains/util.js";
 import { backoffMs } from "../../domains/pacing.js";

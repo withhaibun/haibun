@@ -3,7 +3,7 @@
  * frame states its Manchester syntax (W3C Note), which a source pane shows as text, and its axioms in DL notation, with the
  * statement behind it, the record that asserted it, and the nodes and edges of the graph it states.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { IndividualAddressSchema } from "../../domains/typed-links.js";
 import { IndividualWithEdgesSchema } from "../../steps/domains/quad-types.js";
 

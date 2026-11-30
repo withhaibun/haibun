@@ -16,7 +16,7 @@ import { join } from "node:path";
 import ts from "typescript";
 import { itemAt } from "../domains/item-at.js";
 import { gitEnv } from "../adapters/listed-files.js";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, hasCycles } from "../steps/domains/stepper.js";
 import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";

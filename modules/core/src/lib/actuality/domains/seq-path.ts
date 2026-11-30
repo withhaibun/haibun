@@ -13,7 +13,7 @@
  */
 import { ActionSchema } from "../../domains/actions.js";
 import { itemAt } from "../../domains/item-at.js";
-import { z } from "zod";
+import * as z from "zod";
 import { ACTUALITY_LEVELS, HAIBUN_LOG_LEVELS, RECORDED_STATUS, VERDICT } from "../../domains/protocol.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { SYNTHETIC_FEATURE_NUM } from "../../domains/host-id.js";

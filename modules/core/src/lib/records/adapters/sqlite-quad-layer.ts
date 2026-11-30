@@ -1,5 +1,5 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import { z } from "zod";
+import * as z from "zod";
 import { Access, AccessLevelSchema } from "../../domains/resources.js";
 import type { TQuad, TQuadPattern } from "../../steps/domains/quad-types.js";
 import type { IQuadLayer } from "../../steps/ports.js";

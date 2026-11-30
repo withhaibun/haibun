@@ -2,7 +2,7 @@
  * The method that names a step: its stepper's name, a hyphen and its step's name. A step another host registers is named
  * with that host's prefix. Every transport, every caller and the registry key a step by this one method.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { AStepper } from "./stepper.js";
 import { constructorName } from "../../domains/util.js";
 

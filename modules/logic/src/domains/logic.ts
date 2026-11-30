@@ -2,7 +2,7 @@
  * The logic engine's declarations: what a query of a line's proof returns, the effects a proof requests, and the
  * derivation a proof writes as records.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_DOMAIN_KEY } from "@haibun/core/lib/domains/domains.js";

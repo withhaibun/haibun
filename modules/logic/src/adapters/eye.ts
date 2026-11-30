@@ -14,7 +14,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createRequire } from "node:module";
 import { DataFactory } from "n3";
-import { z } from "zod";
+import * as z from "zod";
 import { N3_BUILTINS_SOURCE, REASONER_BUILTIN, type TReasonerState, type TReasonerValue } from "../domains/reasoning.js";
 import type { TReasoner, TReasonerSession } from "../ports.js";
 import type { IWorkerPool } from "@haibun/core/lib/workers/ports.js";

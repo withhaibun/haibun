@@ -7,7 +7,7 @@
  * seqPath, its access level, its media type and `tag`.
  */
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { Access, LinkRelations, type THypermediaTopology } from "./resources.js";
 import { searchableFields, queryableFields } from "./hypermedia.js";
 

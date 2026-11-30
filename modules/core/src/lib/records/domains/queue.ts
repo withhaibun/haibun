@@ -3,7 +3,7 @@
  * one attempt holds it, and completed or failed once its attempts end. A record states how many attempts it took and when its next
  * attempt is due, so a reader of the store sees each record's state, and a process that starts again attempts what was due.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { LinkRelations } from "../../domains/resources.js";
 import {
 	SCHEMA_ACTIVE_ACTION_STATUS,

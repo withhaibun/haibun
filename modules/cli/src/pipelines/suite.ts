@@ -4,7 +4,7 @@
  * the order the suite lists them. After a config fails, the suite doesn't start a further config. `--list` prints the configs instead.
  */
 import path from "node:path";
-import { z } from "zod";
+import * as z from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CLI } from "../domains/help.js";
 import { lanesCollide, OPTION_LIST, SUITE_KEY, SuiteSchema, type TLane } from "../domains/suite.js";

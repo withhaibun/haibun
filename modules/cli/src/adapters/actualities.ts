@@ -16,7 +16,7 @@ import nodeFS from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { z } from "zod";
+import * as z from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { PORT_OFFSET, RECORDED_STATUS, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";

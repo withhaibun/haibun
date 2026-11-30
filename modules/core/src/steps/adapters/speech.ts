@@ -7,7 +7,7 @@ import { createHash } from "crypto";
 import { existsSync, mkdirSync, readdirSync, cpSync, unlinkSync } from "fs";
 import * as nodePath from "path";
 import { createRequire } from "module";
-import { z } from "zod";
+import * as z from "zod";
 
 import { itemAt } from "../../lib/domains/item-at.js";
 import { errorDetail } from "../../lib/domains/util.js";

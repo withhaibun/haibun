@@ -5,7 +5,7 @@
  * location and kind, and doesn't hold its content. An artifact is usually already a file, so its record references that
  * file. The record references the step that produced it, so actuality's artifacts are read the same way as its steps.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { HAIBUN_LOG_LEVELS } from "./protocol.js";
 import { ACTUALITY_FIELD, RECORDED_AT_TIME_FIELD } from "../actuality/domains/seq-path.js";
 import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";

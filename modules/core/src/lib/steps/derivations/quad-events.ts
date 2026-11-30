@@ -1,7 +1,7 @@
 /**
  * The quads a batch of events announces, and whether a batch changes what a view of one type shows.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { QuadSchema, type TQuad } from "../domains/quad-types.js";
 
 /** A quad observation event: a json artifact whose json holds the quads of the fields and edges one unit a store committed changed. */

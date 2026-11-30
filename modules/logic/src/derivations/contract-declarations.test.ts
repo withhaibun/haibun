@@ -4,7 +4,7 @@
  * change of a relation that statements don't name, and a relation whose sentences don't parse back to their statements' terms.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { doesntHold, field, holds, parameter, PRINCIPAL, recordChange, relationChange, type TRelation, type TStepContract } from "@haibun/core/lib/steps/domains/contract.js";
 import { Access, EDGE, LinkRelations } from "@haibun/core/lib/domains/resources.js";

@@ -3,7 +3,7 @@
  * an end states the fields the start-up writes: its status, the step that ended it and its actuality.
  */
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { buildResourceRels } from "./hypermedia.js";
 import { mapDefinitionsToDomains } from "./domains.js";
 import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";

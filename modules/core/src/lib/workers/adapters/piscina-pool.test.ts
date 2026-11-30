@@ -3,7 +3,7 @@
  * its workers once they are idle.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import type { TWorkerTask } from "../domains/worker-task.js";
 import { MAX_WORKERS, POOL_MODE, piscinaPool, workerArguments } from "./piscina-pool.js";
 

@@ -2,7 +2,7 @@
  * A URL read into its parts, as the WHATWG URL Standard names them, so a line reads one part of an address a response or a page
  * states, such as a query parameter a redirect carries.
  */
-import { z } from "zod";
+import * as z from "zod";
 
 /** The domain of a URL's parts. */
 export const DOMAIN_URL_PARTS = "url-parts";

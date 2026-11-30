@@ -4,7 +4,7 @@
  * records from the declarations, as it derives the ontology's, and declares the type in its domains (`core-domains.ts`), so a
  * reader that parses a record doesn't hold the declaration.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { PersistedVertexSchema } from "../../domains/resources.js";
 
 /** The label of the records that describe the registered domains. */

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { RemoteStepperProxy } from "./remote-proxy-stepper.js";
 import { buildFeatureStepForTransport } from "../steps/pipelines/call-step.js";
 import { hostScopedMethodName, stepMethodName } from "../steps/domains/step-method.js";

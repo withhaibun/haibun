@@ -18,7 +18,7 @@ import { promisify } from "node:util";
 import nodeFS from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { z } from "zod";
+import * as z from "zod";
 import { namesPackage, type TSpecl } from "../actuality/domains/actuality.js";
 import { gitEnv } from "./listed-files.js";
 import { errorDetail } from "../domains/util.js";

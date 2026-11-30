@@ -4,7 +4,7 @@
  * but a graph its type declares complete, which the rules read as one formula, so scoped negation (`log:notIncludes`) over
  * it is a closed check.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { CountedFields, MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import type { AccessLevel, TDomainDefinition } from "@haibun/core/lib/domains/resources.js";

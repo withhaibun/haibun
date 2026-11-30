@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, TFeatureStep, coercionSite } from "../../steps/domains/stepper.js";
 import { fromJsonText, parsedRecord } from "../../domains/json-text.js";
 import { type TNavigateResult, parseDotPath, navigateValue } from "../../domains/dot-path.js";

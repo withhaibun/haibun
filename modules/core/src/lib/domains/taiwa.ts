@@ -7,7 +7,7 @@
  * target and a streamed chunk are declared where they are persisted and streamed, so this module doesn't copy them.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, StepperKinds } from "../steps/domains/stepper.js";
 
 const AskOptionsSchema = z.object({

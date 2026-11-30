@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
 import { listedFiles } from "../adapters/listed-files.js";
-import { z } from "zod";
+import * as z from "zod";
 
 /** A test module: a `*.test.ts` file, a `*.test-fake.ts` file, or a file under a `test/` directory. */
 export const TEST_MODULE = /(\.test|\.test-fake)\.tsx?$|(^|\/)test\//;

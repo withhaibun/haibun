@@ -3,7 +3,7 @@
  * that allow one action, and the principal that controls a grant. Each relation's rules read a grant's fields by the IRIs its type
  * declares, as a check states the facts of the records it reads.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations } from "../domains/resources.js";
 import { declaredFieldIri } from "../domains/hypermedia.js";
 import { RELATION_NAMESPACE, type TRelation } from "../steps/domains/contract.js";

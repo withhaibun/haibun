@@ -1,6 +1,6 @@
 /** The SHA-256 of a text or of bytes, and a level's digests: each part of what the level depends on by name, with its SHA-256. */
 import { createHash } from "node:crypto";
-import { z } from "zod";
+import * as z from "zod";
 import { SEQ_PATH_FIELD } from "../actuality/domains/seq-path.js";
 
 export const sha256 = (content: string | Buffer): string => createHash("sha256").update(content).digest("hex");

@@ -4,7 +4,7 @@
  * delegation for signing a call. Each applies the same rules, so one of them can't allow an action another refuses. The
  * module doesn't import a node module, because a page imports it too.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { base64url } from "./content-address.js";
 import { ACCESS_BROADEST_FIRST, Access, AccessLevelSchema, narrowerAccess, broadestOf, type AccessLevel, type TTypeLevels } from "./resources.js";
 import type { TContractSentences, TStatedContract, TStepContract } from "../steps/domains/contract.js";

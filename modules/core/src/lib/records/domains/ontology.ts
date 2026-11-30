@@ -4,7 +4,7 @@
  * both from the declarations, so each type states `heldBy: declarations`.
  */
 import { RDFS_CLASS, RDF_PROPERTY, SKOS_EXACT_MATCH } from "../../domains/vocabularies.js";
-import { z } from "zod";
+import * as z from "zod";
 import { Access, CLASS_LABEL, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, PROPERTY_LABEL, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
 import { declareDomain } from "../../domains/declared-at.js";
 

@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import SWIPL from "swipl-wasm";
-import { z } from "zod";
+import * as z from "zod";
 import { DIFFERENT_BUILDS, ProofStateSchema } from "../domains/logic.js";
 import type { TLogicEngine } from "../ports.js";
 import { N3_BUILTINS_SOURCE } from "../domains/reasoning.js";

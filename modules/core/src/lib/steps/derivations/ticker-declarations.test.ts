@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { Access, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
 import { RETAINED_TYPES, URAKATA_LABEL, urakataTaskDomainDefinition } from "../../domains/urakata.js";

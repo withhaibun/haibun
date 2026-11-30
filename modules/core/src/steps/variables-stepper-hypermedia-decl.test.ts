@@ -3,7 +3,7 @@ import { passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import { Access } from "../lib/domains/resources.js";
-import { z } from "zod";
+import * as z from "zod";
 import { DOMAIN_LABEL, DomainRecordSchema } from "../lib/records/domains/domain-record.js";
 import { AS_NAME, SCHEMA_IS_PART_OF } from "../lib/domains/vocabularies.js";
 

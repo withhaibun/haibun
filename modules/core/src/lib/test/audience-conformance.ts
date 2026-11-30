@@ -7,7 +7,7 @@
  * exists. Every caller is refused a write that opens a private record of an audience, and opens it once its audience edge is removed.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import {
 	Access,
 	ACCESS_BROADEST_FIRST,

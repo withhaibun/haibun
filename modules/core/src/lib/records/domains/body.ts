@@ -1,5 +1,5 @@
 /** The start of a Body's id, a Body as a record names it, and a Body with the text of each of its forms. */
-import { z } from "zod";
+import * as z from "zod";
 import { BODY_DIGEST, RepresentationSchema } from "../../domains/resources.js";
 
 /** The start of every Body id. */

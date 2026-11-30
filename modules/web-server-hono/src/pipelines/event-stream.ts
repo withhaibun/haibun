@@ -6,7 +6,7 @@
 import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { EventEmitter } from "events";
-import { z } from "zod";
+import * as z from "zod";
 import { stream, streamSSE } from "hono/streaming";
 import type { IEventLogger } from "@haibun/core/lib/steps/ports.js";
 import { truncateForLog, errorDetail } from "@haibun/core/lib/domains/util.js";

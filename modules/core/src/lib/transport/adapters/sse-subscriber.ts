@@ -36,7 +36,7 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { backoffMs } from "../../domains/pacing.js";
 import { ACTUALITY_HEADER, type TActualityId } from "../domains/rpc-wire.js";
-import { z } from "zod";
+import * as z from "zod";
 import { HaibunEvent, type THaibunEvent } from "../../domains/protocol.js";
 import { failFastOrLog } from "../../domains/dev-mode.js";
 import { REPLAY_BUFFER_LIMIT, StreamListeners } from "./stream-listeners.js";

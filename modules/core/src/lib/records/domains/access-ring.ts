@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import {
 	ACCESS_BROADEST_FIRST,
 	AccessLevelSchema,

@@ -1,6 +1,6 @@
 /** The saved waypoint type: the head of a waypoint and the lines of its wayfare, which WayfareStepper states again after a
  *  restart. */
-import { z } from "zod";
+import * as z from "zod";
 import { PROV_PLAN, SCHEMA_HOW_TO } from "./vocabularies.js";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";
 import { declareDomain } from "./declared-at.js";

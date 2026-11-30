@@ -5,7 +5,7 @@
  * the instances behind them, read from outside the instances.
  */
 import { SELF_PORT, selfPortOffset } from "@haibun/core/lib/domains/self-port.js";
-import { z } from "zod";
+import * as z from "zod";
 
 /** The domain of the exchanges every relay of this process holds, whose members a quantifier ranges over. */
 export const RELAYED_EXCHANGES = "relayed exchanges";

@@ -3,7 +3,7 @@
  * an existential over a property reaches, and the refusal of a property the ontology doesn't hold.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, GeneratedAtTimeSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";

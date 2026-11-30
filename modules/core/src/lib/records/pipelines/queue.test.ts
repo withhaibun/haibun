@@ -3,7 +3,7 @@
  * process holds to that process.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
 import { storeOfDomains } from "../../test/declared-types.js";
 import { QUEUE_ORDER, QUEUED_PROPERTIES, QUEUED_SORT_COLUMNS, QUEUED_STATUS, QueuedFields, type TAttemptOutcome, type TQueue } from "../domains/queue.js";

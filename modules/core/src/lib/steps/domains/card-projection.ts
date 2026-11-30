@@ -3,7 +3,7 @@
  * the record's body, the records its card edges reach with their titles, the records it threads under, and the counts of the
  * records that reach it. A card page holds at most `MAX_CARD_PAGE_ROWS` records, so the joins its cards take stay bounded.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { webOriginOf } from "../../domains/web-address.js";
 
 /** How a read presents its page: as rows of fields, or as a card for each record. */

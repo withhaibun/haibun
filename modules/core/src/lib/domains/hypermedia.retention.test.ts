@@ -2,7 +2,7 @@
  * The retention a type declares: the days a store keeps its ended records by their status.
  */
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { buildResourceRels } from "./hypermedia.js";
 import { mapDefinitionsToDomains } from "./domains.js";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";

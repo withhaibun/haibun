@@ -2,7 +2,7 @@
  * The status words of an asked turn: the status vocabulary's running and ended words, with the words a turn holds beside them.
  * A page reads a turn's status without the schemas of a session.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { STATUS } from "../../domains/protocol.js";
 
 /** What a reader reads of a turn whose response states records the turn was not sent, before the handles it names. */

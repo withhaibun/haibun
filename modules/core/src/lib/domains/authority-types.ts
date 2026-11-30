@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
 import type { TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import type { TCallContext } from "./capability-context.js";

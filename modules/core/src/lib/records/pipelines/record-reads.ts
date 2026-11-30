@@ -3,7 +3,7 @@
  * the records of a read up to its bound. Reads the quads a read of a store of quads needs. Every caller reads through
  * these functions, so each read states its bound, its count and its order.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { TRecordType } from "../../steps/domains/quad-types.js";
 import { digestedFilters, endFieldOf, indexedFields, MAX_PAGE_ROWS, readInPages, statedTotal, type TCounted } from "../../domains/hypermedia.js";
 import type { TListItem } from "../../domains/lists.js";

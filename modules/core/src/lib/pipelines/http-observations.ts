@@ -6,7 +6,7 @@
  */
 
 import { RPC_ROUTE, SSE_ROUTE } from "../transport/domains/rpc-wire.js";
-import { z } from "zod";
+import * as z from "zod";
 import type { TWorld } from "../actuality/domains/world.js";
 import { ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_CLIENT_LABEL, HTTP_HOST_LABEL, HTTP_REQUEST_LABEL, LinkRelations } from "../domains/resources.js";
 import { activeSitePrincipal } from "../domains/host-id.js";

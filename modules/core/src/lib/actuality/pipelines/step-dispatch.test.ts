@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 
 import { dispatchStep, nextSeqPath, proveStatements, releaseSeqPaths, stepperContext } from "./step-dispatch.js";
 import { retainedProducts } from "../derivations/step-results.js";

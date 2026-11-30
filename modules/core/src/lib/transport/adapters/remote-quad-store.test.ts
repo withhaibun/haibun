@@ -9,7 +9,7 @@ import { storeDeclaring } from "../../test/declared-types.js";
 import { handleStoreCall, isStoreMethod } from "../../domains/store-protocol.js";
 import { RemoteQuadStore } from "./remote-quad-store.js";
 import { FakeInvoker } from "../../test/fake-authority.js";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles } from "../../steps/domains/stepper.js";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, openWorld } from "../../domains/resources.js";
 import { ASSUMED_CHECK, CHECK_NAMESPACE, field } from "../../steps/domains/contract.js";

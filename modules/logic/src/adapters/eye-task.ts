@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import SWIPL from "swipl-wasm";
-import { z } from "zod";
+import * as z from "zod";
 import { runTask } from "@haibun/core/lib/workers/adapters/run-task.js";
 
 /** What a worker's runtime loads: the path of EYE's program, the built-ins' Prolog text, and the paths of the translation and of the

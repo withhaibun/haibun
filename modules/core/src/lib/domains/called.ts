@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { IndividualAddressSchema } from "./typed-links.js";
 
 /** Who ran a call of a turn: the turn's model, or the reader, who ran a step the turn was refused under the page's own key. */

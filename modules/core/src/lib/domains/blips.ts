@@ -13,7 +13,7 @@
  * the attributes that may become metric labels, and so bounds label cardinality. A blip carries the seqPath of the step in
  * flight when it is recorded, so an exporter attaches it to that step without context passed at the call site.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { THaibunEvent, TBlipEvent } from "./protocol.js";
 import type { IEventLogger } from "../steps/ports.js";
 import type { TListItem } from "./lists.js";

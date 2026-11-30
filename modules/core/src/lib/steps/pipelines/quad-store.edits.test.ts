@@ -4,7 +4,7 @@
  * text is refused where its schema doesn't hold the fields they write.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import {
 	Access,
 	EDIT_REVISIONS,

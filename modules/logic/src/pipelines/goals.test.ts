@@ -4,7 +4,7 @@
  * unknown. The step graph's lint reads the same signatures.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { DomainKeySchema, mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";

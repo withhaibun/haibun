@@ -1,5 +1,5 @@
 import { keptEntries, listOf } from "../lib/domains/lists.js";
-import { z } from "zod";
+import * as z from "zod";
 import { fromJsonText } from "../lib/domains/json-text.js";
 import { persistPrincipalIndividual } from "../lib/domains/principal-individual.js";
 import { proverOf, type TWorld } from "../lib/actuality/domains/world.js";

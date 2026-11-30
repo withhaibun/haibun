@@ -5,7 +5,7 @@
  */
 import { listOf } from "../lib/domains/lists.js";
 import { CountedFields, counted } from "../lib/domains/hypermedia.js";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles, type TEndFeature, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts } from "../lib/domains/util.js";
 import { EVENT_ATTRIBUTE, STEP_FAILURE_EVENT } from "../lib/domains/protocol.js";

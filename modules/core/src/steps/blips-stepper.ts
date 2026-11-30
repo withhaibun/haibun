@@ -14,7 +14,7 @@ import { blipDeclarations, blipDeclared, blipRollup, blipWatch, renderOccurrence
 import { actionNotOK, actionOKWithProducts } from "../lib/domains/util.js";
 import { OK } from "../lib/domains/protocol.js";
 import type { TBlipEvent } from "../lib/domains/protocol.js";
-import { z } from "zod";
+import * as z from "zod";
 import { listedSchema } from "../lib/domains/domains.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 

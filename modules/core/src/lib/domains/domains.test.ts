@@ -3,7 +3,7 @@ import { failWithDefaults, getDefaultWorld, passWithDefaults } from "../test/lib
 import { LogicStepper } from "../test/logic-stepper.js";
 import VariablesStepper from "../../steps/variables-stepper.js";
 import Haibun from "../../steps/haibun-stepper.js";
-import { z } from "zod";
+import * as z from "zod";
 import { readDeclarationsOf } from "../records/derivations/read-records.js";
 import {
 	DOMAIN_ACTIONS,

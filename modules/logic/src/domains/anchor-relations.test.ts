@@ -3,7 +3,7 @@
  * each of its anchors does: a contract reads an edit made after an approval, and a claim one made after an extraction.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { assumedClaims, type TAnchorCheck } from "../pipelines/assumed-claims.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";

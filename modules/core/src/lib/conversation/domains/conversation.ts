@@ -5,7 +5,7 @@
  * return a session, the sessions, a turn's key and a question's file read and keep them. Each record of a stepper's models
  * offers a client what `ConversationModelSchema` reads.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { CountedFields } from "../../domains/hypermedia.js";
 import { ChatStatusSchema } from "./turn-status.js";
 import { aType, ContextQuerySchema, type TContextPattern } from "./context-patterns.js";

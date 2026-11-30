@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { z as zr } from "zod";
+import * as zr from "zod";
 
 import { MODULE_OPTION_PREFIX } from "../../domains/protocol.js";
 

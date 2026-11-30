@@ -21,7 +21,7 @@
  * self-hosted model router or a hosted API. The steps, features and defaults here don't name a model.
  */
 import type { TInputSchema, TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
-import { z } from "zod";
+import * as z from "zod";
 import { fromJsonText, JsonObjectTextSchema } from "@haibun/core/lib/domains/json-text.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";

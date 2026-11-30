@@ -28,7 +28,7 @@ import {
 	PTR_POINTER,
 } from "./vocabularies.js";
 import { VERDICT } from "./protocol.js";
-import { z } from "zod";
+import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
 import { declareDomain } from "./declared-at.js";
 

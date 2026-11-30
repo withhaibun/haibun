@@ -1,6 +1,6 @@
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "../steps/domains/stepper.js";
 import { actionOKWithProducts, getStepperOption } from "../domains/util.js";
-import { z } from "zod";
+import * as z from "zod";
 import { TEST_STEP } from "./test-step.js";
 import { declareSteps } from "../steps/domains/stepper.js";
 import { declareDomain } from "../domains/declared-at.js";

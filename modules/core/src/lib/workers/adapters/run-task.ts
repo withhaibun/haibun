@@ -4,7 +4,7 @@
  */
 import { once } from "node:events";
 import type { MessagePort } from "node:worker_threads";
-import { z } from "zod";
+import * as z from "zod";
 import { EffectReplySchema, type TPerformEffect } from "../domains/worker-task.js";
 
 const PortSchema = z.custom<MessagePort>((value) => typeof value === "object" && value !== null && "postMessage" in value);

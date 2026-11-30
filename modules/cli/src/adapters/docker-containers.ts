@@ -5,7 +5,7 @@
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { z } from "zod";
+import * as z from "zod";
 import type { TContainers } from "../ports.js";
 import { CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 

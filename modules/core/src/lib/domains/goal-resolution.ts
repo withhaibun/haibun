@@ -3,7 +3,7 @@
  * its plans, a plan's progress toward a goal, the applicable steps, the step graph's lint findings, and the waypoint entries a
  * stepper contributes to the affordances.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
 import type { TDomainDefinition } from "./resources.js";
 import { VERDICT, shownIn } from "./protocol.js";

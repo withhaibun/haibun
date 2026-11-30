@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import type { AStepper, TFeatureStep, TStepperStep } from "../domains/stepper.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import { Origin, productData, type THypermediaProducts, type TSeqPath, type TStepArgs } from "../../domains/protocol.js";

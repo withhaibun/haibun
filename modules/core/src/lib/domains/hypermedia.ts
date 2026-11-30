@@ -8,7 +8,7 @@
  * receives machine-readable hypermedia metadata without a separate RPC call.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import {
 	edgeRanges,
 	edgeRel,

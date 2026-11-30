@@ -1,7 +1,7 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { describe, it, expect } from "vitest";
 import { storeDeclaring } from "../../test/declared-types.js";
-import { z } from "zod";
+import * as z from "zod";
 import { GraphQuerySchema, type TGraphQuery } from "../../steps/domains/quad-types.js";
 import { referenceTo } from "../domains/unit.js";
 import { bodiesByMediaType } from "./body-reads.js";

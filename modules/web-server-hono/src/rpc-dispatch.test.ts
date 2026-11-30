@@ -16,7 +16,7 @@ import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { ActionSchema, FOLLOWS_THE_RUN, readAction } from "@haibun/core/lib/domains/actions.js";
 import { STORE_METHOD_PREFIX, STORE_READ } from "@haibun/core/lib/domains/store-protocol.js";
 import { GraphQuerySchema } from "@haibun/core/lib/quad-types.js";
-import { z } from "zod";
+import * as z from "zod";
 import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";

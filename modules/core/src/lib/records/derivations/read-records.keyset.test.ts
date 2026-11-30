@@ -1,6 +1,6 @@
 /** A read of one type in pages after an id, as the in-memory store reads it: in the order of the ids, ascending, each record once. */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
 import { storeOfDomains } from "../../test/declared-types.js";
 import { NODE_KEY } from "../domains/unit.js";

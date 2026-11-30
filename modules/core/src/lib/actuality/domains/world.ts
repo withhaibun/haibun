@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import type { TDeclaredSources } from "../../steps/domains/step-discovery.js";
 import type { TActualityId } from "../../transport/domains/rpc-wire.js";
 import type { TTag } from "../../domains/ttag.js";

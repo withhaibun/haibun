@@ -12,7 +12,7 @@
  * `@haibun/core/lib/test/fake-authority`.
  */
 import { createHash } from "node:crypto";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, type IStepperCycles } from "../steps/domains/stepper.js";
 import { DOMAIN_ACTIONS } from "../domains/domains.js";
 import type { TDomainDefinition } from "../domains/resources.js";

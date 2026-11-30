@@ -2,7 +2,7 @@
  * The records a question concerns: an individual by its type and id, or the members of a type. A page states a question's
  * records without the schemas of a session.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { DENOTES, IndividualAddressSchema } from "../../domains/typed-links.js";
 
 /**

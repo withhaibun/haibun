@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, declareSteps, type IHasCycles, type IStepperCycles } from "../domains/stepper.js";
 import { actionNotOK, actionOK } from "../../domains/util.js";
 import { passWithDefaults } from "../../test/lib.js";

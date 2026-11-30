@@ -8,7 +8,7 @@
  * that `create` names is refused where the store holds the record, whatever fields it states.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { CHECK_NAMESPACE, CONTRACT_CHECK, derived, doesntHold, field, holds, parameter, PRODUCTS } from "@haibun/core/lib/steps/domains/contract.js";
 import { refDomainKey } from "@haibun/core/lib/domains/domains.js";

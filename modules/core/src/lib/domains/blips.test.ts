@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { declareBlips, blipDeclarations, BlipRollup } from "./blips.js";
 import { recordBlip } from "../pipelines/record-blip.js";
 import { eventHubOfTest } from "../test/lib.js";

@@ -7,7 +7,7 @@
  * primitive that reaches each property from the type's declaration.
  */
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { Access, LinkRelations, type THypermediaTopology } from "./resources.js";
 import { REACHED_BY, assertDeclaredEdge, isVocabularyEdge, pointsThrough, querySurface } from "./hypermedia.js";
 

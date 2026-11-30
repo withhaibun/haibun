@@ -27,7 +27,7 @@ import { ACTION_BEGIN, type THandshake } from "@haibun/core/lib/transport/domain
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
 import path from "path";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { actionNotOK, actionOKWithProducts, basesFrom, getStepperOption, inheritedOptionNames, intOrError } from "@haibun/core/lib/domains/util.js";

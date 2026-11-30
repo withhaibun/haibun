@@ -3,7 +3,7 @@
  * domain of each field, or the statement parameter whose products the step returns.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import {
 	ASSUMED_SAID,
 	contractLines,

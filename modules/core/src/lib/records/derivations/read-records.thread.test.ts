@@ -1,6 +1,6 @@
 /** A read of a threaded type in thread order, as the in-memory store reads it: the order the graph store's statement reads. */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
 import { THREAD_ORDER } from "../../domains/hypermedia.js";
 import { storeOfDomains } from "../../test/declared-types.js";

@@ -1,6 +1,6 @@
 import { itemAt } from "./item-at.js";
 import { declareDomain, domainDeclaredAt } from "./declared-at.js";
-import { z } from "zod";
+import * as z from "zod";
 import {
 	AccessLevelSchema,
 	type AccessLevel,

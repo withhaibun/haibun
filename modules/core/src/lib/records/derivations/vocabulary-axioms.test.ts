@@ -4,7 +4,7 @@
  * are linked as disjoint.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { Access, CLASS_LABEL, LinkRelations } from "../../domains/resources.js";
 import { NAMESPACE, PROV_ACTIVITY, PROV_ENTITY, PROV_PLAN } from "../../domains/vocabularies.js";

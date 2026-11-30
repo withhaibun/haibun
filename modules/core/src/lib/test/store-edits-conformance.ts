@@ -5,7 +5,7 @@
  * what the store holds isn't an edit, and the later of two edits from one read is refused.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import {
 	Access,
 	noteDomainDefinition,

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { QuadStore, newStoreChain } from "./quad-store.js";
 import { heldRecordIri, storeDeclaring } from "../../test/declared-types.js";
 import { bucketOf } from "../derivations/quad-sample.js";

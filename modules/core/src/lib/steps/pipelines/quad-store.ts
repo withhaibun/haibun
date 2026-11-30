@@ -9,7 +9,7 @@
  * reads its records through such a store.
  */
 import { audienceWrites, openedParts } from "../../records/derivations/audience-writes.js";
-import { z } from "zod";
+import * as z from "zod";
 import { unwrapToShape } from "../../domains/zod-unwrap.js";
 import { heldValue, RecordSchema, recordOf, schemaRecord } from "../../domains/json-text.js";
 import { itemAt } from "../../domains/item-at.js";

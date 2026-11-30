@@ -2,7 +2,7 @@
  * The containers a feature starts: a service a feature reaches on the host's network, such as a peer instance, which the feature
  * starts from an image, runs commands in, and removes as it closes.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";

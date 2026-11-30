@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { getDefaultWorld } from "./test/lib.js";
 import { DOMAIN_STRING, DOMAIN_NUMBER, DOMAIN_JSON, DOMAIN_DATE, registerDomains, asDomainKey, createEnumDomainDefinition, registeredDomain } from "./domains/domains.js";
 import { TDomainDefinition } from "./domains/resources.js";

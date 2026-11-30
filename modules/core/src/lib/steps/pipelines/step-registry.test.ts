@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HAIBUN_RECORD_NAMESPACE } from "../../domains/resources.js";
-import { z } from "zod";
+import * as z from "zod";
 import { StepRegistry, type StepTool, createStepHandler, createStepTool } from "./step-registry.js";
 import { buildFeatureStepForTransport } from "./call-step.js";
 import { refusal } from "./gate.js";

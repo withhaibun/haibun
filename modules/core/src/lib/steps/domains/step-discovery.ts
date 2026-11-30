@@ -6,7 +6,7 @@
  * the descriptors. An MCP host and a model receive tool definitions built from them. A remote host's proxy registers the
  * descriptors it reads. The browser imports this module, so it doesn't import the code that builds schemas.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { OwnRootSchema } from "../../domains/authority-types.js";
 import { ConcernCatalogSchema, CountedFields } from "../../domains/hypermedia.js";
 import { HYPERMEDIA, shownIn } from "../../domains/protocol.js";

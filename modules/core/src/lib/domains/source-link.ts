@@ -4,7 +4,7 @@
  * reaches a step's schema reaches its code. The IRI is the path under the base IRI that the Haibun stepper's option SOURCE_BASES states
  * for the package, or the file's own file URL where the option doesn't state one.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { TSourceLocation } from "../actuality/domains/actuality.js";
 import { fromJsonText } from "./json-text.js";
 

@@ -5,7 +5,7 @@
  */
 import { referencedName } from "../domains/unit.js";
 import { canonicalJson, contentHash } from "../../domains/content-address.js";
-import { z } from "zod";
+import * as z from "zod";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { BODY_LABEL, HAS_BODY_EDGE, contentFieldsOf, type TContentField, type TPropertyDef, type TRepresentation } from "../../domains/resources.js";
 import { unwrapToObject } from "../../domains/zod-unwrap.js";

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { declareBlips, blipWatch, WATCH_WINDOW } from "../lib/domains/blips.js";
 import { recordBlip } from "../lib/pipelines/record-blip.js";
 import BlipsStepper, { renderWatch } from "./blips-stepper.js";

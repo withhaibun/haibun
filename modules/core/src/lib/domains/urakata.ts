@@ -2,7 +2,7 @@
  * The declarations of urakata, the steps that run outside the feature flow: the record of a registered ticker, its id's domain,
  * and the ticker and registry a stepper implements and reads.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { NameSchema } from "./domains.js";
 import { RECORDED_STATUS, type TSeqPath } from "./protocol.js";
 import { Access, GeneratedAtTimeSchema, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";

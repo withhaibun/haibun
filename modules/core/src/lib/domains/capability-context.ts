@@ -15,7 +15,7 @@
  * callers can't execute code here. A stepper registered in the configuration already executes inside the process.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { z } from "zod";
+import * as z from "zod";
 import { Access, AccessLevelSchema, narrowerCeiling, type AccessLevel, type TTypeLevels } from "./resources.js";
 import {
 	capabilityAllows,

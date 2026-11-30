@@ -10,7 +10,7 @@ import { RemoteInstance } from "./rpc-client.js";
 import { STORE_METHOD_PREFIX, appliedWrite, requiredStoreCapability, sentWrites, UnitsRemovedSchema, UnitsWrittenSchema, WrittenIdSchema } from "../../domains/store-protocol.js";
 import { writesInFlight } from "../../domains/capability-context.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
-import { z } from "zod";
+import * as z from "zod";
 import type { AccessQueryLevel } from "../../domains/resources.js";
 import { ClusteredQuadsSchema, DensityResultSchema, DistinctValuesSchema, QuadSchema, RecordsPageSchema, typedRecord } from "../../steps/domains/quad-types.js";
 import type { IQuadStore } from "../../steps/ports.js";

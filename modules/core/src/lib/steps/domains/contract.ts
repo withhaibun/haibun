@@ -6,7 +6,7 @@
  * term built from consts: a relation declared once, applied to the step's parameters, its products, the call's principal and the
  * fields of record types. The browser imports this module.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { DOMAIN_STATEMENT, DomainKeySchema, normalizeDomainKey } from "../../domains/domains.js";
 import type { TVerdict } from "../../domains/protocol.js";
 import type { TRecordName, WRITE_VERB } from "../../records/domains/unit.js";

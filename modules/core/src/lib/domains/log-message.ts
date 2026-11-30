@@ -9,7 +9,7 @@
  * The topology declares the level with the context rel. A view offers each context field as a filter beside the type, so a
  * reader doesn't write a condition for the level.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { HAIBUN_LOG_LEVELS } from "./protocol.js";
 import { ACTUALITY_FIELD, RECORDED_AT_TIME_FIELD } from "../actuality/domains/seq-path.js";
 import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";

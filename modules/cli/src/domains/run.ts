@@ -3,7 +3,7 @@
  * caller holds to supervise, the products of starting and reading a run, the kept output of a run, and the run domains.
  */
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { z } from "zod";
+import * as z from "zod";
 import { BASE_PREFIX, INHERITED_OPTIONS, MODULE_OPTION_PREFIX, NDJSON, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { StepFailureSchema } from "@haibun/core/lib/actuality/domains/step-failure.js";

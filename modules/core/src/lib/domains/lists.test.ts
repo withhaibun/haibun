@@ -23,7 +23,7 @@ import {
 	type TListStage,
 } from "./lists.js";
 import { counted } from "./hypermedia.js";
-import { z } from "zod";
+import * as z from "zod";
 
 const records: TList = {
 	items: [

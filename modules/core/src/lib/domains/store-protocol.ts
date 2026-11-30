@@ -8,7 +8,7 @@
  */
 import { ActionSchema, type TAction } from "./actions.js";
 import { DensityQuerySchema, GraphQuerySchema } from "../steps/domains/quad-types.js";
-import { z } from "zod";
+import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
 import type { IQuadStore } from "../steps/ports.js";
 import type { TRpcMethod } from "../transport/ports.js";

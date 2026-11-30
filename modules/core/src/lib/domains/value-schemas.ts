@@ -2,7 +2,7 @@
  * The schemas of core's primitive domains: a string, a number, a date, a length of time and a step's place. core's domain
  * registration parses each value with them, and the DomainTypes entries of those domains state their output types.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { DURATION_TERM } from "./domains.js";
 import { extractSeqPathPrefix, parseSeqPath } from "../actuality/domains/seq-path.js";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { UI_ONLY, jsonSchemaFor, uiOnly, withoutUiOnly } from "./json-schema-of.js";
 
 /** A read whose presentation only the page sets, nested in a step's parameter as a domain nests it. */

@@ -4,7 +4,7 @@
  * records would share IRIs.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { buildConcernCatalog, getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";

@@ -3,7 +3,7 @@
  * gives it, the location of actuality's captures, and the steps that create, read and list files.
  */
 import { isAbsolute, resolve, relative, sep } from "path";
-import { z } from "zod";
+import * as z from "zod";
 import { CAPTURE, OK } from "@haibun/core/lib/domains/protocol.js";
 import { captureLocator } from "@haibun/core/lib/domains/capture-locator.js";
 import type { TModuleOptions, TBaseOptions } from "@haibun/core/lib/world.js";

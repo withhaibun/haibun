@@ -2,7 +2,7 @@
  * A file's bytes as a page sends them, and an image a step's result names, as schema.org's ImageObject names one: where
  * actuality keeps its bytes, and their media type. A record holds the reference, and a turn reads the bytes when it sends them.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { isImageFormat } from "./media-types.js";
 
 /** A media type's form: a type and a subtype. */

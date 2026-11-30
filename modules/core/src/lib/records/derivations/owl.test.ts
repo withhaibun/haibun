@@ -3,7 +3,7 @@
  * is its superclass where several classes declare it, and a CURIE's prefix comes from the served context.
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { getJsonLdContext, iriIn } from "../../domains/hypermedia.js";
 import { Access, LinkRelations } from "../../domains/resources.js";

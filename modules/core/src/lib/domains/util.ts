@@ -1,5 +1,5 @@
 import { MEDIA_TYPE } from "./media-types.js";
-import { z } from "zod";
+import * as z from "zod";
 import type { TSpecl } from "../actuality/domains/actuality.js";
 import type { TWorld, TRuntime, TModuleOptions } from "../actuality/domains/world.js";
 import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, VERDICT } from "./protocol.js";

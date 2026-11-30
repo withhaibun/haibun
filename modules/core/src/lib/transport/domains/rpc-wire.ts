@@ -9,7 +9,7 @@
  * reads the refusals it states.
  */
 import { MEDIA_TYPE } from "../../domains/media-types.js";
-import { z } from "zod";
+import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/resources.js";
 import { VERDICT } from "../../domains/protocol.js";
 import type { TProveRequest } from "../ports.js";

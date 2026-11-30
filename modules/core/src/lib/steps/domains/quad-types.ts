@@ -4,7 +4,7 @@
  * so a store with an engine writes a quad's properties as they are.
  */
 import { MEDIA_TYPE } from "../../domains/media-types.js";
-import { z } from "zod";
+import * as z from "zod";
 import type { TListQuery } from "../../domains/lists.js";
 import { AccessLevelSchema, AccessQueryLevelSchema, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { parsedRecord } from "../../domains/json-text.js";

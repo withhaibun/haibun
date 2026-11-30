@@ -5,7 +5,7 @@
  */
 import { PROV_ENTITY } from "../../domains/vocabularies.js";
 import { ACTUALITY_FIELD } from "../../actuality/domains/seq-path.js";
-import { z } from "zod";
+import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, EDGE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
 import { declareDomain } from "../../domains/declared-at.js";
 

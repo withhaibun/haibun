@@ -26,7 +26,7 @@ import {
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, holdSignIn, releaseSignIn } from "../adapters/rpc-call.js";
 import { createHash } from "node:crypto";
-import { z } from "zod";
+import * as z from "zod";
 import { hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
 
 const BASE = "http://site.test:8123/instance/";

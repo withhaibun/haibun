@@ -5,7 +5,7 @@
  * could release them. releasePayloads clears a feature's passing step payloads after actuality starts another feature.
  */
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { passWithDefaults, failWithDefaults } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { AStepper } from "../../steps/domains/stepper.js";

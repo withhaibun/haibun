@@ -3,7 +3,7 @@
  * principal that began it, and the facts its calls asserted. The step that begins a plan and the step that advances it write
  * the record at the read ceiling of their caller, and list the type as their change.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
 import { PROV_PLAN } from "@haibun/core/lib/domains/vocabularies.js";

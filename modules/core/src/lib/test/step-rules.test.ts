@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper } from "../steps/domains/stepper.js";
 import { OK } from "../domains/protocol.js";
 import { Access, LinkRelations } from "../domains/resources.js";

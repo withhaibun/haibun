@@ -5,7 +5,7 @@
  * applies a listing to the list of the step its statement ends with, and dispatch reads that step's declaration from its
  * products domain.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { CountedSchema } from "./hypermedia.js";
 import { compareByOrder, satisfies, type TSearchCondition } from "../steps/domains/quad-types.js";
 import { actionList } from "./actions.js";

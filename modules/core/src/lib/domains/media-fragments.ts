@@ -2,7 +2,7 @@
  * Media fragments: the fragment of a document's or media's address that locates a part of it, as a Web Annotation
  * FragmentSelector holds it. A PDF's page (RFC 8118), a span of audio or video and a region of an image (Media Fragments).
  */
-import { z } from "zod";
+import * as z from "zod";
 import { locateQuoteOffsets } from "./quote-anchor.js";
 import { MEDIA_TYPE, isImageFormat } from "./media-types.js";
 

@@ -2,7 +2,7 @@
  * Runs each phase of actuality's start, and turns a phase's error into the executor result that reports which phase
  * failed and why.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { TWorld } from "../../actuality/domains/world.js";
 import type { TExecutorResult } from "../../domains/protocol.js";
 import type { AStepper } from "../domains/stepper.js";

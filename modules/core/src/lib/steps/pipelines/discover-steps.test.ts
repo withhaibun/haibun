@@ -3,7 +3,7 @@
  * registered (PF35, CP7R3).
  */
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { getDefaultWorld } from "../../test/lib.js";
 import { registerDomains } from "../../domains/domains.js";
 import { Access, LinkRelations } from "../../domains/resources.js";

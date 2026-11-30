@@ -3,7 +3,7 @@ import { newActualityId, notFromActuality, provesNothing } from "../domains/rpc-
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
 import { CALL_TIMEOUT_MS, postRpc } from "./rpc-call.js";
-import { z } from "zod";
+import * as z from "zod";
 import { RpcCallFailed, RpcClient } from "./rpc-client.js";
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
 import { itemAt } from "../../domains/item-at.js";

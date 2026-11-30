@@ -3,7 +3,7 @@
  * that set it through `prov:wasGeneratedBy`. A secret's record holds the obscured value.
  */
 import { PROV_ENTITY } from "../../domains/vocabularies.js";
-import { z } from "zod";
+import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, EDGE, HELD_BY, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
 import { SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { declareDomain } from "../../domains/declared-at.js";

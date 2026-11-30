@@ -111,7 +111,7 @@ import {
 	DID_SERVICE,
 	AS_NOTE,
 } from "./vocabularies.js";
-import { z } from "zod";
+import * as z from "zod";
 import { MEDIA_TYPE } from "./media-types.js";
 import { FragmentSchema, isFragment } from "./media-fragments.js";
 import type { TListDeclaration, TListItem, TListQuery } from "./lists.js";

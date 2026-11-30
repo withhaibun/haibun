@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { navigateValue } from "./dot-path.js";
 
 /** JSON text's value. Text that isn't JSON is refused through `ctx`, with the parser's reason and the text. */

@@ -17,7 +17,7 @@ import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker, stubVerifier } f
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access, AccessQuery, LinkRelations, NOTE_LABEL, RESOURCE_LABEL, noteDomainDefinition, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
-import { z } from "zod";
+import * as z from "zod";
 
 import McpStepper from "./mcp-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";

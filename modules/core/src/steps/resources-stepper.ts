@@ -12,7 +12,7 @@ import { RDF_STATEMENT } from "../lib/domains/vocabularies.js";
 import { listOf } from "../lib/domains/lists.js";
 import { CountedFields, counted, MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { itemAt } from "../lib/domains/item-at.js";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, IHasCycles, IStepperCycles, type TBeforeStep, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOKWithProducts } from "../lib/domains/util.js";
 import { requirePrincipal } from "../lib/pipelines/principal.js";
