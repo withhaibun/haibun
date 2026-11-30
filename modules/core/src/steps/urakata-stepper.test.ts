@@ -106,6 +106,7 @@ describe("urakata-stepper", () => {
 		const harness = result.world.runtime.steppers?.find((s): s is TickHarnessStepper => s instanceof TickHarnessStepper);
 		expect(harness).toBeDefined();
 		const tickedDuringRun = harness?.tickCount ?? 0;
+		// Waits a fixed span once the feature ends. A wait for a state can't show that a further tick doesn't happen.
 		await sleep(40);
 		expect(harness?.tickCount).toBe(tickedDuringRun);
 	});
@@ -149,6 +150,7 @@ describe("urakata-stepper", () => {
 		const harness = result.world.runtime.steppers?.find((s): s is TickHarnessStepper => s instanceof TickHarnessStepper);
 		expect(harness).toBeDefined();
 		const tickedAtEnd = harness?.tickCount ?? 0;
+		// Waits a fixed span once the feature ends. A wait for a state can't show that a further tick doesn't happen.
 		await sleep(40);
 		expect(harness?.tickCount).toBe(tickedAtEnd);
 	});

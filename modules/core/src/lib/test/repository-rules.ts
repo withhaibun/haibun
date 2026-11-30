@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { configCredentials } from "./config-credentials.js";
 import { describe, expect, it } from "vitest";
 import { expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
-import { adapterAssertionFindings, codeKindFindings, privateImportFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
+import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testCastFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { defaultFindings } from "./default-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
@@ -29,7 +29,7 @@ import { componentPath } from "../domains/authority-types.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
 import { refusalFindings } from "./refusal-rules.js";
-import { parsedSources, sourceFiles, typescriptFiles, type TPackages } from "./repository-files.js";
+import { parsedSources, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages } from "./repository-files.js";
 import {
 	declaredSteps,
 	fixedStatements,
@@ -227,6 +227,17 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 						"each envReaders entry is a source the rules read",
 					).toEqual([]);
 				expect(described(processEnvFindings(sources, envReaders)), "pass heldEnvironment instead of reading or mutating process.env").toEqual([]);
+			});
+
+			it("builds a test's fixture through the schema the code under test parses, apart from the casts test-casts.baseline.json records (review T6)", async () => {
+				const tests = typescriptFiles(repository, rules.codeRoots).filter((file) => TEST_MODULE.test(file) && (scoped === undefined || scoped.has(file)));
+				const fix = "build the fixture through the schema the code under test parses, or a test library's builder, in place of casting it";
+				await expectWithinBaseline({ baselineFile: baseline("test-casts"), found: testCastFindings(parsedSources(repository, tests)), testFile, fix, ...scopedOpt });
+			});
+			it("waits on exposed state in a test, apart from the timer waits test-timer-waits.baseline.json records (review T3, T4)", async () => {
+				const tests = typescriptFiles(repository, rules.codeRoots).filter((file) => TEST_MODULE.test(file) && (scoped === undefined || scoped.has(file)));
+				const fix = "wait on the state the code under test exposes, or, for a test of a timer or of something that doesn't happen, state why the span is the test";
+				await expectWithinBaseline({ baselineFile: baseline("test-timer-waits"), found: testTimerWaitFindings(parsedSources(repository, tests)), testFile, fix, ...scopedOpt });
 			});
 
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`, apart from what adapter-assertions.baseline.json records", async () => {

@@ -365,7 +365,8 @@ describe("waiting for a run", () => {
 		const s = stepper();
 		const { end } = s.hold("a-run", "working\n");
 		const waited = (s.steps.waitRun.action as (a: { run: string; seconds: number; cursor: number }) => Promise<TRead>)({ run: "a-run", seconds: 30, cursor: 0 });
-		setTimeout(() => end(0), 5);
+		// The process ends a turn of the event loop after the wait starts, so the wait returns at its end and not at once.
+		setImmediate(() => end(0));
 		const result = await waited;
 		expect(result.products?.status, "the wait returned at exit, not at its timeout").toBe("ended");
 		expect(result.products?.exitCode).toBe(0);
@@ -392,7 +393,7 @@ describe("a run left standing", () => {
 		const { say } = s.hold("standing-run", "");
 		const waited = (s.steps.waitRun.action as (a: { run: string; seconds: number; cursor: number }) => Promise<TRead>)({ run: "standing-run", seconds: 30, cursor: 0 });
 		say('{"id":"actuality","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"actuality","in":"/tests"}\n');
-		setTimeout(() => say('{"id":"actuality","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","type":"actuality"}\n'), 5);
+		setImmediate(() => say('{"id":"actuality","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","type":"actuality"}\n'));
 		const result = await waited;
 		expect(result.products?.actuality, "the child reported its actuality ended, and its process kept serving").toBe("completed");
 		expect(result.products?.status, "the process didn't exit, so it is still running").toBe("running");

@@ -14,7 +14,8 @@ import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.j
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import { inCall, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { currentPrincipal } from "@haibun/core/lib/pipelines/principal.js";
-import type { TRuntime, TWorld } from "@haibun/core/lib/world.js";
+import type { TRuntime } from "@haibun/core/lib/world.js";
+import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import type { IAuthorityVerifier, TAuthorityEvidence, TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
@@ -43,7 +44,11 @@ const serving = (allowedWithoutDelegation: string[]) => ({ allowedWithoutDelegat
 const NOBODY = serving([]);
 const PUBLIC_SITE = serving([READ_PUBLIC]);
 
-const runtimeWith = (authority: SessionAuthority): TRuntime => ({ keys: { [AUTHORITY_KEY]: authority } }) as unknown as TRuntime;
+/** A world's runtime, as a test's world holds it, whose keys hold `authority`. */
+const runtimeWith = (authority: SessionAuthority): TRuntime => {
+	const { runtime } = getDefaultWorld();
+	return { ...runtime, keys: { ...runtime.keys, [AUTHORITY_KEY]: authority } };
+};
 
 const signedRequest = (action: string) => ({
 	method: "POST",
@@ -212,7 +217,7 @@ describe("a route that requires an action", () => {
 });
 
 describe("who is acting", () => {
-	const world = { runtime: { keys: {} } } as unknown as TWorld;
+	const world = getDefaultWorld();
 
 	it("is whoever proved themselves at the boundary this call came through", async () => {
 		await runInCall({ ...inCall(), principal: READER, step: undefined }, () => {
@@ -222,7 +227,8 @@ describe("who is acting", () => {
 	});
 
 	it("is whoever actuality acts as where the call didn't present a proof, and does not outlast the call that proved it", async () => {
-		const ownWorld = { runtime: { keys: { principal: "did:site:0" } } } as unknown as TWorld;
+		const ownWorld = getDefaultWorld();
+		ownWorld.runtime.keys = { ...ownWorld.runtime.keys, principal: "did:site:0" };
 		await runInCall({ ...inCall(), principal: READER, step: undefined }, () => {
 			expect(currentPrincipal(ownWorld), "a proof about this call speaks for it").toBe(READER);
 			return Promise.resolve();
