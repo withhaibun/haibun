@@ -16,6 +16,7 @@ import type { THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js"
 import type { TRemoteSteps } from "@haibun/core/lib/transport/ports.js";
 import type * as actualities from "./adapters/actualities.js";
 import type { TContainerSpec } from "./domains/containers.js";
+import type { TDeclaredPort } from "./domains/listening-ports.js";
 import type { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 
 /** A group's actualities file: an actuality's place in it, the outcome it records, and the records it writes and clears. */
@@ -51,7 +52,7 @@ export type TCliPorts = {
 export type TSuite = {
 	run(args: readonly string[], cwd: string, label: string): Promise<number>;
 	concurrency: number;
-	portOptions(steppers: readonly TStepperEntry[]): Promise<{ option: string; unset?: number }[]>;
+	portOptions(steppers: readonly TStepperEntry[]): Promise<TDeclaredPort[]>;
 };
 
 /** The hosts a supervisor calls: one handshake attempt with an instance, and the steps of a host, each call signed through `sign`. */

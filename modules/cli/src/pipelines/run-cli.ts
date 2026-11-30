@@ -10,15 +10,28 @@ import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resources.js";
 import { namesPackage, type TSpecl, type TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import { BASE_WITHOUT_FEATURES } from "@haibun/core/lib/actuality/ports.js";
 import type { TBase, TBaseOptions, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
-import { BASE_PREFIX, CHECK_NO, CHECK_YES, INHERITED_OPTIONS, NDJSON, RECORDED_STATUS, STAY, STAY_ALWAYS, Timer, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import {
+	BASE_PREFIX,
+	CHECK_NO,
+	CHECK_YES,
+	INHERITED_OPTIONS,
+	NDJSON,
+	PORT_OFFSET,
+	RECORDED_STATUS,
+	STAY,
+	STAY_ALWAYS,
+	Timer,
+	TExecutorResult,
+} from "@haibun/core/lib/domains/protocol.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { IHasOptions } from "@haibun/core/lib/astepper.js";
 import { HAIBUN_SITE_KEY_ENV, resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
-import { holdModuleOptions } from "@haibun/core/lib/held-module-options.js";
+import { holdModuleOptions, holdPortOffset } from "@haibun/core/lib/held-module-options.js";
 import { listedSteppers } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { getPre, getDefaultOptions, basesFrom, verifyRequiredOptions, verifyExtraOptions, errorDetail, createSteppers } from "@haibun/core/lib/domains/util.js";
 import { BaseOptions, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
+import { declaredPorts, offsetPorts } from "../domains/listening-ports.js";
 import { getDefaultTag } from "@haibun/core/lib/domains/ttag.js";
 import { Runner } from "@haibun/core/lib/pipelines/runner.js";
 import { FeatureVariables, secretsOf } from "@haibun/core/lib/feature-variables.js";
@@ -96,8 +109,15 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 	try {
 		if (direct !== undefined && specl.clears !== undefined) clear(specl.clears, ports.fs);
 		const pr = new PhaseRunner();
-		protoOptions = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => processBaseEnvToOptionsAndErrors(env, specl));
+		const stated = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => processBaseEnvToOptionsAndErrors(env, specl));
+		const offset = stated.options[PORT_OFFSET];
+		// A feature reads its ports from the held module options, so the offset moves them before they are held.
+		protoOptions =
+			offset === undefined
+				? stated
+				: { ...stated, moduleOptions: offsetPorts(stated.moduleOptions, declaredPorts(await ports.steppers([...specl.steppers, ...parsed.withSteppers])), offset) };
 		holdModuleOptions(protoOptions.moduleOptions);
+		if (offset !== undefined) holdPortOffset(offset);
 		// The site key may name its port relative to the web server's, which only the merged options state, and the site principal is read
 		// from the environment.
 		const siteKey = env[HAIBUN_SITE_KEY_ENV];
@@ -125,8 +145,9 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 						bases,
 						cwd: process.cwd(),
 						filter: featureFilter === undefined ? [] : featureFilter,
-						options: protoOptions.options,
-						moduleOptions: protoOptions.moduleOptions,
+						options: stated.options,
+						// The ports a run opens don't change what it runs or reports, so its record is the one a run without the offset reads.
+						moduleOptions: stated.moduleOptions,
 						policy: policyConfig,
 						withSteppers: parsed.withSteppers,
 					}

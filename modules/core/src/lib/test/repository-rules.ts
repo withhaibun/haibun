@@ -17,8 +17,10 @@ import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
 import { bareFetchFindings, packageSurfaceFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
+import { declaredStepSources } from "../../steps/root.js";
+import type { TStepDescriptor } from "../steps/domains/step-discovery.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
-import { constructorName } from "../domains/util.js";
+import { constructorName, errorDetail } from "../domains/util.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { componentPath } from "../domains/authority-types.js";
@@ -342,6 +344,23 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				);
 				const grants = Object.fromEntries([...admitting, ...delegated].sort(([a], [b]) => a.localeCompare(b)));
 				await expect(`${JSON.stringify(grants, null, "\t")}\n`).toMatchFileSnapshot(join(rules.baselines, "grants.json"));
+			});
+
+			it("links the source that declares each step its steppers declare (X1)", async () => {
+				if (!touchesStepSurface) return;
+				const steppers = (await steppersUnder(repository, rules.stepperRoots)).map(({ stepper }) => stepper);
+				const sourceOf = declaredStepSources(steppers, {});
+				const unlinked = steppers.flatMap((stepper) =>
+					Object.keys(stepper.steps).flatMap((stepName) => {
+						const step = { stepperName: constructorName(stepper), stepName } as TStepDescriptor;
+						try {
+							return sourceOf(step) === undefined ? [`${step.stepperName}.${stepName}: its steps don't state the module that declared them`] : [];
+						} catch (e) {
+							return [`${step.stepperName}.${stepName}: ${errorDetail(e)}`];
+						}
+					}),
+				);
+				expect(unlinked, "declare each step by its key in its class's declareSteps").toEqual([]);
 			});
 
 			it("names the persisted types each declared ticker works over", async () => {

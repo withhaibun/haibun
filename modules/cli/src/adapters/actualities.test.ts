@@ -191,6 +191,13 @@ describe("how long a group's features took", () => {
 	});
 });
 
+describe("the key of an actuality's conditions", () => {
+	it("is the same for a run whose ports move by an offset, since the ports don't change what it runs or reports", () => {
+		const conditions = { configPath: "tests/config.json", specl, bases: [], cwd: "/", filter: [], options: {}, moduleOptions: {} };
+		expect(actualityConditions({ ...conditions, options: { PORT_OFFSET: 4000 } })).toBe(actualityConditions(conditions));
+	});
+});
+
 describe("how two branches' actualities files merge", () => {
 	/** An entry of a group under its conditions: a feature that took `ms`, and the digest of the state it read where it states one. */
 	type TFile = Parameters<typeof mergeActualities>[0];

@@ -16,7 +16,8 @@ import {
 	declareSteps,
 	type TArgsOf,
 } from "../lib/steps/domains/stepper.js";
-import { actionNotOK, actionOK, actionOKWithProducts } from "../lib/domains/util.js";
+import { actionNotOK, actionOK, actionOKWithProducts, getStepperOption } from "../lib/domains/util.js";
+import { SourceBasesTextSchema } from "../lib/domains/source-link.js";
 import { findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
 import {
 	DOMAIN_BACKGROUND_NAMES,
@@ -39,7 +40,7 @@ import {
 import { findFeatures } from "../lib/domains/features.js";
 import { provedList, proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { QuadStore } from "../lib/steps/pipelines/quad-store.js";
-import { remoteQuadStore } from "./root.js";
+import { declaredStepSources, remoteQuadStore } from "./root.js";
 import { requestSigner } from "../lib/domains/session-authority.js";
 import { STEP_DEFINITIONS_LIST, STEP_SUMMARIES_LIST, stepDefinitions, stepSummaries } from "../lib/steps/pipelines/discover-steps.js";
 import { runRegistry } from "../lib/steps/pipelines/step-registry.js";
@@ -104,10 +105,21 @@ class Haibun extends AStepper implements IHasCycles {
 	description = "Core steps for features, scenarios, backgrounds, and prose";
 
 	steppers: AStepper[] = [];
+	options = {
+		SOURCE_BASES: {
+			desc: 'The base IRI of the repository of each package whose steps a step definition links, by a prefix of the package\'s name, as JSON, such as {"@haibun/": "https://github.com/withhaibun/haibun/blob/main/"}. Unset, a step\'s source link is its file\'s URL on this host',
+			parse: (input: string) => {
+				const parsed = SourceBasesTextSchema.safeParse(input);
+				return parsed.success ? { result: input } : { parseError: `SOURCE_BASES isn't a JSON object of package prefixes and IRIs: ${z.prettifyError(parsed.error)}` };
+			},
+		},
+	};
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
+		const bases = getStepperOption(this, "SOURCE_BASES", world.moduleOptions);
+		world.runtime.stepSources = declaredStepSources(steppers, bases === undefined ? {} : SourceBasesTextSchema.parse(String(bases)));
 	}
 	cycles: IStepperCycles = {
 		getConcerns: () => ({

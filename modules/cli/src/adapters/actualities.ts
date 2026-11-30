@@ -19,7 +19,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
-import { RECORDED_STATUS, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import { PORT_OFFSET, RECORDED_STATUS, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { ACTUALITIES_FILE, dependencyRoots, dependencyState, reachedSourceFiles, repositoryTop } from "@haibun/core/lib/adapters/dependency-state.js";
 import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-path.js";
 import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
@@ -75,7 +75,7 @@ type TActualityConditions = {
 /** Options that vary per actuality without changing what runs or what it reports. actualityConditions leaves them out of the key.
  *  KEY names an actuality, STAY keeps the process up afterwards, and ONCE has the CLI read the file first, so the record of a run
  *  without it skips a run with it, as it does a run given --once. */
-const PER_ACTUALITY_OPTIONS = new Set(["KEY", "STAY", "ONCE"]);
+const PER_ACTUALITY_OPTIONS = new Set(["KEY", "STAY", "ONCE", PORT_OFFSET]);
 
 /** Serializes a value with its object keys sorted, so equal conditions produce equal text in any key order. */
 const stable = (value: unknown): string =>

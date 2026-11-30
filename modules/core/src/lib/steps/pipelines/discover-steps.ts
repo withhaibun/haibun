@@ -103,12 +103,21 @@ export function stepSummaries(world: TWorld, registry: StepRegistry, held: strin
 	return { steppers, steps: steps.map((step, at) => stepSummary(step, callable[at] === true)), domains: summaryDomains, ...counted(steps.length) };
 }
 
-/** The definitions of every step actuality declares, each with whether a caller holding `held` may call it, with the steppers
- *  of the steps, every domain, the concern catalog and the registry's predicates, as a counted list of steps. */
+/** The definitions of every step actuality declares, each with whether a caller holding `held` may call it and the source that
+ *  declares it where actuality's runtime holds the step sources, with the steppers of the steps, every domain, the concern catalog and
+ *  the registry's predicates, as a counted list of steps. */
 export function stepDefinitions(world: TWorld, registry: StepRegistry, held: string | string[] | undefined): TStepDefinitions {
 	const { steps, steppers, definitionDomains, concerns, predicates } = declarationsOf(world, registry);
 	const callable = callableTo(steps, held);
-	return { steppers, steps: steps.map((step, at) => stepDefinition(step, callable[at] === true)), domains: definitionDomains, concerns, predicates, ...counted(steps.length) };
+	const sourceOf = world.runtime.stepSources;
+	return {
+		steppers,
+		steps: steps.map((step, at) => stepDefinition(step, callable[at] === true, sourceOf?.(step))),
+		domains: definitionDomains,
+		concerns,
+		predicates,
+		...counted(steps.length),
+	};
 }
 
 /** The fields of a listed step that name what it names: its method, its pattern, and, at the definition detail, the domain

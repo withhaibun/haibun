@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { TStepSource } from "../../steps/domains/step-discovery.js";
 import type { TActualityId } from "../../transport/domains/rpc-wire.js";
 import type { TTag } from "../../domains/ttag.js";
 import type { FeatureVariables } from "../pipelines/feature-variables.js";
@@ -44,6 +45,8 @@ export type TRuntime = {
 	digest?: TDigest;
 	/** The actor resolvers the steppers register, by name, which a card's tallies read. Actuality sets them as it registers its domains. */
 	actorResolvers?: Readonly<Record<string, TActorResolver>>;
+	/** The source that declares each step, which the Haibun stepper holds, and which a step's definition links. */
+	stepSources?: TStepSource;
 	/** Generic keyed store for subsystem runtime state. */
 	keys?: Record<string, unknown>;
 	backgrounds?: TFeature[];
@@ -95,6 +98,8 @@ export const BaseOptionsSchema = z.strictObject({
 	LOG_LEVEL: ShownLogLevelSchema.optional(),
 	STAY: z.string().optional(),
 	STEP_DELAY: z.number().optional(),
+	/** How far each port actuality's steppers open is moved, so two runs of one config on one host open different ports. */
+	PORT_OFFSET: z.number().int().nonnegative().optional(),
 	/** Run a group only when one of its dependencies changed since it last passed. */
 	ONCE: z.boolean().optional(),
 	[CONTINUE_AFTER_ERROR]: z.boolean().optional(),

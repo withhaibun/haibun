@@ -188,6 +188,8 @@ export const ONCE = "ONCE";
 export const INHERITED_OPTIONS = "INHERITED_OPTIONS";
 
 export const STEP_DELAY = "STEP_DELAY";
+/** The option that moves each port a run's steppers open by a number, so two runs of one config on one host open different ports. */
+export const PORT_OFFSET = "PORT_OFFSET";
 export const DEFAULT_DEST = "default";
 export const CONTINUE_AFTER_ERROR = "CONTINUE_AFTER_ERROR";
 

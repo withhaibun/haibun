@@ -118,6 +118,25 @@ describe("a suite", () => {
 		expect(await running).toBe(0);
 	});
 
+	it("counts a port an instance config under a lane states, and not the default of a port an instance config leaves unset", async () => {
+		const root = configsWithPorts({ a: 8100, "a/stated/config.json": 8040, "a/launched/config.json": undefined, b: undefined, d: 8060 });
+		const configs = ["a", "b", "d"].map((config) => join(root, config));
+		const ran: string[] = [];
+		const { suite, started } = runs(ran, { concurrency: 3 });
+		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite });
+		const [a, b, d] = configs;
+		await vitest.waitFor(() =>
+			expect(
+				started.map((run) => run.config),
+				"a's launched instance doesn't count b's default 8000, and its stated 8040 lies within the span of d's 8060",
+			).toEqual([a, b]),
+		);
+		started.splice(0).forEach(({ release }) => release());
+		await vitest.waitFor(() => expect(started.map((run) => run.config)).toEqual([d]));
+		started.splice(0).forEach(({ release }) => release());
+		expect(await running).toBe(0);
+	});
+
 	it("reads a port the environment states for every config, so the configs run one after another", async () => {
 		const root = configsWithPorts({ a: 8100, b: 8200 });
 		const ran: string[] = [];

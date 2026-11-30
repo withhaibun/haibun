@@ -87,7 +87,7 @@ function dependedModules(moduleDir: string): string[] {
 }
 
 /** Returns the real path of the `compilerOptions.rootDir` and optional `outDir` that a module's tsconfig.json declares. */
-function moduleDirsOf(moduleDir: string): { rootDir: string; outDir?: string } {
+export function moduleDirsOf(moduleDir: string): { rootDir: string; outDir?: string } {
 	const tsconfig = path.join(moduleDir, "tsconfig.json");
 	if (!nodeFS.existsSync(tsconfig)) return { rootDir: moduleDir };
 	let declared: z.output<typeof TsConfigSchema>;

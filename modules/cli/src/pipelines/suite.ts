@@ -10,6 +10,7 @@ import { CLI } from "../domains/help.js";
 import { lanesCollide, OPTION_LIST, SUITE_KEY, SuiteSchema, type TLane } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuite } from "../ports.js";
 import { configFileFrom, getConfigFromBase, namedConfig } from "./specl.js";
+import { offsetPorts } from "../domains/listening-ports.js";
 
 /** Returns the configs the suite `file` lists, each by its path from the working directory, or undefined where `file` is a config:
  *  a file that isn't JSON, or a JSON file without a `configs` key. Throws where the file doesn't parse, where its `configs` isn't a
@@ -33,7 +34,7 @@ export function suiteConfigs(file: string, fs: TConfigFiles): string[] | undefin
 
 /** Returns each directory's configs as a lane, in the order the suite lists them, with the ports they listen on: each port option that
  *  the steppers of a config, or of a config under its directory such as an instance its features launch, declare, as the environment or
- *  the config states it, or the port the stepper listens on where the option is unset. Throws where a port option doesn't state a port. */
+ *  the config states it, or, for a config the suite lists, the port the stepper opens where the option is unset. Throws where a port option doesn't state a port. */
 function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite }: Pick<TCliPorts, "fs" | "suite">): Promise<TLane[]> {
 	const byDirectory = new Map<string, string[]>();
 	for (const config of configs) {
@@ -44,17 +45,21 @@ function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite
 	}
 	return Promise.all(
 		[...byDirectory].map(async ([directory, laneConfigs]) => {
-			const files = [...new Set([...laneConfigs.map((config) => configFileFrom([config], fs)), ...configsUnder(directory, fs)])];
+			const listed = laneConfigs.map((config) => configFileFrom([config], fs));
+			const instances = configsUnder(directory, fs).filter((file) => !listed.includes(file));
 			const ports = await Promise.all(
-				files.map(async (file) => {
+				[...listed.map((file) => ({ file, launched: false })), ...instances.map((file) => ({ file, launched: true }))].map(async ({ file, launched }) => {
 					const { steppers, moduleOptions } = getConfigFromBase([file], fs);
-					return (await suite.portOptions(steppers)).flatMap(({ option, unset }) => {
-						const stated = env[option] ?? moduleOptions?.[option];
-						if (stated === undefined) return unset === undefined ? [] : [unset];
-						const port = Number(stated);
-						if (!Number.isInteger(port) || port <= 0) throw new Error(`${file} states ${option} "${stated}", which isn't a port. State a positive integer.`);
-						return [port];
-					});
+					// A feature launches an instance with the ports it derives from its own, so an instance's unset port isn't its stepper's.
+					const declared = (await suite.portOptions(steppers)).map((port) => (launched ? { option: port.option } : port));
+					const stated = Object.fromEntries(
+						declared.flatMap(({ option }) => {
+							const value = env[option] ?? moduleOptions?.[option];
+							return value === undefined ? [] : [[option, value]];
+						}),
+					);
+					const opened = offsetPorts(stated, declared, 0);
+					return declared.flatMap(({ option }) => (opened[option] === undefined ? [] : [Number(opened[option])]));
 				}),
 			);
 			return { configs: laneConfigs, ports: ports.flat() };

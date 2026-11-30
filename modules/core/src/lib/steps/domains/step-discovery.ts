@@ -16,6 +16,7 @@ import { DomainKeySchema } from "../../domains/domains.js";
 import { Access, AccessLevelSchema } from "../../domains/resources.js";
 import { EntailmentSchema } from "../../records/domains/claim.js";
 import { contractLines, StepContractSchema } from "./contract.js";
+import { SourceLinkSchema, type TSourceLink } from "../../domains/source-link.js";
 
 /** The lines and the methods of the steps that show actuality's declarations: the steps a caller may call, their
  *  definitions, and the steppers. The `Haibun` stepper declares them, so the configuration of an instance that serves
@@ -145,8 +146,11 @@ const StepSummarySchema = StepDescriptorSchema.pick({ method: true, stepperName:
 });
 /** A domain as a summary states it, linking its definition. */
 const DomainSummarySchema = z.object({ description: OptionalText, [HYPERMEDIA.LINKS]: definitionLinksSchema }).strict();
-/** A step as a definition states it, linking its call. */
-const StepDefinitionSchema = StepDescriptorSchema.extend({ ...CallableFields, [HYPERMEDIA.LINKS]: z.object({ call: z.object({ method: z.string() }).strict() }).strict() });
+/** A step as a definition states it, linking its call and, for a step this instance declares, the source that declares it. */
+const StepDefinitionSchema = StepDescriptorSchema.extend({
+	...CallableFields,
+	[HYPERMEDIA.LINKS]: z.object({ call: z.object({ method: z.string() }).strict(), source: SourceLinkSchema.optional() }).strict(),
+});
 export type TStepDefinition = z.infer<typeof StepDefinitionSchema>;
 
 /** A predicate of the registry as a definition states it: its name, its parts with their domains and whether a line may leave
@@ -222,8 +226,15 @@ export const domainSummary = (domain: string, description: string | undefined): 
 	description,
 	[HYPERMEDIA.LINKS]: { definition: definitionLink(domain) },
 });
-/** A step as a definition states it, with whether its caller may call it. */
-export const stepDefinition = (step: TStepDescriptor, callable: boolean): TStepDefinition => ({ ...step, callable, [HYPERMEDIA.LINKS]: { call: { method: step.method } } });
+/** The source that declares a step, where a stepper of this instance declares it, as its definition links it. */
+export type TStepSource = (step: TStepDescriptor) => TSourceLink | undefined;
+
+/** A step as a definition states it, with whether its caller may call it, and the source that declares it where this instance does. */
+export const stepDefinition = (step: TStepDescriptor, callable: boolean, source?: TSourceLink): TStepDefinition => ({
+	...step,
+	callable,
+	[HYPERMEDIA.LINKS]: { call: { method: step.method }, ...(source === undefined ? {} : { source }) },
+});
 
 /** The products of a read of the step summaries. */
 export const ShownStepSummariesSchema = shownIn(StepSummariesSchema);

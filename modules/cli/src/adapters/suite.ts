@@ -9,12 +9,11 @@ import os from "node:os";
 import readline from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { getSteppers } from "@haibun/core/lib/adapters/workspace-lib.js";
-import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
-import type { AStepper, IHasOptions } from "@haibun/core/lib/astepper.js";
 import type { TSuite } from "../ports.js";
+import { declaredPorts } from "../domains/listening-ports.js";
 
-/** The processors a config's run occupies: its process, its browser and the instances its features start. */
-const PROCESSORS_PER_CONFIG = 4;
+/** The processors a config's run occupies for most of its time: its process and its browser. */
+const PROCESSORS_PER_CONFIG = 2;
 
 /** A child's output stream that this process reads, so it marks each line. */
 const PIPED = "pipe";
@@ -33,11 +32,5 @@ export const suiteRuns: TSuite = {
 		});
 	},
 	concurrency: Math.max(1, Math.floor(os.availableParallelism() / PROCESSORS_PER_CONFIG)),
-	portOptions: async (steppers) =>
-		(await getSteppers([...steppers])).flatMap((Stepper) => {
-			const { options }: AStepper & IHasOptions = new Stepper();
-			return options === undefined
-				? []
-				: Object.entries(options).flatMap(([name, { port }]) => (port === undefined ? [] : [{ option: getStepperOptionName(Stepper, name), unset: port.unset }]));
-		}),
+	portOptions: async (steppers) => declaredPorts(await getSteppers([...steppers])),
 };

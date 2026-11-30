@@ -8,6 +8,7 @@ import {
 	INHERITED_OPTIONS,
 	MODULE_OPTION_PREFIX,
 	ONCE,
+	PORT_OFFSET,
 	SHOWN_LOG_LEVELS,
 	STAY_ALWAYS,
 	STAY_FAILURE,
@@ -52,6 +53,12 @@ export class BaseOptions implements IHasOptions {
 			},
 		},
 		[STEP_DELAY]: { desc: "delay between steps", parse: (input: string) => intOrError(input) },
+		// A process that actuality starts, such as an instance its features launch, opens the port its launcher derives from actuality's
+		// moved port, so the option isn't inherited.
+		[PORT_OFFSET]: {
+			desc: "move each port actuality's steppers open by this number, the port an option states or the one a stepper opens where its option is unset, so two runs of one config on one host don't share a port",
+			parse: (input: string) => intOrError(input),
+		},
 		[RUN_POLICY]: {
 			desc: 'a run policy: "place dir:access[,dir:access]", which --run-policy states for one run',
 			parse: (input: string) => {

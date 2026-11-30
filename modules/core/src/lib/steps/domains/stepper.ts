@@ -416,7 +416,29 @@ type TListArgsOf<Q> = { [K in keyof Q]: { takesListQuery?: (args: never, query: 
  */
 export const declareSteps = <const T extends Record<string, unknown>, Q, S extends Record<keyof T, object>>(
 	steps: TDeclaredSteps<T, Q> & TListArgsOf<Q> & S,
-): TDeclaredSteps<T, Q> & S => steps;
+): TDeclaredSteps<T, Q> & S => {
+	const caller = callerModule(new Error().stack);
+	if (caller !== undefined) declaredIn.set(steps, caller);
+	return steps;
+};
+
+/** The module that declared each object of steps, as the stack names it: a file URL or a path. */
+const declaredIn = new WeakMap<object, string>();
+/** A frame of a V8 stack, `at name (location:line:column)` or `at location:line:column`, with its location. */
+const STACK_FRAME = /^\s*at (?:.*\()?(.+?):\d+:\d+\)?$/;
+/** Returns the location of the second frame of `stack`, which a function of this module creates: its first frame is that function,
+ *  and its second the function's caller. A stack another engine writes doesn't name its frames this way, and returns undefined. */
+function callerModule(stack: string | undefined): string | undefined {
+	if (stack === undefined) return undefined;
+	const [, caller] = stack.split("\n").flatMap((line) => {
+		const location = STACK_FRAME.exec(line)?.[1];
+		return location === undefined ? [] : [location];
+	});
+	return caller;
+}
+
+/** Returns the module that declared a stepper's steps, where the stack named it. */
+export const stepsDeclaredIn = (steps: object): string | undefined => declaredIn.get(steps);
 
 export interface CStepper {
 	new (): AStepper;

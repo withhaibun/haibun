@@ -31,6 +31,12 @@ the same way, and `haibun-cli modules/shu/tests a-` runs its features whose path
 `npm run build`, `npm run lint`, `npm test` and `npm run test:e2e` check a change, as CI runs them. `npm run test:e2e -- --once` skips
 a group whose last pass holds against its present dependencies.
 
+A suite runs its configs at once where the ports they open lie more than 20 apart, and a stepper option declares a port it opens
+(`port` in its declaration). `HAIBUN_PORT_OFFSET` moves each of those ports by a number, so a second checkout runs the same configs on
+the same host, such as `HAIBUN_PORT_OFFSET=4000 npm run test:e2e -- --once`. A feature derives each port it opens from its config's,
+since an instance it launches opens the port its launcher states. The offset doesn't change a run's key in `actualities.json`, so a run
+with it and one without it share their records.
+
 `npm install` points git at the hooks of `@haibun/tooling` (`modules/tooling/hooks`), whose pre-commit hook runs lint and the unit tests and whose `commit-msg` hook rejects attribution lines, so each commit passes them.
 
 Each group's `actualities.json` is committed with the code it measures, and each run of the group rewrites its entry for the machine

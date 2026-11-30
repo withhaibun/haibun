@@ -25,6 +25,18 @@ export function requiredModuleOption(name: string): string {
 	return value;
 }
 
+/** How far this process moves each port it opens, as PORT_OFFSET states it. A process that doesn't state it doesn't move its ports. */
+let heldPortOffset = 0;
+
+/** Holds PORT_OFFSET, which the command line reads with the module options. */
+export function holdPortOffset(offset: number): void {
+	heldPortOffset = offset;
+}
+
+/** Returns `port` moved by this process's PORT_OFFSET. A feature that states a port in place of deriving it from its config's, such as the
+ *  port of an instance it launches, states it through this, so a run moved by PORT_OFFSET opens it moved too. */
+export const movedPort = (port: number): number => port + heldPortOffset;
+
 /** The environment this process runs with, which the command line holds. */
 let heldEnvironmentOfRun: Record<string, string | undefined> | undefined;
 

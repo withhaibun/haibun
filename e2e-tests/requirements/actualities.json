@@ -1387,13 +1387,13 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 42500,
+				"tookMs": 48800,
 				"digest": {
 					"e2e-tests/requirements": "d51ae2aeb434a852e28e9cd2edb173f2f8bca8406b47c7c169bb5a4ba61347ef",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
-					"modules/cli/src": "ed890606bfe2739bcf9ccea17f899be765bb62887412f12051f22db07f5bf07f",
+					"modules/cli/src": "b39ef81f28640e4c4af2983419d2a157d0a1ad2f49424c4c20bd0e802ee17692",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "f5e0ed890265718c4205883fc39fe10b77c06dc85ed313e3b1d9254876b82776",
+					"modules/core/src": "da00b3dc282cecbcd8549a76c4f885f60d229d092d7d8fbd6511af8ad3ca6fa9",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
 					"modules/domain-storage/src": "0c7b22852e4e257816b59f48f771c59ca22b2ddc38d26e42e7ecfd2500a26093",
 					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95",
@@ -1451,7 +1451,7 @@
 				"/features/07-records.feature.ts": {
 					"text": "Records, events and actualities",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1300,
 					"steps": 33
 				},
 				"/features/08-timing.feature.ts": {
@@ -1469,7 +1469,7 @@
 				"/features/10-cli.feature.ts": {
 					"text": "The command line",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 700,
 					"steps": 11
 				},
 				"/features/11-performance.feature.ts": {
@@ -1505,7 +1505,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 35300,
+					"tookMs": 42500,
 					"steps": 93
 				}
 			}
