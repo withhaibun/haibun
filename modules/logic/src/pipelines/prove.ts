@@ -100,9 +100,6 @@ class Proof {
 	private readonly productsUnder = new Map<string, Record<string, unknown>>();
 	private readonly opened = new Map<string, TOpened>();
 	private readonly contexts = new Map<string, TStepContext>();
-	/** The async context in which each open node inside a context began, by position: within the contexts that enclose the node,
-	 *  which hold for its step what they hold, such as the page a container's step holds. */
-	private readonly begunIn = new Map<string, <T>(within: () => T) => T>();
 	/** The record of the work of the line's own node once it opens. Each node after it is a step dispatched beneath the line. */
 	private lineWork: (<T>(within: () => T) => T) | undefined;
 	/** The arguments each open node read when it opened, by position. */
@@ -221,17 +218,10 @@ class Proof {
 		return { runtimeArgs, boundItems };
 	}
 
-	/** Runs the call or node at `path` inside each context its bindings name, outermost first. It runs in the async context in
-	 *  which the step of the innermost open node above it began, so what the contexts enclosing that step hold for it they hold
-	 *  for the call, such as the page a container's step holds, and the call doesn't wait behind the step that encloses it. The
-	 *  call keeps its own call record and waypoint scope. */
-	private withinContexts<T>(path: readonly number[], bindings: TBinding[], run: () => Promise<T>): Promise<T> {
+	/** Runs a call inside each context its bindings name, outermost first. */
+	private withinContexts<T>(bindings: TBinding[], run: () => Promise<T>): Promise<T> {
 		const contexts = contextPaths(bindings).map((within) => this.contextAt(within));
-		const applied = () => contexts.reduce<() => Promise<T>>((inner, context) => () => context(inner), run)();
-		const begun = path.map((_, depth) => this.begunIn.get(keyOf(path.slice(0, path.length - 1 - depth)))).find((snapshot) => snapshot !== undefined);
-		if (begun === undefined) return applied();
-		const [call, scope] = [resumingCall(), waypointScope.getStore()];
-		return begun(() => call(() => (scope === undefined ? applied() : waypointScope.run(scope, applied))));
+		return contexts.reduce<() => Promise<T>>((inner, context) => () => context(inner), run)();
 	}
 
 	private contextAt(path: readonly number[]): TStepContext {
@@ -268,7 +258,7 @@ class Proof {
 	/** Performs a call in a waypoint scope inside the contexts its bindings name, and holds its result at its position. */
 	private async callIn(path: readonly number[], request: TNodeRequest, scope: TWaypointScope, proving: () => Promise<TStepResult>): Promise<string> {
 		try {
-			return this.held(path, await waypointScope.run(scope, () => this.withinContexts(path, request.bindings, proving)));
+			return this.held(path, await waypointScope.run(scope, () => this.withinContexts(request.bindings, proving)));
 		} catch (caught) {
 			return this.refused(path, this.instance(this.node(request.node), path, request.bindings), caught);
 		}
@@ -329,17 +319,13 @@ class Proof {
 		const step = this.instance(node, path, request.bindings);
 		// A node reads its arguments and opens its context inside the contexts that enclose it, so a statement holds less than its
 		// caller, and never more.
-		const opening = await this.withinContexts(path, request.bindings, () => runNested(() => this.contextOf(node, step))).catch((caught: unknown) => ({
-			refused: errorDetail(caught),
-		}));
+		const opening = await this.withinContexts(request.bindings, () => runNested(() => this.contextOf(node, step))).catch((caught: unknown) => ({ refused: errorDetail(caught) }));
 		const at = this.ctx.world.clock.now();
 		const begun = Promise.withResolvers<"begun">();
 		const closed = Promise.withResolvers<TActionResult>();
-		const dispatched = this.withinContexts(path, request.bindings, () =>
+		const dispatched = this.withinContexts(request.bindings, () =>
 			dispatchStep(this.ctx, step, () => {
 				if (path.length === 0) this.lineWork = resumingCall();
-				// Only the contexts enclosing a node hold anything for its step, and a node inside one begins within the line's session.
-				if (contextPaths(request.bindings).length > 0) this.begunIn.set(keyOf(path), AsyncLocalStorage.snapshot());
 				begun.resolve("begun");
 				return "refused" in opening ? Promise.resolve({ ok: false, errorMessage: opening.refused, verdict: VERDICT.unknown }) : closed.promise;
 			}),
@@ -381,7 +367,6 @@ class Proof {
 	private async close(path: number[], request: TCloseRequest): Promise<string> {
 		const opened = this.opened.get(keyOf(path));
 		if (opened === undefined) throw this.differentBuilds("ends a step it didn't open");
-		this.begunIn.delete(keyOf(path));
 		const products = request.verdict === VERDICT.proved ? this.provedProducts(path, request.node) : undefined;
 		opened.close(
 			request.verdict === VERDICT.proved
@@ -426,21 +411,22 @@ class Proof {
 		return `\`${line}\` is ${verdict}, since \`${part.in}\` is ${verdictOf(part)}${part.ok ? "" : `: ${part.errorMessage}`}`;
 	}
 
-	/** The result of a node's last part, at which the proof of its statements ended. */
+	/** The results of a node's parts, in their order, up to the last part a proof of its statements reached. */
+	private partsOf(path: readonly number[]): TStepResult[] {
+		const parts: TStepResult[] = [];
+		for (let part = this.results.get(keyOf([...path, 1])); part !== undefined; part = this.results.get(keyOf([...path, parts.length + 1]))) parts.push(part);
+		return parts;
+	}
+
 	/** The first part of a node's statements that didn't hold, where one didn't. An attempt that stops at a part rewrites the
 	 *  results up to that part, so the first part that failed is the last attempt's. */
 	private firstFailedPart(path: readonly number[]): Extract<TStepResult, { ok: false }> | undefined {
-		for (let at = 1; this.results.has(keyOf([...path, at])); at += 1) {
-			const part = this.results.get(keyOf([...path, at]));
-			if (part !== undefined && !part.ok) return part;
-		}
-		return undefined;
+		return this.partsOf(path).find((part): part is Extract<TStepResult, { ok: false }> => !part.ok);
 	}
 
+	/** The result of a node's last part, at which the proof of its statements ended. */
 	private lastPart(path: readonly number[]): TStepResult {
-		let at = 1;
-		while (this.results.has(keyOf([...path, at + 1]))) at += 1;
-		const part = this.results.get(keyOf([...path, at]));
+		const part = this.partsOf(path).at(-1);
 		if (part === undefined) throw this.differentBuilds("ends a step without the result of its last part");
 		return part;
 	}
@@ -449,7 +435,7 @@ class Proof {
 	 *  and returns them as rows, or the read's refusal. */
 	private async members(path: readonly number[], { node, bindings }: TNodeRequest): Promise<string> {
 		try {
-			const members = await this.withinContexts(path, bindings, () => runNested(() => this.membersOf(path, node)));
+			const members = await this.withinContexts(bindings, () => runNested(() => this.membersOf(path, node)));
 			return `rows(${list(members.map(atom))})`;
 		} catch (caught) {
 			return `refused(${atom(errorDetail(caught))})`;

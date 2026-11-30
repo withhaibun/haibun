@@ -316,7 +316,9 @@ export const ruleStatedAt = ({ source }: TWaypointRule): string => (source.lineN
 /** A step that a stepper's action performs. Dispatch passes the action its arguments and the feature step being run. */
 type TActionStep = { action(args: TStepArgs, featureStep: TFeatureStep): Promise<TActionResult> | TActionResult; reading?: undefined; rule?: undefined; context?: undefined };
 /** The context a step opens around each call of the statements it states, such as a narrowed authority or an element of a
- *  page: it runs a call inside the context and returns the call's result. */
+ *  page: it runs a call inside the context and returns the call's result. A proof applies the context around each call
+ *  apart, from the chain of the proof's own engine, so a context scopes the call it wraps and doesn't hold a resource the calls
+ *  need for as long as its step stays open. */
 export type TStepContext = <T>(run: () => Promise<T>) => Promise<T>;
 
 /** A step that the logic engine proves by its reading. A waypoint's step holds its rule, and a step that reads as `within`

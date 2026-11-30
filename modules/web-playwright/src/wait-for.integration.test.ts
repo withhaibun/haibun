@@ -10,6 +10,8 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
+import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
@@ -176,6 +178,29 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 					.findLast((step) => step.in === line)?.errorMessage;
 			expect(refusal(missing), "the container that isn't on the page, by its way and value").toContain(`the container ${DOMAIN_PAGE_TEST_ID} nowhere isn't on the page`);
 			expect(refusal(slotted), "and the container whose content is slotted in from outside its tree").toContain(slottedContentNote(`${DOMAIN_PAGE_ROLE} dialog`));
+		} finally {
+			server.close();
+		}
+	});
+
+	it("proves a wait and a read nested in a container's statement within a waypoint's proof, as a feature's own line does", { timeout: 30_000 }, async () => {
+		const page = `<section data-testid=outer><div data-testid=inner><p data-testid=line>ready</p></div></section>`;
+		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const content = [
+			`${FEATURE_HEADING.wayfare}: Read the line`,
+			...["outer", "inner", "line"].map((id) => `set ${id} as ${DOMAIN_PAGE_TEST_ID} to "${id}"`),
+			`waypoint The line is ready with in outer, until variable line.text is "ready" within "5s"`,
+			`${FEATURE_HEADING.wayfare}: Read the line twice within`,
+			`waypoint The line reads within both with in outer, in inner, variable line.text contains "read"`,
+			`go to the "http://127.0.0.1:${port}/" webpage`,
+			"ensure The line is ready",
+			"ensure The line reads within both",
+		].join("\n");
+		try {
+			const res = await passWithDefaults([{ path: "/features/nested.feature", content }], [...steppers, WayfareStepper], { options: { DEST: DEFAULT_DEST }, moduleOptions });
+			expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 		} finally {
 			server.close();
 		}

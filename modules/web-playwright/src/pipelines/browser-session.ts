@@ -26,14 +26,12 @@ type TSessionContext = {
 	twin: () => TTwin | undefined;
 };
 
+/** The element a statement's finds are scoped to, and the way and value of the target that named it. */
+export type TContainerScope = { scope: Locator; source: string };
+
 export class BrowserSession {
 	/** The tab of the current step's actions. */
 	tab = 0;
-	/** The container `in {container}, {what}` scopes its statement's finds to, while it runs. */
-	inContainer: Locator | undefined;
-	/** The locator expression of `inContainer`, so a re-entry of the same `in` step keeps the scope rather than resolving the
-	 *  container again inside the document the first resolution already entered. */
-	inContainerSource: string | undefined;
 	/** The uncaught errors the page threw since the feature started. A step during which one is thrown fails. */
 	browserErrors: string[] = [];
 	/** How many errors were thrown before the current step. */
@@ -52,6 +50,10 @@ export class BrowserSession {
 	/** The outermost steps whose calls drove the relayed browser, held until the last of them ends. */
 	readonly #drivingFor = new Set<string>();
 	readonly #boundPages = new WeakSet<Page>();
+	/** The container `in {container}, {what}` scopes the finds of the calls it wraps to, with the way and value that named it, so
+	 *  a re-entry of the same `in` step keeps the scope rather than finding the container again inside it. Each call chain
+	 *  holds its own, so a call outside the statement doesn't act inside it, and the statement doesn't hold the page. */
+	readonly #container = new AsyncLocalStorage<TContainerScope>();
 	/** The pages the current call chain holds, so an action nested in another doesn't wait behind it. */
 	readonly #holding = new AsyncLocalStorage<Set<Page>>();
 	/** The last action queued on each page. */
@@ -111,7 +113,8 @@ export class BrowserSession {
 	 *  shares its page. An action nested in another, such as the steps `in {container}, {what}` runs, holds the page
 	 *  already and runs at once. Within a container, the page is the container's page. */
 	async withPage<TReturn>(action: TPageAction<TReturn>): Promise<TReturn> {
-		const page = this.inContainer === undefined ? await this.page() : this.inContainer.page();
+		const container = this.#container.getStore();
+		const page = container === undefined ? await this.page() : container.scope.page();
 		const held = this.#holding.getStore();
 		if (held?.has(page)) return await this.#act(page, action);
 		const queued = this.#queues.get(page);
@@ -126,7 +129,18 @@ export class BrowserSession {
 
 	/** Runs one action where a step finds elements, as `withPage` runs one on the page. */
 	async withScope<TReturn>(action: (scope: TPageScope) => TReturn | Promise<TReturn>): Promise<TReturn> {
-		return await this.withPage((page) => action(this.inContainer === undefined ? page : this.inContainer));
+		const container = this.#container.getStore();
+		return await this.withPage((page) => action(container === undefined ? page : container.scope));
+	}
+
+	/** The container the current call chain's finds are scoped to, where it is within one. */
+	get container(): TContainerScope | undefined {
+		return this.#container.getStore();
+	}
+
+	/** Runs `run` with its finds scoped to `container`, in its own call chain. */
+	withinScope<T>(container: TContainerScope, run: () => Promise<T>): Promise<T> {
+		return this.#container.run(container, run);
 	}
 
 	/** Makes a new tab current: the first after the current one that actuality doesn't hold open, so a tab opened from an
@@ -184,7 +198,7 @@ export class BrowserSession {
 			this.#front = page;
 		}
 		const twin = this.#context.twin();
-		if (this.inContainer === undefined && twin !== undefined) await twin.patchPage(page);
+		if (this.#container.getStore() === undefined && twin !== undefined) await twin.patchPage(page);
 		return await action(page);
 	}
 
