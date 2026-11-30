@@ -103,7 +103,7 @@ export class BrowserSession {
 			// reaches actuality's log, which then shows what the page reported as a step went wrong. The page reads at the browser's
 			// authority, so its console is private, whatever the ceiling of the call that delivers the message.
 			if (!pages.isAdopted(page)) {
-				page.on("pageerror", (error: Error) => this.browserErrors.push(error.message));
+				page.on("pageerror", (error: Error) => this.browserErrors.push(error.stack ?? error.message));
 				page.on("console", (message: ConsoleMessage) => world.eventLogger.debugPrivate(`[browser ${message.type()}] ${message.text()}`));
 			}
 		}

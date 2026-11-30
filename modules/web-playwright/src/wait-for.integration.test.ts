@@ -53,6 +53,25 @@ const moduleOptions = {
 };
 
 describe("wait for", () => {
+	it("reports the function and file of an uncaught page error at the step that caused it", { timeout: 20_000 }, async () => {
+		const message = "the page failed while opening a record";
+		const page = `<button onclick="throwFromPage()">Open record</button><script>function throwFromPage() { throw new Error(${JSON.stringify(message)}); }</script>`;
+		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const click = 'click "Open record"';
+		const content = [`go to the "http://127.0.0.1:${port}/" webpage`, "An uncaught error includes its function and file in the failed step.", click].join("\n");
+		try {
+			const result = await failWithDefaults([{ path: "/features/page-error.feature", content }], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
+			const failed = result.featureResults?.[0]?.stepResults.find((step) => !step.ok);
+			expect(failed?.in).toBe(click);
+			expect(JSON.stringify(failed)).toContain(message);
+			expect(JSON.stringify(failed)).toMatch(/at throwFromPage.*http:\/\/127\.0\.0\.1:/);
+		} finally {
+			server.close();
+		}
+	});
+
 	it("activates a clipped control through accessibility without moving focus, while pointer clicks and disabled controls refuse", { timeout: 20_000 }, async () => {
 		const html = `<style>#guide { position:absolute; width:1px; height:1px; clip-path:inset(50%); } #guide:focus-within { width:auto; height:auto; clip-path:none; }</style>
 <button autofocus data-testid="focus">Keep focus</button><div id="guide"><button data-testid="open" onclick="this.dataset.opened='true'">Open record</button></div>

@@ -125,3 +125,24 @@ describe("a page's console", () => {
 		expect(logged).toHaveBeenCalledWith("[browser warning] the follow paused");
 	});
 });
+
+describe("a page's uncaught errors", () => {
+	it("retains a stack or the message, and excludes errors from the preceding step and feature", async () => {
+		const { session, tab } = sessionOverStandIns();
+		await session.page();
+		session.beforeStep();
+		const error = new Error("the page failed");
+		error.stack = "Error: the page failed\n    at render (http://localhost/view.js:4:2)";
+		await tab(0).fire("pageerror", error);
+		expect(session.stepErrors()).toEqual([error.stack]);
+		session.beforeStep();
+		expect(session.stepErrors()).toEqual([]);
+		const withoutStack = new Error("the page failed without a stack");
+		withoutStack.stack = undefined;
+		await tab(0).fire("pageerror", withoutStack);
+		expect(session.stepErrors()).toEqual([withoutStack.message]);
+		session.startFeature();
+		session.beforeStep();
+		expect(session.stepErrors()).toEqual([]);
+	});
+});
