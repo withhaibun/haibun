@@ -76,7 +76,6 @@ const IO_PACKAGES = new Set([
 	"undici",
 	"ws",
 	"@hono/node-server",
-	"node-llama-cpp",
 	"playwright",
 	"@opentelemetry/exporter-trace-otlp-http",
 	"@opentelemetry/exporter-logs-otlp-http",

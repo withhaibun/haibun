@@ -74,16 +74,18 @@ export type TQueue<T extends TQueued> = {
 	readonly parts?: { readonly partOf: string };
 };
 
-/** How one attempt of one request ended: completed, or what it returned and whether a later attempt may complete, at the earliest at
- *  `notBefore`. */
-export type TAttemptResult = { readonly completed: true } | { readonly completed: false; readonly error: string; readonly again: boolean; readonly notBefore?: Date };
+/** How one attempt ended: complete, with fields to write on its record, or not complete, with a retry decision and optional earliest
+ *  retry time. */
+export type TAttemptResult =
+	| { readonly completed: true; readonly fields?: Readonly<Record<string, unknown>> }
+	| { readonly completed: false; readonly error: string; readonly again: boolean; readonly notBefore?: Date };
 
 /** How one attempt ended:
  *  - completed;
  *  - not completed, with what it returned and whether a later attempt may complete, at the earliest at `notBefore`;
  *  - continued, where the attempt did part of its work and the rest is due at once, which doesn't count as an attempt;
  *  - awaiting its parts, where a whole's parts are written, so the whole completes once each has ended, which doesn't count either.
- *  A continued or awaiting outcome states the fields it writes on its record with its status. */
+ *  A completed, continued or awaiting outcome may state fields to write with its status. */
 export type TAttemptOutcome =
 	| TAttemptResult
 	| { readonly completed: false; readonly continues: true; readonly fields?: Readonly<Record<string, unknown>> }

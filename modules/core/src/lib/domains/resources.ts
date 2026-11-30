@@ -70,8 +70,13 @@ import {
 	RDFS_LABEL,
 	RDFS_SUB_CLASS_OF,
 	RDFS_SUB_PROPERTY_OF,
+	RDF_OBJECT,
+	RDF_PREDICATE,
+	RDF_SUBJECT,
 	RDF_VALUE,
 	SCHEMA_ACTION_STATUS,
+	SCHEMA_ADDITIONAL_TYPE,
+	SCHEMA_ALTERNATE_NAME,
 	SCHEMA_AUTHOR,
 	SCHEMA_DOMAIN_INCLUDES,
 	SCHEMA_DURATION,
@@ -372,6 +377,13 @@ type TRelPresentation = "summary" | "body" | "governance";
 
 export const LinkRelations = {
 	NAME: { rel: "name", uri: AS_NAME, range: REL_RANGE.literal, presentation: "summary" as TRelPresentation },
+	ADDITIONAL_TYPE: { rel: "additionalType", uri: SCHEMA_ADDITIONAL_TYPE, range: REL_RANGE.iri },
+	RDF_SUBJECT: { rel: "rdfSubject", uri: RDF_SUBJECT, range: REL_RANGE.iri },
+	RDF_PREDICATE: { rel: "rdfPredicate", uri: RDF_PREDICATE, range: REL_RANGE.iri },
+	RDF_OBJECT: { rel: "rdfObject", uri: RDF_OBJECT, range: REL_RANGE.iri },
+	// schema.org: another name a source states for what `name` names, such as the shorter form a later mention used. A record
+	// holds its own name; two records of one individual are linked by sameAs, not by this.
+	ALTERNATE_NAME: { rel: "alternateName", uri: SCHEMA_ALTERNATE_NAME, range: REL_RANGE.literal },
 	// schema.org: the ordered steps of a HowTo. A saved waypoint's wayfare holds the lines it runs in this rel.
 	STEP: { rel: "step", uri: SCHEMA_STEP, range: REL_RANGE.container },
 	PUBLISHED: { rel: "published", uri: AS_PUBLISHED, range: REL_RANGE.literal, subPropertyOf: "ganttStart" },

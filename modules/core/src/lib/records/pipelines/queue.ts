@@ -174,7 +174,7 @@ const versionedUpdate = (label: string, id: string, fields: Record<string, unkno
 async function outcomeNode<T extends TQueued>(store: TQueueStore, queue: TQueue<T>, record: T, outcome: TAttemptOutcome, now: Date): Promise<{ node: TNode; count: TCount }> {
 	const node = { [NODE_KEY.type]: queue.label, id: record.id };
 	const ended = now.toISOString();
-	if (outcome.completed) return { node: { ...node, actionStatus: QUEUED_STATUS.completed, endedAtTime: ended }, count: COUNT.ended };
+	if (outcome.completed) return { node: { ...node, ...outcome.fields, actionStatus: QUEUED_STATUS.completed, endedAtTime: ended }, count: COUNT.ended };
 	if ("continues" in outcome)
 		return { node: { ...node, ...outcome.fields, actionStatus: QUEUED_STATUS.potential, attempts: record.attempts - 1, [QUEUE_ORDER]: ended }, count: COUNT.continued };
 	if ("awaitsParts" in outcome) {

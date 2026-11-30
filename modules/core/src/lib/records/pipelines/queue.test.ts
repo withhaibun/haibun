@@ -71,6 +71,13 @@ describe("a tick of a queue", () => {
 		for (const id of ["a", "b", "c"]) expect(await jobOf(store, id)).toMatchObject({ actionStatus: QUEUED_STATUS.completed, attempts: 1, endedAtTime: START.toISOString() });
 	});
 
+	it("writes the completed attempt's fields with its status in one versioned update", async () => {
+		const store = await storeOfJobs("a");
+		const tick = await attemptDue(store, QUEUE, answering({ completed: true, fields: { host: "worker-1" } }), at(START));
+		expect(tick).toEqual({ ...IDLE, attempted: 1, completed: 1 });
+		expect(await jobOf(store, "a")).toMatchObject({ actionStatus: QUEUED_STATUS.completed, host: "worker-1" });
+	});
+
 	it("schedules an attempt that may complete later after the queue's wait, or the later time it returns, and fails it once its attempts end", async () => {
 		const store = await storeOfJobs("a");
 		const again = answering({ completed: false, error: "the host returned 503", again: true });

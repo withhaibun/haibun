@@ -41,7 +41,7 @@ export const NAMESPACE = {
 const termsIn = <T extends string>(prefix: keyof typeof NAMESPACE, names: readonly T[]): Readonly<Record<T, string>> =>
 	Object.fromEntries(names.map((name) => [name, `${NAMESPACE[prefix]}${name}`])) as Record<T, string>;
 
-export const RDF = /* @__PURE__ */ termsIn("rdf", ["type", "Property", "first", "rest", "nil", "JSON"]);
+export const RDF = /* @__PURE__ */ termsIn("rdf", ["type", "Property", "subject", "predicate", "object", "first", "rest", "nil", "JSON"]);
 export const RDFS = /* @__PURE__ */ termsIn("rdfs", ["Class", "subClassOf", "subPropertyOf", "domain", "range", "comment"]);
 export const OWL = /* @__PURE__ */ termsIn("owl", [
 	"Class",
@@ -81,6 +81,9 @@ export const ODRL = /* @__PURE__ */ termsIn("odrl", ["action", "target", "assign
  *  each once. */
 export const RDF_STATEMENT = "rdf:Statement" as const;
 export const RDF_PROPERTY = "rdf:Property" as const;
+export const RDF_SUBJECT = "rdf:subject" as const;
+export const RDF_PREDICATE = "rdf:predicate" as const;
+export const RDF_OBJECT = "rdf:object" as const;
 export const RDFS_CLASS = "rdfs:Class" as const;
 /** A set of values, which a registered domain is. */
 export const RDFS_DATATYPE = "rdfs:Datatype" as const;
@@ -221,7 +224,9 @@ export const SCHEMA_ABOUT = "schema:about" as const;
 export const SCHEMA_ACTION = "schema:Action" as const;
 export const SCHEMA_ACTION_STATUS = "schema:actionStatus" as const;
 export const SCHEMA_ACTIVE_ACTION_STATUS = "schema:ActiveActionStatus" as const;
+export const SCHEMA_ADDITIONAL_TYPE = "schema:additionalType" as const;
 export const SCHEMA_AGENT = "schema:agent" as const;
+export const SCHEMA_ALTERNATE_NAME = "schema:alternateName" as const;
 export const SCHEMA_AUTHOR = "schema:author" as const;
 export const SCHEMA_COMPLETED_ACTION_STATUS = "schema:CompletedActionStatus" as const;
 export const SCHEMA_DESCRIPTION = "schema:description" as const;
