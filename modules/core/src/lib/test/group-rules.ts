@@ -3,7 +3,7 @@
  * and `moduleOptions`, and a script states only its command. A group names what it uses by its package rather than by a
  * parent path or a link. A first-read document names only paths that exist, and its code imports only modules a workspace package
  * exports. A group's actualities file and every baseline are
- * tracked, so each commit holds the measurements of the code it holds.
+ * tracked, so each commit holds the measurements of the code it holds, and an actualities file merges by its entries.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ import { z } from "zod";
 import { itemAt } from "../domains/item-at.js";
 import type { TFound } from "./baseline.js";
 import { namesWorkspacePackage, resolvedSource, TEST_MODULE, type TPackages } from "./repository-files.js";
-import { ACTUALITIES_FILE } from "../adapters/dependency-state.js";
+import { ACTUALITIES_FILE, ACTUALITIES_MERGE_DRIVER } from "../adapters/dependency-state.js";
 import { gitEnv } from "../adapters/listed-files.js";
 
 /** An option of haibun that a script assigns before a command, which a config states instead. */
@@ -172,15 +172,10 @@ function baselineFiles(repository: string): string[] {
 	return [...new Set([...kept, ...ignored])];
 }
 
-/**
- * Each long-term tracking file that a repository doesn't hold with its version. Every group directory, by its path from the repository
- * root, and every directory under it in the same package that holds a group's config, such as an instance a feature launches, holds its actualities file
- * tracked, since a commit holds the durations and outcomes of the code it measures. A config that reads a .env file runs where
- * the services that file names are, which commits its actualities file from there. A baseline is tracked. A .gitignore entry doesn't
- * ignore either, since a later run would write a file git leaves out.
- */
-export function untrackedRecords(repository: string, groupDirectories: readonly string[]): TFound[] {
-	const tracked = new Set(trackedFiles(repository, "."));
+/** Each group directory, by its path from the repository root, and every directory under it in the same package that holds a group's
+ *  config, such as an instance a feature launches, each with its actualities file. A config that reads a .env file runs where the
+ *  services that file names are, which commits its actualities file from there. */
+function actualitiesFiles(repository: string, groupDirectories: readonly string[]): string[] {
 	const nested = groupDirectories.flatMap((dir) =>
 		trackedFiles(repository, `:(glob)${dir}/**/config*.json`)
 			.filter((file) => packagesHolding(repository, dirname(file)).join() === packagesHolding(repository, dir).join())
@@ -190,13 +185,35 @@ export function untrackedRecords(repository: string, groupDirectories: readonly 
 			})
 			.map(dirname),
 	);
-	const records = [...new Set([...groupDirectories, ...nested])].sort().map((dir) => join(dir, ACTUALITIES_FILE));
+	return [...new Set([...groupDirectories, ...nested])].sort().map((dir) => join(dir, ACTUALITIES_FILE));
+}
+
+/**
+ * Each long-term tracking file that a repository doesn't hold with its version: an actualities file of a group directory, since a
+ * commit holds the durations and outcomes of the code it measures, and a baseline. A .gitignore entry doesn't ignore either, since a
+ * later run would write a file git leaves out.
+ */
+export function untrackedRecords(repository: string, groupDirectories: readonly string[]): TFound[] {
+	const tracked = new Set(trackedFiles(repository, "."));
+	const records = actualitiesFiles(repository, groupDirectories);
 	const baselines = baselineFiles(repository);
 	const ignored = ignoredOf(repository, [...records, ...baselines]);
 	return [...records, ...baselines].flatMap((file) => [
 		...(tracked.has(file) ? [] : [{ file, finding: "isn't tracked: run its group, or its rule test, and commit the file with the code it measures" }]),
 		...(ignored.has(file) ? [{ file, finding: "is ignored by a .gitignore entry: remove the entry, so a commit holds the file" }] : []),
 	]);
+}
+
+/** Each actualities file of a group directory that git's attributes don't merge through the actualities merge driver. Each run of a
+ *  group rewrites its entry, so two branches that ran the same group conflict line by line, and the driver merges them entry by entry. */
+export function recordsMergedByLine(repository: string, groupDirectories: readonly string[]): TFound[] {
+	const records = actualitiesFiles(repository, groupDirectories);
+	const checked = spawnSync("git", ["check-attr", "--stdin", "merge"], { cwd: repository, input: records.join("\n"), encoding: "utf-8", env: gitEnv() });
+	if (checked.status !== 0) throw new Error(`git check-attr failed in ${repository}: ${checked.stderr}. Check that git runs there.`);
+	const stated = new Set(checked.stdout.split("\n"));
+	return records
+		.filter((file) => !stated.has(`${file}: merge: ${ACTUALITIES_MERGE_DRIVER}`))
+		.map((file) => ({ file, finding: `isn't merged by its entries: add "${ACTUALITIES_FILE} merge=${ACTUALITIES_MERGE_DRIVER}" to the repository's .gitattributes` }));
 }
 
 /** Each relative link and each quoted path of the markdown documents, by their paths from the repository root, that names a path

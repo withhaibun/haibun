@@ -34,6 +34,9 @@ const GitStderrSchema = z.object({ stderr: z.string().optional() });
  *  levels. The file is written beside the group's configuration. The state excludes every file with this name, because an
  *  actuality's record of itself isn't part of the state it read. */
 export const ACTUALITIES_FILE = "actualities.json";
+/** The git merge driver that combines two branches' actualities files entry by entry, which a repository's `.gitattributes` names
+ *  for the file and `haibun-install-hooks` registers with each checkout. */
+export const ACTUALITIES_MERGE_DRIVER = "haibun-actualities";
 /** The directory that holds a package npm installs, rather than links. */
 const NODE_MODULES = "node_modules";
 const PACKAGE_JSON = "package.json";

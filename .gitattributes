@@ -1,0 +1,2 @@
+# Each run of a group rewrites its entry in actualities.json, so a merge combines two branches' files entry by entry (haibun-merge-actualities).
+actualities.json merge=haibun-actualities

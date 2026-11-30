@@ -3,7 +3,8 @@
  * each class of machine and each way of running the group, it holds the lines of the records of the actuality and its
  * features, each duration in tenths of a second, and the actuality's own line holds the digest of each dependency it read. An
  * entry changes only where an outcome or a duration changes, so the file's git history holds the series of actualities and
- * their durations at each change.
+ * their durations at each change. A git merge combines two branches' files entry by entry through `haibun-merge-actualities`,
+ * which `haibun-install-hooks` registers with each checkout's hooks, so branches that ran the same group merge without a conflict.
  *
  * An actuality is evidence about the state it read. The CLI's --once option skips a group whose last actuality passed where
  * every dependency holds the digest it held then, and runs a group that failed, so a person can retry a failure. It doesn't skip a
@@ -14,6 +15,7 @@
 import nodeFS from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
@@ -116,10 +118,10 @@ export async function verificationOf(c: TActualityConditions): Promise<TVerifica
 	return { file: path.join(configDir, ACTUALITIES_FILE), machine: machineKey(), conditions, filter: c.filter.join(","), digest, bases: c.bases.map(fromTop).join(", ") };
 }
 
-/** Reads the actualities file, or an empty record where the file doesn't exist. Throws where it doesn't parse, since
- *  replacing it would lose the actualities of every machine it records. */
+/** Reads the actualities file, or an empty record where the file doesn't exist or is empty, as git states the base of a file
+ *  both sides added. Throws where it doesn't parse, since replacing it would lose the actualities of every machine it records. */
 function readActualities(file: string): TActualityFile {
-	if (!nodeFS.existsSync(file)) return {};
+	if (!nodeFS.existsSync(file) || nodeFS.statSync(file).size === 0) return {};
 	const parsed = ActualityFileSchema.safeParse(JSON.parse(nodeFS.readFileSync(file, "utf-8")));
 	if (!parsed.success) throw new Error(`${file} doesn't hold actualities by machine and conditions: ${z.prettifyError(parsed.error)}. Restore it from git or remove it.`);
 	return parsed.data;
@@ -191,6 +193,32 @@ function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecord
 export function recordActuality(v: TVerification, result: TExecutorResult, levels: TLevelRecords): void {
 	const actualities = readActualities(v.file);
 	writeActualities(v.file, { ...actualities, [v.machine]: { ...actualities[v.machine], [v.conditions]: entryOf(v, result, levels) } });
+}
+
+/** Returns the three-way merge of an actualities file, entry by entry under each machine and conditions. An entry that one branch
+ *  changed from the base takes that branch's line, and an entry that both branches changed alike takes that line. Where both
+ *  branches changed an entry differently, the merge takes the current branch's line without its digests and keeps its durations.
+ *  The merged dependencies differ from the state each branch read, so the next --once runs the group. */
+export function mergeActualities(base: TActualityFile, current: TActualityFile, other: TActualityFile): TActualityFile {
+	const machines = [...new Set([...Object.keys(current), ...Object.keys(other)])];
+	return Object.fromEntries(
+		machines.map((machine) => {
+			const merged = Object.keys({ ...current[machine], ...other[machine] }).flatMap((conditions): [string, TActualityEntry][] => {
+				const [held, kept, taken] = [base[machine]?.[conditions], current[machine]?.[conditions], other[machine]?.[conditions]];
+				if (isDeepStrictEqual(kept, taken) || isDeepStrictEqual(held, taken)) return kept === undefined ? [] : [[conditions, kept]];
+				if (isDeepStrictEqual(held, kept) || kept === undefined) return taken === undefined ? [] : [[conditions, taken]];
+				const { digest: _digest, ...line } = kept.actuality;
+				return [[conditions, { ...kept, actuality: line }]];
+			});
+			return [machine, Object.fromEntries(merged)];
+		}),
+	);
+}
+
+/** Merges the three actualities files git passes a merge driver: the base, the current branch's and the other branch's. Writes the
+ *  merge over the current branch's file, which git reads as the result. */
+export function mergeActualityFiles(base: string, current: string, other: string): void {
+	writeActualities(current, mergeActualities(readActualities(base), readActualities(current), readActualities(other)));
 }
 
 /** Clears the digests of each actuality that `held` selects, so it isn't evidence about a state, and keeps its durations. */

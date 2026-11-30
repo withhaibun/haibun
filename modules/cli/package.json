@@ -4,7 +4,8 @@
 	"version": "4.0.0-alpha.3",
 	"description": "the command line of @haibun",
 	"bin": {
-		"haibun-cli": "bin/haibun-cli.js"
+		"haibun-cli": "bin/haibun-cli.js",
+		"haibun-merge-actualities": "bin/haibun-merge-actualities.js"
 	},
 	"main": "build/cli.js",
 	"files": ["bin/**", "build/**", "config.base.json", "waypoints/**"],

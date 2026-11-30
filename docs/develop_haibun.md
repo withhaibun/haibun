@@ -33,6 +33,14 @@ a group whose last pass holds against its present dependencies.
 
 `npm install` points git at the hooks of `@haibun/tooling` (`modules/tooling/hooks`), whose pre-commit hook runs lint and the unit tests and whose `commit-msg` hook rejects attribution lines, so each commit passes them.
 
+Each group's `actualities.json` is committed with the code it measures, and each run of the group rewrites its entry for the machine
+and the conditions it ran under. `.gitattributes` names the merge driver `haibun-actualities` for the file, and `npm install` registers
+it as `haibun-merge-actualities`, so a merge or a rebase combines two branches' files entry by entry and doesn't conflict. An entry that
+both branches changed keeps the current branch's durations and leaves out its digests. The merged code differs from the state each
+branch read, so the next `--once` runs the group and records the merged state. A linked worktree holds its hooks and its driver in its
+own configuration, so `npm install` in a worktree leaves the main checkout's settings as they are. Core's repository rules report each
+actualities file that `.gitattributes` doesn't merge through the driver.
+
 ## Developing a repository on Haibun
 
 A repository that builds on Haibun's modules keeps a Haibun checkout in its git-ignored `haibun` folder and lists `haibun/modules/*`

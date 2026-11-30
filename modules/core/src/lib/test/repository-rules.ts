@@ -15,7 +15,7 @@ import { defaultFindings } from "./default-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
 import { bareFetchFindings, packageSurfaceFindings, type TPackageSurfaces } from "./package-surfaces.js";
-import { brokenPaths, linksAndParentPaths, optionAssignments, trackedFiles, untrackedRecords } from "./group-rules.js";
+import { brokenPaths, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { constructorName } from "../domains/util.js";
@@ -410,6 +410,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			const listed = [...new Set(rules.suite().map((config) => dirname(config)))];
 			expect(listed, "the suite lists the configs").toContain(rules.suiteSample);
 			expect(described(untrackedRecords(repository, listed)), "commit each file with the code it measures").toEqual([]);
+		});
+
+		it("merges the actualities file of every config the suite lists by its entries", () => {
+			const listed = [...new Set(rules.suite().map((config) => dirname(config)))];
+			expect(described(recordsMergedByLine(repository, listed)), "name the merge driver in .gitattributes").toEqual([]);
 		});
 
 		it("names only paths that the repository holds (TX13)", () => {

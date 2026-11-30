@@ -9,7 +9,18 @@ import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js"
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { digestFields } from "@haibun/core/lib/domains/digest.js";
-import { forgetOutcome, forgetOutcomes, lastResultsAgainst, machineKey, outcomeAgainst, recordActuality, actualityConditions, verificationOf } from "./actualities.js";
+import {
+	forgetOutcome,
+	forgetOutcomes,
+	lastResultsAgainst,
+	machineKey,
+	mergeActualities,
+	mergeActualityFiles,
+	outcomeAgainst,
+	recordActuality,
+	actualityConditions,
+	verificationOf,
+} from "./actualities.js";
 
 /** Creates a group of features and a library in its own git repository. The group doesn't load steppers, so its only
  *  dependency is its own directory, or its features and its library where it names them as two roots. */
@@ -177,5 +188,43 @@ describe("how long a group's features took", () => {
 		nodeFS.writeFileSync(path.join(dir, ACTUALITIES_FILE), JSON.stringify({ [machineKey()]: { features: {} } }));
 		const v = await verified(dir, config);
 		expect(() => recordFeatures(v, RECORDED_STATUS.completed, { "/a.feature": 100 })).toThrow("doesn't hold actualities by machine and conditions");
+	});
+});
+
+describe("how two branches' actualities files merge", () => {
+	/** An entry of a group under its conditions: a feature that took `ms`, and the digest of the state it read where it states one. */
+	type TFile = Parameters<typeof mergeActualities>[0];
+	const entry = (ms: number, digest?: string): TFile[string][string] => ({
+		filter: "",
+		actuality: { text: "tests", status: RECORDED_STATUS.completed, tookMs: ms, ...(digest === undefined ? {} : { digest: { tests: digest } }) },
+		features: { "/a.feature": { text: "a", status: RECORDED_STATUS.completed, tookMs: ms, steps: 2 } },
+	});
+	const file = (entries: TFile[string]): TFile => ({ m: entries });
+
+	it("takes the entry one branch changed, an entry each branch added, and the entry both branches changed alike", () => {
+		const base = file({ a: entry(100, "a0"), b: entry(100, "b0"), c: entry(100, "c0") });
+		const current = file({ a: entry(200, "a1"), b: entry(100, "b0"), c: entry(300, "c1"), d: entry(100, "d") });
+		const other = file({ a: entry(100, "a0"), b: entry(400, "b1"), c: entry(300, "c1"), e: entry(100, "e") });
+		expect(mergeActualities(base, current, other)).toEqual(file({ a: entry(200, "a1"), b: entry(400, "b1"), c: entry(300, "c1"), d: entry(100, "d"), e: entry(100, "e") }));
+	});
+
+	it("keeps the current branch's durations without a digest where both branches changed an entry differently, so the merged state runs again", () => {
+		const merged = mergeActualities(file({ a: entry(100, "a0") }), file({ a: entry(200, "a1") }), file({ a: entry(300, "a2") }));
+		expect(merged).toEqual(file({ a: entry(200) }));
+	});
+
+	it("drops an entry one branch removed and the other branch didn't change, and a machine only the base held", () => {
+		const base = { ...file({ a: entry(100, "a0"), b: entry(100, "b0") }), gone: { a: entry(100, "a0") } };
+		expect(mergeActualities(base, file({ b: entry(100, "b0") }), file({ a: entry(100, "a0"), b: entry(100, "b0") }))).toEqual(file({ b: entry(100, "b0") }));
+	});
+
+	it("writes the merge over the current branch's file in the file's sorted form, and reads an empty base as git passes a file both branches added", () => {
+		const dir = testTempDir("haibun-merge-");
+		const [base, current, other] = [path.join(dir, "base"), path.join(dir, "current"), path.join(dir, "other")];
+		nodeFS.writeFileSync(base, "");
+		nodeFS.writeFileSync(current, JSON.stringify(file({ b: entry(100, "b") })));
+		nodeFS.writeFileSync(other, JSON.stringify(file({ a: entry(100, "a") })));
+		mergeActualityFiles(base, current, other);
+		expect(Object.keys(JSON.parse(nodeFS.readFileSync(current, "utf-8")).m), "the entries are in sorted order").toEqual(["a", "b"]);
 	});
 });

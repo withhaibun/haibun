@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { gitEnv } from "../adapters/listed-files.js";
-import { brokenPaths, linksAndParentPaths, optionAssignments, untrackedRecords } from "./group-rules.js";
+import { brokenPaths, linksAndParentPaths, optionAssignments, recordsMergedByLine, untrackedRecords } from "./group-rules.js";
 
 describe("the parent paths and tracking files of a repository's groups", () => {
 	let repository = "";
@@ -93,6 +93,22 @@ describe("the parent paths and tracking files of a repository's groups", () => {
 			{ file: "scripts/old.baseline.json", finding: "isn't tracked: run its group, or its rule test, and commit the file with the code it measures" },
 			{ file: "scripts/old.baseline.json", finding: "is ignored by a .gitignore entry: remove the entry, so a commit holds the file" },
 		]);
+	});
+
+	it("find an actualities file of a group that git's attributes don't merge through the actualities merge driver", () => {
+		const group = JSON.stringify({ steppers: [] });
+		committed({
+			"e2e/p/config.json": group,
+			"e2e/p/actualities.json": "{}\n",
+			"e2e/t/config.json": group,
+			"e2e/t/actualities.json": "{}\n",
+			".gitattributes": "e2e/p/actualities.json merge=haibun-actualities\n",
+		});
+		expect(recordsMergedByLine(repository, ["e2e/p", "e2e/t"])).toEqual([
+			{ file: "e2e/t/actualities.json", finding: "isn't merged by its entries: add \"actualities.json merge=haibun-actualities\" to the repository's .gitattributes" },
+		]);
+		committed({ ".gitattributes": "actualities.json merge=haibun-actualities\n" });
+		expect(recordsMergedByLine(repository, ["e2e/p", "e2e/t"]), "an entry without a slash names the file in every directory").toEqual([]);
 	});
 
 	it("find an option a script assigns, and a script that names a path in another package", () => {
