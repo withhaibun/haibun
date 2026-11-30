@@ -6,7 +6,7 @@
 import { Access, LinkRelations, type TIncomingTally } from "@haibun/core/lib/domains/resources.js";
 import { z } from "zod";
 import { CallLinkSchema, tallyEdgesOf, talliesOf, threadEdgesOf, type TCallLink, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
-import { CARD_ACTOR_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
+import { CARD_ACTOR_RELS, CARD_HEADLINE_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
 import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
@@ -129,8 +129,10 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 	const at = textOf(record[concern.validTimeField]);
 	const updatedField = Object.entries(concern.properties).find(([, property]) => property.rel === LinkRelations.UPDATED.rel)?.[0];
 	const updated = updatedField === undefined ? undefined : textOf(record[updatedField]);
+	// A card's headline is the field its card states, or the type's display label, or else the field the type declares as its name
+	// (`as:name`), such as an email's subject.
 	const headlineField = slots?.headline === undefined ? concern.displayLabel : slots.headline;
-	const headlineSlot = headlineField === undefined ? undefined : slotOf(concern, record, card, headlineField, []);
+	const headlineSlot = slotOf(concern, record, card, headlineField, CARD_HEADLINE_RELS);
 	const bodyText = card.body?.text;
 	// A headline the body's text opens with, as a type that names a record by its body states it, isn't shown twice.
 	const repeats = (headline: string) => bodyText !== undefined && bodyText.trimStart().startsWith(headline.replace(/…$/, "").trim());
@@ -140,7 +142,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 		concern.idField,
 		concern.validTimeField,
 		LinkRelations.ACCESS_LEVEL.rel,
-		...[headlineField, actor?.field, scope?.field].flatMap((one) => (one === undefined ? [] : [one])),
+		...[headlineSlot?.field, actor?.field, scope?.field].flatMap((one) => (one === undefined ? [] : [one])),
 	]);
 	const summary =
 		card.body === undefined

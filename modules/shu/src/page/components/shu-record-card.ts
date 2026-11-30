@@ -1,6 +1,6 @@
 /**
- * <shu-record-card>: a record as the index shows it in a card or a thread: who made it, where it is posted, its access and its time,
- * its headline, its body's excerpt or a summary of its fields, and the counts of the records that reach it. In a thread it states
+ * <shu-record-card>: a record as the index shows it in a card or a thread: its headline first, then who made it, where it is posted,
+ * its access and its time, its body's excerpt or a summary of its fields, and the counts of the records that reach it. In a thread it states
  * the records it threads under past its parent, and the control that collapses its replies. The slots come from `cardModel`, so the
  * card doesn't hold a rule of its own for any type.
  *
@@ -115,7 +115,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			.card-header time { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 			.scope { background: var(--shu-bg-soft); border: 1px solid var(--shu-border); border-radius: var(--shu-radius); padding: 0 var(--shu-space-1); }
 			.relations { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
-			.card-headline { margin: var(--shu-space-1) 0 0; font-size: var(--shu-font-lg); font-weight: 600; color: var(--shu-fg); }
+			.card-headline { margin: 0 0 var(--shu-space-1); font-size: var(--shu-font-lg); font-weight: 600; color: var(--shu-fg); }
 			.card-body {
 				max-inline-size: 68ch;
 				line-height: 1.5;
@@ -225,6 +225,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		// states which record it is, and a step finds it by its role and that name.
 		const name = model.headline ?? model.body?.text;
 		return html`<article class="card ${this.selected ? "selected" : ""}" aria-label=${name ?? nothing} data-testid="${ids.ROOT}-${id}" tabindex="0" @click=${this.#onPress} @keydown=${this.#onKey}>
+			${model.headline === undefined ? nothing : html`<h3 class="card-headline" data-testid=${ids.HEADLINE}>${recordRef(model.address, model.headline)}</h3>`}
 			<header class="card-header">
 				${model.actor === undefined ? nothing : slotTpl(model.actor)}
 				${model.scope === undefined ? nothing : html`<span class="scope">${slotTpl(model.scope)}</span>`}
@@ -232,7 +233,6 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				${model.time === undefined ? nothing : html`<time datetime=${model.time.iso} title=${model.time.iso}>${formatInstant(model.time.iso, new Date(), zone)}${model.time.edited ? " · edited" : ""}</time>`}
 			</header>
 			${place === undefined ? nothing : this.#relations(place, model)}
-			${model.headline === undefined ? nothing : html`<h3 class="card-headline" data-testid=${ids.HEADLINE}>${recordRef(model.address, model.headline)}</h3>`}
 			${model.body === undefined ? nothing : html`<div class="card-body" data-testid=${ids.BODY}>${model.body.text}</div>`}
 			${model.summary.length === 0 ? nothing : html`<div class="summary">${model.summary.map(({ field, value }) => html`<span>${field}: ${value}</span> `)}</div>`}
 			${this.#footer(model, place)}

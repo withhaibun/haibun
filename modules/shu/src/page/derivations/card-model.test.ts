@@ -62,6 +62,16 @@ describe("a record's card", () => {
 		).not.toContain("author");
 	});
 
+	it("leads with the field a type declares as its name, where its card and its type leave the headline unstated, and doesn't summarize it again", () => {
+		const unlabelled = { ...NOTE, displayLabel: undefined };
+		const named = cardModel(note({}, { name: "The back door sticks" }), unlabelled);
+		expect(named.headline, "the record's name, as an email's subject").toBe("The back door sticks");
+		expect(
+			named.summary.map(({ field }) => field),
+			"the summary of a card without a body",
+		).not.toContain("name");
+	});
+
 	it("counts each tally that holds a record, and marks the caller's own", () => {
 		const model = cardModel(note({ tallies: { narrate: { total: 2 }, measure: { total: 0 } } }), NOTE);
 		expect(model.counts).toEqual([{ id: "narrate", threads: true, label: "Replies", total: 2, saturated: false, mine: false, buckets: undefined }]);
