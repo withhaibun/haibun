@@ -8,6 +8,7 @@ import { HAIBUN_SOURCE, nodeEnvDefine } from "@haibun/tooling/bundles.js";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type Page } from "playwright";
+import { launchRendering } from "@haibun/web-playwright/adapters/rendering.js";
 
 /** Builds the entry at `path` into one module, from the source of the modules it imports. */
 export async function builtEntry(path: string): Promise<string> {
@@ -38,7 +39,8 @@ export async function openTestPage(respond: TRespond, opts: { viewport: { width:
 		if (req.url === undefined || !respond(req.url, res)) res.writeHead(404).end();
 	});
 	await new Promise<void>((res) => server.listen(0, "127.0.0.1", res));
-	const browser: Browser = await chromium.launch(opts.args === undefined ? {} : { args: opts.args });
+	const own = opts.args === undefined ? [] : opts.args;
+	const browser: Browser = await launchRendering(process.platform, (glArgs) => chromium.launch({ args: [...glArgs, ...own] }));
 	const page = await browser.newPage({ viewport: opts.viewport, deviceScaleFactor: opts.deviceScaleFactor });
 	const pageErrors: string[] = [];
 	const consoleErrors: string[] = [];

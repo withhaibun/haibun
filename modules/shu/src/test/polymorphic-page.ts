@@ -217,7 +217,7 @@ export async function openPolymorphicPage(opts: { external: boolean; box: TBox; 
 			} else return false;
 			return true;
 		},
-		{ viewport: { width: 1400, height: 900 }, deviceScaleFactor: opts.deviceScaleFactor, args: ["--enable-unsafe-swiftshader"] },
+		{ viewport: { width: 1400, height: 900 }, deviceScaleFactor: opts.deviceScaleFactor },
 	);
 	const { url, page, pageErrors, failures, close } = opened;
 	try {

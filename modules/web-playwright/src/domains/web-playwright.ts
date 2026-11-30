@@ -377,6 +377,16 @@ export const TARGET_MATCHING = "matching ";
 export const ELEMENT_STATES = { focused: ":focus", checked: ':checked, [aria-checked="true"]' } as const;
 export type TElementState = keyof typeof ELEMENT_STATES;
 const ELEMENT_STATE_NAMES = Object.keys(ELEMENT_STATES) as TElementState[];
+/** The Chromium arguments that render WebGL on the machine's GPU through ANGLE, by the platform's own graphics API: Vulkan on
+ *  Linux, where ANGLE ranks the devices and takes a discrete GPU before an integrated one, Metal on macOS and Direct3D 11 on
+ *  Windows. A platform the table doesn't name renders in software. */
+export const GPU_GL_ARGS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
+	linux: ["--use-gl=angle", "--use-angle=vulkan", "--enable-unsafe-swiftshader"],
+	darwin: ["--use-gl=angle", "--use-angle=metal"],
+	win32: ["--use-gl=angle", "--use-angle=d3d11"],
+};
+/** The Chromium arguments that render WebGL in software, where the browser can't reach the machine's GPU through its platform's arguments. */
+export const SOFTWARE_GL_ARGS: readonly string[] = ["--enable-unsafe-swiftshader"];
 /** The fate of the requests a page makes to a URL: refused, held without a response, or allowed. */
 export const REQUEST_STATE = { blocked: "blocked", unanswered: "unanswered", allowed: "allowed" } as const;
 export const DOMAIN_REQUEST_STATE = "request-state";
