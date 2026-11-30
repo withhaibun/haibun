@@ -459,7 +459,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 						? nothing
 						: html`<input type="file" multiple title="Add files to the question" data-testid=${`${this.testIdPrefix}ask-file`} @change=${this.onFilesChosen} />`
 				}
-				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-testid=${`${this.testIdPrefix}chat-input`} rows="1" autofocus .value=${askDraft.get()} @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
+				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-testid=${`${this.testIdPrefix}chat-input`} rows="1" autofocus @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
 				${unsafeHTML(uiExtensionTags.map((tag) => `<${tag}></${tag}>`).join(""))}
 				<button type="button" class="send-btn" data-testid=${`${this.testIdPrefix}chat-submit`} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
 				<button type="button" class="stop-btn" data-testid=${`${this.testIdPrefix}chat-stop`} style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
@@ -594,9 +594,19 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	};
 
 	protected override firstUpdated(): void {
-		// A question written before the pane last closed is back in the input, at the height its lines take.
-		const input = this.shadowRoot?.querySelector(".chat-input") as HTMLTextAreaElement | null;
-		if (input?.value) fitToText(input);
+		// The input holds its own text, so a keystroke writes the page's draft without drawing the pane again. A question written
+		// before the pane last closed is back in the input, at the height its lines take, and a draft another view writes, as a
+		// fork's question, replaces the input's text.
+		this.showDraft(askDraft.get());
+		this.watchSignal(askDraft, (draft) => this.showDraft(draft));
+	}
+
+	/** Puts the page's draft in the input, at the height its lines take, where the input holds other text. */
+	private showDraft(draft: string): void {
+		const input = this.shadowRoot?.querySelector<HTMLTextAreaElement>(".chat-input");
+		if (input === null || input === undefined || input.value === draft) return;
+		input.value = draft;
+		fitToText(input);
 	}
 	private onChatKeydown = (e: KeyboardEvent): void => {
 		if (e.key === "Enter" && !e.shiftKey) {

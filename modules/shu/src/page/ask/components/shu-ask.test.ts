@@ -6,14 +6,14 @@
  * announced its seqPath, so a turn that didn't announce one left it missing. A control that appears and disappears is the
  * fault: the selector is always rendered, and its options fill in as sessions arrive.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { A_CATALOG, CHAT_STEP, chatDispatch } from "./chat-pane.test-fake.js";
 import { DrivenStream, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 // The selector must be a real combobox, so define that one element rather than the whole registry.
 import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
-import { CLOSED_CONVERSATION, conversationState } from "../controllers/conversation-controller.js";
+import { askDraft, CLOSED_CONVERSATION, conversationState } from "../controllers/conversation-controller.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 
 const listed: Array<{ session: string; label: string; generatedAtTime: string; turns: number }> = [];
@@ -136,5 +136,25 @@ describe("the chat's settings", () => {
 			.filter(Boolean);
 		expect(parts).toEqual(["chat-settings", "transcript", "input-line"]);
 		expect(el.shadowRoot?.querySelector(".transcript slot"), "the transcript takes what the bar puts in it").not.toBeNull();
+	});
+});
+
+describe("the question a reader writes", () => {
+	it("is written to the page's draft as the reader types, without drawing the pane again, and a draft another view writes replaces it", async () => {
+		const el = await chat();
+		const input = el.shadowRoot?.querySelector(".chat-input") as HTMLTextAreaElement;
+		// The pane reads its catalog and sessions as it opens, and draws as each read lands.
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+		const drawn = vi.spyOn(el as unknown as { render: () => unknown }, "render");
+		for (const typed of ["W", "Wh", "Why"]) {
+			input.value = typed;
+			input.dispatchEvent(new Event("input"));
+		}
+		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+		expect(askDraft.get(), "the draft holds what the reader typed").toBe("Why");
+		expect(drawn, "and typing doesn't draw the pane again").not.toHaveBeenCalled();
+		askDraft.set("a question a fork puts in the input");
+		expect(input.value).toBe("a question a fork puts in the input");
 	});
 });
