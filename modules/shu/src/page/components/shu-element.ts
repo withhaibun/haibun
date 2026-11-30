@@ -57,6 +57,13 @@ export const ShowControlsSchema = z.object({ showControls: z.boolean() });
 export const SHOW_CONTROLS_FIELD: Record<string, string> = { [SHU_ATTR.SHOW_CONTROLS]: "showControls" };
 
 export type { TLinkedData };
+
+/** Sets the WAI-ARIA flag `attribute` on `element` to "true" where `on` holds, and removes it otherwise, since an empty value
+ *  reads as false. */
+export function ariaFlag(element: Element, attribute: string, on: boolean): void {
+	if (on) element.setAttribute(attribute, "true");
+	else element.removeAttribute(attribute);
+}
 /** A tap action an element takes: whether it stands applied, and the change that applies it or reverses it. */
 export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; apply: () => void }>>;
 import { getRels } from "../controllers/catalog-controller.js";

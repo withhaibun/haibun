@@ -25,7 +25,7 @@
  * either way, so its view isn't disconnected. `PaneDock` holds what docking adds.
  */
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
-import { ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
+import { ariaFlag, ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
 import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
@@ -532,8 +532,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		// the address leaves out, by its type.
 		this.setAttribute("role", "region");
 		this.setAttribute("aria-label", label);
-		if (this.state.active) this.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
-		else this.removeAttribute(SHU_ATTR.ARIA_CURRENT);
+		ariaFlag(this, SHU_ATTR.ARIA_CURRENT, this.state.active);
 		this.setAttribute("data-testid", paneTestId(this.dataset.columnKey ?? columnType));
 		const controlsActive = !!this.columnView?.hasAttribute?.(SHU_ATTR.SHOW_CONTROLS);
 		this.toggleAttribute(SHU_ATTR.DATA_CONTROLS_ON, controlsActive);

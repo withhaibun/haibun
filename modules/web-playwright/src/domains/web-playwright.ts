@@ -84,7 +84,7 @@ export const isDomainLocator = (row: TPageLocator): row is TDomainLocator => row
 const isWayLocator = (row: TPageLocator): row is TWayLocator => row.way !== undefined;
 const PAGE_LOCATOR_DOMAINS = PAGE_LOCATORS.filter(isDomainLocator).map(({ domain }) => domain);
 /** The row of `PAGE_LOCATORS` whose domain the key names. Every locator domain has one. */
-function locateRow(domain: string): TDomainLocator {
+export function locateRow(domain: string): TDomainLocator {
 	const found = PAGE_LOCATORS.filter(isDomainLocator).find((row) => row.domain === domain);
 	if (found === undefined) throw new Error(`web-playwright doesn't locate values of ${domain}: the rows of PAGE_LOCATORS don't name its domain`);
 	return found;
@@ -363,6 +363,10 @@ export const TARGET_EXACTLY = "exactly ";
 /** What a page target states before a name, a text or a test id, as `matching pane-*a@test.com*`, to match it by a glob with
  *  `*` wildcards, as haibun's `matches` reads one. The ways whose rows of `PAGE_LOCATORS` state `matching` take it. */
 export const TARGET_MATCHING = "matching ";
+/** A role target's value: the element of `role` whose accessible name holds `name`, or is it whole where `exactly` holds, at
+ *  `position` among those found where one is stated (a `TARGET_ORDINAL`, or `<n>${ORDINAL_OF}`). */
+export const roleTarget = (role: string, name: string, how?: { exactly?: true; position?: string }): string =>
+	`${how?.position === undefined ? "" : how.position}${role}${ROLE_NAMED}${how?.exactly ? TARGET_EXACTLY : ""}${name}`;
 /** The states a located element reads as a boolean property, each the CSS its first element matches while it is in it:
  *  `focused` while it holds the keyboard's focus, and `checked` while a checkbox, a radio or an option is chosen, by its own
  *  state or as `aria-checked` states it. */

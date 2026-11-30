@@ -14,7 +14,7 @@
  * Carries the `chat-output` test id: the one output surface that every mode's assertions already read.
  */
 import { type TemplateResult, html } from "lit";
-import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
+import { ariaFlag, ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { ShuChatMessage } from "../ask/components/shu-chat-message.js";
 import { CHAT_VIEW_PARAM, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -196,8 +196,7 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 			}
 			// A view holding a place on the timeline shows the turns asked at or before it and hides the rest.
 			held.el.hidden = !visible;
-			if (current !== undefined && message.recordId === current) held.el.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
-			else held.el.removeAttribute(SHU_ATTR.ARIA_CURRENT);
+			ariaFlag(held.el, SHU_ATTR.ARIA_CURRENT, current !== undefined && message.recordId === current);
 		}
 		if (pin) this.#follow.stick();
 	}

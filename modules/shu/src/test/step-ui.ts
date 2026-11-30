@@ -7,7 +7,7 @@ import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
-import { PANES, SHU_TEST_IDS, STEP_FORM } from "../domains/test-ids.js";
+import { PANES, SHU_TEST_IDS, STEP_FORM, stepFormTestId } from "../domains/test-ids.js";
 import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG } from "../domains/elements.js";
 
 const { setAs } = withAction(new VariablesStepper());
@@ -38,56 +38,52 @@ function flattenTestIds(ids: Record<string, unknown>): string[] {
 	);
 }
 
-/**
- * Generates feature steps declaring unique element test IDs under the `page-test-id` domain.
- *
- * Allows subsequent feature lines to refer to UI elements using bare identifier variables.
- */
+/** Waits until `statement` holds, within `container` where one is named, for as long as a page takes to settle. */
+const settles = (statement: string, container?: string): string => `until ${container === undefined ? "" : `in ${container}, `}${statement} within ${SETTLES_WITHIN}`;
 /** Waits until the element `target` names holds `expected`, a quoted text or a variable, among its words, within `container`
  *  where one is named. */
-export const holdsTextOf = (target: string, expected: string, container?: string): string =>
-	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.text contains ${expected} within ${SETTLES_WITHIN}`;
-/** Waits until the element `target` names reads `expected` whole, a quoted text or a variable, within `container` where one is named. */
-export const readsTextOf = (target: string, expected: string, container?: string): string =>
-	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.text is ${expected} within ${SETTLES_WITHIN}`;
-/** Waits until the element `target` names reads other than `expected`, within `container` where one is named. */
-export const readsOtherThanOf = (target: string, expected: string, container?: string): string =>
-	`until ${container === undefined ? "" : `in ${container}, `}didn't variable ${target}.text is ${expected} within ${SETTLES_WITHIN}`;
+export const holdsTextOf = (target: string, expected: string, container?: string): string => settles(`variable ${target}.text contains ${expected}`, container);
 /** Waits until the element `target` names holds `text` among its words, within `container` where one is named. */
 export const holdsText = (target: string, text: string, container?: string): string => holdsTextOf(target, `"${text}"`, container);
 /** Waits until the element `target` names doesn't hold `expected`, a quoted text or a variable, within `container` where one is named. */
-export const lacksTextOf = (target: string, expected: string, container?: string): string =>
-	`until ${container === undefined ? "" : `in ${container}, `}didn't variable ${target}.text contains ${expected} within ${SETTLES_WITHIN}`;
+export const lacksTextOf = (target: string, expected: string, container?: string): string => settles(`didn't variable ${target}.text contains ${expected}`, container);
 /** Waits until the element `target` names doesn't hold `text` among its words, within `container` where one is named. */
 export const lacksText = (target: string, text: string, container?: string): string => lacksTextOf(target, `"${text}"`, container);
+/** Waits until the element `target` names reads `expected` whole, a quoted text or a variable, within `container` where one is named. */
+export const readsTextOf = (target: string, expected: string, container?: string): string => settles(`variable ${target}.text is ${expected}`, container);
+/** Waits until the element `target` names reads other than `expected`, within `container` where one is named. */
+export const readsOtherThanOf = (target: string, expected: string, container?: string): string => settles(`didn't variable ${target}.text is ${expected}`, container);
+/** Waits until the form value of the element `target` names is `expected`, a quoted text or a variable. */
+export const valueIs = (target: string, expected: string): string => settles(`variable ${target}.value is ${expected}`);
 /** Waits until `target` names at least `count` elements. */
-export const countsAtLeast = (target: string, count: string): string => `until didn't variable ${target}.count is less than "${count}" within ${SETTLES_WITHIN}`;
+export const countsAtLeast = (target: string, count: string): string => settles(`didn't variable ${target}.count is less than "${count}"`);
 /** Waits until the element `target` names carries the state `attribute` names, such as `SHU_ATTR.DOCKED` or `aria-current`. */
-export const carries = (target: string, attribute: string): string => `until variable ${target}.attribute.${attribute} exists within ${SETTLES_WITHIN}`;
+export const carries = (target: string, attribute: string): string => settles(`variable ${target}.attribute.${attribute} exists`);
 /** Waits until the element `target` names leaves the state `attribute` names. */
-export const lacks = (target: string, attribute: string): string => `until didn't variable ${target}.attribute.${attribute} exists within ${SETTLES_WITHIN}`;
+export const lacks = (target: string, attribute: string): string => settles(`didn't variable ${target}.attribute.${attribute} exists`);
 /** Waits until the element `target` names states `value` for `attribute`, within `container` where one is named, as a toggle
  *  states `aria-pressed`. */
 export const stateIs = (target: string, attribute: string, value: string, container?: string): string =>
-	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.attribute.${attribute} is "${value}" within ${SETTLES_WITHIN}`;
+	settles(`variable ${target}.attribute.${attribute} is "${value}"`, container);
 /** Waits until the element `target` names states a value for `attribute` that matches `glob`, with `*` wildcards. */
-export const attributeMatches = (target: string, attribute: string, glob: string): string =>
-	`until matches ${target}.attribute.${attribute} with "${glob}" within ${SETTLES_WITHIN}`;
+export const attributeMatches = (target: string, attribute: string, glob: string): string => settles(`matches ${target}.attribute.${attribute} with "${glob}"`);
 /** Waits until the element `target` names is in `state`, one of web-playwright's `ELEMENT_STATES`, where `holds`, or out of it. */
-export const inState = (target: string, state: TElementState, holds: boolean): string => `until variable ${target}.${state} is "${holds}" within ${SETTLES_WITHIN}`;
+export const inState = (target: string, state: TElementState, holds: boolean): string => settles(`variable ${target}.${state} is "${holds}"`);
 /** Waits until the element `target` names holds the keyboard's focus. */
 export const focusedOn = (target: string): string => inState(target, "focused", true);
 /** Waits until the element `target` names is shown, which a hidden element that is present isn't. */
-export const shown = (target: string): string => `until variable ${target}.visible is "true" within ${SETTLES_WITHIN}`;
+export const shown = (target: string): string => settles(`variable ${target}.visible is "true"`);
 
 /** Taps `pane`, one of `PANES`, with the tap action whose test id is `action`: the action's control, then the pane. */
 export const tapPane = (action: string, pane: string): TKirejiStep[] => [`click "${action}" by test id`, `click ${pane}`];
 
+/** Generates feature steps declaring unique element test IDs under the `page-test-id` domain, so later feature lines name each
+ *  element by a bare identifier variable. */
 export const registerTestIds = (...idSets: Array<Record<string, unknown> | ReadonlyArray<string>>): TKirejiStep[] =>
 	[...new Set(idSets.flatMap((set) => (Array.isArray(set) ? [...set] : flattenTestIds(set as Record<string, unknown>))))].map(registerTestIdStep);
 
 /** Generates a feature step assigning an individual test ID into the `page-test-id` domain. */
-function registerTestIdStep(id: string): TKirejiStep {
+export function registerTestIdStep(id: string): TKirejiStep {
 	return setAs({ what: id, domain: DOMAIN_PAGE_TEST_ID, value: `"${id}"` });
 }
 
@@ -127,7 +123,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { normalizeStepKey } from "../page/derivations/steps.js";
 export { normalizeStepKey };
 /** The test id of the part `part` (one of `STEP_FORM`) of the `callIndex`th form of `method`, counted from 0. */
-const stepPart = (method: string, callIndex: number, part: string) => `${normalizeStepKey(method)}-${callIndex}-${part}`;
+const stepPart = (method: string, callIndex: number, part: string) => stepFormTestId(normalizeStepKey(method), callIndex, part);
 const stepRun = (method: string, callIndex: number) => stepPart(method, callIndex, STEP_FORM.RUN);
 /** The test id of the `callIndex`th form of `method`, counted from 0, which states its call's outcome and which a feature names as a container. */
 export const stepCall = (method: string, callIndex: number) => stepPart(method, callIndex, STEP_FORM.CALL);

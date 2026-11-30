@@ -16,7 +16,7 @@ import type { ShuRecordStream } from "./shu-record-stream.js";
 import type { ShuRecordCard } from "./shu-record-card.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
 import { SHU_EVENT } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { currentSubjectState, dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { INITIAL_SUBJECT } from "../machines/current-subject.js";
@@ -80,7 +80,7 @@ describe("the records of the index as cards and threads", () => {
 		const [first] = cardsOf(stream);
 		if (first === undefined) throw new Error("the stream shows the first card");
 		expect(within(first, `[data-testid="${SHU_TEST_IDS.CARD.BODY}"]`).textContent).toBe("the text of a");
-		expect(within(first, `[data-testid="${SHU_TEST_IDS.CARD.COUNT}-${REPLY}"]`).textContent?.trim()).toBe("Replies 2");
+		expect(within(first, `[data-testid="${cardCountTestId(REPLY)}"]`).textContent?.trim()).toBe("Replies 2");
 	});
 
 	it("shows each group of a grouped tally by its value, and marks the group of the caller's own record", async () => {
@@ -97,7 +97,7 @@ describe("the records of the index as cards and threads", () => {
 		if (card === undefined) throw new Error("the stream shows the card");
 		// jsdom's attribute selector doesn't match an emoji, so each count is found by its test id.
 		const countOf = (key: string) => {
-			const found = Array.from(card.shadowRoot?.querySelectorAll(".count") ?? []).find((one) => one.getAttribute("data-testid") === `${SHU_TEST_IDS.CARD.COUNT}-${REPLY}-${key}`);
+			const found = Array.from(card.shadowRoot?.querySelectorAll(".count") ?? []).find((one) => one.getAttribute("data-testid") === cardCountTestId(REPLY, key));
 			if (found === undefined) throw new Error(`the card doesn't show the group ${key}`);
 			return found;
 		};

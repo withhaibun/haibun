@@ -392,6 +392,12 @@ export const PANES = {
  *  without an output schema, and the entailment it states. */
 export const STEP_FORM = { CALL: "step-call", RUN: "step-run", INPUT: "step-input-", LOADING: "step-loading", SUCCESS: "step-success", ENTAILMENT: "step-entailment" } as const;
 
+/** The test id of the part `part` (one of `STEP_FORM`) of the `callIndex`th form of the step whose key is `stepKey`. */
+export const stepFormTestId = (stepKey: string, callIndex: number | string, part: string): string => `${stepKey}-${callIndex}-${part}`;
+
+/** The test id of a card's count of the records `countId` names, such as `card-count-likes`, or of one group of it by `bucket`. */
+export const cardCountTestId = (countId: string, bucket?: string): string => `${SHU_TEST_IDS.CARD.COUNT}-${countId}${bucket === undefined ? "" : `-${bucket}`}`;
+
 /** The test id of a link to an edge's target, by the edge's relation, such as `edge-references`. */
 export const edgeTestId = (rel: string): string => `${SHU_TEST_IDS.COLUMN_BROWSER.EDGE}${rel}`;
 

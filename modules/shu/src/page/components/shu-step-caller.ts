@@ -26,7 +26,7 @@ import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 import { CALL_OUTCOME, DISMISS_LABEL, RERUN_LABEL, RUN_LABEL, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { STEP_FORM } from "../../domains/test-ids.js";
+import { STEP_FORM, stepFormTestId } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { getConcernCatalog } from "../controllers/catalog-controller.js";
 import { listRecords } from "../controllers/read-controller.js";
@@ -39,7 +39,7 @@ import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispat
 import { revealInDocument } from "./reveal.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TPageRefusal } from "../domains/refusal.js";
-import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
+import { ariaFlag, ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { jsonTpl } from "./json-disclosure.js";
 import { shuBaseStyles } from "./styles.js";
 import "./shu-combobox.js";
@@ -231,11 +231,6 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		this.formValues = { ...this.formValues, ...inputs };
 	}
 
-	/** The test id prefix: the step's key and the caller's number, which a test builds from the method too. */
-	get #prefix(): string {
-		return `${normalizeStepKey(this.step)}-${this.callIndex}`;
-	}
-
 	/** The step's input schema, where a parameter taking a record's fields takes those the chosen type's schema states, as the
 	 *  catalog carries it, so the form renders each field and validates it as the server does. */
 	#inputSchemaOf(desc: TStepDefinition): TInputSchema {
@@ -391,7 +386,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	};
 
 	#testId(suffix: string): string {
-		return `${this.#prefix}-${suffix}`;
+		return stepFormTestId(normalizeStepKey(this.step), this.callIndex, suffix);
 	}
 
 	#fieldError(name: string, testName: string): TemplateResult | typeof nothing {
@@ -492,9 +487,10 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const properties = this.#inputSchemaOf(desc).properties ?? {};
 		const parts = this.#sentence(desc.pattern, (name) => this.#paramInput(desc, properties, name));
 		const executed = this.#call.executed;
+		const runLabel = executed ? RERUN_LABEL : RUN_LABEL;
 		const described = describedWithContract(desc);
 		return html`<form class="step-form step-sentence" title=${described} aria-description=${described} @submit=${this.#onSubmit}>${parts}
-			<button type="submit" class=${executed ? "run-inline rerun" : "run-inline"} title=${executed ? RERUN_LABEL : RUN_LABEL} aria-label=${executed ? RERUN_LABEL : RUN_LABEL} data-testid=${this.#testId(STEP_FORM.RUN)}>${executed ? "⟳▶" : "▶"}</button></form>`;
+			<button type="submit" class=${executed ? "run-inline rerun" : "run-inline"} title=${runLabel} aria-label=${runLabel} data-testid=${this.#testId(STEP_FORM.RUN)}>${executed ? "⟳▶" : "▶"}</button></form>`;
 	}
 
 	/** What the call returned, by the step's output schema, or as JSON where the step doesn't declare one. */
@@ -556,8 +552,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const refusal = call.refusal;
 		// The host carries its call's test id, and states the call's state, so a reader finds the form and reads how its call stands.
 		this.dataset.testid = this.#testId(STEP_FORM.CALL);
-		if (call.calling) this.setAttribute(SHU_ATTR.ARIA_BUSY, "true");
-		else this.removeAttribute(SHU_ATTR.ARIA_BUSY);
+		ariaFlag(this, SHU_ATTR.ARIA_BUSY, call.calling);
 		if (call.executed && !call.calling) this.setAttribute(SHU_ATTR.CALL_OUTCOME, refusal === undefined ? CALL_OUTCOME.result : CALL_OUTCOME.error);
 		else this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
 		return html`<div class="step-caller" data-testid=${`step-caller-${this.step}`}>

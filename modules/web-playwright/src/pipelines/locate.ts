@@ -2,7 +2,18 @@
 import type { Locator } from "playwright";
 import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { OK, type TActionResult, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
-import { NTH_OF, ROLE_NAMED, TARGET_EXACTLY, TARGET_MATCHING, TARGET_ORDINAL, type TLocatorMode, type TPageLocator } from "../domains/web-playwright.js";
+import {
+	DOMAIN_PAGE_ROLE,
+	DOMAIN_PAGE_TEXT,
+	locateRow,
+	NTH_OF,
+	ROLE_NAMED,
+	TARGET_EXACTLY,
+	TARGET_MATCHING,
+	TARGET_ORDINAL,
+	type TLocatorMode,
+	type TPageLocator,
+} from "../domains/web-playwright.js";
 import { globSource } from "@haibun/core/lib/domains/domains.js";
 import { locatorOf } from "../derivations/locators.js";
 import type { TPageScope } from "./browser-session.js";
@@ -13,21 +24,29 @@ import type { TPageScope } from "./browser-session.js";
 export function locateWith(scope: TPageScope, mode: TQualifiedMode, value: string, exact: boolean): Locator {
 	// A page's text can open with the words of an ordinal, so a text target is the text alone.
 	if (mode.method === TEXT_METHOD) return locateAll(scope, mode, value, exact);
-	if (value.startsWith(TARGET_ORDINAL.first)) return locateAll(scope, mode, value.slice(TARGET_ORDINAL.first.length), exact).first();
-	if (value.startsWith(TARGET_ORDINAL.last)) return locateAll(scope, mode, value.slice(TARGET_ORDINAL.last.length), exact).last();
-	const nth = NTH_OF.exec(value);
-	if (nth !== null) return locateAll(scope, mode, value.slice(nth[0].length), exact).nth(Number(nth[1]) - 1);
-	return locateAll(scope, mode, value, exact);
+	const { rest, pick } = positionOf(value);
+	return pick(locateAll(scope, mode, rest, exact));
 }
 
-/** The method that locates a page's text, whose value doesn't state a position. */
-const TEXT_METHOD = "getByText";
+/** The methods that locate a page's text, whose value doesn't state a position, and an element by its role. */
+const TEXT_METHOD = locateRow(DOMAIN_PAGE_TEXT).method;
+const ROLE_METHOD = locateRow(DOMAIN_PAGE_ROLE).method;
+
+/** A value's position among the elements the rest of it locates, as a pick of them: the first, the last or the nth counted from
+ *  1 where it opens with one, and otherwise all of them. */
+function positionOf(value: string): { rest: string; pick: (all: Locator) => Locator } {
+	if (value.startsWith(TARGET_ORDINAL.first)) return { rest: value.slice(TARGET_ORDINAL.first.length), pick: (all) => all.first() };
+	if (value.startsWith(TARGET_ORDINAL.last)) return { rest: value.slice(TARGET_ORDINAL.last.length), pick: (all) => all.last() };
+	const nth = NTH_OF.exec(value);
+	if (nth !== null) return { rest: value.slice(nth[0].length), pick: (all) => all.nth(Number(nth[1]) - 1) };
+	return { rest: value, pick: (all) => all };
+}
 
 /** Every element a page target's value locates, by the row of `PAGE_LOCATORS` its domain selects, matching the element's whole
  *  text or name where `exact` holds or the value states `TARGET_EXACTLY`, and by a glob where it states `TARGET_MATCHING`, in a way
  *  that takes it. */
 function locateAll(scope: TPageScope, mode: TQualifiedMode, value: string, exact: boolean): Locator {
-	if (mode.method === "getByRole") return locateRole(scope, mode, value);
+	if (mode.method === ROLE_METHOD) return locateRole(scope, mode, value);
 	const { argument, whole } = matchOf(mode, value, exact);
 	const locate = scope[mode.method as TPageLocator["method"]].bind(scope) as (argument: string | RegExp, options?: { exact: boolean }) => Locator;
 	const target = typeof argument === "string" ? `${mode.prefix}${argument}` : argument;

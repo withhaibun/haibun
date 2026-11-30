@@ -14,7 +14,7 @@
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
@@ -253,7 +253,6 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The card's counts, and in a thread its depth past the deepest indent and the control of its replies. */
 	#footer(model: TCardModel, place: TCardPlace | undefined): TemplateResult | typeof nothing {
-		const testid = SHU_TEST_IDS.CARD.COUNT;
 		// A grouped tally shows each group by its value, each marked where the caller holds a record of it; another shows its count.
 		// A thread shows a record's replies under it, with the control that collapses them, so its count of replies isn't shown again.
 		// A card that isn't selected shows the counts that hold a record; a selected card offers each count that takes a reader's record.
@@ -276,10 +275,10 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		};
 		const counts = shown.flatMap((count) =>
 			count.buckets === undefined
-				? [shownCount(count, `${count.glyph === undefined ? count.label : count.glyph} ${count.total}`, count.mineId, count.act?.value, `${testid}-${count.id}`)]
+				? [shownCount(count, `${count.glyph === undefined ? count.label : count.glyph} ${count.total}`, count.mineId, count.act?.value, cardCountTestId(count.id))]
 				: [
-						...count.buckets.map((bucket) => shownCount(count, `${bucket.key} ${bucket.count}`, bucket.mineId, bucket.key, `${testid}-${count.id}-${bucket.key}`)),
-						...(count.saturated ? [countTpl(`+ ${count.label}`, false, `${testid}-${count.id}`)] : []),
+						...count.buckets.map((bucket) => shownCount(count, `${bucket.key} ${bucket.count}`, bucket.mineId, bucket.key, cardCountTestId(count.id, bucket.key))),
+						...(count.saturated ? [countTpl(`+ ${count.label}`, false, cardCountTestId(count.id))] : []),
 					],
 		);
 		const branch =

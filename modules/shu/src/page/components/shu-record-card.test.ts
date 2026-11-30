@@ -13,7 +13,7 @@ import { authorityPort } from "../authority/controllers/page-authority-controlle
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
 import { SHU_EVENT } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
 
 const NOTE = "Note";
 const REACT = "Reactions-reactToNote";
@@ -100,7 +100,7 @@ describe("a selected card's counts", () => {
 		await card.updateComplete;
 		return card;
 	}
-	const likes = (card: ShuRecordCard) => card.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.CARD.COUNT}-likes"]`);
+	const likes = (card: ShuRecordCard) => card.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${cardCountTestId("likes")}"]`);
 
 	it("adds the caller's like on a press, with the value the count sends, and states the call's success", async () => {
 		const card = await mount(modelOf(undefined), true);
@@ -133,7 +133,7 @@ describe("a selected card's counts", () => {
 	});
 
 	it("shows a count as text on a card that isn't selected, and locked where the page doesn't hold the step's action", async () => {
-		expect((await mount(modelOf(undefined), false)).shadowRoot?.querySelector(`button[data-testid="${SHU_TEST_IDS.CARD.COUNT}-likes"]`)).toBeNull();
+		expect((await mount(modelOf(undefined), false)).shadowRoot?.querySelector(`button[data-testid="${cardCountTestId("likes")}"]`)).toBeNull();
 		document.body.replaceChildren();
 		may = (action) => action !== ACTION.react;
 		const locked = likes(await mount(modelOf(undefined), true));

@@ -551,9 +551,6 @@
 	"modules/shu/src/shu-stepper.ts": {
 		"writes a term more than once in place of a constant": 10
 	},
-	"modules/shu/waypoints/backgrounds/views.feature.ts": {
-		"writes a term more than once in place of a constant": 2
-	},
 	"modules/tooling/src/adapters/bundles.ts": {
 		"writes a term more than once in place of a constant": 1
 	},
