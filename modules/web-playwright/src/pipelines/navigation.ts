@@ -27,15 +27,26 @@ async function navigate(page: Page, go: (options: { waitUntil: "domcontentloaded
 	return response;
 }
 
+/** Whether going from `from` to `to` changes only the fragment, a move within the document that the browser makes locally, so
+ *  its response is null. */
+export const isFragmentNavigation = (from: string, to: URL): boolean => {
+	const current = URL.parse(from);
+	return to.hash !== "" && current !== null && current.origin === to.origin && current.pathname === to.pathname && current.search === to.search;
+};
+
 /** Goes to `name`, resolving a relative link against the page's address, as a page's own links are written. A response that
- *  isn't OK fails the step with its status and headers. */
+ *  isn't OK fails the step with its status and headers. A navigation that changes only the fragment stays in the document and
+ *  holds, since its response is null, and the page's own script may rewrite the fragment it reads. */
 export const goTo = (session: BrowserSession, name: string): Promise<TActionResult> =>
 	attempted(`go to ${name}`, async () => {
-		const response = await session.withPage(async (page) => {
+		const { response, inDocument } = await session.withPage(async (page) => {
 			const address = URL.parse(name, page.url());
 			if (!address) throw new Error(`"${name}" isn't an address, and doesn't resolve against the page's address ${page.url()}`);
-			return await navigate(page, (options) => page.goto(address.href, options));
+			const inDocument = isFragmentNavigation(page.url(), address);
+			const response = await navigate(page, (options) => page.goto(address.href, options));
+			return { response, inDocument };
 		});
+		if (inDocument) return OK;
 		if (response === null) return actionNotOK(`Did not go to ${name}: the navigation returned without a response`);
 		if (response.ok()) return OK;
 		const headers = await response.allHeaders().catch((): Record<string, string> => ({}));
