@@ -1,5 +1,5 @@
 import { itemAt } from "./item-at.js";
-import { declareDomain, domainDeclaredAt } from "./declared-at.js";
+import { declareDomain } from "./declared-at.js";
 import * as z from "zod";
 import {
 	AccessLevelSchema,
@@ -439,7 +439,6 @@ export const toRegisteredDomain = (definition: TDomainDefinition): TRegisteredDo
 		selectors: [...definition.selectors],
 		coerce: definition.coerce ?? ((proto) => definition.schema.parse(proto.value)),
 		topology: withRecordProperties(definition.topology),
-		...(domainDeclaredAt(definition) === undefined ? {} : { declaredAt: domainDeclaredAt(definition) }),
 	};
 };
 

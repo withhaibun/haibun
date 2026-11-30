@@ -16,7 +16,7 @@
  * The model follows JSON-LD, ActivityStreams and RDF. A node label is a local handle. `type` is the RDF class URI that
  * JSON-LD emits. `id` is the IRI.
  */
-import type { TCallSite } from "./declared-at.js";
+import type { DECLARED_AT, TCallSite } from "./declared-at.js";
 import { contentAddress } from "./content-address.js";
 import { itemAt } from "./item-at.js";
 import { stripTrailingSlash } from "./local-origin.js";
@@ -1234,6 +1234,8 @@ export type TSourceProperty = {
 };
 
 export type TDomainDefinition = {
+	/** Where `declareDomain` declared the definition, which every copy of it holds. */
+	[DECLARED_AT]?: TCallSite;
 	selectors: string[];
 	schema: z.ZodType;
 	/** The readable properties of a source domain, by the name a path into the domain's value takes them. A record type
@@ -1287,7 +1289,7 @@ export type TDomainMembers = { indexed?: readonly string[]; read: (world: TWorld
 /** A domain as registration holds it. Registration supplies a coercer from the schema where the definition doesn't state one. */
 /** A domain as actuality registers it: its definition, its coercer, and where `declareDomain` was called for it, which its declaration
  *  links as its source. */
-export type TRegisteredDomain = TDomainDefinition & { coerce: TDomainCoercer; declaredAt?: TCallSite };
+export type TRegisteredDomain = TDomainDefinition & { coerce: TDomainCoercer };
 
 // ============================================================================
 // Note schema + domain definition

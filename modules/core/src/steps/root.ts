@@ -1,6 +1,7 @@
 /** The composition root of core's steppers: the store of another instance's records, which the Haibun stepper mounts, the
  *  host's speech and screen capture, which the narrator reads, the package that holds a file, which names a waypoint's
  *  library, and the source that declares each step, which a step's definition links. */
+import { domainDeclaredAt } from "../lib/domains/declared-at.js";
 import { RemoteQuadStore, type TRemoteQuadStoreConfig } from "../lib/transport/adapters/remote-quad-store.js";
 import { packageNameOf } from "../lib/adapters/workspace-lib.js";
 import { speech } from "./adapters/speech.js";
@@ -41,6 +42,9 @@ export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBas
 			const module = stepper === undefined ? undefined : stepsDeclaredIn(stepper.steps);
 			return module === undefined ? undefined : linked(stepLocation(module, classesOf(stepper), stepName));
 		},
-		domain: ({ declaredAt }) => (declaredAt === undefined ? undefined : linked(callLocation(declaredAt))),
+		domain: (domain) => {
+			const declaredAt = domainDeclaredAt(domain);
+			return declaredAt === undefined ? undefined : linked(callLocation(declaredAt));
+		},
 	};
 };

@@ -22,16 +22,16 @@ export function callerOf(stack: string | undefined): TCallSite | undefined {
 	return caller;
 }
 
-/** Where each domain definition was declared, by the definition. */
-const declaredAt = new WeakMap<TDomainDefinition, TCallSite>();
+/** The key under which a domain definition holds where `declareDomain` declared it. A symbol key is enumerable, so each copy of the
+ *  definition, as registration and augmentation make with a spread, holds it too, and JSON doesn't serialize it. */
+export const DECLARED_AT: unique symbol = Symbol("declaredAt");
 
-/** Declares a domain. It records where it is called, which the registered domain links as the source of its declaration, and returns
- *  the definition as written. */
+/** Declares a domain. It records where it is called on the definition, which the registered domain links as the source of its
+ *  declaration, and returns the definition. */
 export const declareDomain = <T extends TDomainDefinition>(definition: T): T => {
 	const caller = callerOf(new Error().stack);
-	if (caller !== undefined) declaredAt.set(definition, caller);
-	return definition;
+	return caller === undefined ? definition : { ...definition, [DECLARED_AT]: caller };
 };
 
-/** Returns where `declareDomain` declared a definition, or undefined where the definition wasn't declared through it. */
-export const domainDeclaredAt = (definition: TDomainDefinition): TCallSite | undefined => declaredAt.get(definition);
+/** Returns where `declareDomain` declared a definition, or of any copy of it, or undefined where the definition wasn't declared through it. */
+export const domainDeclaredAt = (definition: TDomainDefinition): TCallSite | undefined => definition[DECLARED_AT];

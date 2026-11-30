@@ -2,7 +2,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import type { AStepper, CStepper } from "../lib/steps/domains/stepper.js";
+import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCycles } from "../lib/steps/domains/stepper.js";
+import { getDefaultWorld } from "../lib/test/lib.js";
+import { addStepperConcerns } from "../lib/actuality/pipelines/executor.js";
+import { stepDefinitions } from "../lib/steps/pipelines/discover-steps.js";
+import { StepRegistry } from "../lib/steps/pipelines/step-registry.js";
+import { RUN_AUTHORITY } from "../lib/domains/capability-context.js";
 import type { TStepDescriptor } from "../lib/steps/domains/step-discovery.js";
 import { constructorName } from "../lib/domains/util.js";
 import { declaredSources } from "./root.js";
@@ -58,5 +63,24 @@ describe("the source that declares a step", () => {
 		const line = source === undefined ? undefined : readFileSync(fileURLToPath(source.href.replace(/#L\d+$/, "")), "utf-8").split("\n")[source.line - 1];
 		expect(line, "the line of the call").toContain('declareDomain({ selectors: ["source-probe"]');
 		expect(sources.domain(domains["unlinked-probe"] as NonNullable<(typeof domains)[string]>)).toBeUndefined();
+	});
+
+	it("is linked for a domain a stepper's concerns declare, through registration and the read of step definitions", () => {
+		class Declaring extends AStepper implements IHasCycles {
+			description = "declares a domain in its concerns";
+			cycles: IStepperCycles = {
+				getConcerns: () => ({ domains: [declareDomain({ selectors: ["registered-probe"], schema: z.string(), description: "a domain a stepper registers" })] }),
+			};
+			steps = declareSteps({});
+		}
+		const stepper = new Declaring();
+		const world = getDefaultWorld();
+		addStepperConcerns(world, [stepper]);
+		world.runtime.declaredSources = declaredSources([stepper], {});
+		const definitions = stepDefinitions(world, new StepRegistry([stepper], world), RUN_AUTHORITY);
+		const source = definitions.domains["registered-probe"]?._links?.source;
+		const line = source === undefined ? undefined : readFileSync(fileURLToPath(source.href.replace(/#L\d+$/, "")), "utf-8").split("\n")[source.line - 1];
+		expect(world.domains["registered-probe"]?.stepperName, "registration copies the definition with its stepper").toBe("Declaring");
+		expect(line, "the copy holds the line of its declareDomain call").toContain('declareDomain({ selectors: ["registered-probe"]');
 	});
 });

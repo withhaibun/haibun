@@ -19,7 +19,8 @@ import { brokenPaths, linksAndParentPaths, optionAssignments, recordsMergedByLin
 import { requiredAction } from "../domains/actions.js";
 import { declaredSources } from "../../steps/root.js";
 import type { TStepDescriptor } from "../steps/domains/step-discovery.js";
-import { mapDefinitionsToDomains, toRegisteredDomain } from "../domains/domains.js";
+import { mapDefinitionsToDomains } from "../domains/domains.js";
+import { domainDeclaredAt } from "../domains/declared-at.js";
 import { constructorName, errorDetail } from "../domains/util.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
@@ -368,7 +369,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const found = steppers.flatMap(({ file, stepper }) =>
 					declaredDomains(stepper)
-						.filter((definition) => toRegisteredDomain(definition).declaredAt === undefined)
+						.filter((definition) => domainDeclaredAt(definition) === undefined)
 						.map((definition) => ({ file, finding: `declares the domain ${definition.selectors.join(" | ")} without declareDomain` })),
 				);
 				await expectWithinBaseline({
