@@ -50,9 +50,12 @@ const ConfigSchema = z.object({ steppers: z.array(z.unknown()), dotenv: z.boolea
 const BASELINE_SUFFIX = ".baseline.json";
 const BASELINE = `:(glob)**/*${BASELINE_SUFFIX}`;
 
-/** The files git tracks in a repository that match a pattern, by their paths from the repository root. */
-export const trackedFiles = (repository: string, pattern: string): string[] =>
-	execFileSync("git", ["ls-files", "--", pattern], { cwd: repository, encoding: "utf-8", env: gitEnv() }).split("\n").filter(Boolean);
+/** The files git tracks in a repository that match a pattern, or each of several pathspecs, an excluding one among them, by their
+ *  paths from the repository root. */
+export const trackedFiles = (repository: string, pattern: string | readonly string[]): string[] =>
+	execFileSync("git", ["ls-files", "--", ...[pattern].flat()], { cwd: repository, encoding: "utf-8", env: gitEnv() })
+		.split("\n")
+		.filter(Boolean);
 
 /** Each option of haibun that a script of a tracked package.json assigns before its command, which the config the command reads states
  *  in its `options` or `moduleOptions` instead. */

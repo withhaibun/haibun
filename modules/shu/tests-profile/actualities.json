@@ -442,27 +442,27 @@
 			"actuality": {
 				"text": "modules/shu/tests-profile, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 9700,
+				"tookMs": 9500,
 				"digest": {
-					"modules/core/src": "dec6a8d3ad296f4c1dbd05fcfee2c2826b370c69f3d98ab42aa8d7b15b10112a",
+					"modules/core/src": "8002a9d1568bc4276c4129d3307912fecfae5863190746a6a37105be38f3b1b8",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "7c341134c69300b443f2d146d03295e70b6fa430a6966b4f02e58484f37cf55a",
+					"modules/shu/src": "d3bc5e251bee1cfad7496afebb635b47ccc4adae4ff83fafc63d7fcff877f8cf",
 					"modules/shu/tests-profile": "9571331ec57d1d4033aab57413709aafbc410afc3441184e8f260ff2cf89ca77",
 					"modules/shu/waypoints": "43c5ebc49c376d438f97abdfaf8d04fe41499471f5a953347c95c67db300a5d4",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/web-playwright/src": "82e01857417480660a206ed4ccc7ea39b9839bc12a15df4f7bcddde341ba87fb",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+					"modules/web-server-hono/src": "7f86e25080bdc34b99c9a666a6e8644f63088e624c86bd9587bc53cec003a02a"
 				}
 			},
 			"features": {
 				"/features/b-reading-a-cached-actuality.feature.ts": {
 					"text": "Reading an actuality this device holds",
 					"status": "passed",
-					"tookMs": 2100,
+					"tookMs": 2200,
 					"steps": 267
 				},
 				"/features/c-reading-a-report.feature.ts": {
@@ -480,7 +480,7 @@
 				"/features/e-deleting-an-actuality.feature.ts": {
 					"text": "Deleting an actuality this device holds",
 					"status": "passed",
-					"tookMs": 2600,
+					"tookMs": 2500,
 					"steps": 258
 				}
 			}
@@ -568,27 +568,27 @@
 			"actuality": {
 				"text": "modules/shu/tests-profile, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 2400,
+				"tookMs": 2200,
 				"digest": {
-					"modules/core/src": "dec6a8d3ad296f4c1dbd05fcfee2c2826b370c69f3d98ab42aa8d7b15b10112a",
+					"modules/core/src": "8002a9d1568bc4276c4129d3307912fecfae5863190746a6a37105be38f3b1b8",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "7c341134c69300b443f2d146d03295e70b6fa430a6966b4f02e58484f37cf55a",
+					"modules/shu/src": "d3bc5e251bee1cfad7496afebb635b47ccc4adae4ff83fafc63d7fcff877f8cf",
 					"modules/shu/tests-profile": "9571331ec57d1d4033aab57413709aafbc410afc3441184e8f260ff2cf89ca77",
 					"modules/shu/waypoints": "43c5ebc49c376d438f97abdfaf8d04fe41499471f5a953347c95c67db300a5d4",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/web-playwright/src": "82e01857417480660a206ed4ccc7ea39b9839bc12a15df4f7bcddde341ba87fb",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+					"modules/web-server-hono/src": "7f86e25080bdc34b99c9a666a6e8644f63088e624c86bd9587bc53cec003a02a"
 				}
 			},
 			"features": {
 				"/features/a-an-actuality-to-come-back-to.feature.ts": {
 					"text": "An actuality to come back to",
 					"status": "passed",
-					"tookMs": 1700,
+					"tookMs": 1500,
 					"steps": 257
 				}
 			}

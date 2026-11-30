@@ -26,6 +26,8 @@ export const WEB_SERVER_STEPPER = "WebServerStepper";
 export const WEB_SERVER_PORT_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_PORT`;
 /** The web server's ORIGINS option: each address the server is reached at, with its scheme, comma-separated. */
 export const WEB_SERVER_ORIGINS_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_ORIGINS`;
+/** The environment variable that names the actions a caller takes without a delegation, which a deployed service doesn't set. */
+export const WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_ALLOW_WITHOUT_DELEGATION`;
 
 /** What the ORIGINS option holds, and an example, which each refusal of its value states. */
 const ORIGINS_HOLD = `${WEB_SERVER_ORIGINS_OPTION} holds each address the server is reached at with its scheme, comma-separated, such as https://example.org or http://localhost:8123`;

@@ -1,3 +1,4 @@
+import { stepperNameRefusal } from "./workspace-lib.js";
 import { testTempDir } from "../test/temp-dir.js";
 import { describe, it, expect } from "vitest";
 import * as TFileSystemJs from "./workspace-lib.js";
@@ -82,5 +83,20 @@ describe("packageLocation", () => {
 describe("getSteppers", () => {
 	it("loads a stepper once, however many entries name it", async () => {
 		expect(await TFileSystemJs.getSteppers(["variables-stepper", "variables-stepper"])).toHaveLength(1);
+	});
+});
+
+const ROOT = "/work/repo";
+const CWD = "/work/repo/tests";
+
+describe("the name of a stepper a run loads", () => {
+	it("is a package's export, a path from the working directory within the workspace, or a core stepper's name", () => {
+		for (const name of ["@haibun/web-playwright", "./gold-stepper.ts", "../waypoints/helper-stepper", "/work/repo/modules/build/stepper", "variables-stepper"])
+			expect(stepperNameRefusal(name, CWD, ROOT), name).toBeUndefined();
+	});
+
+	it("isn't an absolute path, a URL, a path that climbs out of the workspace, or a name with a path in it", () => {
+		for (const name of ["/etc/passwd", "file:///tmp/x.js", "data:text/javascript,1", "../../outside/stepper", "steps/../../escape"])
+			expect(stepperNameRefusal(name, CWD, ROOT), name).toBeDefined();
 	});
 });

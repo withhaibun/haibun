@@ -20,6 +20,13 @@ export const base64url = (octets: Uint8Array): string =>
 /** Returns the SHA-256 of octets in unpadded base64url. */
 export const octetsHash = (octets: Uint8Array): string => base64url(sha256(octets));
 
+/** A hash of octets that arrive in parts, such as a download's chunks: each part updates it, and its digest is the `octetsHash` of
+ *  the parts joined. */
+export const octetsHasher = (): { update(octets: Uint8Array): void; digest(): string } => {
+	const hash = sha256.create();
+	return { update: (octets) => void hash.update(octets), digest: () => base64url(hash.digest()) };
+};
+
 /** Returns the SHA-256 of a text's UTF-8 octets in unpadded base64url. */
 export const contentHash = (text: string): string => octetsHash(new TextEncoder().encode(text));
 

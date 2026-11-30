@@ -1,8 +1,8 @@
 /**
  * Speech and screen capture through the host: transcripts rendered with kokoro-js and cached by their hash, audio played
- * with ffplay, and the shell commands that start and stop a capture.
+ * with ffplay, and the commands that start and stop a capture, each run without a shell.
  */
-import { execSync, spawn } from "child_process";
+import { execFileSync, spawn } from "child_process";
 import { createHash } from "crypto";
 import { existsSync, mkdirSync, readdirSync, cpSync, unlinkSync } from "fs";
 import * as nodePath from "path";
@@ -10,7 +10,7 @@ import { createRequire } from "module";
 import * as z from "zod";
 
 import { itemAt } from "../../lib/domains/item-at.js";
-import { errorDetail } from "../../lib/domains/util.js";
+import { errorDetail, type TCommand } from "../../lib/domains/util.js";
 import type { TRenderedAudioMap, TSpeech } from "../ports.js";
 
 /** The part of kokoro-js's KokoroTTS that synthesis calls: a model loaded by its id, which renders a transcript as audio. */
@@ -24,6 +24,11 @@ type TKokoroTTS = {
 type TCachedAudio = TRenderedAudioMap[string];
 
 const CACHE_DIR = nodePath.resolve("capture/.said");
+
+/** ffprobe's log level that writes its errors alone, by the number ffmpeg's logging names it. */
+const PROBE_ERRORS_ONLY = "16";
+/** The arguments by which ffprobe writes a media file's duration alone, in seconds, and only its errors besides. */
+const DURATION_PROBE = ["-v", PROBE_ERRORS_ONLY, "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1"];
 
 /** The audio of each transcript, from the cache where a render of it is kept, and rendered and kept otherwise. */
 async function rendered(proseTexts: ReadonlySet<string>): Promise<TRenderedAudioMap> {
@@ -51,8 +56,7 @@ async function rendered(proseTexts: ReadonlySet<string>): Promise<TRenderedAudio
 
 function getMediafileDuration(filePath: string): Promise<number> {
 	try {
-		const command = `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${filePath}"`;
-		const durationStr = doExec(command, true);
+		const durationStr = doExec({ executable: "ffprobe", args: [...DURATION_PROBE, filePath] }, true);
 		const duration = parseFloat(durationStr);
 
 		if (isNaN(duration)) {
@@ -76,7 +80,7 @@ async function renderSpeech(transcript: string): Promise<string> {
 	if (!existsSync(localKokoroPath)) {
 		console.log("kokoro-js not found locally, installing in current directory...");
 		try {
-			doExec("npm install --no-save kokoro-js", true);
+			doExec({ executable: "npm", args: ["install", "--no-save", "kokoro-js"] }, true);
 		} catch (e) {
 			console.error(`Failed to install kokoro-js: ${errorDetail(e)}`);
 			throw e;
@@ -179,9 +183,9 @@ function playAudioFile(audioPath: string): Promise<void> {
 	});
 }
 
-function doExec(command: string, throwOnError: boolean): string {
+function doExec({ executable, args }: TCommand, throwOnError: boolean): string {
 	try {
-		const stdout = execSync(command, { encoding: "utf8", stdio: "pipe" }).toString();
+		const stdout = execFileSync(executable, [...args], { encoding: "utf8", stdio: "pipe" }).toString();
 		return stdout.trim();
 	} catch (error) {
 		let stderr = "";
@@ -194,8 +198,8 @@ function doExec(command: string, throwOnError: boolean): string {
 	}
 }
 
-function doSpawn(command: string) {
-	const captureProc = spawn(command, { shell: true, detached: true, stdio: "ignore" });
+function doSpawn({ executable, args }: TCommand) {
+	const captureProc = spawn(executable, [...args], { detached: true, stdio: "ignore" });
 	captureProc.unref();
 }
 

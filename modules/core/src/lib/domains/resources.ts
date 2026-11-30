@@ -663,6 +663,18 @@ export function edgeRel(predicate: string): TRel | undefined {
 	return (EdgePredicates as Record<string, { rel: TRel }>)[predicate]?.rel;
 }
 
+/** Returns the rel of a topology's edge `field`: the rel the edge states, else the rel its field names, or undefined where the edge
+ *  and its field both leave it out. */
+export const edgeRelOf = (field: string, edge: { rel?: TRel }): TRel | undefined => (edge.rel === undefined ? edgeRel(field) : edge.rel);
+
+/** Returns the rel of the edge `field` of the type `label`, and throws where the edge leaves its rel out and its field isn't a known
+ *  predicate, as the concern catalog and the read declarations refuse such an edge. */
+export function declaredEdgeRel(label: string, field: string, edge: { rel?: TRel }): TRel {
+	const rel = edgeRelOf(field, edge);
+	if (rel === undefined) throw new Error(`persisted domain "${label}" edge "${field}" doesn't have a rel: add it to EdgePredicates or give an explicit rel`);
+	return rel;
+}
+
 /** Returns a rel's declared parents (rdfs:subPropertyOf). A rel may declare more than one upper concept as its parent.
  *  `subPropertyOf` accepts a single rel or an array, and both forms normalise to a list. Returns an empty list when the rel doesn't declare a parent. */
 function superPropertiesOf(rel: string): string[] {
@@ -1249,6 +1261,9 @@ export type TDomainDefinition = {
 	names?: (term: string) => boolean;
 	/** Whether its value is the term its line writes and not a variable or an environment value the term names. */
 	written?: boolean;
+	/** Whether a parameter of this domain takes a value of any domain unchanged, as a string, a variable's value and a waypoint's
+	 *  argument do, so the value isn't coerced or refused. */
+	takesAny?: boolean;
 	/** Whether each `{name}` in its written term is given the value `name` resolves to, as a variable's name is. */
 	filled?: boolean;
 	/** Returns why a term a line writes isn't a value of this domain, with what to write in its place, or undefined where it is

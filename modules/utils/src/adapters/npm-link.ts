@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import fs from "fs";
 
 /** Links each dependency and development dependency that the package.json in the working directory lists, and returns npm's output for each. */
@@ -9,6 +9,7 @@ export function linkDependencies(): string[] {
 		.flatMap((dependencies) => (dependencies === undefined ? [] : Object.keys(dependencies)))
 		.map((name) => {
 			console.log(`Linking ${name}`);
-			return execSync(`npm link ${name}`).toString();
+			// npm receives the name as one argument, without a shell, so a name with a metacharacter doesn't change the command.
+			return execFileSync("npm", ["link", name]).toString();
 		});
 }

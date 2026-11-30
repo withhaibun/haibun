@@ -27,19 +27,12 @@ vitest.mock("@haibun/core/run-policy/pipelines/policy-file.js", () => ({ loadAnd
 
 const s = (s: string) => s.split(" ");
 
-const expectExitAndThrow = (expectedCode: number) => (code?: number | string | null) => {
-	expect(code).toBe(expectedCode);
-	throw new Error(`exit with code ${expectedCode}`);
-};
-
-describe("usageThenExit", () => {
+describe("usageStatus", () => {
 	it("exits with success code 0", async () => {
-		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(0));
-		await expect(lib.usageThenExit({ ...getDefaultOptions(), steppers: [] }, cliPorts().steppers)).rejects.toThrow("exit with code 0");
+		await expect(lib.usageStatus({ ...getDefaultOptions(), steppers: [] }, cliPorts().steppers)).resolves.toBe(0);
 	});
 	it("exits with error code 1", async () => {
-		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(1));
-		await expect(lib.usageThenExit({ ...getDefaultOptions(), steppers: [] }, cliPorts().steppers, "Test Error Message")).rejects.toThrow("exit with code 1");
+		await expect(lib.usageStatus({ ...getDefaultOptions(), steppers: [] }, cliPorts().steppers, "Test Error Message")).resolves.toBe(1);
 	});
 });
 
@@ -207,39 +200,32 @@ describe("processArgs", () => {
 
 describe("runCli", () => {
 	it("runs with --show-steppers", async () => {
-		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(0));
-		await expect(lib.runCli(s("--config modules/cli/test --show-steppers"), {}, cliPorts())).rejects.toThrow("exit with code 0");
+		await expect(lib.runCli(s("--config modules/cli/test --show-steppers"), {}, cliPorts())).resolves.toBe(0);
 	});
 	it("applies its config's env to this process's own environment, and leaves the shell's environment as it was given, which a subprocess receives", async () => {
 		const dir = testTempDir("config-env");
 		writeFileSync(join(dir, "config.json"), JSON.stringify({ env: { HAIBUN_TEST_CONFIG_STATED: "from the config" }, steppers: ["variables-stepper"] }));
 		const shell: NodeJS.ProcessEnv = {};
-		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(0));
-		await expect(lib.runCli(s(`--config ${dir} --show-steppers`), shell, cliPorts())).rejects.toThrow("exit with code 0");
+		await expect(lib.runCli(s(`--config ${dir} --show-steppers`), shell, cliPorts())).resolves.toBe(0);
 		expect(shell, "the shell's environment").toEqual({});
 		expect(process.env.HAIBUN_TEST_CONFIG_STATED, "this process's environment").toBeUndefined();
 	});
 	it("fails without a config", async () => {
-		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(1));
-		await expect(lib.runCli(s("--config nowhere/noway"), {}, cliPorts())).rejects.toThrow("exit with code 1");
+		await expect(lib.runCli(s("--config nowhere/noway"), {}, cliPorts())).resolves.toBe(1);
 	});
 	it("exits where a phase before its features fails, even where HAIBUN_STAY states always, since its features didn't start", async () => {
-		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(1));
 		const unresolved = ["--config", "modules/cli/test", "modules/cli/test/tests", "--statement", "no step states this line"];
-		await expect(lib.runCli(unresolved, { [`HAIBUN_${STAY}`]: STAY_ALWAYS }, cliPorts())).rejects.toThrow("exit with code 1");
+		await expect(lib.runCli(unresolved, { [`HAIBUN_${STAY}`]: STAY_ALWAYS }, cliPorts())).resolves.toBe(1);
 	});
 	it("runs a basic test", async () => {
-		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(0));
-		await expect(() => lib.runCli(s("--config modules/cli/test modules/cli/test/tests"), {}, cliPorts())).rejects.toThrow("exit with code 0");
+		await expect(lib.runCli(s("--config modules/cli/test modules/cli/test/tests"), {}, cliPorts())).resolves.toBe(0);
 	});
 	it("runs a kireji test with backgrounds and features", async () => {
-		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(0));
-		await expect(lib.runCli(s("--config modules/cli/test/kireji modules/cli/test/kireji"), {}, cliPorts())).rejects.toThrow("exit with code 0");
+		await expect(lib.runCli(s("--config modules/cli/test/kireji modules/cli/test/kireji"), {}, cliPorts())).resolves.toBe(0);
 	});
 
 	it("runs a kireji test with outcomes", async () => {
-		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(0));
-		await expect(lib.runCli(s("--config modules/cli/test/kireji-outcomes modules/cli/test/kireji-outcomes"), {}, cliPorts())).rejects.toThrow("exit with code 0");
+		await expect(lib.runCli(s("--config modules/cli/test/kireji-outcomes modules/cli/test/kireji-outcomes"), {}, cliPorts())).resolves.toBe(0);
 	});
 });
 
@@ -343,9 +329,8 @@ describe("a direct run of a config", () => {
 		const printed: string[] = [];
 		const info = vitest.spyOn(console, "info").mockImplementation((...line: unknown[]) => void printed.push(line.join(" ")));
 		const error = vitest.spyOn(console, "error").mockImplementation((...line: unknown[]) => void printed.push(line.join(" ")));
-		vitest.spyOn(process, "exit").mockImplementationOnce(expectExitAndThrow(code));
 		try {
-			await expect(lib.runCli(args, {}, ports)).rejects.toThrow(`exit with code ${code}`);
+			await expect(lib.runCli(args, {}, ports)).resolves.toBe(code);
 			return { printed: printed.join("\n"), cwd: process.cwd() };
 		} finally {
 			process.chdir(from);

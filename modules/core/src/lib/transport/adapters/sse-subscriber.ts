@@ -61,8 +61,9 @@ type SseSubscriberConfig = {
 	/** Returns the headers of each connection request. It runs for each request, since a proof covers one request. A
 	 *  request carries only the accept and actuality headers where this is absent. */
 	headers?: (url: string) => Promise<Record<string, string>>;
-	/** The fetch that reads the stream, such as a test's. A subscriber that isn't given one reads through the global fetch. */
-	fetchImpl?: typeof fetch;
+	/** The fetch that reads the stream: the composition root's, or a test's. A subscriber is given one, so it reads through the path its
+	 *  caller chose (review C13). */
+	fetchImpl: typeof fetch;
 	/** A short tag in log lines that distinguishes this subscriber from others. A subscriber that isn't given one takes a random tag. */
 	clientId?: string;
 	/** How many events the replay buffer holds. A subscriber that doesn't state it holds `REPLAY_BUFFER_LIMIT`. */
@@ -77,7 +78,7 @@ export class SseSubscriber {
 	private readonly actualityId: TActualityId;
 	private readonly reconnectDelayMs: number;
 	private readonly headers?: (url: string) => Promise<Record<string, string>>;
-	private readonly fetchImpl?: typeof fetch;
+	private readonly fetchImpl: typeof fetch;
 	private readonly clientId: string;
 	/** Aborts the connection being read. It is null where a connection isn't open or opening. */
 	private reading: AbortController | null = null;
@@ -99,9 +100,10 @@ export class SseSubscriber {
 		this.followers = new StreamListeners<THaibunEvent>(`SseSubscriber[${this.clientId}]`, replayBufferLimit === undefined ? REPLAY_BUFFER_LIMIT : replayBufferLimit, false);
 	}
 
-	/** Sends a request through the fetch this subscriber was given, or through the global fetch where it wasn't given one. */
+	/** Sends a request through the fetch this subscriber was given, called without a receiver, since a browser's fetch refuses one. */
 	private send(url: string, init: RequestInit): Promise<Response> {
-		return this.fetchImpl === undefined ? fetch(url, init) : this.fetchImpl(url, init);
+		const { fetchImpl } = this;
+		return fetchImpl(url, init);
 	}
 
 	/** Opens the stream. It doesn't open a second connection while one is open or opening, and it doesn't open one after

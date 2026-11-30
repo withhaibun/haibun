@@ -48,6 +48,7 @@ describeRepositoryRules({
 	prose: { roots: [...sources, ...features, "e2e-tests", "docs", "scripts"], exclude: [] },
 	vocabularyTable: "docs/architecture.md",
 	downstreamNames: ["spopg", "muskeg", "Triton"],
+	configFiles: [":(glob)**/config*.json"],
 	suite: () => suiteConfigFiles(join(REPOSITORY, "e2e.json"), fileSystem).map((config) => relative(REPOSITORY, config)),
 	suiteSample: "modules/shu/tests",
 	firstRead: ["README.md", "AGENTS.md", "CLAUDE.md", "docs/architecture.md", "docs/develop_haibun.md", "docs/new_modules.md"],
@@ -95,13 +96,7 @@ describeRepositoryRules({
 		runAsOf: ["modules/core/src/steps/haibun-stepper.ts"],
 		runInTurn: [],
 	},
-	envReaders: [
-		"modules/cli/src/cli.ts",
-		"modules/cli/src/instance-stepper.ts",
-		"modules/core/src/lib/actuality/domains/held-module-options.ts",
-		"modules/core/src/lib/adapters/listed-files.ts",
-		"modules/core/src/lib/domains/dev-mode.ts",
-		"modules/tooling/src/adapters/bundles.ts",
-		"modules/utils/src/vcapture/adapters/vcapture.ts",
-	],
+	// The composition root and the module that holds the environment for every other reader, and a build tool, which runs in a process of
+	// its own that builds core, so it reads the environment its shell gave it (review C19).
+	envReaders: ["modules/cli/src/cli.ts", "modules/core/src/lib/actuality/domains/held-module-options.ts", "modules/tooling/src/adapters/bundles.ts"],
 });

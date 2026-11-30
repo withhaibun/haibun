@@ -1,6 +1,7 @@
-import { execSync } from "child_process";
-import { resolve } from "path";
-import { writeFileSync, unlinkSync, readFileSync, mkdirSync, existsSync } from "fs";
+import { execFileSync } from "child_process";
+import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
+import { join, resolve } from "path";
+import { copyFileSync, writeFileSync, unlinkSync, readFileSync, readdirSync, mkdirSync, existsSync, rmSync } from "fs";
 import { tmpdir } from "os";
 
 import { getPackageLocation, workspaceRoot } from "@haibun/core/lib/adapters/workspace-lib.js";
@@ -30,8 +31,8 @@ export const runContainer = (testToRun: string, includeDirs: string[] = [], this
 			mkdirSync(captureDir, { recursive: true });
 		}
 		mkdirSync(buildContextDir, { recursive: true });
-		execSync(`cp ${projectDir}/*.json ${buildContextDir}/`);
-		execSync(`cp ${utilDir}/*.sh ${buildContextDir}/`);
+		copyEndingIn(projectDir, ".json", buildContextDir);
+		copyEndingIn(utilDir, ".sh", buildContextDir);
 		const composeFile = `
 services:
   haibun-recorder:
@@ -47,12 +48,13 @@ ${asYamlOptions(composeEnvironment)}
 		console.info(`Building then starting vcapture container using ${utilDir}`);
 		console.info(`Mounting directories:\n${composeVolumes.join("\n")}`);
 		try {
-			const cmd = `docker compose -f docker-compose.yml -f ${tmpFile} up ${thisCaptureOptions.recreate ? "--force-recreate --build" : ""}`;
-			console.info("building with:", cmd);
-			execSync(cmd, { cwd: utilDir, stdio: "inherit", env: { ...process.env, CURRENT_DIR: projectDir } });
+			// docker receives each argument as it is, without a shell, so a path that holds a space or a metacharacter stays one argument.
+			const args = ["compose", "-f", "docker-compose.yml", "-f", tmpFile, "up", ...(thisCaptureOptions.recreate ? ["--force-recreate", "--build"] : [])];
+			console.info("building with: docker", args.join(" "));
+			execFileSync("docker", args, { cwd: utilDir, stdio: "inherit", env: { ...shellEnvironment(), CURRENT_DIR: projectDir } });
 		} finally {
 			unlinkSync(tmpFile);
-			execSync(`rm -rf ${buildContextDir}`);
+			rmSync(buildContextDir, { recursive: true, force: true });
 		}
 	} catch (error) {
 		const stderr = error instanceof Error && "stderr" in error ? String(error.stderr ?? "") : "";
@@ -60,6 +62,11 @@ ${asYamlOptions(composeEnvironment)}
 		process.exit(1);
 	}
 };
+
+/** Copies each file of `dir` whose name ends in `ending` into `into`. */
+function copyEndingIn(dir: string, ending: string, into: string): void {
+	for (const name of readdirSync(dir).filter((entry) => entry.endsWith(ending))) copyFileSync(join(dir, name), join(into, name));
+}
 
 export function getContainerSetup(thisRunOptions: TCaptureOptions, includeDirs: string[], testToRun: string) {
 	const utilDir = resolve(getPackageLocation(import.meta), "..", "..", "..", "vcapture");
@@ -90,14 +97,16 @@ export function getContainerSetup(thisRunOptions: TCaptureOptions, includeDirs: 
 		composeEnvironment.push("HAIBUN_O_NARRATOR_TTS_CMD=/app/speak-to-wav.sh @WHAT@", "HAIBUN_O_NARRATOR_TTS_PLAY=aplay @WHAT@");
 	}
 	if (thisRunOptions.capture) {
-		composeEnvironment.push("HAIBUN_O_NARRATOR_CAPTURE_START=/app/capture-start.sh", "HAIBUN_O_NARRATOR_CAPTURE_STOP=/app/capture-stop.sh");
+		composeEnvironment.push('HAIBUN_O_NARRATOR_CAPTURE_START=["/app/capture-start.sh"]', 'HAIBUN_O_NARRATOR_CAPTURE_STOP=["/app/capture-stop.sh"]');
 	}
 
 	return { tmpFile, composeEnvironment, utilDir, composeVolumes, projectDir, buildContextDir };
 }
 
+/** Returns `options` as the items of a YAML list, each a double-quoted string, as JSON writes one, so a value that holds a bracket, a
+ *  quote or a colon stays one item. */
 function asYamlOptions(options: string[]) {
-	return options.map((o) => `      - ${o}`).join("\n");
+	return options.map((o) => `      - ${JSON.stringify(o)}`).join("\n");
 }
 
 export function parseVCaptureArgs(args: string[], printHelp: (exitCode?: number) => never) {

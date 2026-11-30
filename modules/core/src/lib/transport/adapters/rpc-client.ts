@@ -27,8 +27,9 @@ type RpcClientConfig = {
 	/** How often a call is sent, and the delay before the first retry. A client that doesn't state them sends a call
 	 *  `CALL_ATTEMPTS` times, `RETRY_DELAY_MS` apart at first. */
 	retry?: { maxAttempts?: number; baseDelayMs?: number };
-	/** The fetch a call is sent through, such as a test's. A client that doesn't state it sends through the global fetch. */
-	fetchImpl?: typeof fetch;
+	/** The fetch a call is sent through: the composition root's, or a test's. A client is given one, so the caller chooses the path of
+	 *  its requests (review C13). */
+	fetchImpl: typeof fetch;
 };
 
 /** How often a call is sent, where its client doesn't state it. */
@@ -88,7 +89,7 @@ export class RpcClient {
 	private readonly timeoutMs: number;
 	private readonly maxAttempts: number;
 	private readonly baseDelayMs: number;
-	private readonly fetchImpl?: typeof fetch;
+	private readonly fetchImpl: typeof fetch;
 	private actuality?: Promise<TActualityId>;
 
 	constructor(config: RpcClientConfig) {
@@ -101,8 +102,11 @@ export class RpcClient {
 		this.fetchImpl = fetchImpl;
 	}
 
-	/** Sends a request through the fetch this client was given, or through the global fetch where it wasn't given one. */
-	private readonly send: typeof fetch = (input, init) => (this.fetchImpl === undefined ? fetch(input, init) : this.fetchImpl(input, init));
+	/** Sends a request through the fetch this client was given, called without a receiver, since a browser's fetch refuses one. */
+	private readonly send: typeof fetch = (input, init) => {
+		const { fetchImpl } = this;
+		return fetchImpl(input, init);
+	};
 
 	/** Sends a non-streaming JSON-RPC call and returns the instance's result. A call that the instance refuses or that
 	 *  doesn't reach it after every attempt throws `RpcCallFailed`. */
@@ -245,7 +249,7 @@ export class RemoteInstance {
 	constructor(
 		readonly url: string,
 		sign: TRequestSigner,
-		fetchImpl?: typeof fetch,
+		fetchImpl: typeof fetch,
 	) {
 		this.rpc = new RpcClient({ baseUrl: url, sign, fetchImpl });
 	}

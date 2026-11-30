@@ -18,8 +18,12 @@ process.on("unhandledRejection", (err) => {
 	process.exitCode = 1;
 });
 
-runCli(process.argv.slice(2), process.env, cliPorts()).catch((err) => {
-	console.error("cli Error:", err);
-	console.error(err instanceof Error ? err.stack : err);
-	process.exitCode = 1;
-});
+// The CLI exits once, with the status its run returns, so a run's open servers and timers don't hold the process after it ends.
+runCli(process.argv.slice(2), process.env, cliPorts()).then(
+	(status) => process.exit(status),
+	(err: unknown) => {
+		console.error("cli Error:", err);
+		console.error(err instanceof Error ? err.stack : err);
+		process.exit(1);
+	},
+);

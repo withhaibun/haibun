@@ -2,6 +2,7 @@
  * The files of a repository as git lists them: those it tracks that the working tree holds, and those it doesn't ignore. A check, a
  * rule and the group runner each read a repository through this one listing, so what git ignores is never read.
  */
+import { shellEnvironment } from "../actuality/domains/held-module-options.js";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +14,7 @@ const ROOT = ".";
 /** The environment for a git command that must read the repository of its own working directory: the variables a hook exports make
  *  git read the repository the hook itself runs in, so each git call that reads or builds another repository removes them. */
 export function gitEnv(): NodeJS.ProcessEnv {
-	const env = { ...process.env };
+	const env = { ...shellEnvironment() };
 	for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"]) delete env[name];
 	return env;
 }

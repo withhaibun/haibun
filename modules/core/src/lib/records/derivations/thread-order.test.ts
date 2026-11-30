@@ -24,6 +24,14 @@ describe("records in thread order", () => {
 		expect(ids(records)).toEqual(["c1", "c2", "r", "x"]);
 	});
 
+	it("orders a long thread without reading each record's ancestors, so a page of one long thread orders at once", () => {
+		const length = 50_000;
+		const chain = Array.from({ length }, (_, at) => record(`m${at}`, at, at === 0 ? [] : [`m${at - 1}`]));
+		const ordered = ids(chain);
+		expect(ordered[0]).toBe("m0");
+		expect(ordered.at(-1)).toBe(`m${length - 1}`);
+	});
+
 	it("orders threads of one latest time by their head's id", () => {
 		expect(ids([record("b", 1), record("a", 1)])).toEqual(["a", "b"]);
 	});

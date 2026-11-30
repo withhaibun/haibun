@@ -8,13 +8,14 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { configCredentials } from "./config-credentials.js";
 import { describe, expect, it } from "vitest";
-import { expectWithinBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
+import { expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { defaultFindings } from "./default-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
-import { bareFetchFindings, packageSurfaceFindings, type TPackageSurfaces } from "./package-surfaces.js";
+import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
 import { declaredSources } from "../../steps/root.js";
@@ -84,8 +85,6 @@ export type TRepositoryRules = {
 	/** Each package whose surface the repository closes: the files that import it, the values they import, and the members and options
 	 *  they don't name, such as a library's own HTTP client beside the path the repository guards. */
 	packageSurfaces?: TPackageSurfaces;
-	/** Files under `src/` allowed to call global `fetch`; when set, bare `fetch(` calls elsewhere in `src/` are refused. */
-	fetchAdapters?: readonly string[];
 	/** The roots of the steppers the step rules read. */
 	stepperRoots: readonly string[];
 	/** The steps whose pattern selects what they act on with a word a list operation also uses, each with why it isn't a list's. */
@@ -97,6 +96,8 @@ export type TRepositoryRules = {
 	downstreamNames?: readonly string[];
 	/** The document whose vocabulary table names the terms of the concepts, where the repository holds one. */
 	vocabularyTable?: string;
+	/** The git pathspecs of the configs the repository tracks, each of which leaves a secret's value empty, as the environment sets it. */
+	configFiles: readonly string[];
 	/** Each config the suite that CI runs lists, by its path from the root, which runs without a .env file. */
 	suite: () => readonly string[];
 	/** A config directory the suite lists, which shows the suite is read. */
@@ -158,6 +159,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(files).toEqual(expect.arrayContaining([...rules.codeSamples]));
 			});
 
+			it("leaves a secret's value empty in each tracked config, as the environment sets it", () => {
+				const stated = configCredentials(repository, rules.configFiles).map(({ file, path }) => `${file}: ${path}`);
+				expect(stated, "set each from the environment, and leave its value in the config empty").toEqual([]);
+			});
+
 			it("places each file in a kind position that imports only its row's kinds, apart from what code-kinds.baseline.json records (CR1)", async () => {
 				const fix = `move a file that ${UNPOSITIONED} into its kind's directory, and import only the kinds its row of haibun's docs/architecture.md lists`;
 				await expectWithinBaseline({
@@ -180,15 +186,20 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					expect(privateImportFindings(repository, { sources, packages: rules.packages }, privateModules)).toEqual([]);
 				});
 
-			const { packageSurfaces, fetchAdapters } = rules;
+			const { packageSurfaces } = rules;
 			if (packageSurfaces !== undefined)
 				it("uses each closed package in the files and through the values its surface names, and refuses each member and option its surface refuses", () => {
 					expect(described(packageSurfaceFindings(sources, packageSurfaces)), "use the package through a value its surface lists, in a file it names").toEqual([]);
 				});
-			if (fetchAdapters !== undefined)
-				it("calls fetch only in the adapters fetchAdapters lists", () => {
-					expect(described(bareFetchFindings(sources, fetchAdapters)), "route HTTP requests through the configured adapters instead of calling fetch directly").toEqual([]);
-				});
+			it("uses each I/O primitive only in the adapters that hold it, which only shrink, apart from what io-primitives.baseline.json records (review C3, C7, C10)", async () => {
+				const baselineFile = baseline("io-primitives");
+				const holders = existsSync(baselineFile) ? ioAdaptersIn(readBaseline(baselineFile)) : "";
+				const fix = `route the request, the socket, the process or the thread through an adapter that holds its primitive and states its limits (${holders})`;
+				await expectWithinBaseline({ baselineFile, found: ioPrimitiveFindings(sources), testFile, fix, ...scopedOpt });
+			});
+			it("runs each command as an executable and an argument array, without a shell (review C8, C9)", () => {
+				expect(described(shellCommandFindings(sources)), "spawn or execFile the executable with an argument array, so a path or a name stays one argument").toEqual([]);
+			});
 			const { routeMounters, envReaders, callPrimitives } = rules;
 			it("imports each call primitive only in the boundaries its callPrimitives entry lists", () => {
 				if (scoped === undefined)

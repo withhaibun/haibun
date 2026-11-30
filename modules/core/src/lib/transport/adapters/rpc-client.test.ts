@@ -55,6 +55,17 @@ describe("RpcClient.call", () => {
 		expect(body.under).toEqual([0, 1, 2, 3]);
 	});
 
+	it("calls its fetch without a receiver, as a browser's fetch requires", async () => {
+		const { fetchImpl } = makeFakeFetch([{ ok: true, bodyText: JSON.stringify({ result: 1 }) }]);
+		// A browser's fetch throws "Illegal invocation" where it is called as another object's method.
+		const browserLike: typeof fetch = function (this: unknown, input, init) {
+			if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+			return fetchImpl(input, init);
+		};
+		const client = new RpcClient({ baseUrl: "http://host", fetchImpl: browserLike });
+		expect((await client.call("Stepper-echo", {}, z.object({ result: z.number() }), [0])).result).toBe(1);
+	});
+
 	it("states that a call runs a feature's step, which a remote step's call does and the read of the host's steps doesn't", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([
 			{ ok: true, bodyText: "{}" },

@@ -151,15 +151,28 @@ export function packageLocation(name: string, from: string, fs: Pick<TFileSystem
 	return exportedPath(pkgDir, pkgName, `./${parts.slice(2).join("/")}`, packageJsonAt(pkgDir, fs)?.exports);
 }
 
-export function getModuleLocation(name: string) {
-	if (name.startsWith(".")) {
-		return path.resolve(process.cwd(), name);
-	} else if (namesPackage(name)) {
-		return packageLocation(name, process.cwd(), nodeFS);
-	} else if (name.match(/^[a-zA-Z].*/)) {
-		return path.join(CORE_STEPS_DIR, name);
+/** A core stepper's name, as a config writes one: a word of letters, digits and hyphens, without a path. */
+const CORE_STEPPER_NAME = /^[A-Za-z][A-Za-z0-9-]*$/;
+
+/** Returns why `name` doesn't name a stepper a run loads, or undefined where it does: a package's export, a path within the workspace,
+ *  from the working directory or absolute, or a core stepper's name. A URL and a path outside the workspace are refused before they
+ *  are imported (review C17). */
+export function stepperNameRefusal(name: string, cwd: string, root: string): string | undefined {
+	if (name.startsWith(".") || path.isAbsolute(name)) {
+		const within = path.relative(root, path.resolve(cwd, name));
+		return within.startsWith("..") || path.isAbsolute(within) ? `the stepper ${name} is outside the workspace ${root}; name a stepper within it, or a package's export` : undefined;
 	}
-	return path.resolve(workspaceRoot, name);
+	if (namesPackage(name) || CORE_STEPPER_NAME.test(name)) return undefined;
+	return `${name} doesn't name a stepper: name a package's export such as @haibun/web-playwright, a path from the config's directory such as ./gold-stepper.ts, or a core stepper's name such as variables-stepper`;
+}
+
+/** Returns the file of the stepper `name` names, and throws where `stepperNameRefusal` refuses it. */
+export function getModuleLocation(name: string) {
+	const refusal = stepperNameRefusal(name, process.cwd(), workspaceRoot);
+	if (refusal !== undefined) throw new Error(refusal);
+	if (name.startsWith(".") || path.isAbsolute(name)) return path.resolve(process.cwd(), name);
+	if (namesPackage(name)) return packageLocation(name, process.cwd(), nodeFS);
+	return path.join(CORE_STEPS_DIR, name);
 }
 
 async function getStepper(s: string) {

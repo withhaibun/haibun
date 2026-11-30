@@ -1,0 +1,66 @@
+{
+	"modules/cli/src/adapters/docker-containers.ts": {
+		"uses fetch": 1,
+		"uses node:child_process": 1
+	},
+	"modules/cli/src/adapters/processes.ts": {
+		"uses node:child_process": 1
+	},
+	"modules/cli/src/adapters/suite.ts": {
+		"uses node:child_process": 1
+	},
+	"modules/core/src/lib/adapters/dependency-state.ts": {
+		"uses node:child_process": 1
+	},
+	"modules/core/src/lib/adapters/listed-files.ts": {
+		"uses node:child_process": 1
+	},
+	"modules/core/src/lib/adapters/port-occupant.ts": {
+		"uses fetch": 1
+	},
+	"modules/core/src/lib/transport/adapters/process-fetch.ts": {
+		"uses fetch": 1
+	},
+	"modules/core/src/lib/transport/adapters/rpc-call.ts": {
+		"uses fetch": 2
+	},
+	"modules/core/src/lib/workers/adapters/piscina-pool.ts": {
+		"uses node:worker_threads": 1
+	},
+	"modules/core/src/steps/adapters/speech.ts": {
+		"uses node:child_process": 1
+	},
+	"modules/shu/src/page/adapters/artifact-read.ts": {
+		"uses fetch": 1
+	},
+	"modules/shu/src/page/adapters/live-conduit.ts": {
+		"uses fetch": 1
+	},
+	"modules/shu/src/page/adapters/live-event-stream.ts": {
+		"uses fetch": 1
+	},
+	"modules/shu/src/page/derivations/windowed-source.ts": {
+		"uses fetch": 1
+	},
+	"modules/shu/src/page/graph/adapters/context-document.ts": {
+		"uses fetch": 1
+	},
+	"modules/utils/src/adapters/npm-link.ts": {
+		"uses node:child_process": 1
+	},
+	"modules/utils/src/vcapture/adapters/vcapture.ts": {
+		"uses node:child_process": 1
+	},
+	"modules/web-playwright/src/adapters/page-fetch.ts": {
+		"uses fetch": 1
+	},
+	"modules/web-playwright/src/pipelines/rest.ts": {
+		"uses fetch": 1
+	},
+	"modules/web-server-hono/src/adapters/auth.ts": {
+		"uses fetch": 1
+	},
+	"modules/web-server-hono/src/adapters/recording-relay.ts": {
+		"uses node:http": 1
+	}
+}

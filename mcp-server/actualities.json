@@ -60,20 +60,20 @@
 				"tookMs": 700,
 				"digest": {
 					"mcp-server": "60c19d8afa921fd393a2294b2ac09203be816e7cf4a8a5e2f6e4bf78a85e1e24",
-					"modules/core/src": "39317765e6c950fccd735e6c33fe2136728d64d42ed07bc9a80da039969b096f",
+					"modules/core/src": "a3f38bd92aeab9d4ae660879b4cefcf7b0210a7ab25d7efd65382fc45d3c99f5",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/web-playwright/src": "82e01857417480660a206ed4ccc7ea39b9839bc12a15df4f7bcddde341ba87fb",
-					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+					"modules/web-server-hono/src": "7f86e25080bdc34b99c9a666a6e8644f63088e624c86bd9587bc53cec003a02a"
 				}
 			},
 			"features": {
 				"/features/mcp-client.feature": {
 					"text": "/features/mcp-client",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 600,
 					"steps": 10
 				}
 			}

@@ -1,5 +1,7 @@
 import { MEDIA_TYPE } from "./media-types.js";
 import * as z from "zod";
+import { fromJsonText } from "./json-text.js";
+import { itemAt } from "./item-at.js";
 import type { TSpecl } from "../actuality/domains/actuality.js";
 import type { TWorld, TRuntime, TModuleOptions } from "../actuality/domains/world.js";
 import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, VERDICT } from "./protocol.js";
@@ -347,6 +349,16 @@ export const stringOrError = (val: string) => {
 		return { parseError: `${String(val)} is not defined` };
 	}
 	return { result: val };
+};
+
+/** A command a process runs without a shell: its executable and its arguments, each passed as it is. */
+export type TCommand = { executable: string; args: readonly string[] };
+
+/** Parses an option that names a command, a JSON array of its executable and its arguments, such as `["/app/capture-start.sh"]`. */
+export const commandOrError = (val: string): { result: TCommand } | { parseError: string } => {
+	const parsed = fromJsonText(z.array(z.string().min(1)).min(1)).safeParse(val);
+	if (!parsed.success) return { parseError: `${JSON.stringify(val)} isn't a JSON array of a command's executable and its arguments, such as ["/app/capture-start.sh"]` };
+	return { result: { executable: itemAt(parsed.data, 0), args: parsed.data.slice(1) } };
 };
 
 export const optionOrError = (val: string, options: string[]) => {

@@ -69,6 +69,7 @@ describe("a parameter's domain", () => {
 				individualRefDomain("thing-ref", "thing", z.string(), "a reference to a thing"),
 				{ selectors: ["other"], schema: z.object({ id: z.string() }), description: "another thing" },
 				{ selectors: ["pair"], schema: fromJsonText(z.object({ a: z.number(), b: z.number() })), description: "two numbers" },
+				{ selectors: ["anything"], schema: z.unknown(), takesAny: true, description: "a value of any domain" },
 			],
 		]);
 		for (const variable of variables) await world.shared.set({ ...variable, origin: Origin.var }, PROVENANCE);
@@ -83,6 +84,11 @@ describe("a parameter's domain", () => {
 	it("takes an individual where the domain is a reference to one, as its reference", async () => {
 		const world = await worldWith([{ term: "t", value: { id: "t1", name: "a thing" }, domain: "thing" }]);
 		expect((await populateActionArgs(makeStep("which", "t", "thing-ref", Origin.var), world, [])).which).toEqual({ id: "t1" });
+	});
+
+	it("passes a variable of any domain unchanged to a parameter whose domain takes any value", async () => {
+		const world = await worldWith([{ term: "o", value: { id: "o1" }, domain: "other" }]);
+		expect((await populateActionArgs(makeStep("value", "o", "anything", Origin.var), world, [])).value).toEqual({ id: "o1" });
 	});
 
 	it("refuses a variable of another domain, naming both", async () => {

@@ -6,37 +6,39 @@
  * id, and a thread's records by their own time, oldest first, then by their id. The graph store's statement orders by the same rule.
  */
 import { compareHeld } from "../../steps/domains/quad-types.js";
-import { valueAt } from "../../domains/item-at.js";
+import { itemAt, valueAt } from "../../domains/item-at.js";
+import { stronglyConnected } from "./strongly-connected.js";
 
 /** A record as the order reads it: its id, its time, and the ids of the records of its type its thread edges reach. */
 export type TThreaded = { id: string; time: unknown; parents: readonly string[] };
 
-/** Returns `records` in thread order. */
+/** Returns `records` in thread order, in O(records + thread edges): the strongly connected components of the thread edges hold each
+ *  sink component, whose head is its oldest record, before each component that reaches it, whose head is the oldest head among the
+ *  components it reaches. */
 export function threadOrdered<T extends TThreaded>(records: readonly T[]): T[] {
 	const byId = new Map(records.map((record) => [record.id, record]));
-	const ancestors = new Map(records.map((record) => [record.id, ancestorsOf(record.id, byId)]));
-	const ancestorsOfId = (id: string): Set<string> => valueAt(ancestors, id, "the ancestors of a record");
-	// Whether a record lies in a sink component, read once for each record, since the head of each of its descendants reads it again.
-	const sinks = new Map<string, boolean>();
-	const inSink = (id: string): boolean => {
-		const known = sinks.get(id);
-		if (known !== undefined) return known;
-		const sink = [...ancestorsOfId(id)].every((ancestor) => ancestorsOfId(ancestor).has(id));
-		sinks.set(id, sink);
-		return sink;
-	};
+	const recordOf = (id: string): T => valueAt(byId, id, "a record of the thread");
+	const parentsOf = (id: string): readonly string[] => recordOf(id).parents;
 	const older = (a: T, b: T): number => compareHeld(a.time, b.time) || compareHeld(a.id, b.id);
-	const headOf = new Map(
-		records.map((record) => {
-			const head = [...ancestorsOfId(record.id)]
-				.filter(inSink)
-				.map((id) => valueAt(byId, id, "a record of the thread"))
-				.sort(older)[0];
-			if (head === undefined) throw new Error(`the record ${record.id} doesn't reach a head of its thread, which its own ancestors always hold`);
-			return [record.id, head] as const;
-		}),
+	const oldest = (candidates: T[]): T => itemAt(candidates.sort(older), 0);
+	const components = stronglyConnected(
+		records.map(({ id }) => id),
+		parentsOf,
 	);
-	const headIdOf = (record: T): string => valueAt(headOf, record.id, "the head of a record").id;
+	const componentOf = new Map(components.flatMap((members, at) => members.map((id) => [id, at] as const)));
+	const heads: T[] = [];
+	for (const [at, members] of components.entries()) {
+		const reached = new Set(
+			members.flatMap((id) =>
+				parentsOf(id).flatMap((parent) => {
+					const one = componentOf.get(parent);
+					return one === undefined || one === at ? [] : [one];
+				}),
+			),
+		);
+		heads.push(oldest(reached.size === 0 ? members.map(recordOf) : [...reached].map((one) => itemAt(heads, one))));
+	}
+	const headIdOf = (record: T): string => itemAt(heads, valueAt(componentOf, record.id, "the component of a record")).id;
 	const latest = new Map<string, unknown>();
 	for (const record of records) {
 		const head = headIdOf(record);
@@ -49,18 +51,4 @@ export function threadOrdered<T extends TThreaded>(records: readonly T[]): T[] {
 		const [ta, tb] = [thread(a), thread(b)];
 		return compareHeld(tb.latest, ta.latest) || compareHeld(ta.head, tb.head) || older(a, b);
 	});
-}
-
-/** Returns the ids of the record `id` and every record its thread edges reach among `byId`, each once, so a cycle ends. */
-function ancestorsOf(id: string, byId: ReadonlyMap<string, TThreaded>): Set<string> {
-	const seen = new Set<string>([id]);
-	const waiting = [id];
-	for (let next = waiting.pop(); next !== undefined; next = waiting.pop()) {
-		for (const parent of valueAt(byId, next, "a record of the thread").parents) {
-			if (seen.has(parent) || !byId.has(parent)) continue;
-			seen.add(parent);
-			waiting.push(parent);
-		}
-	}
-	return seen;
 }

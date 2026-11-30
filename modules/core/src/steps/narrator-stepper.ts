@@ -4,7 +4,7 @@ import { resolve } from "path";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { OK, Origin, isPendingScenario } from "../lib/domains/protocol.js";
 import { IHasCycles, IHasOptions, AStepper, TFeatureStep, IStepperCycles, TStartFeature, SCENARIO_HEADING, declareSteps } from "../lib/steps/domains/stepper.js";
-import { actionNotOK, actionOK, getStepperOption, stringOrError } from "../lib/domains/util.js";
+import { actionNotOK, actionOK, commandOrError, getStepperOption, type TCommand } from "../lib/domains/util.js";
 import { narratedAudio } from "./pipelines/narration.js";
 import { hostSpeech } from "./root.js";
 import type { TRenderedAudioMap } from "./ports.js";
@@ -40,19 +40,27 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 	renderedAudio: TRenderedAudioMap = {};
 	readonly speech = hostSpeech();
 	options = {
-		CAPTURE_START: { desc: "Shell command to start screen capture", parse: (input: string) => stringOrError(input), required: false },
-		CAPTURE_STOP: { desc: "Shell command to stop screen capture", parse: (input: string) => stringOrError(input), required: false },
+		CAPTURE_START: {
+			desc: 'The command that starts screen capture, a JSON array of its executable and arguments, such as ["/app/capture-start.sh"]',
+			parse: commandOrError,
+			required: false,
+		},
+		CAPTURE_STOP: {
+			desc: 'The command that stops screen capture, a JSON array of its executable and arguments, such as ["/app/capture-stop.sh"]',
+			parse: commandOrError,
+			required: false,
+		},
 	};
 
 	cycles = cycles(this);
 	steppers: AStepper[] = [];
-	captureStart: string | undefined;
-	captureStop: string | undefined;
+	captureStart: TCommand | undefined;
+	captureStop: TCommand | undefined;
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		this.captureStart = getStepperOption(this, "CAPTURE_START", world.moduleOptions) as string | undefined;
-		this.captureStop = getStepperOption(this, "CAPTURE_STOP", world.moduleOptions) as string | undefined;
+		this.captureStart = getStepperOption(this, "CAPTURE_START", world.moduleOptions) as TCommand | undefined;
+		this.captureStop = getStepperOption(this, "CAPTURE_STOP", world.moduleOptions) as TCommand | undefined;
 	}
 
 	private async rememberAndSay(key: string, value: string, featureStep: TFeatureStep) {

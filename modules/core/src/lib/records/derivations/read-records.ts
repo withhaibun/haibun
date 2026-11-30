@@ -46,7 +46,6 @@ import {
 	AccessQuery,
 	contentFieldsOf,
 	edgeRanges,
-	edgeRel,
 	LinkRelations,
 	isPersisted,
 	sortFieldOf,
@@ -59,6 +58,7 @@ import {
 	type TRecordNamespace,
 	type TRegisteredDomain,
 	type TEditRevisions,
+	declaredEdgeRel,
 } from "../../domains/resources.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { recordIri } from "./record-iri.js";
@@ -137,14 +137,6 @@ export type TReadPage = { limit: number; offset: number } | { perType: number };
 
 const unique = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 
-/** Returns the rel of the edge `field` of `label`: the rel it states, else the rel its field names. Throws where the edge leaves its rel out and its field isn't a known predicate,
- *  as the concern catalog refuses such an edge. */
-function relOfEdge(label: string, field: string, stated: string | undefined): string {
-	const rel = stated ?? edgeRel(field);
-	if (rel === undefined) throw new Error(`persisted domain "${label}" edge "${field}" doesn't have a rel: add it to EdgePredicates or give an explicit rel`);
-	return rel;
-}
-
 /** The read declarations derived from a set of domains, and the count of registrations into the domains when they were derived. */
 const declarationsFor = new WeakMap<Record<string, TRegisteredDomain>, { registration: number; records: TRecordNamespace; declarations: TReadDeclarations }>();
 
@@ -173,7 +165,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 				label,
 				index: domain.topology.index,
 				edges: Object.fromEntries(
-					Object.entries(topologyEdges(domain.topology)).map(([field, edge]) => [field, { rel: relOfEdge(label, field, edge.rel), targets: edgeRanges(edge) }]),
+					Object.entries(topologyEdges(domain.topology)).map(([field, edge]) => [field, { rel: declaredEdgeRel(label, field, edge), targets: edgeRanges(edge) }]),
 				),
 			}),
 			...(heldBy ? { heldBy } : {}),

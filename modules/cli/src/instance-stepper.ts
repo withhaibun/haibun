@@ -23,6 +23,7 @@
  *
  * Runs are held in their own map. endFeature terminates runs under the same condition as instances.
  */
+import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { ACTION_BEGIN, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
@@ -391,7 +392,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// every key this process gave before.
 		this.lastKey = Math.max(this.getWorld().clock.now(), this.lastKey + 1);
 		const naming = { key: String(this.lastKey), hostId };
-		const env = { ...runEnvironment(process.env, port, standing, hostId, this.inheritedOptions()), [KEY_ENV]: naming.key };
+		const env = { ...runEnvironment(shellEnvironment(), port, standing, hostId, this.inheritedOptions()), [KEY_ENV]: naming.key };
 		// A run whose features have a recorded outcome against their present dependencies isn't started, since it would
 		// repeat that outcome. The child records each outcome with the conditions it ran under. verifiedRun computes
 		// those conditions from the environment the child would receive, and looks up an outcome under them.
@@ -572,7 +573,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// The instance receives the launcher's origin alone of this process's variables, so it doesn't read what this process's env states.
 		const passed = launcherPort ? { HAIBUN_ENV: `${LAUNCHED_FROM}=${localOrigin(Number(launcherPort))}` } : {};
 		// An instance serves, so it stays after its features end, as a standing run does.
-		const env = { ...runEnvironment(process.env, port, true, hostId, this.inheritedOptions()), ...passed };
+		const env = { ...runEnvironment(shellEnvironment(), port, true, hostId, this.inheritedOptions()), ...passed };
 		// The child's cwd is its base, since a base's config paths are relative to that base. A launched instance whose
 		// stepper paths resolved against the launcher's directory couldn't load its own steppers. The child ends with this
 		// process: a staying session that ends by signal terminates its children.

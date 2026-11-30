@@ -16,7 +16,8 @@ export function liveEventStream(source: () => TLiveStreamSource, reports: TStrea
 	const ensure = (): SseSubscriber => {
 		if (subscriber) return subscriber;
 		const { url, actualityId, headers, reconnectDelayMs } = source();
-		const made = new SseSubscriber({ url, actualityId, headers, ...(reconnectDelayMs === undefined ? {} : { reconnectDelayMs }) });
+		// The page's own fetch reads its stream from the page's origin.
+		const made = new SseSubscriber({ url, actualityId, headers, fetchImpl: fetch, ...(reconnectDelayMs === undefined ? {} : { reconnectDelayMs }) });
 		made.opened(() => reports.opened());
 		made.disconnected(() => reports.broke());
 		subscriber = made;

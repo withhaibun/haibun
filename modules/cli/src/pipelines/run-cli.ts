@@ -4,7 +4,7 @@
  */
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { holdEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
+import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resources.js";
 import { namesPackage, type TSpecl, type TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
@@ -67,8 +67,9 @@ const OPTION_ONCE = "--once";
 
 /** Runs the command line `args`. Its first word names a suite, whose configs run at once where their ports differ by more than the derived span; a config, which runs from its
  *  own directory with the bases, filter and clears it states; or, after `--config`, the bases a run reads with that config. */
-export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TCliPorts) {
+export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TCliPorts): Promise<number> {
 	const started = process.cwd();
+	holdShellEnvironment(shell);
 	const parsed = processArgs([...args]);
 	const first = parsed.params[0]?.replace(/\/$/, "");
 	const direct = parsed.configLoc === undefined && first !== undefined ? namedConfig(first, ports.fs) : undefined;
@@ -78,17 +79,18 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 			suite = suiteConfigs(direct, ports.fs);
 		} catch (e) {
 			console.error(`\n${CHECK_NO} ${errorDetail(e)}`);
-			process.exit(1);
+			return 1;
 		}
-		if (suite !== undefined) process.exit(await runSuite(String(parsed.params[0]), suite, args, started, shell, ports));
+		if (suite !== undefined) return await runSuite(String(parsed.params[0]), suite, args, started, shell, ports);
 		process.chdir(path.dirname(direct));
 	}
 	if (parsed.list) {
 		console.error(`\n${CHECK_NO} ${OPTION_LIST} prints the configs a suite lists. Name a suite, a JSON file that states "configs".`);
-		process.exit(1);
+		return 1;
 	}
 	const configBases = direct !== undefined ? [path.basename(direct)] : parsed.configLoc ? [parsed.configLoc] : runBases(first, ports.fs);
-	const specl = await getSpeclOrExit(configBases, ports);
+	const specl = await speclOf(configBases, ports);
+	if (typeof specl === "number") return specl;
 	// A direct run reads its bases and filter from its config, and a filter the command line states replaces the config's.
 	const bases = direct === undefined ? runBases(first, ports.fs) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs);
 	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
@@ -98,8 +100,8 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 	if (readsDotenv(specl) && ports.fs.existsSync(DOTENV)) for (const [name, value] of Object.entries(parseEnv(String(ports.fs.readFileSync(DOTENV))))) env[name] ??= value;
 	if (specl.env !== undefined) for (const [name, value] of Object.entries(specl.env)) env[name] ??= value;
 
-	if (parsed.showHelp) return await usageThenExit(specl, ports.steppers);
-	if (parsed.showSteppers) return await showSteppersAndExit(specl, ports.steppers);
+	if (parsed.showHelp) return await usageStatus(specl, ports.steppers);
+	if (parsed.showSteppers) return await showSteppers(specl, ports.steppers);
 
 	let world: TWorld | undefined;
 	let protoOptions: TProtoOptions | undefined;
@@ -161,12 +163,12 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 			// passed without running. A group whose last run failed runs again, so a person can retry a failure whose cause is
 			// outside the sources without changing anything.
 			else if (verification && ports.actualities.outcomeAgainst(verification) === RECORDED_STATUS.completed)
-				return verifiedExit(bases, ports.actualities.lastResultsAgainst(verification));
+				return verified(bases, ports.actualities.lastResultsAgainst(verification));
 		}
 
 		const featuresBackgrounds = await pr.tryPhase("Collector", () => collect(ports, bases, featureFilter, parsed.statements, policyConfig));
 
-		if (parsed.dryRun) return dryRunExit(featuresBackgrounds, policyConfig, featureFilter); // Exits process
+		if (parsed.dryRun) return dryRun(featuresBackgrounds, policyConfig, featureFilter);
 
 		const { moduleOptions } = world;
 		const inherited = unreadInherited(world.options[INHERITED_OPTIONS], specl.moduleOptions, env, moduleOptions);
@@ -193,7 +195,7 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 			else world.eventLogger.warn("dependencies changed while the group ran; actualities.json wasn't updated");
 		}
 
-		await reportAndExit(result, world, protoOptions, ports, loop);
+		return await reported(result, world, protoOptions, ports, loop);
 	} catch (error) {
 		// A PhaseBailError carries a result to report. Any other error ends the process with exit code 1.
 		if (error instanceof PhaseBailError) {
@@ -203,21 +205,18 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 				console.error(`\n${CHECK_NO} ${error.message}`);
 				const failure = error.result.failure;
 				if (failure !== undefined && Object.keys(failure.error.details).length > 0) console.error("Additional details:", failure.error.details);
-				process.exit(1);
+				return 1;
 			}
-			return await reportAndExit(error.result, world, protoOptions, ports, loop);
+			return await reported(error.result, world, protoOptions, ports, loop);
 		}
 
 		const message = PhaseRunner.formatError(error);
-
-		// Tests mock process.exit to throw `exit with code N`. This branch rethrows that error to the test.
-		if (message.startsWith("exit with code ")) throw error;
 
 		// An actuality that ended in an error without a result isn't evidence about the dependency state. Clearing its entry
 		// in the file keeps a later --once run from skipping the group.
 		if (verification) ports.actualities.forgetOutcome(verification);
 		console.error(`\n${CHECK_NO} ${message}`);
-		process.exit(1);
+		return 1;
 	}
 }
 
@@ -232,12 +231,13 @@ function clear(clears: readonly string[], fs: TConfigFiles): void {
 	}
 }
 
-async function showSteppersAndExit(specl: TSpecl, steppers: TCliPorts["steppers"]) {
+/** Lists the steppers a config loads, and returns the exit status 0. */
+async function showSteppers(specl: TSpecl, steppers: TCliPorts["steppers"]): Promise<number> {
 	console.info("Steppers:", JSON.stringify(listedSteppers(createSteppers(await steppers(specl.steppers))), null, 2));
 	console.info(
 		"Write each step as the text after its name. Quote a literal for a {placeholder}, or name a variable that a set step or the environment defines.\nStart a prose line with a capital letter and end it with one of [.!?:;]. ",
 	);
-	process.exit(0);
+	return 0;
 }
 
 /** Returns the policy a run takes, from --run-policy or the RUN_POLICY option, and gives the features the parameters its config
@@ -264,16 +264,18 @@ export function resolveRunPolicy(cliPolicyConfig: TRunPolicyConfig | undefined, 
 	return policyConfig;
 }
 
-/** Reports the recorded pass with each feature's last result and exits with 0, for a group whose dependencies haven't changed since it passed. */
-function verifiedExit(bases: TBase, results: ReturnType<TCliPorts["actualities"]["lastResultsAgainst"]>): never {
+/** Reports the recorded pass with each feature's last result and returns the exit status 0, for a group whose dependencies haven't
+ *  changed since it passed. */
+function verified(bases: TBase, results: ReturnType<TCliPorts["actualities"]["lastResultsAgainst"]>): number {
 	for (const { path: featurePath, steps, tookMs } of results) console.info(`  ${CHECK_YES} ${featurePath} (${steps} steps, ${(tookMs / 1000).toFixed(1)} s)`);
 	console.info(
 		`\n${CHECK_YES} ${bases.join(",")} passed${results.length > 0 ? ` (${results.length} features)` : ""}, and its dependencies haven't changed since then, so it did not run. Run without ${OPTION_ONCE} to run it anyway.\n`,
 	);
-	process.exit(0);
+	return 0;
 }
 
-function dryRunExit(featuresBackgrounds: TFeaturesBackgrounds, policyConfig?: TRunPolicyConfig, featureFilter?: string[]): never {
+/** Lists the features a run would run, and returns the exit status 0. */
+function dryRun(featuresBackgrounds: TFeaturesBackgrounds, policyConfig?: TRunPolicyConfig, featureFilter?: string[]): number {
 	const parts: string[] = [];
 	if (policyConfig) parts.push(`place="${policyConfig.place}" policy=${policyConfig.dirFilters.map((f) => `${f.dir}:${f.access}`).join(",")}`);
 	if (featureFilter?.length) parts.push(`filter=${featureFilter.join(",")}`);
@@ -282,10 +284,11 @@ function dryRunExit(featuresBackgrounds: TFeaturesBackgrounds, policyConfig?: TR
 		console.info(`  ✅ ${f.path}`);
 	}
 	console.info(`\n${featuresBackgrounds.features.length} features\n`);
-	process.exit(0);
+	return 0;
 }
 
-async function reportAndExit(executorResult: TExecutorResult, world: TWorld, protoOptions: TProtoOptions, ports: TCliPorts, loop: TLoopWatch | undefined): Promise<never> {
+/** Reports a run's outcome, and returns its exit status: 0 where it passed, else 1. */
+async function reported(executorResult: TExecutorResult, world: TWorld, protoOptions: TProtoOptions, ports: TCliPorts, loop: TLoopWatch | undefined): Promise<number> {
 	const showSummary = world.eventLogger.suppressConsole;
 	const { featureResults, failure: phaseFailure } = executorResult;
 	// A phase that failed before a feature ran doesn't have features to count or their work on the event loop to state.
@@ -319,7 +322,7 @@ async function reportAndExit(executorResult: TExecutorResult, world: TWorld, pro
 	// Actuality stays to keep what its features started. Where a phase that sets the features up fails, the features don't start,
 	// so the process exits and a launcher that waits on it reads its exit.
 	if (actualityEnded(executorResult.actuality) && staysAfterActuality(protoOptions.options[STAY], executorResult.ok)) await ports.clock.wait(1e9);
-	process.exit(executorResult.ok ? 0 : 1);
+	return executorResult.ok ? 0 : 1;
 }
 
 function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts): TWorld {
@@ -352,21 +355,24 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 	return fullWorld;
 }
 
-async function getSpeclOrExit(bases: TBase, ports: TCliPorts): Promise<TSpecl> {
+/** Returns the config of `bases`, or, where it doesn't read or the command doesn't name a base, the exit status of the usage it prints. */
+async function speclOf(bases: TBase, ports: TCliPorts): Promise<TSpecl | number> {
 	let specl: TSpecl;
 	try {
 		specl = getConfigFromBase(bases, ports.fs);
 	} catch (e: unknown) {
 		const refusal = bases.length < 1 ? "the command doesn't name a base" : `${errorDetail(e)}; the bases are ${bases.join(", ")} in ${process.cwd()}`;
-		return await usageThenExit(getDefaultOptions(), ports.steppers, refusal);
+		return await usageStatus(getDefaultOptions(), ports.steppers, refusal);
 	}
-	if (bases.length < 1) return await usageThenExit(specl, ports.steppers, "the command doesn't name a base");
+	if (bases.length < 1) return await usageStatus(specl, ports.steppers, "the command doesn't name a base");
 	return specl;
 }
-export async function usageThenExit(specl: TSpecl, steppers: TCliPorts["steppers"], message?: string): Promise<never> {
+
+/** Prints the usage, with `message` where a command is refused, and returns the exit status: 1 for a refusal, else 0. */
+export async function usageStatus(specl: TSpecl, steppers: TCliPorts["steppers"], message?: string): Promise<number> {
 	const output = await usage(specl, steppers, message);
 	console[message ? "error" : "info"](output);
-	process.exit(message ? 1 : 0);
+	return message ? 1 : 0;
 }
 
 /** What each option of a run takes and does, which its help states. */
