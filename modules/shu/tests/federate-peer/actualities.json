@@ -88,17 +88,17 @@
 			"actuality": {
 				"text": "modules/shu/tests/federate-peer",
 				"status": "passed",
-				"tookMs": 0,
+				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "38a159068a2b574280622da9a4adb8c77fd9e78b7355c9951ed3e745071072fb",
-					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3",
-					"modules/shu/src": "8d83b3dfa66b9fbdeb34c42558c3a8a36ef6264b5600e29e3a0528dc148c5fb7",
+					"modules/core/src": "f5e0ed890265718c4205883fc39fe10b77c06dc85ed313e3b1d9254876b82776",
+					"modules/domain-storage/src": "0c7b22852e4e257816b59f48f771c59ca22b2ddc38d26e42e7ecfd2500a26093",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95",
+					"modules/shu/src": "509d6204eefda1622c3abad1532273e41159d41c21102bcc32454f01597185ca",
 					"modules/shu/tests/federate-peer": "8a07c8cef89922cca093cbb48b3e132e89dbaa77bcca6a6d94929c7757efd163",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "2bd49c3a67b8815aa941817c01550e1a76d632859f396e00a0206e96f22ee851",
-					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
+					"modules/web-playwright/src": "c4883e146102d698afe5508d642d6eecb09c0ffe2ab00883ac790f1c3629b584",
+					"modules/web-server-hono/src": "a1c8cbca1f2b54b5b905942d286cca5f2cf925593050f2565c64797c3721e530"
 				}
 			},
 			"features": {
@@ -279,15 +279,15 @@
 				"status": "passed",
 				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "38a159068a2b574280622da9a4adb8c77fd9e78b7355c9951ed3e745071072fb",
-					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3",
-					"modules/shu/src": "8d83b3dfa66b9fbdeb34c42558c3a8a36ef6264b5600e29e3a0528dc148c5fb7",
+					"modules/core/src": "f5e0ed890265718c4205883fc39fe10b77c06dc85ed313e3b1d9254876b82776",
+					"modules/domain-storage/src": "0c7b22852e4e257816b59f48f771c59ca22b2ddc38d26e42e7ecfd2500a26093",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95",
+					"modules/shu/src": "509d6204eefda1622c3abad1532273e41159d41c21102bcc32454f01597185ca",
 					"modules/shu/tests/federate-peer": "8a07c8cef89922cca093cbb48b3e132e89dbaa77bcca6a6d94929c7757efd163",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "2bd49c3a67b8815aa941817c01550e1a76d632859f396e00a0206e96f22ee851",
-					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
+					"modules/web-playwright/src": "c4883e146102d698afe5508d642d6eecb09c0ffe2ab00883ac790f1c3629b584",
+					"modules/web-server-hono/src": "a1c8cbca1f2b54b5b905942d286cca5f2cf925593050f2565c64797c3721e530"
 				}
 			},
 			"features": {

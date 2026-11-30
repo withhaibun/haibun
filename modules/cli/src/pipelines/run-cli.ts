@@ -52,7 +52,7 @@ const OPTION_STATEMENT = "--statement";
  *  this option or HAIBUN_ONCE is given. */
 const OPTION_ONCE = "--once";
 
-/** Runs the command line `args`. Its first word names a suite, whose configs run one after another; a config, which runs from its
+/** Runs the command line `args`. Its first word names a suite, whose configs run at once where their ports differ by more than the derived span; a config, which runs from its
  *  own directory with the bases, filter and clears it states; or, after `--config`, the bases a run reads with that config. */
 export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TCliPorts) {
 	const started = process.cwd();
@@ -67,7 +67,7 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 			console.error(`\n${CHECK_NO} ${errorDetail(e)}`);
 			process.exit(1);
 		}
-		if (suite !== undefined) process.exit(await runSuite(String(parsed.params[0]), suite, args, started, ports));
+		if (suite !== undefined) process.exit(await runSuite(String(parsed.params[0]), suite, args, started, shell, ports));
 		process.chdir(path.dirname(direct));
 	}
 	if (parsed.list) {

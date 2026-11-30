@@ -88,6 +88,10 @@ export type TStepperOption = {
 	 * naming the option.
 	 */
 	inherited?: boolean;
+	/** Set where the option states a port the stepper listens on: `unset` is the port it listens on where the option is unset, and is
+	 *  absent where it doesn't listen on a port of its own then. A suite reads it, so its configs that listen on one port run one after
+	 *  another. */
+	port?: { unset?: number };
 	desc: string;
 	parse: (input: string, existing?: TOptionValue) => { parseError?: string; env?: TEnvVariables; result?: TOptionValue };
 };

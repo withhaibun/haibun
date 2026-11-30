@@ -62,26 +62,26 @@
 			"actuality": {
 				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
 				"status": "passed",
-				"tookMs": 1600,
+				"tookMs": 6700,
 				"digest": {
-					"modules/core/src": "7addf8d3cd2377c32792f8a0711749c9a76b2452df9d16a8df26a39cf98e051d",
-					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3",
-					"modules/shu/src": "fa3cb658a65aa564f3e9ae90ab335c53ea6ba163b3ca4859e18a4644314d7122",
+					"modules/core/src": "ade82ea63826150e6b0ab97f768b3727f228c63f679e7bf95d5c07ed296d1c48",
+					"modules/domain-storage/src": "0c7b22852e4e257816b59f48f771c59ca22b2ddc38d26e42e7ecfd2500a26093",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95",
+					"modules/shu/src": "6dcd10232d5d915edb66c94a85e14703d2ec95ed1d363e8f20676dec5e97bc21",
 					"modules/shu/tests-basic-auth": "9a82974b79b8be8391b046d495a505e24923cc2b2ce5b6b63ddcfd18e9f2c7f5",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "2bd49c3a67b8815aa941817c01550e1a76d632859f396e00a0206e96f22ee851",
+					"modules/web-playwright/src": "c4883e146102d698afe5508d642d6eecb09c0ffe2ab00883ac790f1c3629b584",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
+					"modules/web-server-hono/src": "a1c8cbca1f2b54b5b905942d286cca5f2cf925593050f2565c64797c3721e530"
 				}
 			},
 			"features": {
 				"/features/behind-basic-auth.feature.ts": {
 					"text": "A page behind basic auth",
 					"status": "passed",
-					"tookMs": 900,
-					"steps": 252
+					"tookMs": 4400,
+					"steps": 267
 				}
 			}
 		},

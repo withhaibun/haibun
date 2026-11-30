@@ -8,6 +8,7 @@ import type { ChildProcess } from "node:child_process";
 import type nodeFS from "node:fs";
 import type { getSteppers, TFileSystem } from "@haibun/core/lib/adapters/workspace-lib.js";
 import type { TClock, TFeatureSource } from "@haibun/core/lib/actuality/ports.js";
+import type { TStepperEntry } from "@haibun/core/lib/actuality/domains/actuality.js";
 import type { IPrompter } from "@haibun/core/lib/prompts/ports.js";
 import type { TEventSink } from "@haibun/core/lib/steps/ports.js";
 import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js";
@@ -44,8 +45,14 @@ export type TCliPorts = {
 	eventLoop: typeof watchEventLoop;
 };
 
-/** A run of one config of a suite, by the arguments of its command line, from a directory, which returns its exit code. */
-export type TSuite = { run(args: readonly string[], cwd: string): Promise<number> };
+/** The runs of a suite's configs: a run of one config, by the arguments of its command line, from a directory, with each line of its
+ *  output marked with its label, which returns its exit code; how many lanes run at once on this host; and each option that the
+ *  steppers a config lists declare as a port, with the port a stepper listens on where the option is unset. */
+export type TSuite = {
+	run(args: readonly string[], cwd: string, label: string): Promise<number>;
+	concurrency: number;
+	portOptions(steppers: readonly TStepperEntry[]): Promise<{ option: string; unset?: number }[]>;
+};
 
 /** The hosts a supervisor calls: one handshake attempt with an instance, and the steps of a host, each call signed through `sign`. */
 export type THosts = { begin(origin: string): Promise<THandshake>; steps(origin: string, sign: TRequestSigner): TRemoteSteps };

@@ -1,5 +1,5 @@
 {
-	"description": "The configs that run without a service or a model, in the order they run, which npm run test:e2e and CI run. tests-profile/config.json fills the profile that config-reopened.json reads.",
+	"description": "The configs that run without a service or a model, which npm run test:e2e and CI run. The configs of one directory run in the order listed, so tests-profile/config.json fills the profile that config-reopened.json reads.",
 	"configs": [
 		"config.agents.json",
 		"e2e-tests/capability",

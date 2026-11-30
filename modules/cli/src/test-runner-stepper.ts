@@ -241,6 +241,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			parse: (input: string) => intOrError(input),
 		},
 		RUN_PORT: {
+			port: {},
 			desc: "port a test run's own web server binds, so the test run doesn't bind the same default port as another process. The default is zero, which binds the ports the test run's features declare. A suite that asserts a default port requires zero",
 			parse: (input: string) => intOrError(input),
 		},

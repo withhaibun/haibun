@@ -271,8 +271,8 @@
 				"tookMs": 100,
 				"digest": {
 					"e2e-tests/policy-test": "e6ec54312998105c552f294129c6626950952c0ef7c0f95b2b3f54271b63c3b4",
-					"modules/core/src": "4b301d5168cf86c9dfeab9623e608248658cbf2469df27d7054b65f91f1f7c7c",
-					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3"
+					"modules/core/src": "6cc70163dc26d1fb650c805adb1f9fad7a8933606080529190b99238876bef80",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95"
 				}
 			},
 			"features": {
@@ -405,6 +405,33 @@
 					"e2e-tests/policy-test": "926b6ca236fb5c169cbd325b1a019947d5e11622ce559212af1fad0aaa6146d6",
 					"modules/core/src": "12b5b92cc80fa242c63090d5469afe9d906058fbd63746d89864490516767199",
 					"modules/logic/src": "3e66c016e999b0024eadbd5fcbbcdff9a216577f85277299928a1c4e17eb6296"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 11
+				}
+			}
+		},
+		"57d7c16b6b057e9f": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"e2e-tests/policy-test": "e6ec54312998105c552f294129c6626950952c0ef7c0f95b2b3f54271b63c3b4",
+					"modules/core/src": "22bea68a71a954503fa4f757dac11e2210179f3d1f5498469b6b46020cec8236",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95"
 				}
 			},
 			"features": {
@@ -805,8 +832,8 @@
 				"tookMs": 100,
 				"digest": {
 					"e2e-tests/policy-test": "e6ec54312998105c552f294129c6626950952c0ef7c0f95b2b3f54271b63c3b4",
-					"modules/core/src": "4b301d5168cf86c9dfeab9623e608248658cbf2469df27d7054b65f91f1f7c7c",
-					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3"
+					"modules/core/src": "6cc70163dc26d1fb650c805adb1f9fad7a8933606080529190b99238876bef80",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95"
 				}
 			},
 			"features": {
@@ -1008,8 +1035,8 @@
 				"tookMs": 100,
 				"digest": {
 					"e2e-tests/policy-test": "e6ec54312998105c552f294129c6626950952c0ef7c0f95b2b3f54271b63c3b4",
-					"modules/core/src": "f40ae7f53a6cdb36f8176046498909ba39af95dce02e1531c94cb098f6e1a115",
-					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3"
+					"modules/core/src": "c3e755db7792d3666286af611a8049880bf67fdfd6b16a1118b07e3dbd8f7acc",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95"
 				}
 			},
 			"features": {
@@ -1037,6 +1064,84 @@
 					"e2e-tests/policy-test": "926b6ca236fb5c169cbd325b1a019947d5e11622ce559212af1fad0aaa6146d6",
 					"modules/core/src": "144c5b80e9247c0f3eac47929cda9efda9caf5b55d74d7c8fe82bb34254345ca",
 					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 12
+				}
+			}
+		},
+		"df792b75cac2f8f4": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"e2e-tests/policy-test": "e6ec54312998105c552f294129c6626950952c0ef7c0f95b2b3f54271b63c3b4",
+					"modules/core/src": "22bea68a71a954503fa4f757dac11e2210179f3d1f5498469b6b46020cec8236",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95"
+				}
+			},
+			"features": {
+				"/features/api/a_profile.feature": {
+					"text": "/features/api/a_profile",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/api/w_create.feature": {
+					"text": "/features/api/w_create",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/smoke/a_auth_check.feature": {
+					"text": "/features/smoke/a_auth_check",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 11
+				},
+				"/features/smoke/w_write_check.feature": {
+					"text": "/features/smoke/w_write_check",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 2
+				}
+			}
+		},
+		"e373e54eb34390eb": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 0,
+				"digest": {
+					"e2e-tests/policy-test": "e6ec54312998105c552f294129c6626950952c0ef7c0f95b2b3f54271b63c3b4",
+					"modules/core/src": "5fbdf296485b6f123231f7f02a8a40a6cf6e301e13fca5d3777510424849e374",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95"
 				}
 			},
 			"features": {

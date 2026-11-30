@@ -27,7 +27,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 
 	options = {
 		MCP_PATH: { desc: `Path for MCP endpoint, ${MCP_PATH} where unset`, parse: (p: string) => stringOrError(p) },
-		PORT: { desc: "Port to listen on (overrides WebServer default)", parse: (p: string) => stringOrError(p) },
+		PORT: { desc: "Port to listen on (overrides WebServer default)", port: {}, parse: (p: string) => stringOrError(p) },
 	};
 
 	cycles = {

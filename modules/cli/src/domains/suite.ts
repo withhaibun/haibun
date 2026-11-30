@@ -12,3 +12,15 @@ export const OPTION_LIST = "--list";
 export const SUITE_KEY = "configs";
 
 export const SuiteSchema = z.object({ [SUITE_KEY]: z.array(z.string()).min(1) });
+
+/** The configs of a suite that run one after another, in the order the suite lists them, and the ports they open. A suite runs
+ *  its lanes at once. The configs of one directory share their actualities file and their captures, and a later one can read what an
+ *  earlier one wrote, so they form one lane. */
+export type TLane = { configs: string[]; ports: readonly number[] };
+
+/** How far above a stated port a config's features listen. A feature derives the ports of the instances and the containers it starts
+ *  from its own port, up to 20 above it (a federation's peer instances and their containers). */
+export const DERIVED_PORT_SPAN = 21;
+
+/** Whether two lanes can open one port, so they run one after the other. */
+export const lanesCollide = (a: TLane, b: TLane): boolean => a.ports.some((port) => b.ports.some((other) => Math.abs(port - other) < DERIVED_PORT_SPAN));

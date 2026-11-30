@@ -66,7 +66,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	cycles: IStepperCycles = cycles(this);
 
 	options = {
-		PORT: { desc: `Change web server port from ${DEFAULT_PORT}`, parse: (port: string) => intOrError(port) },
+		PORT: { desc: `Change web server port from ${DEFAULT_PORT}`, port: { unset: DEFAULT_PORT }, parse: (port: string) => intOrError(port) },
 		INTERFACE: { desc: "Change web server interface from default (127.0.0.1). e.g. 0.0.0.0", parse: (input: string) => ({ result: input }) },
 		ORIGINS: {
 			desc: "Each address of the server, with its scheme, comma-separated, such as https://example.org. The server serves a request addressed to the host of one of these, and in development also to a loopback name; a proxy's forwarded host is read only where it names one, and /mcp allows a cross-origin call from a page served at one. Required in production (NODE_ENV=production)",

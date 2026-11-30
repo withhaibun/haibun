@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vitest } from "vitest";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { fileSystem } from "../adapters/processes.js";
@@ -17,13 +17,49 @@ function aSuite(configs: unknown = ["tests", "profile/config-reopened.json"]): s
 	return root;
 }
 
-/** A run of each config, which records its arguments and directory and fails with 3 for each config `failing` names. */
-const runs = (ran: string[], failing: readonly string[] = []): TSuite => ({
-	run: (args, cwd) => {
-		ran.push(`${cwd}: ${args.join(" ")}`);
-		return Promise.resolve(failing.some((config) => args[0]?.endsWith(config)) ? 3 : 0);
-	},
-});
+/** The option that states the port a test stepper opens. */
+const PORT_OPTION = "HAIBUN_O_TESTSTEPPER_PORT";
+/** The port the test stepper listens on where its option is unset. */
+const DEFAULT_PORT = 8000;
+
+/** The runs of a suite's configs, `concurrency` at once, whose steppers each declare PORT_OPTION. Each run records its arguments and
+ *  directory, holds until the test releases it, and fails with 3 for each config `failing` names. */
+function runs(ran: string[], { failing = [], concurrency = 1 }: { failing?: readonly string[]; concurrency?: number } = {}) {
+	const started: { config: string; release: () => void }[] = [];
+	const suite: TSuite = {
+		run: (args, cwd) => {
+			ran.push(`${cwd}: ${args.join(" ")}`);
+			const config = String(args[0]);
+			return new Promise((resolve) => started.push({ config, release: () => resolve(failing.some((named) => config.endsWith(named)) ? 3 : 0) }));
+		},
+		concurrency,
+		portOptions: () => Promise.resolve([{ option: PORT_OPTION, unset: DEFAULT_PORT }]),
+	};
+	/** Releases each run that has started and not ended, until the suite ends. */
+	const releasing = async <T>(running: Promise<T>): Promise<T> => {
+		let ended = false;
+		const result = running.finally(() => {
+			ended = true;
+		});
+		while (!ended) {
+			await new Promise((resolve) => setImmediate(resolve));
+			started.splice(0).forEach(({ release }) => release());
+		}
+		return result;
+	};
+	return { suite, started, releasing };
+}
+
+/** A directory of configs, each by its path with the port it states, or without a port where the value is undefined. */
+function configsWithPorts(ports: Record<string, number | undefined>): string {
+	const root = testTempDir("suite-ports-");
+	for (const [config, port] of Object.entries(ports)) {
+		const file = join(root, config.endsWith(".json") ? config : join(config, "config.json"));
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, JSON.stringify({ steppers: [], ...(port === undefined ? {} : { moduleOptions: { [PORT_OPTION]: String(port) } }) }));
+	}
+	return root;
+}
 
 describe("a suite", () => {
 	it("is a JSON file that states configs, each by its path from the suite's directory, and any other file a command names first is a config", () => {
@@ -41,23 +77,85 @@ describe("a suite", () => {
 		expect(() => suiteConfigs(join(aSuite(["tests", "absent"]), "e2e.json"), fileSystem)).toThrow(/lists .*absent, which doesn't name a config/);
 	});
 
-	it("runs each config in the order it lists, from the command's directory, with the filter and options the command gives", async () => {
+	it("runs each config with the filter and options the command gives, from the command's directory", async () => {
 		const ran: string[] = [];
+		const root = configsWithPorts({ tests: 8100 });
+		const { suite, releasing } = runs(ran);
 		const args = ["--once", "e2e.json", "agent-", "--with-steppers=debugger-stepper"];
-		expect(await runSuite("e2e.json", ["tests", "profile/config-reopened.json"], args, "/from", { suite: runs(ran) })).toBe(0);
-		expect(ran).toEqual(["/from: tests --once agent- --with-steppers=debugger-stepper", "/from: profile/config-reopened.json --once agent- --with-steppers=debugger-stepper"]);
+		expect(await releasing(runSuite("e2e.json", [join(root, "tests")], args, root, {}, { fs: fileSystem, suite }))).toBe(0);
+		expect(ran).toEqual([`${root}: ${join(root, "tests")} --once agent- --with-steppers=debugger-stepper`]);
 	});
 
-	it("stops at the first config that fails, with its code", async () => {
+	it("runs configs whose ports differ by more than the derived span at once, up to its concurrency, and the configs of one directory in the order it lists", async () => {
+		const root = configsWithPorts({ a: 8100, b: 8200, "c/config.json": 8300, "c/config-reopened.json": 8300, d: 8400 });
+		const configs = ["a", "b", "c/config.json", "c/config-reopened.json", "d"].map((config) => join(root, config));
 		const ran: string[] = [];
-		expect(await runSuite("e2e.json", ["tests", "profile/config-reopened.json"], ["e2e.json"], "/from", { suite: runs(ran, ["tests"]) })).toBe(3);
-		expect(ran).toEqual(["/from: tests"]);
+		const { suite, started } = runs(ran, { concurrency: 3 });
+		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite });
+		await vitest.waitFor(() => expect(started.map(({ config }) => config)).toEqual([configs[0], configs[1], configs[2]]));
+		started.splice(0).forEach(({ release }) => release());
+		await vitest.waitFor(() => expect(started.map(({ config }) => config)).toEqual([configs[3], configs[4]]));
+		started.splice(0).forEach(({ release }) => release());
+		expect(await running).toBe(0);
+	});
+
+	it("runs lanes one after another where a port lies within the derived span of another, the default of an unset option included", async () => {
+		const root = configsWithPorts({ a: 8100, b: 8120, c: undefined, d: 8010 });
+		const configs = ["a", "b", "c", "d"].map((config) => join(root, config));
+		const ran: string[] = [];
+		const { suite, started } = runs(ran, { concurrency: 1 + configs.length });
+		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite });
+		const [a, b, c, d] = configs;
+		await vitest.waitFor(() =>
+			expect(
+				started.map((run) => run.config),
+				"b lies within the span of a, and d within the span of c's default",
+			).toEqual([a, c]),
+		);
+		started.splice(0).forEach(({ release }) => release());
+		await vitest.waitFor(() => expect(started.map((run) => run.config)).toEqual([b, d]));
+		started.splice(0).forEach(({ release }) => release());
+		expect(await running).toBe(0);
+	});
+
+	it("reads a port the environment states for every config, so the configs run one after another", async () => {
+		const root = configsWithPorts({ a: 8100, b: 8200 });
+		const ran: string[] = [];
+		const { suite, started } = runs(ran, { concurrency: 2 });
+		const running = runSuite("e2e.json", [join(root, "a"), join(root, "b")], ["e2e.json"], root, { [PORT_OPTION]: "8300" }, { fs: fileSystem, suite });
+		await vitest.waitFor(() => expect(started).toHaveLength(1));
+		started.splice(0).forEach(({ release }) => release());
+		await vitest.waitFor(() => expect(started).toHaveLength(1));
+		started.splice(0).forEach(({ release }) => release());
+		expect(await running).toBe(0);
+	});
+
+	it("doesn't start a further config after one fails, and returns its code once the running configs end", async () => {
+		const root = configsWithPorts({ a: 8100, b: 8100, c: 8300 });
+		const ran: string[] = [];
+		const { suite, releasing } = runs(ran, { failing: ["a"] });
+		const error = vitest.spyOn(console, "error").mockImplementation(() => undefined);
+		expect(
+			await releasing(
+				runSuite(
+					"e2e.json",
+					["a", "b", "c"].map((config) => join(root, config)),
+					["e2e.json"],
+					root,
+					{},
+					{ fs: fileSystem, suite },
+				),
+			),
+		).toBe(3);
+		expect(ran).toEqual([`${root}: ${join(root, "a")}`]);
+		expect(error).toHaveBeenCalledWith(expect.stringContaining(`${join(root, "a")} ended with 3`));
+		error.mockRestore();
 	});
 
 	it("prints the configs it lists as a JSON array with --list, in place of running them", async () => {
 		const ran: string[] = [];
 		const info = vitest.spyOn(console, "info").mockImplementation(() => undefined);
-		expect(await runSuite("e2e.json", ["tests", "profile/config-reopened.json"], ["e2e.json", "--list"], "/from", { suite: runs(ran) })).toBe(0);
+		expect(await runSuite("e2e.json", ["tests", "profile/config-reopened.json"], ["e2e.json", "--list"], "/from", {}, { fs: fileSystem, suite: runs(ran).suite })).toBe(0);
 		expect(info).toHaveBeenCalledWith('["tests","profile/config-reopened.json"]');
 		expect(ran).toEqual([]);
 		info.mockRestore();

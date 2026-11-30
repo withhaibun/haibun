@@ -1,14 +1,15 @@
 /**
- * A suite's run: `haibun-cli suite.json [filter]` runs each config the suite lists in the order it lists them, each in its own
- * process with the command's feature filter and options, and stops at the first that fails. `--list` prints the configs instead.
+ * A suite's run: `haibun-cli suite.json [filter]` runs each config the suite lists, each in its own process with the command's feature
+ * filter and options. Configs whose ports differ by more than the derived span run at once, and the configs of one directory run in
+ * the order the suite lists them. After a config fails, the suite doesn't start a further config. `--list` prints the configs instead.
  */
 import path from "node:path";
 import { z } from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CLI } from "../domains/help.js";
-import { OPTION_LIST, SUITE_KEY, SuiteSchema } from "../domains/suite.js";
-import type { TCliPorts, TConfigFiles } from "../ports.js";
-import { configFileFrom, namedConfig } from "./specl.js";
+import { lanesCollide, OPTION_LIST, SUITE_KEY, SuiteSchema, type TLane } from "../domains/suite.js";
+import type { TCliPorts, TConfigFiles, TSuite } from "../ports.js";
+import { configFileFrom, getConfigFromBase, namedConfig } from "./specl.js";
 
 /** Returns the configs the suite `file` lists, each by its path from the working directory, or undefined where `file` is a config:
  *  a file that isn't JSON, or a JSON file without a `configs` key. Throws where the file doesn't parse, where its `configs` isn't a
@@ -30,24 +31,106 @@ export function suiteConfigs(file: string, fs: TConfigFiles): string[] | undefin
 	return configs;
 }
 
-/** Runs each config of the suite `suite` names, in the order `configs` lists them, as `haibun-cli config` with the other words and
- *  options of `args`, from `cwd`, the starting directory of the command. Returns the exit code of the first that fails, or 0 where each
- *  passes. With `--list`, it prints the configs as a JSON array in place of running them. */
-export async function runSuite(suite: string, configs: readonly string[], args: readonly string[], cwd: string, { suite: runs }: Pick<TCliPorts, "suite">): Promise<number> {
+/** Returns each directory's configs as a lane, in the order the suite lists them, with the ports they listen on: each port option that
+ *  the steppers of a config, or of a config under its directory such as an instance its features launch, declare, as the environment or
+ *  the config states it, or the port the stepper listens on where the option is unset. Throws where a port option doesn't state a port. */
+function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite }: Pick<TCliPorts, "fs" | "suite">): Promise<TLane[]> {
+	const byDirectory = new Map<string, string[]>();
+	for (const config of configs) {
+		const directory = path.dirname(configFileFrom([config], fs));
+		const held = byDirectory.get(directory);
+		if (held === undefined) byDirectory.set(directory, [config]);
+		else held.push(config);
+	}
+	return Promise.all(
+		[...byDirectory].map(async ([directory, laneConfigs]) => {
+			const files = [...new Set([...laneConfigs.map((config) => configFileFrom([config], fs)), ...configsUnder(directory, fs)])];
+			const ports = await Promise.all(
+				files.map(async (file) => {
+					const { steppers, moduleOptions } = getConfigFromBase([file], fs);
+					return (await suite.portOptions(steppers)).flatMap(({ option, unset }) => {
+						const stated = env[option] ?? moduleOptions?.[option];
+						if (stated === undefined) return unset === undefined ? [] : [unset];
+						const port = Number(stated);
+						if (!Number.isInteger(port) || port <= 0) throw new Error(`${file} states ${option} "${stated}", which isn't a port. State a positive integer.`);
+						return [port];
+					});
+				}),
+			);
+			return { configs: laneConfigs, ports: ports.flat() };
+		}),
+	);
+}
+
+/** The directories a search for configs doesn't enter: installed packages, builds and captures. */
+const NOT_CONFIGS = new Set(["node_modules", "build", "capture"]);
+/** A config's file, by its name. */
+const CONFIG_FILE = /^config.*\.json$/;
+/** Each config file in the directories under `directory`. */
+const configsUnder = (directory: string, fs: TConfigFiles): string[] =>
+	fs
+		.readdirSync(directory, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory() && !NOT_CONFIGS.has(entry.name))
+		.flatMap((entry) => {
+			const under = path.join(directory, entry.name);
+			return [
+				...fs
+					.readdirSync(under)
+					.filter((name) => CONFIG_FILE.test(String(name)))
+					.map((name) => path.join(under, String(name))),
+				...configsUnder(under, fs),
+			];
+		});
+
+/** Runs a lane's configs one after another as `haibun-cli config` with `rest`, and returns the first that fails with its code. */
+async function runLane(suite: string, lane: TLane, rest: readonly string[], cwd: string, runs: TSuite): Promise<{ config: string; code: number } | undefined> {
+	for (const config of lane.configs) {
+		console.info(`\n${suite}: ${config}`);
+		const code = await runs.run([config, ...rest], cwd, `[${config}]`);
+		if (code !== 0) return { config, code };
+	}
+	return undefined;
+}
+
+/** Runs each config of the suite `suite` names as `haibun-cli config` with the other words and options of `args`, from `cwd`, the
+ *  starting directory of the command. The suite's lanes run at once, as many as the host's processors hold, where their ports differ
+ *  by more than the derived span, and each lane runs its configs in the order the suite lists them. After a config fails, the suite
+ *  doesn't start a further lane, and returns the code of the first that failed once the running lanes end. Returns 0 where each passes. With `--list`, it prints the
+ *  configs as a JSON array in place of running them. */
+export async function runSuite(
+	suite: string,
+	configs: readonly string[],
+	args: readonly string[],
+	cwd: string,
+	env: NodeJS.ProcessEnv,
+	ports: Pick<TCliPorts, "fs" | "suite">,
+): Promise<number> {
 	if (args.includes(OPTION_LIST)) {
 		console.info(JSON.stringify(configs));
 		return 0;
 	}
 	const named = args.indexOf(suite);
 	const rest = args.filter((_, at) => at !== named);
-	for (const config of configs) {
-		console.info(`\n${suite}: ${config}`);
-		const code = await runs.run([config, ...rest], cwd);
-		if (code !== 0) {
-			console.error(`\n${suite}: ${config} ended with ${code}. Fix it, then run: ${CLI} ${config}`);
-			return code;
+	const waiting = await lanesOf(configs, env, ports);
+	const running = new Map<TLane, Promise<void>>();
+	const failed: { config: string; code: number }[] = [];
+	while (running.size > 0 || (waiting.length > 0 && failed.length === 0)) {
+		for (const lane of [...waiting]) {
+			if (failed.length > 0 || running.size >= ports.suite.concurrency || [...running.keys()].some((other) => lanesCollide(lane, other))) continue;
+			waiting.splice(waiting.indexOf(lane), 1);
+			running.set(
+				lane,
+				runLane(suite, lane, rest, cwd, ports.suite).then((ended) => {
+					if (ended !== undefined) failed.push(ended);
+					running.delete(lane);
+				}),
+			);
 		}
+		await Promise.race(running.values());
 	}
+	for (const { config, code } of failed) console.error(`\n${suite}: ${config} ended with ${code}. Fix it, then run: ${CLI} ${config}`);
+	const [first] = failed;
+	if (first !== undefined) return first.code;
 	console.info(`\n${suite}: each of ${configs.length} configs passed.`);
 	return 0;
 }
