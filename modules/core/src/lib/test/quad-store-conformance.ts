@@ -197,6 +197,15 @@ export function describeQuadStore(
 			expect(await store.get("x", "content", OTHER)).toBe("in the second");
 		});
 
+		it("reads a record's value from its own graph where the predicate's quads across graphs are fewer than the record's quads", async () => {
+			// The record in the first graph holds more quads than the predicate holds across both graphs, so an engine that reads
+			// through the smallest index reads the predicate's, which holds the second graph's newer quad of the same subject.
+			await store.merge({ "@type": GRAPH, id: "y", generatedAtTime: CREATED_AT, content: "in the first", author: "did:example:a", status: "open" });
+			await store.merge({ "@type": OTHER, id: "y", generatedAtTime: CREATED_AT, content: "in the second" });
+			expect(await store.get("y", "content", GRAPH)).toBe("in the first");
+			expect((await store.query({ subject: "y", predicate: "content", namedGraph: GRAPH })).map(({ object }) => object)).toEqual(["in the first"]);
+		});
+
 		it("returns undefined and an empty list for a subject it doesn't hold", async () => {
 			expect(await store.get("missing", "content", GRAPH)).toBeUndefined();
 			expect(await store.query({ subject: "missing", namedGraph: GRAPH })).toEqual([]);
