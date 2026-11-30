@@ -120,7 +120,8 @@ export class QuadGraphModel {
 				clusterByType.set(q.namedGraph, cluster);
 				sampledByType.set(q.namedGraph, new Set());
 			}
-			const sampled = sampledByType.get(q.namedGraph) ?? new Set<string>();
+			const sampled = sampledByType.get(q.namedGraph);
+			if (sampled === undefined) throw new Error(`the graph model doesn't hold a sampled set for ${q.namedGraph}, which it sets with the type's cluster`);
 			const known = sampled.has(q.subject) || this.pinned.has(q.subject);
 			if (!known) {
 				const subjectKey = `${q.namedGraph}|${q.subject}`;
@@ -182,7 +183,9 @@ export class QuadGraphModel {
 		for (const subject of touched) {
 			const subjectQuads = quadsBySubject.get(subject);
 			if (!subjectQuads) continue;
-			const type = subjectQuads[0]?.namedGraph ?? "";
+			const [first] = subjectQuads;
+			if (first === undefined) throw new Error(`the graph model holds an empty list of the quads of ${subject}, which it lists only with a quad`);
+			const type = first.namedGraph;
 			const cluster = this.clusters.find((c) => c.type === type);
 			if (!cluster) continue;
 			const titled = cluster.displayLabels[subject];

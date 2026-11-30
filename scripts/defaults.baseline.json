@@ -3,7 +3,6 @@
 		"fills a falsy value with a constant through ||": 1
 	},
 	"modules/cli/src/test-runner-stepper.ts": {
-		"fills an absent value with a constant through ??": 1,
 		"states a parameter's default value": 1
 	},
 	"modules/core/src/lib/adapters/dependency-state.ts": {
@@ -13,7 +12,7 @@
 		"fills a falsy value with a constant through ||": 1
 	},
 	"modules/core/src/lib/derivations/quad-graph-model.ts": {
-		"fills an absent value with a constant through ??": 4
+		"fills an absent value with a constant through ??": 2
 	},
 	"modules/core/src/lib/domains/actions.ts": {
 		"states a parameter's default value": 1
@@ -33,13 +32,10 @@
 		"states a parameter's default value": 4
 	},
 	"modules/core/src/lib/domains/hypermedia.ts": {
-		"fills a falsy value with a constant through ||": 2,
-		"fills an absent value with a constant through ??": 10,
+		"fills a falsy value with a constant through ||": 1,
+		"fills an absent value with a constant through ??": 5,
 		"states a parameter's default value": 1,
 		"states a schema's default value through .default()": 5
-	},
-	"modules/core/src/lib/domains/media-fragments.ts": {
-		"fills an absent value with a constant through ??": 2
 	},
 	"modules/core/src/lib/domains/media-object.ts": {
 		"fills an absent value with a constant through ??": 2
@@ -86,7 +82,7 @@
 		"fills a falsy value with a constant through ||": 1
 	},
 	"modules/core/src/steps/variables-stepper.ts": {
-		"fills an absent value with a constant through ??": 4
+		"fills an absent value with a constant through ??": 1
 	},
 	"modules/core/src/steps/wayfare-stepper.ts": {
 		"fills an absent value with a constant through ??": 1

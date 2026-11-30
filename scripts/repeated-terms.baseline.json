@@ -63,7 +63,7 @@
 		"writes a term more than once in place of a constant": 1
 	},
 	"modules/core/src/lib/domains/hypermedia.ts": {
-		"writes a term more than once in place of a constant": 9
+		"writes a term more than once in place of a constant": 8
 	},
 	"modules/core/src/lib/domains/lists.ts": {
 		"writes a term more than once in place of a constant": 1

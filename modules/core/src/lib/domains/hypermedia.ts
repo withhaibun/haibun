@@ -788,7 +788,17 @@ const TYPE_KINDS: Record<string, { zod: () => z.ZodType; sql: string }> = /* @__
 	[XSD_DATE]: { zod: () => z.string(), sql: "TIMESTAMP" },
 	[XSD_DATE_TIME]: { zod: () => z.string(), sql: "TIMESTAMP" },
 }))();
-const kindOf = (typeHint?: string) => (typeHint && TYPE_KINDS[typeHint]) || { zod: () => z.string(), sql: "TEXT" };
+/** The kind of a field a declaration states by its XSD `@type`: a string where it leaves `@type` out. Throws for a type TYPE_KINDS doesn't
+ *  store, which a misspelled `@type` would otherwise store as text. */
+const kindOf = (typeHint?: string) => {
+	if (typeHint === undefined) return STRING_KIND;
+	const kind = TYPE_KINDS[typeHint];
+	if (kind === undefined)
+		throw new Error(`@type ${typeHint} isn't one of the XSD types a declaration stores (${Object.keys(TYPE_KINDS).join(", ")}); name one, or leave @type out`);
+	return kind;
+};
+/** The kind of a field a declaration doesn't type. */
+const STRING_KIND = { zod: () => z.string(), sql: "TEXT" };
 
 /**
  * Build a persisted domain's topology + schema from a JSON-LD `@context` (inverse of the emission above).
@@ -799,7 +809,7 @@ const kindOf = (typeHint?: string) => (typeHint && TYPE_KINDS[typeHint]) || { zo
  * declared in `declaredIn`.
  */
 export function hypermediaDomainFromContext(domainName: string, doc: THypermediaContext, declaredIn: string): { topology: THypermediaTopology; schema: z.ZodType } {
-	const ctx = doc["@context"] ?? {};
+	const ctx = doc["@context"];
 	const properties: Record<string, TRel> = {};
 	const edges: Record<string, { range: string; rel: TRel }> = {};
 	const fields: Record<string, z.ZodType> = {};
@@ -832,7 +842,13 @@ export function hypermediaDomainFromContext(domainName: string, doc: THypermedia
 		sqlKinds.generatedAtTime = "TIMESTAMP";
 	}
 	const queryable = doc["@queryable"] ?? [];
-	const sortColumns = Object.fromEntries(queryable.map((f) => [f, sqlKinds[f] ?? "TEXT"]));
+	const sortColumns = Object.fromEntries(
+		queryable.map((f) => {
+			const kind = sqlKinds[f];
+			if (kind === undefined) throw new Error(`set of ${domainName}: @queryable names ${f}, which its @context doesn't declare; declare it, or remove it from @queryable`);
+			return [f, kind];
+		}),
+	);
 	const topology: THypermediaTopology = {
 		persistedAs: domainName,
 		id: idField,
@@ -1035,7 +1051,11 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 			return sets;
 		},
 		ending: (type) => endings.get(type),
-		fields: (type) => relMaps.get(type) ?? {},
+		fields: (type) => {
+			const rels = relMaps.get(type);
+			if (rels === undefined) throw new Error(`${type} isn't a declared resource type, so it doesn't declare fields; declare the type`);
+			return rels;
+		},
 		schema: (type) => {
 			const s = schemas.get(type);
 			if (!s) throw new Error(`Unknown resource type: ${type}`);
@@ -1440,7 +1460,12 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 	const subPropertyAxiom = (rel: string | undefined): string | string[] | undefined => {
 		const sp = rel ? subPropertyOfRel(rel) : undefined;
 		if (sp === undefined) return undefined;
-		return Array.isArray(sp) ? sp.map((p) => REL_CONTEXT[p as TRel] ?? `hbn:${p}`) : (REL_CONTEXT[sp as TRel] ?? `hbn:${sp}`);
+		const parentIri = (parent: string): string => {
+			const iri: string | undefined = REL_CONTEXT[parent as TRel];
+			if (iri === undefined) throw new Error(`LinkRelations ${String(rel)} states subPropertyOf ${parent}, which isn't a LinkRelations rel; declare ${parent} in LinkRelations`);
+			return iri;
+		};
+		return Array.isArray(sp) ? sp.map(parentIri) : parentIri(sp);
 	};
 	// A field's own term is a subproperty of its rel's term, which states the rel's own axiom; a field that carries its rel's
 	// term states that axiom itself. A declared parent stands in place of the rel.
