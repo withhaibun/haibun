@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exchangeText, parsedRelays, RELAYS_FORMAT, resolveRelays } from "./relay.js";
+import { exchangeText, heldExchange, heldExchanges, parsedRelays, RELAY_EXCHANGES, RELAY_HOLD_MS, RELAYS_FORMAT, resolveRelays } from "./relay.js";
 
 describe("the relays a config states", () => {
 	it("are port=origin (or self[+<offset>]) pairs, each its own port", () => {
@@ -41,5 +41,22 @@ describe("an exchange's text", () => {
 			at: 1,
 		});
 		for (const part of ["POST http://127.0.0.1:8411/inbox", "signature: in-header", "in-request", "202", "x-held: in-response-header", "in-response"]) expect(text).toContain(part);
+	});
+});
+
+describe("the exchanges a relay holds", () => {
+	const exchange = (position: number, at: number) =>
+		heldExchange({ relay: "http://127.0.0.1:1", method: "GET", path: "/", requestHeaders: {}, requestBody: "", status: 200, responseHeaders: {}, responseBody: "", at }, position);
+
+	it("drops an exchange older than the hold, and keeps the newest up to the count it holds", () => {
+		const now = RELAY_HOLD_MS * 2;
+		expect(heldExchanges([exchange(1, now - RELAY_HOLD_MS), exchange(2, now - 1)], exchange(3, now), now).map(({ id }) => id)).toEqual([
+			"http://127.0.0.1:1#2",
+			"http://127.0.0.1:1#3",
+		]);
+		const full = Array.from({ length: RELAY_EXCHANGES }, (_, at) => exchange(at + 1, now));
+		const held = heldExchanges(full, exchange(RELAY_EXCHANGES + 1, now), now);
+		expect(held, "the oldest is dropped").toHaveLength(RELAY_EXCHANGES);
+		expect(held[0]?.id).toBe("http://127.0.0.1:1#2");
 	});
 });

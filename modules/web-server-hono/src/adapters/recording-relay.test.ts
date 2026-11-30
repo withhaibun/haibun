@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { decodedBody, startRecordingRelay, type TRecordingRelay } from "./recording-relay.js";
+import { RELAY_BODY_BYTES } from "../domains/relay.js";
 
 const MARKER = "marker-7f3a";
 /** What the origin read of the last request it received. */
@@ -81,9 +82,20 @@ describe("a recording relay", () => {
 		expect(answer.body.toString()).toContain("doesn't decode the content encoding zstd");
 		expect(relay.exchanges).toHaveLength(0);
 	});
+
+	it("refuses to relay a body past the bytes it holds of a body, and doesn't hold the exchange", async () => {
+		const answer = await throughRelay("/plain", "x".repeat(RELAY_BODY_BYTES + 1));
+		expect(answer.status).toBe(502);
+		expect(answer.body.toString()).toContain(`the request holds more than ${RELAY_BODY_BYTES} bytes`);
+		expect(relay.exchanges).toHaveLength(0);
+	});
 });
 
 describe("a body's decoding", () => {
+	it("refuses a body whose decoding holds more than the bytes a relay holds of a body", () => {
+		expect(() => decodedBody(gzipSync(Buffer.alloc(RELAY_BODY_BYTES + 1)), { "content-encoding": "gzip" })).toThrow(`holds more than ${RELAY_BODY_BYTES} bytes`);
+	});
+
 	it("decodes each encoding a header lists, the last applied first", () => {
 		const twice = gzipSync(gzipSync(MARKER));
 		expect(decodedBody(twice, { "content-encoding": "gzip, gzip" })).toBe(MARKER);

@@ -78,3 +78,17 @@ export function exchangeText({ relay, method, path, requestHeaders, requestBody,
 
 /** An exchange as a relay holds it: its parts, its id by its position among the relay's exchanges, and its text. */
 export const heldExchange = (parts: TExchangeParts, position: number): TRelayedExchange => ({ ...parts, id: `${parts.relay}#${position}`, text: exchangeText(parts) });
+
+/** The most bytes of a body a relay holds, as received and as decoded: about four times the largest page asset a relayed instance serves,
+ *  shu's graph view at about 2 MiB, since a page reached through a relay loads its assets through it. A larger message isn't relayed,
+ *  since a value past the bound wouldn't read in its exchange. */
+export const RELAY_BODY_BYTES = 8 * 1_048_576;
+/** The most exchanges a relay holds. Past it, the oldest is dropped. */
+export const RELAY_EXCHANGES = 500;
+/** How long a relay holds an exchange, from the moment it relayed it. */
+export const RELAY_HOLD_MS = 10 * 60 * 1000;
+
+/** Returns the exchanges a relay holds once it relays `next` at `now`: those it held that are younger than `RELAY_HOLD_MS`, and `next`,
+ *  at most `RELAY_EXCHANGES` of them, the newest kept. */
+export const heldExchanges = (held: readonly TRelayedExchange[], next: TRelayedExchange, now: number): TRelayedExchange[] =>
+	[...held.filter(({ at }) => now - at < RELAY_HOLD_MS), next].slice(-RELAY_EXCHANGES);
