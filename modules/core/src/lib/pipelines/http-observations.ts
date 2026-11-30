@@ -8,7 +8,7 @@
 import { RPC_ROUTE, SSE_ROUTE } from "../transport/domains/rpc-wire.js";
 import * as z from "zod";
 import type { TWorld } from "../actuality/domains/world.js";
-import { ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_CLIENT_LABEL, HTTP_HOST_LABEL, HTTP_REQUEST_LABEL, LinkRelations } from "../domains/resources.js";
+import { ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_CLIENT_LABEL, HTTP_HOST_LABEL, HTTP_REQUEST_BLIP, HTTP_REQUEST_LABEL, LinkRelations } from "../domains/resources.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
 import { declareBlips } from "../domains/blips.js";
 import { recordBlip } from "./record-blip.js";
@@ -16,10 +16,10 @@ import { recordOf } from "../records/pipelines/record-reads.js";
 import { referenceTo } from "../records/domains/unit.js";
 
 const CLIENT_ID = "client";
-/** The blip for every observed request. The graph and the sequence read the persisted record. A trace shows this blip
- *  in order, under the step that caused the request. trackHttpRequest records it for every request, and recordBlip
- *  returns early when the blip doesn't have a subscriber. */
-const HTTP_REQUEST_BLIP = "haibun.http.request";
+/** The blip for every observed request, a read included. The graph and the sequence read the persisted record of a request that
+ *  isn't a read. A trace shows this blip in order, under the step that caused the request. trackHttpRequest records it with each
+ *  record it writes, blipHttpRequest records it alone for a read, and recordBlip returns early when the blip doesn't have a
+ *  subscriber. */
 declareBlips({
 	name: HTTP_REQUEST_BLIP,
 	instrument: "span-event",
@@ -89,6 +89,14 @@ const NO_ROUTES: Set<string> = new Set();
  * `isPartOf` to the site's host node. The graph then connects the whole exchange: client → request → endpoint → site,
  * or client/site → request → host.
  */
+/** Records the blip of an observed request, without its record. A read from outside isn't recorded as actuality's activity, and its
+ *  blip, which actuality doesn't retain, still states how often a page reads, so a check counts a page that reads in a loop. */
+export function blipHttpRequest(world: TWorld, observation: THttpRequestObservation, registeredPaths: Set<string>): void {
+	const url = observation.url.startsWith("/") ? undefined : new URL(observation.url);
+	const { endpointClass } = classifyHttpPath(url?.pathname ?? observation.url, registeredPaths);
+	recordBlip(world, HTTP_REQUEST_BLIP, observation.durationMs, { method: observation.method, status: observation.status, endpointClass, url: observation.url });
+}
+
 export async function trackHttpRequest(world: TWorld, observation: THttpRequestObservation, registeredPaths: Set<string>, origin: THttpOrigin): Promise<void> {
 	const store = world.shared.getStore();
 	let cache = trackCache.get(store);
@@ -123,7 +131,7 @@ export async function trackHttpRequest(world: TWorld, observation: THttpRequestO
 				? Promise.resolve()
 				: once(`host:${site}`, () => upsertHost(site, 0)),
 	]);
-	recordBlip(world, HTTP_REQUEST_BLIP, observation.durationMs, { method: observation.method, status: observation.status, endpointClass, url: observation.url });
+	blipHttpRequest(world, observation, registeredPaths);
 	const [sourceLabel, sourceId] = origin === "site" ? [HTTP_HOST_LABEL, site] : [HTTP_CLIENT_LABEL, CLIENT_ID];
 	// The web server writes the endpoint's record when it mounts the route. The first request can arrive before that write. A
 	// reference edge holds the observation until the record exists, so the request isn't lost.

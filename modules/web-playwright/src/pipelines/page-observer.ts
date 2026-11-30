@@ -3,14 +3,14 @@
  * observation of each response, and a VisitedPage record for each navigation of the page's main frame.
  */
 import { registeredPaths, type IRouteRegistry } from "@haibun/core/lib/actuality.js";
-import { trackHttpRequest } from "@haibun/core/lib/pipelines/http-observations.js";
+import { blipHttpRequest, trackHttpRequest } from "@haibun/core/lib/pipelines/http-observations.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { HttpTraceArtifact } from "@haibun/core/lib/domains/protocol.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import { VISITED_PAGE_LABEL } from "../domains/web-playwright.js";
-import { isRecorded } from "../derivations/http-exchange.js";
+import { asksToRead, isHttpExchange, isRecorded } from "../derivations/http-exchange.js";
 import type { TPageObserver, TPageRequest } from "../ports.js";
 
 const ID_RADIX = 36;
@@ -45,6 +45,8 @@ export function pageObserver(world: TWorld, pageKey: string): TPageObserver {
 			trace("request", request, { method: request.method, headers: request.headers, postData: request.postData });
 		},
 		response(response) {
+			// A read isn't recorded as actuality's activity, and its blip states how often the page reads.
+			if (isHttpExchange(response.url) && asksToRead(response.method, response.postData)) blipHttpRequest(world, response, routes);
 			if (!isRecorded(response)) return;
 			trace("response", response, { status: response.status, statusText: response.statusText, headers: response.headers });
 			const { url, status, durationMs, method } = response;

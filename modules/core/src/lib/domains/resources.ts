@@ -1342,6 +1342,8 @@ export const ENDPOINT_CLASS = { route: "route", service: "service", external: "e
 /** The type of every observed HTTP request and the only network-interaction record. Its `performedBy` and `target`
  *  edges make it a message in the polymorphic view's sequence view. */
 export const HTTP_REQUEST_LABEL = "HttpRequest";
+/** The blip each observed HTTP request records, a read included, which a check that counts a page's requests watches. */
+export const HTTP_REQUEST_BLIP = "haibun.http.request";
 /** The requesting party: the browser / user agent. A singleton lifeline with id `client`. */
 export const HTTP_CLIENT_LABEL = "HttpClient";
 /** A serving party: the site itself or an external server. Each host has one node that carries `requestCount`.
