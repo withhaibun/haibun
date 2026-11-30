@@ -285,19 +285,19 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 27300,
+				"tookMs": 27400,
 				"digest": {
 					"modules/cli/src": "bc99db27677ee2a5485408b628c7857553b2536a56493b9948c19c5a86b4f429",
-					"modules/core/src": "d021052256146acfba88499e5f7a0d977dc85aca21c9e5d4f7a67759fb0b37d7",
+					"modules/core/src": "1868b50e94098b336d639babd7ccd6df805fc7dc8331a08ced04d19c3d79ef74",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "09f2ce38490ad553a7fc0a1678c1ce1487927d770d2432b379c72367912688af",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "2c8026cff84d508f19ee870bd717a0d81d6e7ea8ed6f8a8ce2a9acfa6d6f48fe",
+					"modules/shu/src": "3dbb6a9c35b4e686c8ff42fda90abbc5416bc46db7a4d9731892fff2714b8f3d",
 					"modules/shu/tests": "d01fcd187b1977389ee296cce39259ca151f287997ac15f9406b3c34efc58ded",
-					"modules/shu/waypoints": "5e1a74873ceeeb2e49a0a222c6ba426da4bb8f3b2279748b37e3f29861fc691f",
+					"modules/shu/waypoints": "43c5ebc49c376d438f97abdfaf8d04fe41499471f5a953347c95c67db300a5d4",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "9adc2e72c947c6e0f1b02e0a8d02e59982e5a31bdea3ce89411c67f03ecc54ee",
+					"modules/web-playwright/src": "7d4a2ad91f5406b80792877db1866405325f54cc9f71296d7379a91a6dbe326e",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
 					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
 				}
@@ -324,8 +324,8 @@
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 20100,
-					"steps": 878
+					"tookMs": 20000,
+					"steps": 877
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
@@ -336,7 +336,7 @@
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1300,
 					"steps": 261
 				}
 			}

@@ -147,14 +147,14 @@
 				"status": "passed",
 				"tookMs": 2000,
 				"digest": {
-					"modules/core/src": "776c0672b7f7974bbd6493977a729490b64146607d3e20da994a12ab3562fdf0",
+					"modules/core/src": "7baae84dc50f84e7d727613f72c580a8d80551fddd25e19adccb833cebe3ab98",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "09f2ce38490ad553a7fc0a1678c1ce1487927d770d2432b379c72367912688af",
-					"modules/shu/src": "4f5d0cb00cea7a2eca1b9bbfd9481d52d5c8bf52fde9ed53ee7e8bb31b87d672",
+					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95",
+					"modules/shu/src": "b794ab1acec42471fe6885e5522cb6e5f0f3a8adf377cbe11ad17cca2912faab",
 					"modules/shu/tests-basic-auth": "9a82974b79b8be8391b046d495a505e24923cc2b2ce5b6b63ddcfd18e9f2c7f5",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "9adc2e72c947c6e0f1b02e0a8d02e59982e5a31bdea3ce89411c67f03ecc54ee",
+					"modules/web-playwright/src": "7d4a2ad91f5406b80792877db1866405325f54cc9f71296d7379a91a6dbe326e",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
 					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
 				}
@@ -163,7 +163,7 @@
 				"/features/behind-basic-auth.feature.ts": {
 					"text": "A page behind basic auth",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1200,
 					"steps": 267
 				}
 			}
