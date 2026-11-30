@@ -8,7 +8,7 @@ import * as z from "zod";
 import type { TListQuery } from "../../domains/lists.js";
 import { AccessLevelSchema, AccessQueryLevelSchema, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { parsedRecord } from "../../domains/json-text.js";
-import { CountedFields, CountedSchema } from "../../domains/hypermedia.js";
+import { CountedFields, CountedSchema, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import type { TJsonArtifact } from "../../domains/protocol.js";
 import { ellipsize } from "../../domains/util.js";
 import { conditionExpression, KEYWORD, manchesterOf } from "../../records/domains/class-expression.js";
@@ -49,9 +49,24 @@ export type TTermWords = (typeof TERM_WORDS)[keyof typeof TERM_WORDS];
 export const SortOrderSchema = z.enum(["asc", "desc"]);
 type TSortOrder = z.infer<typeof SortOrderSchema>;
 
+/** One record by its type and id. */
+const NamedRecordSchema = z.object({ label: z.string(), id: z.string() });
+/** The relations a reference read follows. */
+const ViaSchema = z.array(z.string()).min(1);
 /** One record by its type and id, and the relations a reference read follows from it. A read follows every relation where
  *  `via` is absent. */
-const ReachedRecordSchema = z.object({ label: z.string(), id: z.string(), via: z.array(z.string()).min(1).optional() });
+const ReachedRecordSchema = NamedRecordSchema.extend({ via: ViaSchema.optional() });
+
+/** The most records whose outgoing edges one `reachedFrom` read follows. A reader of more records reads them in several reads. */
+export const MAX_REACHING_RECORDS = 50;
+/** The most outgoing edges one `reachedFrom` read follows from its records. A store refuses a read whose records hold more edges
+ *  through its relations, so the records it reaches fit one page. */
+export const MAX_REACHED_EDGES = MAX_PAGE_ROWS;
+
+/** Several records by their types and ids, and the relations a read follows from each. A read follows every relation where `via`
+ *  is absent. */
+const ReachingRecordsSchema = z.object({ records: z.array(NamedRecordSchema).min(1), via: ViaSchema.optional() });
+export type TReachingRecords = z.infer<typeof ReachingRecordsSchema>;
 
 export const GraphQuerySchema = z
 	.object({
@@ -96,6 +111,11 @@ export const GraphQuerySchema = z
 		references: ReachedRecordSchema.optional(),
 		/** The record whose referenced records this query reads, through the relations `via` names or through every relation. */
 		referencedBy: ReachedRecordSchema.optional(),
+		/** The records whose referenced records this query reads, through the relations `via` names or through every relation, in one
+		 *  read. Each returned record lists in `FROM_FIELD` the record and the relation of each edge that reaches it. A read names at
+		 *  most `MAX_REACHING_RECORDS` records, and a store refuses records that hold more than `MAX_REACHED_EDGES` edges through
+		 *  the relations. */
+		reachedFrom: ReachingRecordsSchema.optional(),
 		/** The ids of the records to read, in the order of the page. A named read states the type of its records in `label`. */
 		named: z.array(z.string().min(1)).min(1).optional(),
 		/** When true, each named record embeds each record it owns, transitively, under the edge its type declares `owns`, as a
@@ -213,6 +233,14 @@ export type TOrderKey = z.infer<typeof OrderKeySchema>;
 /** The field of a reference read's record that lists the relations that reach the record. */
 export const VIA_FIELD = "_via";
 
+/** The field of a `reachedFrom` read's record that lists each edge that reaches the record: its relation, and the type and id of
+ *  the record that holds it. */
+export const FROM_FIELD = "_from";
+
+/** One edge that reaches a record of a `reachedFrom` read: its relation, and the type and id of the record that holds it. */
+export const ReachingEdgeSchema = NamedRecordSchema.extend({ rel: z.string() }).strict();
+export type TReachingEdge = z.infer<typeof ReachingEdgeSchema>;
+
 /** Whether a key of a read's record is a projection key (`@…`, `_…`), which names the record or the read rather than a field. */
 export const isProjectionKey = (key: string): boolean => key.startsWith("_") || key.startsWith("@");
 
@@ -264,7 +292,10 @@ export const RecordsPageSchema = GraphQueryResultSchema.extend({ order: z.array(
 export type TRecordsPage = z.infer<typeof RecordsPageSchema>;
 
 /** One edge of an individual: what it is, which way it points, and the record it names. */
-const QuadEdgeSchema = z.object({ type: z.string(), direction: z.enum(["out", "in"]), target: z.record(z.string(), z.unknown()) });
+/** The directions of an edge from a record: to the record it reaches, or from the record that reaches it. */
+const EdgeDirectionSchema = z.enum(["out", "in"]);
+export const EDGE_DIRECTION = EdgeDirectionSchema.enum;
+const QuadEdgeSchema = z.object({ type: z.string(), direction: EdgeDirectionSchema, target: z.record(z.string(), z.unknown()) });
 export type TQuadEdge = z.infer<typeof QuadEdgeSchema>;
 
 /** The edges that point at one individual and how many there are. Each edge carries the record at its other end. */

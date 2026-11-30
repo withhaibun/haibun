@@ -119,9 +119,6 @@
 	"modules/core/src/lib/records/pipelines/record-query.ts": {
 		"writes a term more than once in place of a constant": 3
 	},
-	"modules/core/src/lib/records/pipelines/record-reads.ts": {
-		"writes a term more than once in place of a constant": 1
-	},
 	"modules/core/src/lib/steps/domains/contract.ts": {
 		"writes a term more than once in place of a constant": 7
 	},

@@ -929,7 +929,7 @@ export class QuadStore implements IQuadStore {
 				(label) => ownedEdges(declared, label),
 			),
 		);
-		const elsewhere = query.referencedBy ? await this.referencedElsewhere(held, query) : [];
+		const elsewhere = await this.referencedElsewhere(held, query);
 		if (parsed)
 			for (const { label, fields } of held) {
 				const declaration = declared.of(label);
@@ -970,17 +970,17 @@ export class QuadStore implements IQuadStore {
 	}
 
 	/**
-	 * Reads the records that a record of this store's own layer references and another store holds, from that store, at the
-	 * read's level. Throws where that store returns a record without its id field.
+	 * Reads the records that the records of a `referencedBy` or `reachedFrom` read of this store's own layer reference and another
+	 * store holds, from that store, at the read's level. Throws where that store returns a record without its id field.
 	 */
 	private async referencedElsewhere(held: readonly THeldRecord[], query: TGraphQuery): Promise<THeldRecord[]> {
-		const { referencedBy, accessLevel } = query;
-		if (!referencedBy) return [];
-		const source = held.find((record) => record.label === referencedBy.label && record.id === referencedBy.id);
+		const { referencedBy, reachedFrom, accessLevel } = query;
+		const reaching = referencedBy ? { records: [referencedBy], via: referencedBy.via } : reachedFrom;
+		if (!reaching) return [];
 		const named = new Map<string, Set<string>>();
-		const edges = source === undefined ? [] : source.edges;
+		const edges = held.filter((record) => reaching.records.some(({ label, id }) => record.label === label && record.id === id)).flatMap((source) => source.edges);
 		for (const edge of edges) {
-			if (referencedBy.via && !referencedBy.via.includes(edge.rel)) continue;
+			if (reaching.via && !reaching.via.includes(edge.rel)) continue;
 			if (this.readerOf(edge.label) === undefined) continue;
 			const ids = named.get(edge.label);
 			if (ids === undefined) named.set(edge.label, new Set([edge.id]));
@@ -1003,10 +1003,20 @@ export class QuadStore implements IQuadStore {
 		return read.flat();
 	}
 
-	/** Returns the store or reader that holds a read's records, or undefined where this store's own layer holds them. */
+	/** Returns the store or reader that holds a read's records, or undefined where this store's own layer holds them. Throws for a
+	 *  `reachedFrom` read whose records more than one store holds. */
 	private routeOf(query: TGraphQuery): TRecordReader | undefined {
 		const label = query.label ?? query.references?.label ?? query.referencedBy?.label;
 		if (label !== undefined) return this.readerOf(label);
+		if (query.reachedFrom) {
+			const types = [...new Set(query.reachedFrom.records.map((record) => record.label))];
+			const readers = [...new Set(types.map((type) => this.readerOf(type)))];
+			if (readers.length > 1)
+				throw new Error(
+					`a reachedFrom read follows the records of one store, and the types ${types.join(", ")} are held by ${readers.length} stores: read each store's records in its own read`,
+				);
+			return readers[0];
+		}
 		if (query.textQuery === undefined) return undefined;
 		const stores = query.types ? [...new Set(query.types.map((type) => this.storeFor(type)))] : this.allStores;
 		if (stores.length > 1)

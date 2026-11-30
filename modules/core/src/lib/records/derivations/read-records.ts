@@ -22,6 +22,9 @@ import {
 	type TTitledBy,
 } from "../../domains/hypermedia.js";
 import {
+	FROM_FIELD,
+	MAX_REACHED_EDGES,
+	MAX_REACHING_RECORDS,
 	ORDER_KEY,
 	VIA_FIELD,
 	compareByOrder,
@@ -33,6 +36,8 @@ import {
 	type TGraphQuery,
 	type TOrderKey,
 	type TQuad,
+	type TReachingEdge,
+	type TReachingRecords,
 	type TRecordsPage,
 	type TSearchCondition,
 	type TStatedQuery,
@@ -300,7 +305,27 @@ export const filterableOf = (declarations: Pick<TReadDeclarations, "types" | "of
 export const relationOperatorRefusal = (label: string, relation: string, operator: string): string =>
 	`${label}.${relation} is a relation: a filter names the record at its other end with eq or in, not ${operator}`;
 
-const NOTHING_NAMED = `${READ_RECORDS} reads one type, a term across the types a search reads, the records that reference a record or that a record references, or named records: name a label, a textQuery, references, referencedBy or named`;
+const NOTHING_NAMED = `${READ_RECORDS} reads one type, a term across the types a search reads, the records that reference a record or that records reference, or named records: name a label, a textQuery, references, referencedBy, reachedFrom or named`;
+
+/** The text that refuses a `reachedFrom` read whose records hold more than `MAX_REACHED_EDGES` edges through its relations. */
+export const REACHED_EDGES_REFUSAL = `${READ_RECORDS} follows at most ${MAX_REACHED_EDGES} edges in one reachedFrom read, and its records hold more through the relations it follows. Name fewer records in each read, or name the relations to follow in via`;
+
+/** Returns the text that refuses a `reachedFrom` read, or undefined where the read is read. The read names at most
+ *  `MAX_REACHING_RECORDS` records, reads every record they reach in the order of their types and ids, and doesn't state another
+ *  selection, a narrowing or an order. */
+function reachingRefusal(query: TStatedQuery): string | undefined {
+	const { reachedFrom } = query;
+	if (!reachedFrom) return undefined;
+	if (reachedFrom.records.length > MAX_REACHING_RECORDS)
+		return `${READ_RECORDS} follows the edges of 1 to ${MAX_REACHING_RECORDS} records in one reachedFrom read, and this read names ${reachedFrom.records.length}. Read the records in several reads of ${MAX_REACHING_RECORDS} records`;
+	const { label, filters, textQuery, sortBy, perType, named, references, referencedBy } = query;
+	const stated = Object.entries({ label, textQuery, sortBy, perType, named, references, referencedBy, ...(filters.length > 0 ? { filters } : {}) }).flatMap(([field, value]) =>
+		value === undefined ? [] : [field],
+	);
+	return stated.length === 0
+		? undefined
+		: `${READ_RECORDS} reads every record that the records of reachedFrom reach, in the order of their types and ids, and this read states ${stated.join(", ")}. Leave them out of a reachedFrom read`;
+}
 
 /** Returns the text that refuses a page of `label` in `THREAD_ORDER`, where the type doesn't thread its records. */
 export const unthreadedRefusal = (label: string): string =>
@@ -312,15 +337,18 @@ export const unthreadedRefusal = (label: string): string =>
  * reach the records.
  */
 export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarations, "of">, reach: TReadReach): string | undefined {
-	const { label, textQuery, references, referencedBy, named, owned, filters, sortBy } = statedQuery(query);
+	const stated = statedQuery(query);
+	const { label, textQuery, references, referencedBy, reachedFrom, named, owned, filters, sortBy } = stated;
 	const keyset = keysetRefusal(query);
 	if (keyset !== undefined) return keyset;
 	const cards = cardPageRefusal(query);
 	if (cards !== undefined) return cards;
-	if (label === undefined && textQuery === undefined && !references && !referencedBy && !named) return NOTHING_NAMED;
+	const reaching = reachingRefusal(stated);
+	if (reaching !== undefined) return reaching;
+	if (label === undefined && textQuery === undefined && !references && !referencedBy && !reachedFrom && !named) return NOTHING_NAMED;
 	if (named && label === undefined) return `${READ_RECORDS} reads the named records of one type: name their type in label`;
 	if (owned && !named) return `${READ_RECORDS} embeds the records that named records own: name the records in named`;
-	const unheld = [...(references?.via ?? []), ...(referencedBy?.via ?? [])].filter((relation) => !reach.relations.includes(relation));
+	const unheld = [references, referencedBy, reachedFrom].flatMap((read) => (read?.via === undefined ? [] : read.via)).filter((relation) => !reach.relations.includes(relation));
 	if (unheld.length > 0) return unheldRelationRefusal(unheld, reach.relations);
 	if (label === undefined) {
 		if (filters.length > 0 || sortBy !== undefined) return `${READ_RECORDS} compares a filter and a sort against one type's properties: name the type of the records in label`;
@@ -360,10 +388,10 @@ export function cardPageRefusal({ present, limit, perType, fields }: TGraphQuery
 
 /** Returns why a read that states `after` isn't read, or undefined where it is. A page after an id is a page of one type in the order
  *  of its ids, ascending, so a read that orders or windows its page another way doesn't state it. */
-export function keysetRefusal({ after, label, sortBy, sortOrder, offset, perType, named, textQuery, references, referencedBy }: TGraphQuery): string | undefined {
+export function keysetRefusal({ after, label, sortBy, sortOrder, offset, perType, named, textQuery, references, referencedBy, reachedFrom }: TGraphQuery): string | undefined {
 	if (after === undefined) return undefined;
 	// A read after an id orders and windows its page by the id alone, so each of these, which order or window a page, is refused.
-	const ordering = { sortBy, perType, named, textQuery, references, referencedBy };
+	const ordering = { sortBy, perType, named, textQuery, references, referencedBy, reachedFrom };
 	const other = [
 		...(label === undefined ? ["a read without a label"] : []),
 		...(sortOrder === SortOrderSchema.enum.asc ? [] : ["a sort that isn't ascending"]),
@@ -392,13 +420,13 @@ const SCORE_ASCENDING: TOrderKey = { key: ORDER_KEY.score, order: "asc" };
  * where a term narrows it. A page of one type orders by its sort field, or by `defaultSort`, with ties in the same direction.
  */
 export function readOrder(
-	query: Pick<TStatedQuery, "named" | "references" | "referencedBy" | "textQuery" | "sortBy" | "sortOrder" | "after">,
+	query: Pick<TStatedQuery, "named" | "references" | "referencedBy" | "reachedFrom" | "textQuery" | "sortBy" | "sortOrder" | "after">,
 	defaultSort: string | undefined,
 ): TOrderKey[] {
 	if (query.after !== undefined) return [ID_ASCENDING];
 	if (query.named) return [{ key: ORDER_KEY.named, order: "asc" }, ID_ASCENDING];
 	if (query.textQuery !== undefined) return [TYPE_ASCENDING, SCORE_ASCENDING, ID_ASCENDING];
-	if (query.references || query.referencedBy) return [TYPE_ASCENDING, ID_ASCENDING];
+	if (query.references || query.referencedBy || query.reachedFrom) return [TYPE_ASCENDING, ID_ASCENDING];
 	if (query.sortBy === THREAD_ORDER) return [{ key: THREAD_ORDER, order: "desc" }, ID_ASCENDING];
 	const key = query.sortBy ?? defaultSort;
 	if (key === undefined) throw new Error(`${READ_RECORDS} orders a page of one type by a sort field, and this read doesn't name one or a type's default sort`);
@@ -431,8 +459,14 @@ export function recordsOfQuads(quads: readonly TQuad[]): THeldRecord[] {
 	return [...held.values()].map((record) => ({ ...record, level: record.fields[LinkRelations.ACCESS_LEVEL.rel] ?? record.level }));
 }
 
-/** A record a read reached, with the relations that reached it on a reference read. */
-type TReached = { record: THeldRecord; via?: string[] };
+/** A record a read reached, with the relations that reached it on a reference read, or each edge that reached it on a
+ *  `reachedFrom` read. */
+type TReached = { record: THeldRecord; via?: string[]; from?: TReachingEdge[] };
+
+/** Returns the edges that reach a record of a `reachedFrom` read in the order every store states them: by the type, the id and
+ *  the relation of each. */
+export const inReachingOrder = (edges: readonly TReachingEdge[]): TReachingEdge[] =>
+	[...edges].sort((a, b) => compareHeld(a.label, b.label) || compareHeld(a.id, b.id) || compareHeld(a.rel, b.rel));
 
 /** The key of a record of `label` `id` in a map of records of several types. */
 export const recordKeyOf = (label: string, id: string): string => `${label}\u0000${id}`;
@@ -466,27 +500,46 @@ function partsOf(
  *  store that holds the reference returns it. */
 const referenceOf = ({ label, id }: THeldEdge, level: unknown): THeldRecord => ({ id, label, fields: {}, edges: [], level });
 
+/** One edge of a held record that a read follows, and the record at its other end, or its reference where the records don't
+ *  hold it. */
+type TFollowedEdge = { source: THeldRecord; edge: THeldEdge; target: THeldRecord };
+
+/** Returns the edges of the records `records` names that `byKey` holds, through the relations `via` names or every relation, each
+ *  with the record it reaches, grouped by that record. A record named twice is followed once. */
+function followedEdges(byKey: ReadonlyMap<string, THeldRecord>, { records, via }: TReachingRecords): TFollowedEdge[][] {
+	const followed = unique(records.map(({ label, id }) => recordKeyOf(label, id))).flatMap((key) => {
+		const source = byKey.get(key);
+		if (!source) return [];
+		return source.edges.flatMap((edge) =>
+			via && !via.includes(edge.rel) ? [] : [{ source, edge, target: byKey.get(recordKeyOf(edge.label, edge.id)) ?? referenceOf(edge, source.level) }],
+		);
+	});
+	return [...Map.groupBy(followed, ({ edge }) => recordKeyOf(edge.label, edge.id)).values()];
+}
+
 /** Returns the records a read names before its narrowing: its named records in order, the records that reference a record or
- *  that a record references, a target the store doesn't hold as its reference, or the records of its type. */
+ *  that records reference, a target the store doesn't hold as its reference, or the records of its type. Throws
+ *  `REACHED_EDGES_REFUSAL` where the records of a `reachedFrom` read hold more than `MAX_REACHED_EDGES` edges it follows. */
 function reached(records: readonly THeldRecord[], query: TGraphQuery): TReached[] {
 	const byKey = new Map(records.map((record) => [recordKeyOf(record.label, record.id), record]));
-	const { label, named, references, referencedBy } = query;
+	const { label, named, references, referencedBy, reachedFrom } = query;
 	if (named && label !== undefined) return named.flatMap((id) => [byKey.get(recordKeyOf(label, id))].flatMap((record) => (record ? [{ record }] : [])));
 	if (references)
 		return records.flatMap((record) => {
 			const via = relationsTo(record.edges, references.label, references.id, references.via);
 			return via.length > 0 ? [{ record, via }] : [];
 		});
-	if (referencedBy) {
-		const source = byKey.get(recordKeyOf(referencedBy.label, referencedBy.id));
-		if (!source) return [];
-		const reached = source.edges.flatMap((edge) => {
-			if (referencedBy.via && !referencedBy.via.includes(edge.rel)) return [];
-			return [{ edge, target: byKey.get(recordKeyOf(edge.label, edge.id)) ?? referenceOf(edge, source.level) }];
-		});
-		return [...Map.groupBy(reached, ({ edge }) => recordKeyOf(edge.label, edge.id))].map(([, held]) => ({
+	if (referencedBy)
+		return followedEdges(byKey, { records: [referencedBy], via: referencedBy.via }).map((held) => ({
 			record: itemAt(held, 0).target,
 			via: unique(held.map(({ edge }) => edge.rel)),
+		}));
+	if (reachedFrom) {
+		const followed = followedEdges(byKey, reachedFrom);
+		if (followed.flat().length > MAX_REACHED_EDGES) throw new Error(REACHED_EDGES_REFUSAL);
+		return followed.map((held) => ({
+			record: itemAt(held, 0).target,
+			from: inReachingOrder(held.map(({ source, edge }) => ({ rel: edge.rel, label: source.label, id: source.id }))),
 		}));
 	}
 	return records.filter((record) => record.label === label).map((record) => ({ record }));
@@ -543,7 +596,11 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 		"@id": declarations.idOf(record),
 		"@type": record.label,
 	});
-	const vertexOf = ({ record, via }: TReached): Record<string, unknown> => ({ ...nodeOf(record), ...(via ? { [VIA_FIELD]: via } : {}) });
+	const vertexOf = ({ record, via, from }: TReached): Record<string, unknown> => ({
+		...nodeOf(record),
+		...(via ? { [VIA_FIELD]: via } : {}),
+		...(from ? { [FROM_FIELD]: from } : {}),
+	});
 	if ("perType" in page) {
 		const byType = Map.groupBy(matched, (one) => one.record.label);
 		const kept = [...byType.values()].flatMap((ofType) => ofType.slice(0, page.perType));

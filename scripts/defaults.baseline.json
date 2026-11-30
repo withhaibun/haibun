@@ -73,7 +73,7 @@
 		"fills an absent value with a constant through ??": 1
 	},
 	"modules/core/src/lib/records/derivations/read-records.ts": {
-		"fills an absent value with a constant through ??": 4
+		"fills an absent value with a constant through ??": 2
 	},
 	"modules/core/src/run-policy/pipelines/policy-file.ts": {
 		"fills an absent value with a constant through ??": 3,

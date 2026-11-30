@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import * as z from "zod";
-import { GraphQuerySchema, VIA_FIELD, type TQuad, type TSearchCondition } from "../steps/domains/quad-types.js";
+import { FROM_FIELD, GraphQuerySchema, MAX_REACHING_RECORDS, VIA_FIELD, type TQuad, type TSearchCondition } from "../steps/domains/quad-types.js";
 import { type IQuadStore } from "../steps/ports.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS, readInPages } from "../domains/hypermedia.js";
 import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, EDGE, LinkRelations, type TRegisteredDomain } from "../domains/resources.js";
@@ -453,6 +453,45 @@ export function describeQuadStore(
 				const referenced = await store.readRecords(query({ referencedBy: { label: MEMO, id: "c1" } }));
 				expect(idsOf(referenced.vertices)).toEqual(["i1"]);
 				expect(referenced.vertices[0]?.[VIA_FIELD]).toEqual([ABOUT, MENTIONS]);
+			});
+
+			it("reads the records several records reach in one read, each with the record and relation of each edge that reaches it", async () => {
+				await held(["c1", "c2"]);
+				await store.merge({ "@type": ISSUE, id: "i2", generatedAtTime: TIME, accessLevel: Access.public });
+				await relate("c1", ABOUT);
+				await relate("c1", MENTIONS);
+				await relate("c2", MENTIONS);
+				await store.merge({ "@type": MEMO, "@id": "c2", [ABOUT]: referenceTo(ISSUE, "i2") });
+				const records = ["c2", "c1", "absent"].map((id) => ({ label: MEMO, id }));
+				const reached = await store.readRecords(query({ reachedFrom: { records } }));
+				expect(idsOf(reached.vertices), "a record two records reach, once").toEqual(["i1", "i2"]);
+				expect(reached.total).toBe(2);
+				expect(reached.order.map(({ key }) => key)).toEqual(["@type", "@id"]);
+				expect(reached.vertices.map((vertex) => vertex[FROM_FIELD])).toEqual([
+					[
+						{ rel: ABOUT, label: MEMO, id: "c1" },
+						{ rel: MENTIONS, label: MEMO, id: "c1" },
+						{ rel: MENTIONS, label: MEMO, id: "c2" },
+					],
+					[{ rel: ABOUT, label: MEMO, id: "c2" }],
+				]);
+				const through = await store.readRecords(query({ reachedFrom: { records, via: [ABOUT] } }));
+				expect(through.vertices.map((vertex) => [vertex.id, vertex[FROM_FIELD]])).toEqual([
+					["i1", [{ rel: ABOUT, label: MEMO, id: "c1" }]],
+					["i2", [{ rel: ABOUT, label: MEMO, id: "c2" }]],
+				]);
+				const unheld = await store.readRecords(query({ reachedFrom: { records: [{ label: MEMO, id: "absent" }] } }));
+				expect({ vertices: unheld.vertices, total: unheld.total }, "the records a record the store doesn't hold reaches").toEqual({ vertices: [], total: 0 });
+			});
+
+			it(`refuses a read of the records more than ${MAX_REACHING_RECORDS} records reach, and a read that narrows or orders them`, async () => {
+				const many = Array.from({ length: MAX_REACHING_RECORDS + 1 }, (_, n) => ({ label: MEMO, id: `c${n}` }));
+				await expect(store.readRecords(query({ reachedFrom: { records: many } }))).rejects.toThrow(
+					`readRecords follows the edges of 1 to ${MAX_REACHING_RECORDS} records in one reachedFrom read, and this read names ${MAX_REACHING_RECORDS + 1}`,
+				);
+				await expect(store.readRecords(query({ reachedFrom: { records: many.slice(0, 1) }, label: ISSUE, sortBy: "status" }))).rejects.toThrow(
+					"readRecords reads every record that the records of reachedFrom reach, in the order of their types and ids, and this read states label, sortBy",
+				);
 			});
 
 			it("compares a relation filter by the id at the relation's other end", async () => {

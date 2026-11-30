@@ -1,7 +1,7 @@
 /**
- * Reads records through a store's read function: one record, one record with its edges, the edges that reach a record and
- * the records of a read up to its bound. Reads the quads a read of a store of quads needs. Every caller reads through
- * these functions, so each read states its bound, its count and its order.
+ * Reads records through a store's read function: one record, one record with its edges, several records with their edges, the
+ * edges that reach a record and the records of a read up to its bound. Reads the quads a read of a store of quads needs. Every
+ * caller reads through these functions, so each read states its bound, its count and its order.
  */
 import * as z from "zod";
 import type { TRecordType } from "../../steps/domains/quad-types.js";
@@ -9,7 +9,12 @@ import { digestedFilters, endFieldOf, indexedFields, MAX_PAGE_ROWS, readInPages,
 import type { TListItem } from "../../domains/lists.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import {
+	EDGE_DIRECTION,
+	FROM_FIELD,
 	GraphQuerySchema,
+	MAX_REACHED_EDGES,
+	MAX_REACHING_RECORDS,
+	ReachingEdgeSchema,
 	SortOrderSchema,
 	levelOf,
 	statedQuery,
@@ -26,7 +31,8 @@ import {
 } from "../../steps/domains/quad-types.js";
 import { type IQuadStore } from "../../steps/ports.js";
 import { isPersisted, type AccessQueryLevel, type TDomainDefinition, type TDomainMembers } from "../../domains/resources.js";
-import { keysetRefusal, ownedEdges, readFromRecords, recordsOfQuads, type TReadDeclarations } from "../derivations/read-records.js";
+import { keysetRefusal, ownedEdges, readFromRecords, recordKeyOf, recordsOfQuads, type TReadDeclarations } from "../derivations/read-records.js";
+import type { TRecordName } from "../domains/unit.js";
 import { readIdOf } from "../derivations/record-iri.js";
 
 /** The store port's read function. */
@@ -43,6 +49,10 @@ const OUTGOING_EDGE_LIMIT = 200;
 export type TRecordWithEdges = TIndividualWithEdges & { outgoingCount: TCounted };
 
 const ViaSchema = z.array(z.string()).min(1);
+const FromSchema = z.array(ReachingEdgeSchema).min(1);
+
+/** A record's unit, with each record it owns embedded, and its outgoing edges, each with the record it reaches. */
+export type TUnitWithEdges = { vertex: Record<string, unknown>; edges: Array<TQuadEdge & { direction: typeof EDGE_DIRECTION.out }> };
 
 /** Reads the quads of each subject of each graph that `of` names, with one read of each graph. */
 async function quadsOfSubjects(of: ReadonlyArray<{ graph: string; subject: string }>, read: TPatternRead): Promise<TQuad[]> {
@@ -71,7 +81,7 @@ async function quadsOfParts(quads: readonly TQuad[], read: TPatternRead, owns: (
  * and `readFromRecords` refuses it.
  */
 export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, owns: (label: string) => readonly string[]): Promise<TQuad[]> {
-	const { label, named, references, referencedBy } = query;
+	const { label, named, references, referencedBy, reachedFrom } = query;
 	if (named && label !== undefined) {
 		const quads = (await Promise.all(named.map((subject) => read({ subject, namedGraph: label })))).flat();
 		return query.owned ? [...quads, ...(await quadsOfParts(quads, read, owns))] : quads;
@@ -83,10 +93,11 @@ export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, owns: 
 			read,
 		);
 	}
-	if (referencedBy) {
-		const source = await read({ subject: referencedBy.id, namedGraph: referencedBy.label });
-		const targets = source.flatMap((quad) => (quad.objectType ? [{ graph: quad.objectType, subject: String(quad.object) }] : []));
-		return [...source, ...(await quadsOfSubjects(targets, read))];
+	const sources = referencedBy ? [referencedBy] : reachedFrom?.records;
+	if (sources) {
+		const held = (await Promise.all(sources.map(({ label: namedGraph, id: subject }) => read({ subject, namedGraph })))).flat();
+		const targets = held.flatMap((quad) => (quad.objectType ? [{ graph: quad.objectType, subject: String(quad.object) }] : []));
+		return [...held, ...(await quadsOfSubjects(targets, read))];
 	}
 	return label === undefined ? [] : read({ namedGraph: label });
 }
@@ -113,10 +124,15 @@ const outgoingRead = (label: string, id: string, accessLevel: AccessQueryLevel |
 
 /** Reads the edges one record holds, each with the record it reaches, in one read. Throws where the record holds more
  *  outgoing edges than `OUTGOING_EDGE_LIMIT`. */
-export async function outgoingEdgesOf(store: TRecordReader, label: string, id: string, accessLevel?: AccessQueryLevel): Promise<Array<TQuadEdge & { direction: "out" }>> {
+export async function outgoingEdgesOf(
+	store: TRecordReader,
+	label: string,
+	id: string,
+	accessLevel?: AccessQueryLevel,
+): Promise<Array<TQuadEdge & { direction: typeof EDGE_DIRECTION.out }>> {
 	const read = await store.readRecords(outgoingRead(label, id, accessLevel));
 	if (read.total > read.vertices.length) throw new Error(`${label}(${id}) holds ${statedTotal(read)} outgoing edges, past the ${OUTGOING_EDGE_LIMIT} limit of outgoingEdgesOf`);
-	return edgesOf(read.vertices, "out");
+	return edgesOf(read.vertices, EDGE_DIRECTION.out);
 }
 
 /** Returns the read of one record by its type and id, with the records it owns embedded where `owned` holds. */
@@ -162,8 +178,41 @@ export async function recordWithEdges(store: TRecordReader, label: string, id: s
 	]);
 	const [vertex] = named.vertices;
 	if (!vertex) return undefined;
-	const edges = edgesOf(outgoing.vertices, "out");
+	const edges = edgesOf(outgoing.vertices, EDGE_DIRECTION.out);
 	return { vertex, edges, incomingCount: { total: incoming.total, saturated: incoming.saturated }, outgoingCount: { total: outgoing.total, saturated: outgoing.saturated } };
+}
+
+/** Reads the units of `records`, one read of each type, and the records their outgoing edges reach, in one read. Returns each unit
+ *  the store holds at the level with its edges, by `recordKeyOf` of its type and id. */
+async function unitsWithEdges(store: TRecordReader, records: readonly TRecordName[], accessLevel: AccessQueryLevel | undefined): Promise<Array<[string, TUnitWithEdges]>> {
+	const level = levelOf(accessLevel);
+	const byType = [...Map.groupBy(records, ({ label }) => label)].map(([label, named]) => ({ label, ids: [...new Set(named.map(({ id }) => id))] }));
+	const [units, reached] = await Promise.all([
+		Promise.all(
+			byType.map(async ({ label, ids }) => {
+				const read = await store.readRecords(GraphQuerySchema.parse({ label, named: ids, owned: true, limit: ids.length, skipCount: true, ...level }));
+				return read.vertices.map((vertex): [string, TUnitWithEdges] => [recordKeyOf(label, readIdOf(vertex)), { vertex, edges: [] }]);
+			}),
+		),
+		// The records the edges reach are at most `MAX_REACHED_EDGES`, a page's limit, since the store refuses a read with more edges.
+		store.readRecords(GraphQuerySchema.parse({ reachedFrom: { records: [...records] }, limit: MAX_REACHED_EDGES, skipCount: true, ...level })),
+	]);
+	const held = new Map(units.flat());
+	// An edge of a record the store doesn't hold at the level isn't returned, since the record isn't.
+	for (const { [FROM_FIELD]: from, ...target } of reached.vertices)
+		for (const { rel, label, id } of FromSchema.parse(from)) held.get(recordKeyOf(label, id))?.edges.push({ type: rel, direction: EDGE_DIRECTION.out, target });
+	return [...held];
+}
+
+/**
+ * Reads several records with their edges: each record's unit, one read of each type, and the records the records' outgoing edges
+ * reach, in one read, for each `MAX_REACHING_RECORDS` records. Returns each record the store holds at the level, with its edges
+ * as `recordWithEdges` states them, by `recordKeyOf` of its type and id. Throws where the records of one read hold more than
+ * `MAX_REACHED_EDGES` outgoing edges.
+ */
+export async function recordsWithEdges(store: TRecordReader, records: readonly TRecordName[], accessLevel?: AccessQueryLevel): Promise<Map<string, TUnitWithEdges>> {
+	const groups = Array.from({ length: Math.ceil(records.length / MAX_REACHING_RECORDS) }, (_, at) => records.slice(at * MAX_REACHING_RECORDS, (at + 1) * MAX_REACHING_RECORDS));
+	return new Map((await Promise.all(groups.map((group) => unitsWithEdges(store, group, accessLevel)))).flat());
 }
 
 /** Reads a page of the edges that reach one record, an edge for each relation of each record that references it. The count

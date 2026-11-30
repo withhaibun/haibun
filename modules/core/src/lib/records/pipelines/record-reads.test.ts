@@ -2,10 +2,11 @@ import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { describe, it, expect } from "vitest";
 import { storeDeclaring } from "../../test/declared-types.js";
 import * as z from "zod";
-import { GraphQuerySchema, type TGraphQuery } from "../../steps/domains/quad-types.js";
+import { GraphQuerySchema, MAX_REACHING_RECORDS, type TGraphQuery } from "../../steps/domains/quad-types.js";
 import { referenceTo } from "../domains/unit.js";
 import { bodiesByMediaType } from "./body-reads.js";
-import { outgoingEdgesOf, readUpTo, recordWithEdges, requireRecord, unitOf, type TRecordReader } from "./record-reads.js";
+import { recordKeyOf } from "../derivations/read-records.js";
+import { outgoingEdgesOf, readUpTo, recordsWithEdges, recordWithEdges, requireRecord, unitOf, type TRecordReader } from "./record-reads.js";
 
 const [NOTE, RESOURCE, SELECTOR, BODY] = ["Note", "SpecificResource", "TextQuoteSelector", "Body"];
 /** A Note owns its Body and the SpecificResource it anchors, which owns its selector. */
@@ -65,6 +66,42 @@ describe("a read of a record's outgoing edges", () => {
 		for (const id of targets) await held.create({ "@type": TARGET, id });
 		await held.create({ "@type": SOURCE, id: "s-1", refers: targets.map((id) => referenceTo(TARGET, id)) });
 		await expect(outgoingEdgesOf(held, SOURCE, "s-1")).rejects.toThrow("Source(s-1) holds 201 outgoing edges, past the 200 limit of outgoingEdgesOf");
+	});
+});
+
+describe("a read of several records with their edges", () => {
+	const sources = async () => {
+		const held = storeDeclaring({ [SOURCE]: { relations: { refers: [TARGET], cites: [TARGET] } }, [TARGET]: {} });
+		for (const id of ["t-1", "t-2"]) await held.create({ "@type": TARGET, id });
+		await held.create({ "@type": SOURCE, id: "s-1", refers: [referenceTo(TARGET, "t-1"), referenceTo(TARGET, "t-2")], cites: referenceTo(TARGET, "t-1") });
+		await held.create({ "@type": SOURCE, id: "s-2", refers: referenceTo(TARGET, "t-1") });
+		await held.create({ "@type": SOURCE, id: "s-3" });
+		return held;
+	};
+	const named = ["s-1", "s-2", "s-3", "absent"].map((id) => ({ label: SOURCE, id }));
+
+	it("returns each held record's unit and edges as recordWithEdges returns them, in one read of the type and one read of the edges", async () => {
+		const reader = watched(await sources());
+		const read = await recordsWithEdges(reader, named);
+		expect(reader.reads.map((query) => Object.keys(query).find((key) => key === "named" || key === "reachedFrom"))).toEqual(["named", "reachedFrom"]);
+		expect([...read.keys()]).toEqual(["s-1", "s-2", "s-3"].map((id) => recordKeyOf(SOURCE, id)));
+		for (const id of ["s-1", "s-2", "s-3"]) {
+			const one = await recordWithEdges(reader, SOURCE, id);
+			expect(read.get(recordKeyOf(SOURCE, id)), id).toEqual({ vertex: one?.vertex, edges: one?.edges });
+		}
+		expect(read.get(recordKeyOf(SOURCE, "s-1"))?.edges.map(({ type, target }) => [type, target.id])).toEqual([
+			["cites", "t-1"],
+			["refers", "t-1"],
+			["refers", "t-2"],
+		]);
+	});
+
+	it(`reads the edges of each ${MAX_REACHING_RECORDS} records in their own read`, async () => {
+		const reader = watched(await sources());
+		const many = Array.from({ length: MAX_REACHING_RECORDS + 1 }, (_, n) => ({ label: SOURCE, id: n === 0 ? "s-1" : `absent-${n}` }));
+		const read = await recordsWithEdges(reader, many);
+		expect(reader.reads.filter((query) => query.reachedFrom !== undefined).map((query) => query.reachedFrom?.records.length)).toEqual([MAX_REACHING_RECORDS, 1]);
+		expect([...read.keys()]).toEqual([recordKeyOf(SOURCE, "s-1")]);
 	});
 });
 
