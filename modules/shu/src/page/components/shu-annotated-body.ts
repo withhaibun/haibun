@@ -55,6 +55,7 @@ import { renderContentHtml, refSanitizeOptions } from "../derivations/markdown-r
 import { refContext } from "../controllers/catalog-controller.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
+import { SHU_METADATA_CSS } from "./styles.js";
 
 /** How long a quoted passage stays marked after the view reveals it, and the name of that delay. */
 /** The class of the passage the body shows selected. */
@@ -98,9 +99,9 @@ const MODIFIED_HIGHLIGHT: THighlightStyle = { fill: "transparent", underlineStyl
  *  - The authoring affordance floats over the content at the selection (top/left set inline), so it appears at the selection
  *    whether or not the document has annotations. */
 const ANNOTATED_BODY_STYLE = `
-.annotations-stale { padding: var(--shu-space-2) 0; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+.annotations-stale { padding: var(--shu-space-2) 0; ${SHU_METADATA_CSS} }
 .annotations-stale .anchor-stale, shu-annotated-body .annotation-card-modified .anchor-stale { font-weight: 600; color: var(--shu-warn); }
-	shu-annotated-body .annotation-card-modified { font-size: var(--shu-font-sm); color: var(--shu-fg-muted); margin-bottom: var(--shu-space-1); }
+	shu-annotated-body .annotation-card-modified { ${SHU_METADATA_CSS} margin-bottom: var(--shu-space-1); }
 	.r6o-annotatable { position: relative; -webkit-tap-highlight-color: transparent; }
 	.r6o-annotatable:focus, .r6o-annotatable:focus-visible { outline: none; }
 	.r6o-span-highlight-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; user-select: none; -webkit-user-select: none; z-index: 1; }

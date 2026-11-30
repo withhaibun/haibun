@@ -1,6 +1,9 @@
 /** The notes anchored in a record: parsed from the site's annotations step, or walked from the quads the page holds. */
 import { describe, expect, it } from "vitest";
 import { matchesQuadPattern, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { servedTypes } from "@haibun/core/lib/test/declared-types.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import {
 	BODY_LABEL,
 	NOTE_AUTHOR_FIELD,
@@ -14,7 +17,7 @@ import {
 } from "@haibun/core/lib/domains/resources.js";
 import { annotationsHeld, annotationsOnSite, type TAnnotationScope } from "./annotations.js";
 
-const quad = (namedGraph: string, subject: string, predicate: string, object: string, objectType?: string): TQuad => ({
+const quad = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TQuad => ({
 	namedGraph,
 	subject,
 	predicate,
@@ -34,21 +37,35 @@ const HELD: TQuad[] = [
 	quad(NOTE_LABEL, "c-1", LinkRelations.ATTRIBUTED_TO.rel, "did:example:reader"),
 	quad(NOTE_LABEL, "c-1", LinkRelations.HAS_BODY.rel, "b-1", BODY_LABEL),
 	quad(BODY_LABEL, "b-1", LinkRelations.CONTENT.rel, "a *note*"),
+	quad(BODY_LABEL, "b-1", LinkRelations.MEDIA_TYPE.rel, MEDIA_TYPE.markdown),
+	quad(BODY_LABEL, "m-1-body", LinkRelations.CONTENT.rel, "before a passage"),
+	quad(BODY_LABEL, "m-1-body", LinkRelations.MEDIA_TYPE.rel, MEDIA_TYPE.plain),
 	quad(NOTE_LABEL, "c-1", LinkRelations.LINKS_TO.rel, "sr-2", SPECIFIC_RESOURCE_LABEL),
 	quad(SPECIFIC_RESOURCE_LABEL, "sr-2", LinkRelations.HAS_SOURCE.rel, "m-2-body", BODY_LABEL),
 	quad(SPECIFIC_RESOURCE_LABEL, "sr-2", LinkRelations.HAS_SELECTOR.rel, "sel-2", TEXT_QUOTE_SELECTOR_LABEL),
 	quad(TEXT_QUOTE_SELECTOR_LABEL, "sel-2", LinkRelations.EXACT.rel, "another section"),
 ];
 
-const holding = (quads: TQuad[], call: TAnnotationScope["call"]): TAnnotationScope => ({
-	call,
-	quads: (pattern) => Promise.resolve(quads.filter((q) => matchesQuadPattern(q, pattern))),
-});
+function holding(quads: TQuad[], call: TAnnotationScope["call"]): TAnnotationScope {
+	const noteRelations = {
+		[LinkRelations.TARGET.rel]: [SPECIFIC_RESOURCE_LABEL],
+		[LinkRelations.LINKS_TO.rel]: [SPECIFIC_RESOURCE_LABEL],
+		[LinkRelations.HAS_BODY.rel]: [BODY_LABEL],
+	};
+	const declarations = servedTypes({ [NOTE_LABEL]: { relations: noteRelations }, Person: { relations: { [LinkRelations.CITES_AS_EVIDENCE.rel]: [SPECIFIC_RESOURCE_LABEL] } } });
+	return {
+		call,
+		quads: (pattern) => Promise.resolve(quads.filter((q) => matchesQuadPattern(q, pattern))),
+		declaresRelation: (label, rel) => declarations.of(label)?.edges[rel] !== undefined,
+		properties: (label): Record<string, string> => (label === NOTE_LABEL ? { [NOTE_AUTHOR_FIELD]: LinkRelations.ATTRIBUTED_TO.rel } : { confidence: LinkRelations.TAG.rel }),
+	};
+}
 const refusing: TAnnotationScope["call"] = () => Promise.resolve({ ok: false, refusal: { error: "the site refuses" } });
 
 describe("the notes anchored in a record", () => {
 	it("walks the quads the page holds to each note on the record, with its quote, author, body and linked sections", async () => {
-		expect(await annotationsHeld(holding(HELD, refusing), new Set(["m-1", "m-1-body"]))).toEqual([
+		const scope = holding(HELD, refusing);
+		expect(await annotationsHeld(scope, new Set(["m-1-body"]))).toMatchObject([
 			noteAnnotation("c-1", {
 				specificResourceId: "sr-1",
 				source: "m-1-body",
@@ -60,7 +77,75 @@ describe("the notes anchored in a record", () => {
 				links: [{ exact: "another section" }],
 			}),
 		]);
-		expect(await annotationsHeld(holding(HELD, refusing), new Set(["m-3", "m-3-body"]))).toEqual([]);
+		expect(await annotationsHeld(scope, new Set(["m-3-body"]))).toEqual([]);
+	});
+
+	it("reads every declared relation to a passage with its record fields, and excludes an undeclared edge", async () => {
+		const scope = holding(
+			[
+				...HELD,
+				quad("Person", "carol", LinkRelations.CITES_AS_EVIDENCE.rel, "sr-1", SPECIFIC_RESOURCE_LABEL),
+				quad("Person", "carol", "confidence", 0.94),
+				quad("Person", "carol", LinkRelations.TAG.rel, 0.1),
+				quad("Person", "carol", "undeclaredField", "not served"),
+				quad("Undeclared", "unrelated", LinkRelations.CITES_AS_EVIDENCE.rel, "sr-1", SPECIFIC_RESOURCE_LABEL),
+			],
+			refusing,
+		);
+		const annotations = await annotationsHeld(scope, new Set(["m-1-body"]));
+		expect(annotations.map(({ type, rel }) => `${type}:${rel}`).sort()).toEqual([`${NOTE_LABEL}:${LinkRelations.TARGET.rel}`, `Person:${LinkRelations.CITES_AS_EVIDENCE.rel}`]);
+		expect(annotations.find(({ type }) => type === "Person")).toMatchObject({
+			id: "carol",
+			rel: LinkRelations.CITES_AS_EVIDENCE.rel,
+			specificResourceId: "sr-1",
+			exact: "a passage",
+		});
+		expect(annotations.find(({ type }) => type === "Person")?.record).toEqual({ confidence: 0.94 });
+	});
+
+	it("keeps each cited passage of one record, including a passage without a Note", async () => {
+		const scope = holding(
+			[
+				...HELD,
+				quad(SPECIFIC_RESOURCE_LABEL, "sr-3", LinkRelations.HAS_SOURCE.rel, "m-1-body", BODY_LABEL),
+				quad(SPECIFIC_RESOURCE_LABEL, "sr-3", LinkRelations.HAS_SELECTOR.rel, "sel-2", TEXT_QUOTE_SELECTOR_LABEL),
+				quad(SPECIFIC_RESOURCE_LABEL, "sr-3", SOURCE_DIGEST, "digest-1"),
+				quad("Person", "carol", LinkRelations.CITES_AS_EVIDENCE.rel, "sr-1", SPECIFIC_RESOURCE_LABEL),
+				quad("Person", "carol", LinkRelations.CITES_AS_EVIDENCE.rel, "sr-3", SPECIFIC_RESOURCE_LABEL),
+			],
+			refusing,
+		);
+		const annotations = (await annotationsHeld(scope, new Set(["m-1-body"]))).filter(({ type }) => type === "Person");
+		expect(annotations.map(({ specificResourceId, exact }) => [specificResourceId, exact])).toEqual([
+			["sr-1", "a passage"],
+			["sr-3", "another section"],
+		]);
+	});
+
+	it("doesn't assign an ambiguous vocabulary value to several declared fields", async () => {
+		const scope = holding(
+			[
+				...HELD,
+				quad("Person", "carol", LinkRelations.CITES_AS_EVIDENCE.rel, "sr-1", SPECIFIC_RESOURCE_LABEL),
+				quad("Person", "carol", LinkRelations.TAG.rel, 0.1),
+				quad("Person", "carol", "confidence", 0.94),
+			],
+			refusing,
+		);
+		scope.properties = () => ({ confidence: LinkRelations.TAG.rel, category: LinkRelations.TAG.rel });
+		const person = (await annotationsHeld(scope, new Set(["m-1-body"]))).find(({ type }) => type === "Person");
+		expect(person?.record).toEqual({ confidence: 0.94 });
+	});
+
+	it("refuses a passage whose declared links exceed the page bound", async () => {
+		const scope = holding(
+			[
+				...HELD.filter(({ namedGraph }) => namedGraph !== NOTE_LABEL),
+				...Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, index) => quad("Person", `p-${index}`, LinkRelations.CITES_AS_EVIDENCE.rel, "sr-1", SPECIFIC_RESOURCE_LABEL)),
+			],
+			refusing,
+		);
+		await expect(annotationsHeld(scope, new Set(["m-1-body"]))).rejects.toThrow(`past the ${MAX_PAGE_ROWS} limit`);
 	});
 
 	it("parses the site's notes, and returns the site's refusal", async () => {

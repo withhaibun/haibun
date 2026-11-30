@@ -3,10 +3,10 @@
  * A ShuEventConsumer: the base owns the shared event log (one backfill + live merge + dedup); this view only derives
  * its rows from it. Clickable time values dispatch TIME_SYNC for cross-view synchronization.
  */
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import * as z from "zod";
-import { shuBaseStyles } from "./styles.js";
+import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { eventMarkerStyle, markFor } from "../derivations/event-marker.js";
 import type { TEventMarkerStyle } from "../derivations/status-mark.js";
@@ -185,7 +185,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		.toolbar { display: flex; gap: var(--shu-space-3); align-items: center; padding: var(--shu-space-2) var(--shu-space-4); flex: 0 0 auto;
 			background: var(--shu-bg-soft); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 		.toolbar select { font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-2); }
-		.toolbar .count { margin-left: auto; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+		.toolbar .count { margin-left: auto; ${unsafeCSS(SHU_METADATA_CSS)} }
 		.log-rows { flex: 1; overflow: auto; }
 		.log-row { display: grid; grid-template-columns: calc(10 * var(--shu-font-md)) 1fr; border-bottom: var(--shu-border-w) solid var(--shu-border); font-size: var(--shu-font-sm); line-height: 1.4; }
 		.log-row:hover { background: var(--shu-bg-hover); }

@@ -173,7 +173,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.annotate-enter[aria-pressed="true"] .anno-glyph { color: inherit; }
 		.content-toolbar { display: flex; gap: var(--shu-space-2); padding: var(--shu-space-1) 0; align-items: center; }
 		.content-switcher { display: flex; gap: var(--shu-space-2); }
-		.content-switch-btn { font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-3); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius); cursor: pointer; background: var(--shu-bg-elevated); color: var(--shu-fg-muted); }
+		.content-switch-btn { ${unsafeCSS(SHU_METADATA_CSS)} padding: var(--shu-space-1) var(--shu-space-3); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius); cursor: pointer; background: var(--shu-bg-elevated); }
 		.content-switch-btn[aria-pressed="true"] { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 		.hidden { display: none; }
 		.detail-table { width: 100%; border-collapse: collapse; }

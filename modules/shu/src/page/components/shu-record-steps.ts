@@ -5,7 +5,7 @@
  * into <shu-step-caller> in place. Outcomes remain beside the record until dismissed or replaced.
  */
 import * as z from "zod";
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
@@ -23,7 +23,7 @@ import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { oneOpenParam } from "../derivations/record-steps.js";
 import { refusalOf } from "../derivations/refusal.js";
-import { shuBaseStyles } from "./styles.js";
+import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
 import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
 import { saveFile, showFile } from "../controllers/file-controller.js";
@@ -60,7 +60,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			/* An open "more" takes the bar's next row and lists its steps in flow, so the rows after it stay below them. */
 			details.record-steps-more[open] { flex-basis: 100%; }
 			details.record-steps-more summary {
-				display: inline-block; font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-3); cursor: pointer; color: var(--shu-fg-muted);
+				display: inline-block; ${unsafeCSS(SHU_METADATA_CSS)} padding: var(--shu-space-1) var(--shu-space-3); cursor: pointer;
 				background: var(--shu-bg-input); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius);
 			}
 			.more-popup { display: flex; flex-direction: column; gap: var(--shu-space-1); padding-block-start: var(--shu-space-2); }

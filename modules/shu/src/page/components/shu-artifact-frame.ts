@@ -9,7 +9,7 @@ import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { shownOrReported } from "../controllers/artifact-controller.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
-import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS } from "./styles.js";
 
 /**
  * The frame's styles. An expanded frame's content is pinned to the document column's box on screen, which pinToColumn reads,
@@ -34,7 +34,7 @@ const STYLES = `
 :host(.fullscreen) .frame { position: fixed; top: var(--fs-top, 0); left: var(--fs-left, 0); right: auto; bottom: auto; width: var(--fs-width, 100vw); height: var(--fs-height, 100vh); margin: 0;
 	padding: 0; border: none; border-radius: 0; overflow: hidden; color: inherit; background: var(--shu-bg); display: flex; flex-direction: column; }
 .caption { display: flex; align-items: center; justify-content: space-between; font-family: var(--shu-font-family);
-	font-size: var(--shu-font-sm); color: var(--shu-fg-muted); padding: var(--shu-space-2) var(--shu-space-5);
+	${SHU_METADATA_CSS} padding: var(--shu-space-2) var(--shu-space-5);
 	background: var(--shu-bg-soft); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 .caption.bare { background: none; border-bottom: none; padding: var(--shu-space-1) var(--shu-space-2); justify-content: flex-end; }
 .step-caption { display: none; }

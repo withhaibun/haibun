@@ -8,7 +8,7 @@
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import * as z from "zod";
-import { SHU_CARD_CSS, shuBaseStyles } from "./styles.js";
+import { SHU_CARD_CSS, SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { applicableSteps } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -364,7 +364,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 		.goal-proved .finding, .wp-ensured .wp-state { background: var(--shu-bg-success-soft); color: var(--shu-success); }
 		.goal-unknown .finding { background: var(--shu-bg-info-soft); color: var(--shu-info); }
 		.goal-unplanned .finding { background: var(--shu-bg-error-soft); color: var(--shu-error); }
-		.finding { display: inline-block; padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); background: var(--shu-bg-elevated); color: var(--shu-fg-muted); }
+		.finding { display: inline-block; padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); ${unsafeCSS(SHU_METADATA_CSS)} background: var(--shu-bg-elevated); }
 		.resolution-detail { display: block; margin-top: var(--shu-space-3); color: var(--shu-fg); }
 		.plan-steps { margin: var(--shu-space-2) 0 var(--shu-space-2) var(--shu-space-6); padding: 0; font-size: var(--shu-font-sm); }
 		.plan-steps li { margin: var(--shu-space-1) 0; }
@@ -395,7 +395,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 		.wp-pending { border-left-color: var(--shu-warn); }
 		.wp-header { display: flex; gap: var(--shu-space-4); align-items: baseline; }
 		.wp-outcome { flex: 1; }
-		.wp-state { font-size: var(--shu-font-sm); padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); color: var(--shu-fg-muted); }
+		.wp-state { ${unsafeCSS(SHU_METADATA_CSS)} padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); }
 		.wp-error { color: var(--shu-error); margin-top: var(--shu-space-2); }
 		.wp-run { margin-top: var(--shu-space-3); }
 	`,

@@ -12,7 +12,7 @@ import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles, SHU_ACCENT_CONTROL_CSS } from "../../components/styles.js";
+import { shuBaseStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { acts, actsInReplyTo, reads } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
@@ -179,12 +179,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		.model-select { flex: 0 0 auto; max-width: 14em; }
 		.tool-limit-label {
 			display: inline-flex; align-items: center; gap: var(--shu-space-1);
-			font-size: var(--shu-font-sm); color: var(--shu-fg-muted); flex: 0 0 auto;
+			${unsafeCSS(SHU_METADATA_CSS)} flex: 0 0 auto;
 		}
 		.tool-limit { width: 4em; font-size: var(--shu-font-sm); }
 		.refusal { flex-basis: 100%; font-size: var(--shu-font-sm); color: var(--shu-error); }
 		.ask-files img { max-height: 4rem; }
-		.turn-authority { flex: 0 0 auto; padding: 0 var(--shu-space-4); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); }
+		.turn-authority { flex: 0 0 auto; padding: 0 var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} }
 		.send-btn, .stop-btn {
 			padding: var(--shu-space-1) var(--shu-space-4); border: var(--shu-border-w) solid transparent;
 			border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-md);

@@ -8,7 +8,7 @@
  * dimming, click-to-scrub, jump-to-row from another view, and failed-step glyphs on the rail all operate on the rows.
  * Product views are embedded inside their row (once per element, so the virtualizer recycling a row does not re-open it).
  */
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { ARTIFACT_SANDBOX } from "@haibun/core/lib/domains/run-artifact.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import * as z from "zod";
@@ -17,7 +17,7 @@ import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import { shuBaseStyles } from "./styles.js";
+import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { carriedArtifacts, generateDocumentMarkdown, stepAncestors, stepShowing } from "@haibun/core/lib/domains/document-content.js";
 import "./shu-artifact-frame.js";
 import { ShuArtifactFrame } from "./shu-artifact-frame.js";
@@ -151,7 +151,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 			.thumb-row > * { margin: 0; }
 			shu-artifact-frame { margin: var(--shu-space-3) 0; }
 			.empty { padding: var(--shu-space-4); color: var(--shu-fg-faded); font-size: var(--shu-font-sm); }
-			.doc-controls { padding: var(--shu-space-2) var(--shu-space-4); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); flex-shrink: 0; }
+			.doc-controls { padding: var(--shu-space-2) var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} flex-shrink: 0; }
 			:host(:not([data-show-controls])) .doc-controls { display: none; }
 		`,
 	];

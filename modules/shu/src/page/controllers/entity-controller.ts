@@ -10,6 +10,7 @@ import { subscribeBatchedEvents } from "./event-stream-controller.js";
 import { isOffline } from "./hydration-controller.js";
 import { reportToRun } from "./client-log-controller.js";
 import { cachedGraph } from "../client-cache/controllers/device-controller.js";
+import { getConcernCatalog, getRels } from "./catalog-controller.js";
 
 /** What an open of a record reads: the page's records, its reads and calls, its stream of observed quads, and its report. */
 const scope = (): OpenRecord.TOpenScope => ({
@@ -18,7 +19,15 @@ const scope = (): OpenRecord.TOpenScope => ({
 	subscribe: hasEventStream() ? (onQuads) => subscribeBatchedEvents({ onBatch: (events) => onQuads(extractQuadsFromEvents(events)) }) : undefined,
 	readAt: recordReadAt,
 	read: recordRead,
-	annotations: { call: callStep, quads: (pattern) => cachedGraph().query(pattern) },
+	annotations: {
+		call: callStep,
+		quads: (pattern) => cachedGraph().query(pattern),
+		declaresRelation: (label, rel) => {
+			const concern = getConcernCatalog().persisted[label];
+			return concern !== undefined && Object.values(concern.edges).some((edge) => edge.rel === rel);
+		},
+		properties: getRels,
+	},
 	report: (message) => reportToRun("warn", "open-record", message),
 });
 

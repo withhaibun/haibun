@@ -245,9 +245,8 @@ export const SHU_BASE = `
 	.faded { color: var(--shu-fg-faded); }
 	.empty { color: var(--shu-fg-faded); font-style: italic; font-size: var(--shu-font-sm); padding: var(--shu-space-3) 0; }
 	.tag {
-		font-size: var(--shu-font-sm);
+		${SHU_METADATA_CSS}
 		background: var(--shu-bg-elevated);
-		color: var(--shu-fg-muted);
 		border: var(--shu-border-w) solid transparent;
 	}
 	.tag.success { background: var(--shu-bg-success-soft); color: var(--shu-success); }
@@ -289,9 +288,8 @@ export const SHU_ICON_BUTTON = `
 		display: inline-flex;
 		align-items: center; justify-content: center;
 		font: inherit;
-		font-size: var(--shu-font-sm);
+		${SHU_METADATA_CSS}
 		line-height: 1;
-		color: var(--shu-fg-muted);
 		background: var(--shu-bg);
 		border: var(--shu-border-w) solid var(--shu-border-strong);
 		border-radius: var(--shu-radius);

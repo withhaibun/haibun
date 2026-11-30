@@ -12,13 +12,13 @@
  *   row-click: { individualId, label, ctrlKey }
  *   branch-toggle: { individualId }
  */
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
-import { shuBaseStyles } from "./styles.js";
+import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { originLink, recordRef } from "./shu-ref.js";
 import { accessLevelTpl } from "./shu-access-level.js";
 import { formatInstant, readerZone } from "../derivations/time-format.js";
@@ -108,7 +108,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			.record:hover { background: var(--shu-bg-soft); }
 			.record:focus-visible { outline: var(--shu-space-1) solid var(--shu-accent); outline-offset: calc(-1 * var(--shu-space-1)); }
 			.record.selected { background: var(--shu-bg-info-soft); }
-			.card-line { display: flex; gap: var(--shu-space-2); align-items: baseline; min-inline-size: 0; font-size: var(--shu-font-sm); color: var(--shu-fg-muted); }
+			.card-line { display: flex; gap: var(--shu-space-2); align-items: baseline; min-inline-size: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
 			.card-line .actor { color: var(--shu-fg); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 			.card-line .scope { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 			.card-line .end { margin-inline-start: auto; display: flex; gap: var(--shu-space-2); align-items: baseline; flex: none; }
@@ -126,7 +126,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			.card-headline + .card-body::before { content: " — "; }
 			.card-body { color: var(--shu-fg-muted); user-select: text; }
 			.relations, .summary { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
-			.card-footer { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); color: var(--shu-fg-muted); font-size: var(--shu-font-sm); font-variant-numeric: tabular-nums; }
+			.card-footer { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); ${unsafeCSS(SHU_METADATA_CSS)} font-variant-numeric: tabular-nums; }
 			.card-footer button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
 			.card-footer button:hover { color: var(--shu-fg); text-decoration: underline; }
 			.card-footer shu-record-steps { flex-basis: 100%; }

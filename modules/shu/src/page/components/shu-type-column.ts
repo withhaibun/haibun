@@ -6,12 +6,12 @@
  * without the presenter shows the type's description, its joins and its individuals, without a schema graph (CA3D8).
  * Read-only: the schema comes from the catalog, the individuals from the graph query a page at a time.
  */
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { createRef, ref } from "lit/directives/ref.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import * as z from "zod";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
-import { shuBaseStyles } from "./styles.js";
+import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { queryGraph, queryRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
@@ -67,7 +67,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 			.instances { flex: 0 0 auto; padding: var(--shu-space-3) var(--shu-space-4); }
 			.joins { padding: 0 var(--shu-space-4); margin: var(--shu-space-2) 0; }
 			.joins .section-label { display: inline; margin-right: var(--shu-space-2); }
-			.section-label { display: block; font-size: var(--shu-font-sm); color: var(--shu-fg-muted); margin-bottom: var(--shu-space-2); }
+			.section-label { display: block; ${unsafeCSS(SHU_METADATA_CSS)} margin-bottom: var(--shu-space-2); }
 			.instances ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--shu-space-1); }
 		`,
 	];
