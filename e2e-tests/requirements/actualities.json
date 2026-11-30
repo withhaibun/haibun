@@ -1387,16 +1387,16 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 36200,
+				"tookMs": 36800,
 				"digest": {
 					"e2e-tests/requirements": "d51ae2aeb434a852e28e9cd2edb173f2f8bca8406b47c7c169bb5a4ba61347ef",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
-					"modules/cli/src": "ca1ae97ab98601a43dca1e11464850abc83fabd0c75d2f37a90f4f97b4b26181",
+					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "6bb8774beef42f5fc594c0f2ca7e792f980bddcd1ca7b7329a2ffc39f0993917",
+					"modules/core/src": "5b715d0ef710bcf5fbf90089741bae93cdeb6757de98500c5e031049e09d2f06",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
-					"modules/domain-storage/src": "23219a2df215dc8490659571ebf75b7bedc5f6b53026044c3d1d29b4b65b34ab",
-					"modules/logic/src": "5008177c93e6af378552992191965250a56db14c59faa4c8f87cf41a620ec48d",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "6da8de8ee1954c26d7691271ea446368d2a4b20b7f0b41e0b93454b1222e7434",
 					"modules/logic/waypoints": "a1be893537a9375430db811ea1015ffa83d7129e9fa199578c715086f521ba9a",
 					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
@@ -1408,14 +1408,14 @@
 					"modules/utils/src": "9858723462d1d5207467f4a105b09a266cf73882b379aae28f9be457dad643e5",
 					"modules/web-accessibility-axe/src": "805d229d3d2411996fb72b1bb93fe142ce84cdf6670a17ad999c27a6fafe5126",
 					"modules/web-playwright/src": "c4883e146102d698afe5508d642d6eecb09c0ffe2ab00883ac790f1c3629b584",
-					"modules/web-server-hono/src": "04e72f90b180cb47cf8faf25662718bfeef770c1efc29e722068138212ec15e8"
+					"modules/web-server-hono/src": "9bc7ad98d4a5c056c60f850137a6aab221188919fffb8cba211668f5d20c7a88"
 				}
 			},
 			"features": {
 				"/features/01-prose-and-steps.feature.ts": {
 					"text": "Prose and steps",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 500,
 					"steps": 26
 				},
 				"/features/02-authority.feature.ts": {
@@ -1463,7 +1463,7 @@
 				"/features/09-surfaces.feature.ts": {
 					"text": "One path for every surface",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 600,
 					"steps": 77
 				},
 				"/features/10-cli.feature.ts": {
@@ -1505,7 +1505,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 29300,
+					"tookMs": 29600,
 					"steps": 93
 				}
 			}
