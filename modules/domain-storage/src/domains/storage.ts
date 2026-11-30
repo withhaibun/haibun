@@ -146,8 +146,9 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 	}
 
 	/**
-	 * Save an artifact and return paths for different consumption contexts.
-	 * Uses this.world for tag/options - caller must ensure storage world is in sync.
+	 * Save an artifact and return paths for different consumption contexts. A text artifact is saved with each of actuality's
+	 * secrets obscured, as an event is, since an artifact holds what a page or a report shows, such as an accessibility report's
+	 * excerpts of a page. Uses this.world for tag/options - caller must ensure storage world is in sync.
 	 * @param filename - The filename to save as
 	 * @param contents - File contents (Buffer or string)
 	 * @param subpath - Optional subdirectory (e.g., 'image', 'video')
@@ -155,7 +156,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 	async saveArtifact(filename: string, contents: string | Buffer, subpath?: string): Promise<TSavedArtifact> {
 		const dir = await this.ensureCaptureLocation(this.getWorld(), subpath);
 		const absolutePath = resolve(dir, filename);
-		await this.writeFile(absolutePath, contents);
+		await this.writeFile(absolutePath, typeof contents === "string" ? this.getWorld().shared.obscured(contents) : contents);
 
 		// Feature-relative path for serialized HTML
 		const featureRelativePath = subpath ? `./${subpath}/${filename}` : `./${filename}`;

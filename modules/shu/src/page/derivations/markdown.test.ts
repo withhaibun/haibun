@@ -133,6 +133,13 @@ describe("renderRefAnswer", () => {
 		expect(html).toContain("[as noted]");
 		expect(html).toContain("[Unknown:x]");
 	});
+
+	it("leaves a record named in brackets within an external link as its text, so the link doesn't show a record's reference", () => {
+		const html = renderRefAnswer("See [[SiteSurvey:survey-1]](https://example.com/elsewhere), then [SiteSurvey:survey-2].", refs);
+		expect(html).toContain('href="https://example.com/elsewhere"');
+		expect(html).toContain("[SiteSurvey:survey-1]");
+		expect(html.match(/<shu-ref /g), "the reference after the link").toHaveLength(1);
+	});
 });
 
 describe("a renderer for each reference context", () => {

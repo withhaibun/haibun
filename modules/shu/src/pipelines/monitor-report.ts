@@ -19,7 +19,6 @@ import type { THydration } from "../domains/hydration.js";
 import { hashOf, hashWithColumns } from "../page/derivations/address.js";
 import { carriedActuality } from "../page/client-cache/pipelines/carried-actuality.js";
 import { buildReportHtml, inlineScriptsForView } from "../derivations/page-html.js";
-import { obscuredText } from "@haibun/core/lib/steps/derivations/obscured.js";
 import { NOT_CLUSTERED, clusters, graphSource } from "./graph-source.js";
 import { carriedLabelFont } from "../derivations/carried-label-font.js";
 import { BUNDLE_NAMES, bundleFileName } from "../domains/bundle-files.js";
@@ -115,6 +114,6 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	} satisfies THydration);
 	const bundle = scope.bundles.whole(bundleFileName(BUNDLE_NAMES.report));
 	const payload = JSON.stringify({ bundle, hydration, scripts: inlineScriptsForView(world.domains, components) });
-	const obscured = obscuredText(payload, world.shared.secretTexts());
+	const obscured = world.shared.obscured(payload);
 	return buildReportHtml(".", scope.compressed ? { gzipped: Buffer.from(await scope.gzip(obscured)).toString("base64") } : { plain: obscured });
 }

@@ -51,7 +51,8 @@ export function bracketedRefs(text: string, refs: TRefContext): Array<string | T
 }
 
 /** Installs the reference-link rule: a reference link's `link_open … link_close` tokens, an image token whose src names a
- *  reference, or a record a text names in brackets, become one `<shu-ref>` each. */
+ *  reference, or a record a text names in brackets, become one `<shu-ref>` each. A record named in brackets within another
+ *  link stays as its text, so a link's text doesn't show a record's reference that opens the link's own target. */
 export function refLinksPlugin(md: MarkdownIt, refs: TRefContext): void {
 	md.core.ruler.push("shu_ref_links", (state) => {
 		const tokenOf = (type: string, content: string) => {
@@ -62,9 +63,11 @@ export function refLinksPlugin(md: MarkdownIt, refs: TRefContext): void {
 		for (const block of state.tokens) {
 			if (block.type !== TOKEN.inline || !block.children) continue;
 			const children = block.children;
+			let withinLink = 0;
 			for (let i = 0; i < children.length; i++) {
 				const token = itemAt(children, i);
-				if (token.type === TOKEN.text) {
+				if (token.type === TOKEN.linkClose) withinLink--;
+				if (token.type === TOKEN.text && withinLink === 0) {
 					const parts = bracketedRefs(token.content, refs);
 					if (parts === undefined) continue;
 					const made = parts.map((part) => (typeof part === "string" ? tokenOf(TOKEN.text, part) : tokenOf(TOKEN.html, renderRef(part))));
@@ -81,7 +84,10 @@ export function refLinksPlugin(md: MarkdownIt, refs: TRefContext): void {
 				}
 				if (token.type !== TOKEN.linkOpen) continue;
 				const ref = parseRefHref(token.attrGet("href"), refs.isType);
-				if (!ref) continue;
+				if (!ref) {
+					withinLink++;
+					continue;
+				}
 				let j = i + 1;
 				let text = "";
 				for (; j < children.length; j++) {

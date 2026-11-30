@@ -26,6 +26,7 @@ import { VARIABLE_FIELD, VariableSchema, type TVariable } from "../../records/do
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName } from "../../steps/domains/secrets.js";
 import type { TSecrets } from "../../steps/ports.js";
+import { obscuredText } from "../../steps/derivations/obscured.js";
 import { accessBound, callStoreName, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
 import { stepRecordInFlight } from "../domains/step-in-flight.js";
 import { EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted } from "../../domains/resources.js";
@@ -551,6 +552,12 @@ export class FeatureVariables {
 	secretTexts(): string[] {
 		const fromEnvironment = runEnvEntries(this.world).flatMap(([name, value]) => (isSecretName(name) ? [String(value)] : []));
 		return [...fromEnvironment, ...[...this.secretValues.values()].map(String)];
+	}
+
+	/** Returns `text` with the value of each secret obscured, as an event states it, for a text actuality saves or sends, such as
+	 *  an artifact or a report. */
+	obscured(text: string): string {
+		return obscuredText(text, this.secretTexts());
 	}
 
 	/**

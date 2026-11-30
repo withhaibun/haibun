@@ -377,7 +377,7 @@ const ELEMENT_STATE_NAMES = Object.keys(ELEMENT_STATES) as TElementState[];
  *  Linux, where ANGLE ranks the devices and takes a discrete GPU before an integrated one, Metal on macOS and Direct3D 11 on
  *  Windows. A platform the table doesn't name renders in software. */
 export const GPU_GL_ARGS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
-	linux: ["--use-gl=angle", "--use-angle=vulkan", "--enable-unsafe-swiftshader"],
+	linux: ["--use-gl=angle", "--use-angle=vulkan"],
 	darwin: ["--use-gl=angle", "--use-angle=metal"],
 	win32: ["--use-gl=angle", "--use-angle=d3d11"],
 };

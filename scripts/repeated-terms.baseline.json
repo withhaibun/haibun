@@ -135,7 +135,7 @@
 		"writes a term more than once in place of a constant": 1
 	},
 	"modules/core/src/lib/steps/pipelines/event-logger.ts": {
-		"writes a term more than once in place of a constant": 4
+		"writes a term more than once in place of a constant": 3
 	},
 	"modules/core/src/lib/steps/pipelines/populate-action-args.ts": {
 		"writes a term more than once in place of a constant": 4

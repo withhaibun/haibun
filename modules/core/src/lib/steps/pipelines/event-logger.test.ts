@@ -197,6 +197,15 @@ describe("the level an event states", () => {
 		expect(levels).toEqual({ bounded: Access.public, "actuality's own": Access.private, stated: Access.opened });
 	});
 
+	it("is private for what one of actuality's own sources reports, such as a page's console, within a call bounded to public reads", async () => {
+		const logger = plainLogger();
+		logger.suppressConsole = true;
+		const levels: unknown[] = [];
+		logger.subscribe((event: THaibunEvent) => void levels.push(event.accessLevel));
+		await runReadingAt(Access.public, () => Promise.resolve(logger.debugPrivate("[browser log] the page's own text")));
+		expect(levels).toEqual([Access.private]);
+	});
+
 	it("is rejected where it is more public than the call's read level and the call doesn't hold that level's write action", async () => {
 		const logger = plainLogger();
 		logger.suppressConsole = true;

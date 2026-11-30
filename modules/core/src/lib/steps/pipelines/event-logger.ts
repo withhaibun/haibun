@@ -2,14 +2,14 @@
  * The events hub. Every event of actuality is emitted through it once: the hub states the event's access level, obscures
  * the secret values it states, delivers it to each subscriber of its kind, and writes its serialized form to the sink.
  */
-import { HAIBUN_LOG_LEVELS, LogEvent } from "../../domains/protocol.js";
+import { HAIBUN_LOG_LEVELS, LOG_LEVEL, LogEvent } from "../../domains/protocol.js";
 import type { THaibunEvent, TArtifactEvent, THaibunLogLevel, TEventKind } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../domains/stepper.js";
 import { formatSeqPath } from "../../actuality/domains/seq-path.js";
 import { failFastOrLog } from "../../domains/dev-mode.js";
 import { inCall, writeBound } from "../../domains/capability-context.js";
 import { writtenAt } from "../../domains/actions.js";
-import { ACCESS_BROADEST_FIRST, type TTypeLevels } from "../../domains/resources.js";
+import { ACCESS_BROADEST_FIRST, Access, type AccessLevel, type TTypeLevels } from "../../domains/resources.js";
 import type { IEventLogger, TEventSink, TEventSubscriber, TSecrets, TSubscribeOptions } from "../ports.js";
 import { obscuredEvent } from "../derivations/obscured.js";
 import { serializedEvent } from "../derivations/serialized-event.js";
@@ -114,25 +114,30 @@ export class EventLogger implements IEventLogger {
 	}
 
 	info(message: string, attributes?: Record<string, unknown>): void {
-		this.emitLog("info", message, attributes);
+		this.emitLog(LOG_LEVEL.info, message, attributes);
 	}
 
 	debug(message: string, attributes?: Record<string, unknown>): void {
-		this.emitLog("debug", message, attributes);
+		this.emitLog(LOG_LEVEL.debug, message, attributes);
+	}
+
+	debugPrivate(message: string, attributes?: Record<string, unknown>): void {
+		this.emitLog(LOG_LEVEL.debug, message, attributes, Access.private);
 	}
 
 	warn(message: string, attributes?: Record<string, unknown>): void {
-		this.emitLog("warn", message, attributes);
+		this.emitLog(LOG_LEVEL.warn, message, attributes);
 	}
 
 	error(message: string, attributes?: Record<string, unknown>): void {
-		this.emitLog("error", message, attributes);
+		this.emitLog(LOG_LEVEL.error, message, attributes);
 	}
 
-	private emitLog(level: THaibunLogLevel, message: string, attributes: Record<string, unknown> | undefined): void {
+	/** Emits a log statement, at `accessLevel` where the caller states it, and at the read ceiling of the call in flight otherwise. */
+	private emitLog(level: THaibunLogLevel, message: string, attributes: Record<string, unknown> | undefined, accessLevel?: AccessLevel): void {
 		const seqPath = inCall()?.step?.seqPath;
 		const id = seqPath ? `${seqPath}.log.${Date.now()}` : `log.${Date.now()}`;
-		this.emit(LogEvent.parse({ id, timestamp: Date.now(), kind: "log", level: this.reportedAt(level), message, attributes }));
+		this.emit(LogEvent.parse({ id, timestamp: Date.now(), kind: "log", level: this.reportedAt(level), message, attributes, accessLevel }));
 	}
 
 	/** Returns the level of a log statement: its own level, capped at the level of the step in flight. A warning or an

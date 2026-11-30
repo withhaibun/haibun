@@ -2,8 +2,10 @@
  * Stores elements' fields in cookies: one cookie per tag, holding each instance's fields by its key. A cookie holds at
  * most `MAX_INSTANCES` instances, and a write removes the instances written longest ago, so a key for each opened column
  * doesn't exceed a cookie's limit of about 4 KB. Each cookie lasts a year at the path `/`. A browser sends a host's cookies to
- * each of its ports, so a cookie's name states the page's port, and the sites at two ports of a host keep separate fields. A page in another site's frame
- * sets a partitioned cookie, which the browser keys to the framing site, since a framed page can't set another cookie.
+ * each of its ports, so a cookie's name states the page's port, and the sites at two ports of a host keep separate fields. The
+ * name separates their fields only: a page at any port of the host reads every port's cookies, so a cookie holds layout alone.
+ * A page served over https sets a secure cookie. A page in another site's frame sets a partitioned cookie, which the browser
+ * keys to the framing site, since a framed page can't set another cookie.
  */
 import { z } from "zod";
 import { jsonCarried } from "@haibun/core/lib/domains/json-text.js";
@@ -52,8 +54,8 @@ export function cookiePreferences(page: Window): TPreferences {
 		delete instances[key];
 		if (Object.keys(fields).length > 0) instances[key] = fields;
 		for (const removed of Object.keys(instances).slice(0, -MAX_INSTANCES)) delete instances[removed];
-		const framed = page.top !== page ? "; SameSite=None; Secure; Partitioned" : "";
-		document.cookie = `${prefix}${tag}=${encodeURIComponent(JSON.stringify(instances))}; path=/; max-age=${ONE_YEAR_S}${framed}`;
+		const sent = page.top !== page ? "; SameSite=None; Secure; Partitioned" : page.location.protocol === "https:" ? "; Secure" : "";
+		document.cookie = `${prefix}${tag}=${encodeURIComponent(JSON.stringify(instances))}; path=/; max-age=${ONE_YEAR_S}${sent}`;
 	};
 
 	const notify = (tag: string, key: string, fields: Record<string, unknown> | undefined): void => {

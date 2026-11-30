@@ -13,6 +13,8 @@ import type { TActuality } from "../actuality/machines/actuality.js";
 export const HAIBUN_LOG_LEVELS = ["debug", "trace", "log", "info", "warn", "error"] as const;
 const HaibunLogLevel = z.enum(HAIBUN_LOG_LEVELS);
 export type THaibunLogLevel = z.infer<typeof HaibunLogLevel>;
+/** Each log level by its name. */
+export const LOG_LEVEL = HaibunLogLevel.enum;
 /** The level of an ordinary step and of an event that doesn't state one, and the least level a monitor shows where its
  *  `LOG_LEVEL` option isn't set. */
 export const LOG_LEVEL_INFO = "info" satisfies THaibunLogLevel;

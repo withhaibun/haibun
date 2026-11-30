@@ -13,6 +13,7 @@ import { CAPTURE, DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getDefaultWorld, getTestWorldWithOptions } from "@haibun/core/lib/test/lib.js";
 import { relative, resolve } from "path";
 import type { AStorage } from "../domains/storage.js";
+import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 
 /**
  * Runs the specification against one storage. Each case calls `make` once and uses the storage it returns. The directory
@@ -102,6 +103,16 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			expect(storage.removeArtifactFile(key, saved.baseRelativePath)).toEqual({ removed: resolve(saved.absolutePath) });
 			expect(storage.exists(saved.absolutePath)).toBe(false);
 			expect(storage.removeArtifactFile(key, saved.baseRelativePath), "a file already gone isn't an error").toEqual({ gone: resolve(saved.absolutePath) });
+		});
+
+		it("saves a text artifact with each of actuality's secrets obscured, and a binary artifact as it is", async () => {
+			const storage = withWorld(make());
+			const secret = "s3cr3t-pass";
+			storage.getWorld().options.envVariables = { NC_PASSWORD: secret };
+			const page = await storage.saveArtifact("report.html", `<p>signed in with ${secret}</p>`);
+			expect(storage.readFile(page.absolutePath, "utf-8")).toBe(`<p>signed in with ${OBSCURED_VALUE}</p>`);
+			const image = await storage.saveArtifact("held.png", Buffer.from(secret), "image");
+			expect(storage.readFile(image.absolutePath, "utf-8")).toBe(secret);
 		});
 
 		it("refuses a file an artifact's record names outside the instance's artifact directory, and leaves it", () => {

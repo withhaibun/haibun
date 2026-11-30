@@ -119,7 +119,7 @@ describe("the page in front (PF32)", () => {
 describe("a page's console", () => {
 	it("reaches actuality's log, so actuality shows what the page reported", async () => {
 		const { session, tab, world } = sessionOverStandIns();
-		const logged = vi.spyOn(world.eventLogger, "debug");
+		const logged = vi.spyOn(world.eventLogger, "debugPrivate");
 		await session.page();
 		await tab(0).fire("console", { type: () => "warning", text: () => "the follow paused" });
 		expect(logged).toHaveBeenCalledWith("[browser warning] the follow paused");

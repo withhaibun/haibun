@@ -11,6 +11,8 @@ import {
 	DOMAIN_HYPERMEDIA_DECLARATION,
 	DOMAIN_SET_VALUES,
 	DOMAIN_STEP_PATH,
+	MAX_GLOB_WILDCARDS,
+	globSource,
 	refDomainKey,
 	refTargetOf,
 	registerDomains,
@@ -301,5 +303,19 @@ describe("a domain two steppers declare", () => {
 		expect(() => registerDomains(world, [[{ ...shared, stepperName: "FirstStepper" }], [other]])).toThrow(
 			"declared by FirstStepper and again, with another schema, by SecondStepper",
 		);
+	});
+});
+
+describe("a glob", () => {
+	it("matches its literal characters as themselves and a run of wildcards as one wildcard", () => {
+		expect(new RegExp(globSource("a.b**c")).test("a.bxyzc")).toBe(true);
+		expect(new RegExp(globSource("a.b*c")).test("axbc")).toBe(false);
+		expect(globSource("a**b")).toBe(globSource("a*b"));
+	});
+
+	it("is refused where it holds more wildcards than a glob holds, naming the limit", () => {
+		const most = "*a".repeat(MAX_GLOB_WILDCARDS);
+		expect(() => globSource(most)).not.toThrow();
+		expect(() => globSource(`${most}*`)).toThrow(`at most ${MAX_GLOB_WILDCARDS}`);
 	});
 });

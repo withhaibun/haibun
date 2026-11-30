@@ -180,8 +180,17 @@ const PRIMITIVE_DOMAINS: ReadonlySet<string> = new Set<string>([
 	DOMAIN_UNIVERSAL,
 ]);
 
-/** A glob as the source of an anchored regular expression that matches what it matches. */
-export const globSource = (glob: string): string => `^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`;
+/** The most wildcards a glob holds. Each wildcard multiplies the backtracking of a match that fails, so a glob of many wildcards
+ *  against a long text would hold the page or the process that matches it. */
+export const MAX_GLOB_WILDCARDS = 8;
+
+/** A glob as the source of an anchored regular expression that matches what it matches. A run of wildcards reads as one. */
+export function globSource(glob: string): string {
+	const collapsed = glob.replace(/\*+/g, "*");
+	const count = collapsed.split("*").length - 1;
+	if (count > MAX_GLOB_WILDCARDS) throw new Error(`the glob ${JSON.stringify(glob)} holds ${count} wildcards, and a glob holds at most ${MAX_GLOB_WILDCARDS}`);
+	return `^${collapsed.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`;
+}
 
 /** Whether a domain key is primitive: a primitive, or a union with one, which a caller can always supply as it. */
 export const isPrimitiveDomain = (domainKey: string): boolean => domainParts(domainKey).some((part) => PRIMITIVE_DOMAINS.has(part));

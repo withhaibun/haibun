@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The cookie each tag's stored fields are kept in: first-party where the page is shown on its own, partitioned where
- * another site frames the page, and holding at most 24 instances.
+ * The cookie each tag's stored fields are kept in: first-party where the page is shown on its own, secure where it is served
+ * over https, partitioned where another site frames the page, and holding at most 24 instances.
  */
 import { describe, it, expect, afterEach } from "vitest";
 import { cookiePreferences, preferencesCookiePrefix } from "./prefs-cookie.js";
@@ -29,6 +29,17 @@ describe("the cookie of a tag's stored fields", () => {
 		preferences.flush();
 		expect(page.written).toHaveLength(1);
 		expect(page.written[0]).not.toContain("SameSite");
+	});
+
+	it("is first-party and secure where the page is served over https on its own", () => {
+		const page = writing();
+		restore = page.restore;
+		const served = { document, location: { port: "", protocol: "https:" }, addEventListener: () => undefined } as unknown as Window & { top: Window };
+		served.top = served;
+		const preferences = cookiePreferences(served);
+		preferences.write("shu-probe", "", () => ({ mode: "ask" }));
+		preferences.flush();
+		expect(page.written[0]).toMatch(/; max-age=\d+; Secure$/);
 	});
 
 	it("is partitioned where another site frames the page", () => {

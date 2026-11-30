@@ -100,10 +100,11 @@ export class BrowserSession {
 				if (this.#front === page) this.#front = undefined;
 			});
 			// An adopted page's errors and console are its owner's browsing, not actuality's. What the page writes to its console
-			// reaches actuality's log, which then shows what the page reported as a step went wrong.
+			// reaches actuality's log, which then shows what the page reported as a step went wrong. The page reads at the browser's
+			// authority, so its console is private, whatever the ceiling of the call that delivers the message.
 			if (!pages.isAdopted(page)) {
 				page.on("pageerror", (error: Error) => this.browserErrors.push(error.message));
-				page.on("console", (message: ConsoleMessage) => world.eventLogger.debug(`[browser ${message.type()}] ${message.text()}`));
+				page.on("console", (message: ConsoleMessage) => world.eventLogger.debugPrivate(`[browser ${message.type()}] ${message.text()}`));
 			}
 		}
 		return page;

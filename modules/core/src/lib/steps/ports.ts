@@ -63,6 +63,9 @@ export interface IEventLogger {
 	/** Logs at a level without a feature step, such as from a cycle or a helper. */
 	info(message: string, attributes?: Record<string, unknown>): void;
 	debug(message: string, attributes?: Record<string, unknown>): void;
+	/** Logs at debug and at the private level what one of actuality's own sources reports, such as what a page writes to its
+	 *  console, whatever the read ceiling of the call in flight. */
+	debugPrivate(message: string, attributes?: Record<string, unknown>): void;
 	warn(message: string, attributes?: Record<string, unknown>): void;
 	error(message: string, attributes?: Record<string, unknown>): void;
 	artifact(artifact: TArtifactEvent): void;
