@@ -756,15 +756,15 @@
 			"actuality": {
 				"text": "e2e-tests/tests, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 19500,
+				"tookMs": 18600,
 				"digest": {
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"e2e-tests/tests": "c604fe65363df3e11bcada34b2380969a31a0355e3529a7b9503641feb315d73",
 					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "a3543d760ced7d32623407e8b6141bbdeb8cd059bceff936cb70088fa95a22bb",
+					"modules/core/src": "fbab2e66b5ba4329fa8fa8edf0ca571da42679d930778db69834f7b6179a6e60",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "31fbd4f232f1c88e41cf1a1a123d1e000ff83342858c8dbfc42939bd8db3c70f",
+					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
@@ -820,19 +820,19 @@
 				"/features/claims.feature": {
 					"text": "/features/claims",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 300,
 					"steps": 4
 				},
 				"/features/counter.feature": {
 					"text": "/features/counter",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 2100,
 					"steps": 23
 				},
 				"/features/counter.feature.ts": {
 					"text": "Counts feature",
 					"status": "passed",
-					"tookMs": 1900,
+					"tookMs": 500,
 					"steps": 23
 				},
 				"/features/counts.feature.ts": {
@@ -844,7 +844,7 @@
 				"/features/elements.feature": {
 					"text": "/features/elements",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 600,
 					"steps": 15
 				},
 				"/features/executor-rpc.feature.ts": {
@@ -856,7 +856,7 @@
 				"/features/feature-variables.feature": {
 					"text": "/features/feature-variables",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"steps": 19
 				},
 				"/features/if-set.feature": {
@@ -874,13 +874,13 @@
 				"/features/once.feature.ts": {
 					"text": "A group of features runs once per state of what it depends on",
 					"status": "passed",
-					"tookMs": 1700,
+					"tookMs": 1600,
 					"steps": 20
 				},
 				"/features/page-visits.feature.ts": {
 					"text": "Visit pages",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 1300,
 					"steps": 65
 				},
 				"/features/popup.feature": {
@@ -916,13 +916,13 @@
 				"/features/upload-verify.feature": {
 					"text": "/features/upload-verify",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 500,
 					"steps": 23
 				},
 				"/features/visited-pages.feature": {
 					"text": "/features/visited-pages",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 1000,
 					"steps": 42
 				},
 				"/features/workflow.feature.ts": {

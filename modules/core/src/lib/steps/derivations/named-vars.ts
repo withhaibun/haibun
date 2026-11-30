@@ -24,8 +24,16 @@ const MOST_PLACEHOLDERS = 400;
 /** A phrase as a pattern: the pattern's text, and each placeholder by name with its domain and its origin. A phrase without
  *  a placeholder doesn't hold a map. */
 type TInterpolation = { regexPattern: string; stepValuesMap?: Record<string, TStepValue> };
-/** A compiled phrase: its interpolation and its anchored, case-insensitive expression. */
-type TCompiled = TInterpolation & { anchored: RegExp };
+/** A compiled phrase: its interpolation, its anchored, case-insensitive expression, and its leading literal. */
+type TCompiled = TInterpolation & { anchored: RegExp; leading: string };
+
+/** The characters with a meaning in an expression's syntax. The literal text a phrase starts with ends before the first of them. */
+const EXPRESSION_SYNTAX = new Set(["\\", "^", "$", ".", "|", "?", "*", "+", "(", ")", "[", "]", "{", "}"]);
+/** The characters that state how often the character before them repeats, so that character isn't certain to occur. */
+const QUANTIFIERS = new Set(["?", "*", "+", "{"]);
+/** The highest code of an ASCII character. A non-ASCII character ends the literal text, so a lowercase comparison reads it as the
+ *  case-insensitive expression does. */
+const LAST_ASCII = 127;
 
 /** Each phrase compiled, by its text. A phrase is a step's declaration, so the set of phrases is bounded by the steps. */
 const compiled = new Map<string, TCompiled>();
@@ -90,13 +98,46 @@ function interpolate(inp: string): TInterpolation {
 	return { stepValuesMap, regexPattern };
 }
 
+/** Whether an expression holds an alternation outside every group and class, so each alternative starts its own match. */
+function alternatesAtTop(expression: string): boolean {
+	let depth = 0;
+	let inClass = false;
+	for (let at = 0; at < expression.length; at++) {
+		const char = expression[at];
+		if (char === "\\") at++;
+		else if (inClass) inClass = char !== "]";
+		else if (char === "[") inClass = true;
+		else if (char === "(") depth++;
+		else if (char === ")") depth--;
+		else if (char === "|" && depth === 0) return true;
+	}
+	return false;
+}
+
+/** The lowercase literal text every line an expression matches starts with: its ASCII characters up to its first syntax
+ *  character, less one a quantifier follows. It is empty where the expression alternates outside a group. */
+function leadingLiteralOf(expression: string): string {
+	if (alternatesAtTop(expression)) return "";
+	let end = 0;
+	while (end < expression.length && !EXPRESSION_SYNTAX.has(expression.charAt(end)) && expression.charCodeAt(end) <= LAST_ASCII) end++;
+	const certain = end > 0 && QUANTIFIERS.has(expression.charAt(end)) ? end - 1 : end;
+	return expression.slice(0, certain).toLowerCase();
+}
+
+/** The lowercase literal text every line a phrase matches starts with, which is empty where a line may start with any text. */
+export const leadingLiteral = (phrase: string): string => compiledOf(phrase).leading;
+
+/** Whether a line starts with a phrase's leading literal, compared without case, as the phrase's expression compares it. A line
+ *  that doesn't start with it doesn't match the phrase. */
+export const startsAsLeading = (leading: string, line: string): boolean => line.slice(0, leading.length).toLowerCase() === leading;
+
 /** The compiled form of a phrase, compiled on its first read. */
 function compiledOf(gwta: string): TCompiled {
 	const held = compiled.get(gwta);
 	if (held !== undefined) return held;
 	const interpolation = interpolate(gwta);
 	// The pattern is anchored, so the whole line matches, and case-insensitive, as dePolite reads a line.
-	const made = { ...interpolation, anchored: new RegExp(`^${interpolation.regexPattern}$`, "i") };
+	const made = { ...interpolation, anchored: new RegExp(`^${interpolation.regexPattern}$`, "i"), leading: leadingLiteralOf(interpolation.regexPattern) };
 	compiled.set(gwta, made);
 	return made;
 }
@@ -113,7 +154,8 @@ export const namedInterpolation = (inp: string): TInterpolation => {
 /** Each placeholder's term and origin in a line that a phrase matches, or undefined where it doesn't match. The phrase's
  *  placeholders are copied only for a line that matches, since resolution tries each phrase against each line. */
 export function phraseValues(phrase: string, line: string): Record<string, TStepValue> | undefined {
-	const { anchored, stepValuesMap } = compiledOf(phrase);
+	const { anchored, stepValuesMap, leading } = compiledOf(phrase);
+	if (!startsAsLeading(leading, line)) return undefined;
 	const matched = anchored.exec(line);
 	if (matched === null) return undefined;
 	return stepValuesMap === undefined ? {} : matchedValues(matched, copiedValues(stepValuesMap));

@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { Access, BODY_LABEL, NOTE_LABEL, LinkRelations, noteDomainDefinition } from "../../domains/resources.js";
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
-import { ChangedSinceRead, referenceTo } from "../../records/domains/unit.js";
+import { ChangedSinceRead, referenceTo, WRITE_VERB, type TUnitWrite } from "../../records/domains/unit.js";
 import { newStoreChain, QuadStore } from "./quad-store.js";
 import { declaredTypes, inTestStep, storeDeclaring, storeOfDomains, TEST_LEVELS } from "../../test/declared-types.js";
 import type { IQuadStore } from "../ports.js";
@@ -155,6 +155,36 @@ describe("a unit the in-memory store writes", () => {
 			'Other "o1" owns records that different stores hold: Note (a backing store), Other (this store)',
 		);
 		expect(await backing.query({ subject: "n3" })).toEqual([]);
+	});
+
+	it("writes each consecutive run of a batch's units one backing store holds through one call of that store's writeMany, in their order", async () => {
+		const OWN = "Own";
+		const types = () => declaredTypes({ ...NOTES, [OWN]: { edges: {} } });
+		const store = new QuadStore(newStoreChain(), undefined, types);
+		const backing = new QuadStore(newStoreChain(), undefined, types);
+		const batches: string[][] = [];
+		const counted: IQuadStore = Object.assign(Object.create(backing) as QuadStore, {
+			writeMany: (units: readonly TUnitWrite[]) => {
+				batches.push(units.map(({ node }) => String(node.id)));
+				return backing.writeMany(units);
+			},
+		});
+		await store.registerStore(counted, [NOTE]);
+		const note = (id: string): TUnitWrite => ({ verb: WRITE_VERB.create, node: { "@type": NOTE, id, title: id } });
+		const written = await store.writeMany([
+			note("n1"),
+			note("n2"),
+			{ verb: WRITE_VERB.create, node: { "@type": OWN, id: "o1" } },
+			note("n3"),
+			{ verb: WRITE_VERB.create, node: { "@type": NOTE, id: "n4", in: referenceTo(NOTE, "n9") } },
+		]);
+		expect(batches, "the notes before and after this store's own unit, each run in one call").toEqual([
+			["n1", "n2"],
+			["n3", "n4"],
+		]);
+		expect(written.map((outcome) => ("refused" in outcome ? "refused" : outcome.id))).toEqual(["n1", "n2", "o1", "n3", "refused"]);
+		expect(await store.get("o1", "id", OWN), "this store's own unit is in its own layer").toBeDefined();
+		expect(await backing.get("n3", "title", NOTE)).toBe("n3");
 	});
 });
 

@@ -13,11 +13,11 @@ import {
 	untilWithoutDuration,
 } from "../../steps/domains/stepper.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
-import { matchGwtaToAction } from "../../steps/derivations/named-vars.js";
+import { leadingLiteral, matchGwtaToAction } from "../../steps/derivations/named-vars.js";
 import { getActionable, dePolite, actionNotOK, asError, errorDetail, Refused } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
-import { heldPerEntries } from "../../steps/derivations/held-per-entries.js";
+import { heldPerEntries, heldPerSteps } from "../../steps/derivations/held-per-entries.js";
 import { declaredSteps } from "../../steps/derivations/predicate-registry.js";
 import { expandLine } from "../../domains/features.js";
 
@@ -32,6 +32,32 @@ const writtenCapitalized = (step: TStepperStep): boolean => {
 	const pattern = step.gwta ?? step.exact;
 	return pattern !== undefined && CAPITALIZED.test(pattern);
 };
+
+/** The steps a line may resolve to, by the lowercase first character of the lines each step matches. A step whose lines may start
+ *  with any character is in every list and in `anyStart`. Each list holds its steps in the order the steppers declare them. */
+type TOfferedIndex = { steps: TStepAction[]; byFirst: Map<string, TStepAction[]>; anyStart: TStepAction[] };
+
+/** A step that declares resolveFeatureLine, with the stepper that declares it. */
+type TLineHook = { stepper: AStepper; step: TStepperStep };
+
+/** What resolution reads of the steppers: the offered steps indexed by first character, and the resolveFeatureLine hooks. */
+type TResolvable = { offered: TOfferedIndex; hooks: TLineHook[] };
+
+/** The lowercase first character of every line a step matches, or empty where a line may start with any character. A step that
+ *  holds rules matches the heads of its rules, which change as features state waypoints. */
+const firstOfStep = (step: TStepperStep): string => {
+	if (step.rules !== undefined && step.reading !== undefined) return "";
+	if (step.gwta) return leadingLiteral(step.gwta).charAt(0);
+	return step.exact === undefined ? "" : step.exact.charAt(0).toLowerCase();
+};
+
+/** Indexes steps by the first character of the lines each matches, keeping their order in each list. */
+function indexByFirst(steps: TStepAction[]): TOfferedIndex {
+	const firsts = steps.map(({ step }) => firstOfStep(step));
+	const keys = new Set(firsts.filter((first) => first !== ""));
+	const byFirst = new Map([...keys].map((key) => [key, steps.filter((_, at) => firsts[at] === key || firsts[at] === "")]));
+	return { steps, byFirst, anyStart: steps.filter((_, at) => firsts[at] === "") };
+}
 
 /** The base of a statement a caller sent without a source file, such as over RPC or MCP: an empty path. */
 const WITHOUT_SOURCE = "";
@@ -82,18 +108,11 @@ export class Resolver {
 		}
 	}
 
+	/** Returns whether a stepper's resolveFeatureLine consumes the line, calling each in the steppers' order up to the first that does. */
 	private callResolveFeatureLine(line: string, path: string, allLines?: string[], lineIndex?: number, actualSourcePath?: string): boolean {
-		for (const stepper of this.steppers) {
-			for (const step of Object.values(stepper.steps)) {
-				if (step.resolveFeatureLine) {
-					const shouldSkip = step.resolveFeatureLine(line, path, stepper, this.backgrounds, allLines, lineIndex, actualSourcePath);
-					if (shouldSkip) {
-						return true;
-					}
-				}
-			}
-		}
-		return false;
+		return this.resolvable(this.steppers).hooks.some(({ stepper, step }) =>
+			step.resolveFeatureLine?.(line, path, stepper, this.backgrounds, allLines, lineIndex, actualSourcePath),
+		);
 	}
 
 	public async resolveStepsFromFeatures(features: TExpandedFeature[]) {
@@ -319,30 +338,37 @@ export class Resolver {
 		return { source: { path: featureLine.feature.base + featureLine.feature.path, lineNumber: featureLine.lineNumber }, in: featureLine.line, seqPath: [seq], action };
 	}
 
-	/** Each step that `offers` allows and the stepper that declares it, derived again only where a stepper's steps change. */
-	private readonly offered = heldPerEntries(
-		(steppers: readonly AStepper[]) => steppers.flatMap((stepper) => [stepper, ...Object.entries(stepper.steps).flat()]),
-		(steppers: readonly AStepper[]): TStepAction[] =>
-			declaredSteps(steppers).filter(({ stepperName, actionName, step }) => !this.offers || this.offers(stepperName, actionName, step)),
+	/** Each step that `offers` allows and the stepper that declares it, indexed by the first character of the lines it matches, and
+	 *  each step that declares resolveFeatureLine with its stepper, in the steppers' order. Both are derived again only where a
+	 *  stepper's steps change. */
+	private readonly resolvable = heldPerSteps(
+		(steppers: readonly AStepper[]): TResolvable => ({
+			offered: indexByFirst(declaredSteps(steppers).filter(({ stepperName, actionName, step }) => !this.offers || this.offers(stepperName, actionName, step))),
+			hooks: steppers.flatMap((stepper) => Object.values(stepper.steps).flatMap((step) => (step.resolveFeatureLine === undefined ? [] : [{ stepper, step }]))),
+		}),
 	);
 
-	private offeredSteps(): TStepAction[] {
-		return this.offered(this.steppers);
+	/** The offered steps a line after dePolite may match, in the order the steppers declare them. A step whose lines start with
+	 *  another character isn't tried. */
+	private candidatesFor(curt: string): TStepAction[] {
+		const { byFirst, anyStart } = this.resolvable(this.steppers).offered;
+		const held = byFirst.get(curt.charAt(0).toLowerCase());
+		return held === undefined ? anyStart : held;
 	}
 
 	private matchesAStep(actionable: string): boolean {
 		const curt = dePolite(actionable);
-		return this.offeredSteps().some(({ step, actionName, stepperName }) => this.stepApplies(step, curt, actionName, stepperName).length > 0);
+		return this.candidatesFor(curt).some(({ step, actionName, stepperName }) => this.stepApplies(step, curt, actionName, stepperName).length > 0);
 	}
 
 	private findActionableSteps(actionable: string): TStepAction[] {
 		const curt = dePolite(actionable);
-		return this.offeredSteps().flatMap(({ step, actionName, stepperName }) => this.stepApplies(step, curt, actionName, stepperName));
+		return this.candidatesFor(curt).flatMap(({ step, actionName, stepperName }) => this.stepApplies(step, curt, actionName, stepperName));
 	}
 
 	/** Returns the steps that declare `prose` in place of a pattern. A prose line resolves to one of them. */
 	private proseSteps(): TStepAction[] {
-		return this.offeredSteps().filter(({ step }) => step.prose);
+		return this.resolvable(this.steppers).offered.steps.filter(({ step }) => step.prose);
 	}
 
 	/** The step actions a line resolves to under a step: one where its pattern or its exact text matches, and one for each of

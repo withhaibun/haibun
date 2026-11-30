@@ -163,12 +163,12 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 28200,
+				"tookMs": 28000,
 				"digest": {
 					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
-					"modules/core/src": "a3543d760ced7d32623407e8b6141bbdeb8cd059bceff936cb70088fa95a22bb",
+					"modules/core/src": "fbab2e66b5ba4329fa8fa8edf0ca571da42679d930778db69834f7b6179a6e60",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "31fbd4f232f1c88e41cf1a1a123d1e000ff83342858c8dbfc42939bd8db3c70f",
+					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/shu/src": "bfeea8179a3f61edb578e3c5afd7c97e74e3be6c956d54f602874afe0320bb30",
 					"modules/shu/tests": "d01fcd187b1977389ee296cce39259ca151f287997ac15f9406b3c34efc58ded",
@@ -184,7 +184,7 @@
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 1000,
 					"steps": 253
 				},
 				"/features/federate.feature.ts": {
@@ -196,14 +196,14 @@
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 700,
 					"steps": 244
 				},
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 20800,
-					"steps": 870
+					"tookMs": 20600,
+					"steps": 877
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",

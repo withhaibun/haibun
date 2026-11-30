@@ -10,9 +10,8 @@ import { writeAll } from "./write-many.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";
 
-/** Record what an assertor states of a subject: each result as an assertion the step made, linked to the assertor, the
- *  subject, the test case and the result. Returns the assertions' ids, each of the step, the subject and the test case. */
-export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany">, { assertor, subject, mode, step, results }: TEarlAssertions): Promise<string[]> {
+/** The units that record what an assertor states of a subject, and the index of each assertion's unit among them. */
+function earlUnits({ assertor, subject, mode, step, results }: TEarlAssertions): { units: TUnitWrite[]; assertionIndices: number[] } {
 	const units: TUnitWrite[] = [
 		{ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.assertor, ...assertor } },
 		{ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testSubject, ...subject } },
@@ -47,8 +46,30 @@ export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany">, 
 			},
 		});
 	}
-	const ids = await writeAll(store, units);
-	return assertionIndices.map((index) => itemAt(ids, index));
+	return { units, assertionIndices };
+}
+
+/** Records what each assertor states of each subject in one batch, in one transaction where the store offers one: each result as an
+ *  assertion the step made, linked to the assertor, the subject, the test case and the result. Returns the assertions' ids of each
+ *  set of assertions, in their order, each of the step, the subject and the test case. */
+export async function writeEachEarlAssertions(store: Pick<IQuadStore, "writeMany">, sets: readonly TEarlAssertions[]): Promise<string[][]> {
+	const made = sets.map(earlUnits);
+	const ids = await writeAll(
+		store,
+		made.flatMap(({ units }) => units),
+	);
+	let offset = 0;
+	return made.map(({ units, assertionIndices }) => {
+		const at = offset;
+		offset += units.length;
+		return assertionIndices.map((index) => itemAt(ids, at + index));
+	});
+}
+
+/** Records what an assertor states of a subject: each result as an assertion the step made, linked to the assertor, the
+ *  subject, the test case and the result. Returns the assertions' ids, each of the step, the subject and the test case. */
+export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany">, assertions: TEarlAssertions): Promise<string[]> {
+	return itemAt(await writeEachEarlAssertions(store, [assertions]), 0);
 }
 
 /** The assertor of the claims about the records a step whose products are assumed wrote: actuality's reasoner. */

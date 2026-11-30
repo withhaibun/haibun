@@ -67,8 +67,10 @@ import {
 	type TUnitRemoved,
 	type TUnitWritten,
 	type TWriteVerb,
+	unitRefusal,
 } from "../../records/domains/unit.js";
-import { removeEach, writeEach } from "../../records/pipelines/write-many.js";
+import { removeEach, writeRouted, type TRoutedUnit } from "../../records/pipelines/write-many.js";
+import { errorDetail } from "../../domains/util.js";
 import { EDGE_TARGET, edgeWriteOf } from "../../records/derivations/edge-declarations.js";
 import {
 	changedFields,
@@ -361,9 +363,22 @@ export class QuadStore implements IQuadStore {
 		return this.writeUnit(WRITE_VERB.merge, node, undefined, (store) => store.merge(node));
 	}
 
-	/** Writes each unit through its verb, one after another, and returns how each ended. */
+	/** Writes each unit through its verb, in their order, and returns how each ended. Each consecutive run of units one backing store
+	 *  holds is written through that store's writeMany, in one transaction where the store offers one. A unit of this store's own
+	 *  layer is written after the units before it. */
 	writeMany(units: readonly TUnitWrite[]): Promise<TUnitWritten[]> {
-		return writeEach(this, units);
+		return writeRouted(units.map((write) => this.writeRouteOf(write)));
+	}
+
+	/** A unit of a batch with the backing store that holds it, or this store's own write of it, or why this store refuses it. */
+	private writeRouteOf(write: TUnitWrite): TRoutedUnit {
+		try {
+			const unit = this.unitOf(write.verb, write.node, write.verb === WRITE_VERB.update ? write.version : undefined);
+			const backing = this.backingOf(unit);
+			return backing === undefined ? { own: () => this.writeOwn(unit) } : { write, through: backing };
+		} catch (caught) {
+			return { refused: unitRefusal(caught, errorDetail(caught)) };
+		}
 	}
 
 	/** Makes each removal, one after another, and returns how each ended. */
@@ -387,17 +402,26 @@ export class QuadStore implements IQuadStore {
 		throw new Error(`${record.label} "${record.id}" owns records that different stores hold: ${held.join(", ")}. Register one store for every type of the unit`);
 	}
 
-	/**
-	 * Writes the unit a verb writes from a node: through the one backing store of its parts, or into this store's own layer. Each
-	 * change of the unit is computed and checked first, against the verb's version, the step's contract and the types' unique
-	 * sets, and then applied without an await, so a reader, a carry at a scenario's end or a backing registration during the write
-	 * never reads a unit that is half written.
-	 */
+	/** Writes the unit a verb writes from a node: through the one backing store of its parts, or into this store's own layer. */
 	private async writeUnit(verb: TWriteVerb, node: TNode, version: TReadVersion | undefined, through: (store: IQuadStore) => Promise<string>): Promise<string> {
+		const unit = this.unitOf(verb, node, version);
+		const backing = this.backingOf(unit);
+		return backing === undefined ? await this.writeOwn(unit) : await through(backing);
+	}
+
+	/** The unit a verb writes from a node, with its bodies. Throws where a part is of a type whose records this store derives. */
+	private unitOf(verb: TWriteVerb, node: TNode, version: TReadVersion | undefined): TUnitParts {
 		const unit = withBodies(unitParts(verb, node, version, this.partDeclaration, this.levels?.currentStep()), this.partDeclaration);
 		for (const part of unit.parts) this.refuseDerived(part.label);
-		const backing = this.backingOf(unit);
-		if (backing) return await through(backing);
+		return unit;
+	}
+
+	/**
+	 * Writes a unit into this store's own layer, and returns the id of its record. Each change of the unit is computed and checked
+	 * first, against the verb's version, the step's contract and the types' unique sets, and then applied without an await, so a
+	 * reader, a carry at a scenario's end or a backing registration during the write never reads a unit that is half written.
+	 */
+	private async writeOwn(unit: TUnitParts): Promise<string> {
 		const anchors = anchorWrites(unit);
 		if (anchors.length > 0) await assertAnchorsCurrent(unit, anchors, (bodyId) => heldDigestIn(this, bodyId));
 		const audience = this.levels?.writeBound().audience;

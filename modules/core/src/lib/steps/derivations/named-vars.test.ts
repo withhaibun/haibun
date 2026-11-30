@@ -2,7 +2,7 @@ import { describe, it, test, expect } from "vitest";
 
 import { OK, TStepArgs, Origin } from "../../domains/protocol.js";
 import { AStepper } from "../domains/stepper.js";
-import { getNamedMatches, lineOfCall, mapInputToStepValues, matchGwtaToAction, namedInterpolation } from "./named-vars.js";
+import { getNamedMatches, leadingLiteral, lineOfCall, mapInputToStepValues, matchGwtaToAction, namedInterpolation, phraseValues } from "./named-vars.js";
 import { Resolver } from "../../actuality/pipelines/resolver.js";
 import { createSteppers } from "../../domains/util.js";
 import { getDefaultWorld } from "../../test/lib.js";
@@ -72,6 +72,30 @@ describe("a compiled phrase", () => {
 		if (first.stepValuesMap?.what === undefined) throw new Error("the phrase names {what}");
 		first.stepValuesMap.what.term = "changed";
 		expect(namedInterpolation("set {what} to {value}").stepValuesMap?.what?.term).toBe("what");
+	});
+});
+
+describe("a phrase's leading literal", () => {
+	it("is the lowercase text every line it matches starts with, up to its first syntax character, less one a quantifier follows", () => {
+		expect(leadingLiteral("Show Steps")).toBe("show steps");
+		expect(leadingLiteral("set {what} to {value}")).toBe("set ");
+		expect(leadingLiteral("pages? load")).toBe("page");
+		expect(leadingLiteral("see (the )?{what}")).toBe("see ");
+		expect(leadingLiteral("open $SITE$")).toBe("open ");
+		expect(leadingLiteral("{what} is set")).toBe("");
+		expect(leadingLiteral("(Pending )?Scenario: {title}")).toBe("");
+		expect(leadingLiteral("café opens")).toBe("caf");
+	});
+	it("is empty where the phrase alternates outside a group, since each alternative starts its own match", () => {
+		expect(leadingLiteral("start|stop")).toBe("");
+		expect(phraseValues("start|stop", "stop")).toEqual({});
+		expect(leadingLiteral("(start|stop) it")).toBe("");
+		expect(leadingLiteral("go [a|b] now")).toBe("go ");
+	});
+	it("refuses a line that doesn't start with it, and matches a line that does without case, as the phrase's expression does", () => {
+		expect(phraseValues("Show steps", "SHOW STEPS")).toEqual({});
+		expect(phraseValues("pages? load", "page load")).toEqual({});
+		expect(phraseValues("show steps", "shew steps")).toBeUndefined();
 	});
 });
 

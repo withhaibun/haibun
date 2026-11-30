@@ -1,28 +1,80 @@
 /**
- * Writes and removes a batch of units through a store's verbs, one unit after another. A store without transactions writes and
- * removes a batch this way, and each unit it refuses is reported in its place while the others are written or removed.
+ * Writes and removes a batch of units through a store's verbs. A store without transactions writes and removes a batch one unit
+ * after another, and each unit it refuses is reported in its place while the others are written or removed. A store that routes
+ * units to other stores writes each consecutive run of units one store holds through that store's writeMany.
  */
 import { errorDetail } from "../../domains/util.js";
-import { isWritten, NODE_KEY, unitRefusal, WRITE_VERB, type TRemoval, type TUnitRemoved, type TUnitWrite, type TUnitWritten, type TWritePort } from "../domains/unit.js";
+import { itemAt } from "../../domains/item-at.js";
+import {
+	isWritten,
+	NODE_KEY,
+	unitRefusal,
+	WRITE_VERB,
+	type TRemoval,
+	type TUnitRefused,
+	type TUnitRemoved,
+	type TUnitWrite,
+	type TUnitWritten,
+	type TWritePort,
+} from "../domains/unit.js";
 
 /** The verbs that write a unit of a batch. */
 type TUnitVerbs = Pick<TWritePort, "create" | "update" | "merge">;
 
+/** A unit of a batch with what writes it: a store whose writeMany writes it, or the caller's own write of it. A unit the caller
+ *  refused before its write holds the refusal. */
+export type TRoutedUnit = TUnitThrough | { own: () => Promise<string> } | { refused: TUnitRefused };
+
+/** A unit of a batch that a store's writeMany writes. */
+type TUnitThrough = { write: TUnitWrite; through: Pick<TWritePort, "writeMany"> };
+
+/** Whether a store's writeMany writes a routed unit. */
+const isThrough = (unit: TRoutedUnit): unit is TUnitThrough => "through" in unit;
+
 /** Writes one unit of a batch through its verb, and returns the id of its record. */
 const writeUnitOf = (port: TUnitVerbs, unit: TUnitWrite): Promise<string> => (unit.verb === WRITE_VERB.update ? port.update(unit.node, unit.version) : port[unit.verb](unit.node));
 
-/** Writes each unit in order, and returns the id of each unit's record, or why the store didn't write it. */
-export async function writeEach(port: TUnitVerbs, units: readonly TUnitWrite[]): Promise<TUnitWritten[]> {
+/** Returns a store's outcomes of a batch's units. Throws where the store didn't return one outcome for each unit. */
+function outcomeOfEach(units: readonly TUnitWrite[], outcomes: TUnitWritten[]): TUnitWritten[] {
+	if (outcomes.length !== units.length) throw new Error(`the store returned ${outcomes.length} outcomes of ${units.length} units`);
+	return outcomes;
+}
+
+/** The units of a run that start at `at` and that `through` writes, up to the first unit another store or the caller writes. */
+function runThrough(routed: readonly TRoutedUnit[], at: number, through: Pick<TWritePort, "writeMany">): TUnitWrite[] {
+	const run: TUnitWrite[] = [];
+	for (let next = at; next < routed.length; next++) {
+		const unit = itemAt(routed, next);
+		if (!isThrough(unit) || unit.through !== through) break;
+		run.push(unit.write);
+	}
+	return run;
+}
+
+/** Writes routed units in their order, and returns how each ended: the id of its record, or why it wasn't written. Each consecutive
+ *  run of units one store writes is written through one call of that store's writeMany, in one transaction where the store offers
+ *  one. Each unit the caller writes itself is written after the units before it. */
+export async function writeRouted(routed: readonly TRoutedUnit[]): Promise<TUnitWritten[]> {
 	const written: TUnitWritten[] = [];
-	for (const unit of units)
-		written.push(
-			await writeUnitOf(port, unit).then(
-				(id) => ({ id }),
-				(caught: unknown) => unitRefusal(caught, errorDetail(caught)),
-			),
-		);
+	while (written.length < routed.length) {
+		const unit = itemAt(routed, written.length);
+		if (isThrough(unit)) {
+			const run = runThrough(routed, written.length, unit.through);
+			written.push(...outcomeOfEach(run, await unit.through.writeMany(run)));
+		} else if ("own" in unit)
+			written.push(
+				await unit.own().then(
+					(id) => ({ id }),
+					(caught: unknown) => unitRefusal(caught, errorDetail(caught)),
+				),
+			);
+		else written.push(unit.refused);
+	}
 	return written;
 }
+
+/** Writes each unit in order, and returns the id of each unit's record, or why the store didn't write it. */
+export const writeEach = (port: TUnitVerbs, units: readonly TUnitWrite[]): Promise<TUnitWritten[]> => writeRouted(units.map((unit) => ({ own: () => writeUnitOf(port, unit) })));
 
 /** Makes each removal in order, and returns the record each removed, or why the store didn't make it. */
 export async function removeEach(port: Pick<TWritePort, "remove">, removals: readonly TRemoval[]): Promise<TUnitRemoved[]> {
@@ -56,8 +108,7 @@ const unitName = (unit: TUnitWrite | undefined): string =>
  *  Throws where the store refuses a unit for another cause, with the refusal of each such unit. */
 export async function writeUnlessChanged(store: Pick<TWritePort, "writeMany">, units: readonly TUnitWrite[]): Promise<boolean[]> {
 	if (units.length === 0) return [];
-	const outcomes = await store.writeMany(units);
-	if (outcomes.length !== units.length) throw new Error(`the store returned ${outcomes.length} outcomes of ${units.length} units`);
+	const outcomes = outcomeOfEach(units, await store.writeMany(units));
 	const refused = outcomes.flatMap((outcome, at) => (isWritten(outcome) || outcome.changedSinceRead === true ? [] : [`the write of ${unitName(units[at])}: ${outcome.refused}`]));
 	if (refused.length > 0) throw new Error(`the store refused ${refused.join("; ")}`);
 	return outcomes.map(isWritten);
