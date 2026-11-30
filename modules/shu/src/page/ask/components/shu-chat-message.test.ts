@@ -21,6 +21,7 @@ import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES, markdownRef } from "@haibun/core/lib/domains/typed-links.js";
 import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
 import { followPaneRequests } from "../../../test/pane-requests.js";
+import { pagePreferences } from "../../root.js";
 
 const BUNDLE = { patterns: [anIndividual("Email", "a@test.com"), aType("Email")], accessLevel: "private" };
 
@@ -36,7 +37,7 @@ const SETTLED = {
 	recordType: NOTE_LABEL,
 };
 
-async function rendered(message: Record<string, unknown>): Promise<HTMLElement> {
+async function rendered(message: Record<string, unknown>): Promise<ShuChatMessage> {
 	const el = new ShuChatMessage();
 	el.message = ChatMessageSchema.parse({ ...SETTLED, ...message });
 	document.body.appendChild(el);
@@ -67,10 +68,28 @@ describe("the order a chat message reads in", () => {
 		const el = await rendered({ id: "m1", role: "llm", text: "an answer", status: "completed", context: ["Email -> total -> 1"], calls });
 		const [context, called] = [SHU_TEST_IDS.APP.CHAT_CONTEXT, SHU_TEST_IDS.APP.CHAT_CALLS].map((id) => el.querySelector<HTMLDetailsElement>(`[data-testid="${id}"]`));
 		const answer = el.querySelector(".chat-text");
-		expect(context?.querySelector("summary")?.textContent, "the context counts its lines").toBe("context sent (1 lines)");
-		expect(called?.querySelector("summary")?.textContent, "and the calls count apart from it").toBe("calls (1)");
+		expect(context?.querySelector("summary")?.textContent, "the context counts its lines").toBe("Context (1)");
+		expect(called?.querySelector("summary")?.textContent, "and the calls count apart from it").toBe("Calls (1)");
 		expect([context?.open, called?.open], "each closed").toEqual([false, false]);
 		expect(called?.compareDocumentPosition(answer as Node) ?? 0, "they precede the response").toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+	});
+
+	it("keeps a message's disclosure open after an update and remount without opening another message's context", async () => {
+		const message = { id: "disclosure-turn:say", turn: "disclosure-turn", role: "llm", text: "First response", context: ["A source"] };
+		const el = await rendered(message);
+		const context = el.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CONTEXT}"]`);
+		if (context === null) throw new Error("the response doesn't have its context disclosure");
+		context.open = true;
+		context.dispatchEvent(new Event("toggle"));
+		el.message = ChatMessageSchema.parse({ ...SETTLED, ...message, text: "Updated response" });
+		await el.updateComplete;
+		expect(el.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CONTEXT}"]`)?.open).toBe(true);
+		pagePreferences().flush();
+		el.remove();
+		const reopened = await rendered(message);
+		expect(reopened.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CONTEXT}"]`)?.open).toBe(true);
+		const other = await rendered({ ...message, id: "another-disclosure-turn:say", turn: "another-disclosure-turn" });
+		expect(other.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CONTEXT}"]`)?.open).toBe(false);
 	});
 });
 

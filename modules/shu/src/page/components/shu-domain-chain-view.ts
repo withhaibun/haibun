@@ -9,7 +9,7 @@
  * affordances' lint findings.
  */
 import { html, css, type TemplateResult } from "lit";
-import { shuBaseStyles } from "./styles.js";
+import { disclosure, shuBaseStyles } from "./styles.js";
 import { producingStepOf, projectDomainChain, waypointNodeId, type TAffordancesSnapshot } from "../derivations/project-domain-chain.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
 import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG } from "../../domains/elements.js";
@@ -21,7 +21,8 @@ import { LINT_FINDING, ShownApplicableStepsSchema, type TLintFinding } from "@ha
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
-import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
+import { ShuElement, type TLinkedData } from "./shu-element.js";
+import { DomainChainViewSchema } from "../../domains/schemas.js";
 import { NODE_KIND, nodeIn, type TGraph, type TGraphNode } from "../domains/graph.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
@@ -34,7 +35,9 @@ import { emptyState } from "./empty-state.js";
  *  settings under. */
 const CHAIN_GRAPH = { slot: SHU_TEST_IDS.DOMAIN_CHAIN.GRAPH, scope: "domain-chain" } as const;
 
-export class ShuDomainChainView extends ShuElement<typeof EmptyStateSchema> {
+export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema> {
+	static override persistFields = ["explanationOpen", "findingsOpen"];
+
 	/** What the embedded graph shows of the chain. */
 	summarizeForContext(): TLinkedData | null {
 		if (!this.affordances) return null;
@@ -47,9 +50,8 @@ export class ShuDomainChainView extends ShuElement<typeof EmptyStateSchema> {
 		:host { display: flex; flex-direction: column; height: 100%; font-family: inherit; }
 		.header { display: flex; justify-content: space-between; align-items: baseline; padding: var(--shu-space-4) var(--shu-space-5) var(--shu-space-2); flex-shrink: 0; }
 		.header h3 { margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg-muted); }
-		.explanation { padding: 0 var(--shu-space-5); flex-shrink: 0; }
-		.explanation summary { cursor: pointer; font-size: var(--shu-font-md); color: var(--shu-fg-muted); padding: var(--shu-space-2) 0; }
-		.explanation p { margin: var(--shu-space-2) 0; font-size: var(--shu-font-md); color: var(--shu-fg); }
+		.shu-disclosure { padding-inline: var(--shu-space-5); flex-shrink: 0; }
+		.shu-disclosure p { margin-block: var(--shu-space-2); }
 		.empty {
 			color: var(--shu-fg-muted); font-size: var(--shu-font-md); padding: var(--shu-space-5); margin: var(--shu-space-5);
 			background: var(--shu-bg-soft); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius);
@@ -94,7 +96,7 @@ export class ShuDomainChainView extends ShuElement<typeof EmptyStateSchema> {
 	private graph: TGraph | null = null;
 
 	constructor() {
-		super(EmptyStateSchema);
+		super(DomainChainViewSchema, { explanationOpen: false, findingsOpen: true });
 	}
 
 	protected override onConnected(): void {
@@ -133,12 +135,15 @@ export class ShuDomainChainView extends ShuElement<typeof EmptyStateSchema> {
 	private chainTemplate(): TemplateResult {
 		return html`
 			<div class="header"><h3>Domain chain</h3></div>
-			<details class="explanation">
-				<summary>How to read this</summary>
-				<p>Domains, waypoints and asserted facts are nodes; the steps that take and return them are edges, labelled by the step. A ⚷ on a step means it needs a capability that has not been granted.</p>
+			${disclosure(
+				SHU_TEST_IDS.DOMAIN_CHAIN.READING,
+				"How to read this",
+				html`<p>Domains, waypoints and asserted facts are nodes; the steps that take and return them are edges, labelled by the step. A ⚷ on a step means it needs a capability that has not been granted.</p>
 				<p>A node's type is its verdict: satisfied, a fact exists; reachable, a path reaches it; unreachable or refused, the resolver's findings. The filter's type chips show and hide each verdict, and its property chips each step.</p>
-				<p>Open a domain or waypoint to see it in the affordances panel. Open a fact instance to see the step that produced it.</p>
-			</details>
+				<p>Open a domain or waypoint to see it in the affordances panel. Open a fact instance to see the step that produced it.</p>`,
+				this.state.explanationOpen,
+				{ onToggle: (explanationOpen) => this.setState({ explanationOpen }) },
+			)}
 			${
 				graphPresenterTag()
 					? html`<div class="graph" data-testid=${CHAIN_GRAPH.slot}><slot name=${CHAIN_GRAPH.slot}></slot></div>`
@@ -149,10 +154,13 @@ export class ShuDomainChainView extends ShuElement<typeof EmptyStateSchema> {
 			}
 			${
 				this.findings.length
-					? html`<details class="findings" open data-testid=${SHU_TEST_IDS.DOMAIN_CHAIN.FINDINGS}>
-							<summary>${this.findings.length} findings</summary>
-							<ul>${this.findings.map((f) => html`<li data-testid=${SHU_TEST_IDS.DOMAIN_CHAIN.FINDING}>${this.findingTpl(f)}</li>`)}</ul>
-						</details>`
+					? disclosure(
+							SHU_TEST_IDS.DOMAIN_CHAIN.FINDINGS,
+							"Findings",
+							html`<ul>${this.findings.map((f) => html`<li data-testid=${SHU_TEST_IDS.DOMAIN_CHAIN.FINDING}>${this.findingTpl(f)}</li>`)}</ul>`,
+							this.state.findingsOpen,
+							{ count: this.findings.length, onToggle: (findingsOpen) => this.setState({ findingsOpen }) },
+						)
 					: ""
 			}
 		`;

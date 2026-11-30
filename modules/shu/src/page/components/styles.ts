@@ -212,7 +212,10 @@ export const disclosure = (
 	open: boolean,
 	options: { count?: number; onToggle?: (open: boolean) => void } = {},
 ): TemplateResult =>
-	html`<details class="shu-disclosure" ?open=${open} data-testid=${testId} @toggle=${(event: Event) => options.onToggle?.((event.currentTarget as HTMLDetailsElement).open)}>
+	html`<details class="shu-disclosure" ?open=${open} data-testid=${testId} @toggle=${(event: Event) => {
+		const next = (event.currentTarget as HTMLDetailsElement).open;
+		if (next !== open) options.onToggle?.(next);
+	}}>
 		<summary>${name}${options.count === undefined ? nothing : ` (${options.count})`}</summary>${inner}
 	</details>`;
 

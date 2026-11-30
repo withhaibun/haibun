@@ -393,6 +393,7 @@ export const SHU_TEST_IDS = {
 	DOMAIN_CHAIN: {
 		ROOT: "shu-domain-chain",
 		GRAPH: "domain-chain-graph",
+		READING: "domain-chain-reading",
 		/** What the affordances' lint found, and each finding. */
 		FINDINGS: "domain-chain-findings",
 		FINDING: "domain-chain-finding",

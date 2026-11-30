@@ -149,6 +149,15 @@ describe("shu-domain-chain-view", () => {
 			],
 		});
 		await view.updateComplete;
+		const findings = view.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.DOMAIN_CHAIN.FINDINGS}"]`);
+		if (findings === null || findings === undefined) throw new Error("the chain doesn't have its findings disclosure");
+		expect(findings.querySelector("summary")?.textContent).toBe("Findings (2)");
+		expect(findings.open).toBe(true);
+		findings.open = false;
+		findings.dispatchEvent(new Event("toggle"));
+		await view.updateComplete;
+		expect(view.state.findingsOpen).toBe(false);
+		expect(view.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.DOMAIN_CHAIN.FINDINGS}"]`)?.open).toBe(false);
 		const refs = [...(view.shadowRoot?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.DOMAIN_CHAIN.FINDING}"] shu-ref`) ?? [])].map((ref) => [
 			ref.getAttribute("kind"),
 			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),

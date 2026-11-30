@@ -4,13 +4,13 @@
  * It renders in light DOM so the host scope's styles reach it.
  */
 import { css, html, unsafeCSS, type TemplateResult } from "lit";
-import { SHU_METADATA_CSS } from "../../components/styles.js";
+import { disclosure, SHU_METADATA_CSS } from "../../components/styles.js";
 import { property } from "lit/decorators.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { guard } from "lit/directives/guard.js";
 import * as z from "zod";
 import { refContext } from "../../controllers/catalog-controller.js";
-import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
+import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import "../../components/shu-spinner.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE } from "../../domains/current-subject.js";
@@ -22,7 +22,7 @@ import { patternRef, recordRef, stepRef } from "../../components/shu-ref.js";
 import { CALLED_BY, CalledSchema } from "@haibun/core/lib/domains/called.js";
 import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
-import { BundleSchema, type TBundle, type TQuestionFork } from "../../../domains/schemas.js";
+import { BundleSchema, ChatMessageViewSchema, type TBundle, type TQuestionFork } from "../../../domains/schemas.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
 
 /** Styles for a light-DOM chat message, exported for the shadow scope that hosts the activity history: the message
@@ -54,10 +54,8 @@ export const chatMessageStyles = css`
 	}
 	shu-chat-message .chat-text pre { padding: var(--shu-space-2) var(--shu-space-3); overflow-x: auto; }
 	shu-chat-message .chat-error { color: var(--shu-error); font-size: inherit; white-space: pre-wrap; padding: var(--shu-space-2) 0; }
-	shu-chat-message .chat-made-of { ${unsafeCSS(SHU_METADATA_CSS)} }
-	shu-chat-message .chat-made-of summary { cursor: pointer; }
-	shu-chat-message .chat-made-of ol { margin: var(--shu-space-1) 0; padding-inline-start: var(--shu-space-4); }
-	shu-chat-message .chat-made-of li { white-space: pre-wrap; overflow-wrap: anywhere; }
+	shu-chat-message .shu-disclosure ol { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; padding-inline-start: var(--shu-space-4); }
+	shu-chat-message .shu-disclosure li { white-space: pre-wrap; overflow-wrap: anywhere; }
 `;
 
 /** One half of a conversation turn. `turn` names the turn by its question's record. `id` is the keyed-render identity (never reused). Spinner/status/error are llm-only UI state. */
@@ -107,7 +105,13 @@ function activateRecord(label: string, id: string, turn: string, bundle: TBundle
 	dispatchSubjectEvent({ type: "activate", scope: SCOPE.actionsBar, entry: { record: { id, label }, turn, bundle } });
 }
 
-export class ShuChatMessage extends ShuElement<typeof EmptyStateSchema> {
+export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
+	static override persistFields = ["contextOpen", "callsOpen"];
+
+	protected override get persistKey(): string | null {
+		return this.message?.turn === undefined ? null : JSON.stringify([this.message.recordType, this.message.id]);
+	}
+
 	/** The markdown renderer the message renders its text with; the text reads as it is until it loads. */
 	readonly #markdown = new MarkdownRendererController(this);
 
@@ -134,7 +138,7 @@ export class ShuChatMessage extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	constructor() {
-		super(EmptyStateSchema);
+		super(ChatMessageViewSchema, { contextOpen: false, callsOpen: false });
 	}
 
 	/** Light DOM: parent column selectors must reach this element's children. */
@@ -207,18 +211,24 @@ export class ShuChatMessage extends ShuElement<typeof EmptyStateSchema> {
 						// What the response was made of reads before the response: the context the turn carried and the calls it
 						// made come first in time, and a reader weighing the response reads them first.
 						m.context.length > 0
-							? html`<details class="chat-made-of" data-testid=${SHU_TEST_IDS.APP.CHAT_CONTEXT}>
-								<summary>context sent (${m.context.length} lines)</summary>
-								<ol>${guard([m.context.join("\n"), renderer], () => m.context.map((line) => html`<li>${renderer === undefined ? line : unsafeHTML(renderer.renderRefProse(line, refContext))}</li>`))}</ol>
-							</details>`
+							? disclosure(
+									SHU_TEST_IDS.APP.CHAT_CONTEXT,
+									"Context",
+									html`<ol>${guard([m.context.join("\n"), renderer], () => m.context.map((line) => html`<li>${renderer === undefined ? line : unsafeHTML(renderer.renderRefProse(line, refContext))}</li>`))}</ol>`,
+									this.state.contextOpen,
+									{ count: m.context.length, onToggle: (contextOpen) => this.setState({ contextOpen }) },
+								)
 							: ""
 					}
 					${
 						m.calls.length > 0
-							? html`<details class="chat-made-of" data-testid=${SHU_TEST_IDS.APP.CHAT_CALLS}>
-								<summary>calls (${m.calls.length})</summary>
-								<ol>${m.calls.map(({ name, ok, record, by }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? ICON_STEP_COMPLETED : RETURNED_TO_CALLER} ${name}`)} ${recordRef(record, "call record")}${by === CALLED_BY.reader ? html` <span data-testid=${SHU_TEST_IDS.APP.CHAT_CALL_BY_READER}>run by the reader</span>` : ""}</li>`)}</ol>
-							</details>`
+							? disclosure(
+									SHU_TEST_IDS.APP.CHAT_CALLS,
+									"Calls",
+									html`<ol>${m.calls.map(({ name, ok, record, by }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? ICON_STEP_COMPLETED : RETURNED_TO_CALLER} ${name}`)} ${recordRef(record, "call record")}${by === CALLED_BY.reader ? html` <span data-testid=${SHU_TEST_IDS.APP.CHAT_CALL_BY_READER}>run by the reader</span>` : ""}</li>`)}</ol>`,
+									this.state.callsOpen,
+									{ count: m.calls.length, onToggle: (callsOpen) => this.setState({ callsOpen }) },
+								)
 							: ""
 					}
 					${m.role === "llm" && m.text ? html`<div class="chat-text" data-testid="app-chat-text">${renderer === undefined ? m.text : unsafeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
