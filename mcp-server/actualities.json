@@ -1,20 +1,150 @@
 {
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
+		"09a4c1c33f1d45e0": {
+			"filter": "mcp-client",
+			"actuality": {
+				"text": "mcp-server",
+				"status": "passed",
+				"tookMs": 400,
+				"digest": {
+					"mcp-server": "60c19d8afa921fd393a2294b2ac09203be816e7cf4a8a5e2f6e4bf78a85e1e24",
+					"modules/core/src": "3ff6ca2d93aa9ef0f3e5d78f048762725e4ed386ac08864e26a355f1f48bdb20",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "b3357d79cf484c413129c891ba14ef66f039acb5506ceb272292cab88cc3708d",
+					"modules/web-server-hono/src": "4d1541c61ada6e0d81cbff599a6b9522b0c97bb4936be3b92b355f267139fc64"
+				}
+			},
+			"features": {
+				"/features/mcp-client.feature": {
+					"text": "/features/mcp-client",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 10
+				}
+			}
+		},
 		"09d75c6dd908bd6e": {
 			"filter": "mcp-client",
 			"actuality": {
 				"text": "mcp-server",
 				"status": "passed",
-				"tookMs": 500,
+				"tookMs": 400,
 				"digest": {
 					"mcp-server": "665e6ad3b46769658127cf8801f90c23a5d88d0058e58be5d44a6de72cf561a5",
-					"modules/core/src": "1b3b6dbbd3ffe81b992f5fb6f6120df53c431e121cd9fc68a1956a48c45d41e2",
+					"modules/core/src": "88154fa09f04e9a6af376a769c3c9bd2ba0665420bf7e8aa4935191673a07cf9",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "f132d074385418e552441254ab2cb0e3120da6224937b5de696cce88ff0fb1f8",
+					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "2badea83196198498c5ff48eb450fb4b24b0789891e01ef252f01e097c03a374",
-					"modules/web-server-hono/src": "a50fcf35b81c873112604e34fab7781a7c6ffe7b1d064685f187b24049fbe381"
+					"modules/web-playwright/src": "b3357d79cf484c413129c891ba14ef66f039acb5506ceb272292cab88cc3708d",
+					"modules/web-server-hono/src": "4d1541c61ada6e0d81cbff599a6b9522b0c97bb4936be3b92b355f267139fc64"
+				}
+			},
+			"features": {
+				"/features/mcp-client.feature": {
+					"text": "/features/mcp-client",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 10
+				}
+			}
+		},
+		"201a3e3d1d1fbca4": {
+			"filter": "mcp-client",
+			"actuality": {
+				"text": "mcp-server",
+				"status": "passed",
+				"tookMs": 400,
+				"digest": {
+					"mcp-server": "60c19d8afa921fd393a2294b2ac09203be816e7cf4a8a5e2f6e4bf78a85e1e24",
+					"modules/core/src": "12fb6551f462dad2f50f5f5af9d8d462e5f843c27922a0ec28d4fc8c68707ed8",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "2bd49c3a67b8815aa941817c01550e1a76d632859f396e00a0206e96f22ee851",
+					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
+				}
+			},
+			"features": {
+				"/features/mcp-client.feature": {
+					"text": "/features/mcp-client",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 10
+				}
+			}
+		},
+		"33a29bd1f53e5a68": {
+			"filter": "mcp-client",
+			"actuality": {
+				"text": "mcp-server",
+				"status": "passed",
+				"tookMs": 900,
+				"digest": {
+					"mcp-server": "60c19d8afa921fd393a2294b2ac09203be816e7cf4a8a5e2f6e4bf78a85e1e24",
+					"modules/core/src": "a7d7f8158893ccc1fd571fcd9f291953af931d0ec33769d35ba73de51465f300",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "09f2ce38490ad553a7fc0a1678c1ce1487927d770d2432b379c72367912688af",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "354b1c65cdea0a3fcaa41d7f40755128e253a4a997296b4202ae84355c035a6d",
+					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
+				}
+			},
+			"features": {
+				"/features/mcp-client.feature": {
+					"text": "/features/mcp-client",
+					"status": "passed",
+					"tookMs": 800,
+					"steps": 10
+				}
+			}
+		},
+		"7517d95678a41c47": {
+			"filter": "mcp-client",
+			"actuality": {
+				"text": "mcp-server",
+				"status": "passed",
+				"tookMs": 800,
+				"digest": {
+					"mcp-server": "60c19d8afa921fd393a2294b2ac09203be816e7cf4a8a5e2f6e4bf78a85e1e24",
+					"modules/core/src": "684f222553bf8c25ba62f5e9a987798f7af76780e5bc5a3602d1b49deef3a978",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "09f2ce38490ad553a7fc0a1678c1ce1487927d770d2432b379c72367912688af",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "354b1c65cdea0a3fcaa41d7f40755128e253a4a997296b4202ae84355c035a6d",
+					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
+				}
+			},
+			"features": {
+				"/features/mcp-client.feature": {
+					"text": "/features/mcp-client",
+					"status": "passed",
+					"tookMs": 700,
+					"steps": 10
+				}
+			}
+		},
+		"7bd8ced81e3ce8dd": {
+			"filter": "mcp-client",
+			"actuality": {
+				"text": "mcp-server",
+				"status": "passed",
+				"tookMs": 400,
+				"digest": {
+					"mcp-server": "60c19d8afa921fd393a2294b2ac09203be816e7cf4a8a5e2f6e4bf78a85e1e24",
+					"modules/core/src": "a7d7f8158893ccc1fd571fcd9f291953af931d0ec33769d35ba73de51465f300",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "09f2ce38490ad553a7fc0a1678c1ce1487927d770d2432b379c72367912688af",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "a1f5e2efb22b01c9e0634b9e8ca8e8b5e68090be9fcfa4084e0a4c9ead540b24",
+					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
 				}
 			},
 			"features": {
@@ -31,23 +161,23 @@
 			"actuality": {
 				"text": "mcp-server",
 				"status": "passed",
-				"tookMs": 400,
+				"tookMs": 500,
 				"digest": {
 					"mcp-server": "665e6ad3b46769658127cf8801f90c23a5d88d0058e58be5d44a6de72cf561a5",
-					"modules/core/src": "9c37e1f3e25c7af60fc9ea7ac388e918457a34e81dc849b36fd8d7aff0bed8b1",
+					"modules/core/src": "c65093259dfe8488be909da447708c6b844a3d28392de4236ad0478b6e2085a7",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "f132d074385418e552441254ab2cb0e3120da6224937b5de696cce88ff0fb1f8",
+					"modules/logic/src": "3e66c016e999b0024eadbd5fcbbcdff9a216577f85277299928a1c4e17eb6296",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "2badea83196198498c5ff48eb450fb4b24b0789891e01ef252f01e097c03a374",
-					"modules/web-server-hono/src": "a50fcf35b81c873112604e34fab7781a7c6ffe7b1d064685f187b24049fbe381"
+					"modules/web-playwright/src": "e75c1ff4c529918eea5352277728d473dfd9644de90e5b9debca9099318b52e1",
+					"modules/web-server-hono/src": "92731289da6913c81814ba8e08f7731c044973befafa0d92c1644d3effcbc8ff"
 				}
 			},
 			"features": {
 				"/features/mcp-client.feature": {
 					"text": "/features/mcp-client",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 500,
 					"steps": 10
 				}
 			}

@@ -34,26 +34,54 @@
 			"actuality": {
 				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
 				"status": "passed",
-				"tookMs": 1900,
+				"tookMs": 1600,
 				"digest": {
-					"modules/core/src": "1b3b6dbbd3ffe81b992f5fb6f6120df53c431e121cd9fc68a1956a48c45d41e2",
+					"modules/core/src": "5f9161edf3b8fdbbaeefe9f2761b49ed29f8b00597fe636eb6eb156080d204e2",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "f132d074385418e552441254ab2cb0e3120da6224937b5de696cce88ff0fb1f8",
-					"modules/shu/src": "09935dea64ded0869014733aa7fa4d1e1085bab69596009e21d861bfde3d194b",
+					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3",
+					"modules/shu/src": "fa3cb658a65aa564f3e9ae90ab335c53ea6ba163b3ca4859e18a4644314d7122",
 					"modules/shu/tests-basic-auth": "a2a07c303272a1ddf576b33fe956100e685c5f754f73ca5c00be3746b1af0f55",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "2badea83196198498c5ff48eb450fb4b24b0789891e01ef252f01e097c03a374",
+					"modules/web-playwright/src": "b3357d79cf484c413129c891ba14ef66f039acb5506ceb272292cab88cc3708d",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "a50fcf35b81c873112604e34fab7781a7c6ffe7b1d064685f187b24049fbe381"
+					"modules/web-server-hono/src": "4d1541c61ada6e0d81cbff599a6b9522b0c97bb4936be3b92b355f267139fc64"
 				}
 			},
 			"features": {
 				"/features/behind-basic-auth.feature.ts": {
 					"text": "A page behind basic auth",
 					"status": "passed",
-					"tookMs": 1100,
-					"steps": 234
+					"tookMs": 900,
+					"steps": 252
+				}
+			}
+		},
+		"48edce96534b1afb": {
+			"filter": "",
+			"actuality": {
+				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
+				"status": "passed",
+				"tookMs": 1600,
+				"digest": {
+					"modules/core/src": "7addf8d3cd2377c32792f8a0711749c9a76b2452df9d16a8df26a39cf98e051d",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3",
+					"modules/shu/src": "fa3cb658a65aa564f3e9ae90ab335c53ea6ba163b3ca4859e18a4644314d7122",
+					"modules/shu/tests-basic-auth": "9a82974b79b8be8391b046d495a505e24923cc2b2ce5b6b63ddcfd18e9f2c7f5",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "2bd49c3a67b8815aa941817c01550e1a76d632859f396e00a0206e96f22ee851",
+					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
+				}
+			},
+			"features": {
+				"/features/behind-basic-auth.feature.ts": {
+					"text": "A page behind basic auth",
+					"status": "passed",
+					"tookMs": 900,
+					"steps": 252
 				}
 			}
 		},
@@ -84,23 +112,107 @@
 				}
 			}
 		},
+		"805ee5e925039e80": {
+			"filter": "",
+			"actuality": {
+				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
+				"status": "passed",
+				"tookMs": 1900,
+				"digest": {
+					"modules/core/src": "7a8cab6152dca739dfc0028c2eafdb2fa17f2abfc42f44f74fe6239c077da308",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "09f2ce38490ad553a7fc0a1678c1ce1487927d770d2432b379c72367912688af",
+					"modules/shu/src": "8af048229267ba822dce47a205f50cfb6258a4734f1b7521d6b5bd45c3b85625",
+					"modules/shu/tests-basic-auth": "9a82974b79b8be8391b046d495a505e24923cc2b2ce5b6b63ddcfd18e9f2c7f5",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "354b1c65cdea0a3fcaa41d7f40755128e253a4a997296b4202ae84355c035a6d",
+					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
+				}
+			},
+			"features": {
+				"/features/behind-basic-auth.feature.ts": {
+					"text": "A page behind basic auth",
+					"status": "passed",
+					"tookMs": 1200,
+					"steps": 265
+				}
+			}
+		},
+		"8aafd65c0086b87c": {
+			"filter": "",
+			"actuality": {
+				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
+				"status": "passed",
+				"tookMs": 2000,
+				"digest": {
+					"modules/core/src": "cae89a7f86cb5eeebf01dedc9a37bfe80d79fdbad129093402aaff3fecacb5d6",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "09f2ce38490ad553a7fc0a1678c1ce1487927d770d2432b379c72367912688af",
+					"modules/shu/src": "beff73f20e65902ba4daf3f002498c09210aa213de6ad506e2dad371dd7f355a",
+					"modules/shu/tests-basic-auth": "9a82974b79b8be8391b046d495a505e24923cc2b2ce5b6b63ddcfd18e9f2c7f5",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "354b1c65cdea0a3fcaa41d7f40755128e253a4a997296b4202ae84355c035a6d",
+					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
+				}
+			},
+			"features": {
+				"/features/behind-basic-auth.feature.ts": {
+					"text": "A page behind basic auth",
+					"status": "passed",
+					"tookMs": 1300,
+					"steps": 265
+				}
+			}
+		},
 		"a793d5904edf79e2": {
+			"filter": "",
+			"actuality": {
+				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
+				"status": "passed",
+				"tookMs": 2300,
+				"digest": {
+					"modules/core/src": "8242de04beb04d91a4446a8c2c28cf994003c153c3e91c0ba363b617ecc7bd68",
+					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
+					"modules/logic/src": "3e66c016e999b0024eadbd5fcbbcdff9a216577f85277299928a1c4e17eb6296",
+					"modules/shu/src": "7ff471707c6d5fc5347bdba0b3738e3d24b1531f76d192844676d93840145ce3",
+					"modules/shu/tests-basic-auth": "a2a07c303272a1ddf576b33fe956100e685c5f754f73ca5c00be3746b1af0f55",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "e75c1ff4c529918eea5352277728d473dfd9644de90e5b9debca9099318b52e1",
+					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-server-hono/src": "92731289da6913c81814ba8e08f7731c044973befafa0d92c1644d3effcbc8ff"
+				}
+			},
+			"features": {
+				"/features/behind-basic-auth.feature.ts": {
+					"text": "A page behind basic auth",
+					"status": "passed",
+					"tookMs": 1500,
+					"steps": 246
+				}
+			}
+		},
+		"c7159a86cd2dbc99": {
 			"filter": "",
 			"actuality": {
 				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
 				"status": "passed",
 				"tookMs": 1700,
 				"digest": {
-					"modules/core/src": "9c37e1f3e25c7af60fc9ea7ac388e918457a34e81dc849b36fd8d7aff0bed8b1",
+					"modules/core/src": "7a8cab6152dca739dfc0028c2eafdb2fa17f2abfc42f44f74fe6239c077da308",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "f132d074385418e552441254ab2cb0e3120da6224937b5de696cce88ff0fb1f8",
-					"modules/shu/src": "09935dea64ded0869014733aa7fa4d1e1085bab69596009e21d861bfde3d194b",
-					"modules/shu/tests-basic-auth": "a2a07c303272a1ddf576b33fe956100e685c5f754f73ca5c00be3746b1af0f55",
+					"modules/logic/src": "09f2ce38490ad553a7fc0a1678c1ce1487927d770d2432b379c72367912688af",
+					"modules/shu/src": "7f476b50bee386c5134d2e915ccb4e506ed15ee76df8542326e816e662d0e35b",
+					"modules/shu/tests-basic-auth": "9a82974b79b8be8391b046d495a505e24923cc2b2ce5b6b63ddcfd18e9f2c7f5",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "2badea83196198498c5ff48eb450fb4b24b0789891e01ef252f01e097c03a374",
+					"modules/web-playwright/src": "a1f5e2efb22b01c9e0634b9e8ca8e8b5e68090be9fcfa4084e0a4c9ead540b24",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "a50fcf35b81c873112604e34fab7781a7c6ffe7b1d064685f187b24049fbe381"
+					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
 				}
 			},
 			"features": {
@@ -108,7 +220,7 @@
 					"text": "A page behind basic auth",
 					"status": "passed",
 					"tookMs": 1000,
-					"steps": 234
+					"steps": 265
 				}
 			}
 		}
