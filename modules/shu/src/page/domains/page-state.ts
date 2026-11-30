@@ -1,6 +1,6 @@
 /** The page's state that its views share: the strip's panes, the docked pane and the types the page searches; and the
  *  details of the events its views send the page. */
-import { z } from "zod";
+import * as z from "zod";
 import type { TComboboxOption } from "../../domains/schemas.js";
 
 /** A pane in the column strip: its key in the active pane, the label a breadcrumb names, whether it is the query pane, and

@@ -3,7 +3,7 @@
  * (`page/pipelines/read-records.ts`), as a view and a read take them: a read calls the site, and reads the graph the page
  * holds where the site doesn't respond.
  */
-import { z } from "zod";
+import * as z from "zod";
 import {
 	ClusteredQuadsSchema,
 	type TClusteredQuads,

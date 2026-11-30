@@ -9,7 +9,7 @@
  * requested as fast as facts arrive queued work that outlasted the page: a page opened again after a reload waited behind
  * it for its key, which the browser keeps in another database of the same origin, and stood blank until the queue drained.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { matchesQuadPattern, QuadSchema, type TQuad, type TQuadPattern } from "@haibun/core/lib/quad-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { DEVICE_STORES, META_KEY, QUAD_INDEX, type TDeviceChange, type TDeviceDatabase, type TDeviceQuads, type TGraphSaturation } from "../ports.js";

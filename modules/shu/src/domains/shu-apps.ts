@@ -2,7 +2,7 @@
  * Where an instance serves shu: the domain of `show shu apps` and the step's method, which the browser extension calls. The
  * page doesn't read it, so the module stays apart from the domains the page imports.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 

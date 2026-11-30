@@ -21,7 +21,7 @@
  * is the call that holds it (`attach`) and the calls that carry its results (`receive`). `any` is typed as `unknown`.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { ConnectOverCDPTransport } from "playwright";
 import { ExtensionProtocolV2 } from "./cdp-relay-v2.js";

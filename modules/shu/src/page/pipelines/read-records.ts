@@ -5,7 +5,7 @@
  * site's refusal is what it returns, a record it doesn't hold among them. The page reads what it holds only of a type the
  * catalog declares, and otherwise the site's failure is what the read throws.
  */
-import { z } from "zod";
+import * as z from "zod";
 import {
 	DensityQuerySchema,
 	DensityResultSchema,

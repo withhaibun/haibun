@@ -2,7 +2,7 @@
  * A call of a step from its form, held in the step call machine (`page/machines/step-call.ts`): the step the form calls,
  * the values the form refused, and what the call returned or its refusal. The view draws again at each move.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { ReactiveControllerHost } from "lit";
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";

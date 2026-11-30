@@ -7,7 +7,7 @@ import { type TCatalogSpec, declareSpec } from "../../../test/catalog-fixture.js
 import { beforeEach, describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { html, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { ShuElement } from "../../components/shu-element.js";
 import { ACTUALITY_SCENE, actualitySceneTypes, applyScene, builtInScenes, captureScene, networkSceneTypes, storedAccessLevel, NETWORK_SCENE } from "./scenes-controller.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";

@@ -13,7 +13,7 @@
  */
 import { describedWithContract } from "@haibun/core/lib/contract.js";
 import { html, css, nothing, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { property, state } from "lit/decorators.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";

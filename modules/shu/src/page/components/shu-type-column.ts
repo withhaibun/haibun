@@ -9,7 +9,7 @@
 import { html, css, nothing, type TemplateResult } from "lit";
 import { createRef, ref } from "lit/directives/ref.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { z } from "zod";
+import * as z from "zod";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { queryGraph, queryRead } from "../controllers/read-controller.js";

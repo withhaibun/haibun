@@ -22,7 +22,7 @@
  */
 
 import { EXTENSION_COMMAND, type TRelayMessage } from "../../adapters/relay-wire.js";
-import { z } from "zod";
+import * as z from "zod";
 import { TabSchema } from "../../domains/relay.js";
 import type { Tab } from "../../ports.js";
 import type { TClock, TChromeApi, TRelayChannel, TRelayTabs } from "../ports.js";

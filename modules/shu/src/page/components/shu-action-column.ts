@@ -8,7 +8,7 @@
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";

@@ -2,7 +2,7 @@
  * What a page is served with, or carries, in its hydration element: the actuality it reads, what the deployment set for it,
  * the address it opens at, and, for a page that carries a record of actuality, that record and what its views showed.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { ActualityIdSchema } from "@haibun/core/lib/rpc-wire.js";
 import { QuadSchema } from "@haibun/core/lib/quad-types.js";
 

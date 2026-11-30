@@ -5,7 +5,7 @@
  * `fetch`: a server that doesn't respond, the timeout, the retry interval and refusals. A regression in the contract
  * fails in this file. The component integration tests exercise `LiveConduit` against a running RPC service.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { requiredActionOf } from "../controllers/registry-controller.js";
 import "fake-indexeddb/auto";
 import { ACTION_BEGIN, authorityRefusal, notFromActuality, REFUSED_INVOCATION, refusalCarried } from "@haibun/core/lib/rpc-wire.js";

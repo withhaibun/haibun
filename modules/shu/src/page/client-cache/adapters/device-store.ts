@@ -6,7 +6,7 @@
  * Without IndexedDB (a standalone report, a context without it) a transaction resolves undefined: every read returns
  * empty and every write drops. It uses raw IndexedDB, promisified, without a dependency.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { CACHE_SHAPE, DEVICE_STORES, META_KEY, QUAD_INDEX, type TDeviceDatabase, type TDeviceReport, type TDeviceStore, type TStoredRegistry } from "../ports.js";
 
 /** The site's registry as the device holds it, parsed as it is read back. */

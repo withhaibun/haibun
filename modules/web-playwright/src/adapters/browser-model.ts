@@ -30,7 +30,7 @@
  * 4. A later tab, a debugger's detachment and a tab's removal reach the same inputs, which emit their CDP events.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import type { DebuggerSession, Debuggee, Tab } from "../ports.js";
 import { TabSchema, type TRelayAttachment } from "../domains/relay.js";
 

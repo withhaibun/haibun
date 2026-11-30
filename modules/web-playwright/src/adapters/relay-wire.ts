@@ -2,7 +2,7 @@
  * The browser relay's wire contract, shared by the instance's `relay.*` family and the extension's channel: the calls,
  * the message that opens an attachment, and the messages between the relay and the extension.
  */
-import { z } from "zod";
+import * as z from "zod";
 
 export const RELAY_METHOD_PREFIX = "relay.";
 

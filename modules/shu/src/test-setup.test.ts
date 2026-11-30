@@ -5,7 +5,7 @@
  * dispatch is honoured, emit reaches eventStream subscribers, and teardown
  * un-installs.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { describe, it, expect, beforeEach } from "vitest";
 import { acts } from "./page/domains/links.js";
 import { conduit } from "./page/controllers/conduit-controller.js";

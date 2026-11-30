@@ -2,7 +2,7 @@
 // the way they ask for anything else. The record is the durable copy of a statement the reader was already told over
 // the stream, which is why writing it isn't announced.
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { isRead } from "@haibun/core/lib/domains/actions.js";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";

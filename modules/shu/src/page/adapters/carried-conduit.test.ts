@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { describe, it, expect } from "vitest";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { carriedConduit } from "./carried-conduit.js";

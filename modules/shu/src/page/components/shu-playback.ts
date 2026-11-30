@@ -10,7 +10,7 @@
  * into the past publishes a concrete cutoff.
  */
 import { html, css, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";

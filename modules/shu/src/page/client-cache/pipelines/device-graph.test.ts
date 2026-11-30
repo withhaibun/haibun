@@ -6,7 +6,7 @@ import { hydrate, serveThePage } from "../../../test/setup.js";
 import { hydrateFromDom } from "../../controllers/hydration-controller.js";
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { DeviceGraph } from "./device-graph.js";

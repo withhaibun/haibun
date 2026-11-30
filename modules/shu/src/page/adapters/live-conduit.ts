@@ -4,7 +4,7 @@
  * streamed response as NDJSON, and states a failure to reach the site as `ServerUnreachable`. Actuality allocates each act's
  * place. A group begins with `action.begin`, which allocates the group's place, and each of its calls acts under it.
  */
-import { z } from "zod";
+import * as z from "zod";
 import {
 	ACTION_BEGIN,
 	readNdjson,

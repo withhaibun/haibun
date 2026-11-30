@@ -10,7 +10,7 @@
 import { PROV_ACTIVITY } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordJson } from "./json-disclosure.js";
 import { html, css, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { STATUS_MARKS } from "../derivations/status-mark.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { SHU_EVENT, SHU_TAG, SHU_ATTR } from "../../domains/elements.js";

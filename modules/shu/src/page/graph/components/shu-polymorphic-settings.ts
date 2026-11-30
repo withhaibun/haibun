@@ -15,7 +15,7 @@ import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { html, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
 // The view catalog itself, never the render-type module that re-exports it: that pulls the whole 3D layout chain in
 // behind a name this element only reads.

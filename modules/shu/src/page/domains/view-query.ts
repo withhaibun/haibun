@@ -15,7 +15,7 @@
  * the affordances panel; `set()` merges its params over the live hash so those survive untouched,
  * letting them be migrated into this store incrementally.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { AccessQuery, AccessQueryLevelSchema, IndexLayoutSchema } from "@haibun/core/lib/domains/resources.js";
 import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 

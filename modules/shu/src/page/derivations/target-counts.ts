@@ -2,7 +2,7 @@
  * The statuses a ticker's record counts its records by: for each type of the ticker's target collection that states its status, the
  * field that states it and each value the type's schema states for that field, as the concern catalog holds them.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";

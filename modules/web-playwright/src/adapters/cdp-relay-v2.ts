@@ -29,7 +29,7 @@
  * Playwright's CDP until `ready()` resolves, so `Target.setAutoAttach` reads a full model.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { BrowserModel } from "./browser-model.js";
 
 import type { SendCommand } from "./browser-model.js";

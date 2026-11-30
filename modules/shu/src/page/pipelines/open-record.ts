@@ -4,7 +4,7 @@
  * held record in place, an observed edge of a held record reads the record again, and a note anchored in a held record from
  * any page reads its notes again.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { bodiesOfRecord } from "@haibun/core/lib/records/derivations/bodies.js";

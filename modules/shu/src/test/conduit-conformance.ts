@@ -8,7 +8,7 @@
  * order in which a stream arrives, that a stream starts before its first chunk, and what a grouped call returns. Each
  * implementation arranges its own results, which `TConduitUnderTest` supplies.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { describe, it, expect, beforeEach } from "vitest";
 import type { TConduit } from "../page/ports.js";
 import type { TStreamChunk } from "../page/domains/links.js";

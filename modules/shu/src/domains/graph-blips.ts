@@ -7,7 +7,7 @@
  * determines as `GRAPH_REGULATION_BLIP`. Actuality's record then shows a page resting its decorative motion, with the
  * frame time that determined the rest.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { declareBlips, type TBlipDeclaration } from "@haibun/core/lib/domains/blips.js";
 import { viewAttributes } from "./blips.js";
 

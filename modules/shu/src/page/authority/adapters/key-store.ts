@@ -2,7 +2,7 @@
  * The page's key store: an ECDSA P-256 key pair the browser keeps in IndexedDB, whose private half isn't readable, so the
  * key outlasts a reload and a delegation to it holds. The store keeps what the page keeps beside its key.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { TKeyPair, TKeyStore } from "../ports.js";
 
 const KEY_DB = "haibun-page-key";

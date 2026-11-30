@@ -1,5 +1,5 @@
 /** What the browser relay holds and reads, as the steps that reach a person's attached browser return it: its tabs, a tab's text, and the attachment. */
-import { z } from "zod";
+import * as z from "zod";
 
 /** A Chrome tab returned by `chrome.tabs.*` calls. */
 export const TabSchema = z.looseObject({

@@ -3,7 +3,7 @@
  * window size by `<shu-window-size>`. A reader outside the element reads a setting through the page's preferences by the
  * element's tag.
  */
-import { z } from "zod";
+import * as z from "zod";
 
 /** The themes a reader chooses. `auto` follows the operating system's preference. */
 export const THEMES = [

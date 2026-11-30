@@ -3,7 +3,7 @@
  * at the origin the deployment names, and parses each message by its schema. It holds the page the reader has open, and the
  * delegation the embedding page gives shu's page key. Each refusal is reported to actuality.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { TDelegation } from "@haibun/core/lib/domains/actions.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { EMBED_MESSAGE, EmbedderMessageSchema, type TEmbeddedPageView } from "../../domains/embedding.js";

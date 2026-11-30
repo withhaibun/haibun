@@ -3,7 +3,7 @@
  * by URL, and this reads the document the page serves at that URL and returns its `@context`. The caller scopes it to
  * the type it shows.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { TGraphContextDocument } from "../ports.js";
 
 /** A served JSON-LD document whose context is a map. */

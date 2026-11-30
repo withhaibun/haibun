@@ -3,7 +3,7 @@
  * where actuality recorded it. A remedy is the site's, which includes a reference to open, or a read again where the page
  * didn't reach the site.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { RemedySchema, RpcRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
 
 const PageRemedySchema = z.union([RemedySchema, z.object({ do: z.literal("read-again") })]);

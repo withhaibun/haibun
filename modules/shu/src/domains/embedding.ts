@@ -2,7 +2,7 @@
  * The messages shu and the page that embeds it post to each other. The embedding page posts the page the reader has open,
  * which the ask sends as a turn's view, and a delegation to shu's page key, which shu requests by posting the key.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { QuoteAnchorSchema } from "@haibun/core/lib/domains/resources.js";
 import { CallLinkSchema, PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
 import { AS_PAGE, OA_SPECIFIC_RESOURCE, OA_TEXT_QUOTE_SELECTOR } from "@haibun/core/lib/domains/vocabularies.js";

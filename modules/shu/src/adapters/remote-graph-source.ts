@@ -7,7 +7,7 @@ import { RemoteInstance } from "@haibun/core/lib/rpc-client.js";
 import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
-import { z } from "zod";
+import * as z from "zod";
 import { ClusteredQuadsSchema, type TCluster, type TClusteredQuads } from "@haibun/core/lib/quad-types.js";
 import type { TPeerCalls, TPeerGraphSource } from "../ports.js";
 

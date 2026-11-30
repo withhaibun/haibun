@@ -10,7 +10,7 @@
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
 import { shuBaseStyles } from "../../components/styles.js";
 import { statedTotal, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";

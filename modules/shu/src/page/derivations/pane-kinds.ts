@@ -3,7 +3,7 @@
  * its pane is marked with, how an entry with its prefix parses, and how a request for a pane that is open updates its view.
  * A pane carries only what identifies it; its id, tag and label derive from its kind.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { PartSchema, type TPart } from "@haibun/core/lib/domains/resources.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";

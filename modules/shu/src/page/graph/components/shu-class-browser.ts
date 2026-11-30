@@ -23,7 +23,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { html, type TemplateResult } from "lit";
 import { SHOW_CONTROLS_FIELD, type TLinkedData } from "../../components/shu-element.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { z } from "zod";
+import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import { jsonTpl } from "../../components/json-disclosure.js";
 import { scopeSchemaToType, scopeSchemaToConnected } from "../../../derivations/ontology-projection.js";

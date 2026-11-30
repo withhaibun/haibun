@@ -4,7 +4,7 @@
  */
 import { RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { html, css, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { shuBaseStyles } from "./styles.js";
 import { threadStyles } from "./thread-styles.js";

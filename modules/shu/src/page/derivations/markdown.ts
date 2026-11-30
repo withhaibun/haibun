@@ -13,7 +13,7 @@ import { IndividualAddressSchema, REF_DENOTES, parseRefHref } from "@haibun/core
 import { PartSchema } from "@haibun/core/lib/domains/resources.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import { z } from "zod";
+import * as z from "zod";
 import type { TPropertyDefinition } from "./catalog.js";
 
 export { esc };

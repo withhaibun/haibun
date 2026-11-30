@@ -1,5 +1,5 @@
 /** The strip's pane elements: creates, updates and removes them, and follows the controls each pane carries. */
-import { z } from "zod";
+import * as z from "zod";
 import type { TPaneControl, TPaneElement, TPaneMarks, TPaneSpec, TPaneStrip, TStripElement } from "../ports.js";
 import { isPaneElement } from "../domains/element-shapes.js";
 

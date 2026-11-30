@@ -5,7 +5,7 @@
  * a product that names a view, and a reader didn't request either. A reader's own call of a step opens its view from the
  * response (`page/controllers/affordance-dispatch.ts`).
  */
-import { z } from "zod";
+import * as z from "zod";
 import { HYPERMEDIA, SUBSTEP_LEVEL, type THaibunEvent, type THypermediaProducts, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import type { TEvent } from "../ports.js";
 

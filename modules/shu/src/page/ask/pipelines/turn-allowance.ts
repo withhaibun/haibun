@@ -3,7 +3,7 @@
  * after a turn was refused one. It is kept in the page's own store beside its key, so it outlives a reload, and held in a
  * cell, so the ask shows it and the reader withdraws any of it there. A turn is given only what the page holds of it.
  */
-import { z } from "zod";
+import * as z from "zod";
 import type { TAllowanceScope } from "../ports.js";
 
 /** What the page keeps of what it allows its turns: the actions. */
