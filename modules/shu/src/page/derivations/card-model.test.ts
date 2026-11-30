@@ -62,9 +62,9 @@ describe("a record's card", () => {
 		).not.toContain("author");
 	});
 
-	it("leads with the field a type declares as its name, where its card and its type leave the headline unstated, and doesn't summarize it again", () => {
-		const unlabelled = { ...NOTE, displayLabel: undefined };
-		const named = cardModel(note({}, { name: "The back door sticks" }), unlabelled);
+	it("leads with the field a type declares as its name, which titles the type where its display label is unstated, and doesn't summarize it again", () => {
+		expect(NOTE.displayLabel, "the catalog titles the Note by the field it declares as its name").toBe("name");
+		const named = cardModel(note({}, { name: "The back door sticks" }), NOTE);
 		expect(named.headline, "the record's name, as an email's subject").toBe("The back door sticks");
 		expect(
 			named.summary.map(({ field }) => field),

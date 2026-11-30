@@ -135,11 +135,11 @@ describe("declared labeling property (topology.displayLabel) reaches the browser
 
 	beforeEach(() => declareCatalog(concerns));
 
-	it("serves each type's labeling property, and doesn't serve one for a type titled by the shared headline", () => {
+	it("serves each type's labeling property: the one it declares, else the property it declares as its name", () => {
 		expect(getTitledBy(TEXT_QUOTE_SELECTOR_LABEL)).toEqual({ key: "exact", through: false });
 		expect(getTitledBy(SPECIFIC_RESOURCE_LABEL)).toEqual({ key: "hasSelector", through: true });
-		expect(getTitledBy(NOTE_LABEL)).toBeUndefined();
-		expect(getTitledBy(PRINCIPAL_LABEL)).toBeUndefined();
+		expect(getTitledBy(NOTE_LABEL), "a Note, by its name (as:name)").toEqual({ key: "name", through: false });
+		expect(getTitledBy(PRINCIPAL_LABEL), "a Principal, by its name (as:name)").toEqual({ key: "name", through: false });
 	});
 
 	it("doesn't hide a domain type for being hard to title: a declared type draws like any other", () => {

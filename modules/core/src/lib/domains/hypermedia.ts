@@ -554,7 +554,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>):
 			jsonSchema,
 			properties,
 			edges,
-			...(topology.displayLabel ? { displayLabel: topology.displayLabel } : {}),
+			...displayLabelOf(topology),
 			queryable: queryableFields({ schema: domain.schema, topology }),
 			validTimeField: sortFieldOf(topology),
 			declared: !!domain.ui?.declared,
@@ -1079,9 +1079,19 @@ const DISPLAY_LABEL_WEAK: ReadonlyArray<{ rel: string; bare: boolean }> = [
  *  titles it by the record at which it points. */
 export type TTitledBy = { key: string; through: boolean };
 
-/** Returns the property or edge that titles a type's records, where the type declares one (`topology.displayLabel`). */
-export const titledByOf = ({ displayLabel, edges }: Pick<THypermediaTopology, "displayLabel" | "edges">): TTitledBy | undefined =>
-	displayLabel === undefined ? undefined : { key: displayLabel, through: edges?.[displayLabel] !== undefined };
+/** Returns the property or edge that titles a type's records: the one the type declares (`topology.displayLabel`), else the
+ *  property it declares as its name (`as:name`), such as an email's subject. Each other type is titled record by record. */
+export function titledByOf({ displayLabel, edges, properties }: Pick<THypermediaTopology, "displayLabel" | "edges" | "properties">): TTitledBy | undefined {
+	if (displayLabel !== undefined) return { key: displayLabel, through: edges?.[displayLabel] !== undefined };
+	const named = Object.entries(properties).find(([, def]) => relOf(def) === LinkRelations.NAME.rel)?.[0];
+	return named === undefined ? undefined : { key: named, through: false };
+}
+
+/** The field that titles a type's records, as a concern of the catalog states it, where the type has one. */
+const displayLabelOf = (topology: THypermediaTopology): { displayLabel?: string } => {
+	const title = titledByOf(topology);
+	return title === undefined ? {} : { displayLabel: title.key };
+};
 
 /** A title as a type declares it for one record: for an edge, the title of the record it points at, where it points at one. */
 export type TDeclaredTitle = TTitledBy & { linkedLabel?: string };
