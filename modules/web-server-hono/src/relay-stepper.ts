@@ -12,6 +12,7 @@ import { statedPort, WEB_SERVER_STEPPER } from "./domains/web-server.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { parsedRelays, RELAYED_EXCHANGES, RelayedExchangeSchema, RELAYS_FORMAT, resolveRelays, type TRelayed, type TRelayedExchange } from "./domains/relay.js";
 import { relayInFrontOf, type TRecordingRelay } from "./root.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The option that states the relays. */
 const RELAYS = "RELAYS";
@@ -45,12 +46,12 @@ export default class RecordingRelayStepper extends AStepper implements IHasCycle
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
-				{
+				declareDomain({
 					selectors: [RELAYED_EXCHANGES],
 					schema: RelayedExchangeSchema,
 					description: "The exchanges the recording relays held, each a request and its response with every header and body as text",
 					members: { read: (_world, endedBy) => Promise.resolve(this.exchanges().filter(({ at }) => at <= endedBy)) },
-				},
+				}),
 			],
 		}),
 		startFeature: async () => {

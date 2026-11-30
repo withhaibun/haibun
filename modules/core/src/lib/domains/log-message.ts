@@ -14,6 +14,7 @@ import { HAIBUN_LOG_LEVELS } from "./protocol.js";
 import { ACTUALITY_FIELD, RECORDED_AT_TIME_FIELD } from "../actuality/domains/seq-path.js";
 import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
 import { PROV_ENTITY } from "./vocabularies.js";
+import { declareDomain } from "./declared-at.js";
 
 const LOG_MESSAGE_DOMAIN = "log-message";
 export const LOG_MESSAGE_LABEL = "LogMessage";
@@ -46,7 +47,7 @@ export const LogMessageSchema = PersistedVertexSchema.extend({
 	[LOG_MESSAGE_FIELD.actuality]: z.string().optional(),
 	[LOG_MESSAGE_FIELD.recordedAtTime]: z.string().optional(),
 });
-export const logMessageDomainDefinition: TDomainDefinition = {
+export const logMessageDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [LOG_MESSAGE_DOMAIN],
 	schema: LogMessageSchema,
 	description: "A message that actuality logged while a step ran. It holds the message text, its level and the time it was generated. It references the step that logged it.",
@@ -72,4 +73,4 @@ export const logMessageDomainDefinition: TDomainDefinition = {
 		edges: { [LOG_MESSAGE_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL } },
 		sortColumns: { [LOG_MESSAGE_FIELD.recordedAtTime]: "TIMESTAMPTZ", [LOG_MESSAGE_FIELD.actuality]: "TEXT" },
 	},
-};
+});

@@ -6,6 +6,7 @@ import { PROV_ENTITY } from "../../domains/vocabularies.js";
 import { z } from "zod";
 import { ACCESS_BROADEST_FIRST, EDGE, HELD_BY, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
 import { SHARED_GRAPH } from "../../steps/domains/quad-types.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const VARIABLE_DOMAIN = "variable";
 
@@ -33,7 +34,7 @@ export const VariableSchema = PersistedVertexSchema.extend({
 
 export type TVariable = z.infer<typeof VariableSchema>;
 
-export const variableDomainDefinition: TDomainDefinition = {
+export const variableDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [VARIABLE_DOMAIN],
 	schema: VariableSchema,
 	description: "A named value a feature set, with its domain and origin. It links each step that set it.",
@@ -60,4 +61,4 @@ export const variableDomainDefinition: TDomainDefinition = {
 		},
 		edges: { [EDGE.wasGeneratedBy]: { rel: LinkRelations.WAS_GENERATED_BY.rel, range: SEQ_PATH_LABEL, reference: true } },
 	},
-};
+});

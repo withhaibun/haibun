@@ -75,6 +75,7 @@ import {
 import { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema } from "../domains/value-schemas.js";
 import { findFeatureStepsFromStatement } from "../actuality/pipelines/resolver.js";
 import { lineOfCall } from "../steps/derivations/named-vars.js";
+import { declareDomain } from "../domains/declared-at.js";
 
 const statementSchema = z.string({ error: "statement label is required" }).min(1, "statement cannot be empty");
 /** A statement as a call states it: its step's method and the step's parameters. */
@@ -99,7 +100,7 @@ function callLine(world: TWorld, { method, params }: z.infer<typeof StatementCal
 }
 
 /** The Domain type, whose records core derives from the declarations, so the type states `heldBy: declarations`. */
-const domainRecordDefinition: TDomainDefinition = {
+const domainRecordDefinition: TDomainDefinition = declareDomain({
 	selectors: [DOMAIN_RECORD_DOMAIN],
 	schema: DomainRecordSchema,
 	description: "A registered domain: its key, what it holds, its values where it is a set, the component that draws it where it is a view, and the type it is persisted as.",
@@ -123,7 +124,7 @@ const domainRecordDefinition: TDomainDefinition = {
 		// A persisted domain's record names the type it is persisted as, so the record links the type's Class and its records.
 		ranges: { [DOMAIN_FIELD.persisted]: DOMAIN_PERSISTED_TYPE },
 	},
-};
+});
 
 /** The most bytes a property read of a file's text may copy into Node. */
 const TEXT_MAX_BYTES = 4 * 1024 * 1024;
@@ -143,27 +144,31 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	classDomainDefinition,
 	propertyDomainDefinition,
 	domainRecordDefinition,
-	{ selectors: [DOMAIN_STRING], schema: StringSchema, description: "A plain string literal captured from feature text." },
-	{ selectors: [DOMAIN_TEXT], schema: StringSchema, description: "Free text a person writes: a note, a question, a reason or a passage quoted, read as written." },
-	{
+	declareDomain({ selectors: [DOMAIN_STRING], schema: StringSchema, description: "A plain string literal captured from feature text." }),
+	declareDomain({ selectors: [DOMAIN_TEXT], schema: StringSchema, description: "Free text a person writes: a note, a question, a reason or a passage quoted, read as written." }),
+	declareDomain({
 		selectors: [DOMAIN_VARIABLE_NAME],
 		schema: NameSchema,
 		written: true,
 		filled: true,
 		description: "The name of a variable, as written in the line. Each {name} in it is replaced by the resolved value of name.",
-	},
-	{ selectors: [DOMAIN_IMAGE_REFERENCE], schema: ImageReferenceSchema, description: "An image: the location of its bytes in actuality's storage, and their media type." },
-	{
+	}),
+	declareDomain({
+		selectors: [DOMAIN_IMAGE_REFERENCE],
+		schema: ImageReferenceSchema,
+		description: "An image: the location of its bytes in actuality's storage, and their media type.",
+	}),
+	declareDomain({
 		selectors: [DOMAIN_FILE_DATA],
 		schema: FileDataSchema,
 		recordedAs: recordedFileData,
 		description: "A file's bytes as a data: URL, as a page reads a file. A step's record states the file's type and size in place of its bytes.",
-	},
-	{ selectors: [DOMAIN_DOMAIN_NAME], schema: NameSchema, written: true, description: "The name a declaration gives a new domain, as written in the line." },
-	{ selectors: [DOMAIN_GLOB], schema: NameSchema, description: "A pattern in which * matches any sequence of characters." },
+	}),
+	declareDomain({ selectors: [DOMAIN_DOMAIN_NAME], schema: NameSchema, written: true, description: "The name a declaration gives a new domain, as written in the line." }),
+	declareDomain({ selectors: [DOMAIN_GLOB], schema: NameSchema, description: "A pattern in which * matches any sequence of characters." }),
 	// The FilePath domain's readers take their files from the storage actuality loaded, which a storage publishes on the
 	// world's runtime; a property read taken before any storage loaded refuses the step, naming what to run.
-	{
+	declareDomain({
 		selectors: [DOMAIN_FILE_PATH],
 		schema: NameSchema,
 		description: "A file or directory's path, as a storage or the file system reads it.",
@@ -195,35 +200,43 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 			exists: { domain: DOMAIN_BOOLEAN, maxBytes: 8, read: (subject, world) => Promise.resolve(storageFilesOf(world, subject).exists(String(subject))) },
 			mediaType: { domain: DOMAIN_STRING, maxBytes: 256, read: (subject) => Promise.resolve(mediaTypeForPath(String(subject))) },
 		},
-	},
-	{ selectors: [DOMAIN_TITLE], schema: NameSchema, written: true, description: "The title of a feature, scenario, wayfare or waypoint, as written in the line." },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_TITLE], schema: NameSchema, written: true, description: "The title of a feature, scenario, wayfare or waypoint, as written in the line." }),
+	declareDomain({
 		selectors: [DOMAIN_WAYPOINT_ARGUMENT],
 		schema: NameSchema,
 		description:
 			"An argument in a call to a waypoint, for a placeholder in the waypoint's outcome pattern. It is quoted text, or the value of the variable that an unquoted name references. The wayfare and the proof read it as a runtime argument.",
-	},
-	{ selectors: [DOMAIN_UNIVERSAL], schema: z.string().regex(UNIVERSAL), written: true, description: "A universal rule, {x: D} where B, H, as written in the line." },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_UNIVERSAL], schema: z.string().regex(UNIVERSAL), written: true, description: "A universal rule, {x: D} where B, H, as written in the line." }),
+	declareDomain({
 		selectors: [DOMAIN_LINE_COMMENT],
 		schema: z.string(),
 		written: true,
 		description: "The text of a line comment after `;;`, as written in the feature. Actuality doesn't act on it.",
-	},
-	{ selectors: [DOMAIN_ROUTE], schema: NameSchema, description: "The path at which a web server serves a resource, such as /shu." },
-	{ selectors: [DOMAIN_BEARER_TOKEN], schema: NameSchema, description: "A token sent as `Authorization: Bearer` (RFC 6750). It grants its holder the access it carries." },
-	{ selectors: [DOMAIN_PERSISTED_TYPES], schema: listedSchema(NameSchema, "type"), description: "The persisted types of records, given as a list or as text separated by commas." },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_ROUTE], schema: NameSchema, description: "The path at which a web server serves a resource, such as /shu." }),
+	declareDomain({
+		selectors: [DOMAIN_BEARER_TOKEN],
+		schema: NameSchema,
+		description: "A token sent as `Authorization: Bearer` (RFC 6750). It grants its holder the access it carries.",
+	}),
+	declareDomain({
+		selectors: [DOMAIN_PERSISTED_TYPES],
+		schema: listedSchema(NameSchema, "type"),
+		description: "The persisted types of records, given as a list or as text separated by commas.",
+	}),
+	declareDomain({
 		selectors: [DOMAIN_BACKGROUND_NAMES],
 		schema: backgroundNamesSchema,
 		written: true,
 		description: "The names of the backgrounds a feature includes, given as a list or as text separated by commas, as written in the line.",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_STEP_PATH],
 		schema: StepPathSchema,
 		description: "A step's place in actuality: its dot-joined sequence path, such as 0.1.5.3, or an id that begins with one, as an event's does.",
-	},
+	}),
 	// A line names a level by its word, as written. A read at `all` returns records at every level; a record is stored at a level, so a
 	// write takes DOMAIN_WRITE_LEVEL, which refuses `all`.
 	createEnumDomainDefinition({
@@ -232,74 +245,83 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		description: "The access level of a read: a storage level (private, public, opened), or all of them.",
 	}),
 	createEnumDomainDefinition({ name: DOMAIN_WRITE_LEVEL, values: [...AccessLevelSchema.options], description: "The level a record is written at: public, opened or private." }),
-	{ selectors: [DOMAIN_DURATION], schema: DurationSchema, description: "A length of time, given as seconds or milliseconds, such as 2s or 30 ms, read as milliseconds." },
-	{
+	declareDomain({
+		selectors: [DOMAIN_DURATION],
+		schema: DurationSchema,
+		description: "A length of time, given as seconds or milliseconds, such as 2s or 30 ms, read as milliseconds.",
+	}),
+	declareDomain({
 		selectors: [DOMAIN_FIELD_COMPARISON],
 		schema: fieldComparisonSchema,
 		written: true,
 		filled: true,
 		description: "A comparison of a field's value with a value: matches, is, is more than or is less than, then the value, such as is more than 3.",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_STEP_METHOD],
 		schema: z.string().regex(/^[A-Za-z0-9_]+-[A-Za-z0-9_]+$/, "doesn't name a step: a step is named by its stepper and step joined by a hyphen"),
 		description: "A step's name in a call: its stepper and step joined by a hyphen, such as Haibun-showSteps.",
-	},
-	{ selectors: [DOMAIN_LINK_REL], schema: NameSchema, description: "A link relation's name, as a statement's predicate uses it, such as cites." },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_LINK_REL], schema: NameSchema, description: "A link relation's name, as a statement's predicate uses it, such as cites." }),
+	declareDomain({
 		selectors: [DOMAIN_VARIABLE_VALUE],
 		schema: z.unknown(),
 		description:
 			"A value to assign to a variable or to compare with a variable's value. The step receives it as a TStepValue with its domain, and the variable's domain coerces it.",
-	},
-	{ selectors: [DOMAIN_TEMPLATE], schema: z.string(), written: true, description: "Text as written in the line. A composition fills each #{name} placeholder from a variable." },
-	{
+	}),
+	declareDomain({
+		selectors: [DOMAIN_TEMPLATE],
+		schema: z.string(),
+		written: true,
+		description: "Text as written in the line. A composition fills each #{name} placeholder from a variable.",
+	}),
+	declareDomain({
 		selectors: [DOMAIN_HYPERMEDIA_DECLARATION],
 		schema: z.string().trim().min(1, "the declaration is empty"),
 		written: true,
 		description: "A declared type's hypermedia declaration, as written in the line: its JSON-LD @context, or prose naming its fields.",
-	},
-	{ selectors: [DOMAIN_SET_VALUES], schema: setValuesSchema, written: true, description: "The members of a bracketed list, as written in the line." },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_SET_VALUES], schema: setValuesSchema, written: true, description: "The members of a bracketed list, as written in the line." }),
+	declareDomain({
 		selectors: [DOMAIN_STATEMENT_LINES],
 		schema: fromJsonText(z.array(z.string().min(1)).min(1)),
 		description: "Step lines, in order, as a JSON array: the statements a saved wayfare runs.",
-	},
-	{ selectors: [DOMAIN_LINK], schema: StringSchema, description: "A URI string for a navigable link." },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_LINK], schema: StringSchema, description: "A URI string for a navigable link." }),
+	declareDomain({
 		selectors: [DOMAIN_NUMBER],
 		schema: NumberSchema,
 		description: "A numeric literal coerced with Number().",
 		comparator: (value, baseline) => (value as number) - (baseline as number),
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_DATE],
 		schema: DateSchema,
 		description: "A Date object coerced from an ISO timestamp, epoch milliseconds or a Date literal.",
 		comparator: (value, baseline) => (value as Date).getTime() - (baseline as Date).getTime(),
-	},
-	{
+	}),
+	declareDomain({
 		// Core declares this domain once, with RecordQuerySchema, so every step that takes a graph query validates it with one
 		// schema. registerDomains keeps the first declaration of a domain key and skips later ones.
 		selectors: [DOMAIN_GRAPH_QUERY],
 		schema: fromJsonText(RecordQuerySchema),
 		description: "A request for records from the graph: the class expression they are members of, in Manchester syntax, with sort order and a result limit.",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_DENSITY_QUERY],
 		schema: fromJsonText(DensityRequestSchema),
 		description: "A request for the number of records of one type in each division of a span of time, grouped by a field that states each record's outcome.",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_ACTIONS],
 		schema: listedSchema(z.string().min(1), "action"),
 		description: "The actions a caller holds or a delegation allows, such as `Read:public` or `WebPlaywright:attach`, given as a list or as text separated by commas.",
-	},
-	{ selectors: [DOMAIN_INDIVIDUAL_ADDRESS], schema: IndividualAddressSchema, description: "An individual, by its persisted type and its id." },
-	{ selectors: [DOMAIN_RECORD_ID], schema: recordIdInputSchema, description: "The id of a record, of the type another parameter of the same step names." },
-	{ selectors: [DOMAIN_JSON], schema: fromJsonText(z.json()), description: "A JSON value, given as its text or as the value." },
-	{ selectors: [DOMAIN_JSON_OBJECT], schema: JsonObjectTextSchema, description: "A JSON object, given as its text or as the object." },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_INDIVIDUAL_ADDRESS], schema: IndividualAddressSchema, description: "An individual, by its persisted type and its id." }),
+	declareDomain({ selectors: [DOMAIN_RECORD_ID], schema: recordIdInputSchema, description: "The id of a record, of the type another parameter of the same step names." }),
+	declareDomain({ selectors: [DOMAIN_JSON], schema: fromJsonText(z.json()), description: "A JSON value, given as its text or as the value." }),
+	declareDomain({ selectors: [DOMAIN_JSON_OBJECT], schema: JsonObjectTextSchema, description: "A JSON object, given as its text or as the object." }),
+	declareDomain({
 		selectors: [DOMAIN_STATEMENT],
 		// A caller over a transport states a statement as a call: the method of its step and the step's parameters, which read as
 		// the step's line. A list combinator's caller states the read it lists that way.
@@ -318,7 +340,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 			if (site === undefined) throw new Error("a statement is coerced at the step it fills, and this coercion doesn't state the seqPath and the steppers of one");
 			return findFeatureStepsFromStatement(statementSchema.parse(proto.value), site.steppers, world, site.path, [...site.seqPath, 0]);
 		},
-	},
+	}),
 ];
 
 // Returns the core domains as registered domains, with the naming domains that deriveNamingDomains adds.

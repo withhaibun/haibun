@@ -10,6 +10,7 @@ import { HAIBUN_LOG_LEVELS } from "./protocol.js";
 import { ACTUALITY_FIELD, RECORDED_AT_TIME_FIELD } from "../actuality/domains/seq-path.js";
 import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
 import { PROV_ENTITY } from "./vocabularies.js";
+import { declareDomain } from "./declared-at.js";
 
 const RUN_ARTIFACT_DOMAIN = "run-artifact";
 
@@ -87,7 +88,7 @@ export function artifactOf(artifact: Record<string, unknown>): TArtifactLine {
 	return { kind: fields[RUN_ARTIFACT_FIELD.artifactType], ...(path === undefined ? {} : { path }), ...(besideFeature === undefined ? {} : { besideFeature }) };
 }
 
-export const runArtifactDomainDefinition: TDomainDefinition = {
+export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [RUN_ARTIFACT_DOMAIN],
 	schema: RunArtifactSchema,
 	description:
@@ -120,4 +121,4 @@ export const runArtifactDomainDefinition: TDomainDefinition = {
 		// The path is a column, so a store that removes an artifact's record reads by key whether another record names its file.
 		sortColumns: { [RUN_ARTIFACT_FIELD.recordedAtTime]: "TIMESTAMPTZ", [RUN_ARTIFACT_FIELD.actuality]: "TEXT", [RUN_ARTIFACT_FIELD.path]: "TEXT" },
 	},
-};
+});

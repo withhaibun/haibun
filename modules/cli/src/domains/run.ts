@@ -14,6 +14,7 @@ import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** Environment names of the options a process sets for a child it starts: whether the child stays up, whether it skips a group that
  *  passed, and NDJSON events on its output. `HAIBUN_HOST_ID_ENV` holds a process's host id. */
@@ -244,36 +245,44 @@ declare module "@haibun/core/lib/domains/domains.js" {
 	}
 }
 export const instanceDomainDefinitions: TDomainDefinition[] = [
-	{ selectors: [INSTANCE_DOMAIN.started], schema: InstanceStartedSchema, description: "An instance a process started, with its url, its site principal and its host id" },
-	{
+	declareDomain({
+		selectors: [INSTANCE_DOMAIN.started],
+		schema: InstanceStartedSchema,
+		description: "An instance a process started, with its url, its site principal and its host id",
+	}),
+	declareDomain({
 		selectors: [INSTANCE_DOMAIN.launches],
 		schema: InstanceLaunchesSchema,
 		description: "Instances a step starts together, as a JSON array of each one's config, port and host id, two or more, each port and host id once",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [INSTANCE_DOMAIN.startedTogether],
 		schema: InstancesStartedSchema,
 		list: listOf(InstancesStartedSchema, "instances"),
 		description: "The instances a step started together, each with its url, its site principal and its host id",
-	},
+	}),
 ];
 
 /** The domain of a feature filter. */
-export const featureFilterDomainDefinition: TDomainDefinition = {
+export const featureFilterDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [RUN_DOMAIN.featureFilter],
 	schema: FeatureFilterSchema,
 	description:
 		"Comma-separated regular expressions that select the features a run executes by path, a feature that matches any of them. haibun-cli takes the same form. Two examples are graph and a.*b, and ^(?!.*(a|b)) leaves out each feature whose path holds a or b. An empty filter runs every feature",
-};
+});
 export const runDomainDefinitions: TDomainDefinition[] = [
-	{ selectors: [RUN_DOMAIN.name], schema: NameSchema, description: "The name of a started run. Reading, waiting for and stopping a run take this name" },
+	declareDomain({ selectors: [RUN_DOMAIN.name], schema: NameSchema, description: "The name of a started run. Reading, waiting for and stopping a run take this name" }),
 	featureFilterDomainDefinition,
-	{ selectors: [RUN_DOMAIN.started], schema: runStartedSchema, description: "A run a process started: its directory, its feature filter, and the id of its actuality's record" },
-	{
+	declareDomain({
+		selectors: [RUN_DOMAIN.started],
+		schema: runStartedSchema,
+		description: "A run a process started: its directory, its feature filter, and the id of its actuality's record",
+	}),
+	declareDomain({
 		selectors: [RUN_DOMAIN.read],
 		schema: runReadSchema,
 		list: listOf(runReadSchema, "failures"),
 		description: "A run's output since a cursor, its status, and the outcome accrued from its events",
-	},
-	{ selectors: [RUN_DOMAIN.stopped], schema: z.object({ run: z.string() }), description: "A run a process ended" },
+	}),
+	declareDomain({ selectors: [RUN_DOMAIN.stopped], schema: z.object({ run: z.string() }), description: "A run a process ended" }),
 ];

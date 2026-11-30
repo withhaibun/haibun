@@ -6,6 +6,7 @@
 import { RDFS_CLASS, RDF_PROPERTY, SKOS_EXACT_MATCH } from "../../domains/vocabularies.js";
 import { z } from "zod";
 import { Access, CLASS_LABEL, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, PROPERTY_LABEL, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const CLASS_DOMAIN = "ontology-class";
 const PROPERTY_DOMAIN = "ontology-property";
@@ -68,7 +69,7 @@ const PropertySchema = PersistedVertexSchema.extend({
 	[ONTOLOGY_FIELD.generatedAtTime]: z.string(),
 });
 
-export const classDomainDefinition: TDomainDefinition = {
+export const classDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [CLASS_DOMAIN],
 	schema: ClassSchema,
 	description: "A type the declarations state, or a class a type names as its superclass. It links its superclasses and the records of the type it names.",
@@ -97,9 +98,9 @@ export const classDomainDefinition: TDomainDefinition = {
 		// A Class record's name is a type's name, so the record describes the records of that type.
 		ranges: { [ONTOLOGY_FIELD.name]: DOMAIN_PERSISTED_TYPE },
 	},
-};
+});
 
-export const propertyDomainDefinition: TDomainDefinition = {
+export const propertyDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [PROPERTY_DOMAIN],
 	schema: PropertySchema,
 	description: "A link relation, a type's field, or a standard vocabulary's term. It links its superproperties and the classes it connects.",
@@ -126,4 +127,4 @@ export const propertyDomainDefinition: TDomainDefinition = {
 			[ONTOLOGY_FIELD.range]: { rel: LinkRelations.RANGE.rel, range: CLASS_LABEL },
 		},
 	},
-};
+});

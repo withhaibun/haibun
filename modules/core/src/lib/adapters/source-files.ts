@@ -5,18 +5,25 @@
  */
 import nodeFS from "node:fs";
 import path from "node:path";
+import { SourceMap } from "node:module";
 import { fileURLToPath } from "node:url";
 import { moduleDirsOf, moduleRootOf } from "./dependency-state.js";
 import type { TDeclaredSource } from "../domains/source-link.js";
+import type { TCallSite } from "../domains/declared-at.js";
 import { packageNameOf } from "./workspace-lib.js";
 
 /** The directory or file git holds a repository's data in; a linked worktree holds a file of that name. */
 const GIT_DIR = ".git";
 const UTF8 = "utf-8";
 
+/** The scheme of a module named by its URL, as a stack and a source map name a module. */
+const FILE_SCHEME = "file:";
+/** Returns the path a module's location names, as a file URL or a path. */
+const pathOf = (location: string): string => (location.startsWith(FILE_SCHEME) ? fileURLToPath(location) : location);
+
 /** Returns the file of the sources that a built module compiled from, or the module's own file where the module is a source. */
 function sourceFileOf(module: string): string {
-	const file = nodeFS.realpathSync(module.startsWith("file:") ? fileURLToPath(module) : module);
+	const file = nodeFS.realpathSync(pathOf(module));
 	const root = moduleRootOf(file);
 	if (root === undefined) throw new Error(`${file} isn't inside a package, so its source can't be located. Declare its steps in a package's module.`);
 	const { rootDir, outDir } = moduleDirsOf(root);
@@ -86,10 +93,26 @@ function stepLineIn(file: string, classNames: readonly string[], stepName: strin
 	return keyAt + 1;
 }
 
+/** Returns a declaration at `lineNumber` of the source `file`, with the package that holds the file and its path from its repository's top. */
+function declaredSource(file: string, lineNumber: number): TDeclaredSource {
+	const pkg = packageNameOf(file);
+	if (pkg === undefined) throw new Error(`${file} isn't inside a named package, so its source link can't name one. Name the package in its package.json.`);
+	return { path: file, lineNumber, package: pkg, fromRepository: path.relative(checkoutTopOf(path.dirname(file)), file) };
+}
+
 /** Returns where a stepper of the classes `classNames`, its own first, declares the step `stepName`, in the module that declared its steps. */
 export function stepLocation(module: string, classNames: readonly string[], stepName: string): TDeclaredSource {
 	const file = sourceFileOf(module);
-	const pkg = packageNameOf(file);
-	if (pkg === undefined) throw new Error(`${file} isn't inside a named package, so its source link can't name one. Name the package in its package.json.`);
-	return { path: file, lineNumber: stepLineIn(file, classNames, stepName), package: pkg, fromRepository: path.relative(checkoutTopOf(path.dirname(file)), file) };
+	return declaredSource(file, stepLineIn(file, classNames, stepName));
+}
+
+/** Returns the source line of a call: its own line where its module is a source, or the line its module's source map names where the
+ *  module is built, read from the map tsc writes beside the built file. */
+export function callLocation({ module, line, column }: TCallSite): TDeclaredSource {
+	const built = nodeFS.realpathSync(pathOf(module));
+	const map = `${built}.map`;
+	if (!built.endsWith(".js") || !nodeFS.existsSync(map)) return declaredSource(sourceFileOf(module), line);
+	const entry = new SourceMap(JSON.parse(nodeFS.readFileSync(map, UTF8))).findEntry(line - 1, column - 1);
+	if (!("originalSource" in entry)) throw new Error(`${map} doesn't map line ${line} of ${built} to a source. Build the package again.`);
+	return declaredSource(path.resolve(path.dirname(built), pathOf(entry.originalSource)), entry.originalLine + 1);
 }

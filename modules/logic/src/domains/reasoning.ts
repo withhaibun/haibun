@@ -13,6 +13,7 @@ import { ClaimProductsSchema } from "@haibun/core/lib/records/domains/claim.js";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import type { NamedNode, Quad, Term } from "@rdfjs/types";
 import type { TFact } from "./logic.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The namespace of the built-ins and terms that haibun's N3 rules name. */
 export const REASONER_NAMESPACE = "urn:haibun:";
@@ -85,13 +86,13 @@ export const DOMAIN_CLAIM = "claim";
 const EntailedMembersSchema = z.object({ members: z.array(IndividualAddressSchema), ...CountedFields });
 
 /** A class expression's domain without the refusal its stepper adds, which reads the expression against the ontology. */
-export const classExpressionDomainDefinition: TDomainDefinition = {
+export const classExpressionDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [DOMAIN_CLASS_EXPRESSION],
 	schema: z.string().min(1),
 	written: true,
 	description:
 		"A class expression in Manchester syntax: a named class, and, or, {property} some {class}, {property} value {Type:id}, inverse {property}, and a nominal {Type:id, …}",
-};
+});
 /** A background by its name, whose steps' contracts a feature's claim chains, and the claim: a statement of a declared relation
  *  over the variables the background's steps set. */
 export const DOMAIN_CLAIMED_FEATURE = "claimed-feature";
@@ -104,24 +105,24 @@ declare module "@haibun/core/lib/domains/domains.js" {
 	}
 }
 export const reasoningDomainDefinitions: TDomainDefinition[] = [
-	{ selectors: [DOMAIN_CLAIMED_FEATURE], schema: z.string().min(1), written: true, description: "A background by its name, whose steps' contracts a claim chains" },
-	{
+	declareDomain({ selectors: [DOMAIN_CLAIMED_FEATURE], schema: z.string().min(1), written: true, description: "A background by its name, whose steps' contracts a claim chains" }),
+	declareDomain({
 		selectors: [DOMAIN_CONTRACT_CLAIM],
 		schema: z.string().min(1),
 		written: true,
 		description: "A statement of a declared relation over the variables a background's steps set, as relation(variable, …), with ¬ before a negation",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_CLAIM],
 		schema: ClaimProductsSchema.extend({ witness: z.union([ClaimWitnessSchema, DisjointnessWitnessSchema]).optional() }),
 		description: "How a claim ended: its reasoning task, the entailment it checks, its verdict and its proof or witness",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_ENTAILED_MEMBERS],
 		schema: EntailedMembersSchema,
 		list: listOf(EntailedMembersSchema, "members"),
 		description: "The records a class expression entails as its members. Others may exist that the records don't entail.",
-	},
+	}),
 ];
 
 /** A rule set and its query as clauses of the engine that runs haibun.pl: the Prolog EYE's translation wrote, in a module of their own. */

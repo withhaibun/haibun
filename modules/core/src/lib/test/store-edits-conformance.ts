@@ -28,13 +28,14 @@ import { readVersioned } from "../records/pipelines/record-versions.js";
 import { readUpTo } from "../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { ChangedSinceRead, referenceTo } from "../records/domains/unit.js";
+import { declareDomain } from "../domains/declared-at.js";
 
 export const [WRITTEN, EDITED] = ["2026-11-22T08:00:00.000Z", "2026-11-22T09:00:00.000Z"];
 
 /** A type whose edits keep each earlier state. */
 export const DRAFT = "Draft";
 export const DraftSchema = PersistedVertexSchema.extend({ id: z.string(), title: z.string(), generatedAtTime: z.string(), updated: z.string().optional() });
-export const draftDefinition: TDomainDefinition = {
+export const draftDefinition: TDomainDefinition = declareDomain({
 	selectors: ["draft"],
 	schema: DraftSchema,
 	description: "A draft whose earlier states are kept",
@@ -46,7 +47,7 @@ export const draftDefinition: TDomainDefinition = {
 		edits: { revisions: EDIT_REVISIONS.kept },
 		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
 	},
-};
+});
 /** The declarations every store under the suite holds: a Note, whose edits replace its text, with its Body; a Draft, whose edits
  *  keep each earlier state; the Revision that keeps it; and the step a Note names as its writer. */
 export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains([

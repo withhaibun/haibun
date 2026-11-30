@@ -7,6 +7,7 @@ import { NameSchema } from "./domains.js";
 import { RECORDED_STATUS, type TSeqPath } from "./protocol.js";
 import { Access, GeneratedAtTimeSchema, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";
 import { ENDED_BY_FIELD, ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
+import { declareDomain } from "./declared-at.js";
 
 export const URAKATA = "urakata";
 export const URAKATA_ID_DOMAIN = "urakata-id";
@@ -50,7 +51,11 @@ declare module "./domains.js" {
 		[URAKATA_ID_DOMAIN]: z.output<typeof NameSchema>;
 	}
 }
-export const urakataIdDomainDefinition: TDomainDefinition = { selectors: [URAKATA_ID_DOMAIN], schema: NameSchema, description: "Active urakata id (registered ticker)" };
+export const urakataIdDomainDefinition: TDomainDefinition = declareDomain({
+	selectors: [URAKATA_ID_DOMAIN],
+	schema: NameSchema,
+	description: "Active urakata id (registered ticker)",
+});
 
 /**
  * The persisted Urakata type: a task's lifecycle facts, queryable like any other individual. `actuality` is a CONTEXT
@@ -59,7 +64,7 @@ export const urakataIdDomainDefinition: TDomainDefinition = { selectors: [URAKAT
  * stoppedAt, and ends each as interrupted.
  */
 const DOMAIN_URAKATA_TASK = "urakata-task";
-export const urakataTaskDomainDefinition: TDomainDefinition = {
+export const urakataTaskDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [DOMAIN_URAKATA_TASK],
 	schema: UrakataSchema,
 	description:
@@ -89,7 +94,7 @@ export const urakataTaskDomainDefinition: TDomainDefinition = {
 		},
 		sortColumns: { stoppedAt: "TIMESTAMPTZ" },
 	},
-};
+});
 
 export interface IUrakataTicker {
 	readonly id: string;

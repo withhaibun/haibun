@@ -37,6 +37,7 @@ import {
 	TextQuoteSelectorSchema,
 	type TDomainDefinition,
 } from "./resources.js";
+import { declareDomain } from "./declared-at.js";
 
 const BODY_DOMAIN = "body";
 const READING_DOMAIN = "reading";
@@ -52,7 +53,7 @@ const REVISION_DOMAIN = "revision";
  * `controller` is a plain property. Every persist path sets `controller === id` because a Principal controls itself,
  * and a self-referential edge doesn't add a useful link. It stays a scalar in `properties` and `sortColumns`.
  */
-export const principalDomainDefinition: TDomainDefinition = {
+export const principalDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [PRINCIPAL_DOMAIN],
 	schema: PrincipalSchema,
 	// This description defines a DID for a reader because a Principal's identity is a DID. Other descriptions link the
@@ -73,9 +74,9 @@ export const principalDomainDefinition: TDomainDefinition = {
 		edges: { service: { rel: LinkRelations.SERVICE.rel, range: ENDPOINT_LABEL } },
 		sortColumns: { name: TEXT_COLUMN, controller: TEXT_COLUMN, generatedAtTime: TIME_COLUMN },
 	},
-};
+});
 
-export const bodyDomainDefinition: TDomainDefinition = {
+export const bodyDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [BODY_DOMAIN],
 	schema: BodySchema,
 	description: "The full content of another record, such as a message's text or a document's data. It is stored beside the record, so large content loads only when opened.",
@@ -95,7 +96,7 @@ export const bodyDomainDefinition: TDomainDefinition = {
 		// such as "all PDF bodies", or by generatedAtTime.
 		sortColumns: { mediaType: TEXT_COLUMN, generatedAtTime: TIME_COLUMN },
 	},
-};
+});
 
 /**
  * A TextQuoteSelector locates a segment of a source document by quoting it (oa:exact). The text immediately before
@@ -107,7 +108,7 @@ const TEXT_QUOTE_SELECTOR_DOMAIN = "text-quote-selector";
 /** The edge from an anchor to the reading that wrote it. */
 const GENERATED_BY_READING = { rel: LinkRelations.WAS_GENERATED_BY.rel, range: READING_LABEL, reference: true };
 
-export const textQuoteSelectorDomainDefinition: TDomainDefinition = {
+export const textQuoteSelectorDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [TEXT_QUOTE_SELECTOR_DOMAIN],
 	schema: TextQuoteSelectorSchema,
 	description: "The quoted text that anchors an annotation at one place inside a document, with optional surrounding text that disambiguates the match.",
@@ -125,11 +126,11 @@ export const textQuoteSelectorDomainDefinition: TDomainDefinition = {
 		displayLabel: "exact",
 		sortColumns: { exact: TEXT_COLUMN },
 	},
-};
+});
 
 const FRAGMENT_SELECTOR_DOMAIN = "fragment-selector";
 
-export const fragmentSelectorDomainDefinition: TDomainDefinition = {
+export const fragmentSelectorDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [FRAGMENT_SELECTOR_DOMAIN],
 	schema: FragmentSelectorSchema,
 	description: "The fragment of a document's or media's address that locates a part of it: a PDF's page, a span of audio or video, a region of an image.",
@@ -144,11 +145,11 @@ export const fragmentSelectorDomainDefinition: TDomainDefinition = {
 		displayLabel: "value",
 		sortColumns: { value: TEXT_COLUMN },
 	},
-};
+});
 
 const SPECIFIC_RESOURCE_DOMAIN = "specific-resource";
 
-export const specificResourceDomainDefinition: TDomainDefinition = {
+export const specificResourceDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [SPECIFIC_RESOURCE_DOMAIN],
 	schema: SpecificResourceSchema,
 	description: "A place inside a document: the document and the selection that locates the place. A note can point at one passage instead of the whole document.",
@@ -168,9 +169,9 @@ export const specificResourceDomainDefinition: TDomainDefinition = {
 		// Titled through its selector where the individual doesn't carry an rdfs:label.
 		displayLabel: "hasSelector",
 	},
-};
+});
 
-export const readingDomainDefinition: TDomainDefinition = {
+export const readingDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [READING_DOMAIN],
 	schema: ReadingSchema,
 	description: "One reading of a text that turned its links into facts. It names the text it read and the step that read it, so every stated fact names its source.",
@@ -184,9 +185,9 @@ export const readingDomainDefinition: TDomainDefinition = {
 		edges: { used: { rel: LinkRelations.USED.rel, range: RESOURCE_LABEL } },
 		sortColumns: { generatedAtTime: TIME_COLUMN },
 	},
-};
+});
 
-export const revisionDomainDefinition: TDomainDefinition = {
+export const revisionDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [REVISION_DOMAIN],
 	schema: RevisionSchema,
 	description: "An earlier state of a record that was edited, kept where the record's type keeps its revisions. It names the record whose earlier state it holds.",
@@ -201,7 +202,7 @@ export const revisionDomainDefinition: TDomainDefinition = {
 		edges: { [LinkRelations.REVISION_OF.rel]: { rel: LinkRelations.REVISION_OF.rel, range: RESOURCE_LABEL, reference: true } },
 		sortColumns: { generatedAtTime: TIME_COLUMN },
 	},
-};
+});
 
 const SCENE_DOMAIN = "scene";
 
@@ -213,7 +214,7 @@ const SceneSchema = PersistedVertexSchema.extend({
 });
 export type TScene = z.infer<typeof SceneSchema>;
 
-export const sceneDomainDefinition: TDomainDefinition = {
+export const sceneDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [SCENE_DOMAIN],
 	schema: fromJsonText(SceneSchema),
 	description: "A named way of looking at the graph: which kinds are shown, how they are laid out, and when. It is saved so a reader can reopen it and link it.",
@@ -226,7 +227,7 @@ export const sceneDomainDefinition: TDomainDefinition = {
 		properties: { id: LinkRelations.IDENTIFIER.rel, state: LinkRelations.SCHEMA_OBJECT.rel },
 		sortColumns: { generatedAtTime: TIME_COLUMN },
 	},
-};
+});
 
 const AnnotationNoteSchema = z
 	.object({
@@ -269,8 +270,8 @@ declare module "./domains.js" {
 		[ANNOTATION_NOTE_DOMAIN]: TAnnotationNote;
 	}
 }
-export const annotationNoteDomainDefinition: TDomainDefinition = {
+export const annotationNoteDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [ANNOTATION_NOTE_DOMAIN],
 	schema: fromJsonText(AnnotationNoteSchema),
 	description: "A complete annotation act as one value: passage, note, time, and cross-reference links.",
-};
+});

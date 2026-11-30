@@ -43,14 +43,15 @@ import { DOMAIN_DERIVATION, DOMAIN_DOMAIN_GOAL, DOMAIN_LINE_TERM, RESOLVE_STATEM
 import { DOMAIN_ALTERNATIVES, DOMAIN_REFUSAL, DOMAIN_STATUS, readingDomainDefinitions } from "./domains/readings.js";
 import { NEGATION_GWTA } from "@haibun/core/lib/steps/domains/contract.js";
 import { PLAN_CHANGES } from "./domains/plan.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The feature's step records, as the members of the steps domain. */
-const steps: TDomainDefinition = {
+const steps: TDomainDefinition = declareDomain({
 	selectors: ["steps"],
 	schema: z.string().min(1),
 	description: "The step records of this feature, each with the stepper of the step it called and its duration in milliseconds",
 	members: stepMembers,
-};
+});
 
 /** What a claim's terms are named in a fault where its line lacks one its pattern names. */
 const CLAIM_TERMS = "the terms of a claim's line";
@@ -105,7 +106,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 	};
 
 	/** The class expression domain, whose refusal holds an expression to the fragment a query evaluates and to the ontology's names. */
-	private readonly classExpressionDomain: TDomainDefinition = {
+	private readonly classExpressionDomain: TDomainDefinition = declareDomain({
 		...classExpressionDomainDefinition,
 		reading: (text) => expressionReading(text, this.getWorld().domains),
 		completions: (text) => expressionCompletions(text, this.getWorld().domains),
@@ -117,17 +118,17 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				return errorDetail(caught);
 			}
 		},
-	};
+	});
 
 	/** The domain goal ensure takes, whose refusal of a term that doesn't name a registered domain leaves a line that states a
 	 *  waypoint's head to the wayfares' ensure. */
-	private readonly domainGoalDomain: TDomainDefinition = {
+	private readonly domainGoalDomain: TDomainDefinition = declareDomain({
 		selectors: [DOMAIN_DOMAIN_GOAL],
 		schema: z.string().min(1),
 		description: "A domain goal: a registered domain's key, whose fact ensure makes hold by the goal's plan",
 		refuses: (term) => (this.domainKeys().includes(term) ? undefined : `"${term}" doesn't name a registered domain; the Domain records list them`),
 		completions: (term) => this.domainKeys().filter((key) => key.startsWith(term)),
-	};
+	});
 
 	/** The keys of the registered domains, as the domain key's domain names them. */
 	private domainKeys(): string[] {

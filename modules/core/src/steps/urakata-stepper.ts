@@ -23,6 +23,7 @@ import {
 import { recordChange } from "../lib/steps/domains/contract.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { Access } from "../lib/domains/resources.js";
+import { declareDomain } from "../lib/domains/declared-at.js";
 
 const DOMAIN_URAKATA_LIST = "urakata-list";
 /** The attribute of an event that names the task it reports. */
@@ -51,13 +52,13 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 			domains: [
 				urakataIdDomainDefinition,
 				urakataTaskDomainDefinition,
-				{
+				declareDomain({
 					selectors: [DOMAIN_URAKATA_LIST],
 					schema: UrakataListSchema,
 					list: listOf(UrakataListSchema, "urakata"),
 					description: "List of running urakata",
 					ui: { component: "shu-result-table", summary: "Urakata" },
-				},
+				}),
 			],
 		}),
 		startFeature: () => {

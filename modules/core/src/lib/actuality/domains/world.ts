@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { TStepSource } from "../../steps/domains/step-discovery.js";
+import type { TDeclaredSources } from "../../steps/domains/step-discovery.js";
 import type { TActualityId } from "../../transport/domains/rpc-wire.js";
 import type { TTag } from "../../domains/ttag.js";
 import type { FeatureVariables } from "../pipelines/feature-variables.js";
@@ -45,8 +45,8 @@ export type TRuntime = {
 	digest?: TDigest;
 	/** The actor resolvers the steppers register, by name, which a card's tallies read. Actuality sets them as it registers its domains. */
 	actorResolvers?: Readonly<Record<string, TActorResolver>>;
-	/** The source that declares each step, which the Haibun stepper holds, and which a step's definition links. */
-	stepSources?: TStepSource;
+	/** The source that declares each step and each domain, which the Haibun stepper holds, and which their definitions link. */
+	declaredSources?: TDeclaredSources;
 	/** Generic keyed store for subsystem runtime state. */
 	keys?: Record<string, unknown>;
 	backgrounds?: TFeature[];

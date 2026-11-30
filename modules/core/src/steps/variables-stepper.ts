@@ -46,6 +46,7 @@ import { fromJsonText } from "../lib/domains/json-text.js";
 import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
 import { HypermediaContextSchema, hypermediaDomainFromContext, type THypermediaContext } from "../lib/domains/hypermedia.js";
 import { Access, AccessLevelSchema, REL_CONTEXT, LinkRelations, isPersisted, type TRel, type TRegisteredDomain, type TDomainDefinition } from "../lib/domains/resources.js";
+import { declareDomain } from "../lib/domains/declared-at.js";
 
 const clearVars = (vars: VariablesStepper) => async () => {
 	await vars.getWorld().shared.clear();
@@ -78,9 +79,9 @@ const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 	},
 	getConcerns: () => ({
 		domains: [
-			{ selectors: [DOMAIN_VARS_SNAPSHOT], schema: VarsSnapshotSchema, description: "Snapshot of feature variables", ui: { summary: varsSummary } },
-			{ selectors: [DOMAIN_VAR_SNAPSHOT], schema: VarSnapshotSchema, description: "Snapshot of a single variable", ui: { summary: varSummary } },
-			{ selectors: [DOMAIN_URL_PARTS], schema: UrlPartsSchema, description: "A URL's parts, as the URL Standard names them, with each query parameter by its name" },
+			declareDomain({ selectors: [DOMAIN_VARS_SNAPSHOT], schema: VarsSnapshotSchema, description: "Snapshot of feature variables", ui: { summary: varsSummary } }),
+			declareDomain({ selectors: [DOMAIN_VAR_SNAPSHOT], schema: VarSnapshotSchema, description: "Snapshot of a single variable", ui: { summary: varSummary } }),
+			declareDomain({ selectors: [DOMAIN_URL_PARTS], schema: UrlPartsSchema, description: "A URL's parts, as the URL Standard names them, with each query parameter by its name" }),
 		],
 	}),
 });
@@ -527,7 +528,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				throw new Error("Superdomains did not expose any schema to derive from");
 			}
 			const mergedSchema = moreSchemas.reduce<z.ZodType>((merged, schema) => z.union([merged, schema]), firstSchema);
-			const definition: TDomainDefinition = { selectors: [domainKey], schema: mergedSchema, description };
+			const definition: TDomainDefinition = declareDomain({ selectors: [domainKey], schema: mergedSchema, description });
 			registerDomains(this.getWorld(), [[definition]]);
 			return OK;
 		} catch (error) {
@@ -568,7 +569,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			const selector = domain.toLowerCase();
 			const domainKey = normalizeDomainKey(selector);
 			if (this.getWorld().domains[domainKey]) return actionNotOK(`the domain "${domainKey}" is already registered; declare a domain of another name`);
-			registerDomains(this.getWorld(), [[{ selectors: [selector], schema: fromJsonText(schema), description: domain, topology, ui: { declared: true } }]]);
+			registerDomains(this.getWorld(), [[declareDomain({ selectors: [selector], schema: fromJsonText(schema), description: domain, topology, ui: { declared: true } })]]);
 			return OK;
 		} catch (error) {
 			return actionNotOK(`the set of "${domain}" isn't registered from its declaration: ${errorDetail(error)}`);

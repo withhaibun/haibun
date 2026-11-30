@@ -8,33 +8,34 @@ import { IndividualAddressSchema } from "../../domains/typed-links.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
 import { SessionListSchema, SessionReadSchema, TurnKeySchema } from "./conversation.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 /** A model's response: the whole text, which a streaming caller also receives as a sequence of chunks. */
 const ResponseSchema = z.object({ text: z.string().describe("The whole text the model produced.") });
 
 /** The record a file a person adds to a question is kept as, which the stepper that keeps files registers. */
-export const questionFileDomainDefinition: TDomainDefinition = {
+export const questionFileDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [CONVERSATION_DOMAIN.FILE],
 	schema: IndividualAddressSchema,
 	description: "The record a file a person adds to a question is kept as",
-};
+});
 
 /** The domains a conversation stepper registers beside its question, whose schema the stepper states, since it reads the
  *  question from the line that sends the turn. */
 export const conversationDomainDefinitions: TDomainDefinition[] = [
-	{ selectors: [CONVERSATION_DOMAIN.RESPONSE], schema: ResponseSchema, description: "A model's response" },
-	{
+	declareDomain({ selectors: [CONVERSATION_DOMAIN.RESPONSE], schema: ResponseSchema, description: "A model's response" }),
+	declareDomain({
 		selectors: [CONVERSATION_DOMAIN.SESSION],
 		schema: SessionReadSchema,
 		list: listOf(SessionReadSchema, "turns", { time: "generatedAtTime" }),
 		description: "The turns of a conversation's session",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [CONVERSATION_DOMAIN.SESSIONS],
 		schema: SessionListSchema,
 		list: listOf(SessionListSchema, "sessions", { time: "generatedAtTime" }),
 		description: "The sessions of conversations a store holds",
-	},
-	{ selectors: [CONVERSATION_DOMAIN.TURN_KEY], schema: TurnKeySchema, description: "A key made for an asker's turns, and what a turn takes beyond its read" },
+	}),
+	declareDomain({ selectors: [CONVERSATION_DOMAIN.TURN_KEY], schema: TurnKeySchema, description: "A key made for an asker's turns, and what a turn takes beyond its read" }),
 	questionFileDomainDefinition,
 ];

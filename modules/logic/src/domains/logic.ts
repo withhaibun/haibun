@@ -10,6 +10,7 @@ import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { AXIOMS_COMPONENT, GraphAxiomsSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import type { TQuad } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { planDomainDefinition } from "./plan.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The statement of a goal, which the resolve step's pattern parses and a goal's proof and conjecture render. */
 export const RESOLVE_STATEMENT = `resolve {goal: ${DOMAIN_DOMAIN_KEY}}`;
@@ -119,15 +120,15 @@ const LineTermSchema = z.object({ line: z.string(), term: z.string(), rendered: 
 
 export const logicDomainDefinitions: TDomainDefinition[] = [
 	planDomainDefinition,
-	{
+	declareDomain({
 		selectors: [DOMAIN_DERIVATION],
 		schema: DerivationSchema,
 		// A proof's records are axioms, which the axioms pane shows; the graph view's declaration of the pane names its script.
 		ui: { component: AXIOMS_COMPONENT },
 		list: listOf(DerivationSchema, "frames"),
 		description: "A statement's verdict, the frames of the records its proof wrote, its calls, and the first goal it couldn't prove with its reason",
-	},
-	{ selectors: [DOMAIN_LINE_TERM], schema: LineTermSchema, description: "A line, the term the registry parses it to, and the line the term renders as" },
+	}),
+	declareDomain({ selectors: [DOMAIN_LINE_TERM], schema: LineTermSchema, description: "A line, the term the registry parses it to, and the line the term renders as" }),
 ];
 
 /** The namespace of the IRIs a proof's N3 export names. */

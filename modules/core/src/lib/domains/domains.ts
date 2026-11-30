@@ -1,4 +1,5 @@
 import { itemAt } from "./item-at.js";
+import { declareDomain, domainDeclaredAt } from "./declared-at.js";
 import { z } from "zod";
 import {
 	AccessLevelSchema,
@@ -294,19 +295,18 @@ export const deriveNamingDomains = (domains: Record<string, TRegisteredDomain>) 
 		domains[ref] = toRegisteredDomain(individualRefDomain(ref, key, id as z.ZodType<string>, `A reference to a ${domain.topology.persistedAs} by its id`));
 	}
 	const types = new Set(getPersistedDomains(domains).map((domain) => domain.topology.persistedAs));
-	domains[DOMAIN_PERSISTED_TYPE] = toRegisteredDomain({
-		selectors: [DOMAIN_PERSISTED_TYPE],
-		schema: NameSchema,
-		names: (term) => types.has(term),
-		description: "The type a record persists as",
-	});
+	domains[DOMAIN_PERSISTED_TYPE] = toRegisteredDomain(
+		declareDomain({ selectors: [DOMAIN_PERSISTED_TYPE], schema: NameSchema, names: (term) => types.has(term), description: "The type a record persists as" }),
+	);
 	const registered = (key: string) => key !== DOMAIN_DOMAIN_KEY && domains[key] !== undefined;
-	domains[DOMAIN_DOMAIN_KEY] = toRegisteredDomain({
-		selectors: [DOMAIN_DOMAIN_KEY],
-		schema: z.string().refine(registered, "doesn't name a registered domain; the Domain records list them"),
-		names: registered,
-		description: "A registered domain's key; the Domain records list them",
-	});
+	domains[DOMAIN_DOMAIN_KEY] = toRegisteredDomain(
+		declareDomain({
+			selectors: [DOMAIN_DOMAIN_KEY],
+			schema: z.string().refine(registered, "doesn't name a registered domain; the Domain records list them"),
+			names: registered,
+			description: "A registered domain's key; the Domain records list them",
+		}),
+	);
 	countRegistration(domains);
 	return domains;
 };
@@ -383,13 +383,13 @@ export const createEnumDomainDefinition = ({ name, values, description, ordered 
 	const uniqueValues = normalizeEnumValues(domainName, values, ordered === true);
 	const descriptor = description ?? `${domainName} values: ${uniqueValues.join(", ")}`;
 	const schema = z.enum(uniqueValues as [string, ...string[]]).describe(descriptor);
-	return {
+	return declareDomain({
 		selectors: [domainName],
 		schema,
 		comparator: ordered ? (value, baseline) => uniqueValues.indexOf(value as string) - uniqueValues.indexOf(baseline as string) : undefined,
 		values: uniqueValues,
 		description: descriptor,
-	};
+	});
 };
 
 /**
@@ -439,6 +439,7 @@ export const toRegisteredDomain = (definition: TDomainDefinition): TRegisteredDo
 		selectors: [...definition.selectors],
 		coerce: definition.coerce ?? ((proto) => definition.schema.parse(proto.value)),
 		topology: withRecordProperties(definition.topology),
+		...(domainDeclaredAt(definition) === undefined ? {} : { declaredAt: domainDeclaredAt(definition) }),
 	};
 };
 
@@ -516,7 +517,7 @@ export const recordIdInputSchema = individualRefInputSchema.transform((ref) => r
  * fact-binding (an existing X) or a chain through X's producer steps.
  */
 export function individualRefDomain(refKey: string, targetKey: string, id: z.ZodType<string>, description: string): TDomainDefinition {
-	return { selectors: [refKey], schema: refInputSchema(id), description, topology: { ranges: { id: targetKey } } };
+	return declareDomain({ selectors: [refKey], schema: refInputSchema(id), description, topology: { ranges: { id: targetKey } } });
 }
 
 /** Build a Map from persistedAs → TRegisteredDomain for all persisted domains. Returned domains carry a THypermediaTopology so consumers can read id/properties/edges without narrowing. */

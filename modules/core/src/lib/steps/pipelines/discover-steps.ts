@@ -16,6 +16,7 @@ import { hostOfMethodName, hostScopedMethodName } from "../domains/step-method.j
 import { StepDefinitionsSchema, StepSummariesSchema, domainSummary, stepDefinition, stepSummary, stepperStepsLink } from "../domains/step-discovery.js";
 import { heldPerEntries, recordEntries, sameEntries } from "../derivations/held-per-entries.js";
 import type { StepRegistry } from "./step-registry.js";
+import type { TSourceLink } from "../../domains/source-link.js";
 import { constructorName } from "../../domains/util.js";
 import type { AStepper } from "../domains/stepper.js";
 import type { TSteppers } from "../domains/steppers.js";
@@ -74,7 +75,7 @@ function declarationsOf(world: TWorld, registry: StepRegistry): TDeclarations {
 		steps,
 		steppers: steppersOf(steps),
 		summaryDomains: Object.fromEntries(entries.map(([key, { description }]) => [key, domainSummary(key, description)])),
-		definitionDomains: Object.fromEntries(entries.map(([key, domain]) => [key, domainDiscoveryInfo(key, domain)])),
+		definitionDomains: Object.fromEntries(entries.map(([key, domain]) => [key, domainDiscoveryInfo(key, domain, world.runtime.declaredSources?.domain(domain))])),
 		concerns: { persisted, references },
 		// A step another host runs proves that host's predicates.
 		predicates: predicatesOf(
@@ -104,15 +105,15 @@ export function stepSummaries(world: TWorld, registry: StepRegistry, held: strin
 }
 
 /** The definitions of every step actuality declares, each with whether a caller holding `held` may call it and the source that
- *  declares it where actuality's runtime holds the step sources, with the steppers of the steps, every domain, the concern catalog and
+ *  declares it where actuality's runtime holds the declared sources, with the steppers of the steps, every domain, the concern catalog and
  *  the registry's predicates, as a counted list of steps. */
 export function stepDefinitions(world: TWorld, registry: StepRegistry, held: string | string[] | undefined): TStepDefinitions {
 	const { steps, steppers, definitionDomains, concerns, predicates } = declarationsOf(world, registry);
 	const callable = callableTo(steps, held);
-	const sourceOf = world.runtime.stepSources;
+	const sources = world.runtime.declaredSources;
 	return {
 		steppers,
-		steps: steps.map((step, at) => stepDefinition(step, callable[at] === true, sourceOf?.(step))),
+		steps: steps.map((step, at) => stepDefinition(step, callable[at] === true, sources?.step(step))),
 		domains: definitionDomains,
 		concerns,
 		predicates,
@@ -179,7 +180,7 @@ function valuesOf(key: string, domain: TRegisteredDomain): string[] | undefined 
 /** A registered domain as a read of actuality's declarations states it. It holds the domain's enum values where its schema
  *  states them. It holds the domain's ui without the component's source. A client loads the source from the URL the
  *  domain names. */
-function domainDiscoveryInfo(key: string, domain: TRegisteredDomain): TDomainDiscoveryInfo {
+function domainDiscoveryInfo(key: string, domain: TRegisteredDomain, source: TSourceLink | undefined): TDomainDiscoveryInfo {
 	const ui = domain.ui ? (({ jsContent: _source, ...rest }) => rest)(domain.ui) : undefined;
 	return {
 		description: domain.description,
@@ -187,6 +188,7 @@ function domainDiscoveryInfo(key: string, domain: TRegisteredDomain): TDomainDis
 		stepperName: domain.stepperName,
 		persistedAs: isPersisted(domain.topology) ? domain.topology.persistedAs : undefined,
 		ui,
+		...(source === undefined ? {} : { [HYPERMEDIA.LINKS]: { source } }),
 	};
 }
 

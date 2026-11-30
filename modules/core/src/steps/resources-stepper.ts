@@ -62,6 +62,7 @@ import { runArtifactDomainDefinition } from "../lib/domains/run-artifact.js";
 import { statementsWith, type TStatementRow } from "../lib/steps/pipelines/statements.js";
 import { referenceTo } from "../lib/records/domains/unit.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
+import { declareDomain } from "../lib/domains/declared-at.js";
 
 /** The records each note and annotate step writes beyond its products: the note, the anchor of each passage it states,
  *  each selector that resolves an anchor, and the Reading that records the statements its links state. */
@@ -118,11 +119,21 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 			bodyDomainDefinition,
 			revisionDomainDefinition,
 			noteDomainDefinition,
-			{ selectors: [DOMAIN_CITATIONS_CHECKED], schema: CitationsCheckedSchema, description: "How many citations a check read" },
-			{ selectors: [DOMAIN_STATEMENTS], schema: StatementsSchema, list: listOf(StatementsSchema, "statements"), description: "The statements made with a predicate" },
-			{ selectors: [DOMAIN_NOTE_CREATED], schema: NoteCreatedSchema, description: "A note a step wrote" },
-			{ selectors: [DOMAIN_ANNOTATION_CREATED], schema: AnnotationCreatedSchema, description: "An annotation a step anchored in a record" },
-			{ selectors: [DOMAIN_ANNOTATIONS], schema: AnnotationsListSchema, list: listOf(AnnotationsListSchema, "annotations"), description: "The annotations anchored in a record" },
+			declareDomain({ selectors: [DOMAIN_CITATIONS_CHECKED], schema: CitationsCheckedSchema, description: "How many citations a check read" }),
+			declareDomain({
+				selectors: [DOMAIN_STATEMENTS],
+				schema: StatementsSchema,
+				list: listOf(StatementsSchema, "statements"),
+				description: "The statements made with a predicate",
+			}),
+			declareDomain({ selectors: [DOMAIN_NOTE_CREATED], schema: NoteCreatedSchema, description: "A note a step wrote" }),
+			declareDomain({ selectors: [DOMAIN_ANNOTATION_CREATED], schema: AnnotationCreatedSchema, description: "An annotation a step anchored in a record" }),
+			declareDomain({
+				selectors: [DOMAIN_ANNOTATIONS],
+				schema: AnnotationsListSchema,
+				list: listOf(AnnotationsListSchema, "annotations"),
+				description: "The annotations anchored in a record",
+			}),
 			readingDomainDefinition,
 			principalDomainDefinition,
 			sceneDomainDefinition,

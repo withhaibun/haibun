@@ -265,23 +265,23 @@
 			"actuality": {
 				"text": "AGENTS.md",
 				"status": "passed",
-				"tookMs": 1100,
+				"tookMs": 1300,
 				"digest": {
 					"AGENTS.md": "0a4f0854ad124f77ca5126b6c881f26a29bfd270761f8e7d35fe1c1057ee3010",
-					"modules/core/src": "d7fde257ae7c4cf8ae606f95e3e477e5ad9ae9e0f0a027fddd1a4bb5207dcf0c",
-					"modules/domain-storage/src": "0c7b22852e4e257816b59f48f771c59ca22b2ddc38d26e42e7ecfd2500a26093",
-					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95",
+					"modules/core/src": "de5b07a21b0aa5d84731a1d84e48e1f403f8ff8ecbec27594d88aa8c0e0b5a78",
+					"modules/domain-storage/src": "23219a2df215dc8490659571ebf75b7bedc5f6b53026044c3d1d29b4b65b34ab",
+					"modules/logic/src": "5008177c93e6af378552992191965250a56db14c59faa4c8f87cf41a620ec48d",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/web-playwright/src": "c4883e146102d698afe5508d642d6eecb09c0ffe2ab00883ac790f1c3629b584",
-					"modules/web-server-hono/src": "a1c8cbca1f2b54b5b905942d286cca5f2cf925593050f2565c64797c3721e530"
+					"modules/web-server-hono/src": "04e72f90b180cb47cf8faf25662718bfeef770c1efc29e722068138212ec15e8"
 				}
 			},
 			"features": {
 				"/AGENTS.md": {
 					"text": "/AGENTS",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 1300,
 					"steps": 385
 				}
 			}

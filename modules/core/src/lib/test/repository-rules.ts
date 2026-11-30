@@ -17,9 +17,9 @@ import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
 import { bareFetchFindings, packageSurfaceFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
-import { declaredStepSources } from "../../steps/root.js";
+import { declaredSources } from "../../steps/root.js";
 import type { TStepDescriptor } from "../steps/domains/step-discovery.js";
-import { mapDefinitionsToDomains } from "../domains/domains.js";
+import { mapDefinitionsToDomains, toRegisteredDomain } from "../domains/domains.js";
 import { constructorName, errorDetail } from "../domains/util.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
@@ -349,7 +349,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("links the source that declares each step its steppers declare (X1)", async () => {
 				if (!touchesStepSurface) return;
 				const steppers = (await steppersUnder(repository, rules.stepperRoots)).map(({ stepper }) => stepper);
-				const sourceOf = declaredStepSources(steppers, {});
+				const sourceOf = declaredSources(steppers, {}).step;
 				const unlinked = steppers.flatMap((stepper) =>
 					Object.keys(stepper.steps).flatMap((stepName) => {
 						const step = { stepperName: constructorName(stepper), stepName } as TStepDescriptor;
@@ -361,6 +361,22 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					}),
 				);
 				expect(unlinked, "declare each step by its key in its class's declareSteps").toEqual([]);
+			});
+
+			it("declares each domain its steppers declare through declareDomain, apart from what declared-domains.baseline.json records (X1)", async () => {
+				if (!touchesStepSurface) return;
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				const found = steppers.flatMap(({ file, stepper }) =>
+					declaredDomains(stepper)
+						.filter((definition) => toRegisteredDomain(definition).declaredAt === undefined)
+						.map((definition) => ({ file, finding: `declares the domain ${definition.selectors.join(" | ")} without declareDomain` })),
+				);
+				await expectWithinBaseline({
+					baselineFile: baseline("declared-domains"),
+					found,
+					testFile,
+					fix: "write the domain's definition as declareDomain({ ... }), so its declaration links the source that declares it",
+				});
 			});
 
 			it("names the persisted types each declared ticker works over", async () => {

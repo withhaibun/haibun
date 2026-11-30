@@ -33,6 +33,7 @@ import {
 import { RefusedCall } from "../transport/domains/rpc-wire.js";
 import { TEST_STEP } from "./test-step.js";
 import { declareSteps } from "../steps/domains/stepper.js";
+import { declareDomain } from "../domains/declared-at.js";
 
 const HOLDER_HEADER = "fake-holder";
 /** The domain of a holder's name. The stand-in invoker presents the name on each request it signs, and a test grants actions to it. */
@@ -44,11 +45,11 @@ declare module "../domains/domains.js" {
 	}
 }
 /** The holder domain's definition. The fake authority stepper declares it, and `testDomainDefinitions` contains it for test steppers whose steps take a holder. */
-export const FAKE_HOLDER_DOMAIN: TDomainDefinition = {
+export const FAKE_HOLDER_DOMAIN: TDomainDefinition = declareDomain({
 	selectors: [DOMAIN_FAKE_HOLDER],
 	schema: FakeHolderSchema,
 	description: "A holder's name. The stand-in invoker presents it on each request it signs, and a test grants actions to it.",
-};
+});
 const INVOCATION_HEADER = "capability-invocation";
 
 const digestOf = (body: string): string => `SHA-256=${createHash("sha256").update(body).digest("base64")}`;

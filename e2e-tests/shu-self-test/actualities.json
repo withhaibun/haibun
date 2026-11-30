@@ -207,12 +207,12 @@
 			"actuality": {
 				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
 				"status": "passed",
-				"tookMs": 48100,
+				"tookMs": 32500,
 				"digest": {
 					"e2e-tests/shu-self-test": "0e7b9637f9a79e53a7fd8eacea83b49e6a3f05a06dc680adb573d75a32b4a5b7",
-					"modules/core/src": "90a14c7e7a92312808d02115d18b13ff1b742efc9eafc0bce692c93891d164b3",
-					"modules/domain-storage/src": "0c7b22852e4e257816b59f48f771c59ca22b2ddc38d26e42e7ecfd2500a26093",
-					"modules/logic/src": "d3143c14aabaf09bb66352549c47e76a32d2d9fc26c1b840422643f631da7f95",
+					"modules/core/src": "8a9f7cf97c62b7a01a9867478090245910556a71874ee87e824eaf97def31449",
+					"modules/domain-storage/src": "23219a2df215dc8490659571ebf75b7bedc5f6b53026044c3d1d29b4b65b34ab",
+					"modules/logic/src": "5008177c93e6af378552992191965250a56db14c59faa4c8f87cf41a620ec48d",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/shu/src": "4ddfc2eb7f0e3ebbc1eb2b58b36932d8e19f4e4b764a077f2f01a985db2fdedb",
 					"modules/shu/waypoints": "43c5ebc49c376d438f97abdfaf8d04fe41499471f5a953347c95c67db300a5d4",
@@ -220,20 +220,20 @@
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/web-playwright/src": "c4883e146102d698afe5508d642d6eecb09c0ffe2ab00883ac790f1c3629b584",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "a1c8cbca1f2b54b5b905942d286cca5f2cf925593050f2565c64797c3721e530"
+					"modules/web-server-hono/src": "04e72f90b180cb47cf8faf25662718bfeef770c1efc29e722068138212ec15e8"
 				}
 			},
 			"features": {
 				"/features/shu-self-test.feature.ts": {
 					"text": "Shu SPA Self-Test",
 					"status": "passed",
-					"tookMs": 44900,
+					"tookMs": 31600,
 					"steps": 758
 				},
 				"/features/z-post.feature.ts": {
 					"text": "Verify Shu Standalone Output Doesn't Hold Secrets",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 100,
 					"steps": 8
 				}
 			}

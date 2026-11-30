@@ -40,7 +40,7 @@ import {
 import { findFeatures } from "../lib/domains/features.js";
 import { provedList, proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { QuadStore } from "../lib/steps/pipelines/quad-store.js";
-import { declaredStepSources, remoteQuadStore } from "./root.js";
+import { declaredSources, remoteQuadStore } from "./root.js";
 import { requestSigner } from "../lib/domains/session-authority.js";
 import { STEP_DEFINITIONS_LIST, STEP_SUMMARIES_LIST, stepDefinitions, stepSummaries } from "../lib/steps/pipelines/discover-steps.js";
 import { runRegistry } from "../lib/steps/pipelines/step-registry.js";
@@ -76,6 +76,7 @@ import {
 import { runAsOf, runAtStore, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
+import { declareDomain } from "../lib/domains/declared-at.js";
 
 /** The store `use store at` mounts: the site that serves it, and the types routed to it. */
 const StoreInUseSchema = z.object({ site: z.string(), types: z.array(z.string()) });
@@ -119,25 +120,25 @@ class Haibun extends AStepper implements IHasCycles {
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
 		const bases = getStepperOption(this, "SOURCE_BASES", world.moduleOptions);
-		world.runtime.stepSources = declaredStepSources(steppers, bases === undefined ? {} : SourceBasesTextSchema.parse(String(bases)));
+		world.runtime.declaredSources = declaredSources(steppers, bases === undefined ? {} : SourceBasesTextSchema.parse(String(bases)));
 	}
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
-				{
+				declareDomain({
 					selectors: [DOMAIN_STEP_SUMMARIES],
 					schema: StepSummariesSchema,
 					list: STEP_SUMMARIES_LIST,
 					description: "Every step, with whether a caller may call it, every domain and the steppers of the steps",
-				},
-				{
+				}),
+				declareDomain({
 					selectors: [DOMAIN_STEP_DEFINITIONS],
 					schema: StepDefinitionsSchema,
 					list: STEP_DEFINITIONS_LIST,
 					description: "The definition of every step, with whether a caller may call it, every domain, the concern catalog and the registry's predicates",
-				},
-				{ selectors: [DOMAIN_STEP_VALIDATION], schema: StepValidationSchema, description: "Whether a line resolves to exactly one step, and which" },
-				{ selectors: [DOMAIN_STORE_IN_USE], schema: StoreInUseSchema, description: "The store `use store at` mounts, and the types routed to it" },
+				}),
+				declareDomain({ selectors: [DOMAIN_STEP_VALIDATION], schema: StepValidationSchema, description: "Whether a line resolves to exactly one step, and which" }),
+				declareDomain({ selectors: [DOMAIN_STORE_IN_USE], schema: StoreInUseSchema, description: "The store `use store at` mounts, and the types routed to it" }),
 				createEnumDomainDefinition({ name: DOMAIN_ENDING, values: Object.values(ENDING), description: "How `ends with` ends a feature: OK or not OK" }),
 			],
 		}),

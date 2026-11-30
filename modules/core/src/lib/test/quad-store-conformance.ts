@@ -19,6 +19,7 @@ import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, EDGE, LinkRelations, 
 import { ChangedSinceRead, NotUnique, referenceTo } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
+import { declareDomain } from "../domains/declared-at.js";
 
 /** The types the suite declares. */
 export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue" } as const;
@@ -43,29 +44,30 @@ const RecordSchema = z
 
 /** Returns the declaration of one of the suite's types. `edges` are its relations, and `unique` the sets of its properties that
  *  two of its records don't share. */
-const domainOf = (persistedAs: string, edges: Record<string, { range: string; reference?: true }>, unique?: readonly (readonly string[])[]): TRegisteredDomain => ({
-	selectors: [`conformance-${persistedAs.toLowerCase()}`],
-	schema: RecordSchema,
-	coerce: (proto) => RecordSchema.parse(proto.value),
-	description: `${persistedAs} of the quad store specification`,
-	topology: {
-		persistedAs,
-		// The suite writes each type's records at more than one level, to read a level apart from another.
-		accessLevel: ACCESS_BROADEST_FIRST,
-		id: "id",
-		properties: {
-			id: LinkRelations.IDENTIFIER.rel,
-			content: LinkRelations.CONTENT.rel,
-			author: LinkRelations.ATTRIBUTED_TO.rel,
-			// A context rel is a facet, which a store compares, so the density cases group by it.
-			status: LinkRelations.CONTEXT.rel,
-			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
-			accessLevel: LinkRelations.ACCESS_LEVEL.rel,
+const domainOf = (persistedAs: string, edges: Record<string, { range: string; reference?: true }>, unique?: readonly (readonly string[])[]): TRegisteredDomain =>
+	declareDomain({
+		selectors: [`conformance-${persistedAs.toLowerCase()}`],
+		schema: RecordSchema,
+		coerce: (proto) => RecordSchema.parse(proto.value),
+		description: `${persistedAs} of the quad store specification`,
+		topology: {
+			persistedAs,
+			// The suite writes each type's records at more than one level, to read a level apart from another.
+			accessLevel: ACCESS_BROADEST_FIRST,
+			id: "id",
+			properties: {
+				id: LinkRelations.IDENTIFIER.rel,
+				content: LinkRelations.CONTENT.rel,
+				author: LinkRelations.ATTRIBUTED_TO.rel,
+				// A context rel is a facet, which a store compares, so the density cases group by it.
+				status: LinkRelations.CONTEXT.rel,
+				generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+				accessLevel: LinkRelations.ACCESS_LEVEL.rel,
+			},
+			edges,
+			...(unique === undefined ? {} : { unique }),
 		},
-		edges,
-		...(unique === undefined ? {} : { unique }),
-	},
-});
+	});
 
 /** The declarations every store under the suite holds. */
 export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {

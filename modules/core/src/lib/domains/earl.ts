@@ -30,6 +30,7 @@ import {
 import { VERDICT } from "./protocol.js";
 import { z } from "zod";
 import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
+import { declareDomain } from "./declared-at.js";
 
 /** The types the EARL classes are recorded as. */
 export const EARL_LABEL = { assertion: "Assertion", assertor: "Assertor", testSubject: "TestSubject", testCase: "TestCase", testResult: "TestResult", pointer: "Pointer" } as const;
@@ -82,7 +83,7 @@ export type TTestCase = z.infer<typeof TestCaseSchema>;
 type TTestResult = z.infer<typeof TestResultSchema>;
 
 export const earlDomainDefinitions: TDomainDefinition[] = [
-	{
+	declareDomain({
 		selectors: ["earl-assertor"],
 		schema: AssertorSchema,
 		description: "A tool or person that tests something and states the results, such as an accessibility checker at a version.",
@@ -98,8 +99,8 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
 			displayLabel: "name",
 		},
-	},
-	{
+	}),
+	declareDomain({
 		selectors: ["earl-test-subject"],
 		schema: TestSubjectSchema,
 		description: "What was tested, such as a web page by its address.",
@@ -112,8 +113,8 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			properties: { id: LinkRelations.IDENTIFIER.rel, url: LinkRelations.URL.rel },
 			displayLabel: "id",
 		},
-	},
-	{
+	}),
+	declareDomain({
 		selectors: ["earl-test-case"],
 		schema: TestCaseSchema,
 		description: "A test a subject is checked against, such as an accessibility rule, with the criteria it checks and where its guidance is read.",
@@ -132,8 +133,8 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			},
 			displayLabel: "name",
 		},
-	},
-	{
+	}),
+	declareDomain({
 		selectors: ["earl-pointer"],
 		schema: PointerSchema,
 		description: "Where in a subject a test result applies, as a W3C Pointer.",
@@ -146,8 +147,8 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			properties: { id: LinkRelations.IDENTIFIER.rel, expression: { rel: LinkRelations.CONTENT.rel, iri: PTR_EXPRESSION } },
 			displayLabel: "expression",
 		},
-	},
-	{
+	}),
+	declareDomain({
 		selectors: ["earl-test-result"],
 		schema: TestResultSchema,
 		description: "The result of a test: its outcome, where in the subject it applies, and what the assertor states about it.",
@@ -168,8 +169,8 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			displayLabel: "outcome",
 			sortColumns: { outcome: "TEXT", impact: "TEXT" },
 		},
-	},
-	{
+	}),
+	declareDomain({
 		selectors: ["earl-assertion"],
 		schema: AssertionSchema,
 		description: "A statement that an assertor tested a subject against a test case, with the result, made by a step.",
@@ -190,7 +191,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			// Titled by the test case whose result it states.
 			displayLabel: EARL_ASSERTION_EDGE.test,
 		},
-	},
+	}),
 ];
 
 /** The results one assertor states of one subject, each against a test case. */

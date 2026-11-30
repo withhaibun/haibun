@@ -16,6 +16,7 @@ import { activeSitePrincipal, SITE_DID_PREFIX } from "../lib/domains/host-id.js"
 import { Access, PRINCIPAL_LABEL } from "../lib/domains/resources.js";
 import { principalDomainDefinition } from "../lib/domains/resource-domains.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
+import { declareDomain } from "../lib/domains/declared-at.js";
 
 const authorityActionSchema = z
 	.string()
@@ -69,20 +70,20 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
-				{
+				declareDomain({
 					selectors: [DOMAIN_HELD_CALLS],
 					schema: HeldCallsListSchema,
 					list: listOf(HeldCallsListSchema, "capabilities"),
 					description: "The calls an instance holds open, by the capability each rests on",
-				},
+				}),
 				// Naming a connecting site writes a Principal record, so the type it writes is declared here.
 				principalDomainDefinition,
-				{
+				declareDomain({
 					selectors: [DOMAIN_DELEGATIONS],
 					schema: delegationsSchema,
 					list: DELEGATIONS_LIST,
 					description: "The delegations an instance recorded to a key, as a holder presents them",
-				},
+				}),
 			],
 		}),
 		endFeature: (endFeature?: TEndFeature) => {

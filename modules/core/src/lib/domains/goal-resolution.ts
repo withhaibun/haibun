@@ -11,6 +11,7 @@ import { DomainKeySchema, NameSchema, type TDomainKey } from "./domains.js";
 import { ActionSchema } from "./actions.js";
 import { StepMethodSchema } from "../steps/domains/step-method.js";
 import { ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
+import { declareDomain } from "./declared-at.js";
 
 export const DOMAIN_GOAL_RESOLUTION = "goal-resolution";
 export const DOMAIN_APPLICABLE_STEPS = "applicable-steps";
@@ -154,17 +155,17 @@ export type TApplicableSteps = z.infer<typeof ApplicableStepsSchema>;
 export const ShownApplicableStepsSchema = shownIn(ApplicableStepsSchema);
 
 export const goalDomainDefinitions: TDomainDefinition[] = [
-	{ selectors: [DOMAIN_PLAN_ID], schema: NameSchema, description: "The id of a plan toward a goal. Each advance of the plan names this id." },
-	{
+	declareDomain({ selectors: [DOMAIN_PLAN_ID], schema: NameSchema, description: "The id of a plan toward a goal. Each advance of the plan names this id." }),
+	declareDomain({
 		selectors: [DOMAIN_GOAL_RESOLUTION],
 		schema: GoalResolutionSchema,
 		description: "A goal's verdict over the producer rules, the facts that prove it, the plans that would prove it, and the statements of a failed proof.",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_APPLICABLE_STEPS],
 		schema: ApplicableStepsSchema,
 		description: "The steps the caller may call next, each with whether its inputs hold, the resolution of each goal, and the step graph's lint findings.",
 		ui: { component: "shu-affordances-panel", summary: "Applicable steps" },
-	},
-	{ selectors: [DOMAIN_PLAN_PROGRESS], schema: PlanProgressSchema, description: "A plan toward a goal, which calls one of its steps per advance." },
+	}),
+	declareDomain({ selectors: [DOMAIN_PLAN_PROGRESS], schema: PlanProgressSchema, description: "A plan toward a goal, which calls one of its steps per advance." }),
 ];

@@ -42,6 +42,7 @@ import { isLevelEnd } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { locatedBase, supervisorPorts } from "./root.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The InstanceStepper steps this stepper's tools call. InstanceStepper starts, reads and stops each test run. This
  *  stepper determines which test runs may start and records their outcomes. It doesn't hold a process or a port.
@@ -203,21 +204,25 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		getConcerns: () => ({
 			domains: [
 				...runDomainDefinitions,
-				{ selectors: [DOMAIN_TEST_RUN_READ], schema: TestRunReadSchema, description: "A test run's output since the last read, and its status" },
-				{
+				declareDomain({ selectors: [DOMAIN_TEST_RUN_READ], schema: TestRunReadSchema, description: "A test run's output since the last read, and its status" }),
+				declareDomain({
 					selectors: [DOMAIN_TEST_RUN_EXAMINED],
 					schema: TestRunExaminedSchema,
 					list: listOf(TestRunExaminedSchema, "failures"),
 					description: "A test run's outcome: its summary, its failed steps and its report path",
-				},
-				{ selectors: [DOMAIN_TEST_RUN_ANSWER], schema: TestRunAnswerSchema, description: "A standing test run's response to a call of one of its own steps" },
-				{ selectors: [DOMAIN_ASKED_STEP], schema: AskedStepSchema, description: "A step to call on a test run, by its host-scoped method name or the step part of that name" },
-				{
+				}),
+				declareDomain({ selectors: [DOMAIN_TEST_RUN_ANSWER], schema: TestRunAnswerSchema, description: "A standing test run's response to a call of one of its own steps" }),
+				declareDomain({
+					selectors: [DOMAIN_ASKED_STEP],
+					schema: AskedStepSchema,
+					description: "A step to call on a test run, by its host-scoped method name or the step part of that name",
+				}),
+				declareDomain({
 					selectors: [DOMAIN_ASKED_PARAMS],
 					schema: z.string(),
 					description:
 						"The parameters of a step called on a test run: name=value pairs, JSON, or the bare value of a step that takes one parameter; empty for a step that doesn't take a parameter",
-				},
+				}),
 			],
 		}),
 	};

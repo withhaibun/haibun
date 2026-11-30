@@ -17,6 +17,7 @@ import { Access, AccessLevelSchema } from "../../domains/resources.js";
 import { EntailmentSchema } from "../../records/domains/claim.js";
 import { contractLines, StepContractSchema } from "./contract.js";
 import { SourceLinkSchema, type TSourceLink } from "../../domains/source-link.js";
+import type { TRegisteredDomain } from "../../domains/resources.js";
 
 /** The lines and the methods of the steps that show actuality's declarations: the steps a caller may call, their
  *  definitions, and the steppers. The `Haibun` stepper declares them, so the configuration of an instance that serves
@@ -118,6 +119,8 @@ const DomainDiscoveryInfoSchema = z
 		/** The domain's presentation: the component that renders it, the URL of the component's source, and its labels. It
 		 *  doesn't contain the component's source. A client loads the source from the URL. */
 		ui: z.record(z.string(), z.unknown()).optional(),
+		/** The source that declares the domain, where `declareDomain` declared it. */
+		[HYPERMEDIA.LINKS]: z.object({ source: SourceLinkSchema }).strict().optional(),
 	})
 	.strict();
 export type TDomainDiscoveryInfo = z.infer<typeof DomainDiscoveryInfoSchema>;
@@ -226,8 +229,8 @@ export const domainSummary = (domain: string, description: string | undefined): 
 	description,
 	[HYPERMEDIA.LINKS]: { definition: definitionLink(domain) },
 });
-/** The source that declares a step, where a stepper of this instance declares it, as its definition links it. */
-export type TStepSource = (step: TStepDescriptor) => TSourceLink | undefined;
+/** The source that declares each step and each domain, where this instance declares it, as its definition links it. */
+export type TDeclaredSources = { step(step: TStepDescriptor): TSourceLink | undefined; domain(domain: TRegisteredDomain): TSourceLink | undefined };
 
 /** A step as a definition states it, with whether its caller may call it, and the source that declares it where this instance does. */
 export const stepDefinition = (step: TStepDescriptor, callable: boolean, source?: TSourceLink): TStepDefinition => ({

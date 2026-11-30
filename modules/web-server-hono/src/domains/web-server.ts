@@ -15,6 +15,7 @@ import { isDev, PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { namedOrigin } from "@haibun/core/lib/request-context.js";
 import { withSelfPorts } from "@haibun/core/lib/domains/self-port.js";
 import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The port the web server listens on where its PORT option isn't set. */
 export const DEFAULT_PORT = 8123;
@@ -157,7 +158,7 @@ export const PRESENTED_AUTHORITY_HEADER = "capability-invocation";
 export const PRESENTED_REQUEST_HEADERS = [SIGNATURE_HEADER, PRESENTED_AUTHORITY_HEADER, "digest"] as const;
 
 /** The Endpoint type: a route the web server registers, part of the host that serves it. */
-export const endpointDomainDefinition: TDomainDefinition = {
+export const endpointDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [DOMAIN_ENDPOINT],
 	schema: fromJsonText(EndpointSchema),
 	description: "HTTP endpoint, route registered on the web server",
@@ -184,4 +185,4 @@ export const endpointDomainDefinition: TDomainDefinition = {
 		// url is the endpoint's identity: the natural lookup filter (strings are queryable only by manual opt-in).
 		sortColumns: { url: "TEXT" },
 	},
-};
+});

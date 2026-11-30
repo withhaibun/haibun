@@ -6,11 +6,11 @@ import { packageNameOf } from "../lib/adapters/workspace-lib.js";
 import { speech } from "./adapters/speech.js";
 import type { TSpeech } from "./ports.js";
 import { pathToFileURL } from "node:url";
-import { stepLocation } from "../lib/adapters/source-files.js";
-import { sourceLink, type TSourceBases } from "../lib/domains/source-link.js";
+import { callLocation, stepLocation } from "../lib/adapters/source-files.js";
+import { sourceLink, type TDeclaredSource, type TSourceBases } from "../lib/domains/source-link.js";
 import { AStepper, stepsDeclaredIn } from "../lib/steps/domains/stepper.js";
 import { constructorName } from "../lib/domains/util.js";
-import type { TStepSource } from "../lib/steps/domains/step-discovery.js";
+import type { TDeclaredSources } from "../lib/steps/domains/step-discovery.js";
 
 /** The store at another instance's address, for the types `config` names. */
 export const remoteQuadStore = (config: TRemoteQuadStoreConfig): RemoteQuadStore => new RemoteQuadStore(config);
@@ -29,12 +29,18 @@ function classesOf(stepper: AStepper | undefined): string[] {
 	return names;
 }
 
-/** The source that declares each step of `steppers`, by the module that declared the stepper's steps, each under the base `bases`
- *  states for its package, or its file's URL. A step another host declares isn't one of `steppers`, and doesn't link a source. */
-export const declaredStepSources =
-	(steppers: readonly AStepper[], bases: TSourceBases): TStepSource =>
-	({ stepperName, stepName }) => {
-		const stepper = steppers.find((each) => constructorName(each) === stepperName);
-		const module = stepper === undefined ? undefined : stepsDeclaredIn(stepper.steps);
-		return module === undefined ? undefined : sourceLink(stepLocation(module, classesOf(stepper), stepName), bases, (file) => pathToFileURL(file).href);
+/** The source that declares each step of `steppers`, by the module that declared the stepper's steps, and each domain, by where
+ *  `declareDomain` declared it, each under the base `bases` states for its package, or its file's URL. A step another host declares
+ *  isn't one of `steppers`, so it doesn't link a source. A domain that `declareDomain` didn't declare doesn't state where it was
+ *  declared, so it doesn't link one either. */
+export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBases): TDeclaredSources => {
+	const linked = (declared: TDeclaredSource) => sourceLink(declared, bases, (file) => pathToFileURL(file).href);
+	return {
+		step: ({ stepperName, stepName }) => {
+			const stepper = steppers.find((each) => constructorName(each) === stepperName);
+			const module = stepper === undefined ? undefined : stepsDeclaredIn(stepper.steps);
+			return module === undefined ? undefined : linked(stepLocation(module, classesOf(stepper), stepName));
+		},
+		domain: ({ declaredAt }) => (declaredAt === undefined ? undefined : linked(callLocation(declaredAt))),
 	};
+};

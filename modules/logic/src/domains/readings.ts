@@ -9,6 +9,7 @@ import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import type { TStepperStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { VERDICT, type TStepArgs } from "@haibun/core/lib/domains/protocol.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** How long until waits before it proves its statements again. */
 export const UNTIL_RETRY_MS = 200;
@@ -34,18 +35,18 @@ const RefusalSchema = z.object({
 export type TRefusal = z.infer<typeof RefusalSchema>;
 
 export const readingDomainDefinitions: TDomainDefinition[] = [
-	{ selectors: [DOMAIN_ALTERNATIVES], schema: z.string().min(1), written: true, description: "The comma-separated statements of a disjunction" },
-	{
+	declareDomain({ selectors: [DOMAIN_ALTERNATIVES], schema: z.string().min(1), written: true, description: "The comma-separated statements of a disjunction" }),
+	declareDomain({
 		selectors: [DOMAIN_STATUS],
 		schema: z.object({ verdict: z.enum(VERDICT), ...RefusalSchema.partial().shape }),
 		description: "The verdict of a statement's proof: proved, refuted, unknown or contradiction, with why the statement didn't hold where it didn't",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_REFUSAL],
 		schema: RefusalSchema,
 		description:
 			"Why a statement didn't hold: its failing step's error text, that step's seqPath, and, where the gate refused the call, the action it lacked, which a claim reads in place of the text",
-	},
+	}),
 ];
 
 /** A quantifier's variable and the domain whose members it ranges over. */

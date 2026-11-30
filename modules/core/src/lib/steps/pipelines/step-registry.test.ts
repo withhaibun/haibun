@@ -93,7 +93,10 @@ describe("what a read of actuality's declarations shows", () => {
 
 	it("links each step's source where actuality's runtime holds the step sources, and doesn't link a source the sources don't state", () => {
 		const source = { package: "@haibun/core", path: "modules/core/src/lib/steps/pipelines/step-registry.test.ts", line: 57, href: "file:///step-registry.test.ts#L57" };
-		const world = { domains: {}, runtime: { stepSources: ({ stepName }: { stepName: string }) => (stepName === "passes" ? source : undefined) } } as unknown as TWorld;
+		const world = {
+			domains: {},
+			runtime: { declaredSources: { step: ({ stepName }: { stepName: string }) => (stepName === "passes" ? source : undefined), domain: () => undefined } },
+		} as unknown as TWorld;
 		const registry = new StepRegistry([new LocalSteps()], world);
 		registry.inject([remoteTool("listTyped", "list {domain: string}")]);
 		const linked = Object.fromEntries(definitionsOf(world, registry).steps.map((step) => [step.stepName, step._links.source]));

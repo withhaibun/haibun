@@ -9,6 +9,7 @@ import {
 	type TDomainDefinition,
 } from "../../domains/resources.js";
 import { PROV_ACTIVITY } from "../../domains/vocabularies.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 /** Maximum number of read/write access entries held in a store's in-memory ring buffer. */
 export const ACCESS_RING_CAPACITY = 1000;
@@ -93,7 +94,7 @@ export type TRecentAccessParams = Pick<TRecentAccessOpts, "limit" | "since" | "s
 const TEXT_COLUMN = "TEXT";
 
 /** Domain definition for `StoreAccess`, held in memory and queried through `graphQuery`, `since`, and `limitedTo`. */
-export const storeAccessDomainDefinition: TDomainDefinition = {
+export const storeAccessDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [STORE_ACCESS_DOMAIN],
 	schema: StoreAccessSchema,
 	description: "A recent read or write observed by the store, held in an in-memory ring buffer.",
@@ -115,4 +116,4 @@ export const storeAccessDomainDefinition: TDomainDefinition = {
 		},
 		sortColumns: { [STORE_ACCESS_FIELD.generatedAtTime]: TEXT_COLUMN, [STORE_ACCESS_FIELD.accessKind]: TEXT_COLUMN },
 	},
-};
+});

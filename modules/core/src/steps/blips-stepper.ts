@@ -16,6 +16,7 @@ import { OK } from "../lib/domains/protocol.js";
 import type { TBlipEvent } from "../lib/domains/protocol.js";
 import { z } from "zod";
 import { listedSchema } from "../lib/domains/domains.js";
+import { declareDomain } from "../lib/domains/declared-at.js";
 
 const WatchSchema = z.object({ watching: z.array(z.string()), window: z.number() });
 const SeriesSchema = z.object({ name: z.string(), labels: z.record(z.string(), z.string()), count: z.number(), sum: z.number().optional(), max: z.number().optional() });
@@ -79,14 +80,14 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 	description = "Fine-grained occurrences actuality records and doesn't retain: per-name counts, and an ordered window over watched names";
 
 	private readonly memberDomains: TDomainDefinition[] = [
-		{
+		declareDomain({
 			// Counts occurrences per name, with one counter per recorded name. The rollup stays attached from startActuality to endActuality.
 			selectors: ["blips"],
 			schema: z.string().min(1),
 			description: "The names of the blips recorded in this feature, each with its count",
 			members: { read: (_world, endedBy) => Promise.resolve(blipRollup.members(endedBy)) },
-		},
-		{
+		}),
+		declareDomain({
 			// The watched occurrences at or before the quantifier's start, in order, each member's id starting with its position, so repeated
 			// occurrences stay distinct members. Its fields are the declared attributes, so a statement reads occurrence.view and
 			// occurrence.reason, for example. A reserved key that the occurrence carries replaces an attribute of the same name.
@@ -102,21 +103,26 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 							.map((blip, i) => ({ ...blip.attributes, id: renderOccurrence(blip, i), index: i + 1, name: blip.name, step: blip.seqPath, value: blip.value })),
 					),
 			},
-		},
+		}),
 	];
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
 				...this.memberDomains,
-				{ selectors: [DOMAIN_BLIP_WATCH], schema: WatchSchema, description: "The blips a watch names, and the size of its window" },
-				{
+				declareDomain({ selectors: [DOMAIN_BLIP_WATCH], schema: WatchSchema, description: "The blips a watch names, and the size of its window" }),
+				declareDomain({
 					selectors: [DOMAIN_BLIP_NAMES],
 					schema: BlipNamesSchema,
 					description: "The blips a watch names, given as a list or as text separated by commas. A dotted namespace names every blip under it",
-				},
-				{ selectors: [DOMAIN_WATCHED_BLIPS], schema: ShowSchema, list: listOf(ShowSchema, "occurrences"), description: "The occurrences a watch holds, and their totals" },
-				{ selectors: [DOMAIN_DECLARED_BLIPS], schema: DeclaredSchema, list: listOf(DeclaredSchema, "blips"), description: "The blips actuality declares" },
+				}),
+				declareDomain({
+					selectors: [DOMAIN_WATCHED_BLIPS],
+					schema: ShowSchema,
+					list: listOf(ShowSchema, "occurrences"),
+					description: "The occurrences a watch holds, and their totals",
+				}),
+				declareDomain({ selectors: [DOMAIN_DECLARED_BLIPS], schema: DeclaredSchema, list: listOf(DeclaredSchema, "blips"), description: "The blips actuality declares" }),
 			],
 		}),
 		startActuality: async () => {

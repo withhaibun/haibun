@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The actions a container's steps require: starting one from an image, and running a command in one. */
 export const CONTAINER_CAPABILITIES = { start: "Container:start", run: "Container:run" } as const;
@@ -43,12 +44,20 @@ export const ContainerCommandOutputSchema = z.object({ stdout: z.string() });
 export type TContainerSpec = { name: string; image: string; environment: Record<string, string>; ready: string };
 
 export const containerDomainDefinitions: TDomainDefinition[] = [
-	{ selectors: [CONTAINER_DOMAIN.name], schema: ContainerNameSchema, description: "A container's name, by which later steps run commands in it" },
-	{ selectors: [CONTAINER_DOMAIN.image], schema: ContainerImageSchema, description: "A container image by its repository and its tag" },
-	{ selectors: [CONTAINER_DOMAIN.environment], schema: ContainerEnvironmentSchema, description: "A container's environment, as a JSON object of each variable's value" },
-	{ selectors: [CONTAINER_DOMAIN.command], schema: ContainerCommandSchema, description: "A command run in a container, as a JSON array of its arguments" },
-	{ selectors: [CONTAINER_DOMAIN.started], schema: ContainerStartedSchema, description: "A container a step started, once a GET of its address returned a success status" },
-	{ selectors: [CONTAINER_DOMAIN.output], schema: ContainerCommandOutputSchema, description: "What a command run in a container wrote to its output" },
+	declareDomain({ selectors: [CONTAINER_DOMAIN.name], schema: ContainerNameSchema, description: "A container's name, by which later steps run commands in it" }),
+	declareDomain({ selectors: [CONTAINER_DOMAIN.image], schema: ContainerImageSchema, description: "A container image by its repository and its tag" }),
+	declareDomain({
+		selectors: [CONTAINER_DOMAIN.environment],
+		schema: ContainerEnvironmentSchema,
+		description: "A container's environment, as a JSON object of each variable's value",
+	}),
+	declareDomain({ selectors: [CONTAINER_DOMAIN.command], schema: ContainerCommandSchema, description: "A command run in a container, as a JSON array of its arguments" }),
+	declareDomain({
+		selectors: [CONTAINER_DOMAIN.started],
+		schema: ContainerStartedSchema,
+		description: "A container a step started, once a GET of its address returned a success status",
+	}),
+	declareDomain({ selectors: [CONTAINER_DOMAIN.output], schema: ContainerCommandOutputSchema, description: "What a command run in a container wrote to its output" }),
 ];
 
 declare module "@haibun/core/lib/domains.js" {

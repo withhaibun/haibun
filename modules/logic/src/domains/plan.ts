@@ -7,6 +7,7 @@ import { z } from "zod";
 import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
 import { PROV_PLAN } from "@haibun/core/lib/domains/vocabularies.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The type a plan is persisted as. */
 export const PLAN_LABEL = "Plan";
@@ -24,7 +25,7 @@ export const PlanRecordSchema = PersistedVertexSchema.extend({
 });
 export type TPlanRecord = Pick<z.infer<typeof PlanRecordSchema>, "goal" | "owner" | "factIds">;
 
-export const planDomainDefinition: TDomainDefinition = {
+export const planDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [PLAN_DOMAIN],
 	schema: PlanRecordSchema,
 	description: "A plan toward a goal: the goal, the principal that began it, and the facts its calls asserted",
@@ -44,7 +45,7 @@ export const planDomainDefinition: TDomainDefinition = {
 			[PLAN_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,
 		},
 	},
-};
+});
 
 /** The change of a step that begins or advances a plan: the plan's record. */
 export const PLAN_CHANGES = [recordChange(PLAN_LABEL)];

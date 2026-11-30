@@ -66,6 +66,7 @@ import { DOMAIN_FILE_PATH, DOMAIN_NUMBER } from "@haibun/core/lib/domains/domain
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 const READY_POLL_MS = 300;
 /** How long a launched instance or run has to respond to action.begin as ready, where its BEGIN_WITHIN_MS option doesn't state it. */
@@ -210,7 +211,12 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
-				{ selectors: [DOMAIN_INSTANCES], schema: InstancesSchema, list: listOf(InstancesSchema, "instances"), description: "The instances and runs a process started" },
+				declareDomain({
+					selectors: [DOMAIN_INSTANCES],
+					schema: InstancesSchema,
+					list: listOf(InstancesSchema, "instances"),
+					description: "The instances and runs a process started",
+				}),
 				...instanceDomainDefinitions,
 				...runDomainDefinitions,
 			],

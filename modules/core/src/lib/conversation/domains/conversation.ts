@@ -13,6 +13,7 @@ import { parseJsonText } from "../../domains/json-text.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
 import { CalledSchema } from "../../domains/called.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 /** A model as an ask lists it: what the endpoint reports it can do, and whether it is the standing default. A model's record
  *  holds more, which an ask doesn't read. */
@@ -135,11 +136,11 @@ export type TTurnContext = z.output<typeof TurnEnvelopeSchema>;
 
 /** The context a turn takes, which each conversation's stepper declares as this one definition, so the first a deployment registers is
  *  the one each reads. */
-export const questionDomainDefinition: TDomainDefinition = {
+export const questionDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [CONVERSATION_DOMAIN.QUESTION],
 	schema: TurnContextSchema,
 	description: "The context a turn takes: the envelope a page sends as JSON, the record types a feature line names, or an empty context",
-};
+});
 declare module "../../domains/domains.js" {
 	interface DomainTypes {
 		[CONVERSATION_DOMAIN.QUESTION]: z.output<typeof TurnContextSchema>;

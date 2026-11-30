@@ -7,6 +7,7 @@ import { PROV_ENTITY } from "../../domains/vocabularies.js";
 import { ACTUALITY_FIELD } from "../../actuality/domains/seq-path.js";
 import { z } from "zod";
 import { ACCESS_BROADEST_FIRST, EDGE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const FACT_DOMAIN = "fact";
 
@@ -24,7 +25,7 @@ export const FactSchema = PersistedVertexSchema.extend({
 /** A fact as a reader of facts reads it: its id, its domain and its value. */
 export type TFact = { id: string; domain: string; value: unknown };
 
-export const factDomainDefinition: TDomainDefinition = {
+export const factDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [FACT_DOMAIN],
 	schema: FactSchema,
 	description: "A product of a step, by its domain. It links the step that produced it.",
@@ -50,4 +51,4 @@ export const factDomainDefinition: TDomainDefinition = {
 		// A step's caller may not hold a read action, so its write of a fact doesn't read whether the store holds the step's record.
 		edges: { [EDGE.wasGeneratedBy]: { rel: LinkRelations.WAS_GENERATED_BY.rel, range: SEQ_PATH_LABEL, reference: true } },
 	},
-};
+});

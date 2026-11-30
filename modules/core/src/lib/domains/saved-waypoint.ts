@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { PROV_PLAN, SCHEMA_HOW_TO } from "./vocabularies.js";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";
+import { declareDomain } from "./declared-at.js";
 
 export const SAVED_WAYPOINT_LABEL = "SavedWaypoint";
 export const SAVED_WAYPOINT_DOMAIN = "saved-waypoint";
@@ -17,7 +18,7 @@ export type TSavedWaypoint = z.infer<typeof SavedWaypointSchema>;
 /** A saved waypoint's record. It holds the head, the lines of the wayfare in order, and the source path. WayfareStepper
  *  reads these records as each feature starts, so a waypoint saved before a restart applies again. The type is a schema.org
  *  HowTo whose steps are the lines. */
-export const savedWaypointDomainDefinition: TDomainDefinition = {
+export const savedWaypointDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [SAVED_WAYPOINT_DOMAIN],
 	schema: SavedWaypointSchema,
 	description: "A saved waypoint's head and the lines its wayfare runs. Its rule is stated again as each feature starts after a restart.",
@@ -32,4 +33,4 @@ export const savedWaypointDomainDefinition: TDomainDefinition = {
 		displayLabel: "id",
 		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
 	},
-};
+});

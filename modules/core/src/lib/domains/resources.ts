@@ -16,6 +16,7 @@
  * The model follows JSON-LD, ActivityStreams and RDF. A node label is a local handle. `type` is the RDF class URI that
  * JSON-LD emits. `id` is the IRI.
  */
+import type { TCallSite } from "./declared-at.js";
 import { contentAddress } from "./content-address.js";
 import { itemAt } from "./item-at.js";
 import { stripTrailingSlash } from "./local-origin.js";
@@ -119,6 +120,7 @@ import type { TRecordType } from "../steps/domains/quad-types.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { referenceTo, type TRecordName } from "../records/domains/unit.js";
 import { quoteOccurrences, type TTextRange } from "./quote-anchor.js";
+import { declareDomain } from "./declared-at.js";
 
 // ============================================================================
 // Resource identity
@@ -1283,7 +1285,9 @@ export type TDomainDefinition = {
 export type TDomainMembers = { indexed?: readonly string[]; read: (world: TWorld, endedBy: number, query: TListQuery) => Promise<TListItem[]> };
 
 /** A domain as registration holds it. Registration supplies a coercer from the schema where the definition doesn't state one. */
-export type TRegisteredDomain = TDomainDefinition & { coerce: TDomainCoercer };
+/** A domain as actuality registers it: its definition, its coercer, and where `declareDomain` was called for it, which its declaration
+ *  links as its source. */
+export type TRegisteredDomain = TDomainDefinition & { coerce: TDomainCoercer; declaredAt?: TCallSite };
 
 // ============================================================================
 // Note schema + domain definition
@@ -1423,12 +1427,12 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 };
 
 /** The Note domain definition. Register it in a stepper's `getConcerns().domains` to expose Note as a graph node. */
-export const noteDomainDefinition: TDomainDefinition = {
+export const noteDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [NOTE_DOMAIN],
 	schema: NoteSchema,
 	description: "A note about another record. It links to its subject and to any replies, so a conversation stays attached to its subject.",
 	topology: NOTE_TOPOLOGY,
-};
+});
 
 // ============================================================================
 // Principal schema

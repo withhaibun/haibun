@@ -30,6 +30,7 @@ import {
 	SEQ_PATH_LABEL,
 	type TDomainDefinition,
 } from "../../domains/resources.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const SEQ_PATH_DOMAIN = "seq-path";
 
@@ -388,7 +389,7 @@ export function stepLine(record: Record<string, unknown>): TStepLine {
 	};
 }
 
-export const seqPathDomainDefinition: TDomainDefinition = {
+export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [SEQ_PATH_DOMAIN],
 	schema: SeqPathSchema,
 	description: "An actuality, feature, scenario or step.",
@@ -468,4 +469,4 @@ export const seqPathDomainDefinition: TDomainDefinition = {
 		},
 		digests: { [SEQ_PATH_FIELD.stepText]: SEQ_PATH_FIELD.lineDigest },
 	},
-};
+});

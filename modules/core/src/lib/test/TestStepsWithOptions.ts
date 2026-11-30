@@ -3,13 +3,16 @@ import { actionOKWithProducts, getStepperOption } from "../domains/util.js";
 import { z } from "zod";
 import { TEST_STEP } from "./test-step.js";
 import { declareSteps } from "../steps/domains/stepper.js";
+import { declareDomain } from "../domains/declared-at.js";
 
 const TestOptionResultSchema = z.object({ summary: z.string() });
 const DOMAIN_TEST_OPTION_RESULT = "test-option-result";
 
 export const TestStepsWithOptions = class TestStepsWithOptions extends AStepper implements IHasOptions, IHasCycles {
 	cycles: IStepperCycles = {
-		getConcerns: () => ({ domains: [{ selectors: [DOMAIN_TEST_OPTION_RESULT], schema: TestOptionResultSchema, description: "That a step read its stepper's option" }] }),
+		getConcerns: () => ({
+			domains: [declareDomain({ selectors: [DOMAIN_TEST_OPTION_RESULT], schema: TestOptionResultSchema, description: "That a step read its stepper's option" })],
+		}),
 	};
 	options = { EXISTS: { desc: "option exists", parse: () => ({ result: 42 }) } };
 	description = "Steps that read a stepper option, for tests of how a run passes options to a stepper.";

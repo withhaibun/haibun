@@ -9,23 +9,25 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { declareVocabularies } from "../root.js";
 import type { TClaimScope } from "../pipelines/claims.js";
 import type { TReasoner } from "../ports.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 declareVocabularies(["prov", "foaf"]);
 
 export const [STEP, NOTE, PERSON] = ["Step", "Note", "Person"];
-const typeOf = (persistedAs: string, subClassOf: string, edges: Record<string, { range: string }> = {}) => ({
-	selectors: [persistedAs.toLowerCase()],
-	schema: z.object({ id: z.string(), email: z.string().optional(), generatedAtTime: GeneratedAtTimeSchema }),
-	description: persistedAs,
-	topology: {
-		persistedAs,
-		subClassOf,
-		id: "id",
-		accessLevel: Access.private,
-		properties: { id: LinkRelations.IDENTIFIER.rel, email: { rel: LinkRelations.IDENTIFIER.rel, iri: FOAF_MBOX } },
-		edges,
-	},
-});
+const typeOf = (persistedAs: string, subClassOf: string, edges: Record<string, { range: string }> = {}) =>
+	declareDomain({
+		selectors: [persistedAs.toLowerCase()],
+		schema: z.object({ id: z.string(), email: z.string().optional(), generatedAtTime: GeneratedAtTimeSchema }),
+		description: persistedAs,
+		topology: {
+			persistedAs,
+			subClassOf,
+			id: "id",
+			accessLevel: Access.private,
+			properties: { id: LinkRelations.IDENTIFIER.rel, email: { rel: LinkRelations.IDENTIFIER.rel, iri: FOAF_MBOX } },
+			edges,
+		},
+	});
 const definitions = [typeOf(STEP, PROV_ACTIVITY), typeOf(NOTE, PROV_ENTITY, { [LinkRelations.WAS_GENERATED_BY.rel]: { range: STEP } }), typeOf(PERSON, PROV_AGENT)];
 const domains = mapDefinitionsToDomains(definitions);
 
