@@ -315,18 +315,18 @@
 			"actuality": {
 				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
 				"status": "passed",
-				"tookMs": 36000,
+				"tookMs": 32500,
 				"digest": {
 					"e2e-tests/shu-self-test": "ae971a7216ca94c8df68e8afba8b5e99014fac52d0b360f6d3a2ff4efdd50ff8",
-					"modules/core/src": "f2cbf97bbcbf8117fcdac6e5c2091ae3808eb24f287a39295bd867ced3ee0935",
+					"modules/core/src": "ba8e4fb64bd56b91f150c155eecbd6d8a02e94223c424787cc9a12fd7d8f2984",
 					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
 					"modules/logic/src": "09f2ce38490ad553a7fc0a1678c1ce1487927d770d2432b379c72367912688af",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "189479c63232aa2b2b9ee778968300089cc1afe2879c80395e16b36c6ee32168",
-					"modules/shu/waypoints": "79a8633e311b99ed077433eaf721b66c392a8dce0627ceae0b06376d3e5fd512",
+					"modules/shu/src": "1c1c3af35f2783cdbe749d599433ed5f488e4e6c584168ca040ece962f49fec9",
+					"modules/shu/waypoints": "5e1a74873ceeeb2e49a0a222c6ba426da4bb8f3b2279748b37e3f29861fc691f",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "354b1c65cdea0a3fcaa41d7f40755128e253a4a997296b4202ae84355c035a6d",
+					"modules/web-playwright/src": "4f4abb61add414541c7270b45282e6fa79b9a6426dac04c3fda42314f54f11c2",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
 					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
 				}
@@ -335,8 +335,8 @@
 				"/features/shu-self-test.feature.ts": {
 					"text": "Shu SPA Self-Test",
 					"status": "passed",
-					"tookMs": 35100,
-					"steps": 756
+					"tookMs": 31700,
+					"steps": 757
 				},
 				"/features/z-post.feature.ts": {
 					"text": "Verify Shu Standalone Output Doesn't Hold Secrets",
