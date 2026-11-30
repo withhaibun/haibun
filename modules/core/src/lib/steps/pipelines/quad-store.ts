@@ -766,12 +766,14 @@ export class QuadStore implements IQuadStore {
 			const backing = this.storeFor(namedGraph);
 			if (backing) return backing.get(subject, predicate, namedGraph);
 		}
-		// This store's own layer is read first, through the index of the subject or of the predicate, the most recent quad first.
+		// This store's own layer is read first, through its smallest index of the pattern, the most recent quad first. That index
+		// can hold quads of every graph, so each quad is matched against the whole pattern.
 		const seen = this.seen(undefined);
-		const candidates = [...this.quads.candidates({ subject, predicate, ...(namedGraph === undefined ? {} : { namedGraph }) })];
+		const pattern = { subject, predicate, ...(namedGraph === undefined ? {} : { namedGraph }) };
+		const candidates = [...this.quads.candidates(pattern)];
 		for (let i = candidates.length - 1; i >= 0; i--) {
 			const q = itemAt(candidates, i);
-			if (q.subject === subject && q.predicate === predicate && seen(q)) return Promise.resolve(q.object);
+			if (matchesQuadPattern(q, pattern) && seen(q)) return Promise.resolve(q.object);
 		}
 		// A read that doesn't name a graph then reads each backing store.
 		return namedGraph === undefined ? this.getFromBackingStores(subject, predicate) : Promise.resolve(undefined);

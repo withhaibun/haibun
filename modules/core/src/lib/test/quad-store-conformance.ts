@@ -27,6 +27,8 @@ export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue" } as const;
  *  through one or both. */
 export const CONFORMANCE_RELATIONS = { about: EDGE.hasTarget, mentions: EDGE.mentions, partOf: EDGE.isPartOf } as const;
 
+/** When each record the fixture writes was created, which every persisted type states. */
+const CREATED_AT = "2026-01-01T00:00:00.000Z";
 const MEMO = CONFORMANCE_TYPES.memo;
 const ISSUE = CONFORMANCE_TYPES.issue;
 const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF } = CONFORMANCE_RELATIONS;
@@ -37,7 +39,7 @@ const RecordSchema = z
 		content: z.string().optional(),
 		author: z.string().optional(),
 		status: z.string().optional(),
-		generatedAtTime: z.string().optional(),
+		generatedAtTime: z.string(),
 		accessLevel: AccessLevelSchema.optional(),
 	})
 	.strict();
@@ -119,7 +121,7 @@ export function describeQuadStore(
 		});
 
 		it("reads back what it was given, by subject and by named graph", async () => {
-			await store.merge({ "@type": GRAPH, id: "c1", content: "hello" });
+			await store.merge({ "@type": GRAPH, id: "c1", generatedAtTime: CREATED_AT, content: "hello" });
 			await store.merge({ "@type": GRAPH, "@id": "c1", author: "did:example:a" });
 			expect(await store.get("c1", "content", GRAPH)).toBe("hello");
 			// A store with a schema holds the fields the type declares, and a store without one holds the fields written. Both
@@ -133,10 +135,13 @@ export function describeQuadStore(
 		it("writes a unit that states the version its caller read, and refuses one whose record changed since, naming both versions", async () => {
 			const name = { label: GRAPH, id: "versioned" };
 			expect(await store.versionOf(name), "a record the store doesn't hold").toBeNull();
-			await store.create({ "@type": GRAPH, id: "versioned", content: "first" });
+			await store.create({ "@type": GRAPH, id: "versioned", generatedAtTime: CREATED_AT, content: "first" });
 			const read = await store.versionOf(name);
 			expect(read).not.toBeNull();
-			await expect(store.create({ "@type": GRAPH, id: "versioned", content: "again" }), "a unit written as if the record weren't held").rejects.toThrow(ChangedSinceRead);
+			await expect(
+				store.create({ "@type": GRAPH, id: "versioned", generatedAtTime: CREATED_AT, content: "again" }),
+				"a unit written as if the record weren't held",
+			).rejects.toThrow(ChangedSinceRead);
 			await store.update({ "@type": GRAPH, "@id": "versioned", content: "second" }, read);
 			const held = await store.versionOf(name);
 			expect(held).not.toBe(read);
@@ -146,7 +151,7 @@ export function describeQuadStore(
 		});
 
 		it("keeps the change of each of two writers that read, change and write one record at once", async () => {
-			await store.merge({ "@type": GRAPH, id: "counted", content: "" });
+			await store.merge({ "@type": GRAPH, id: "counted", generatedAtTime: CREATED_AT, content: "" });
 			const append = (mark: string) =>
 				rereadAndRetry(3, async () => {
 					// The version is read before the record, as `readVersioned` reads it.
@@ -164,28 +169,30 @@ export function describeQuadStore(
 
 		if (!discards)
 			it("refuses a record that holds another record's values of a set its type declares unique, and gives the values to one of records written at once", async () => {
-				await store.merge({ "@type": OTHER, id: "u1", author: "did:example:a", status: "open" });
-				await store.merge({ "@type": OTHER, id: "u2", author: "did:example:a" });
-				await store.merge({ "@type": OTHER, id: "u3", author: "did:example:b", status: "open" });
+				await store.merge({ "@type": OTHER, id: "u1", generatedAtTime: CREATED_AT, author: "did:example:a", status: "open" });
+				await store.merge({ "@type": OTHER, id: "u2", generatedAtTime: CREATED_AT, author: "did:example:a" });
+				await store.merge({ "@type": OTHER, id: "u3", generatedAtTime: CREATED_AT, author: "did:example:b", status: "open" });
 				await expect(store.merge({ "@type": OTHER, "@id": "u2", status: "open" })).rejects.toThrow(
 					`${OTHER} "u2" isn't written: another ${OTHER} holds author "did:example:a" and status "open", which its type declares unique`,
 				);
 				expect(await store.get("u2", "status", OTHER), "the refused unit isn't written").toBeUndefined();
-				const atOnce = await Promise.allSettled(["u4", "u5", "u6"].map((id) => store.merge({ "@type": OTHER, id, author: "did:example:c", status: "open" })));
+				const atOnce = await Promise.allSettled(
+					["u4", "u5", "u6"].map((id) => store.merge({ "@type": OTHER, id, generatedAtTime: CREATED_AT, author: "did:example:c", status: "open" })),
+				);
 				expect(atOnce.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected", "rejected"]);
 				for (const outcome of atOnce) if (outcome.status === "rejected") expect(outcome.reason).toBeInstanceOf(NotUnique);
 			});
 
 		it("replaces a fact set again, and doesn't add a second row for it", async () => {
-			await store.merge({ "@type": GRAPH, id: "c1", content: "first" });
+			await store.merge({ "@type": GRAPH, id: "c1", generatedAtTime: CREATED_AT, content: "first" });
 			await store.merge({ "@type": GRAPH, "@id": "c1", content: "second" });
 			expect((await store.query({ subject: "c1", predicate: "content", namedGraph: GRAPH })).length).toBe(1);
 			expect(await store.get("c1", "content", GRAPH)).toBe("second");
 		});
 
 		it("keeps named graphs apart: the same subject and predicate in two graphs are two facts", async () => {
-			await store.merge({ "@type": GRAPH, id: "x", content: "in the first" });
-			await store.merge({ "@type": OTHER, id: "x", content: "in the second" });
+			await store.merge({ "@type": GRAPH, id: "x", generatedAtTime: CREATED_AT, content: "in the first" });
+			await store.merge({ "@type": OTHER, id: "x", generatedAtTime: CREATED_AT, content: "in the second" });
 			expect(await store.get("x", "content", GRAPH)).toBe("in the first");
 			expect(await store.get("x", "content", OTHER)).toBe("in the second");
 		});
@@ -198,9 +205,9 @@ export function describeQuadStore(
 		it(
 			keyed ? "matches a pattern by its key, and refuses one without a key or a read of every quad" : "matches a pattern on any of subject, predicate, object and named graph",
 			async () => {
-				await store.merge({ "@type": GRAPH, id: "a", content: "one" });
+				await store.merge({ "@type": GRAPH, id: "a", generatedAtTime: CREATED_AT, content: "one" });
 				await store.merge({ "@type": GRAPH, "@id": "a", author: "did:example:a" });
-				await store.merge({ "@type": OTHER, id: "b", content: "one" });
+				await store.merge({ "@type": OTHER, id: "b", generatedAtTime: CREATED_AT, content: "one" });
 				expect((await store.query({ subject: "a", predicate: "author" })).length).toBe(1);
 				expect((await store.query({ subject: "b", namedGraph: OTHER, predicate: "content" })).length).toBe(1);
 				if (keyed) {
@@ -216,9 +223,9 @@ export function describeQuadStore(
 		);
 
 		it("reads the records whose relation reaches a record, by that record's id", async () => {
-			await store.merge({ "@type": ISSUE, id: "i1", accessLevel: Access.public });
-			await store.merge({ "@type": MEMO, id: "c1", content: "about it", accessLevel: Access.public });
-			await store.merge({ "@type": MEMO, id: "c2", content: "about something else", accessLevel: Access.public });
+			await store.merge({ "@type": ISSUE, id: "i1", generatedAtTime: CREATED_AT, accessLevel: Access.public });
+			await store.merge({ "@type": MEMO, id: "c1", generatedAtTime: CREATED_AT, content: "about it", accessLevel: Access.public });
+			await store.merge({ "@type": MEMO, id: "c2", generatedAtTime: CREATED_AT, content: "about something else", accessLevel: Access.public });
 			await store.merge({ "@type": MEMO, "@id": "c1", [ABOUT]: referenceTo(ISSUE, "i1") });
 			expect((await store.query({ predicate: ABOUT, object: "i1", namedGraph: MEMO })).map((q) => q.subject)).toEqual(["c1"]);
 		});
@@ -271,9 +278,9 @@ export function describeQuadStore(
 		});
 
 		it("removes what a pattern names, and doesn't remove another quad", async () => {
-			await store.merge({ "@type": GRAPH, id: "a", content: "one" });
-			await store.merge({ "@type": GRAPH, id: "b", content: "two" });
-			await store.merge({ "@type": OTHER, id: "c", content: "three" });
+			await store.merge({ "@type": GRAPH, id: "a", generatedAtTime: CREATED_AT, content: "one" });
+			await store.merge({ "@type": GRAPH, id: "b", generatedAtTime: CREATED_AT, content: "two" });
+			await store.merge({ "@type": OTHER, id: "c", generatedAtTime: CREATED_AT, content: "three" });
 			await store.remove({ label: GRAPH, id: "a" });
 			expect(await store.get("a", "content", GRAPH), "the named quad is removed").toBeUndefined();
 			expect(await store.get("b", "content", GRAPH), "another quad is unchanged").toBe("two");
@@ -281,8 +288,8 @@ export function describeQuadStore(
 		});
 
 		it(discards ? "discards one named graph, or every graph" : "keeps every graph after a clear of one named graph", async () => {
-			await store.merge({ "@type": GRAPH, id: "a", content: "one" });
-			await store.merge({ "@type": OTHER, id: "c", content: "three" });
+			await store.merge({ "@type": GRAPH, id: "a", generatedAtTime: CREATED_AT, content: "one" });
+			await store.merge({ "@type": OTHER, id: "c", generatedAtTime: CREATED_AT, content: "three" });
 			await store.clear(GRAPH);
 			if (!discards) {
 				expect(await store.get("a", "content", GRAPH), "the cleared graph").toBe("one");
@@ -337,12 +344,11 @@ export function describeQuadStore(
 		});
 
 		describe("reads records through readRecords", () => {
-			const TIME = "2026-01-01T00:00:00.000Z";
 			/** Writes notes that state one time and the issue they reach. A note is public unless `privately` names it. */
 			const held = async (notes: readonly string[], privately: readonly string[] = []): Promise<void> => {
-				await store.merge({ "@type": ISSUE, id: "i1", generatedAtTime: TIME, accessLevel: Access.public });
+				await store.merge({ "@type": ISSUE, id: "i1", generatedAtTime: CREATED_AT, accessLevel: Access.public });
 				for (const id of notes)
-					await store.merge({ "@type": MEMO, id, generatedAtTime: TIME, status: "open", accessLevel: privately.includes(id) ? Access.private : Access.public });
+					await store.merge({ "@type": MEMO, id, generatedAtTime: CREATED_AT, status: "open", accessLevel: privately.includes(id) ? Access.private : Access.public });
 			};
 			/** Writes an edge from a note to the issue. */
 			const relate = (from: string, relation: string): Promise<string> => store.merge({ "@type": MEMO, "@id": from, [relation]: referenceTo(ISSUE, "i1") });
@@ -457,7 +463,7 @@ export function describeQuadStore(
 
 			it("reads the records several records reach in one read, each with the record and relation of each edge that reaches it", async () => {
 				await held(["c1", "c2"]);
-				await store.merge({ "@type": ISSUE, id: "i2", generatedAtTime: TIME, accessLevel: Access.public });
+				await store.merge({ "@type": ISSUE, id: "i2", generatedAtTime: CREATED_AT, accessLevel: Access.public });
 				await relate("c1", ABOUT);
 				await relate("c1", MENTIONS);
 				await relate("c2", MENTIONS);
