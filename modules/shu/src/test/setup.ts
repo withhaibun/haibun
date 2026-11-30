@@ -130,7 +130,7 @@ import {
 	type TEdgeDef,
 	type TOfferedCall,
 	type TRel,
-	type TAnnotationView,
+	annotationListOf,
 } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import { z } from "zod";
@@ -297,7 +297,6 @@ const WindowedReadSchema = z.object({ statement: z.object({ params: z.object({ s
 /** A dispatch over the entity surface: the read of the step definitions returns {@link ENTITY_STEP_LIST}, the two entity steps route
  *  to the given responders (annotations defaults to an empty list), and anything else throws: the loud-failure signal. */
 /** The notes anchored in a record, as the annotations step returns them. */
-export const annotationList = (annotations: TAnnotationView[]): { annotations: TAnnotationView[]; total: number } => ({ annotations, total: annotations.length });
 
 /** The step that reads the derivation actuality recorded for a step, which a site that serves a derivation holds. */
 const DERIVATION_STEP = { method: RPC_METHOD.RECORDED_DERIVATION, stepperName: "LogicStepper", stepName: "recordedDerivation", pattern: "show derivation of {step}" };
@@ -347,7 +346,7 @@ export function makeEntityDispatch(over: {
 			};
 		}
 		if (method === "GraphStepper-getIndividualWithEdges") return over.entity(params);
-		if (method === "ResourcesStepper-annotations") return over.annotations ? over.annotations() : annotationList([]);
+		if (method === "ResourcesStepper-annotations") return over.annotations ? over.annotations() : annotationListOf([]);
 		throw new Error(`unexpected ${method}`);
 	};
 }

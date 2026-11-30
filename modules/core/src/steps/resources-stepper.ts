@@ -11,7 +11,6 @@
 import { RDF_STATEMENT } from "../lib/domains/vocabularies.js";
 import { listOf } from "../lib/domains/lists.js";
 import { CountedFields, counted, MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
-import { itemAt } from "../lib/domains/item-at.js";
 import * as z from "zod";
 import { AStepper, IHasCycles, IStepperCycles, type TBeforeStep, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOKWithProducts } from "../lib/domains/util.js";
@@ -50,9 +49,8 @@ import {
 	textQuoteSelectorDomainDefinition,
 	fragmentSelectorDomainDefinition,
 } from "../lib/domains/resource-domains.js";
-import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
-import { bodiesByMediaType, unitBodiesOf } from "../lib/records/pipelines/body-reads.js";
+import { readAnnotations } from "../lib/records/pipelines/annotation-reads.js";
 import { createNote, readProseLinks, writeAnnotation } from "../lib/records/pipelines/discourse-writes.js";
 import { DOMAIN_LINK_REL, DOMAIN_RECORD_ID, DOMAIN_TEXT, linkVocabularyFor } from "../lib/domains/domains.js";
 import { actualityFeatureOf, formatRecordName } from "../lib/actuality/domains/seq-path.js";
@@ -292,90 +290,13 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta: `get annotations for {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}`,
 			kaname: true,
-			description: "Returns the annotations anchored in the record, each with the note's body, its author and times, and the passages it cross-references.",
+			description:
+				"Returns each record that links to a passage of the record by a relation its type declares, such as a Note's hasTarget or an extraction's citesAsEvidence, with the passage's quote, the record, its text where it has one, and the passages it links. The products state each kind, a type and its relation, with its count, which a view offers as the kinds it shows.",
 			recordIds: { id: "label" },
 			contract: { read: true, products: DOMAIN_ANNOTATIONS },
 			action: async ({ label, id }) => {
-				const store = this.getWorld().shared.getStore();
-				// Walks the W3C Web Annotation chain backward from the annotated individual's Bodies, each read keyed by the record it
-				// starts from, so the walk reads the records of this individual's annotations and not every record of a type.
-				// SpecificResource: hasSource → a Body of the individual, hasSelector → TextQuoteSelector.
-				// Note: hasTarget → SpecificResource, and optionally linksTo → another SpecificResource.
-				const anchoring = await Promise.all(
-					(await unitBodiesOf(store, label, id)).map(async (body) =>
-						(await store.query({ predicate: LinkRelations.HAS_SOURCE.rel, object: body.id, namedGraph: SPECIFIC_RESOURCE_LABEL })).map(
-							(q) => [String(q.subject), body.id] as const,
-						),
-					),
-				);
-				// Each anchor's Body, and the digest of the Body as the anchor quoted it, by which a view reads whether the anchor is stale.
-				const bodyOfSr = new Map(anchoring.flat());
-				const srIds = [...bodyOfSr.keys()];
-				if (srIds.length === 0) return actionOKWithProducts({ annotations: [], ...counted(0) });
-				const digestOfSr = new Map((await readUpTo(store, { label: SPECIFIC_RESOURCE_LABEL, named: srIds }, srIds.length)).map((sr) => [String(sr.id), String(sr[SOURCE_DIGEST])]));
-				const objectsOf = async (subject: string, predicate: string, namedGraph: string): Promise<string[]> =>
-					(await store.query({ subject, predicate, namedGraph })).map((q) => String(q.object));
-				const targeting = await Promise.all(
-					srIds.map(async (srId) => ({
-						srId,
-						notes: (await store.query({ predicate: LinkRelations.TARGET.rel, object: srId, namedGraph: NOTE_LABEL })).map((q) => String(q.subject)),
-					})),
-				);
-				const targetingIds = [...new Set(targeting.flatMap(({ notes }) => notes))];
-				const linkSrsOfNote = new Map(await Promise.all(targetingIds.map(async (note) => [note, await objectsOf(note, LinkRelations.LINKS_TO.rel, NOTE_LABEL)] as const)));
-				const quotedSrIds = [...new Set([...srIds, ...[...linkSrsOfNote.values()].flat()])];
-				const selectorOfSr = new Map(
-					(await Promise.all(quotedSrIds.map(async (srId) => [srId, await objectsOf(srId, LinkRelations.HAS_SELECTOR.rel, SPECIFIC_RESOURCE_LABEL)] as const))).flatMap(
-						([srId, selectors]) => (selectors.length === 0 ? [] : [[srId, itemAt(selectors, 0)] as const]),
-					),
-				);
-				const selectorById = new Map<string, Record<string, unknown>>();
-				const selectorIds = [...new Set(selectorOfSr.values())];
-				for (const s of await readUpTo(store, { label: TEXT_QUOTE_SELECTOR_LABEL, named: selectorIds }, selectorIds.length)) selectorById.set(String(s.id), s);
-				const quoteOf = (srId: string | undefined): TQuoteAnchor | undefined => {
-					const selectorId = srId ? selectorOfSr.get(srId) : undefined;
-					const sel = selectorId === undefined ? undefined : selectorById.get(selectorId);
-					if (!sel) return undefined;
-					return {
-						exact: String(sel.exact),
-						...(sel.prefix !== undefined ? { prefix: String(sel.prefix) } : {}),
-						...(sel.suffix !== undefined ? { suffix: String(sel.suffix) } : {}),
-					};
-				};
-				const anchored = targeting.flatMap(({ srId, notes }) => {
-					// A target without a selector doesn't anchor a passage.
-					const quote = quoteOf(srId);
-					return quote ? notes.map((noteId) => ({ noteId, specificResourceId: srId, quote })) : [];
-				});
-				if (anchored.length === 0) return actionOKWithProducts({ annotations: [], ...counted(0) });
-				const noteIds = [...new Set(anchored.map(({ noteId }) => noteId))];
-				const [notes, noteTexts] = await Promise.all([
-					readUpTo(store, { label: NOTE_LABEL, named: noteIds }, noteIds.length),
-					bodiesByMediaType(store, NOTE_LABEL, noteIds, MEDIA_TYPE.markdown),
-				]);
-				const noteById = new Map(notes.map((note) => [String(note.id), note]));
-				const annotations = anchored.flatMap(({ noteId, specificResourceId, quote }) => {
-					const note = noteById.get(noteId);
-					if (!note) return [];
-					const noteText = noteTexts.get(noteId);
-					const links = (linkSrsOfNote.get(noteId) ?? []).map((srId) => quoteOf(srId)).filter((l): l is NonNullable<typeof l> => l !== undefined);
-					return [
-						{
-							noteId,
-							...(note.author !== undefined ? { author: String(note.author) } : {}),
-							...(note.generatedAtTime !== undefined ? { generatedAtTime: String(note.generatedAtTime) } : {}),
-							...(note.startedAtTime !== undefined ? { startedAtTime: String(note.startedAtTime) } : {}),
-							...(note.endedAtTime !== undefined ? { endedAtTime: String(note.endedAtTime) } : {}),
-							...(noteText !== undefined ? { body: noteText } : {}),
-							...quote,
-							specificResourceId,
-							source: bodyOfSr.get(specificResourceId),
-							sourceDigest: digestOfSr.get(specificResourceId),
-							...(links.length > 0 ? { links } : {}),
-						},
-					];
-				});
-				return actionOKWithProducts({ annotations, ...counted(annotations.length) });
+				const { annotations, kinds } = await readAnnotations(this.getWorld().shared.getStore(), label, id);
+				return actionOKWithProducts({ annotations, kinds, ...counted(annotations.length) });
 			},
 		},
 	});

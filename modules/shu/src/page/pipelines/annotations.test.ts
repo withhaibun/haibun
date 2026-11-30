@@ -1,7 +1,17 @@
 /** The notes anchored in a record: parsed from the site's annotations step, or walked from the quads the page holds. */
 import { describe, expect, it } from "vitest";
 import { matchesQuadPattern, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { BODY_LABEL, NOTE_LABEL, LinkRelations, SOURCE_DIGEST, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL } from "@haibun/core/lib/domains/resources.js";
+import {
+	BODY_LABEL,
+	NOTE_AUTHOR_FIELD,
+	NOTE_LABEL,
+	LinkRelations,
+	SOURCE_DIGEST,
+	SPECIFIC_RESOURCE_LABEL,
+	TEXT_QUOTE_SELECTOR_LABEL,
+	annotationListOf,
+	noteAnnotation,
+} from "@haibun/core/lib/domains/resources.js";
 import { annotationsHeld, annotationsOnSite, type TAnnotationScope } from "./annotations.js";
 
 const quad = (namedGraph: string, subject: string, predicate: string, object: string, objectType?: string): TQuad => ({
@@ -39,24 +49,23 @@ const refusing: TAnnotationScope["call"] = () => Promise.resolve({ ok: false, re
 describe("the notes anchored in a record", () => {
 	it("walks the quads the page holds to each note on the record, with its quote, author, body and linked sections", async () => {
 		expect(await annotationsHeld(holding(HELD, refusing), new Set(["m-1", "m-1-body"]))).toEqual([
-			{
-				noteId: "c-1",
+			noteAnnotation("c-1", {
 				specificResourceId: "sr-1",
 				source: "m-1-body",
 				sourceDigest: "digest-1",
 				exact: "a passage",
 				prefix: "before ",
-				author: "did:example:reader",
+				record: { [NOTE_AUTHOR_FIELD]: "did:example:reader" },
 				body: "a *note*",
 				links: [{ exact: "another section" }],
-			},
+			}),
 		]);
 		expect(await annotationsHeld(holding(HELD, refusing), new Set(["m-3", "m-3-body"]))).toEqual([]);
 	});
 
 	it("parses the site's notes, and returns the site's refusal", async () => {
-		const note = { noteId: "c-1", specificResourceId: "sr-1", exact: "a passage", source: "m-1-body", sourceDigest: "digest-1" };
-		const site: TAnnotationScope["call"] = (_step, _params, _why, schema) => Promise.resolve({ ok: true as const, value: schema.parse({ annotations: [note], total: 1 }) });
+		const note = noteAnnotation("c-1", { specificResourceId: "sr-1", exact: "a passage", source: "m-1-body", sourceDigest: "digest-1" });
+		const site: TAnnotationScope["call"] = (_step, _params, _why, schema) => Promise.resolve({ ok: true as const, value: schema.parse(annotationListOf([note])) });
 		expect(await annotationsOnSite(holding([], site), "Email", "m-1")).toEqual({ ok: true, value: [note] });
 		expect(await annotationsOnSite(holding([], refusing), "Email", "m-1")).toEqual({ ok: false, refusal: { error: "the site refuses" } });
 	});

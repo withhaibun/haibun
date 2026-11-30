@@ -1359,6 +1359,8 @@ export const PRINCIPAL_DOMAIN = "principal-individual";
 
 /** The field of a Note that holds its text, which its Body holds and which names it. */
 export const NOTE_TEXT_FIELD = "body";
+/** The Note's field that names its author (`as:attributedTo`). */
+export const NOTE_AUTHOR_FIELD = "author";
 
 /** The Note's topology. It uses existing LinkRelations for every property and doesn't introduce rels. A Note's `body` field
  *  is its Body's text, and its keys derive its id. */
@@ -1378,11 +1380,11 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 	id: "id",
 	// A note that carries a record, as a measure carries its observation, is the one note that carries it. Another note is
 	// the one its author wrote with its text in the step that wrote it.
-	keys: [{ address: [LinkRelations.ATTACHMENT.rel] }, { address: [LinkRelations.WAS_GENERATED_BY.rel, "author", "body"] }],
+	keys: [{ address: [LinkRelations.ATTACHMENT.rel] }, { address: [LinkRelations.WAS_GENERATED_BY.rel, NOTE_AUTHOR_FIELD, "body"] }],
 	properties: {
 		id: LinkRelations.IDENTIFIER.rel,
 		name: LinkRelations.NAME.rel,
-		author: LinkRelations.ATTRIBUTED_TO.rel,
+		[NOTE_AUTHOR_FIELD]: LinkRelations.ATTRIBUTED_TO.rel,
 		startedAtTime: LinkRelations.STARTED_AT_TIME.rel,
 		endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
 		seqPath: LinkRelations.SEQ_PATH.rel,
@@ -1533,27 +1535,61 @@ export const QuoteAnchorSchema = z.object({
 });
 export type TQuoteAnchor = z.infer<typeof QuoteAnchorSchema>;
 
-/** A note anchored in a record, as the annotations step returns it: the quote that locates it, its body, its provenance,
- *  and the quotes of the sections a linking note links. */
+/** A record that links to a passage of another record, as the annotations read returns it: the record as read, its type, the
+ *  relation its type declares that reaches the passage, and the passage. A record of a type that states its text in a Body, such as a
+ *  Note, adds that text, and a record that links other passages (`linksTo`) adds their quotes. */
 const AnnotationViewSchema = z.object({
-	noteId: z.string(),
-	author: z.string().optional(),
-	generatedAtTime: z.string().optional(),
-	startedAtTime: z.string().optional(),
-	endedAtTime: z.string().optional(),
+	type: z.string(),
+	id: z.string(),
+	rel: z.string(),
+	record: z.record(z.string(), z.unknown()),
 	body: z.string().optional(),
 	...QuoteAnchorSchema.shape,
 	specificResourceId: z.string(),
-	/** The Body the note's passage quotes, and the digest of the Body as the passage quoted it, which a view compares with the Body's
-	 *  digest: a note whose Body changed after it quoted the Body is stale. */
+	/** The Body the passage quotes, and the digest of the Body as the passage quoted it, which a view compares with the Body's
+	 *  digest: an annotation whose Body changed after it quoted the Body is stale. */
 	source: z.string(),
 	[SOURCE_DIGEST]: z.string(),
 	links: z.array(QuoteAnchorSchema).optional(),
 });
 export type TAnnotationView = z.infer<typeof AnnotationViewSchema>;
 
-/** The notes anchored in a record, and how many there are. */
-export const AnnotationListSchema = z.object({ annotations: z.array(AnnotationViewSchema), total: z.number() });
+/** The fields of a Note's annotation view besides the Note and the relation: the passage it quotes, its Body, and what else it
+ *  holds. */
+type TNoteAnnotationFields = Omit<TAnnotationView, "type" | "id" | "rel" | "record"> & Partial<Pick<TAnnotationView, "record">>;
+
+/** Returns a Note's annotation view, the Note `id` targeting the passage the fields state, as a page that holds a Note's quads or
+ *  writes one builds it. */
+export const noteAnnotation = (id: string, fields: TNoteAnnotationFields): TAnnotationView => ({ type: NOTE_LABEL, id, rel: LinkRelations.TARGET.rel, record: {}, ...fields });
+
+/** Returns the key of an annotation: its record, the relation and the passage, since one record can link to several passages, and to
+ *  one passage by several relations. */
+export const annotationKey = ({ type, id, rel, specificResourceId }: Pick<TAnnotationView, "type" | "id" | "rel" | "specificResourceId">): string =>
+	JSON.stringify([type, id, rel, specificResourceId]);
+
+/** The author an annotation's record names, where it names one, as a Note does. */
+export const annotationAuthor = ({ record }: Pick<TAnnotationView, "record">): string | undefined => {
+	const author = record[NOTE_AUTHOR_FIELD];
+	return typeof author === "string" ? author : undefined;
+};
+
+/** One kind of annotation a record holds: the type of the records that link to its passages, the relation, and how many there are,
+ *  which a view offers as the kinds it shows. */
+const AnnotationKindSchema = z.object({ type: z.string(), rel: z.string(), total: z.number().int().nonnegative() });
+
+/** The records that link to the passages of a record, how many there are, and each kind among them. */
+export const AnnotationListSchema = z.object({ annotations: z.array(AnnotationViewSchema), total: z.number(), kinds: z.array(AnnotationKindSchema) });
+export type TAnnotationList = z.infer<typeof AnnotationListSchema>;
+
+/** Returns the list of annotations with their count and each kind among them, a type and its relation, in the order each first
+ *  appears. */
+export function annotationListOf(annotations: TAnnotationView[]): TAnnotationList {
+	const kinds = [...Map.groupBy(annotations, ({ type, rel }) => `${type}\u0000${rel}`).values()].map((ofKind) => {
+		const { type, rel } = itemAt(ofKind, 0);
+		return { type, rel, total: ofKind.length };
+	});
+	return { annotations, total: annotations.length, kinds };
+}
 
 /** A part of a record: a passage it quotes, or a fragment of its media. */
 export const PartSchema = z.union([FragmentSchema, QuoteAnchorSchema]);

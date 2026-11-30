@@ -4,7 +4,7 @@ import Haibun from "./haibun-stepper.js";
 import { getDefaultWorld, getTestWorldWithOptions, testWithWorld } from "../lib/test/lib.js";
 import { inTestStep } from "../lib/test/declared-types.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
-import { Access, BODY_LABEL, LinkRelations, READING_LABEL, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "../lib/domains/resources.js";
+import { Access, AnnotationListSchema, BODY_LABEL, LinkRelations, NOTE_LABEL, READING_LABEL, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "../lib/domains/resources.js";
 import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 import { setPrincipal } from "../lib/pipelines/principal.js";
 import { type TWorld } from "../lib/actuality/domains/world.js";
@@ -122,8 +122,33 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 		];
 		const ran = await testWithWorld(world, feature.join("\n"), [Haibun, ResourcesStepper, LogicStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
-		const read = itemAt(ran.featureResults, 0).stepResults.at(-1)?.products as { annotations: { body?: string; links?: unknown[] }[] };
-		expect(read.annotations.map(({ body }) => body).sort()).toEqual(["A craft.", "Dated.", "The same passage."]);
-		expect(read.annotations.find(({ body }) => body === "The same passage.")?.links, "the linking note links the other passage").toHaveLength(1);
+		const read = AnnotationListSchema.parse(itemAt(ran.featureResults, 0).stepResults.at(-1)?.products);
+		const targeting = read.annotations.filter(({ rel }) => rel === LinkRelations.TARGET.rel);
+		expect(targeting.map(({ body }) => body).sort()).toEqual(["A craft.", "Dated.", "The same passage."]);
+		expect(targeting.find(({ body }) => body === "The same passage.")?.links, "the linking note links the other passage").toHaveLength(1);
+		// The linking note also links to the passage it links, which is in the same Body.
+		expect(read.kinds).toEqual([
+			{ type: NOTE_LABEL, rel: LinkRelations.TARGET.rel, total: 3 },
+			{ type: NOTE_LABEL, rel: LinkRelations.LINKS_TO.rel, total: 1 },
+		]);
+	});
+
+	it("reads each record that links to a passage by a relation its type declares, a step's citation beside a note, with each kind", async () => {
+		const world = await worldHoldingPassage();
+		const feature = [
+			"This scenario demonstrates [a passage:citesAsEvidence](#Body:practice:~:text=Boatbuilding).",
+			`annotate ${BODY_LABEL} "practice" quoting "Boatbuilding" with "A craft."`,
+			`get annotations for ${BODY_LABEL} "practice"`,
+		];
+		const ran = await testWithWorld(world, feature.join("\n"), [Haibun, ResourcesStepper, LogicStepper]);
+		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
+		const read = AnnotationListSchema.parse(itemAt(ran.featureResults, 0).stepResults.at(-1)?.products);
+		expect(read.kinds.toSorted((a, b) => a.type.localeCompare(b.type))).toEqual([
+			{ type: NOTE_LABEL, rel: LinkRelations.TARGET.rel, total: 1 },
+			{ type: SEQ_PATH_LABEL, rel: LinkRelations.CITES_AS_EVIDENCE.rel, total: 1 },
+		]);
+		const cited = read.annotations.find(({ type }) => type === SEQ_PATH_LABEL);
+		expect(cited, "the step that cites the passage is read with the passage's quote").toMatchObject({ exact: "Boatbuilding", source: "practice" });
+		expect(cited?.body, "a step doesn't state a text of its own").toBeUndefined();
 	});
 });

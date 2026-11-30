@@ -1,10 +1,10 @@
+import { noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /**
  * A note quotes its Body as the Body read when the note was written. Once the Body changes, the note is stale: the view shows it
  * where the text reads its quote still, marked modified with a link to its anchor, and lists it where the text doesn't.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import type { TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
@@ -12,14 +12,8 @@ import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 
 /** The Body the view shows, as it reads now. */
 const SHOWN = { id: "b-1", digest: "now" };
-const note = (noteId: string, sourceDigest: string): TAnnotationView => ({
-	noteId,
-	specificResourceId: `sr-${noteId}`,
-	exact: "hiking",
-	body: `note ${noteId}`,
-	source: SHOWN.id,
-	sourceDigest,
-});
+const note = (noteId: string, sourceDigest: string): TAnnotationView =>
+	noteAnnotation(noteId, { specificResourceId: `sr-${noteId}`, exact: "hiking", body: `note ${noteId}`, source: SHOWN.id, sourceDigest });
 
 describe("shu-annotated-body's notes on an earlier text", () => {
 	let el: ShuAnnotatedBody | undefined;

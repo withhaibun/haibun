@@ -6,7 +6,7 @@
 import { ANCHOR_STATE, anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
 import type { TTextRange } from "@haibun/core/lib/domains/quote-anchor.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { SPECIFIC_RESOURCE_LABEL, type TAnchorSource, type TAnnotationView, type TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
+import { SPECIFIC_RESOURCE_LABEL, annotationKey, type TAnchorSource, type TAnnotationView, type TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 
@@ -21,7 +21,7 @@ export type TW3CTextAnnotation = {
 	"@context": typeof ANNOTATION_CONTEXT;
 	id: string;
 	type: "Annotation";
-	body?: Array<{ type: "TextualBody"; value: string; format?: string }>;
+	body: Array<{ type: "TextualBody"; value: string; format?: string }>;
 	target: { source: string; selector: [TTextQuoteSelector, TTextPositionSelector] };
 };
 
@@ -46,9 +46,10 @@ export function toW3CAnnotations(annotations: TAnnotationView[], source: string,
 		if (!pos) continue;
 		out.push({
 			"@context": ANNOTATION_CONTEXT,
-			id: a.noteId,
+			id: annotationKey(a),
 			type: "Annotation",
-			...(a.body ? { body: [{ type: "TextualBody" as const, value: a.body, format: MEDIA_TYPE.markdown }] } : {}),
+			// The annotator library reads every annotation's body as a list, so an annotation whose record doesn't state a text holds an empty one.
+			body: a.body ? [{ type: "TextualBody" as const, value: a.body, format: MEDIA_TYPE.markdown }] : [],
 			target: {
 				source,
 				selector: [
