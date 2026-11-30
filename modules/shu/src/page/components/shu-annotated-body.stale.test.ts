@@ -1,4 +1,4 @@
-import { noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /**
  * A note quotes its Body as the Body read when the note was written. Once the Body changes, the note is stale: the view shows it
@@ -9,6 +9,8 @@ import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { declareSpec } from "../../test/catalog-fixture.js";
+import { annotationKindKey } from "../derivations/annotations.js";
 
 /** The Body the view shows, as it reads now. */
 const SHOWN = { id: "b-1", digest: "now" };
@@ -19,6 +21,10 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 	let el: ShuAnnotatedBody | undefined;
 	beforeEach(() => {
 		provideLayout();
+		declareSpec({
+			types: ["Person", "EntityRelation"],
+			rels: { Person: { name: LinkRelations.NAME.rel }, EntityRelation: { predicate: LinkRelations.RDF_PREDICATE.rel, confidence: LinkRelations.TAG.rel } },
+		});
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
 	});
 	// The text annotator's destroy() leaves its debounced redraws pending, some behind a promise, so they run here, while the
@@ -69,5 +75,40 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		document.body.appendChild(el);
 		await el.updateComplete;
 		expect(el.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTES}"]`)).toBeNull();
+	});
+
+	it("names non-Note records and their declared fields, and filters their cards, highlights, rail and stale list together", async () => {
+		el = new ShuAnnotatedBody();
+		const kind = { type: "Person", rel: LinkRelations.CITES_AS_EVIDENCE.rel };
+		const person = { ...note("carol", SHOWN.digest), ...kind, record: { name: "Carol" } };
+		const relation = { ...note("works-with", SHOWN.digest), type: "EntityRelation", rel: kind.rel, record: { predicate: "works with", confidence: 0.94 } };
+		const stale = { ...person, id: "removed", sourceDigest: "before", exact: "an earlier passage" };
+		Object.assign(el, { content: "Anyone up for hiking this weekend?", sourceId: "e1", sourceLabel: "Email", quoted: SHOWN, annotations: [person, relation, stale] });
+		document.body.appendChild(el);
+		await el.updateComplete;
+		vi.advanceTimersByTime(80);
+		await el.updateComplete;
+		expect(el.querySelector(".annotation-record")?.textContent).toContain("Person Carol");
+		expect(el.querySelector('[data-note-id="works-with"]')?.textContent).toContain("0.94");
+		expect(el.querySelector(".annotation-kinds")?.textContent).toContain("Person · citesAsEvidence (2)");
+		const personBox = [...el.querySelectorAll<HTMLInputElement>(".annotation-kinds input")].find((box) => box.dataset.annotationKind === annotationKindKey(kind));
+		if (personBox === undefined) throw new Error("the Person kind doesn't have its checkbox");
+		personBox.checked = false;
+		personBox.dispatchEvent(new Event("change", { bubbles: true }));
+		await el.updateComplete;
+		vi.advanceTimersByTime(80);
+		await el.updateComplete;
+		expect([...el.querySelectorAll('[data-testid="annotation-card"]')].map((card) => card.getAttribute("data-note-id"))).toEqual(["works-with"]);
+		expect(el.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE}"]`)).toBeNull();
+		const relationBox = [...el.querySelectorAll<HTMLInputElement>(".annotation-kinds input")].find((box) => box !== personBox);
+		if (relationBox === undefined) throw new Error("the relation kind doesn't have its checkbox");
+		relationBox.checked = false;
+		relationBox.dispatchEvent(new Event("change", { bubbles: true }));
+		await el.updateComplete;
+		vi.advanceTimersByTime(80);
+		await el.updateComplete;
+		expect(el.querySelector('[data-testid="annotation-card"]')).toBeNull();
+		expect(el.querySelector('[data-testid="annotation-highlight"]')).toBeNull();
+		expect(el.querySelector<HTMLElement & { markers: readonly unknown[] }>("shu-scrollbar")?.markers).toEqual([]);
 	});
 });

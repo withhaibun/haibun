@@ -104,6 +104,8 @@ export const EntityColumnSchema = z.object({
 	showControls: z.boolean(),
 });
 
+export const AnnotatedBodySchema = z.object({ hiddenKinds: z.array(z.string()) });
+
 // --- Filter column ---
 
 /** A filter column's listing: the records of a type whose property holds a value, or whose edges reach the record

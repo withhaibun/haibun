@@ -30,18 +30,21 @@ import { linkTpl, refHref } from "./ref-navigation.js";
 import { staleMarkTpl } from "./passage-link.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { alignTexts, renderedQuote, storedRange, type TTextAlignment } from "../derivations/text-alignment.js";
-import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
+import { ShuElement, type TLinkedData } from "./shu-element.js";
+import { AnnotatedBodySchema } from "../../domains/schemas.js";
 import type { TAnnotationDraft } from "../domains/entity.js";
 import {
 	type TAnchorSource,
 	type TAnnotationView,
+	NOTE_LABEL,
 	annotationAuthor,
 	annotationKey,
+	annotationListOf,
 	noteAnnotation,
 	principalAddress,
 	type TQuoteAnchor,
 } from "@haibun/core/lib/domains/resources.js";
-import { anchorOf, type TNotesIn, type TW3CTextAnnotation, notesIn, toW3CAnnotations } from "../derivations/annotations.js";
+import { anchorOf, annotationKindKey, type TNotesIn, type TW3CTextAnnotation, notesIn, toW3CAnnotations } from "../derivations/annotations.js";
 import { ANCHOR_STATE, locateQuoteOffsets, type TTextRange } from "@haibun/core/lib/domains/quote-anchor.js";
 import { recordRef } from "./shu-ref.js";
 import "./shu-scrollbar.js";
@@ -52,7 +55,9 @@ import { revealInDocument } from "./reveal.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { renderContentHtml, refSanitizeOptions } from "../derivations/markdown-render.js";
-import { refContext } from "../controllers/catalog-controller.js";
+import { getIdField, getPropertyOrder, getRels, getTitledBy, hasCatalog, refContext } from "../controllers/catalog-controller.js";
+import { extractFieldEntries, titleFields } from "../controllers/record-controller.js";
+import { instanceLabel } from "../derivations/record-fields.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { SHU_METADATA_CSS } from "./styles.js";
@@ -107,7 +112,10 @@ const ANNOTATED_BODY_STYLE = `
 	.r6o-span-highlight-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; user-select: none; -webkit-user-select: none; z-index: 1; }
 	.r6o-span-highlight-layer.hidden { display: none; }
 	.r6o-span-highlight-layer .r6o-annotation { position: absolute; display: block; border-style: solid; border-width: 0; box-sizing: content-box; background: var(--shu-accent-soft); }
-	shu-annotated-body { display: flex; flex-direction: row; align-items: stretch; flex: 1 1 auto; min-height: var(--shu-reading-min-h); gap: var(--shu-space-2); }
+	shu-annotated-body { display: flex; flex-direction: column; align-items: stretch; flex: 1 1 auto; min-height: var(--shu-reading-min-h); gap: var(--shu-space-2); }
+	shu-annotated-body .annotation-kinds { display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-4); margin: 0; padding: 0; border: 0; ${SHU_METADATA_CSS} }
+	shu-annotated-body .annotation-kinds label { display: inline-flex; align-items: center; gap: var(--shu-space-1); min-height: var(--shu-control-target); }
+	shu-annotated-body .annotated-body-row { display: flex; flex: 1 1 auto; min-height: 0; gap: var(--shu-space-2); }
 	shu-annotated-body .annotated-scroll { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
 	shu-annotated-body .annotated-scroll::-webkit-scrollbar { width: 0; height: 0; }
 	shu-annotated-body .annotated-layout { display: flex; align-items: flex-start; gap: var(--shu-space-4); position: relative; }
@@ -118,6 +126,9 @@ const ANNOTATED_BODY_STYLE = `
 	shu-annotated-body .annotation-card:hover, shu-annotated-body .annotation-card.selected { box-shadow: 0 var(--shu-border-w) var(--shu-space-3) var(--shu-shadow); border-left-color: var(--shu-link); }
 	shu-annotated-body .annotation-card-quote { color: var(--shu-fg-muted); font-style: italic; margin-bottom: var(--shu-space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	shu-annotated-body .annotation-card-body { color: var(--shu-fg); }
+	shu-annotated-body .annotation-record dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--shu-space-2); margin: var(--shu-space-1) 0; }
+	shu-annotated-body .annotation-record dt { color: var(--shu-fg-muted); }
+	shu-annotated-body .annotation-record dd { margin: 0; overflow-wrap: anywhere; }
 	shu-annotated-body .annotation-card-author { color: var(--shu-fg-faded); margin-top: var(--shu-space-1); }
 	shu-annotated-body .annotation-card-link { display: inline-block; margin-top: var(--shu-space-1); color: var(--shu-link); cursor: pointer; }
 	shu-annotated-body .annotated-content .quote-selected { background: var(--shu-bg-warn-soft); }
@@ -156,19 +167,26 @@ const cardAuthor = (a: TAnnotationView) => {
 	return author === undefined ? html`` : html`<div class="annotation-card-author">${recordRef(principalAddress(author), author)}</div>`;
 };
 
-export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
+export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
+	static override persistFields = ["hiddenKinds"];
+
 	/** The document body as an as:Document, with any anchored web annotations (their quote, note, author, and links). */
 	summarizeForContext(): TLinkedData | null {
 		if (!this.content) return null;
-		const annotations = this.annotations.map((a) => {
-			const author = annotationAuthor(a);
-			return {
-				exact: a.exact,
-				...(a.body ? { note: a.body } : {}),
-				...(author === undefined ? {} : { author }),
-				...(a.links?.length ? { linksTo: a.links.map((l) => l.exact) } : {}),
-			};
-		});
+		const annotations = this.annotations
+			.filter((a) => this.#kindVisible(a))
+			.map((a) => {
+				const author = annotationAuthor(a);
+				return {
+					type: a.type,
+					rel: a.rel,
+					record: a.record,
+					exact: a.exact,
+					...(a.body ? { note: a.body } : {}),
+					...(author === undefined ? {} : { author }),
+					...(a.links?.length ? { linksTo: a.links.map((l) => l.exact) } : {}),
+				};
+			});
 		return {
 			"@id": this.sourceId || "view:annotated-body",
 			"@type": AS_DOCUMENT,
@@ -240,7 +258,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 	#onScroll = (): void => this.#syncRailWindow();
 
 	constructor() {
-		super(EmptyStateSchema);
+		super(AnnotatedBodySchema, { hiddenKinds: [] });
 	}
 
 	protected override onConnected(): void {
@@ -344,7 +362,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 			// The reload brought the real annotations; drop the optimistic placeholders they replace.
 			if (this.pending.length > 0) this.pending = [];
 			this.applyAnnotations();
-		} else if (changed.has("pending")) {
+		} else if (changed.has("pending") || changed.has("state") || changed.has("quoted")) {
 			this.applyAnnotations();
 		}
 		if (changed.has("show")) {
@@ -419,9 +437,9 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 		// Optimistic (pending) annotations are highlighted too, so an authored note appears anchored at once. A note on an earlier text
 		// is highlighted where the text reads its quote still, under its mark; one whose quote the text doesn't read is listed.
 		this.annotator.setAnnotations(toW3CAnnotations(this.#placed(), this.sourceId, locate));
-		const unplaced = this.#held.stale.filter((note) => locate(note) === null);
+		const unplaced = this.#held.stale.filter((note) => this.#kindVisible(note) && locate(note) === null);
 		// A render follows only where the list of notes the text doesn't place changed.
-		if (unplaced.map(annotationKey).join() !== this.unplacedStale.map(annotationKey).join()) this.unplacedStale = unplaced;
+		if (unplaced.length !== this.unplacedStale.length || unplaced.some((annotation, index) => annotation !== this.unplacedStale[index])) this.unplacedStale = unplaced;
 		this.annotator.setVisible(this.show);
 		this.placeCards();
 	}
@@ -605,13 +623,15 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		const cards = this.show ? this.placedCards : [];
+		const cards = this.show ? this.placedCards.filter(({ annotation }) => this.#kindVisible(annotation)) : [];
 		// The rail (gutter) is reserved whenever the gutter is shown, with or without notes: the text column's width, and so its
 		// wrapping, stay put as notes come and go. The authoring affordance is NOT in the rail: it floats over the content
 		// at the selection (see renderAuthoring), so it appears in the same place whether or not the document has annotations.
 		return html`
 			<style>${ANNOTATED_BODY_STYLE}</style>
 			${this.anchoredCount > 0 ? html`<span data-testid="annotation-highlight" hidden></span>` : html``}
+			${this.renderKinds()}
+			<div class="annotated-body-row">
 			<div class="annotated-scroll"><div class="annotated-layout">
 				<div class="annotated-content" data-testid="annotated-content"></div>
 				${this.ready ? html`` : html`<div class="annotation-preparing" data-testid="annotation-preparing">Preparing ${this.sourceLabel || "document"}…</div>`}
@@ -625,11 +645,13 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 							class="annotation-card ${this.selectedKey === annotationKey(a) ? "selected" : ""}"
 							data-testid="annotation-card"
 							data-note-id=${a.id}
+							data-annotation-kind=${annotationKindKey(a)}
 							style="top: ${Math.round(top)}px"
 							@click=${() => this.selectCard(annotationKey(a))}
 						>
 							<div class="annotation-card-quote">“${a.exact}”</div>
 							${this.#staleIds.has(annotationKey(a)) ? this.modifiedMark(a) : nothing}
+							${this.renderRecord(a)}
 							${a.body ? html`<div class="annotation-card-body">${unsafeHTML(sanitizeInlineBody(renderContentHtml(a.body, MEDIA_TYPE.markdown, refContext)))}</div>` : html``}
 							${cardAuthor(a)}
 							${(a.links ?? []).map(
@@ -647,8 +669,9 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 					)}
 					</div>`
 				}
-				</div></div>
+				</div>
 			${this.renderStale()}
+			</div>
 			${
 				this.show && this.#scrollEl
 					? html`<shu-scrollbar
@@ -661,7 +684,47 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 					></shu-scrollbar>`
 					: html``
 			}
+			</div>
 			`;
+	}
+
+	private renderRecord(annotation: TAnnotationView): TemplateResult | typeof nothing {
+		if (annotation.type === NOTE_LABEL) return nothing;
+		const { type, id, record } = annotation;
+		const catalog = hasCatalog();
+		const title = catalog ? instanceLabel(record, getRels(type), getTitledBy(type), id) : id;
+		const entries: Record<string, string | string[]> = catalog ? extractFieldEntries(record, type) : {};
+		const titles = catalog ? titleFields(type) : [];
+		const fields = catalog ? getPropertyOrder(type).filter((field) => field !== getIdField(type) && !titles.includes(field) && entries[field] !== undefined) : [];
+		return html`<div class="annotation-record">
+			${recordRef({ persistedAs: type, id }, `${type} ${title}`)}
+			${fields.length === 0 ? nothing : html`<dl>${fields.map((field) => html`<dt>${field}</dt><dd>${Array.isArray(entries[field]) ? entries[field].join(", ") : entries[field]}</dd>`)}</dl>`}
+		</div>`;
+	}
+
+	private renderKinds(): TemplateResult | typeof nothing {
+		const { kinds } = annotationListOf([...this.annotations, ...this.pending]);
+		if (!this.show || kinds.length === 0) return nothing;
+		return html`<fieldset class="annotation-kinds" data-testid="annotation-kinds">
+			<legend>Annotations</legend>
+			${kinds.map(
+				(kind) => html`<label><input
+				type="checkbox"
+				.checked=${this.#kindVisible(kind)}
+				data-annotation-kind=${annotationKindKey(kind)}
+				@change=${(event: Event) => {
+					const key = annotationKindKey(kind);
+					const hidden = this.state.hiddenKinds.filter((held) => held !== key);
+					if (!(event.currentTarget as HTMLInputElement).checked) hidden.push(key);
+					this.setState({ hiddenKinds: hidden });
+				}}
+			/>${kind.type} · ${kind.rel} (${kind.total})</label>`,
+			)}
+		</fieldset>`;
+	}
+
+	#kindVisible(kind: Pick<TAnnotationView, "type" | "rel">): boolean {
+		return !this.state.hiddenKinds.includes(annotationKindKey(kind));
 	}
 
 	/** The notes on an earlier text of the Body whose quote the rendered text doesn't read, which the view lists beside the text. */
@@ -688,7 +751,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The notes the view highlights: the current ones, the ones on an earlier text under their mark, and the ones the reader is writing. */
 	#placed(): TAnnotationView[] {
-		return [...this.#held.current, ...this.#held.stale, ...this.pending];
+		return [...this.#held.current, ...this.#held.stale, ...this.pending].filter((annotation) => this.#kindVisible(annotation));
 	}
 
 	/** The notes of the Body the view shows, by their state, and the notes of the stale ones, as `willUpdate` splits them. */
@@ -708,13 +771,13 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 	/** The notes that quote an earlier text of the Body whose quote the text doesn't read now, listed beside it with their mark and
 	 *  their quote. */
 	private renderStale(): TemplateResult | typeof nothing {
-		const stale = this.unplacedStale;
-		if (stale.length === 0) return nothing;
+		const stale = this.unplacedStale.filter((annotation) => this.#kindVisible(annotation));
+		if (!this.show || stale.length === 0) return nothing;
 		return html`<section class="annotations-stale" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTES}>
 			<h4>Notes on an earlier text</h4>
 			<ul>${stale.map(
 				(a) =>
-					html`<li data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE} data-note-id=${a.id}>${staleMarkTpl(ANCHOR_STATE.stale, STALE_SENTENCE)} “${a.exact}”${a.body ? html` ${a.body}` : nothing}</li>`,
+					html`<li data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE} data-note-id=${a.id}>${staleMarkTpl(ANCHOR_STATE.stale, STALE_SENTENCE)} “${a.exact}”${this.renderRecord(a)}${a.body ? html` ${a.body}` : nothing}</li>`,
 			)}</ul>
 		</section>`;
 	}

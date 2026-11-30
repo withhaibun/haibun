@@ -29,6 +29,8 @@ export type TW3CTextAnnotation = {
  *  stale where the Body changed after they quoted it. */
 export type TNotesIn = { readonly current: TAnnotationView[]; readonly stale: TAnnotationView[] };
 
+export const annotationKindKey = ({ type, rel }: Pick<TAnnotationView, "type" | "rel">): string => JSON.stringify([type, rel]);
+
 /** Returns the notes of `annotations` anchored in the Body `quoted`, by their state. A note on another Body of the record isn't one
  *  of them, since the view shows the text of `quoted` alone. */
 export function notesIn(annotations: readonly TAnnotationView[], quoted: TAnchorSource): TNotesIn {
