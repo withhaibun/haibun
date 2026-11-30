@@ -485,10 +485,12 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			return html`<div class="virtual-fallback">${Array.from({ length: total }, (_, i) => this.renderRow(i, this.source?.rowAt(i)))}</div>
 				${rail}`;
 		}
+		// The scroller takes the keyboard's focus, so a reader without a pointer scrolls the column with the arrow keys.
 		return html`
 			<lit-virtualizer
 				${ref(this.#virt)}
 				scroller
+				tabindex="0"
 				.layout=${this.#layout}
 				.items=${this.#itemsFor(total)}
 				.keyFunction=${(_: unknown, i: number) => i}

@@ -15,7 +15,7 @@ import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element
 import { ActionsBarSteps } from "./actions-bar-steps.js";
 import { ActionsBarQuery } from "./actions-bar-query.js";
 import { ACTIONS_BAR_STYLES } from "./actions-bar-styles.js";
-import { SHU_EVENT, ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG, CONVERSATION_PARAM } from "../../domains/elements.js";
+import { CONTROL_LABEL, SHU_EVENT, ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG, CONVERSATION_PARAM } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE } from "../domains/current-subject.js";
@@ -245,6 +245,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	private modeToggleTemplate(hasAsk: boolean, slot?: string): TemplateResult {
 		return html`<select
 			class="mode-select"
+			aria-label=${CONTROL_LABEL.mode}
 			slot=${slot ?? nothing}
 			data-testid=${`${this.testIdPrefix}mode-select`}
 			@change=${this.onModeChange}

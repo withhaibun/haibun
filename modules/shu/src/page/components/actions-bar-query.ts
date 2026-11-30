@@ -8,7 +8,7 @@ import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { html, type ReactiveController, type TemplateResult } from "lit";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { allOf, manchesterOf, hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { CONTROL_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { getSelectValues, hasSelectValues, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { domainOptions, StepsChangedController } from "../controllers/registry-controller.js";
@@ -174,7 +174,7 @@ export class ActionsBarQuery implements ReactiveController {
 		const prefix = this.#deps.testIdPrefix();
 		return html`<div class="filter-bar">
 			${modeToggle}
-			<input type="text" class="text-search" data-testid=${`${prefix}text-search`} placeholder="search..." @input=${this.#onTextInput} @blur=${this.#onTextBlur} />
+			<input type="text" class="text-search" data-testid=${`${prefix}text-search`} aria-label=${CONTROL_LABEL.search} placeholder="search..." @input=${this.#onTextInput} @blur=${this.#onTextBlur} />
 		</div>`;
 	}
 

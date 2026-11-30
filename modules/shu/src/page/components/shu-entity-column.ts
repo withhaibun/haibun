@@ -9,7 +9,7 @@ import { disclosure, jsonTpl, literalWithJson, recordJson } from "./json-disclos
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
 import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
-import { SHU_EVENT, ANNOTATION_GLYPH, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
+import { BODY_FRAME_TITLE, SHU_EVENT, ANNOTATION_GLYPH, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { MarkdownRendererController } from "../controllers/markdown-renderer-controller.js";
 import { LinkRelations, isReplyEdge, type TAnchorSource, type TAnnotationView, type TPart, type TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
@@ -667,7 +667,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (renderer === undefined) return reading;
 		const content = renderer.renderContentHtml(raw, active.media, refContext);
 		const encoded = utf8ToBase64(buildBodyIframeDoc(content, active.media, pageAddress()));
-		const iframe = html`<iframe class=${active.media === MEDIA_TYPE.html ? "body-iframe" : "body-iframe invertible"} data-reading=${active.key} sandbox="allow-same-origin allow-top-navigation-by-user-activation" src=${`data:text/html;base64,${encoded}`} data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.BODY_IFRAME}></iframe>`;
+		const iframe = html`<iframe title=${BODY_FRAME_TITLE} class=${active.media === MEDIA_TYPE.html ? "body-iframe" : "body-iframe invertible"} data-reading=${active.key} sandbox="allow-same-origin allow-top-navigation-by-user-activation" src=${`data:text/html;base64,${encoded}`} data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.BODY_IFRAME}></iframe>`;
 
 		const toolbar = html`<div class="content-toolbar">${switcher}${this.annotatableBody() ? this.annotateButton(false) : nothing}</div>`;
 		// References don't work inside the sandbox, so the ones the body makes are listed beside it.

@@ -62,7 +62,7 @@ import {
 } from "../controllers/conversation-controller.js";
 import { pageMay } from "../../controllers/authority-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
+import { CONTROL_LABEL, runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
@@ -556,10 +556,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private settingsTemplate(conversation: TConversationState): TemplateResult {
 		return html`
 			<div class="chat-settings">
-				<shu-combobox class="session-select" testid=${`${this.testIdPrefix}session-select`} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
+				<shu-combobox class="session-select" testid=${`${this.testIdPrefix}session-select`} label=${CONTROL_LABEL.session} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
 				${
 					this._models.length > 0
-						? html`<shu-combobox class="model-select" testid=${`${this.testIdPrefix}model-select`} placeholder="model..." .options=${this.#modelOptions} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox>`
+						? html`<shu-combobox class="model-select" testid=${`${this.testIdPrefix}model-select`} label=${CONTROL_LABEL.model} placeholder="model..." .options=${this.#modelOptions} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox>`
 						: this.#modelsRead
 							? html`<span data-testid=${`${this.testIdPrefix}no-models`}>Actuality doesn't hold a model.</span>`
 							: nothing
@@ -567,7 +567,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				${this.providersWithoutTemplate()}
 				<label class="tool-limit-label" title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails, and 0 doesn't offer the model a tool.">
 					<span>tool calls</span>
-					<input class="tool-limit" type="number" min=${TOOL_LIMIT_MIN} max=${TOOL_LIMIT_MAX} step="1" .value=${String(this.state.toolLimit)} data-testid=${`${this.testIdPrefix}tool-limit`} @change=${this.onToolLimitChange}>
+					<input class="tool-limit" type="number" aria-label=${CONTROL_LABEL.toolCalls} min=${TOOL_LIMIT_MIN} max=${TOOL_LIMIT_MAX} step="1" .value=${String(this.state.toolLimit)} data-testid=${`${this.testIdPrefix}tool-limit`} @change=${this.onToolLimitChange}>
 				</label>
 			</div>
 		`;

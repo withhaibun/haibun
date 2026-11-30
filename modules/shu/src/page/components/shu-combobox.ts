@@ -23,6 +23,9 @@ const LIST_MIN_WIDTH = 200;
 /** The line under typed text the control offers as a value of its own. */
 const NEW_ENTRY = "new";
 
+/** The attributes a holder sets on the control: its placeholder, its accessible name, its value and the test id of its input. */
+const COMBOBOX_ATTR = { placeholder: "placeholder", label: "label", value: "value", testid: "testid" } as const;
+
 export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
 	summarizeForContext(): TLinkedData | null {
@@ -48,7 +51,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		`,
 	];
 
-	static observedHtmlAttributes = ["placeholder", "value", "testid"];
+	static observedHtmlAttributes = Object.values(COMBOBOX_ATTR);
 
 	readonly #clock = new ClockController(this);
 	readonly #list = new ComboboxController(this);
@@ -56,13 +59,14 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	@state() private accessor hovered: number | undefined = undefined;
 
 	constructor() {
-		super(ComboboxSchema, { value: "", options: [], placeholder: "", shown: "", accepts: false });
+		super(ComboboxSchema, { value: "", options: [], placeholder: "", label: "", shown: "", accepts: false });
 	}
 
 	protected override onAttributeChanged(name: string, _old: string | null, val: string | null): void {
 		if (val === null) return;
-		if (name === "placeholder") this.setState({ placeholder: val });
-		if (name === "value") this.setValue(val);
+		if (name === COMBOBOX_ATTR.placeholder) this.setState({ placeholder: val });
+		if (name === COMBOBOX_ATTR.label) this.setState({ label: val });
+		if (name === COMBOBOX_ATTR.value) this.setValue(val);
 	}
 
 	/** What the control shows for the value it holds, where its holder states it, in place of the chosen option's label. */
@@ -216,7 +220,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 
 	private renderList(): TemplateResult {
 		const offered = this.#offered;
-		const testId = this.getAttribute("testid");
+		const testId = this.getAttribute(COMBOBOX_ATTR.testid);
 		const focus = this.#list.focus;
 		const detailed = offered.some((o) => o.details !== undefined);
 		const shownDetails = offered[this.hovered ?? focus ?? 0]?.details;
@@ -236,12 +240,12 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	}
 
 	render(): TemplateResult {
-		const testId = this.getAttribute("testid");
+		const testId = this.getAttribute(COMBOBOX_ATTR.testid);
 		const open = this.#list.open;
 		// The control states that it holds options to offer, as a marker a driver waits on before it picks, rather than on
 		// the list, which shows only while open.
 		const ready = testId !== null && this.state.options.length > 0 ? html`<span data-testid=${`${testId}-ready`} hidden></span>` : nothing;
-		return html`<input type="text" class="combo-input" placeholder=${this.state.placeholder} .value=${open ? this.#list.filter : this.#held} autocomplete="off" data-testid=${testId === null ? nothing : testId}
+		return html`<input type="text" class="combo-input" placeholder=${this.state.placeholder} aria-label=${this.state.label === "" ? nothing : this.state.label} .value=${open ? this.#list.filter : this.#held} autocomplete="off" data-testid=${testId === null ? nothing : testId}
 				@focus=${this.#offer} @pointerdown=${this.#offer} @input=${(e: Event) => this.#onInput((e.target as HTMLInputElement).value)} @keydown=${this.#onKeydown} @blur=${this.#onBlur} />${ready}${open ? this.renderList() : nothing}`;
 	}
 }

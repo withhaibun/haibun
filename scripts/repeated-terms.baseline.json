@@ -357,7 +357,7 @@
 		"writes a term more than once in place of a constant": 5
 	},
 	"modules/shu/src/page/components/shu-combobox.ts": {
-		"writes a term more than once in place of a constant": 6
+		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/components/shu-document-column.ts": {
 		"writes a term more than once in place of a constant": 2

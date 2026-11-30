@@ -5,7 +5,7 @@
 import { firstDeclaredType, getConcernCatalog, getTypes } from "../controllers/catalog-controller.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
 import { titlePane } from "../derivations/pane-kinds.js";
@@ -531,6 +531,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 						html`<button type="button" aria-pressed=${String(layout === pressed)} data-testid=${`${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`} @click=${() => this.#showAs(layout)}>${layout}</button>`,
 				)}
 			</div>
+			${pressed === INDEX_LAYOUT.thread ? html`<span role="note" data-testid=${SHU_TEST_IDS.QUERY.THREAD_ORDER}>${THREAD_ORDER_STATED}</span>` : nothing}
 		</div>`;
 	}
 }

@@ -100,6 +100,8 @@ export const SHU_TEST_IDS = {
 		RESULTS: "query-results",
 		HELD_TYPE: "query-held-type",
 		LAYOUT: "query-layout",
+		/** The order the thread layout reads in, which it states beside the layouts, since the reader's sort doesn't apply to it. */
+		THREAD_ORDER: "query-thread-order",
 		/** The cards or the threads of the index, which a card or thread layout shows in place of the table. */
 		STREAM: "query-stream",
 	},

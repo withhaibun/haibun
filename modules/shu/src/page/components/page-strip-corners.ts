@@ -232,12 +232,12 @@ export class PageStripCorners implements ReactiveController {
 		const { primed, copied } = getPageTapAction().state.get();
 		const active = this.#deps.activePane();
 		return html`<span class="corner-controls">
-			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" aria-label="Access level" aria-expanded=${this.#open === "access"}
+			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" aria-label=${`Access ${level} +${holds}+${principals}`} aria-expanded=${this.#open === "access"}
 				title=${`read access ${level}; ${holds} actions held, ${principals} principals${awaiting > 0 ? `; ${awaiting} awaiting your decision` : ""}`}
 				data-testid=${`${prefix}access-indicator`} @click=${this.toggle("access")}>${level}
 				+${holds}+${principals}${awaiting > 0 ? html`<span class="awaiting-count" title=${`${awaiting} awaiting your decision`}>${awaiting}</span>` : nothing}</button>
 
-			<button class="pane-icon corner-toggle time-offset" aria-label="Open the log" aria-expanded=${this.#open === "playback"}
+			<button class="pane-icon corner-toggle time-offset" aria-label=${`Open the log at ${this.#timeOffset}`} aria-expanded=${this.#open === "playback"}
 				title="where actuality is; opens the log, whose rail is where you move it from"
 				data-testid=${`${prefix}time-offset`} @click=${this.onTimeOffsetClick}>${this.#timeOffset}</button>
 

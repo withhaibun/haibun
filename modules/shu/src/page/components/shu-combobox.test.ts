@@ -46,6 +46,14 @@ describe("the combobox", () => {
 	});
 	afterEach(() => endPage());
 
+	it("names its input by its label, and leaves an input without a label unnamed", async () => {
+		const combo = await aCombobox();
+		expect(input(combo).hasAttribute("aria-label"), "a control without a label").toBe(false);
+		combo.setAttribute("label", "Model");
+		await combo.updateComplete;
+		expect(input(combo).getAttribute("aria-label")).toBe("Model");
+	});
+
 	it("puts its list away 150 ms after the input loses focus, on the page's clock", async () => {
 		const time = manualClock(0);
 		installClock(time.clock);

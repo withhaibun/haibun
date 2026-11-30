@@ -54,6 +54,17 @@ export const CALL_OUTCOME = { result: "result", error: "error" } as const;
  *  placeholder a waypoint fills with it. */
 export const screenshotLabel = (position: number | string): string => `Screenshot ${position}`;
 
+/** What the index states of the order the thread layout reads in (`THREAD_ORDER`): whole threads, the thread with the latest reply
+ *  first. */
+export const THREAD_ORDER_STATED = "Threads by their latest reply, newest first";
+
+/** The accessible names of the controls of the actions bar and the ask pane, which a reader's assistive technology states in place
+ *  of each control's placeholder. */
+export const CONTROL_LABEL = { mode: "Mode", search: "Search", type: "Type", session: "Session", model: "Model", toolCalls: "Tool calls" } as const;
+
+/** The title and accessible name of the frame that shows a record's body, which a reader's assistive technology states. */
+export const BODY_FRAME_TITLE = "The record's body";
+
 /** The title and accessible name of the control that removes an entry from the actions bar's history. */
 export const DISMISS_LABEL = "Remove";
 
