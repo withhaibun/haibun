@@ -6,10 +6,10 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { CALL_OUTCOME, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
-import { configuredServiceHost, createStepUI, registerTestIds, tapPane } from "@haibun/shu/test/step-ui.js";
-import { PANES } from "@haibun/shu/domains/test-ids.js";
+import { configuredServiceHost, createStepUI, normalizeStepKey, registerTestIds, stateIs, tapPane } from "@haibun/shu/test/step-ui.js";
+import { PANES, STEP_FORM } from "@haibun/shu/domains/test-ids.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID } from "@haibun/web-playwright/domains.js";
+import { DOMAIN_PAGE_TEST_ID, TARGET_MATCHING } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -36,9 +36,9 @@ const goneId = (id: string): string => page.waitForGone(`[data-testid='${id}']`)
 /** A line that waits until the element the locator finds is detached or hidden. */
 /** Lines that read an element's text and check it against the text: the set names the element by its test id exactly, and
  *  the check reads the element's `text` property, at the page. */
-const textIs = (id: string, text: string): string[] => [`set ${id} as ${DOMAIN_PAGE_LOCATOR} to [data-testid='${id}']`, `variable ${id}.text is "${text}"`];
+const textIs = (id: string, text: string): string[] => [`set ${id} as ${DOMAIN_PAGE_TEST_ID} to "${id}"`, `variable ${id}.text is "${text}"`];
 /** Lines that read an element's text and match it against the glob, the text read at the page. */
-const textMatches = (id: string, glob: string): string[] => [`set ${id} as ${DOMAIN_PAGE_LOCATOR} to [data-testid='${id}']`, `matches ${id}.text with "${glob}"`];
+const textMatches = (id: string, glob: string): string[] => [`set ${id} as ${DOMAIN_PAGE_TEST_ID} to "${id}"`, `matches ${id}.text with "${glob}"`];
 /** Every open virtualized column has its own rail. This tag scopes a press on a rail to the document column. */
 /** The test id of this feature's heading block in the document. The document builds the same id from the feature name with headingAnchor. */
 const FEATURE_HEADING = `${SHU_TEST_IDS.DOCUMENT.HEADING}${headingAnchor("Shu SPA Self-Test")}`;
@@ -54,7 +54,8 @@ const STREAM_GLOB = "**/sse*";
 /** The monitor's pane. Every open column has the same pane controls, so a click on a control is scoped to this pane. */
 /** The canvas of the graph view that the domain chain view mounts in its graph slot. */
 /** The form of the ensure step, which a waypoint's Ensure opens. */
-const ENSURE_CALLER = `${SHU_TAG.STEP_CALLER}[step='${stepMethodName(WAYFARE_STEPPER, "ensure")}']`;
+/** The key of the ensure step's forms, which begins the test id of each part of one. */
+const ENSURE_FORM = normalizeStepKey(stepMethodName(WAYFARE_STEPPER, "ensure"));
 const CHAIN_GRAPH_CANVAS = "chain-graph-canvas";
 const CHAIN_GRAPH_CANVAS_SELECTOR = `${SHU_TAG.DOMAIN_CHAIN_VIEW} > [slot='${IDS.DOMAIN_CHAIN.GRAPH}'] [data-testid='${IDS.POLYMORPHIC_VIEW.SCENE}'] canvas`;
 /** The views picker's list of declared views, and its row that opens the monitor column. */
@@ -174,14 +175,14 @@ export const features: TKirejiExport = {
 		"waypoint Greeted {who} with variable greeted is {who}",
 		"The reader puts the actions bar away, so the waypoints it would cover stand clear, and presses the waypoint's Ensure.",
 		...collapseActionsBar,
-		setAs({ what: "greeted-ensure", domain: "page-locator", value: `"[data-testid^='waypoint-Greeted '][data-testid$='-run']"` }),
+		setAs({ what: "greeted-ensure", domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_MATCHING}waypoint-Greeted *-run"` }),
 		click({ target: "greeted-ensure" }),
-		setAs({ what: "greeted-who", domain: "page-locator", value: `"${ENSURE_CALLER} [data-testid$='-step-input-outcome-who']"` }),
+		setAs({ what: "greeted-who", domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_MATCHING}${ENSURE_FORM}-*-${STEP_FORM.INPUT}outcome-who"` }),
 		setValue({ what: '"Ada"', field: "greeted-who" }),
-		setAs({ what: "greeted-run", domain: "page-locator", value: `"${ENSURE_CALLER} [data-testid$='-step-run']"` }),
+		setAs({ what: "greeted-run", domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_MATCHING}${ENSURE_FORM}-*-${STEP_FORM.RUN}"` }),
 		click({ target: "greeted-run" }),
-		setAs({ what: "greeted-result", domain: "page-locator", value: `"${ENSURE_CALLER}[${SHU_ATTR.CALL_OUTCOME}='${CALL_OUTCOME.result}']"` }),
-		`wait for greeted-result`,
+		setAs({ what: "greeted-call", domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_MATCHING}${ENSURE_FORM}-*-${STEP_FORM.CALL}"` }),
+		stateIs("greeted-call", SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
 		'variable greeted is "Ada"',
 
 		scenario({ scenario: "The affordances hold the domain chain, drawn as a graph" }),

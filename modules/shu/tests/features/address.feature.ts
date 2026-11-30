@@ -6,7 +6,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { typeNotHeld } from "@haibun/shu/page/controllers/view-query-controller.js";
-import { registerTestIds } from "@haibun/shu/test/step-ui.js";
+import { holdsText, registerTestIds } from "@haibun/shu/test/step-ui.js";
 
 const wp = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
@@ -35,12 +35,8 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "An address names a type actuality doesn't hold" }),
 		"An address can name a type that an earlier actuality held and this actuality doesn't. The page keeps the address, states that actuality doesn't hold the type, and links the query of each type actuality holds. Following the link of the step records opens their query.",
 		gotoPage({ name: `"${host}/spa#?label=${NOT_HELD}"` }),
-		setAs({
-			what: "notHeld",
-			domain: "page-locator",
-			value: `"[data-testid='${SHU_TEST_IDS.REFUSAL.CAUSE}']:has-text('${typeNotHeld(NOT_HELD, []).error.replaceAll("'", "\\'")}')"`,
-		}),
-		`wait for notHeld`,
+		setAs({ what: SHU_TEST_IDS.REFUSAL.CAUSE, domain: "page-test-id", value: `"${SHU_TEST_IDS.REFUSAL.CAUSE}"` }),
+		holdsText(SHU_TEST_IDS.REFUSAL.CAUSE, typeNotHeld(NOT_HELD, []).error),
 		setAs({ what: HELD_STEPS, domain: "page-test-id", value: `"${HELD_STEPS}"` }),
 		click({ target: HELD_STEPS }),
 		`matches BrowserPage:0.uri with "*label=${SEQ_PATH_LABEL}*"`,

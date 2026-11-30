@@ -167,7 +167,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		];
 		try {
 			// A run ends at its first refused feature, so each feature runs on its own.
-			const results = [];
+			const results: Awaited<ReturnType<typeof failWithDefaults>>[] = [];
 			for (const feature of features) results.push(await failWithDefaults([feature], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions }));
 			const refusal = (line: string) =>
 				results

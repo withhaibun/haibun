@@ -1,3 +1,4 @@
+import { DOMAIN_PAGE_TEST_ID, TARGET_MATCHING, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
@@ -21,7 +22,7 @@ export const features: TKirejiExport = {
 	"Deleting an actuality this device holds": [
 		feature({ feature: "Deleting an actuality this device holds" }),
 		...testIdSetup,
-		setAs({ what: OLDEST_DELETE, domain: "page-locator", value: `"[data-testid^='${IDS.CLIENT_CACHE.ACTUALITY}'][data-testid$='-delete'] >> nth=-1"` }),
+		setAs({ what: OLDEST_DELETE, domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_ORDINAL.last}${TARGET_MATCHING}${IDS.CLIENT_CACHE.ACTUALITY}*-delete"` }),
 
 		scenario({ scenario: "A reader deletes the oldest actuality this device holds" }),
 
