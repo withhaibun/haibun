@@ -144,7 +144,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	classDomainDefinition,
 	propertyDomainDefinition,
 	domainRecordDefinition,
-	declareDomain({ selectors: [DOMAIN_STRING], schema: StringSchema, description: "A plain string literal captured from feature text." }),
+	declareDomain({ selectors: [DOMAIN_STRING], schema: StringSchema, takesAny: true, description: "A plain string literal captured from feature text." }),
 	declareDomain({ selectors: [DOMAIN_TEXT], schema: StringSchema, description: "Free text a person writes: a note, a question, a reason or a passage quoted, read as written." }),
 	declareDomain({
 		selectors: [DOMAIN_VARIABLE_NAME],
@@ -205,6 +205,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({
 		selectors: [DOMAIN_WAYPOINT_ARGUMENT],
 		schema: NameSchema,
+		takesAny: true,
 		description:
 			"An argument in a call to a waypoint, for a placeholder in the waypoint's outcome pattern. It is quoted text, or the value of the variable that an unquoted name references. The wayfare and the proof read it as a runtime argument.",
 	}),
@@ -266,6 +267,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({
 		selectors: [DOMAIN_VARIABLE_VALUE],
 		schema: z.unknown(),
+		takesAny: true,
 		description:
 			"A value to assign to a variable or to compare with a variable's value. The step receives it as a TStepValue with its domain, and the variable's domain coerces it.",
 	}),

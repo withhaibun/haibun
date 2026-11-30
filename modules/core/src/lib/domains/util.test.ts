@@ -334,3 +334,16 @@ describe("jsonArtifact", () => {
 		expect(artifact.timestamp).toBeGreaterThan(0);
 	});
 });
+
+describe("a command an option names", () => {
+	it("reads a JSON array as an executable and its arguments, each kept whole", () => {
+		expect(util.commandOrError('["/app/capture start.sh", "--out", "a file; rm -rf /"]')).toEqual({
+			result: { executable: "/app/capture start.sh", args: ["--out", "a file; rm -rf /"] },
+		});
+	});
+
+	it("refuses a command line, which a shell would split, and an empty array", () => {
+		expect(util.commandOrError("/app/capture-start.sh --out file")).toHaveProperty("parseError");
+		expect(util.commandOrError("[]")).toHaveProperty("parseError");
+	});
+});

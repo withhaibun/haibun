@@ -29,6 +29,7 @@ const following: TCapabilityVerifier = {
 	endWhenLapsed: () => undefined,
 };
 
+/** A span in which the stream writes the events sent before a follower reads, which stands for a follower that reads late. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 /** A log event named `id`, at `accessLevel`. */
 const eventAt = (id: string, accessLevel: string) => LogEvent.parse({ id, timestamp: Date.now(), kind: "log", level: "info", message: id, accessLevel });

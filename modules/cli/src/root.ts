@@ -3,6 +3,7 @@
  * through and the hosts it calls, and the sign-ins this process holds for the sites of the instances it starts, which every call it makes to such a
  * site carries.
  */
+import { processFetch } from "@haibun/core/lib/transport/adapters/process-fetch.js";
 import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { holdSignIn, releaseSignIn } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
@@ -14,7 +15,7 @@ import { eventSink } from "@haibun/core/lib/steps/root.js";
 import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 import * as actualities from "./adapters/actualities.js";
 import { fileSystem, processes } from "./adapters/processes.js";
-import { suiteRuns } from "./adapters/suite.js";
+import { permission, suiteRuns } from "./adapters/suite.js";
 import { dockerContainers } from "./adapters/docker-containers.js";
 import type { TCliPorts, TContainerPorts, THosts, TSupervisorPorts } from "./ports.js";
 import path from "node:path";
@@ -38,10 +39,14 @@ export const cliPorts = (): TCliPorts => ({
 	events: eventSink(),
 	suite: suiteRuns,
 	eventLoop: watchEventLoop,
+	permission,
 });
 
 /** One handshake attempt with an instance, and the steps of a host. */
-const hosts: THosts = { begin: (origin) => new RpcClient({ baseUrl: origin, timeoutMs: BEGIN_TIMEOUT_MS, retry: { maxAttempts: 1 } }).handshake(), steps: remoteSteps };
+const hosts: THosts = {
+	begin: (origin) => new RpcClient({ baseUrl: origin, timeoutMs: BEGIN_TIMEOUT_MS, retry: { maxAttempts: 1 }, fetchImpl: processFetch }).handshake(),
+	steps: remoteSteps,
+};
 
 /** The ports that fork a supervisor's instances and runs, read their configurations and actualities, and call their hosts. */
 export const supervisorPorts: TSupervisorPorts = { fs: fileSystem, actualities, processes, hosts };

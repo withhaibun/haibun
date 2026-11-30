@@ -1,5 +1,6 @@
 import { PRESENTED_REQUEST_HEADERS } from "./domains/web-server.js";
 import { describe, it, expect } from "vitest";
+import * as z from "zod";
 import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import McpStepper from "./mcp-stepper.js";
@@ -66,13 +67,10 @@ class TestStepper extends AStepper {
 					throw new Error(`MCP handshake failed: ${response.status} ${txt}`);
 				}
 
-				const json = await response.json(); // as any
-				// biome-ignore lint/suspicious/noExplicitAny: json response
-				const result = (json as any).result;
-
-				if (!result || !result.serverInfo) {
-					throw new Error(`Invalid MCP initialize response: ${JSON.stringify(json)}`);
-				}
+				const json: unknown = await response.json();
+				const parsed = InitializeResponseSchema.safeParse(json);
+				if (!parsed.success) throw new Error(`Invalid MCP initialize response: ${JSON.stringify(json)}`);
+				const { result } = parsed.data;
 
 				if (result.serverInfo.name !== "haibun-mcp") {
 					throw new Error(`Unexpected server name: ${String(result.serverInfo.name)}`);
@@ -89,6 +87,8 @@ class TestStepper extends AStepper {
 	});
 }
 
+/** The part of an MCP initialize response the test reads: the server's name and version. */
+const InitializeResponseSchema = z.object({ result: z.object({ serverInfo: z.object({ name: z.string(), version: z.string().optional() }) }) });
 describe("McpStepper Protocol Conformance", () => {
 	it("allows a browser's preflight and completes the MCP initialize handshake over HTTP", async () => {
 		const port = await freePort();

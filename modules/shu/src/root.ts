@@ -2,6 +2,7 @@
  * Serving's composition root: the bundles the steppers serve, how a report's payload is gzipped, the file a report is written to,
  * and how a peer's graph is opened.
  */
+import { processFetch } from "@haibun/core/lib/transport/adapters/process-fetch.js";
 import { currentVersion } from "@haibun/core/lib/adapters/current-version.js";
 import { bundleFile } from "./adapters/bundle-file.js";
 import { reportFile } from "./adapters/report-file.js";
@@ -22,4 +23,4 @@ export const reportGzip: TGzipText = gzipText;
 export const reportWriter: TReportFile = reportFile();
 
 /** Opens a peer's graph source over RPC. */
-export const openPeerGraphSource: TOpenPeerGraphSource = (url, sign, calls) => new RemoteGraphSource({ url, sign, calls });
+export const openPeerGraphSource: TOpenPeerGraphSource = (url, sign, calls) => new RemoteGraphSource({ url, sign, calls, fetchImpl: processFetch });

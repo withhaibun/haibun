@@ -7,7 +7,7 @@
  * any value in an importing file, since a parser reads a call's name without the type of its receiver.
  */
 import ts from "typescript";
-import type { TFound } from "./baseline.js";
+import type { TFindings, TFound } from "./baseline.js";
 import { lineOf, type TSources } from "./repository-files.js";
 
 /** A package's closed surface. `importers` are the files that import a value of it. `values` are the named values they import,
@@ -117,20 +117,105 @@ export function packageSurfaceFindings(sources: TSources, surfaces: TPackageSurf
 
 const GLOBAL_FETCH_HOSTS = new Set(["globalThis", "window", "self"]);
 
-/** Returns findings for bare `fetch(` calls in `src/` outside the configured `adapters`. */
-export function bareFetchFindings(sources: TSources, adapters: readonly string[]): TFound[] {
-	const allowed = new Set(adapters);
+/** The primitives by which a process reaches outside itself: the global fetch, and the Node modules of sockets, HTTP, child processes
+ *  and threads. Each is used only in an adapter that states its limits, such as a time limit and a body limit for a request. */
+export const IO_PRIMITIVE = {
+	fetch: "fetch",
+	net: "node:net",
+	http: "node:http",
+	https: "node:https",
+	childProcess: "node:child_process",
+	workerThreads: "node:worker_threads",
+} as const;
+const IO_MODULES = new Set<string>([IO_PRIMITIVE.net, IO_PRIMITIVE.http, IO_PRIMITIVE.https, IO_PRIMITIVE.childProcess, IO_PRIMITIVE.workerThreads]);
+
+/** The finding of a use of an I/O primitive, which an adapter holds. */
+export const USES_IO_PRIMITIVE = "uses";
+
+/** Returns the I/O primitive a module specifier names, with or without the `node:` scheme, or undefined for another module. */
+const ioModuleOf = (specifier: string): string | undefined => {
+	const named = specifier.startsWith("node:") ? specifier : `node:${specifier}`;
+	return IO_MODULES.has(named) ? named : undefined;
+};
+
+/** Whether an identifier reads the global of its name: it isn't a member's name, a key, a declared name or an import's name. */
+const isGlobalReference = (node: ts.Identifier): boolean => {
+	const { parent } = node;
+	if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
+	if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isPropertyDeclaration(parent) || ts.isMethodDeclaration(parent)) && parent.name === node)
+		return false;
+	if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isFunctionDeclaration(parent) || ts.isBindingElement(parent)) && parent.name === node) return false;
+	return !(ts.isImportSpecifier(parent) || ts.isImportClause(parent) || ts.isExportSpecifier(parent) || ts.isTypeQueryNode(parent) || ts.isQualifiedName(parent));
+};
+
+/** Returns each use of an I/O primitive in each source: a read of the global `fetch`, as a call or a value, through a global host or not, and each import of an I/O
+ *  module, static or dynamic, as `uses <primitive>`, so a baseline records the adapters that hold each. */
+export function ioPrimitiveFindings(sources: TSources): TFound[] {
 	return [...sources.entries()].flatMap(([file, source]) => {
-		if (!file.startsWith("src/") || allowed.has(file)) return [];
 		const found: TFound[] = [];
+		const use = (primitive: string, node: ts.Node) => found.push({ file, finding: `${USES_IO_PRIMITIVE} ${primitive}`, line: lineOf(node) });
 		const visit = (node: ts.Node): void => {
+			if (ts.isIdentifier(node) && node.text === IO_PRIMITIVE.fetch && isGlobalReference(node)) use(IO_PRIMITIVE.fetch, node);
+			if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && GLOBAL_FETCH_HOSTS.has(node.expression.text) && node.name.text === IO_PRIMITIVE.fetch)
+				use(IO_PRIMITIVE.fetch, node);
 			if (ts.isCallExpression(node)) {
 				const target = node.expression;
-				const bare =
-					(ts.isIdentifier(target) && target.text === "fetch") ||
-					(ts.isPropertyAccessExpression(target) && ts.isIdentifier(target.expression) && GLOBAL_FETCH_HOSTS.has(target.expression.text) && target.name.text === "fetch");
-				if (bare) found.push({ file, finding: `calls bare fetch outside the configured adapters`, line: lineOf(node) });
+				const [specifier] = node.arguments;
+				const loaded = target.kind === ts.SyntaxKind.ImportKeyword && specifier !== undefined && ts.isStringLiteral(specifier) ? ioModuleOf(specifier.text) : undefined;
+				if (loaded !== undefined) use(loaded, node);
 			}
+			if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) {
+				const imported = ioModuleOf(node.moduleSpecifier.text);
+				const typeOnly = ts.isImportDeclaration(node) ? node.importClause?.isTypeOnly === true : node.isTypeOnly;
+				if (imported !== undefined && !typeOnly) use(imported, node);
+			}
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	});
+}
+
+/** Returns, for each I/O primitive a baseline records, the adapters that hold it, through which a new use routes. */
+export function ioAdaptersIn(recorded: TFindings): string {
+	const holders = Object.entries(recorded).flatMap(([file, counts]) =>
+		Object.keys(counts).flatMap((finding) => (finding.startsWith(`${USES_IO_PRIMITIVE} `) ? [{ primitive: finding.slice(USES_IO_PRIMITIVE.length + 1), file }] : [])),
+	);
+	return [...Map.groupBy(holders, ({ primitive }) => primitive)]
+		.map(
+			([primitive, held]) =>
+				`${primitive} in ${held
+					.map(({ file }) => file)
+					.sort()
+					.join(", ")}`,
+		)
+		.join("; ");
+}
+
+/** The modules of Node's child processes. */
+const CHILD_PROCESS_MODULES = new Set(["child_process", "node:child_process"]);
+/** The functions of `child_process` that run a command line through a shell. */
+const SHELL_RUNNERS = new Set(["exec", "execSync"]);
+
+/** The finding of a command a shell reads, where a path or a name with a space or a metacharacter changes the command. */
+export const RUNS_THROUGH_A_SHELL = "runs a command through a shell";
+
+/** Returns each import of a function of `child_process` that runs a command line through a shell, and each `shell: true` a call
+ *  states, in each source: a command runs as an executable and an argument array. */
+export function shellCommandFindings(sources: TSources): TFound[] {
+	return [...sources.entries()].flatMap(([file, source]) => {
+		const found: TFound[] = [];
+		const visit = (node: ts.Node): void => {
+			if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && CHILD_PROCESS_MODULES.has(node.moduleSpecifier.text)) {
+				const bindings = node.importClause?.namedBindings;
+				if (bindings !== undefined && ts.isNamedImports(bindings))
+					for (const element of bindings.elements) {
+						const imported = (element.propertyName ?? element.name).text;
+						if (SHELL_RUNNERS.has(imported)) found.push({ file, finding: `${RUNS_THROUGH_A_SHELL}: imports ${imported}`, line: lineOf(element) });
+					}
+			}
+			if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === "shell" && node.initializer.kind === ts.SyntaxKind.TrueKeyword)
+				found.push({ file, finding: `${RUNS_THROUGH_A_SHELL}: states shell: true`, line: lineOf(node) });
 			ts.forEachChild(node, visit);
 		};
 		visit(source);

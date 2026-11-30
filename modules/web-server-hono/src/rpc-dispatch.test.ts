@@ -784,6 +784,7 @@ rpc call to "http://localhost:${port}/rpc/WebServerStepper-stopInstance" with me
 			};
 			const result = await passWithDefaults([feature], steppers, makeOptions(port));
 			expect(result.ok).toBe(true);
+			// Waits a fixed span after the refusal. A wait for a state can't show that a stop doesn't follow.
 			await new Promise((r) => setTimeout(r, 150));
 			expect(kill, "the process is never signalled").not.toHaveBeenCalled();
 		} finally {

@@ -9,7 +9,6 @@ import {
 	Access,
 	CLASS_LABEL,
 	edgeRanges,
-	edgeRel,
 	fieldIri,
 	fieldPropertyId,
 	isPersisted,
@@ -18,6 +17,7 @@ import {
 	propertyIriOf,
 	REL_CONTEXT,
 	type TRegisteredDomain,
+	edgeRelOf,
 } from "../../domains/resources.js";
 import { relOf } from "../../domains/hypermedia.js";
 import type { TCluster, TClusteredQuads, TQuad } from "../../steps/domains/quad-types.js";
@@ -75,7 +75,7 @@ export function typesDeclaringRel(domains: Record<string, TRegisteredDomain>, re
 	for (const d of Object.values(domains)) {
 		if (!isPersisted(d.topology)) continue;
 		const t = d.topology;
-		const inEdges = (t.edges === undefined ? [] : Object.entries(t.edges)).some(([edge, def]) => (def.rel ?? edgeRel(edge)) === rel);
+		const inEdges = (t.edges === undefined ? [] : Object.entries(t.edges)).some(([edge, def]) => edgeRelOf(edge, def) === rel);
 		const inProps = Object.values(t.properties).some((p) => (typeof p === "string" ? p : p.rel) === rel);
 		if (inEdges || inProps) labels.push(t.persistedAs);
 	}
@@ -172,7 +172,7 @@ export function ontologyToQuads(domains: Record<string, TRegisteredDomain>): TCl
 		const fields = [
 			...Object.entries(properties).map(([field, def]) => ({ field, rel: relOf(def), iri: fieldIri(topology, field, relOf(def), propertyIriOf(def)), ranges: [] as string[] })),
 			...Object.entries(edges === undefined ? {} : edges).flatMap(([edge, def]) => {
-				const rel = def.rel ?? edgeRel(edge);
+				const rel = edgeRelOf(edge, def);
 				return rel === undefined ? [] : [{ field: edge, rel, iri: fieldIri(topology, edge, rel, def.iri), ranges: edgeRanges(def) }];
 			}),
 		];
@@ -198,7 +198,7 @@ export function ontologyToQuads(domains: Record<string, TRegisteredDomain>): TCl
 	for (const d of Object.values(domains)) {
 		if (!isPersisted(d.topology)) continue;
 		for (const [edge, edgeDef] of d.topology.edges === undefined ? [] : Object.entries(d.topology.edges)) {
-			const rel = edgeDef.rel ?? edgeRel(edge);
+			const rel = edgeRelOf(edge, edgeDef);
 			if (!rel) continue;
 			addProp(rel);
 			for (const range of edgeRanges(edgeDef)) {

@@ -50,3 +50,16 @@ export function holdEnvironment(env: Record<string, string | undefined>): void {
 /** Returns the environment this process runs with: the one the command line holds, or `process.env` in a process the command line didn't
  *  start, such as a test runner's, whose environment is the shell's alone. */
 export const heldEnvironment = (): Record<string, string | undefined> => (heldEnvironmentOfRun === undefined ? process.env : heldEnvironmentOfRun);
+
+/** The environment the shell gave this process, which the command line holds. */
+let heldShellOfRun: Record<string, string | undefined> | undefined;
+
+/** Holds `env`, the environment the shell gave this process, which a subprocess it starts receives, so a reader takes it from here and
+ *  this module and the composition root are the files that read `process.env` (review C19). */
+export function holdShellEnvironment(env: Record<string, string | undefined>): void {
+	heldShellOfRun = { ...env };
+}
+
+/** Returns the environment the shell gave this process: the one the command line holds, or `process.env` in a process the command line
+ *  didn't start. */
+export const shellEnvironment = (): Record<string, string | undefined> => (heldShellOfRun === undefined ? process.env : heldShellOfRun);

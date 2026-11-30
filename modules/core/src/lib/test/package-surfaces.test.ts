@@ -1,7 +1,12 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
-	bareFetchFindings,
+	IO_PRIMITIVE,
+	ioAdaptersIn,
+	ioPrimitiveFindings,
+	USES_IO_PRIMITIVE,
+	RUNS_THROUGH_A_SHELL,
+	shellCommandFindings,
 	IMPORTS_OUTSIDE_IMPORTERS,
 	IMPORTS_OUTSIDE_VALUES,
 	IMPORTS_THE_NAMESPACE,
@@ -73,18 +78,51 @@ describe("a closed package's surface", () => {
 	});
 });
 
-describe("a bare fetch", () => {
-	/** The lines of each bare fetch in the files `texts` holds, outside the adapter `ADAPTER`, as `file:line`. */
-	const bareIn = (texts: Record<string, string>): string[] =>
-		bareFetchFindings(new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)])), [ADAPTER]).map(
-			({ file, line }) => `${file}:${line}`,
+describe("a use of an I/O primitive", () => {
+	/** Each use of an I/O primitive in the files `texts` holds, as `file:line finding`. */
+	const usesIn = (texts: Record<string, string>): string[] =>
+		ioPrimitiveFindings(new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]))).map(
+			({ file, line, finding }) => `${file}:${line} ${finding}`,
 		);
 
-	it("is found in a source file outside the configured adapters, as fetch or through a global host", () => {
-		expect(bareIn({ [PIPELINE]: "await fetch(url);\nawait globalThis.fetch(url);\nawait window.fetch(url);\n" })).toEqual([`${PIPELINE}:1`, `${PIPELINE}:2`, `${PIPELINE}:3`]);
+	it("is found as a bare fetch, through a global host or not, and as an import of a Node I/O module, static or dynamic", () => {
+		const text =
+			'import { spawn } from "child_process";\nimport * as net from "node:net";\nawait fetch(url);\nawait globalThis.fetch(url);\nawait import("node:worker_threads");\n';
+		expect(usesIn({ [PIPELINE]: text })).toEqual([
+			`${PIPELINE}:1 ${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.childProcess}`,
+			`${PIPELINE}:2 ${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.net}`,
+			`${PIPELINE}:3 ${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.fetch}`,
+			`${PIPELINE}:4 ${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.fetch}`,
+			`${PIPELINE}:5 ${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.workerThreads}`,
+		]);
 	});
 
-	it("isn't found in a configured adapter, outside src/, or as a fetch another value holds", () => {
-		expect(bareIn({ [ADAPTER]: "await fetch(url);\n", "test/fetching.ts": "await fetch(url);\n", [OTHER]: "await client.fetch(url);\nawait ports.fetch(url);\n" })).toEqual([]);
+	it("is found where a file passes the global fetch as a value", () => {
+		expect(usesIn({ [PIPELINE]: "const client = new RpcClient({ baseUrl, fetchImpl: fetch });\n" })).toEqual([`${PIPELINE}:1 ${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.fetch}`]);
+	});
+
+	it("isn't found for a type import, another module, a fetch another value holds, or a key, a type or a name of its own", () => {
+		const text =
+			'import type { Server } from "node:http";\nimport { join } from "node:path";\nawait client.fetch(url);\nconst ports = { fetch: send };\ntype TSend = typeof fetch;\n';
+		expect(usesIn({ [OTHER]: text })).toEqual([]);
+	});
+
+	it("names the adapters a baseline records for each primitive", () => {
+		const recorded = { [ADAPTER]: { [`${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.fetch}`]: 1 }, [OTHER]: { [`${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.fetch}`]: 2, "another finding": 1 } };
+		expect(ioAdaptersIn(recorded)).toBe(`${IO_PRIMITIVE.fetch} in ${[ADAPTER, OTHER].sort().join(", ")}`);
+	});
+});
+
+describe("a command a shell reads", () => {
+	const shellIn = (text: string): string[] =>
+		shellCommandFindings(new Map([[PIPELINE, ts.createSourceFile(PIPELINE, text, ts.ScriptTarget.Latest, true)]])).map(({ finding, line }) => `${line}: ${finding}`);
+
+	it("is found where a file imports exec or execSync, or states shell: true", () => {
+		const text = 'import { exec, execSync as run, spawn } from "node:child_process";\nspawn(command, { shell: true });\n';
+		expect(shellIn(text)).toEqual([`1: ${RUNS_THROUGH_A_SHELL}: imports exec`, `1: ${RUNS_THROUGH_A_SHELL}: imports execSync`, `2: ${RUNS_THROUGH_A_SHELL}: states shell: true`]);
+	});
+
+	it("isn't found for a command run as an executable and an argument array", () => {
+		expect(shellIn('import { execFileSync, spawn } from "child_process";\nexecFileSync("npm", ["link", name]);\nspawn(file, args, { detached: true });\n')).toEqual([]);
 	});
 });

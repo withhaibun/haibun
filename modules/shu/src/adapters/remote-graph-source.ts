@@ -11,7 +11,7 @@ import * as z from "zod";
 import { ClusteredQuadsSchema, type TCluster, type TClusteredQuads } from "@haibun/core/lib/quad-types.js";
 import type { TPeerCalls, TPeerGraphSource } from "../ports.js";
 
-type TRemoteGraphSourceConfig = { url: string; sign: TRequestSigner; calls: TPeerCalls; fetchImpl?: typeof fetch };
+type TRemoteGraphSourceConfig = { url: string; sign: TRequestSigner; calls: TPeerCalls; fetchImpl: typeof fetch };
 
 /** The principal a peer assigns this instance, as the step that names a connecting site returns it. */
 const NamedSiteSchema = z.object({ site: z.string().min(1) });

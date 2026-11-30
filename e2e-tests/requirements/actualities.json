@@ -636,6 +636,134 @@
 				}
 			}
 		},
+		"6942fdb9d040f330": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 36000,
+				"digest": {
+					"e2e-tests/requirements": "9879e4f210cd0887af9477b20f499ee65539ed8c8fab45b6915ec1291184b00b",
+					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
+					"modules/cli/src": "05e9c975981942d78fbfb35164ae0d92cf159d7c78ced633f3b8b8ffe9586da4",
+					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
+					"modules/core/src": "f3267a7d1012a8c1b511b30d51e1d9c17300f90b46ac1036242c0cd689d87003",
+					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
+					"modules/logic/waypoints": "a1be893537a9375430db811ea1015ffa83d7129e9fa199578c715086f521ba9a",
+					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
+					"modules/recorder/src": "3e8da166177b6ddfc78ca035e362db49f3ff50424de066bf22bd42f2b8717605",
+					"modules/shu/src": "64d63a950630031120367c84d6ad78ebc01f8e04de81a910b017e952cefb64db",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
+					"modules/web-accessibility-axe/src": "805d229d3d2411996fb72b1bb93fe142ce84cdf6670a17ad999c27a6fafe5126",
+					"modules/web-playwright/src": "82e01857417480660a206ed4ccc7ea39b9839bc12a15df4f7bcddde341ba87fb",
+					"modules/web-server-hono/src": "7f86e25080bdc34b99c9a666a6e8644f63088e624c86bd9587bc53cec003a02a"
+				}
+			},
+			"features": {
+				"/features/01-prose-and-steps.feature.ts": {
+					"text": "Prose and steps",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 26
+				},
+				"/features/02-authority.feature.ts": {
+					"text": "Capabilities authorize every call",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 59
+				},
+				"/features/03-wayfares.feature.ts": {
+					"text": "Waypoints and ensure",
+					"status": "passed",
+					"tookMs": 300,
+					"steps": 69
+				},
+				"/features/04-combinators.feature.ts": {
+					"text": "Combinators and quantifiers",
+					"status": "passed",
+					"tookMs": 200,
+					"steps": 65
+				},
+				"/features/05-goals.feature.ts": {
+					"text": "Goals over producer rules",
+					"status": "passed",
+					"tookMs": 1200,
+					"steps": 41
+				},
+				"/features/06-world-and-products.feature.ts": {
+					"text": "The world's data and a step's products",
+					"status": "passed",
+					"tookMs": 300,
+					"steps": 21
+				},
+				"/features/07-records.feature.ts": {
+					"text": "Records, events and actualities",
+					"status": "passed",
+					"tookMs": 1300,
+					"steps": 33
+				},
+				"/features/08-timing.feature.ts": {
+					"text": "Time and concurrent callers",
+					"status": "passed",
+					"tookMs": 500,
+					"steps": 19
+				},
+				"/features/09-surfaces.feature.ts": {
+					"text": "One path for every surface",
+					"status": "passed",
+					"tookMs": 600,
+					"steps": 76
+				},
+				"/features/10-cli.feature.ts": {
+					"text": "The command line",
+					"status": "passed",
+					"tookMs": 800,
+					"steps": 11
+				},
+				"/features/11-performance.feature.ts": {
+					"text": "Performance",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 7
+				},
+				"/features/12-conversations.feature.ts": {
+					"text": "Conversations as features",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 6
+				},
+				"/features/13-conjunctions.feature.ts": {
+					"text": "Conjunctions",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 18
+				},
+				"/features/14-model-loop.feature.ts": {
+					"text": "A model proposes lines and the engine proves them",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 10
+				},
+				"/features/15-combined-statements.feature.ts": {
+					"text": "Combined statements",
+					"status": "passed",
+					"tookMs": 300,
+					"steps": 44
+				},
+				"/features/16-class-expressions.feature.ts": {
+					"text": "Class expressions",
+					"status": "passed",
+					"tookMs": 29100,
+					"steps": 93
+				}
+			}
+		},
 		"9ba702fe7723667c": {
 			"filter": "",
 			"actuality": {
@@ -1276,6 +1404,134 @@
 				}
 			}
 		},
+		"e358feb5cb88d817": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 36400,
+				"digest": {
+					"e2e-tests/requirements": "76e8ab1db1b56c28538017d7b89bd7382791582d5d9c5aa10100f827dc9eef08",
+					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
+					"modules/cli/src": "b02487aa1ae28027946b135ddf95e483239f989736a557c8d3fd02b7d2b7a232",
+					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
+					"modules/core/src": "3af83a06bb34d45f1efaf00e55f20e652509fec9956249e2d4ee2105672fd4d1",
+					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
+					"modules/logic/waypoints": "a1be893537a9375430db811ea1015ffa83d7129e9fa199578c715086f521ba9a",
+					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
+					"modules/recorder/src": "3e8da166177b6ddfc78ca035e362db49f3ff50424de066bf22bd42f2b8717605",
+					"modules/shu/src": "64d63a950630031120367c84d6ad78ebc01f8e04de81a910b017e952cefb64db",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
+					"modules/web-accessibility-axe/src": "805d229d3d2411996fb72b1bb93fe142ce84cdf6670a17ad999c27a6fafe5126",
+					"modules/web-playwright/src": "82e01857417480660a206ed4ccc7ea39b9839bc12a15df4f7bcddde341ba87fb",
+					"modules/web-server-hono/src": "7f86e25080bdc34b99c9a666a6e8644f63088e624c86bd9587bc53cec003a02a"
+				}
+			},
+			"features": {
+				"/features/01-prose-and-steps.feature.ts": {
+					"text": "Prose and steps",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 26
+				},
+				"/features/02-authority.feature.ts": {
+					"text": "Capabilities authorize every call",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 59
+				},
+				"/features/03-wayfares.feature.ts": {
+					"text": "Waypoints and ensure",
+					"status": "passed",
+					"tookMs": 300,
+					"steps": 69
+				},
+				"/features/04-combinators.feature.ts": {
+					"text": "Combinators and quantifiers",
+					"status": "passed",
+					"tookMs": 200,
+					"steps": 65
+				},
+				"/features/05-goals.feature.ts": {
+					"text": "Goals over producer rules",
+					"status": "passed",
+					"tookMs": 1200,
+					"steps": 41
+				},
+				"/features/06-world-and-products.feature.ts": {
+					"text": "The world's data and a step's products",
+					"status": "passed",
+					"tookMs": 300,
+					"steps": 21
+				},
+				"/features/07-records.feature.ts": {
+					"text": "Records, events and actualities",
+					"status": "passed",
+					"tookMs": 1300,
+					"steps": 33
+				},
+				"/features/08-timing.feature.ts": {
+					"text": "Time and concurrent callers",
+					"status": "passed",
+					"tookMs": 500,
+					"steps": 19
+				},
+				"/features/09-surfaces.feature.ts": {
+					"text": "One path for every surface",
+					"status": "passed",
+					"tookMs": 600,
+					"steps": 76
+				},
+				"/features/10-cli.feature.ts": {
+					"text": "The command line",
+					"status": "passed",
+					"tookMs": 800,
+					"steps": 11
+				},
+				"/features/11-performance.feature.ts": {
+					"text": "Performance",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 7
+				},
+				"/features/12-conversations.feature.ts": {
+					"text": "Conversations as features",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 6
+				},
+				"/features/13-conjunctions.feature.ts": {
+					"text": "Conjunctions",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 18
+				},
+				"/features/14-model-loop.feature.ts": {
+					"text": "A model proposes lines and the engine proves them",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 10
+				},
+				"/features/15-combined-statements.feature.ts": {
+					"text": "Combined statements",
+					"status": "passed",
+					"tookMs": 300,
+					"steps": 44
+				},
+				"/features/16-class-expressions.feature.ts": {
+					"text": "Class expressions",
+					"status": "passed",
+					"tookMs": 29400,
+					"steps": 93
+				}
+			}
+		},
 		"e902bf4f079a4fff": {
 			"filter": "",
 			"actuality": {
@@ -1514,14 +1770,15 @@
 			"filter": "",
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
-				"status": "passed",
-				"tookMs": 36100,
+				"status": "failed",
+				"error": "0.10.1.2: note that the tests in \"@haibun/e2e-tests/once\" have changed (the step threw: Access to this API has been restricted. Use --allow-fs-write to manage permissions.; code=ERR_ACCESS_DENIED)",
+				"tookMs": 35100,
 				"digest": {
 					"e2e-tests/requirements": "d51ae2aeb434a852e28e9cd2edb173f2f8bca8406b47c7c169bb5a4ba61347ef",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
-					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
+					"modules/cli/src": "5f878eaaf49e4229f34778f6b84a428dacf97cd1d3a25dc5848bdac665d06697",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "a09c8757c76173d790be7ad07580701cf1918b5b9dd196654d2b09a858be50a8",
+					"modules/core/src": "0abf9c35b126a59571f534056589d3ac66ef21027ab30cb304ad9cb5c947f40c",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
@@ -1530,13 +1787,13 @@
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
 					"modules/recorder/src": "3e8da166177b6ddfc78ca035e362db49f3ff50424de066bf22bd42f2b8717605",
-					"modules/shu/src": "cedcf2a73d501cf94d2b7a8d5594b2b8fe7d023fcd263b97501ff680fc99ae89",
+					"modules/shu/src": "64d63a950630031120367c84d6ad78ebc01f8e04de81a910b017e952cefb64db",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/utils/src": "9858723462d1d5207467f4a105b09a266cf73882b379aae28f9be457dad643e5",
+					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
 					"modules/web-accessibility-axe/src": "805d229d3d2411996fb72b1bb93fe142ce84cdf6670a17ad999c27a6fafe5126",
 					"modules/web-playwright/src": "82e01857417480660a206ed4ccc7ea39b9839bc12a15df4f7bcddde341ba87fb",
-					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+					"modules/web-server-hono/src": "7f86e25080bdc34b99c9a666a6e8644f63088e624c86bd9587bc53cec003a02a"
 				}
 			},
 			"features": {
@@ -1579,7 +1836,7 @@
 				"/features/07-records.feature.ts": {
 					"text": "Records, events and actualities",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1200,
 					"steps": 33
 				},
 				"/features/08-timing.feature.ts": {
@@ -1596,9 +1853,10 @@
 				},
 				"/features/10-cli.feature.ts": {
 					"text": "The command line",
-					"status": "passed",
-					"tookMs": 800,
-					"steps": 11
+					"status": "failed",
+					"error": "0.10.1.2: note that the tests in \"@haibun/e2e-tests/once\" have changed (the step threw: Access to this API has been restricted. Use --allow-fs-write to manage permissions.; code=ERR_ACCESS_DENIED)",
+					"tookMs": 0,
+					"steps": 3
 				},
 				"/features/11-performance.feature.ts": {
 					"text": "Performance",
@@ -1627,13 +1885,13 @@
 				"/features/15-combined-statements.feature.ts": {
 					"text": "Combined statements",
 					"status": "passed",
-					"tookMs": 300,
+					"tookMs": 400,
 					"steps": 44
 				},
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 29200,
+					"tookMs": 29000,
 					"steps": 93
 				}
 			}

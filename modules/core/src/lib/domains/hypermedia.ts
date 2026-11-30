@@ -11,7 +11,6 @@
 import * as z from "zod";
 import {
 	edgeRanges,
-	edgeRel,
 	REL_CONTEXT,
 	LinkRelations,
 	BODY_LABEL,
@@ -24,6 +23,8 @@ import {
 	type TRel,
 	type THypermediaTopology,
 	PersistedVertexSchema,
+	edgeRelOf,
+	declaredEdgeRel,
 } from "./resources.js";
 import { ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
 import type { TSearchCondition } from "../steps/domains/quad-types.js";
@@ -151,7 +152,7 @@ export function searchableFields(domain: { schema: z.ZodType | undefined; topolo
 	const properties = Object.entries(domain.topology.properties).map(([field, def]) => ({ field, rel: relOf(def) }));
 	const edgeFields = Object.entries(topologyEdges(domain.topology))
 		.filter(([field]) => shape[field] !== undefined)
-		.map(([field, def]) => ({ field, rel: def.rel ?? edgeRel(field) }));
+		.map(([field, def]) => ({ field, rel: edgeRelOf(field, def) }));
 	const searched = [...properties, ...edgeFields].filter(
 		({ field, rel }) => rel !== undefined && SEARCHED_RELS.has(rel) && (shape[field] === undefined || isTextField(shape[field])),
 	);
@@ -518,8 +519,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>):
 
 		const edges: Record<string, TEdgeConcern> = {};
 		for (const [edgeField, edgeDef] of Object.entries(topologyEdges(topology))) {
-			const rel = edgeDef.rel ?? edgeRel(edgeField);
-			if (!rel) throw new Error(`persisted domain "${label}" edge "${edgeField}" doesn't have a rel: add it to EdgePredicates or give an explicit rel`);
+			const rel = declaredEdgeRel(label, edgeField, edgeDef);
 			if (!REL_CONTEXT[rel]) throw new Error(`persisted domain "${label}" edge "${edgeField}" has unknown rel "${rel}"`);
 			edges[edgeField] = {
 				term: fieldTermOf(topology, edgeField),
@@ -1362,7 +1362,7 @@ export function fieldTermOf(topology: THypermediaTopology, field: string): strin
 	if (property !== undefined) return fieldIri(topology, field, relOf(property), propertyIriOf(property));
 	const edge = topologyEdges(topology)[field];
 	if (edge === undefined) throw new Error(`${topology.persistedAs} doesn't declare the field ${field}. Name a field its topology declares.`);
-	return fieldIri(topology, field, edge.rel ?? edgeRel(field), edge.iri);
+	return fieldIri(topology, field, edgeRelOf(field, edge), edge.iri);
 }
 
 /** Returns the namespaces the terms of a type expand through, as the served context binds them: the standards core binds,
@@ -1486,7 +1486,7 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 			declareField(uri, linkRel, rel, undefined);
 		}
 		for (const [edge, edgeDef] of topology.edges === undefined ? [] : Object.entries(topology.edges)) {
-			const rel = edgeDef.rel ?? edgeRel(edge);
+			const rel = edgeRelOf(edge, edgeDef);
 			const uri = fieldTermOf(topology, edge);
 			put(edge, { "@id": uri, "@type": "@id" });
 			// The edge's subPropertyOf: the topology may declare it per-edge (the discourse rels do, subPropertyOf inReplyTo),

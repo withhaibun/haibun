@@ -4,6 +4,7 @@
  * prompter and event sink of the actuality it runs, the run of each config of a suite, the watch of its event loop, and
  * the hosts a supervisor calls.
  */
+import type { TGrants } from "./domains/permission.js";
 import type { ChildProcess } from "node:child_process";
 import type nodeFS from "node:fs";
 import type { getSteppers, TFileSystem } from "@haibun/core/lib/adapters/workspace-lib.js";
@@ -44,6 +45,18 @@ export type TCliPorts = {
 	events: TEventSink;
 	suite: TSuite;
 	eventLoop: typeof watchEventLoop;
+	permission: TPermission;
+};
+
+/** A run's permissions under Node's permission model (review C1): whether this process holds them, the code a run reads and the scratch it
+ *  writes, by the environment that names them, and a command line's process from `cwd` under `grants`, which returns its exit status. */
+export type TPermission = {
+	held(): boolean;
+	/** The flags of the permissions this process holds, as its command line states them. */
+	stated(): string[];
+	codeRoots(env: NodeJS.ProcessEnv): string[];
+	scratch(env: NodeJS.ProcessEnv): string[];
+	run(args: readonly string[], grants: TGrants, cwd: string, env: NodeJS.ProcessEnv): Promise<number>;
 };
 
 /** The runs of a suite's configs: a run of one config, by the arguments of its command line, from a directory, with each line of its

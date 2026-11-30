@@ -207,27 +207,27 @@
 			"actuality": {
 				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
 				"status": "passed",
-				"tookMs": 32900,
+				"tookMs": 33300,
 				"digest": {
 					"e2e-tests/shu-self-test": "0e7b9637f9a79e53a7fd8eacea83b49e6a3f05a06dc680adb573d75a32b4a5b7",
-					"modules/core/src": "dec6a8d3ad296f4c1dbd05fcfee2c2826b370c69f3d98ab42aa8d7b15b10112a",
+					"modules/core/src": "8d1830b051d0799f4c44f809ddddd877d6cdda5cf0ede565b82d6a401c5df72e",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "cedcf2a73d501cf94d2b7a8d5594b2b8fe7d023fcd263b97501ff680fc99ae89",
+					"modules/shu/src": "64d63a950630031120367c84d6ad78ebc01f8e04de81a910b017e952cefb64db",
 					"modules/shu/waypoints": "43c5ebc49c376d438f97abdfaf8d04fe41499471f5a953347c95c67db300a5d4",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/web-playwright/src": "82e01857417480660a206ed4ccc7ea39b9839bc12a15df4f7bcddde341ba87fb",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+					"modules/web-server-hono/src": "7f86e25080bdc34b99c9a666a6e8644f63088e624c86bd9587bc53cec003a02a"
 				}
 			},
 			"features": {
 				"/features/shu-self-test.feature.ts": {
 					"text": "Shu SPA Self-Test",
 					"status": "passed",
-					"tookMs": 32000,
+					"tookMs": 32400,
 					"steps": 758
 				},
 				"/features/z-post.feature.ts": {
