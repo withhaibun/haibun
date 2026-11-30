@@ -47,6 +47,12 @@ function flattenTestIds(ids: Record<string, unknown>): string[] {
  *  where one is named. */
 export const holdsTextOf = (target: string, expected: string, container?: string): string =>
 	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.text contains ${expected} within ${SETTLES_WITHIN}`;
+/** Waits until the element `target` names reads `expected` whole, a quoted text or a variable, within `container` where one is named. */
+export const readsTextOf = (target: string, expected: string, container?: string): string =>
+	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.text is ${expected} within ${SETTLES_WITHIN}`;
+/** Waits until the element `target` names reads other than `expected`, within `container` where one is named. */
+export const readsOtherThanOf = (target: string, expected: string, container?: string): string =>
+	`until ${container === undefined ? "" : `in ${container}, `}didn't variable ${target}.text is ${expected} within ${SETTLES_WITHIN}`;
 /** Waits until the element `target` names holds `text` among its words, within `container` where one is named. */
 export const holdsText = (target: string, text: string, container?: string): string => holdsTextOf(target, `"${text}"`, container);
 /** Waits until the element `target` names doesn't hold `expected`, a quoted text or a variable, within `container` where one is named. */
@@ -151,7 +157,7 @@ function encodeCompositeFieldLiteral(value: unknown): string {
 export const SETTLES_WITHIN = '"30s"';
 
 export function createStepUI(wp: WebPlaywright) {
-	const { waitFor, click, setValue, selectionOption, press, type: typeText } = withAction(wp);
+	const { waitFor, click, setValue, selectionOption, press } = withAction(wp);
 
 	/** Wait for the bar's pane to attach. The bar opens its pane from the address as the pane attaches, so once the pane's
 	 *  header is on the page, whether the bar is open is settled, and a check of it doesn't race the address. */
@@ -204,12 +210,11 @@ export function createStepUI(wp: WebPlaywright) {
 	/** Show the ask's settings: the session, the model, the tool calls and what a turn sends. */
 	const showChatSettings: TKirejiStep[] = [...enterAskMode, ...showPaneSettings(IDS.APP.SESSION_SELECT)];
 
-	/** Type a prompt into the Ask area's chat-input and submit. Keep curly braces out of the prompt when the reply
-	 *  feeds `matches`: its `{var}` interpolation breaks on a model echoing braces back. */
+	/** Enter a prompt into the Ask area's chat-input whole, as one input, and submit. Keep curly braces out of the prompt when the
+	 *  reply feeds `matches`: its `{var}` interpolation breaks on a model echoing braces back. */
 	function askExchange(prompt: string): TKirejiStep[] {
 		return [
-			click({ target: IDS.APP.CHAT_INPUT }),
-			typeText({ text: `"${prompt}"` }),
+			setValue({ what: `"${prompt}"`, field: IDS.APP.CHAT_INPUT }),
 			click({ target: IDS.APP.CHAT_SUBMIT }),
 			waitFor({ target: IDS.APP.CHAT_OUTPUT }),
 			// Text arriving is the turn's response. The session selector is always rendered, so its presence doesn't

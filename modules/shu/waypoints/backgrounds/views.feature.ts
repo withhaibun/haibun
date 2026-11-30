@@ -1,7 +1,22 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { CALL_OUTCOME, RAIL_EDGE_TITLE, RUN_LABEL, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
 import { graphNodeTestId, PANES, paneTestId, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { attributeMatches, carries, countsAtLeast, holdsText, holdsTextOf, inState, lacks, lacksText, lacksTextOf, shown, stateIs } from "@haibun/shu/test/step-ui.js";
+import {
+	attributeMatches,
+	carries,
+	countsAtLeast,
+	holdsText,
+	holdsTextOf,
+	inState,
+	lacks,
+	lacksText,
+	lacksTextOf,
+	readsOtherThanOf,
+	readsTextOf,
+	SETTLES_WITHIN,
+	shown,
+	stateIs,
+} from "@haibun/shu/test/step-ui.js";
 import { ROLE_NAMED, TARGET_EXACTLY, TARGET_MATCHING, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
@@ -29,20 +44,16 @@ const READING = testId(GRAPH.A11Y);
 /** The scene picker's option for a scene, by its name. */
 const SCENE_OFFERED = `${testId(GRAPH.SCENE_PICKER)}:has(option[value="{name}"])`;
 /** What an entry states of a node a focus or a preview dims. */
-/** A wayfare that presses a toggle of `view` that `selector` locates while it states `from`, and waits for it to state the
- *  other, stated as the waypoint `head`. A press that doesn't reach the toggle fails the wayfare. */
-const toggled = (wayfare: string, selector: string, from: boolean, head: string): string[] => [
-	wayfareHeading(`${wayfare}`),
-	`compose ${TARGET} as page-locator with ${selector}[aria-pressed="${from}"]`,
-	...inView(VIEW, `click ${TARGET}`),
-	`compose ${TARGET} as page-locator with ${selector}[aria-pressed="${!from}"]`,
-	...inView(VIEW, `wait for ${TARGET}`),
-	`waypoint ${head}`,
-];
+/** A wayfare that presses the toggle of `view` whose test id is `id` once it states `from` as `aria-pressed`, and waits for it to
+ *  state the other, stated as the waypoint `head`. A press that doesn't reach the toggle fails the wayfare. */
+const toggled = (wayfare: string, id: string, from: boolean, head: string): string[] =>
+	proved(wayfare, [byTestId(id), ...inView(VIEW, pressedIs(id, from)), ...inView(VIEW, `click ${id}`), ...inView(VIEW, pressedIs(id, !from))], head);
+/** Waits until the toggle whose test id is `id` states `pressed` as `aria-pressed`. */
+const pressedIs = (id: string, pressed: boolean): string => stateIs(id, SHU_ATTR.ARIA_PRESSED, String(pressed));
 /** The waypoints of a settings group, opened and closed by its icon on the graph's head. */
 const settingsGroup = (group: (typeof SETTINGS_GROUP)[keyof typeof SETTINGS_GROUP]): string[] => [
-	...toggled(`Open the graph's ${group} settings`, testId(GRAPH.SETTINGS[group]), false, views.openGraphSettings(VIEW, group)),
-	...toggled(`Close the graph's ${group} settings`, testId(GRAPH.SETTINGS[group]), true, views.closeGraphSettings(VIEW, group)),
+	...toggled(`Open the graph's ${group} settings`, GRAPH.SETTINGS[group], false, views.openGraphSettings(VIEW, group)),
+	...toggled(`Close the graph's ${group} settings`, GRAPH.SETTINGS[group], true, views.closeGraphSettings(VIEW, group)),
 ];
 
 /** The heads of shu's view waypoints, which a feature states and each waypoint below declares. */
@@ -164,6 +175,11 @@ const paneMatching = [
 	`compose ${TARGET} as page-test-id with ${TARGET_ORDINAL.first}${TARGET_MATCHING}${paneTestId("*{match}*")}`,
 	`set ${PANE_LABEL} as page-test-id to "${TARGET_ORDINAL.first}${SHU_TEST_IDS.COLUMN_PANE.LABEL}"`,
 ];
+/** The rail's head, which states the first row on screen, and the rail, which states its position as a scrollbar. */
+const FIRST_ROW = SHU_TEST_IDS.SCROLLBAR.POS_TOP;
+const RAIL = SHU_TEST_IDS.SCROLLBAR.RAIL;
+/** The control whose test id a waypoint passes as `{control}`, in the variable `TARGET`. */
+const CONTROL_NAMED = `compose ${TARGET} as page-test-id with {control}`;
 /** The document's screenshot at `position`, counted from 1, by the name its image takes, in the variable `TARGET`. */
 const screenshotNamed = (position: string): string => `compose ${TARGET} as page-role with img${ROLE_NAMED}${TARGET_EXACTLY}${screenshotLabel(position)}`;
 /** The screenshot a reader expanded, a dialog over the document. Its image is slotted into the dialog, outside the dialog's own
@@ -203,21 +219,21 @@ export const backgrounds: TKirejiExport = {
 		...proved("Run the last step form to its refusal", runLastStepForm(CALL_OUTCOME.error), views.runLastStepFormRefused()),
 		"A refused step, a step's result and a step's record offer why, which opens the proof actuality recorded for the step as frames in the axioms pane: each record of the proof with its line, its verdict and the actions that allowed it.",
 		wayfareHeading("Ask why"),
-		`compose ${TARGET} as page-locator with ${testId(SHU_TEST_IDS.WHY)} >> nth=-1`,
+		`set ${TARGET} as page-test-id to "${TARGET_ORDINAL.last}${SHU_TEST_IDS.WHY}"`,
 		...inView(VIEW, `click ${TARGET}`),
 		`compose ${TARGET} as page-locator with ${AXIOM_LINES} [role="option"][data-name^="${FRAME_KIND.individual} "] >> nth=0`,
 		`wait for ${TARGET}`,
 		`waypoint ${views.askWhy(VIEW)}`,
 
 		"A view's rail states the first row on screen at its head, which a reader reads as where the view is in the column.",
-		...within("Read the first row on screen", "{view}", `${testId(SHU_TEST_IDS.SCROLLBAR.POS_TOP)}:text-is("{row}")`, "wait for", views.showsRowFirst(VIEW, "{row}")),
-		...within("Read a later first row", "{view}", `${testId(SHU_TEST_IDS.SCROLLBAR.POS_TOP)}:not(:text-is("{row}"))`, "wait for", views.showsLaterRowFirst(VIEW, "{row}")),
+		...proved("Read the first row on screen", [byTestId(FIRST_ROW), ...inView(VIEW, readsTextOf(FIRST_ROW, '"{row}"'))], views.showsRowFirst(VIEW, "{row}")),
+		...proved("Read a later first row", [byTestId(FIRST_ROW), ...inView(VIEW, readsOtherThanOf(FIRST_ROW, '"{row}"'))], views.showsLaterRowFirst(VIEW, "{row}")),
 
 		"A row a view shows holds text a reader reads.",
 		...within("Read a row's text", "{view}", `:text("{text}")`, "wait for", views.showsRowContaining(VIEW, "{text}")),
 
 		"A rail states its position as a scrollbar does to assistive technology, and states its maximum only where the view shows its last row.",
-		...within("Read the rail's position", "{view}", `[role="scrollbar"][aria-valuenow="${RAIL_POSITION_MAX}"]`, "wait for", views.isAtItsEnd(VIEW)),
+		...proved("Read the rail's position", [byTestId(RAIL), ...inView(VIEW, stateIs(RAIL, SHU_ATTR.ARIA_VALUE_NOW, String(RAIL_POSITION_MAX)))], views.isAtItsEnd(VIEW)),
 
 		"A reader presses the rail's position glyphs to reach the column's first or last row.",
 		`${FEATURE_HEADING.wayfare}: Press the rail's start`,
@@ -234,7 +250,11 @@ export const backgrounds: TKirejiExport = {
 
 		"A view that follows the time cursor dims each row recorded after the cursor's moment, and a row's moment moves the cursor.",
 		...within("Read the dimmed rows", "{view}", `.${TIME_SYNC_CLASS.FUTURE}`, "wait for", views.dimsRowsPastCursor(VIEW)),
-		...within("Press a row's moment", "{view}", `${testId(SHU_TEST_IDS.TIME_CURSOR.MOMENT)} >> nth=0`, "click", views.moveCursorToFirstMoment(VIEW)),
+		...proved(
+			"Press a row's moment",
+			[`set ${TARGET} as page-test-id to "${TARGET_ORDINAL.first}${SHU_TEST_IDS.TIME_CURSOR.MOMENT}"`, ...inView(VIEW, `click ${TARGET}`)],
+			views.moveCursorToFirstMoment(VIEW),
+		),
 
 		"The document shows actuality's screenshots as tiles, each once the page has read its artifact. A reader expands one over the column, where it is captioned with the step that took it and the arrow keys move through actuality's screenshots.",
 		...proved("Read a screenshot", [screenshotNamed("{ordinal}"), ...inView(DOCUMENT, carries(TARGET, "src"))], views.documentShowsScreenshot("{ordinal}")),
@@ -252,8 +272,12 @@ export const backgrounds: TKirejiExport = {
 		...proved("Press the expanded screenshot", [EXPANDED_NAMED, ...inView(DOCUMENT, `click ${EXPANDED}`)], views.expandedScreenshotTakesAPress()),
 
 		"A view's controls show what a reader chose: the option a select holds, and whether a box is ticked.",
-		...within("Read a control's option", "{view}", `[data-testid="{control}"]:has(option[value="{value}"]:checked)`, "wait for", views.controlShows(VIEW, "{control}", "{value}")),
-		...within("Read a ticked control", "{view}", `[data-testid="{control}"]:checked`, "wait for", views.controlIsTicked(VIEW, "{control}")),
+		...proved(
+			"Read a control's option",
+			[CONTROL_NAMED, ...inView(VIEW, `until variable ${TARGET}.value is "{value}" within ${SETTLES_WITHIN}`)],
+			views.controlShows(VIEW, "{control}", "{value}"),
+		),
+		...proved("Read a ticked control", [CONTROL_NAMED, ...inView(VIEW, inState(TARGET, "checked", true))], views.controlIsTicked(VIEW, "{control}")),
 
 		"Every view shows in a column of the strip, which its address segment names. A press on a column's label makes it the active column, and its close control removes it from the strip.",
 		...proved("Read the active column", [byTestId(STRIP), attributeMatches(STRIP, SHU_ATTR.ACTIVE_PANE, "*{match}*")], views.columnIsActive("{match}")),
@@ -277,8 +301,8 @@ export const backgrounds: TKirejiExport = {
 		`waypoint ${views.openGraphAxioms(VIEW)}`,
 		...within("Read the axioms pane's line", PAGE, `${AXIOM_LINES} [data-name="{line}"][aria-selected="true"]`, "wait for", views.axiomsPaneIsOn("{line}")),
 		"A graph view's DL view draws the same nodes and edges with the axioms the ontology states of them: a class its superclasses, an edge its property's domain and range, and a record the type it asserts (∈) and the types the ontology entails (⊨ ∈). A node or an edge a reader chooses in it opens the frame that states it in the axioms pane.",
-		...toggled("Show a graph's DL view", testId(GRAPH.DL), false, views.showGraphDL(VIEW)),
-		...toggled("Put a graph's DL view away", testId(GRAPH.DL), true, views.putAwayGraphDL(VIEW)),
+		...toggled("Show a graph's DL view", GRAPH.DL, false, views.showGraphDL(VIEW)),
+		...toggled("Put a graph's DL view away", GRAPH.DL, true, views.putAwayGraphDL(VIEW)),
 		...inReading("Read a node's axiom", [NODE_NAMED, holdsText(NODE, "{axiom}")], views.graphNodeCarries(VIEW, "{id}", "{axiom}")),
 
 		"A graph view reads its graph as a document beside the picture: an entry for each node it draws, which names the node as its chip reads, opens it, and states the node active, dimmed or pinned as the picture shows it, the title of each box it draws around a group, and each lifeline a view built on actors draws. The document is busy while what the graph shows still changes.",
@@ -321,22 +345,22 @@ export const backgrounds: TKirejiExport = {
 		),
 
 		"A graph's head shows which of its toggles are on and which settings group is open, and a group's icon opens and closes its row of controls.",
-		...within("Read that a graph follows", "{view}", `${testId(GRAPH.FOLLOW)}[aria-pressed="true"]`, "wait for", views.graphFollows(VIEW)),
-		...within("Read that a graph doesn't follow", "{view}", `${testId(GRAPH.FOLLOW)}[aria-pressed="false"]`, "wait for", views.graphDoesntFollow(VIEW)),
+		...proved("Read that a graph follows", [byTestId(GRAPH.FOLLOW), ...inView(VIEW, pressedIs(GRAPH.FOLLOW, true))], views.graphFollows(VIEW)),
+		...proved("Read that a graph doesn't follow", [byTestId(GRAPH.FOLLOW), ...inView(VIEW, pressedIs(GRAPH.FOLLOW, false))], views.graphDoesntFollow(VIEW)),
 		...Object.values(SETTINGS_GROUP).flatMap(settingsGroup),
 
 		"A graph's scenes group saves the way the graph is set up under a name, offers each scene saved anywhere, and returns the graph to the one a reader picks. The graph states the scene it was returned to once the return lands.",
 		`${FEATURE_HEADING.wayfare}: Save a graph's scene`,
-		`compose ${TARGET} as page-locator with ${testId(GRAPH.SCENE_NAME)}`,
-		...inView(VIEW, `enter "{name}" into ${TARGET}`),
+		byTestId(GRAPH.SCENE_NAME),
+		...inView(VIEW, `enter "{name}" into ${GRAPH.SCENE_NAME}`),
 		...inView(VIEW, `click "${GRAPH.SCENE_SAVE}" by test id`),
 		`compose ${TARGET} as page-locator with ${SCENE_OFFERED}`,
 		...inView(VIEW, `wait for ${TARGET}`),
 		`waypoint ${views.saveGraphScene(VIEW, "{name}")}`,
 		...within("Read a scene a graph offers", "{view}", SCENE_OFFERED, "wait for", views.graphOffersScene(VIEW, "{name}")),
 		wayfareHeading("Return a graph to a scene"),
-		`compose ${TARGET} as page-locator with ${testId(GRAPH.SCENE_PICKER)}`,
-		...inView(VIEW, `enter "{name}" into ${TARGET}`),
+		byTestId(GRAPH.SCENE_PICKER),
+		...inView(VIEW, `enter "{name}" into ${GRAPH.SCENE_PICKER}`),
 		`compose ${TARGET} as page-locator with ${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}[${SHU_ATTR.SCENE}="{name}"]`,
 		...inView(VIEW, `wait for ${TARGET}`),
 		`waypoint ${views.returnGraphToScene(VIEW, "{name}")}`,
@@ -346,13 +370,13 @@ export const backgrounds: TKirejiExport = {
 		...proved("Read a ticked chip", [CHIP_NAMED, ...inView(VIEW, inState(TARGET, "checked", true))], views.graphChipIsTicked(VIEW, "{name}")),
 		...proved("Read an unticked chip", [CHIP_NAMED, ...inView(VIEW, inState(TARGET, "checked", false))], views.graphChipIsntTicked(VIEW, "{name}")),
 		...proved("Point at a chip", [CHIP_NAMED, ...inView(VIEW, `hover over ${TARGET}`)], views.pointAtGraphChip(VIEW, "{name}")),
-		...within("Point at the head", "{view}", testId(GRAPH.FIT), "hover over", views.pointAtGraphHead(VIEW)),
+		...proved("Point at the head", [byTestId(GRAPH.FIT), ...inView(VIEW, `hover over ${GRAPH.FIT}`)], views.pointAtGraphHead(VIEW)),
 
 		"A reader who scrolls back through the chat's history leaves its newest turn, and the control that states what arrived meanwhile returns them to it and hides once they are there.",
 		...within("Scroll the history back", PAGE, SHU_TAG.ACTIVITY_HISTORY, "scroll up a screen", views.readAnEarlierTurn()),
 		wayfareHeading("Read the newest turn"),
-		`compose ${TARGET} as page-locator with ${testId(SHU_TEST_IDS.APP.CHAT_ARRIVED)}`,
-		`wait until ${TARGET} is gone`,
+		byTestId(SHU_TEST_IDS.APP.CHAT_ARRIVED),
+		`wait until ${SHU_TEST_IDS.APP.CHAT_ARRIVED} is gone`,
 		`waypoint ${views.chatShowsItsNewestTurn()}`,
 	],
 };

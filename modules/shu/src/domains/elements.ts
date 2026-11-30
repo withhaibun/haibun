@@ -268,6 +268,8 @@ export const SHU_ATTR = {
 	CALL_OUTCOME: "data-outcome",
 	/** On the column strip: the key of its active pane (`activePane`), the column in which a reader acts. */
 	ACTIVE_PANE: "data-active-pane",
+	/** The WAI-ARIA value of a range, such as the position a rail states as a scrollbar. */
+	ARIA_VALUE_NOW: "aria-valuenow",
 	/** The WAI-ARIA state of an element whose content is changing, such as a step's form while its call runs. */
 	ARIA_BUSY: "aria-busy",
 } as const;
