@@ -18,7 +18,7 @@ import {
 	tapAction,
 	valueIs,
 } from "@haibun/shu/test/step-ui.js";
-import { roleTarget, TARGET_MATCHING, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
+import { CLICK_MODE, roleTarget, TARGET_MATCHING, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
@@ -128,10 +128,12 @@ export const views = {
 };
 
 /** The steps a wayfare runs on the locator it composes, each written before the locator but the scroll and the wait until gone. */
-type TOnTarget = "wait for" | "click" | "scroll up a screen" | "wait until gone";
+type TOnTarget = "wait for" | typeof CLICK_MODE.accessibility | "scroll up a screen" | "wait until gone";
+const activate = (target: string): string => `click ${target} using ${CLICK_MODE.accessibility}`;
 const onTarget = (step: TOnTarget): string => {
 	if (step === "scroll up a screen") return `scroll ${TARGET} up a screen`;
 	if (step === "wait until gone") return `wait until ${TARGET} is gone`;
+	if (step === CLICK_MODE.accessibility) return activate(TARGET);
 	return `${step} ${TARGET}`;
 };
 
@@ -326,12 +328,12 @@ export const backgrounds: TKirejiExport = {
 		...inReading("Read how many nodes a graph draws", [byTestId(GRAPH.NODE_LINE), countsAtLeast(GRAPH.NODE_LINE, "{count}")], views.graphListsNodes(VIEW, "{count}")),
 		...inReading("Show a graph's reading", [...inView(VIEW, `click "${GRAPH.READ}" by test id`), carries(GRAPH.A11Y, READING_SHOWN)], views.showGraphReading(VIEW)),
 		...inReading("Put a graph's reading away", [...inView(VIEW, `click "${GRAPH.READ}" by test id`), lacks(GRAPH.A11Y, READING_SHOWN)], views.putAwayGraphReading(VIEW)),
-		...inReading("Open a node from a graph's reading", [NODE_NAMED, `click ${NODE}`], views.openGraphNode(VIEW, "{id}")),
-		...inReading("Open an edge from a graph's reading", [EDGE_NAMED, `click ${TARGET}`], views.openGraphEdge(VIEW, "{source}", "{predicate}", "{target}")),
+		...inReading("Open a node from a graph's reading", [NODE_NAMED, activate(NODE)], views.openGraphNode(VIEW, "{id}")),
+		...inReading("Open an edge from a graph's reading", [EDGE_NAMED, activate(TARGET)], views.openGraphEdge(VIEW, "{source}", "{predicate}", "{target}")),
 		...inReading("Point at a node from a graph's reading", [NODE_NAMED, `hover over ${NODE}`], views.hoverGraphNode(VIEW, "{id}")),
-		...inReading("Open a node by its name", [NODE_BY_NAME, ...inView(VIEW, `click ${TARGET}`)], views.openGraphNodeNamed(VIEW, "{name}")),
+		...inReading("Open a node by its name", [NODE_BY_NAME, ...inView(VIEW, activate(TARGET))], views.openGraphNodeNamed(VIEW, "{name}")),
 		...inReading("Point at a node by its name", [NODE_BY_NAME, ...inView(VIEW, `hover over ${TARGET}`)], views.hoverGraphNodeNamed(VIEW, "{name}")),
-		...within("Open a graph's active node", "{view}", ACTIVE_ENTRY, "click", views.openActiveGraphNode(VIEW)),
+		...within("Open a graph's active node", "{view}", ACTIVE_ENTRY, CLICK_MODE.accessibility, views.openActiveGraphNode(VIEW)),
 		...inReading("Read a graph's active node", [NODE_NAMED, carries(NODE, SHU_ATTR.ARIA_CURRENT)], views.graphNodeIsActive(VIEW, "{id}")),
 		...within("Read that a graph doesn't show an active node", "{view}", ACTIVE_ENTRY, "wait until gone", views.graphHasNoActiveNode(VIEW)),
 		...inReading("Read a dimmed node", [NODE_NAMED, holdsText(NODE, DIMMED_STATE)], views.graphNodeIsDimmed(VIEW, "{id}")),
