@@ -18,7 +18,8 @@ import {
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { accessBound, writeBound } from "../../domains/capability-context.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
-import { UPDATED } from "../../records/derivations/record-edits.js";
+import { NAMED_INFORMATION_SHA256 } from "../../domains/content-address.js";
+import { revisionIdOf, UPDATED } from "../../records/derivations/record-edits.js";
 import { DRAFT, DraftSchema, draftDefinition, EDITS_DOMAINS, describeStoreEdits, WRITTEN, type TEditClock } from "../../test/store-edits-conformance.js";
 import type { TStoreLevels } from "../ports.js";
 import { newStoreChain, QuadStore } from "./quad-store.js";
@@ -60,5 +61,12 @@ describe("a type that states its edits or names its records from a text", () => 
 		expect(() => mapDefinitionsToDomains([shaped({}, { edits: { revisions: EDIT_REVISIONS.replaced } })])).toThrow(`doesn't hold ${UPDATED}`);
 		expect(() => mapDefinitionsToDomains([shaped({ text: z.string() }, { nameFrom: "text" })])).toThrow("name, which its text states");
 		expect(() => mapDefinitionsToDomains([shaped({ name: z.string() }, { nameFrom: "text" })])).toThrow("text, which names its records");
+	});
+
+	it("states a Revision's id as a content address regardless of the held fields' key order", () => {
+		const first = revisionIdOf({ label: DRAFT, id: "d1" }, { title: "First", generatedAtTime: WRITTEN });
+		const reordered = revisionIdOf({ label: DRAFT, id: "d1" }, { generatedAtTime: WRITTEN, title: "First" });
+		expect(first.startsWith(NAMED_INFORMATION_SHA256)).toBe(true);
+		expect(first).toBe(reordered);
 	});
 });

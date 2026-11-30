@@ -5,7 +5,7 @@
  * changes: the part's earlier fields, at the part's level, naming the part by `revisionOf`. Each store calls it in its one write, so
  * each path that edits a record, a step's, a page's call's and an inbound activity's, is stamped and kept alike.
  */
-import { contentHash } from "../../domains/content-address.js";
+import { contentAddress } from "../../domains/content-address.js";
 import { EDIT_REVISIONS, LinkRelations, REVISION_LABEL } from "../../domains/resources.js";
 import type { TRecordName } from "../domains/unit.js";
 import { EDGE_TARGET, type TPartDeclaration } from "./edge-declarations.js";
@@ -28,9 +28,9 @@ export type TEditReads<T extends { part: TPart }> = {
 	at: () => string;
 };
 
-/** The id of the Revision of a part's earlier fields: the digest of the part's name and the fields, so a write that states the same
- *  earlier fields again names the same Revision. */
-export const revisionIdOf = (part: TRecordName, held: Readonly<Record<string, unknown>>): string => contentHash(JSON.stringify({ label: part.label, id: part.id, held }));
+/** The id of the Revision of a part's earlier fields: the content address of the part's name and its canonical fields, so a write that states the same
+ *  earlier fields again names the same Revision regardless of key order. */
+export const revisionIdOf = (part: TRecordName, held: Readonly<Record<string, unknown>>): string => contentAddress(REVISION_LABEL, [part.label, part.id, held]);
 
 /** Whether a part is the record's own part. */
 const namesRecord = (part: TRecordName, record: TRecordName): boolean => part.label === record.label && part.id === record.id;

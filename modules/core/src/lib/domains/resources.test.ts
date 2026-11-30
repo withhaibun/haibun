@@ -1,5 +1,6 @@
 import { referenceTo } from "../records/domains/unit.js";
 import { describe, it, expect } from "vitest";
+import { NAMED_INFORMATION_SHA256 } from "./content-address.js";
 import { errorDetail } from "./util.js";
 import {
 	type TAnchorSource,
@@ -793,6 +794,9 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 	it("anchors a part of one text again as the same SpecificResource, and a part of an edited text as another", async () => {
 		const store = await holdingDoc();
 		const first = await writeAnnotation(store, noLinkVocabulary, written, note);
+		expect(first.specificResourceId.startsWith(NAMED_INFORMATION_SHA256)).toBe(true);
+		const selectorId = String(await edgeOf(store, SPECIFIC_RESOURCE_LABEL, first.specificResourceId, LinkRelations.HAS_SELECTOR.rel));
+		expect(selectorId.startsWith(NAMED_INFORMATION_SHA256)).toBe(true);
 		const again = await writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.2") }, note);
 		expect(again.specificResourceId).toBe(first.specificResourceId);
 		await store.merge({ ...DOC, content: "Here is a passage of the document, edited." });

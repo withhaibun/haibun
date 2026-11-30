@@ -16,6 +16,7 @@
  * The model follows JSON-LD, ActivityStreams and RDF. A node label is a local handle. `type` is the RDF class URI that
  * JSON-LD emits. `id` is the IRI.
  */
+import { contentAddress } from "./content-address.js";
 import { itemAt } from "./item-at.js";
 import { stripTrailingSlash } from "./local-origin.js";
 import {
@@ -1656,19 +1657,13 @@ const selectorOf = (part: TPart): { label: string; fields: Record<string, string
 				reads: part.exact,
 			};
 
-/** Returns the hex SHA-256 digest of a text, through the Web Crypto API that both Node and a page hold. */
-async function digestOf(text: string): Promise<string> {
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 /** Anchors a part inside `source`, the Body whose text the part quotes, in one unit: a SpecificResource that names the Body and the
  *  digest of its forms as the writer read them, and owns the selector that locates the part. The store refuses an anchor whose
  *  digest differs from the Body it holds. A quote's optional prefix and suffix let a short or repeated quote resolve
  *  to one occurrence. Returns the ids it wrote and the selector's type. A Note's oa:hasTarget (anchor) or oa:hasBody linksTo
  *  (cross-reference) points at the SpecificResource. The selector id lets a caller that owns the anchor retract the pair. `label`
  *  is the name a reader gave this part where it was referenced, so it reads as more than its selector, and `generatedBy` names the
- *  record that generated the anchor, such as the reading of a text. Both ids are the digest of what the anchor states, its source's
+ *  record that generated the anchor, such as the reading of a text. Both ids are content addresses of what the anchor states, its source's
  *  digest among it, so anchoring the same part of the same text again writes the same records, and anchoring it after an edit of
  *  the source writes a new anchor beside the stale one. */
 export async function anchorPart(
@@ -1678,7 +1673,7 @@ export async function anchorPart(
 	stated?: { label?: string; generatedBy?: TRecordName },
 ): Promise<{ specificResourceId: string; selectorId: string; selectorLabel: string }> {
 	const selector = selectorOf(part);
-	// An anchor reads as the part it represents. Its id is a digest. Resolving the title through its selector is a hop through
+	// An anchor reads as the part it represents. Its id is a content address. Resolving the title through its selector is a hop through
 	// a second proxy, and that hop ends at the id. A node without a label reads as that string.
 	const anchor = {
 		label: stated?.label ?? selector.reads,
@@ -1686,8 +1681,8 @@ export async function anchorPart(
 		[SOURCE_DIGEST]: source.digest,
 		...(stated?.generatedBy === undefined ? {} : { [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(stated.generatedBy.label, stated.generatedBy.id) }),
 	};
-	const specificResourceId = await digestOf(JSON.stringify([anchor, selector.label, selector.fields]));
-	const selectorId = `${specificResourceId}-selector`;
+	const specificResourceId = contentAddress(SPECIFIC_RESOURCE_LABEL, [anchor, selector.label, selector.fields]);
+	const selectorId = contentAddress(selector.label, [specificResourceId, selector.fields]);
 	await store.merge({
 		"@type": SPECIFIC_RESOURCE_LABEL,
 		id: specificResourceId,
