@@ -16,7 +16,15 @@ export function threadOrdered<T extends TThreaded>(records: readonly T[]): T[] {
 	const byId = new Map(records.map((record) => [record.id, record]));
 	const ancestors = new Map(records.map((record) => [record.id, ancestorsOf(record.id, byId)]));
 	const ancestorsOfId = (id: string): Set<string> => valueAt(ancestors, id, "the ancestors of a record");
-	const inSink = (id: string): boolean => [...ancestorsOfId(id)].every((ancestor) => ancestorsOfId(ancestor).has(id));
+	// Whether a record lies in a sink component, read once for each record, since the head of each of its descendants reads it again.
+	const sinks = new Map<string, boolean>();
+	const inSink = (id: string): boolean => {
+		const known = sinks.get(id);
+		if (known !== undefined) return known;
+		const sink = [...ancestorsOfId(id)].every((ancestor) => ancestorsOfId(ancestor).has(id));
+		sinks.set(id, sink);
+		return sink;
+	};
 	const older = (a: T, b: T): number => compareHeld(a.time, b.time) || compareHeld(a.id, b.id);
 	const headOf = new Map(
 		records.map((record) => {
@@ -34,9 +42,11 @@ export function threadOrdered<T extends TThreaded>(records: readonly T[]): T[] {
 		const head = headIdOf(record);
 		if (!latest.has(head) || compareHeld(record.time, latest.get(head)) > 0) latest.set(head, record.time);
 	}
-	const threadOf = (record: T) => ({ head: headIdOf(record), latest: latest.get(headIdOf(record)) });
+	// Each record's thread, read once before the sort compares records.
+	const threadOf = new Map(records.map((record) => [record.id, { head: headIdOf(record), latest: latest.get(headIdOf(record)) }] as const));
+	const thread = (record: T) => valueAt(threadOf, record.id, "the thread of a record");
 	return [...records].sort((a, b) => {
-		const [ta, tb] = [threadOf(a), threadOf(b)];
+		const [ta, tb] = [thread(a), thread(b)];
 		return compareHeld(tb.latest, ta.latest) || compareHeld(ta.head, tb.head) || older(a, b);
 	});
 }
