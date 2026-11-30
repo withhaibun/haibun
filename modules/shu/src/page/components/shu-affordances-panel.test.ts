@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ShuAffordancesPanel } from "./shu-affordances-panel.js";
-import { installConduit } from "../root.js";
-import { TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { installConduit, pagePreferences } from "../root.js";
+import { clearStoredFields, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { installCarriedEventStream } from "../root.js";
 import { type TEvent } from "../ports.js";
 import * as PageHash from "../controllers/hash-controller.js";
@@ -69,6 +69,7 @@ describe("shu-affordances-panel", () => {
 	beforeEach(() => {
 		document.body.innerHTML = "";
 		handle = setupShuTest();
+		clearStoredFields(SHU_TAG.AFFORDANCES_PANEL);
 		provideLayout();
 		// The view hash holds the deep link, which is module state: clear it the way the app does, or one test's
 		// open goal is the next one's starting point.
@@ -100,16 +101,24 @@ describe("shu-affordances-panel", () => {
 		panel.products = offered;
 		await applied(panel);
 		const section = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.AFFORDANCES.CHAIN}"]`);
-		expect(section?.querySelector("summary")?.textContent).toContain("1 findings");
+		expect(section?.querySelector("summary")?.textContent).toBe("Domain chain (1)");
 		expect(panel.querySelector(SHU_TAG.DOMAIN_CHAIN_VIEW), "the chain isn't held while its section is closed").toBeNull();
 		if (!section) throw new Error("the panel doesn't show the chain's section");
 		section.open = true;
 		section.dispatchEvent(new Event("toggle"));
+		await applied(panel);
 		const chain = panel.querySelector<ShuDomainChainView>(SHU_TAG.DOMAIN_CHAIN_VIEW);
 		expect(chain?.products, "the chain draws the affordances the panel read").toEqual(offered);
-		section.open = false;
-		section.dispatchEvent(new Event("toggle"));
-		expect(panel.querySelector(SHU_TAG.DOMAIN_CHAIN_VIEW)).toBeNull();
+		pagePreferences().flush();
+		panel.remove();
+		const reopened = await offeredPanel(offered);
+		expect(reopened.querySelector<ShuDomainChainView>(SHU_TAG.DOMAIN_CHAIN_VIEW)?.products, "the stored open section mounts its chain again").toEqual(offered);
+		const reopenedSection = reopened.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.AFFORDANCES.CHAIN}"]`);
+		if (!reopenedSection) throw new Error("the reopened panel doesn't show the chain's section");
+		reopenedSection.open = false;
+		reopenedSection.dispatchEvent(new Event("toggle"));
+		await applied(reopened);
+		expect(reopened.querySelector(SHU_TAG.DOMAIN_CHAIN_VIEW)).toBeNull();
 	});
 
 	it("renders a proved goal with every fact that proves it", async () => {
@@ -244,10 +253,11 @@ describe("shu-affordances-panel", () => {
 
 	it("re-rendering after a new affordances snapshot preserves <details> open state", async () => {
 		const panel = await offeredPanel({ goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: ["fact-x"], plans: [] } }] });
-		const explain = panel.shadowRoot?.querySelector('details[data-key="explanation"]') as HTMLDetailsElement | null;
+		const explain = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.AFFORDANCES.READING}"]`);
 		expect(explain).toBeTruthy();
 		if (!explain) throw new Error("unreachable");
 		explain.open = true;
+		explain.dispatchEvent(new Event("toggle"));
 		panel.products = snapshot({
 			goals: [
 				{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: ["fact-x"], plans: [] } },
@@ -255,12 +265,12 @@ describe("shu-affordances-panel", () => {
 			],
 		});
 		await applied(panel);
-		const explainAfter = panel.shadowRoot?.querySelector('details[data-key="explanation"]') as HTMLDetailsElement | null;
+		const explainAfter = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.AFFORDANCES.READING}"]`);
 		expect(explainAfter?.open).toBe(true);
 		expect(panel.shadowRoot?.innerHTML).toContain("fact-y");
 	});
 
-	it("re-rendering preserves open state on a composite-binding tree", async () => {
+	it("keeps composite bindings distinct and restores a closed binding after remounting", async () => {
 		const compositePlan: TOfferedPlan = {
 			steps: [{ stepperName: "Report", stepName: "issue", produces: "report" }],
 			bindings: [
@@ -272,6 +282,11 @@ describe("shu-affordances-panel", () => {
 						{ fieldName: "subject", fieldDomain: "", fieldType: "string", optional: false, kind: "argument" },
 					],
 				},
+				{
+					kind: "composite",
+					domain: "report",
+					fields: [{ fieldName: "issuer", fieldDomain: "issuer-vertex", fieldType: "object", optional: false, kind: "fact", factId: "fact-2" }],
+				},
 			],
 		};
 		const panel = await offeredPanel({
@@ -279,16 +294,27 @@ describe("shu-affordances-panel", () => {
 		});
 		(panel.shadowRoot?.querySelector('button[data-testid="goal-report-toggle"]') as HTMLButtonElement | null)?.click();
 		await applied(panel);
-		const composite = panel.shadowRoot?.querySelector<HTMLDetailsElement>('details[data-key="composite:report"]');
+		const composite = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.AFFORDANCES.BINDING}"]`);
 		expect(composite).toBeTruthy();
 		if (!composite) throw new Error("unreachable");
-		composite.open = true;
+		expect(composite.open).toBe(true);
+		composite.open = false;
+		composite.dispatchEvent(new Event("toggle"));
 		panel.products = snapshot({
 			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [compositePlan] } }],
 		});
 		await applied(panel);
-		const after = panel.shadowRoot?.querySelector<HTMLDetailsElement>('details[data-key="composite:report"]');
-		expect(after?.open).toBe(true);
+		const after = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.AFFORDANCES.BINDING}"]`);
+		expect(after?.open).toBe(false);
+		pagePreferences().flush();
+		panel.remove();
+		const reopened = await offeredPanel({
+			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [compositePlan] } }],
+		});
+		const states = [...(reopened.shadowRoot?.querySelectorAll<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.AFFORDANCES.BINDING}"]`) ?? [])].map(
+			(binding) => binding.open,
+		);
+		expect(states).toEqual([false, true]);
 	});
 
 	it("a proved goal that still has plans renders BOTH the existing-fact summary AND a Run-again section", async () => {

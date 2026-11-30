@@ -9,6 +9,8 @@ export type TChatRole = z.infer<typeof ChatRoleSchema>;
 /** What the page's search is called when the reader hasn't selected a record or type. */
 export const NOTHING_SELECTED_LABEL = "All";
 
+export const VIEW_READING_LABEL = "How to read this";
+
 /** How many occurrences the browser holds between batches, and so the most a batch of them holds. The size is fixed, so
  *  the buffer doesn't grow while a batch is in flight. */
 export const CLIENT_RING = 240;

@@ -126,6 +126,13 @@ export const PermissionsSchema = z.object({ principalsOpen: z.boolean(), actions
 
 export const DomainChainViewSchema = z.object({ explanationOpen: z.boolean(), findingsOpen: z.boolean() });
 export const ChatMessageViewSchema = z.object({ contextOpen: z.boolean(), callsOpen: z.boolean() });
+export const AffordancesPanelSchema = z.object({
+	openGoal: z.string().optional(),
+	openWaypoint: z.string().optional(),
+	explanationOpen: z.boolean(),
+	chainOpen: z.boolean(),
+	closedBindings: z.array(z.string()),
+});
 
 export const PageKeySchema = z.object({
 	/** The page's key as a did:key: the key to which a holder delegates. */

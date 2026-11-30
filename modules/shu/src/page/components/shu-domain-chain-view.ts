@@ -12,7 +12,7 @@ import { html, css, type TemplateResult } from "lit";
 import { disclosure, shuBaseStyles } from "./styles.js";
 import { producingStepOf, projectDomainChain, waypointNodeId, type TAffordancesSnapshot } from "../derivations/project-domain-chain.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
-import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG } from "../../domains/elements.js";
+import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG, VIEW_READING_LABEL } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { deepLinkOf, followDeepLink, openRef, paneHref } from "./ref-navigation.js";
@@ -137,7 +137,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 			<div class="header"><h3>Domain chain</h3></div>
 			${disclosure(
 				SHU_TEST_IDS.DOMAIN_CHAIN.READING,
-				"How to read this",
+				VIEW_READING_LABEL,
 				html`<p>Domains, waypoints and asserted facts are nodes; the steps that take and return them are edges, labelled by the step. A ⚷ on a step means it needs a capability that has not been granted.</p>
 				<p>A node's type is its verdict: satisfied, a fact exists; reachable, a path reaches it; unreachable or refused, the resolver's findings. The filter's type chips show and hide each verdict, and its property chips each step.</p>
 				<p>Open a domain or waypoint to see it in the affordances panel. Open a fact instance to see the step that produced it.</p>`,

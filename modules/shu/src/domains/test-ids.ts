@@ -389,7 +389,14 @@ export const SHU_TEST_IDS = {
 		EVALUATE: "graph-source-evaluate",
 		VERDICT: "graph-source-verdict",
 	},
-	AFFORDANCES: { ROOT: "shu-affordances", GOALS_LIST: "affordances-goals", EMPTY: "affordances-empty", CHAIN: "affordances-chain" },
+	AFFORDANCES: {
+		ROOT: "shu-affordances",
+		GOALS_LIST: "affordances-goals",
+		EMPTY: "affordances-empty",
+		CHAIN: "affordances-chain",
+		READING: "affordances-reading",
+		BINDING: "affordances-binding",
+	},
 	DOMAIN_CHAIN: {
 		ROOT: "shu-domain-chain",
 		GRAPH: "domain-chain-graph",

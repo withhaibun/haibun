@@ -7,8 +7,7 @@
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import * as z from "zod";
-import { SHU_CARD_CSS, SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
+import { disclosure, SHU_CARD_CSS, SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { applicableSteps } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -17,7 +16,8 @@ import { ShownApplicableStepsSchema, type TApplicableSteps, type TBinding, type 
 import { VERDICT, isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG } from "../../domains/elements.js";
+import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG, VIEW_READING_LABEL } from "../../domains/elements.js";
+import { AffordancesPanelSchema } from "../../domains/schemas.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
@@ -46,8 +46,6 @@ import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 const REFRESH = "refresh";
 
 type TGoalAffordance = TApplicableSteps["goals"][number];
-
-const ShuAffordancesPanelSchema = z.object({ openGoal: z.string().optional(), openWaypoint: z.string().optional() });
 
 /** The words before the links to the facts that satisfy a goal. */
 const ALREADY_ASSERTED = "already asserted: ";
@@ -88,7 +86,9 @@ const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
 	presenter.setQuads(quads, clusters);
 };
 
-export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSchema> {
+export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchema> {
+	static override persistFields = ["explanationOpen", "chainOpen", "closedBindings"];
+
 	/** The affordances the panel shows: read from actuality, or given as a step's products. */
 	readonly #affordances = new LoadController<TApplicableSteps>(this, async () => {
 		const asOf = this.getAttribute("as-of");
@@ -123,7 +123,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 	private lastScrolledWaypoint: string | undefined = undefined;
 	constructor() {
 		const { goal, waypoint } = normalizeSelection(PageHash.hashParam(AFF_GOAL_PARAM), PageHash.hashParam(AFF_WAYPOINT_PARAM), undefined, undefined);
-		super(ShuAffordancesPanelSchema, { openGoal: goal, openWaypoint: waypoint });
+		super(AffordancesPanelSchema, { openGoal: goal, openWaypoint: waypoint, explanationOpen: false, chainOpen: false, closedBindings: [] });
 	}
 
 	protected override onConnected(): void {
@@ -282,11 +282,11 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 				<button class="start-path" data-testid=${`start-path-${this.goalDomainAt(goalIdx)}-${pathIdx}`} data-goal-idx=${goalIdx} data-path-idx=${pathIdx} title=${`Open the first step (${firstStepLabel}) in the actions bar`} @click=${(): void => this.startPath(path)}>Start this path</button>
 			</div>
 			<ol class="plan-steps">${path.steps.map((s) => html`<li>${stepRef(stepMethodName(s.stepperName, s.stepName))}${s.gwta ? html`, ${s.gwta}` : ""}</li>`)}</ol>
-			${path.bindings.length > 0 ? this.renderBindingsTpl(path.bindings) : ""}
+			${path.bindings.length > 0 ? this.renderBindingsTpl(path.bindings, [this.goalDomainAt(goalIdx), JSON.stringify(path.steps.map((step) => stepMethodName(step.stepperName, step.stepName)))]) : ""}
 		</div>`;
 	}
 
-	private renderBindingsTpl(bindings: TBinding[]): TemplateResult {
+	private renderBindingsTpl(bindings: TBinding[], path: readonly string[]): TemplateResult {
 		return html`<div class="bindings">inputs: ${bindings.map((b, i) => {
 			if (typeof b.domain !== "string") throw new Error(`shu-affordances-panel: binding[${i}] doesn't have a domain. Got: ${JSON.stringify(b)}`);
 			const sep = i > 0 ? html`, ` : "";
@@ -294,7 +294,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 				if (typeof b.factId !== "string") throw new Error(`shu-affordances-panel: fact-binding[${i}] (domain ${b.domain}) doesn't have a factId. Got: ${JSON.stringify(b)}`);
 				return html`${sep}<span class="binding-fact">${domainRef(b.domain)}#${unsafeHTML(factIdRef(b.factId))}</span>`;
 			}
-			if (b.kind === "composite") return html`${sep}${this.renderCompositeBindingTpl(b.domain, b.fields)}`;
+			if (b.kind === "composite") return html`${sep}${this.renderCompositeBindingTpl(b.domain, b.fields, [...path, String(i)])}`;
 			return html`${sep}<span class="binding-arg">${domainRef(b.domain)} (you supply)</span>`;
 		})}</div>`;
 	}
@@ -306,19 +306,26 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 	}
 
 	/** Render a composite binding as a nested tree of per-field bindings. Field bindings can recurse into further composites (via topology.ranges chains). Fact / argument leaves render with the same vocabulary as flat bindings, "✓ existing fact" vs "(you supply)" at every level. */
-	private renderCompositeBindingTpl(domain: TDomainKey, fields: TFieldBinding[]): TemplateResult {
-		const detailsKey = `composite:${domain}`;
-		return html`<details class="composite-binding" open data-key=${detailsKey}><summary><span class="binding-composite">${domainRef(domain)}</span></summary><ul class="composite-fields">${fields.map(
-			(f) => {
+	private renderCompositeBindingTpl(domain: TDomainKey, fields: TFieldBinding[], path: readonly string[]): TemplateResult {
+		const key = JSON.stringify([...path, domain]);
+		return html`<div class="composite-binding">${disclosure(
+			SHU_TEST_IDS.AFFORDANCES.BINDING,
+			html`<span class="binding-composite">${domainRef(domain)}</span>`,
+			html`<ul class="composite-fields">${fields.map((f) => {
 				const typeLabel = f.fieldDomain || f.fieldType || "value";
 				const optionalMark = f.optional ? "?" : "";
 				const domainSuffix = html`<span class="field-domain">: ${typeLabel}${optionalMark}</span>`;
 				if (f.kind === "fact") return html`<li><span class="field-name">${f.fieldName}</span>${domainSuffix} ${unsafeHTML(factIdRef(f.factId))}</li>`;
 				if (f.kind === "composite")
-					return html`<li><span class="field-name">${f.fieldName}</span>${domainSuffix} ${this.renderCompositeBindingTpl(f.fieldDomain || domain, f.fields)}</li>`;
+					return html`<li><span class="field-name">${f.fieldName}</span>${domainSuffix} ${this.renderCompositeBindingTpl(f.fieldDomain || domain, f.fields, [...path, domain, f.fieldName])}</li>`;
 				return html`<li><span class="field-name">${f.fieldName}</span>${domainSuffix} <code class="binding-arg">(you supply)</code></li>`;
+			})}</ul>`,
+			!this.state.closedBindings.includes(key),
+			{
+				count: fields.length,
+				onToggle: (open) => this.setState({ closedBindings: open ? this.state.closedBindings.filter((closed) => closed !== key) : [...this.state.closedBindings, key] }),
 			},
-		)}</ul></details>`;
+		)}</div>`;
 	}
 
 	private renderWaypointEntryTpl(w: TWaypointEntry): TemplateResult {
@@ -344,9 +351,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 		:host { display: block; padding: var(--shu-space-5); }
 		h3 { margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg-muted); }
 		.section-header { display: flex; justify-content: space-between; align-items: baseline; margin: var(--shu-space-5) 0 var(--shu-space-3); }
-		.explanation { margin-bottom: var(--shu-space-5); padding: var(--shu-space-4); background: var(--shu-bg-soft); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); }
 		::slotted([slot="domain-chain"]) { display: block; height: 60vh; }
-		.explanation summary { cursor: pointer; }
 		.explanation-body { padding: var(--shu-space-3) 0; }
 		.explanation-body p { margin: var(--shu-space-2) 0; }
 		.explanation-body ul { margin: var(--shu-space-2) 0; padding-left: var(--shu-space-6); }
@@ -382,7 +387,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 		.binding-arg, .wp-pending .wp-state { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
 		.binding-composite { background: var(--shu-pred-soft); color: var(--shu-pred); }
 		.composite-binding { display: inline-block; margin: 0 var(--shu-space-2); }
-		.composite-binding > summary { cursor: pointer; }
+		.composite-binding > .shu-disclosure { margin: 0; }
 		.composite-fields { margin: var(--shu-space-2) 0 var(--shu-space-2) var(--shu-space-6); padding: 0; list-style: disc; color: var(--shu-fg-muted); }
 		.composite-fields li { margin: var(--shu-space-1) 0; }
 		.field-name { font-weight: 500; }
@@ -411,23 +416,26 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 		const waypointsCopySource = JSON.stringify(waypoints, null, 2);
 		return html`
 			${this.affordances ? unsafeHTML(this.emitHypermediaScript({ "@type": "goal-affordances", ...this.affordances })) : ""}
-			<details class="explanation" data-key="explanation">
-				<summary>How this panel is computed</summary>
-				<div class="explanation-body">
+			${disclosure(
+				SHU_TEST_IDS.AFFORDANCES.READING,
+				VIEW_READING_LABEL,
+				html`<div class="explanation-body">
 					<p>This view is a projection over the loaded steppers, registered domains, and the facts actuality holds.</p>
 					<ul>
 						<li><strong>Goals</strong> are the domains some step can produce. For each, the resolver reports one of: <em>satisfied</em> (a fact already exists), <em>reachable</em> (one or more paths exist from the current state, pick one to start), <em>unreachable</em> (a producer chain doesn't reach it), or <em>refused</em> (the resolver can't determine one without more information).</li>
 						<li>Clicking a step or <em>Start this path</em> opens the first step in the actions bar so you can supply any inputs and run it. Subsequent steps in a path become reachable through normal affordances after each step asserts its fact.</li>
 					</ul>
-				</div>
-			</details>
+				</div>`,
+				this.state.explanationOpen,
+				{ onToggle: (explanationOpen) => this.setState({ explanationOpen }) },
+			)}
 			${this.renderAsOfBannerTpl()}
 			${
 				shown
-					? html`<details class="explanation" data-key="chain" data-testid=${SHU_TEST_IDS.AFFORDANCES.CHAIN} @toggle=${this.onChainToggle}>
-							<summary>Domain chain${this.affordances && this.affordances.findings.length > 0 ? ` (${this.affordances.findings.length} findings)` : ""}</summary>
-							<slot name=${CHAIN_SLOT}></slot>
-						</details>`
+					? disclosure(SHU_TEST_IDS.AFFORDANCES.CHAIN, "Domain chain", html`<slot name=${CHAIN_SLOT}></slot>`, this.state.chainOpen, {
+							count: this.affordances?.findings.length,
+							onToggle: (chainOpen) => this.setState({ chainOpen }),
+						})
 					: ""
 			}
 			${this.#affordances.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Loading affordances`, this.#affordances), pending: () => nothing, completed: () => nothing })}
@@ -461,15 +469,15 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 
 	/** The domain chain shows while its section is open: the panel holds the chain's view in its light DOM, where the chain's
 	 *  graph presenter reaches the page's camera, gives it the affordances the panel reads, and removes it as the section closes. */
-	private onChainToggle = (e: Event): void => {
+	private syncChain(): void {
 		const held = this.chainView();
-		if (!(e.target as HTMLDetailsElement).open) return held?.remove();
+		if (!this.state.chainOpen || !this.#affordances.completed) return held?.remove();
 		if (held !== null) return;
 		const chain = new ShuDomainChainView();
 		chain.slot = CHAIN_SLOT;
 		this.append(chain);
 		this.feedChain();
-	};
+	}
 
 	/** The domain chain's view, while its section is open. */
 	private chainView(): ShuDomainChainView | null {
@@ -513,6 +521,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 
 	protected updated(_changedProperties: PropertyValues): void {
 		if (!this.shadowRoot) return;
+		this.syncChain();
 		this.feedChain();
 		// Each open goal's paths are projected and drawn by the site's graph presenter, mounted in light DOM in the goal's
 		// slot. A presenter whose goal is no longer open goes with it.
