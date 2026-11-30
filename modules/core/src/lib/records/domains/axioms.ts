@@ -47,7 +47,8 @@ const FrameSchema = z
 		/** The fact an individual's frame states of a record, where it states a value of the record's: the record and the value, which
 		 *  a passage of the record's source can quote. */
 		fact: z.object({ of: AssertedBySchema, value: z.string() }).strict().optional(),
-		/** An individual's types the ontology entails beside the one its record asserts: its type's superclasses. */
+		/** The classes the ontology entails of the frame's term beside what its frame asserts: an individual's types beside the one its
+		 *  record asserts, its type's superclasses, and a class's transitive superclasses. */
 		entailed: z.array(z.string()).optional(),
 		nodes: z.array(z.string()),
 		edges: z.array(z.object({ from: z.string(), label: z.string(), to: z.string() }).strict()),

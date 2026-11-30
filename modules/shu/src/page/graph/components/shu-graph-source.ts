@@ -29,7 +29,7 @@ import type { TCallOutcome } from "../../pipelines/call-step.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles, SHU_ACCENT_CSS } from "../../components/styles.js";
+import { shuBaseStyles, SHU_ACCENT_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { revealInDocument } from "../../components/reveal.js";
 import { paneHref } from "../../components/ref-navigation.js";
 import { domainRef, relationRef } from "../../components/shu-ref.js";
@@ -228,7 +228,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		shuBaseStyles,
 		css`
 			:host { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--shu-bg); }
-			.head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-3); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); }
+			.head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-3); ${unsafeCSS(SHU_METADATA_CSS)} }
 			[role="status"] { flex: 1 1 auto; }
 			p { margin: 0; padding: var(--shu-space-2) var(--shu-space-3); color: var(--shu-fg-muted); }
 			ol { flex: 1 1 auto; overflow: auto; margin: 0; padding: var(--shu-space-1) 0; list-style: none; outline-offset: -2px; }

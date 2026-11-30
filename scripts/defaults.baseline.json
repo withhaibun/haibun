@@ -82,9 +82,6 @@
 	"modules/core/src/steps/authority-stepper.ts": {
 		"fills an absent value with a constant through ??": 1
 	},
-	"modules/core/src/steps/resources-stepper.ts": {
-		"fills an absent value with a constant through ??": 1
-	},
 	"modules/core/src/steps/urakata-stepper.ts": {
 		"fills a falsy value with a constant through ||": 1
 	},

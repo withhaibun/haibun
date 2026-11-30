@@ -3,7 +3,7 @@
  * read a window at a time, and selected one or several at a time.
  */
 import { firstDeclaredType, getConcernCatalog, getTypes } from "../controllers/catalog-controller.js";
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
@@ -24,7 +24,8 @@ import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import { shuBaseStyles, shuSegmentedStyles } from "./styles.js";
+import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
+import { shuSegmentedStyles } from "./segmented-styles.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
 import "./shu-refusal.js";
@@ -62,8 +63,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		shuBaseStyles,
 		shuSegmentedStyles,
 		css`
-		:host { display: block; height: 100%; overflow: hidden; color: var(--shu-fg); }
-		.results-pane { display: flex; flex-direction: column; height: 100%; overflow: hidden; position: relative; }
+		:host { height: 100%; overflow: hidden; }
+		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} }
 		.remedies { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-2) var(--shu-space-4); }
 		.index-toolbar { display: flex; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 	`,

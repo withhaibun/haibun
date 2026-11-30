@@ -1,3 +1,4 @@
+import { noteAnnotation, NOTE_AUTHOR_FIELD } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /**
  * summarizeForContext projections for the enriched content views: the linked data the chat harvest pulls from the
@@ -37,7 +38,15 @@ describe("summarizeForContext, enriched view projections", () => {
 		el.sourceId = "file:1";
 		el.sourceLabel = "Notes";
 		el.annotations = [
-			{ noteId: "a1", specificResourceId: "sr1", exact: "body", body: "a note", author: "vid", links: [{ exact: "elsewhere" }], source: "b1", sourceDigest: "digest-1" },
+			noteAnnotation("a1", {
+				specificResourceId: "sr1",
+				exact: "body",
+				body: "a note",
+				record: { [NOTE_AUTHOR_FIELD]: "vid" },
+				links: [{ exact: "elsewhere" }],
+				source: "b1",
+				sourceDigest: "digest-1",
+			}),
 		];
 		const s = el.summarizeForContext() as { "@id": string; "@type": string; content: string; annotations: Array<Record<string, unknown>> };
 		expect(s["@id"]).toBe("file:1");

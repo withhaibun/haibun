@@ -32,10 +32,17 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { alignTexts, renderedQuote, storedRange, type TTextAlignment } from "../derivations/text-alignment.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import type { TAnnotationDraft } from "../domains/entity.js";
-import type { TAnchorSource, TAnnotationView } from "@haibun/core/lib/domains/resources.js";
+import {
+	type TAnchorSource,
+	type TAnnotationView,
+	annotationAuthor,
+	annotationKey,
+	noteAnnotation,
+	principalAddress,
+	type TQuoteAnchor,
+} from "@haibun/core/lib/domains/resources.js";
 import { anchorOf, type TNotesIn, type TW3CTextAnnotation, notesIn, toW3CAnnotations } from "../derivations/annotations.js";
 import { ANCHOR_STATE, locateQuoteOffsets, type TTextRange } from "@haibun/core/lib/domains/quote-anchor.js";
-import { principalAddress, type TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
 import { recordRef } from "./shu-ref.js";
 import "./shu-scrollbar.js";
 import { SCROLL_TO_INDEX } from "./shu-scrollbar.js";
@@ -142,16 +149,25 @@ function sanitizeInlineBody(dirty: string): string {
  *  which it is finally drawn (pushed down so it never covers the card above, see the measured restack in `updated`). */
 type PlacedCard = { annotation: TAnnotationView; idealTop: number; top: number };
 
+/** The line of a card that names the annotation's author, where its record names one. */
+const cardAuthor = (a: TAnnotationView) => {
+	const author = annotationAuthor(a);
+	return author === undefined ? html`` : html`<div class="annotation-card-author">${recordRef(principalAddress(author), author)}</div>`;
+};
+
 export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 	/** The document body as an as:Document, with any anchored web annotations (their quote, note, author, and links). */
 	summarizeForContext(): TLinkedData | null {
 		if (!this.content) return null;
-		const annotations = this.annotations.map((a) => ({
-			exact: a.exact,
-			...(a.body ? { note: a.body } : {}),
-			...(a.author ? { author: a.author } : {}),
-			...(a.links?.length ? { linksTo: a.links.map((l) => l.exact) } : {}),
-		}));
+		const annotations = this.annotations.map((a) => {
+			const author = annotationAuthor(a);
+			return {
+				exact: a.exact,
+				...(a.body ? { note: a.body } : {}),
+				...(author === undefined ? {} : { author }),
+				...(a.links?.length ? { linksTo: a.links.map((l) => l.exact) } : {}),
+			};
+		});
 		return {
 			"@id": this.sourceId || "view:annotated-body",
 			"@type": AS_DOCUMENT,
@@ -185,7 +201,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: false }) accessor revealTarget: TQuoteAnchor | null = null;
 
 	@state() private accessor placedCards: PlacedCard[] = [];
-	@state() private accessor selectedNoteId = "";
+	@state() private accessor selectedKey = "";
 	/** False only while a LARGE body is being rendered inline and anchored: that render blocks the thread for seconds, so
 	 *  a "preparing" indicator is painted first in place of a blank view. A small body mounts inline without an indicator
 	 *  (stays true throughout), so an ordinary annotated note never flashes it. */
@@ -304,7 +320,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 		// The notes split by their state once for each change of them, which each highlight, card and rail mark reads.
 		if (changed.has("annotations") || changed.has("quoted")) {
 			this.#held = this.quoted === null ? { current: [], stale: [] } : notesIn(this.annotations, this.quoted);
-			this.#staleIds = new Set(this.#held.stale.map(({ noteId }) => noteId));
+			this.#staleIds = new Set(this.#held.stale.map(annotationKey));
 		}
 	}
 
@@ -404,7 +420,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 		this.annotator.setAnnotations(toW3CAnnotations(this.#placed(), this.sourceId, locate));
 		const unplaced = this.#held.stale.filter((note) => locate(note) === null);
 		// A render follows only where the list of notes the text doesn't place changed.
-		if (unplaced.map(({ noteId }) => noteId).join() !== this.unplacedStale.map(({ noteId }) => noteId).join()) this.unplacedStale = unplaced;
+		if (unplaced.map(annotationKey).join() !== this.unplacedStale.map(annotationKey).join()) this.unplacedStale = unplaced;
 		this.annotator.setVisible(this.show);
 		this.placeCards();
 	}
@@ -434,7 +450,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 				if (!range) continue;
 				const rectTop = range.getBoundingClientRect().top;
 				raw.push({ annotation: a, idealTop: rectTop - layoutTop, top: rectTop - layoutTop });
-				if (this.#scrollEl) located.push({ noteId: a.noteId, offset: rectTop - scrollTop + scrollScroll, label: a.body || a.exact });
+				if (this.#scrollEl) located.push({ noteId: annotationKey(a), offset: rectTop - scrollTop + scrollScroll, label: a.body || a.exact });
 			}
 			this.#railMarkers = railMarks(located, "var(--shu-accent)");
 			if (this.#scrollEl) this.#syncRailWindow();
@@ -454,11 +470,11 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Selects a note: marks its card, and reveals its passage within shu's document, as a highlight press and a card press
 	 *  both do. The annotator's own scroll would scroll a page that embeds shu too. */
-	private selectCard(noteId: string): void {
-		this.selectedNoteId = noteId;
-		const note = this.#placed().find((a) => a.noteId === noteId);
-		if (note === undefined) throw new Error(`<shu-annotated-body> selects the note ${noteId}, which it doesn't hold`);
-		this.revealQuote(note);
+	private selectCard(key: string): void {
+		this.selectedKey = key;
+		const annotation = this.#placed().find((a) => annotationKey(a) === key);
+		if (annotation === undefined) throw new Error(`<shu-annotated-body> selects the annotation ${key}, which it doesn't hold`);
+		this.revealQuote(annotation);
 	}
 
 	// --- Authoring: select text → annotate ---
@@ -523,11 +539,19 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 		this.drafting = false;
 		this.draft = null;
 		const placeholderId = `pending-${this.sourceId}-${draft.exact}-${text}`;
-		const placeholder = { noteId: placeholderId, specificResourceId: "", exact: draft.exact, prefix: draft.prefix, suffix: draft.suffix, body: text };
-		this.pending = [...this.pending, { ...placeholder, source: quoted.id, sourceDigest: quoted.digest }];
+		const placeholder = noteAnnotation(placeholderId, {
+			specificResourceId: "",
+			exact: draft.exact,
+			prefix: draft.prefix,
+			suffix: draft.suffix,
+			body: text,
+			source: quoted.id,
+			sourceDigest: quoted.digest,
+		});
+		this.pending = [...this.pending, placeholder];
 		this.rootSelection()?.removeAllRanges();
 		const res = await this.annotate({ exact: draft.exact, prefix: draft.prefix, suffix: draft.suffix, text, quoted });
-		if (!res.ok) this.pending = this.pending.filter((p) => p.noteId !== placeholderId);
+		if (!res.ok) this.pending = this.pending.filter((p) => p.id !== placeholderId);
 	}
 
 	private onDraftKeydown(e: KeyboardEvent): void {
@@ -597,16 +621,16 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 						: html`<div class="annotation-rail" data-testid="annotation-rail">
 					${cards.map(
 						({ annotation: a, top }) => html`<div
-							class="annotation-card ${this.selectedNoteId === a.noteId ? "selected" : ""}"
+							class="annotation-card ${this.selectedKey === annotationKey(a) ? "selected" : ""}"
 							data-testid="annotation-card"
-							data-note-id=${a.noteId}
+							data-note-id=${a.id}
 							style="top: ${Math.round(top)}px"
-							@click=${() => this.selectCard(a.noteId)}
+							@click=${() => this.selectCard(annotationKey(a))}
 						>
 							<div class="annotation-card-quote">“${a.exact}”</div>
-							${this.#staleIds.has(a.noteId) ? this.modifiedMark(a) : nothing}
+							${this.#staleIds.has(annotationKey(a)) ? this.modifiedMark(a) : nothing}
 							${a.body ? html`<div class="annotation-card-body">${unsafeHTML(sanitizeInlineBody(renderContentHtml(a.body, MEDIA_TYPE.markdown, refContext)))}</div>` : html``}
-							${a.author ? html`<div class="annotation-card-author">${recordRef(principalAddress(a.author), a.author)}</div>` : html``}
+							${cardAuthor(a)}
 							${(a.links ?? []).map(
 								(link) => html`<span
 										class="annotation-card-link"
@@ -689,7 +713,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 			<h4>Notes on an earlier text</h4>
 			<ul>${stale.map(
 				(a) =>
-					html`<li data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE} data-note-id=${a.noteId}>${staleMarkTpl(ANCHOR_STATE.stale, STALE_SENTENCE)} “${a.exact}”${a.body ? html` ${a.body}` : nothing}</li>`,
+					html`<li data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE} data-note-id=${a.id}>${staleMarkTpl(ANCHOR_STATE.stale, STALE_SENTENCE)} “${a.exact}”${a.body ? html` ${a.body}` : nothing}</li>`,
 			)}</ul>
 		</section>`;
 	}

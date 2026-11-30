@@ -1,8 +1,8 @@
 /**
  * The page strip's styles: the strip, its status, its breadcrumb, its corner controls and the popover they open.
  */
-import { css, type CSSResultGroup } from "lit";
-import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { css, unsafeCSS, type CSSResultGroup } from "lit";
+import { SHU_METADATA_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 
 // The page's chrome along the bottom, in the app's flow below the columns. A docked pane stands above it.
 // One line in the strip, since the strip is one line, and a control, because a message a reader cannot read in full is a
@@ -28,7 +28,7 @@ const STYLES = css`
 	}
 	.dock-toggle { flex-shrink: 0; }
 	.status-area {
-		font-size: var(--shu-font-sm); color: var(--shu-fg-muted); padding: 0 var(--shu-space-2); cursor: pointer;
+		${unsafeCSS(SHU_METADATA_CSS)} padding: 0 var(--shu-space-2); cursor: pointer;
 		max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 		background: none; border: 0; font-family: inherit; text-align: left;
 	}

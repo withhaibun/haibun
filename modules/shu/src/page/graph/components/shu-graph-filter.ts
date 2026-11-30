@@ -98,8 +98,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { display: block; padding: var(--shu-space-2) var(--shu-space-4); font-size: var(--shu-font-md); background: var(--shu-bg); }
-			:host { border-bottom: var(--shu-border-w) solid var(--shu-border); }
+			:host { padding: var(--shu-space-2) var(--shu-space-4); background: var(--shu-bg); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			:host(:not([data-show-controls])) { display: none; }
 			.row { display: flex; gap: var(--shu-space-3); align-items: center; flex-wrap: wrap; }
 			${unsafeCSS(shuRowSeparated(".row"))}

@@ -1,19 +1,14 @@
+import { LinkRelations, noteAnnotation, type TAnnotationView, type TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import type { TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { notesIn, toW3CAnnotations } from "./annotations.js";
 import { alignTexts, renderedQuote } from "./text-alignment.js";
-import type { TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
 
 /** Places a quote in `text`, a text that renders as itself. */
 const placedIn = (text: string) => (quote: TQuoteAnchor) => renderedQuote(alignTexts(text, text), quote);
 
 const view = (over: Partial<TAnnotationView>): TAnnotationView => ({
-	noteId: "c1",
-	specificResourceId: "sr1",
-	exact: "the quote",
-	source: "b1",
-	sourceDigest: "digest-1",
+	...noteAnnotation("c1", { specificResourceId: "sr1", exact: "the quote", source: "b1", sourceDigest: "digest-1" }),
 	...over,
 });
 
@@ -26,6 +21,21 @@ describe("toW3CAnnotations, anchoring shape for the annotator library", () => {
 		expect(quote).toEqual({ type: "TextQuoteSelector", exact: "hiking this weekend" });
 		expect(position).toEqual({ type: "TextPositionSelector", start: text.indexOf("hiking this weekend"), end: text.indexOf("hiking this weekend") + "hiking this weekend".length });
 		expect(a.body).toEqual([{ type: "TextualBody", value: "note", format: "text/markdown" }]);
+	});
+
+	it("gives each passage a record links to an annotation of its own, as a record that cites two passages does", () => {
+		const text = "Amara set halva in the case, then Amara set kulfi beside it.";
+		const cites = { type: "Person", id: "amara", rel: LinkRelations.CITES_AS_EVIDENCE.rel };
+		const placed = toW3CAnnotations(
+			[view({ ...cites, specificResourceId: "sr-halva", exact: "set halva" }), view({ ...cites, specificResourceId: "sr-kulfi", exact: "set kulfi" })],
+			"urn:msg",
+			placedIn(text),
+		);
+		expect(new Set(placed.map(({ id }) => id)).size, "the annotator holds each by its own id").toBe(2);
+		expect(
+			placed.map(({ body }) => body),
+			"a record without a text of its own holds an empty body, which the annotator reads",
+		).toEqual([[], []]);
 	});
 
 	it("omits an annotation whose quote is absent from the rendered text: it cannot be highlighted, only listed", () => {
@@ -49,20 +59,15 @@ describe("toW3CAnnotations, anchoring shape for the annotator library", () => {
 });
 
 describe("notesIn, the notes of the Body a view shows", () => {
-	const note = (noteId: string, source: string, sourceDigest: string): TAnnotationView => ({
-		noteId,
-		specificResourceId: `sr-${noteId}`,
-		exact: "a passage",
-		source,
-		sourceDigest,
-	});
+	const note = (noteId: string, source: string, sourceDigest: string): TAnnotationView =>
+		noteAnnotation(noteId, { specificResourceId: `sr-${noteId}`, exact: "a passage", source, sourceDigest });
 
 	it("holds a note on the Body as it reads current, a note on an earlier text of it stale, and leaves out a note on another Body", () => {
 		const shown = { id: "b-1", digest: "now" };
 		const { current, stale } = notesIn([note("c-1", "b-1", "now"), note("c-2", "b-1", "before"), note("c-3", "b-2", "now")], shown);
-		expect(current.map(({ noteId }) => noteId)).toEqual(["c-1"]);
+		expect(current.map(({ id }) => id)).toEqual(["c-1"]);
 		expect(
-			stale.map(({ noteId }) => noteId),
+			stale.map(({ id }) => id),
 			"the Body changed after the note quoted it",
 		).toEqual(["c-2"]);
 	});

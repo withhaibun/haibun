@@ -13,10 +13,10 @@
  *   row-click: { individualId, label, ctrlKey }, or { individualId: null, deselect: true } on an empty-area click
  *   sort-change: { field, order }
  */
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
-import { shuBaseStyles } from "./styles.js";
+import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { MAX_PAGE_ROWS, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -68,7 +68,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		// Header and every row share one grid template (one track per visible column) so columns line up; the header reserves the
 		// scrollbar's width on the right so its tracks match the virtualized rows' width.
 		css`
-			:host { display: flex; flex-direction: column; height: 100%; overflow: hidden; position: relative; }
+			:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} }
 			.results-wrapper { display: flex; flex: 1; min-height: 0; }
 			.results-area { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow-x: auto; }
 			.grid-header, shu-virtual-column { min-width: max-content; }

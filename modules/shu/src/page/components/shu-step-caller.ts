@@ -12,7 +12,7 @@
  *     states the statement with each input's term.
  */
 import { describedWithContract } from "@haibun/core/lib/contract.js";
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { property, state } from "lit/decorators.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
@@ -41,7 +41,7 @@ import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { ariaFlag, ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { jsonTpl } from "./json-disclosure.js";
-import { shuBaseStyles } from "./styles.js";
+import { SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
 import "./shu-combobox.js";
 import { whyOfPathTpl } from "./why.js";
 import "./shu-refusal.js";
@@ -119,7 +119,6 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { display: block; }
 			table { width: 100%; border-collapse: collapse; font-size: var(--shu-font-md); }
 			th, td { text-align: left; padding: var(--shu-space-2) var(--shu-space-4); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			th { font-weight: normal; color: var(--shu-fg-muted); border-bottom-width: 2px; border-bottom-color: var(--shu-border-strong); }
@@ -133,7 +132,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			.step-fixed { font-weight: 500; white-space: nowrap; }
 			.inline-input, .inline-select { font: inherit; width: auto; }
 			.dismiss-btn { float: right; }
-			.entailment { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+			.entailment { ${unsafeCSS(SHU_METADATA_CSS)} }
 			.field-error { display: inline-block; color: var(--shu-error); font-size: var(--shu-font-sm); margin-left: var(--shu-space-1); }
 		`,
 	];

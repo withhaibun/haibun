@@ -11,11 +11,11 @@
  */
 import { RAIL_EDGE_TITLE, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import { shuBaseStyles } from "./styles.js";
+import { SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
 import { startPointerDrag } from "./pointer-drag.js";
 import { formatCount, readerZone } from "../derivations/time-format.js";
 import {
@@ -83,7 +83,7 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 		// shadow keeps both readable where they cross a bright chip.
 		css`
 			:host { display: flex; flex-direction: column; align-items: center; width: var(--shu-scrollbar-w); flex-shrink: 0; user-select: none; touch-action: none; }
-			.pos { font-size: var(--shu-font-sm); color: var(--shu-fg-muted); padding: var(--shu-space-1) 0; line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer; min-height: 1em; }
+			.pos { ${unsafeCSS(SHU_METADATA_CSS)} padding: var(--shu-space-1) 0; line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer; min-height: 1em; }
 			.pos-bottom { margin-top: auto; }
 			.rail { position: relative; flex: 1; width: 100%; cursor: pointer; }
 			.track {

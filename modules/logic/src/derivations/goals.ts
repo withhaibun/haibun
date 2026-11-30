@@ -13,7 +13,7 @@ import { mayCall, requiredAction } from "@haibun/core/lib/domains/actions.js";
 import { declaredSteps } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { heldPerEntries } from "@haibun/core/lib/steps/derivations/held-per-entries.js";
+import { heldPerSteps } from "@haibun/core/lib/steps/derivations/held-per-entries.js";
 import { unwrap, unwrapToShape } from "@haibun/core/lib/domains/zod-unwrap.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/typed-links.js";
 import { FieldDomainSchema, type TBinding, type TCompositeRanges, type TFieldBinding, type TForwardAffordance, type TPlan } from "@haibun/core/lib/domains/goal-resolution.js";
@@ -46,7 +46,7 @@ function signaturesOf(steppers: readonly AStepper[]): TStepSignature[] {
 
 /** The signature of each step of the steppers, derived again only where a step is added, removed or replaced, since a graph
  *  source's build and each goal read it. */
-export const stepSignatures = heldPerEntries((steppers: readonly AStepper[]) => steppers.flatMap((stepper) => [stepper, ...Object.values(stepper.steps)]), signaturesOf);
+export const stepSignatures = heldPerSteps(signaturesOf);
 
 /** The fields of a domain whose schema is an object, each with the domain `topology.ranges` names for it. */
 function compositeFields(domain: TRegisteredDomain | undefined, domains: TDomains): TCompositeField[] {

@@ -5,10 +5,10 @@
  * the same flow as picking a step from the combo. The panel never invokes RPCs
  * itself; the step-caller in the actions-bar runs the step.
  */
-import { html, css, nothing, type TemplateResult, type PropertyValues } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import * as z from "zod";
-import { shuBaseStyles } from "./styles.js";
+import { SHU_CARD_CSS, shuBaseStyles } from "./styles.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { applicableSteps } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -350,7 +350,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 		.explanation-body { padding: var(--shu-space-3) 0; }
 		.explanation-body p { margin: var(--shu-space-2) 0; }
 		.explanation-body ul { margin: var(--shu-space-2) 0; padding-left: var(--shu-space-6); }
-		.goal { padding: var(--shu-space-4) var(--shu-space-5); margin: var(--shu-space-2) 0; border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); background: var(--shu-bg-soft); }
+		.goal, .waypoint { ${unsafeCSS(SHU_CARD_CSS)} }
 		.goal-proved { border-left: calc(var(--shu-border-w) * 4) solid var(--shu-success); }
 		.goal-unknown { border-left: calc(var(--shu-border-w) * 4) solid var(--shu-info); }
 		.goal-unplanned { border-left: calc(var(--shu-border-w) * 4) solid var(--shu-error); }
@@ -361,7 +361,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 		.goal-heading { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 		.goal-description { line-height: 1.3; }
 		.goal-name { font-size: var(--shu-font-xs); color: var(--shu-fg-faded); }
-		.goal-proved .finding { background: var(--shu-bg-success-soft); color: var(--shu-success); }
+		.goal-proved .finding, .wp-ensured .wp-state { background: var(--shu-bg-success-soft); color: var(--shu-success); }
 		.goal-unknown .finding { background: var(--shu-bg-info-soft); color: var(--shu-info); }
 		.goal-unplanned .finding { background: var(--shu-bg-error-soft); color: var(--shu-error); }
 		.finding { display: inline-block; padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); background: var(--shu-bg-elevated); color: var(--shu-fg-muted); }
@@ -375,11 +375,11 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 		.path-card { padding: var(--shu-space-3) var(--shu-space-4); border: var(--shu-border-w) solid var(--shu-border-info); border-radius: var(--shu-radius); background: var(--shu-bg-info-card); }
 		.path-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--shu-space-2); }
 		.path-label { font-weight: 600; color: var(--shu-info); }
-		.start-path { background: var(--shu-info); color: var(--shu-info-fg); border: 0; }
-		.start-path:hover { filter: brightness(1.1); }
-		.bindings { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
+		.start-path, .wp-run { background: var(--shu-info); color: var(--shu-info-fg); border: 0; }
+		.start-path:hover, .wp-run:hover { filter: brightness(1.1); }
+		.bindings, .wp-description, .wp-slots, .wp-proof { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
 		.binding-fact { background: var(--shu-bg-success-soft); color: var(--shu-success); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); }
-		.binding-arg { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
+		.binding-arg, .wp-pending .wp-state { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
 		.binding-composite { background: var(--shu-pred-soft); color: var(--shu-pred); }
 		.composite-binding { display: inline-block; margin: 0 var(--shu-space-2); }
 		.composite-binding > summary { cursor: pointer; }
@@ -390,18 +390,14 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 		.as-of-banner { padding: var(--shu-space-3) var(--shu-space-4); background: var(--shu-bg-warn-soft); border: var(--shu-border-w) solid var(--shu-border-warn); border-radius: var(--shu-radius); margin: var(--shu-space-2) 0; display: flex; align-items: center; gap: var(--shu-space-4); }
 		.as-of-banner code { background: var(--shu-bg); }
 		.as-of-clear { background: var(--shu-bg); border: var(--shu-border-w) solid var(--shu-border-warn); }
-		.waypoint { padding: var(--shu-space-4) var(--shu-space-5); margin: var(--shu-space-2) 0; border: var(--shu-border-w) solid var(--shu-border); border-left-width: calc(var(--shu-border-w) * 4); border-radius: var(--shu-radius); background: var(--shu-bg-soft); }
+		.waypoint { border-left-width: calc(var(--shu-border-w) * 4); }
 		.wp-ensured { border-left-color: var(--shu-success); }
 		.wp-pending { border-left-color: var(--shu-warn); }
 		.wp-header { display: flex; gap: var(--shu-space-4); align-items: baseline; }
 		.wp-outcome { flex: 1; }
 		.wp-state { font-size: var(--shu-font-sm); padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); color: var(--shu-fg-muted); }
-		.wp-ensured .wp-state { background: var(--shu-bg-success-soft); color: var(--shu-success); }
-		.wp-pending .wp-state { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
-		.wp-description, .wp-slots, .wp-proof { color: var(--shu-fg-muted); margin-top: var(--shu-space-2); }
 		.wp-error { color: var(--shu-error); margin-top: var(--shu-space-2); }
-		.wp-run { margin-top: var(--shu-space-3); background: var(--shu-info); color: var(--shu-info-fg); border: 0; }
-		.wp-run:hover { filter: brightness(1.1); }
+		.wp-run { margin-top: var(--shu-space-3); }
 	`,
 	];
 

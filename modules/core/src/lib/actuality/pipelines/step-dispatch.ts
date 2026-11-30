@@ -3,7 +3,7 @@
  * actuality machine, its record, its facts and its result. Every surface proves a step through `proveStep`, and the logic
  * engine's prover dispatches each call and each node of the proof here.
  */
-import { claimAssertions, writeEarlAssertions } from "../../records/pipelines/earl-assertions.js";
+import { claimAssertions, writeEachEarlAssertions } from "../../records/pipelines/earl-assertions.js";
 import type { AStepper, TStepperStep, TFeatureStep, TBeforeStep, TAfterStep, TAfterStepResult } from "../../steps/domains/stepper.js";
 import { proverOf, type TWorld } from "../domains/world.js";
 import { recordTime } from "../domains/record-time.js";
@@ -13,7 +13,7 @@ import { streamContext } from "../../transport/domains/step-stream-context.js";
 import { actionNotOK } from "../../domains/util.js";
 import { isRead } from "../../domains/actions.js";
 import { normalizeDomainKey } from "../../domains/domains.js";
-import { assertFact } from "../../records/pipelines/facts.js";
+import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
 import { entailmentRecorded } from "../../records/derivations/claim.js";
 import { doStepperCycle } from "../../steps/pipelines/stepper-cycles.js";
 import { runAsWork } from "../../domains/event-loop.js";
@@ -288,8 +288,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record.
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;
 	if (claims !== undefined)
-		for (const assertions of claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims))
-			await writeEarlAssertions(world.shared.defaultStore(), assertions);
+		await writeEachEarlAssertions(world.shared.defaultStore(), claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims));
 	return lastStepResult;
 }
 
@@ -337,20 +336,18 @@ async function assertProducts(world: TWorld, stepName: TRecordName, step: TStepp
 	// Actuality holds a fact for as long as it runs, so the fact holds only what the step retains, as the step's end event does.
 	const products = retainedProducts(actionResult.products, productsRetained(world, step));
 	if (!products) return;
-	const store = world.shared.defaultStore();
+	await assertFacts(world.shared.defaultStore(), stepName, productFacts(world, step, products));
+}
+
+/** The products of a step its facts record: its products in the domain it declares, or each field it returns in the domain it
+ *  declares for that field. The products of a view-only domain aren't recorded. */
+function productFacts(world: TWorld, step: TStepperStep, products: Record<string, unknown>): TProduct[] {
 	const { domain, fields } = contractProducts(step);
-	if (domain) {
-		if (isViewOnlyDomain(world, domain)) return;
-		await assertFact(store, stepName, { domain: normalizeDomainKey(domain), value: products });
-		return;
-	}
-	if (fields) {
-		for (const [field, domainKey] of Object.entries(fields)) {
-			if (!(field in products)) continue;
-			if (isViewOnlyDomain(world, domainKey)) continue;
-			await assertFact(store, stepName, { domain: normalizeDomainKey(domainKey), value: products[field], field });
-		}
-	}
+	if (domain !== undefined) return isViewOnlyDomain(world, domain) ? [] : [{ domain: normalizeDomainKey(domain), value: products }];
+	if (fields === undefined) return [];
+	return Object.entries(fields).flatMap(([field, domainKey]) =>
+		field in products && !isViewOnlyDomain(world, domainKey) ? [{ domain: normalizeDomainKey(domainKey), value: products[field], field }] : [],
+	);
 }
 
 /**

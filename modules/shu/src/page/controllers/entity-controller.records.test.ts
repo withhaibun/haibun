@@ -1,3 +1,4 @@
+import { annotationListOf, noteAnnotation, BODY_LABEL, HAS_BODY_EDGE, LinkRelations, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /**
  * Tests the order in which a record opens, and how it stays current, through the real interfaces. The conduit dispatch returns the
@@ -9,8 +10,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { openRecord, refreshAnnotations, recordView, followRecords } from "./entity-controller.js";
-import { setupShuTest, makeEntityDispatch, annotationList, type TShuTestHandle } from "../../test/setup.js";
-import { BODY_LABEL, HAS_BODY_EDGE, LinkRelations, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TEvent } from "../ports.js";
@@ -28,7 +28,7 @@ const BODY_ID = "e1-body";
 const LINKED_BODY = { id: BODY_ID, mediaType: MEDIA_TYPE.plain };
 const withBody = (read: ReturnType<typeof entity>) => ({ ...read, vertex: { ...read.vertex, [HAS_BODY_EDGE]: [LINKED_BODY] } });
 /** A note on the record's body, as the annotations step returns it with the body's digest as the note quoted it. */
-const note = (noteId: string, body: string) => ({ noteId, specificResourceId: `sr-${noteId}`, exact: "a passage", body, source: BODY_ID, sourceDigest: "digest-1" });
+const note = (noteId: string, body: string) => noteAnnotation(noteId, { specificResourceId: `sr-${noteId}`, exact: "a passage", body, source: BODY_ID, sourceDigest: "digest-1" });
 
 const quadEvent = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TEvent =>
 	quadObservation(`${subject}.q`, 1, [{ subject, predicate, object, namedGraph, ...(objectType ? { objectType } : {}), timestamp: 1 }]) as unknown as TEvent;
@@ -43,7 +43,7 @@ function stubDispatch(over: { entity?: () => unknown; annotations?: () => unknow
 		},
 		annotations: () => {
 			calls.annotations++;
-			return over.annotations ? over.annotations() : annotationList([]);
+			return over.annotations ? over.annotations() : annotationListOf([]);
 		},
 	});
 	return { dispatch, calls };
@@ -60,7 +60,7 @@ describe("an open of a record", () => {
 	});
 
 	it("serves a fetched individual and its anchored annotations with `live` provenance", async () => {
-		const { dispatch } = stubDispatch({ annotations: () => annotationList([note("c1", "first note")]) });
+		const { dispatch } = stubDispatch({ annotations: () => annotationListOf([note("c1", "first note")]) });
 		handle = setupShuTest({ dispatch });
 		await openRecord("Email", "e1", "private");
 		const view = recordView("Email", "e1");
@@ -122,7 +122,7 @@ describe("the notes of an open record", () => {
 
 	it("re-resolves a held individual's annotations when a note is anchored on it from anywhere", async () => {
 		let round = 0;
-		const { dispatch } = stubDispatch({ entity: () => withBody(entity("Hi")), annotations: () => annotationList(++round === 1 ? [] : [note("c1", "written elsewhere")]) });
+		const { dispatch } = stubDispatch({ entity: () => withBody(entity("Hi")), annotations: () => annotationListOf(++round === 1 ? [] : [note("c1", "written elsewhere")]) });
 		handle = setupShuTest({ dispatch });
 		await openRecord("Email", "e1", "private");
 		expect(recordView("Email", "e1").annotations).toEqual([]);
@@ -136,7 +136,7 @@ describe("the notes of an open record", () => {
 		let round = 0;
 		const { dispatch } = stubDispatch({
 			annotations: () => {
-				if (++round === 1) return annotationList([note("c1", "first note")]);
+				if (++round === 1) return annotationListOf([note("c1", "first note")]);
 				throw new Error("connection lost");
 			},
 		});

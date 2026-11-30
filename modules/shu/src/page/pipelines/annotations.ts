@@ -7,6 +7,8 @@ import {
 	AnnotationListSchema,
 	BODY_LABEL,
 	NOTE_LABEL,
+	NOTE_AUTHOR_FIELD,
+	noteAnnotation,
 	LinkRelations,
 	SOURCE_DIGEST,
 	SPECIFIC_RESOURCE_LABEL,
@@ -66,17 +68,17 @@ export async function annotationsHeld(scope: TAnnotationScope, sources: Readonly
 			const author = literalOf(noteQuads, LinkRelations.ATTRIBUTED_TO.rel);
 			const generatedAtTime = literalOf(noteQuads, LinkRelations.GENERATED_AT_TIME.rel);
 			const body = bodyOf(bodies, noteQuads);
-			out.push({
-				noteId,
-				specificResourceId: resourceId,
-				source,
-				sourceDigest,
-				...quote,
-				...(author !== undefined ? { author } : {}),
-				...(generatedAtTime !== undefined ? { generatedAtTime } : {}),
-				...(body !== undefined ? { body } : {}),
-				...(links.length > 0 ? { links } : {}),
-			});
+			out.push(
+				noteAnnotation(noteId, {
+					record: { ...(author !== undefined ? { [NOTE_AUTHOR_FIELD]: author } : {}), ...(generatedAtTime !== undefined ? { generatedAtTime } : {}) },
+					specificResourceId: resourceId,
+					source,
+					sourceDigest,
+					...quote,
+					...(body !== undefined ? { body } : {}),
+					...(links.length > 0 ? { links } : {}),
+				}),
+			);
 		}
 	}
 	return out;

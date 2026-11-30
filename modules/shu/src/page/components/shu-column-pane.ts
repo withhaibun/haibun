@@ -31,7 +31,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { INDEX_PANE_KEY } from "../../domains/elements.js";
-import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { SHU_METADATA_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import { startPointerDrag } from "./pointer-drag.js";
 import { PaneDock } from "./pane-dock.js";
 import { getUiDeclarationOfComponent, hasCatalog } from "../controllers/catalog-controller.js";
@@ -124,9 +124,9 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			min-width: 0; max-width: none; cursor: default;
 			flex-direction: row; align-items: center; gap: var(--shu-space-2);
 			min-height: var(--shu-row-h); padding: 0 var(--shu-space-3);
-			background: var(--shu-bg-soft); color: var(--shu-fg-muted); font-size: var(--shu-font-sm);
+			background: var(--shu-bg-soft); ${unsafeCSS(SHU_METADATA_CSS)}
 		}
-		:host([docked][collapsed][active]) { background: var(--shu-accent-soft); color: var(--shu-accent); }
+		:host([docked][collapsed][active]), :host([active]) .pane-header { background: var(--shu-accent-soft); color: var(--shu-accent); }
 		:host([docked][collapsed]) .pane-header { display: contents; writing-mode: horizontal-tb; }
 		:host([docked][collapsed]) .pane-label { flex: 0 1 auto; }
 		:host([docked][collapsed]) .pane-spine { order: 1; flex: 1; min-width: 0; align-self: stretch; justify-content: flex-start; }
@@ -142,14 +142,12 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			min-height: var(--shu-row-h);
 			padding: 0 var(--shu-space-3);
 			background: var(--shu-bg-soft);
-			color: var(--shu-fg-muted);
-			font-size: var(--shu-font-sm);
+			${unsafeCSS(SHU_METADATA_CSS)}
 			border-bottom: var(--shu-border-w) solid var(--shu-border);
 			flex-shrink: 0;
 			gap: var(--shu-space-2);
 		}
 		:host([active]) { box-shadow: inset 0 2px 0 0 var(--shu-accent); }
-		:host([active]) .pane-header { background: var(--shu-accent-soft); color: var(--shu-accent); }
 		.pane-label {
 			font-weight: 500;
 			overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

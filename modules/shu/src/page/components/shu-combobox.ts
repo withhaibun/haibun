@@ -3,13 +3,13 @@
  * The list renders in the combobox's own shadow root as a manual popover, so it shows in the top layer above a container
  * that clips, and a click on it lands within the view that holds the combobox. A pick dispatches `combo-change`.
  */
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { ComboboxSchema, type TComboboxOption } from "../../domains/schemas.js";
-import { shuBaseStyles } from "./styles.js";
+import { SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
 import { revealInDocument } from "./reveal.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { ComboboxController } from "../controllers/combobox-controller.js";
@@ -46,7 +46,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			.mark { flex: 0 0 1.1em; text-align: center; }
 			.option { flex: 1 1 auto; min-width: 0; }
 			.chosen { font-weight: 600; }
-			.secondary { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); white-space: nowrap; }
+			.secondary { ${unsafeCSS(SHU_METADATA_CSS)} white-space: nowrap; }
 			aside { border-left: var(--shu-border-w) solid var(--shu-border); background: var(--shu-bg-soft); font-size: var(--shu-font-sm); white-space: pre-wrap; padding: var(--shu-space-2) var(--shu-space-3); flex: 1 1 auto; min-width: 240px; max-width: 480px; overflow-y: auto; max-height: inherit; }
 		`,
 	];

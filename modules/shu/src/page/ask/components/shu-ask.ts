@@ -160,13 +160,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		// Input/textarea visuals come from SHU_BASE. The ask only adjusts layout (flex basis, height cap).
 		// The files a question carries, above its input line: an image as a thumbnail, another file by its name.
 		css`
-		:host { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 auto; }
+		:host, .transcript { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 auto; }
 		.chat-settings {
 			display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: center;
 			padding: var(--shu-space-2) var(--shu-space-4); flex: 0 0 auto; min-width: 0;
 			background: var(--shu-bg-soft); border-bottom: var(--shu-border-w) solid var(--shu-border);
 		}
-		.transcript { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
 		.input-line {
 			display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: center;
 			padding: var(--shu-space-3) var(--shu-space-4); flex-shrink: 0; min-width: 0;

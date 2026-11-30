@@ -7,7 +7,7 @@ import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { disclosure, jsonTpl, literalWithJson, recordJson } from "./json-disclosure.js";
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
-import { shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS } from "./styles.js";
+import { shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { BODY_FRAME_TITLE, SHU_EVENT, ANNOTATION_GLYPH, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
@@ -140,9 +140,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// Locally-rendered (black-on-white) bodies invert in dark themes so they read natively; a text/html body is the original
 		// document with its own colours and never inverts (see renderContentIframe).
 		css`
-		:host { display: flex; flex-direction: column; height: 100%; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); font-family: var(--shu-font-reading); color: var(--shu-fg); }
+		:host { display: flex; flex-direction: column; height: 100%; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); }
 		.entity-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-		.entity-step .needs { opacity: 0.7; }
 		.entity-header { padding: var(--shu-space-2) 0; }
 		.entity-title { margin: var(--shu-space-1) 0 var(--shu-space-2); font-size: var(--shu-font-lg); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 		.entity-title-row { display: flex; align-items: baseline; gap: var(--shu-space-2); }
@@ -152,23 +151,23 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.entity-heading dt::first-letter { text-transform: uppercase; }
 		.entity-heading dd { margin: 0; overflow-wrap: anywhere; }
 		.record-details { padding-bottom: var(--shu-space-2); margin-bottom: var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); }
-		.entity-from-store { align-self: flex-start; margin-bottom: var(--shu-space-1); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); }
+		.entity-from-store { align-self: flex-start; margin-bottom: var(--shu-space-1); ${unsafeCSS(SHU_METADATA_CSS)} }
 		.body-reading { padding: var(--shu-space-3); color: var(--shu-fg-muted); font-style: italic; }
 		.entity-type { font-weight: 600; color: var(--shu-accent); font-size: var(--shu-font-sm); margin-right: var(--shu-space-4); }
 		.entity-id { color: var(--shu-fg-muted); word-break: break-all; }
-		.entity-summary { display: flex; flex-wrap: wrap; gap: var(--shu-space-1) var(--shu-space-5); padding: var(--shu-space-1) 0 var(--shu-space-2); color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+		.entity-summary { display: flex; flex-wrap: wrap; gap: var(--shu-space-1) var(--shu-space-5); padding: var(--shu-space-1) 0 var(--shu-space-2); ${unsafeCSS(SHU_METADATA_CSS)} }
 		.summary-field:first-child { font-weight: 500; }
 		.references { padding: var(--shu-space-2) 0; margin: var(--shu-space-1) 0; }
 		.ref-links { display: flex; flex-wrap: wrap; gap: var(--shu-space-4); }
 		.ref-group, .role-row { padding: var(--shu-space-1) 0; display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; }
 		.ref-type { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); min-width: calc(6 * var(--shu-space-5)); }
 		.roles-explanation { padding: var(--shu-space-2) 0; margin: var(--shu-space-1) 0; border-bottom: var(--shu-border-w) solid var(--shu-border); }
-		.roles-explanation .section-label { display: block; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); margin-bottom: var(--shu-space-1); }
+		.roles-explanation .section-label { display: block; ${unsafeCSS(SHU_METADATA_CSS)} margin-bottom: var(--shu-space-1); }
 		.role-phrase { color: var(--shu-fg-muted); min-width: calc(6 * var(--shu-space-6)); }
 		.ref-count { color: var(--shu-fg-faded); }
 		.entity-controls { padding: var(--shu-space-1) 0 var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); margin-bottom: var(--shu-space-2); }
 		:host(:not([data-show-controls])) .entity-controls { display: none; }
-		.annotation-toggle { display: flex; gap: var(--shu-space-2); align-items: center; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); cursor: pointer; }
+		.annotation-toggle { display: flex; gap: var(--shu-space-2); align-items: center; ${unsafeCSS(SHU_METADATA_CSS)} cursor: pointer; }
 		.annotate-enter .anno-glyph { display: inline-flex; font-variant-emoji: text; color: var(--shu-fg-muted); opacity: 0.75; transition: color 0.15s, opacity 0.15s; }
 		.annotate-enter.has-annotations .anno-glyph { color: var(--shu-accent); opacity: 1; }
 		.annotate-enter[aria-pressed="true"] .anno-glyph { color: inherit; }

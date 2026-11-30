@@ -31,7 +31,7 @@ import { contextOfType } from "../controllers/context-controller.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { VIEW } from "../domains/views.js";
 import { viewHeadCss, viewActions } from "./view-head.js";
-import { JSON_DISCLOSURE_CSS } from "../../components/styles.js";
+import { JSON_DISCLOSURE_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { type ShuGraphScene, type GraphSceneModel } from "./scene.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
@@ -75,7 +75,7 @@ const BROWSER_CSS = `
 	shu-class-browser .context-view { flex: 1 1 auto; min-height: 0; margin: 0; overflow: auto; padding: var(--shu-space-4); font-size: var(--shu-font-sm); color: var(--shu-fg); background: var(--shu-bg); }
 	shu-class-browser .individuals-view { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); }
 	shu-class-browser .individuals-view ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--shu-space-1); }
-	shu-class-browser .individuals-view .empty { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+	shu-class-browser .individuals-view .empty { ${SHU_METADATA_CSS} }
 	shu-class-browser .hidden { display: none; }
 	${JSON_DISCLOSURE_CSS}
 `;

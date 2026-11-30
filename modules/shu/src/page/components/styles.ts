@@ -204,6 +204,10 @@ export const JSON_DISCLOSURE_CSS = `
 
 export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";
 export const SHU_ACCENT_CONTROL_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu-accent);`;
+export const SHU_CARD_CSS =
+	"padding: var(--shu-space-4) var(--shu-space-5); margin: var(--shu-space-2) 0; border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); background: var(--shu-bg-soft);";
+export const SHU_METADATA_CSS = "font-size: var(--shu-font-sm); color: var(--shu-fg-muted);";
+export const SHU_VIEWPORT_CSS = "display: flex; flex-direction: column; height: 100%; overflow: hidden; position: relative;";
 
 export const SHU_BASE = `
 	* { box-sizing: border-box; }
@@ -237,7 +241,7 @@ export const SHU_BASE = `
 	:host([data-tap-active]) { ${TAP_ACTIVE_CSS} }
 	pre, code, kbd, samp { font-family: var(--shu-font-family); }
 	code { background: var(--shu-bg-elevated); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); color: var(--shu-fg); }
-	.muted { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+	.muted { ${SHU_METADATA_CSS} }
 	.faded { color: var(--shu-fg-faded); }
 	.empty { color: var(--shu-fg-faded); font-style: italic; font-size: var(--shu-font-sm); padding: var(--shu-space-3) 0; }
 	.tag {
@@ -255,7 +259,7 @@ export const SHU_BASE = `
 	.banner.error { border: var(--shu-border-w) solid var(--shu-error); }
 	.banner.warn { border: var(--shu-border-w) solid var(--shu-border-warn); }
 	.banner.info { border: var(--shu-border-w) solid var(--shu-border-info); }
-	.card { padding: var(--shu-space-4) var(--shu-space-5); margin: var(--shu-space-2) 0; border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); background: var(--shu-bg-soft); }
+	.card { ${SHU_CARD_CSS} }
 	.card:is(.success, .warn, .error, .info) { border-left-width: calc(var(--shu-border-w) * 4); }
 	.card.success { border-left-color: var(--shu-success); }
 	.card.warn { border-left-color: var(--shu-warn); }
@@ -308,31 +312,6 @@ export const SHU_ICON_BUTTON = `
 	button.pane-icon[aria-expanded="true"]:hover { filter: brightness(1.1); }
 `;
 export const shuIconButtonStyles: CSSResult = css`${unsafeCSS(SHU_ICON_BUTTON)}`;
-
-/** A row of buttons of which one is pressed, as the theme and window size switches show it. */
-export const shuSegmentedStyles: CSSResult = css`
-	.group {
-		display: inline-flex;
-		border: var(--shu-border-w) solid var(--shu-border-strong);
-		border-radius: var(--shu-radius);
-		overflow: hidden;
-	}
-	.group > button {
-		padding: var(--shu-space-1) var(--shu-space-3);
-		background: transparent;
-		color: var(--shu-fg-muted);
-		border: none;
-		border-left: var(--shu-border-w) solid var(--shu-border);
-		cursor: pointer;
-		font: inherit;
-		font-size: var(--shu-font-sm);
-		min-width: var(--shu-control-target);
-		min-height: var(--shu-control-target);
-	}
-	.group > button:first-child { border-left: none; }
-	.group > button[aria-pressed="true"] { ${unsafeCSS(SHU_ACCENT_CSS)} }
-	.group > button:hover:not([aria-pressed="true"]) { background: var(--shu-bg-hover); color: var(--shu-fg); }
-`;
 
 /** A row whose children are each a distinct control: a rule between them, so the row reads as separate settings rather
  *  than a run of words. Takes the row's selector, since a light-DOM host scopes its rules by tag and a shadow-DOM

@@ -3,7 +3,8 @@
  * history renders the transcript from the conversation and the page's turn, and passes each message one TChatMessage.
  * It renders in light DOM so the host scope's styles reach it.
  */
-import { css, html, type TemplateResult } from "lit";
+import { css, html, unsafeCSS, type TemplateResult } from "lit";
+import { SHU_METADATA_CSS } from "../../components/styles.js";
 import { property } from "lit/decorators.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { guard } from "lit/directives/guard.js";
@@ -35,15 +36,15 @@ export const chatMessageStyles = css`
 	shu-chat-message[aria-current="true"] .msg { outline: 1px solid var(--shu-accent); outline-offset: 2px; border-radius: var(--shu-radius); }
 	shu-chat-message .msg { display: grid; grid-template-columns: var(--shu-space-6) 1fr; }
 	shu-chat-message .msg-label {
-		font-size: var(--shu-font-sm);
+		${unsafeCSS(SHU_METADATA_CSS)}
 		display: flex; flex-direction: column; align-items: center; gap: var(--shu-space-1);
-		padding-top: var(--shu-space-2); user-select: text; color: var(--shu-fg-muted);
+		padding-top: var(--shu-space-2); user-select: text;
 	}
 	shu-chat-message[data-role="user"] { background: var(--shu-bg-elevated); }
 	shu-chat-message[data-role="llm"] { background: var(--shu-bg-soft); }
 	shu-chat-message .msg-content { min-width: 0; padding: var(--shu-space-2) var(--shu-space-3); }
 	shu-chat-message .chat-prompt { font-weight: 600; padding: var(--shu-space-1) 0; white-space: pre-wrap; }
-	shu-chat-message .chat-carries { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); }
+	shu-chat-message .chat-carries { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); ${unsafeCSS(SHU_METADATA_CSS)} }
 	shu-chat-message .chat-text { font-size: inherit; overflow-wrap: break-word; word-break: break-word; }
 	shu-chat-message .chat-text p { margin: var(--shu-space-2) 0; }
 	shu-chat-message .chat-text ul, shu-chat-message .chat-text ol { margin: var(--shu-space-2) 0; padding-left: var(--shu-space-6); }
@@ -53,7 +54,7 @@ export const chatMessageStyles = css`
 	}
 	shu-chat-message .chat-text pre { padding: var(--shu-space-2) var(--shu-space-3); overflow-x: auto; }
 	shu-chat-message .chat-error { color: var(--shu-error); font-size: inherit; white-space: pre-wrap; padding: var(--shu-space-2) 0; }
-	shu-chat-message .chat-made-of { font-size: var(--shu-font-sm); color: var(--shu-fg-muted); }
+	shu-chat-message .chat-made-of { ${unsafeCSS(SHU_METADATA_CSS)} }
 	shu-chat-message .chat-made-of summary { cursor: pointer; }
 	shu-chat-message .chat-made-of ol { margin: var(--shu-space-1) 0; padding-inline-start: var(--shu-space-4); }
 	shu-chat-message .chat-made-of li { white-space: pre-wrap; overflow-wrap: anywhere; }
