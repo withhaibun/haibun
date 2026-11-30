@@ -321,6 +321,13 @@ This combines membership checks across multiple groups:
     set Snack to "Strawberry"
     any of some fruit in Citrus is variable Snack is fruit, some fruit in Berries is variable Snack is fruit
 
+#### Conjunction (all of)
+
+`all of` holds where each of its comma-separated statements holds, proved in order. A later statement reads what an earlier one set, so a waypoint's proof, which is one statement, counts a list and then compares the count:
+
+    set Basket to "Lemon"
+    all of variable Basket is "Lemon", set count as number to 2, variable count is less than 3
+
 #### Super and subdomains
 
     set of berries is [strawberry cucumber cherry]

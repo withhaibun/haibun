@@ -269,6 +269,7 @@ export const READING = {
 	didnt: "not",
 	where: "where",
 	anyOf: "any_of",
+	allOf: "all_of",
 	maybe: "maybe",
 	some: "some",
 	every: "every",

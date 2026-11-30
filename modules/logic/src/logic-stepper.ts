@@ -40,7 +40,7 @@ import {
 	reasoningDomainDefinitions,
 } from "./domains/reasoning.js";
 import { DOMAIN_DERIVATION, DOMAIN_DOMAIN_GOAL, DOMAIN_LINE_TERM, RESOLVE_STATEMENT, logicDomainDefinitions } from "./domains/logic.js";
-import { DOMAIN_ALTERNATIVES, DOMAIN_REFUSAL, DOMAIN_STATUS, readingDomainDefinitions } from "./domains/readings.js";
+import { DOMAIN_ALTERNATIVES, DOMAIN_CONJUNCTS, DOMAIN_REFUSAL, DOMAIN_STATUS, readingDomainDefinitions } from "./domains/readings.js";
 import { NEGATION_GWTA } from "@haibun/core/lib/steps/domains/contract.js";
 import { PLAN_CHANGES } from "./domains/plan.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -171,6 +171,13 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			description: "Holds where one of the comma-separated statements holds: A ∨ B ∨ C.",
 			contract: { changes: [] },
 			reading: READING.anyOf,
+		},
+		allOf: {
+			gwta: `all of {statements: ${DOMAIN_CONJUNCTS}}`,
+			description:
+				"Holds where each comma-separated statement holds, proved in order, so a later statement reads what an earlier one set: A ∧ B ∧ C. A proof states several statements through it, as a waypoint's proof that counts a list and then compares the count.",
+			contract: { changes: [] },
+			reading: READING.allOf,
 		},
 		didnt: {
 			gwta: NEGATION_GWTA,

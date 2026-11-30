@@ -16,6 +16,8 @@ export const UNTIL_RETRY_MS = 200;
 
 /** The comma-separated statements of a disjunction. */
 export const DOMAIN_ALTERNATIVES = "statement-alternatives";
+/** The comma-separated statements of a conjunction, each proved in order. */
+export const DOMAIN_CONJUNCTS = "statement-conjuncts";
 /** The verdict a statement's proof ended with, which maybe returns. */
 export const DOMAIN_STATUS = "status";
 /** Why the statement `not` holds over didn't hold, which `not` returns: its failing step's error text and seqPath. */
@@ -36,6 +38,7 @@ export type TRefusal = z.infer<typeof RefusalSchema>;
 
 export const readingDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({ selectors: [DOMAIN_ALTERNATIVES], schema: z.string().min(1), written: true, description: "The comma-separated statements of a disjunction" }),
+	declareDomain({ selectors: [DOMAIN_CONJUNCTS], schema: z.string().min(1), written: true, description: "The comma-separated statements of a conjunction" }),
 	declareDomain({
 		selectors: [DOMAIN_STATUS],
 		schema: z.object({ verdict: z.enum(VERDICT), ...RefusalSchema.partial().shape }),

@@ -158,9 +158,11 @@ class Proof {
 			this.rules.set(rule.head, rule);
 			return `${reading}(${this.add({ step })})`;
 		}
-		if (reading === READING.anyOf) {
-			const alternatives = await Promise.all(statementList(writtenTerm(step, "alternatives")).map((text) => this.listOf(this.statementSteps(text, step))));
-			return `${reading}(${this.add({ step })}, ${list(alternatives)})`;
+		if (reading === READING.anyOf || reading === READING.allOf) {
+			const parts = await Promise.all(
+				statementList(writtenTerm(step, reading === READING.anyOf ? "alternatives" : "statements")).map((text) => this.listOf(this.statementSteps(text, step))),
+			);
+			return `${reading}(${this.add({ step })}, ${list(parts)})`;
 		}
 		const what = reading === READING.some || reading === READING.every ? writtenTerm(step, "what") : undefined;
 		const statements = await Promise.all(statementParams(declared).map((name) => this.listOf(this.statementSteps(writtenTerm(step, name), step))));

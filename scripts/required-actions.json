@@ -66,6 +66,7 @@
 	"InstanceStepper.stopRun": "Instance:stop",
 	"InstanceStepper.waitRun": "Instance:read",
 	"LogicStepper.advancePlan": "LogicStepper:advancePlan",
+	"LogicStepper.allOf": "LogicStepper:allOf",
 	"LogicStepper.anyOf": "LogicStepper:anyOf",
 	"LogicStepper.applicableSteps": "Read:public",
 	"LogicStepper.callIsLine": "Read:public",

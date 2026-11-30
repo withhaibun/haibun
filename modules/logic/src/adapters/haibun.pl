@@ -91,6 +91,7 @@ reading(where, _, [Cs, Xs], T, P, B, A, D, V, Why) :-
     conj(T, condition(1), Cs, P, B, A, D, VC, _),
     ( VC == proved -> conj(T, action(1), Xs, P, B, A, D, V, Why) ; V = proved ).
 reading(any_of, _, [Alternatives], T, P, B, A, D, V, Why) :- any(T, Alternatives, P, B, A, D, refuted, none, V, Why).
+reading(all_of, _, [Statements], T, P, B, A, D, V, Why) :- each(T, Statements, P, B, A, D, V, Why).
 reading(maybe, _, [Xs], T, P, B, A, D, proved, none) :- conj(T, all, Xs, P, B, A, D, _, _).
 reading(waypoint, _, [], _, _, _, _, _, proved, none).
 reading(waypoint, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, [proving|A], D, V, Why).
@@ -113,6 +114,12 @@ any(_, [], _, _, _, _, W, Why, W, Why).
 any(T, [Xs|Rest], P, B, A, D, W, _, V, Why) :-
     conj(T, all, Xs, P, B, A, D, V0, W0),
     ( V0 == proved -> V = proved, Why = none ; worse(W, V0, W1), any(T, Rest, P, B, A, D, W1, W0, V, Why) ).
+
+% each: the conjunction of `all of`, each statement proved in order; the first that isn't proved determines the verdict.
+each(_, [], _, _, _, _, proved, none).
+each(T, [Xs|Rest], P, B, A, D, V, Why) :-
+    conj(T, all, Xs, P, B, A, D, V0, W0),
+    ( V0 == proved -> each(T, Rest, P, B, A, D, V, Why) ; V = V0, Why = W0 ).
 
 % members(+Node, +Parent, +Bindings, -Found): Found is rows(Ms), the members of a quantifier's closed set, or refused(Reason).
 members(N, P-_, B, Found) :- effect(members, P, members(N, B), Found).
