@@ -17,7 +17,7 @@ import {
 import { actionOK, actionNotOK, actionOKWithProducts, getStepTerm, errorDetail } from "../lib/domains/util.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { parseDotPath } from "../lib/domains/dot-path.js";
-import { evaluateSourceProperty, sourcePropertyOf, type TPropertyOperator, type TPropertyVerdict } from "../lib/domains/source-properties.js";
+import { evaluateSourceProperty, readInPlace, sourcePropertyOf, type TPropertyOperator, type TPropertyVerdict } from "../lib/domains/source-properties.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { FeatureVariables, statedValue } from "../lib/actuality/pipelines/feature-variables.js";
 import { OBSCURED_VALUE } from "../lib/steps/domains/secrets.js";
@@ -323,8 +323,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			description: "Holds where the variable's value equals the value, comparing them by the variable's domain. It refuses where the variable isn't set or the values differ.",
 			action: async ({ what: term, value }, featureStep) => {
 				const inPlace = await this.inPlace(featureStep, term, "is", String(value.value));
-				if (inPlace !== undefined)
-					return inPlace.matches ? OK : actionNotOK(`the value of ${term} isn't ${JSON.stringify(String(value.value))}, read ${inPlace.byteLength} bytes in place`);
+				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the value of ${term} isn't ${JSON.stringify(String(value.value))}, ${readInPlace(inPlace)}`);
 				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.defined }, featureStep, undefined, { secure: true });
 				if (resolved.value === undefined || (resolved.origin !== Origin.var && resolved.origin !== Origin.env)) {
 					return actionNotOK(await this.getWorld().shared.unsetReason(term));
@@ -360,7 +359,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			description: "Holds where the variable is set, or the environment holds a variable of the same name, and refuses otherwise.",
 			action: async ({ what: term }, featureStep) => {
 				const inPlace = await this.inPlace(featureStep, term, "exists", undefined);
-				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`${term} isn't there, read ${inPlace.byteLength} bytes in place`);
+				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`${term} isn't there, ${readInPlace(inPlace)}`);
 				// Dot-path aware: matches the resolution used by `matches`, `show var`, and
 				// every other variable-consuming step. Without this, `variable
 				// foo.bar exists` fails even when `foo` is a JSON-stored object whose
@@ -378,7 +377,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				"Holds where the variable's text holds the text. Where the variable names a value too large to carry, such as a file path, its domain's reader supplies the text from the source. It refuses where the variable isn't set or its text doesn't hold the text.",
 			action: async ({ what: term, text }, featureStep) => {
 				const inPlace = await this.inPlace(featureStep, term, "contains", text);
-				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the value of ${term} doesn't hold "${text}", read ${inPlace.byteLength} bytes in place`);
+				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the value of ${term} doesn't hold "${text}", ${readInPlace(inPlace)}`);
 				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.defined }, featureStep, undefined, { secure: true });
 				if (resolved.value === undefined || (resolved.origin !== Origin.var && resolved.origin !== Origin.env)) return actionNotOK(await this.getWorld().shared.unsetReason(term));
 				const haystack = typeof resolved.value === "string" ? resolved.value : JSON.stringify(resolved.value);
@@ -440,7 +439,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 					if (inPlace !== undefined)
 						return inPlace.matches
 							? OK
-							: actionNotOK(`the value of ${value.term} doesn't match "${String(statedValue(actualPattern, interpolated.secret))}", read ${inPlace.byteLength} bytes in place`);
+							: actionNotOK(`the value of ${value.term} doesn't match "${String(statedValue(actualPattern, interpolated.secret))}", ${readInPlace(inPlace)}`);
 				}
 				// value/pattern are text being compared: an unresolved {X} is literal data (e.g. a captured reply echoing
 				// "{StepperName}"), not a variable reference, so interpolate leniently and leave unknown braces in place.
@@ -468,8 +467,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 	 *  puts the variable's value first. Refuses a variable whose domain doesn't order its values. */
 	private async ordered(featureStep: TFeatureStep, term: string, value: TStepValue, operator: TPropertyOperator, holds: (order: number) => boolean): Promise<TActionResult> {
 		const inPlace = await this.inPlace(featureStep, term, operator, String(value.value));
-		if (inPlace !== undefined)
-			return inPlace.matches ? OK : actionNotOK(`the order of ${term} and ${JSON.stringify(String(value.value))} differs, read ${inPlace.byteLength} bytes in place`);
+		if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the order of ${term} and ${JSON.stringify(String(value.value))} differs, ${readInPlace(inPlace)}`);
 		const stored = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep, this.steppers, { secure: true });
 		if (stored.value === undefined) return actionNotOK(await this.getWorld().shared.unsetReason(term));
 		const domainKey = normalizeDomainKey(stored.domain);
@@ -496,7 +494,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			expected,
 			pathSegments.slice(1),
 		);
-		if (verdict !== undefined) this.getWorld().eventLogger.info(`variable ${term} ${operator}: ${verdict.matches}, read ${verdict.byteLength} bytes in place`);
+		if (verdict !== undefined) this.getWorld().eventLogger.info(`variable ${term} ${operator}: ${verdict.matches}, ${readInPlace(verdict)}`);
 		return verdict;
 	}
 

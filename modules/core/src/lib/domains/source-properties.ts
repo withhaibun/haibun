@@ -42,3 +42,8 @@ export async function evaluateSourceProperty(
 	if (property?.evaluate === undefined) return undefined;
 	return await property.evaluate(subject, operator, expected, world, subpath);
 }
+
+/** What a refused comparison states it read in place: the value where the verdict states it, as a count or a state, and otherwise
+ *  the byte length of the value behind it, which stays at the source. */
+export const readInPlace = (verdict: TPropertyVerdict): string =>
+	verdict.read === undefined ? `read ${verdict.byteLength} bytes in place` : `read ${JSON.stringify(verdict.read)} in place`;

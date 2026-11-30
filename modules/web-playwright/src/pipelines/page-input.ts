@@ -102,7 +102,9 @@ export const acceptDialogs = (session: BrowserSession, keep: (said: TDialogSays)
 	});
 
 /** Runs `run` within the element `container` locates, or within the document it shows where it is an iframe. Every caller
- *  of a running instance shares the container scope, so the scope ends however `run` ends. */
+ *  of a running instance shares the container scope, so the scope ends however `run` ends. A container that isn't on the page
+ *  refuses the statement by its way and value, and a statement refused within a container whose own tree slots in content from
+ *  outside it states so, since a step within the container doesn't reach that content. */
 export const withinContainer = <T>(session: BrowserSession, container: TStepValue, run: () => Promise<T>): Promise<T> =>
 	session.withScope(async (scope) => {
 		// A step nested in the statement re-runs this context: the same container already holds the scope, so it isn't looked
@@ -111,13 +113,32 @@ export const withinContainer = <T>(session: BrowserSession, container: TStepValu
 		if (session.inContainerSource === source) return await run();
 		// A container is found as any page target is, and a container nested in another is found within it.
 		const located = locateByDomain(scope, container);
+		const tag = await located
+			.evaluate((element) => element.tagName)
+			.catch((error: unknown) => {
+				throw new Error(`the container ${source} isn't on the page: ${errorDetail(error)}`);
+			});
 		const outside = { scope: session.inContainer, source: session.inContainerSource };
-		session.inContainer = (await located.evaluate((element) => element.tagName)) === "IFRAME" ? located.contentFrame().locator(":root") : located;
+		session.inContainer = tag === "IFRAME" ? located.contentFrame().locator(":root") : located;
 		session.inContainerSource = source;
 		try {
-			return await run();
+			const result = await run();
+			if (!isRefused(result) || !(await located.evaluate(holdsSlottedContent))) return result;
+			return { ...result, errorMessage: `${result.errorMessage}. ${slottedContentNote(source)}` };
 		} finally {
 			session.inContainer = outside.scope;
 			session.inContainerSource = outside.source;
 		}
 	});
+
+/** Whether a result is a refused statement's, which states why. */
+const isRefused = <T>(result: T): result is T & { ok: false; errorMessage: string } =>
+	typeof result === "object" && result !== null && "ok" in result && result.ok === false && "errorMessage" in result && typeof result.errorMessage === "string";
+
+/** Whether an element's own tree holds a slot that content from outside the tree fills, which a locator within the element doesn't
+ *  reach. Runs in the page. */
+const holdsSlottedContent = (element: Element): boolean => [...element.querySelectorAll("slot")].some((slot) => slot.assignedNodes({ flatten: true }).length > 0);
+
+/** What a refusal within the container `source` adds where the container slots in content from outside its own tree. */
+export const slottedContentNote = (source: string): string =>
+	`The container ${source} slots in content from outside its own tree, which a step within it doesn't reach; name the element that holds that content as the container`;

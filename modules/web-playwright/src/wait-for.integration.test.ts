@@ -16,8 +16,18 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
-import { DOMAIN_PAGE_LABEL, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, DOMAIN_PAGE_TARGET, ROLE_NAMED, TARGET_EXACTLY, TARGET_MATCHING } from "./domains/web-playwright.js";
+import {
+	DOMAIN_PAGE_LABEL,
+	DOMAIN_PAGE_LOCATOR,
+	DOMAIN_PAGE_ROLE,
+	DOMAIN_PAGE_TARGET,
+	DOMAIN_PAGE_TEST_ID,
+	ROLE_NAMED,
+	TARGET_EXACTLY,
+	TARGET_MATCHING,
+} from "./domains/web-playwright.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
+import { slottedContentNote } from "./pipelines/page-input.js";
 
 /** The bound of a page's waits in these features. */
 const TIMEOUT_MS = 500;
@@ -97,10 +107,10 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		}
 	});
 
-	it("locates a name whole where a target states it exactly, or by a glob where it states one, and reads whether a box is checked, by its own state or its ARIA one", {
+	it("locates a name whole where a target states it exactly, or by a glob where it states one, reads a literal of the union as page text, and reads whether a box is checked, by its own state or its ARIA one", {
 		timeout: 20_000,
 	}, async () => {
-		const page = `<label><input type=checkbox checked>Note</label><label><input type=checkbox>Notebook</label><div role=checkbox aria-checked=true aria-label=Starred></div><p data-testid="pane-e:Email:a@test.com">a</p><p data-testid="pane-e:Person:b">b</p>`;
+		const page = `<label><input type=checkbox checked>Note</label><label><input type=checkbox>Notebook</label><div role=checkbox aria-checked=true aria-label=Starred></div><p data-testid="pane-e:Email:a@test.com">a</p><p data-testid="pane-e:Person:b">b</p><p data-testid=lone>alone</p>`;
 		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
@@ -122,6 +132,10 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 			'variable the panes.count is "2"',
 			'variable the note boxes.count is "2"',
 			'variable the whole note.count is "1"',
+			`set the word as ${DOMAIN_PAGE_TARGET} to "lone"`,
+			`set the text as ${DOMAIN_PAGE_TARGET} to "alone"`,
+			'variable the word.count is "0"',
+			'variable the text.count is "1"',
 			"click the note",
 			'variable the note.checked is "false"',
 		];
@@ -136,13 +150,44 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		}
 	});
 
+	it("refuses a statement within a container that isn't on the page by the container's way and value, and states where a container slots in content a step within it doesn't reach", {
+		timeout: 20_000,
+	}, async () => {
+		const page = `<framed-thing><button>inside</button></framed-thing>
+<script>customElements.define("framed-thing", class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = '<div role="dialog" aria-label="framed"><slot></slot></div>'; } });</script>`;
+		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const missing = 'in the missing, click "inside"';
+		const slotted = 'in the dialog, click "inside"';
+		const opened = `go to the "http://127.0.0.1:${port}/" webpage`;
+		const features = [
+			{ path: "/features/missing.feature", content: [opened, `set the missing as ${DOMAIN_PAGE_TEST_ID} to "nowhere"`, missing].join("\n") },
+			{ path: "/features/slotted.feature", content: [opened, `set the dialog as ${DOMAIN_PAGE_ROLE} to "dialog"`, "wait for the dialog", slotted].join("\n") },
+		];
+		try {
+			// A run ends at its first refused feature, so each feature runs on its own.
+			const results = [];
+			for (const feature of features) results.push(await failWithDefaults([feature], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions }));
+			const refusal = (line: string) =>
+				results
+					.flatMap((res) => res.featureResults ?? [])
+					.flatMap((feature) => feature.stepResults)
+					.findLast((step) => step.in === line)?.errorMessage;
+			expect(refusal(missing), "the container that isn't on the page, by its way and value").toContain(`the container ${DOMAIN_PAGE_TEST_ID} nowhere isn't on the page`);
+			expect(refusal(slotted), "and the container whose content is slotted in from outside its tree").toContain(slottedContentNote(`${DOMAIN_PAGE_ROLE} dialog`));
+		} finally {
+			server.close();
+		}
+	});
+
 	it("turns the wheel over a target as a reader reading back does, and waits until a target is gone", { timeout: 20_000 }, async () => {
 		const page = `<div data-testid=log style="height:100px;overflow:auto"><div style="height:1000px"></div></div><p data-testid=latest>The newest line</p>
 <script>const log = document.querySelector("[data-testid=log]"); log.scrollTop = 900; log.addEventListener("wheel", () => document.querySelector("[data-testid=latest]").hidden = true);</script>`;
 		const server = createServer((_request, response) => response.end(page));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
-		const bind = asTarget(DOMAIN_PAGE_TARGET) + "latest";
+		const bind = asTarget(DOMAIN_PAGE_TEST_ID) + '"latest"';
 		const gone = waitGone(`${TIMEOUT_MS * 2}ms`);
 		const content = [
 			`go to the "http://127.0.0.1:${port}/" webpage`,

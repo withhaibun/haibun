@@ -196,10 +196,10 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 			read: (subject, world) => webPagesOf(world, subject).isVisible(modeFor(subject), String(subject)),
 			evaluate: async (subject, operator, expected, world) => {
 				const count = await webPagesOf(world, subject).matches(modeFor(subject), String(subject));
-				if (operator === "exists") return { matches: count > 0, byteLength: 0 };
-				if (operator === "is" && count === 0) return { matches: String(expected) === "false", byteLength: 5 };
-				if (operator === "is") return { matches: (await webPagesOf(world, subject).isVisible(modeFor(subject), String(subject))) === (String(expected) === "true"), byteLength: 5 };
-				return undefined;
+				if (operator === "exists") return { matches: count > 0, byteLength: 0, read: String(count > 0) };
+				if (operator !== "is") return undefined;
+				const visible = count > 0 && (await webPagesOf(world, subject).isVisible(modeFor(subject), String(subject)));
+				return { matches: visible === (String(expected) === "true"), byteLength: 5, read: String(visible) };
 			},
 		},
 		count: {
@@ -208,11 +208,11 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 			read: (subject, world) => webPagesOf(world, subject).matches(modeFor(subject), String(subject)),
 			evaluate: async (subject, operator, expected, world) => {
 				const count = await webPagesOf(world, subject).matches(modeFor(subject), String(subject));
-				const byteLength = String(count).length;
-				if (operator === "exists") return { matches: count > 0, byteLength };
-				if (operator === "is") return { matches: count === Number(expected), byteLength };
-				if (operator === "isLessThan") return { matches: count < Number(expected), byteLength };
-				if (operator === "isMoreThan") return { matches: count > Number(expected), byteLength };
+				const [byteLength, read] = [String(count).length, String(count)];
+				if (operator === "exists") return { matches: count > 0, byteLength, read };
+				if (operator === "is") return { matches: count === Number(expected), byteLength, read };
+				if (operator === "isLessThan") return { matches: count < Number(expected), byteLength, read };
+				if (operator === "isMoreThan") return { matches: count > Number(expected), byteLength, read };
 				return undefined;
 			},
 		},
@@ -235,14 +235,6 @@ const locatorRowProperties = (domain: string) => {
 	const mode = modeOf(locateRow(domain));
 	return locatorProperties(() => mode);
 };
-/** The row a subject of the page-target union locates: a bare word names a test id, a value Playwright reads as a
- *  selector locates by css, and anything else names the text the page shows. */
-function unionLocatorRow(subject: unknown): TDomainLocator {
-	const value = String(subject);
-	if (/^[\p{L}_][\p{L}\p{N}-]*$/u.test(value)) return locateRow(DOMAIN_PAGE_TEST_ID);
-	if (/^[#.[:*>~|]/.test(value)) return locateRow(DOMAIN_PAGE_LOCATOR);
-	return locateRow(DOMAIN_PAGE_TEXT);
-}
 
 /** The readable properties of the `browser-page` domain: the page of the tab the subject numbers. Comparisons evaluate at
  *  the page, so only the verdict and the byte length cross to Node. */
@@ -586,9 +578,10 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 	{
 		selectors: [...PAGE_LOCATOR_DOMAINS],
 		schema: locatorSchema,
-		properties: locatorProperties((subject) => modeOf(unionLocatorRow(subject))),
-		description:
-			"An element on a page, identified by a value of any locator domain; a bare word names a test id, a selector locates by css, and other text names what the page shows",
+		// A value of the union is a literal, which is text the page shows, as a step's literal target is; every other way is named
+		// by its own domain.
+		properties: locatorRowProperties(DOMAIN_PAGE_TEXT),
+		description: "An element on a page, identified by a value of any locator domain; a literal is text the page shows, and each other way is named by its own domain",
 	},
 	{ selectors: [DOMAIN_KEYBOARD_KEY], schema: NameSchema, description: "A key as Playwright names it, such as Enter or Control+A" },
 	{ selectors: [DOMAIN_MEDIA_TYPE], schema: MediaTypeSchema, description: "A media type, such as application/json" },

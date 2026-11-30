@@ -1208,8 +1208,9 @@ type TDomainComparator = (value: import("./protocol.js").TStepValueValue, baseli
 /** The comparisons an in-place property evaluator takes, named as the comparison steps name them. */
 export type TPropertyOperator = "is" | "isLessThan" | "isMoreThan" | "matches" | "contains" | "exists";
 
-/** What evaluating a property in place returned: the verdict, and the byte length of the value behind it. */
-export type TPropertyVerdict = { matches: boolean; byteLength: number };
+/** What evaluating a property in place returned: the verdict, the byte length of the value behind it, and the value itself where
+ *  it is small and public, as a count or a state is, so a refused comparison states what it read. */
+export type TPropertyVerdict = { matches: boolean; byteLength: number; read?: string };
 
 /** A property of a source domain that a statement reads or checks: a page's text, a file's text. `read` copies the value,
  *  within `maxBytes` bytes; the declarations check refuses a property that omits `maxBytes`. `evaluate` checks a
