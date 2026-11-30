@@ -1,12 +1,11 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { RPC_ROUTE } from "@haibun/core/lib/rpc-wire.js";
-import { DEFAULT_PORT } from "@haibun/web-server-hono/domains/web-server.js";
-import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
+import { configuredServiceHost } from "@haibun/shu/test/step-ui.js";
 
 const { feature, scenario } = withAction(new Haibun());
-const RPC = `${localOrigin(DEFAULT_PORT)}${RPC_ROUTE}`;
-const ORIGIN = localOrigin(DEFAULT_PORT);
+const ORIGIN = configuredServiceHost();
+const RPC = `${ORIGIN}${RPC_ROUTE}`;
 const capability = (id: string, allowedAction: string[], more: Record<string, string> = {}) =>
 	JSON.stringify({ id, controller: "ranger", invocationTarget: ORIGIN, allowedAction, ...more, proof: { type: "stand-in" } });
 const CAPABILITY = capability("urn:capability:ranger-sets", ["VariablesStepper:set", "Read:private"]);

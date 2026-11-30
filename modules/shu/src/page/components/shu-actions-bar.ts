@@ -28,6 +28,7 @@ import type { ShuAsk } from "../ask/components/shu-ask.js";
 // customElements.define side effect and leaving un-upgraded elements at runtime.
 import { ShuActivityHistory } from "./shu-activity-history.js";
 import { SignalController } from "../controllers/signal-controller.js";
+import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import { pageContext, pageStatus, pageTrail } from "../controllers/page-cell-controller.js";
 import { loadSlotExtensions } from "./slot-extensions.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
@@ -192,7 +193,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		// read step, which doesn't write a record, so it doesn't announce a change of its own.
 		if (!isOffline()) {
 			this.autoTeardown(
-				this.subscribeBatched({
+				subscribeBatchedEvents({
 					onBatch: (events) => {
 						if (!eventsAffectLabel(events, this.#query.selectedLabel)) return;
 						this.dispatchEvent(new CustomEvent(SHU_EVENT.SYNC_AVAILABLE, { bubbles: true, composed: true }));

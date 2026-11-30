@@ -231,12 +231,6 @@ export class PolymorphicCamera {
 		return true;
 	}
 
-	/** Frame a subset of nodes by their positions: a node + its 1-hop neighbours, so a doc/tour step can jump straight to
-	 *  a node's local context instead of the whole graph. Same orbit-preserving fit; a no-op for an empty/unknown set. */
-	fitPositions(positions: Iterable<XYZ>): void {
-		this.fitPoints(this.nodePoints(positions), KEEP_AIM);
-	}
-
 	/** Look at `pos` from where the camera already is: the target slides to the point, the camera slides with it, so the
 	 *  direction AND the distance are untouched. That is what following a node needs: the zoom level is the reader's,
 	 *  and it must not change as the active node moves, or a label readable on one node is unreadable on the next.

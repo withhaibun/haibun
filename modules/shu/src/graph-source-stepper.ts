@@ -8,7 +8,7 @@
  *
  * The monitor records one run. This stepper serves reads of the graph, from which every view draws.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import { listOf, type TListQuery } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -20,14 +20,15 @@ import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
 import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, queriedList, DOMAIN_DENSITY_QUERY, DensityResultSchema } from "@haibun/core/lib/quad-types.js";
 import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
-import { clusteredQuads, federate, graphAxiomsOf, recordWithFrame, selectValues, servingSite } from "./pipelines/graph-source.js";
+import { clusteredQuads, federate, graphAxiomsOf, logicOf, recordWithFrame, selectValues, servingSite } from "./pipelines/graph-source.js";
 import { DOMAIN_GRAPH_AXIOMS, FramedIndividualSchema } from "@haibun/core/lib/records/domains/axioms.js";
-import { GraphViewSchema, ViewAxiomsSchema } from "./domains/graph-view.js";
+import { ShownAxiomsSchema, ViewShownSchema } from "./domains/graph-view.js";
 import { SHU_TAG } from "./domains/elements.js";
 import { POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
 import { openPeerGraphSource } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { storeAccessDomainDefinition } from "@haibun/core/lib/records/domains/access-ring.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The values a filter offers for each field of a type that names one. */
 const ShuSelectValuesSchema = z.object({ values: z.record(z.string(), z.array(z.string())) });
@@ -62,7 +63,7 @@ const DOMAIN_SUBJECT_SERVED = "subject-served";
 const DOMAIN_SITE_FEDERATED = "site-federated";
 const DOMAIN_DENSITY = "density";
 const DOMAIN_GRAPH_ROWS = "graph-rows";
-const DOMAIN_GRAPH_VIEW = "graph-view";
+const DOMAIN_VIEW_SHOWN = "view-shown";
 /** The parameters of a clustered read beside how many records of each type it reads: the query level, the types it reads, and
  *  whether a federated read requests the peer's own data rather than its view of the world (see TClusteredQuadsOpts). */
 const DOMAIN_ACCESS_QUERY_LEVEL = "access-query-level";
@@ -72,7 +73,7 @@ const TypeNamesSchema = z.array(z.string());
 const ReadScopeSchema = z.enum(["own", "federated"]);
 declare module "@haibun/core/lib/domains/domains.js" {
 	interface DomainTypes {
-		[DOMAIN_GRAPH_VIEW]: z.output<typeof GraphViewSchema>;
+		[DOMAIN_VIEW_SHOWN]: z.output<typeof ViewShownSchema>;
 		[DOMAIN_ACCESS_QUERY_LEVEL]: z.output<typeof AccessQueryLevelSchema>;
 		[DOMAIN_TYPE_NAMES]: z.output<typeof TypeNamesSchema>;
 		[DOMAIN_READ_SCOPE]: z.output<typeof ReadScopeSchema>;
@@ -85,46 +86,52 @@ const SiteFederatedSchema = z.object({ site: z.string() });
 /** How many records fall in each division of a span, with the count of the divisions. */
 const DensityListSchema = DensityResultSchema.extend(CountedFields);
 const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
-	{
+	declareDomain({
 		selectors: [DOMAIN_INDIVIDUAL_WITH_EDGES],
 		schema: FramedIndividualSchema,
 		description: "A record, the edges either way, how many edges point at it, and the frame of a Class or Property record",
-	},
-	{ selectors: [DOMAIN_SELECT_VALUES], schema: ShuSelectValuesSchema, description: "The values a field of a type holds, which a filter selects from" },
-	{ selectors: [DOMAIN_CLUSTERED_QUADS], schema: ClusteredQuadsSchema, description: "The clustered sample a graph view draws" },
-	{ selectors: [DOMAIN_SUBJECT_SERVED], schema: SubjectServedSchema, description: "A subject the merged graph holds, and the site that serves it" },
-	{ selectors: [DOMAIN_SITE_FEDERATED], schema: SiteFederatedSchema, description: "The site a peer's reads were federated from" },
-	{ selectors: [DOMAIN_DENSITY], schema: DensityListSchema, list: listOf(DensityListSchema, "buckets"), description: "How many records fall in each division of a span" },
-	{ selectors: [DOMAIN_ACCESS_QUERY_LEVEL], schema: AccessQueryLevelSchema, description: "The access level a read requests, or all of them" },
-	{ selectors: [DOMAIN_TYPE_NAMES], schema: fromJsonText(TypeNamesSchema), description: "The names of the types a read reads" },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_SELECT_VALUES], schema: ShuSelectValuesSchema, description: "The values a field of a type holds, which a filter selects from" }),
+	declareDomain({ selectors: [DOMAIN_CLUSTERED_QUADS], schema: ClusteredQuadsSchema, description: "The clustered sample a graph view draws" }),
+	declareDomain({ selectors: [DOMAIN_SUBJECT_SERVED], schema: SubjectServedSchema, description: "A subject the merged graph holds, and the site that serves it" }),
+	declareDomain({ selectors: [DOMAIN_SITE_FEDERATED], schema: SiteFederatedSchema, description: "The site a peer's reads were federated from" }),
+	declareDomain({
+		selectors: [DOMAIN_DENSITY],
+		schema: DensityListSchema,
+		list: listOf(DensityListSchema, "buckets"),
+		description: "How many records fall in each division of a span",
+	}),
+	declareDomain({ selectors: [DOMAIN_ACCESS_QUERY_LEVEL], schema: AccessQueryLevelSchema, description: "The access level a read requests, or all of them" }),
+	declareDomain({ selectors: [DOMAIN_TYPE_NAMES], schema: fromJsonText(TypeNamesSchema), description: "The names of the types a read reads" }),
+	declareDomain({
 		selectors: [DOMAIN_READ_SCOPE],
 		schema: ReadScopeSchema,
 		description: "Whether a clustered read reads the instance's view with its federated peers, or only what the instance serves to a peer",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_GRAPH_ROWS],
 		schema: GraphQueryResultSchema,
 		// Every row is a record, which states when it was written.
 		list: listOf(GraphQueryResultSchema, "vertices", { time: LinkRelations.GENERATED_AT_TIME.rel }),
 		description: "The rows a graph query matched, and how many there are",
-	},
-	{
-		selectors: [DOMAIN_GRAPH_VIEW],
-		schema: fromJsonText(GraphViewSchema),
-		description: "What a graph view shows: the records of each type it reads, the types and predicates it shows or hides, its prune and its time cursor",
-	},
+	}),
+	declareDomain({
+		selectors: [DOMAIN_VIEW_SHOWN],
+		schema: fromJsonText(ViewShownSchema),
+		description:
+			"What a view shows: what a graph view reads (the records of each type, the types and predicates it shows or hides, its prune and its time cursor), or the records any view presents by type and id with the access level they are read at",
+	}),
 	storeAccessDomainDefinition,
-	{
+	declareDomain({
 		selectors: [DOMAIN_GRAPH_AXIOMS],
-		schema: ViewAxiomsSchema,
-		list: listOf(ViewAxiomsSchema, "frames"),
+		schema: ShownAxiomsSchema,
+		list: listOf(ShownAxiomsSchema, "frames"),
 		// The axioms open in a pane of their own, which reads the view they state again in another format. The graph view's
 		// bundle defines the pane, as a graph view opens it.
 		ui: { component: SHU_TAG.GRAPH_SOURCE, js: POLYMORPHIC_VIEW_JS, summary: "Axioms" },
 		description:
-			"The axioms of what a graph shows: a frame for each class, property and individual, in Manchester syntax and DL notation, with the statement and the record behind each, beside the view they state",
-	},
+			"The axioms of what a view shows: a frame for each class, property and individual, in Manchester syntax and DL notation, with the statement and the record behind each, beside the graph view or the records they state",
+	}),
 ];
 
 export default class GraphSourceStepper extends AStepper implements IHasCycles {
@@ -178,13 +185,13 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		},
 		showAxioms: {
 			readsAt: Access.public,
-			gwta: `show axioms of {view: ${DOMAIN_GRAPH_VIEW}}`,
+			gwta: `show axioms of {view: ${DOMAIN_VIEW_SHOWN}}`,
 			description:
-				"Returns the axioms of what a graph view shows: an individual frame for each record with its class and facts, a class frame for each type with its superclasses, and a property frame for each link relation with the unions of its domain and range, each in Manchester syntax and DL notation, beside the view they state.",
+				"Returns the axioms of what a view shows: an individual frame for each record with its class and facts, a class frame for each type with its superclasses, and a property frame for each link relation with the unions of its domain and range, each in Manchester syntax and DL notation. A graph view's axioms state what it reads; the axioms of the records a view presents state those records and each record their edges reach, read in one windowed read. Either is returned beside what it states.",
 			contract: { read: true, products: DOMAIN_GRAPH_AXIOMS },
 			// The description is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,
-			action: async ({ view }) => actionOKWithProducts(await graphAxiomsOf(this.getWorld(), view)),
+			action: async ({ view }) => actionOKWithProducts("records" in view ? await logicOf(this.getWorld(), view) : await graphAxiomsOf(this.getWorld(), view)),
 		},
 		clusteredGraphHoldsFromSite: {
 			gwta: `clustered graph holds {type: ${DOMAIN_PERSISTED_TYPE}} {subject: ${DOMAIN_RECORD_ID}} from site {site: ${DOMAIN_PRINCIPAL_REF}}`,

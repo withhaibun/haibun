@@ -1,0 +1,110 @@
+import { afterAll, beforeAll, expect, test } from "vitest";
+import type { Page } from "playwright";
+import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
+import { SHU_BASE, SHU_ICON_BUTTON, SHU_TOKENS } from "./styles.js";
+import { fileURLToPath } from "node:url";
+
+let mounted: TTestPage;
+let fieldBundle: string;
+
+const showControls = (page: Page): Promise<void> =>
+	page.locator("main").evaluate((host, style) => {
+		const root = host.attachShadow({ mode: "open" });
+		root.innerHTML = `<style>${style}</style><p>Reading</p><code>identifier</code><button class="pane-icon">+</button><input><label data-testid="checkbox-target"><input type="checkbox">Enabled</label><shu-field label="Enabled" trailing data-testid="field-target"><input type="checkbox"></shu-field><select><option>Search</option></select><textarea></textarea>`;
+	}, `${SHU_BASE}${SHU_ICON_BUTTON}`);
+
+beforeAll(async () => {
+	fieldBundle = await builtEntry(fileURLToPath(new URL("./shu-field.ts", import.meta.url)));
+	mounted = await openTestPage(
+		(url, response) => {
+			if (url === "/field.js") {
+				response.writeHead(200, { "content-type": "text/javascript" }).end(fieldBundle);
+				return true;
+			}
+			if (url !== "/") return false;
+			response.writeHead(200, { "content-type": "text/html" }).end(`<style>${SHU_TOKENS}</style><script type="module" src="/field.js"></script><main></main>`);
+			return true;
+		},
+		{ viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 },
+	);
+	await mounted.page.goto(mounted.url);
+	await mounted.page.waitForFunction(() => customElements.get("shu-field") !== undefined);
+	await showControls(mounted.page);
+}, 30_000);
+
+afterAll(() => mounted?.close());
+
+test("inherits reading typography across a shadow root while retaining monospace identifiers and usable native controls", async () => {
+	const sizes = await mounted.page.locator("main").evaluate((host) => {
+		const root = host.shadowRoot;
+		if (root === null) throw new Error("The reading surface doesn't hold its shadow root");
+		const target = root.querySelector<HTMLElement>('[data-testid="checkbox-target"]');
+		if (target === null) throw new Error("The control test doesn't hold its checkbox target");
+		const field = root.querySelector<HTMLElement>('[data-testid="field-target"]');
+		const fieldCheckbox = field?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+		const fieldName = field?.shadowRoot?.querySelector<HTMLElement>(".name");
+		if (fieldCheckbox === null || fieldCheckbox === undefined || fieldName === null || fieldName === undefined)
+			throw new Error("The control test doesn't hold the slotted checkbox and its field name");
+		return {
+			checkboxTargetHeight: target.getBoundingClientRect().height,
+			fieldCheckbox: { width: fieldCheckbox.getBoundingClientRect().width, height: fieldCheckbox.getBoundingClientRect().height },
+			fieldTargetHeight: fieldName.getBoundingClientRect().height,
+			controls: [...root.querySelectorAll("p,code,button,input,select,textarea")].map((element) => {
+				const { fontFamily } = getComputedStyle(element);
+				const { width, height } = element.getBoundingClientRect();
+				return { tag: element.tagName, type: element instanceof HTMLInputElement ? element.type : "", fontFamily, width, height };
+			}),
+		};
+	});
+	const reading = sizes.controls.find(({ tag }) => tag === "P");
+	const code = sizes.controls.find(({ tag }) => tag === "CODE");
+	expect(reading?.fontFamily).toContain("system-ui");
+	expect(code?.fontFamily).toContain("monospace");
+	for (const control of sizes.controls.filter(({ tag, type }) => !["P", "CODE"].includes(tag) && type !== "checkbox")) {
+		expect(control.fontFamily, control.tag).toBe(reading?.fontFamily);
+		expect(control.width, control.tag).toBeGreaterThanOrEqual(24);
+		expect(control.height, control.tag).toBeGreaterThanOrEqual(24);
+	}
+	const checkbox = sizes.controls.find(({ type }) => type === "checkbox");
+	expect(checkbox?.width, "the native checkbox stays compact").toBeLessThanOrEqual(20);
+	expect(checkbox?.height, "and it doesn't expand to the target size").toBeLessThanOrEqual(20);
+	expect(sizes.checkboxTargetHeight).toBeGreaterThanOrEqual(24);
+	expect(sizes.fieldCheckbox.width, "the slotted checkbox stays compact").toBeLessThanOrEqual(20);
+	expect(sizes.fieldCheckbox.height, "the slotted checkbox doesn't expand to the target size").toBeLessThanOrEqual(20);
+	expect(sizes.fieldTargetHeight, "the field name remains a usable pointer target").toBeGreaterThanOrEqual(24);
+});
+
+test("keeps pointer targets at least 24 pixels when scaled down and provides 44-pixel targets for touch", async () => {
+	await mounted.page.locator("html").evaluate((root) => root.style.setProperty("--shu-scale", "0.5"));
+	const pointer = await mounted.page.getByRole("button").boundingBox();
+	expect(pointer?.width).toBeGreaterThanOrEqual(24);
+	expect(pointer?.height).toBeGreaterThanOrEqual(24);
+	const browser = mounted.page.context().browser();
+	if (browser === null) throw new Error("The control test doesn't hold its browser");
+	const context = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } });
+	try {
+		const page = await context.newPage();
+		await page.goto(mounted.url);
+		await showControls(page);
+		const [touch, checkbox, checkboxTarget, fieldCheckbox, fieldTarget] = await Promise.all([
+			page.getByRole("button").boundingBox(),
+			page.getByRole("checkbox").nth(0).boundingBox(),
+			page.getByTestId("checkbox-target").boundingBox(),
+			page.getByRole("checkbox").nth(1).boundingBox(),
+			page.getByTestId("field-target").evaluate((host) => {
+				const name = host.shadowRoot?.querySelector<HTMLElement>(".name");
+				return name?.getBoundingClientRect().height;
+			}),
+		]);
+		expect(touch?.width).toBeGreaterThanOrEqual(44);
+		expect(touch?.height).toBeGreaterThanOrEqual(44);
+		expect(checkbox?.width).toBeLessThanOrEqual(20);
+		expect(checkbox?.height).toBeLessThanOrEqual(20);
+		expect(checkboxTarget?.height).toBeGreaterThanOrEqual(44);
+		expect(fieldCheckbox?.width).toBeLessThanOrEqual(20);
+		expect(fieldCheckbox?.height).toBeLessThanOrEqual(20);
+		expect(fieldTarget).toBeGreaterThanOrEqual(44);
+	} finally {
+		await context.close();
+	}
+});

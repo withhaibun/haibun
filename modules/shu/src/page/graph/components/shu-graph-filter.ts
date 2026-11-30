@@ -16,10 +16,10 @@
  * settings toggle is the single switch for revealing every settings surface.
  */
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles, shuRowSeparated } from "../../components/styles.js";
+import { shuBaseStyles, shuRowSeparated, SHU_ACCENT_CONTROL_CSS } from "../../components/styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
@@ -108,7 +108,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			input[type=range] { width: 120px; }
 			.quad-count { color: var(--shu-fg-faded); }
 			.solo { cursor: pointer; background: var(--shu-bg); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); padding: var(--shu-space-1) var(--shu-space-2); line-height: 1; }
-			.solo[aria-pressed="true"] { background: var(--shu-accent); color: var(--shu-accent-fg); border-color: var(--shu-accent); }
+			.solo[aria-pressed="true"] { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 			:host([data-solo-waiting]) shu-chip-group { cursor: crosshair; }
 		`,
 	];

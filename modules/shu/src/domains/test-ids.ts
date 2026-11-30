@@ -13,7 +13,13 @@ export const SHU_TEST_IDS = {
 		PIN: "tap-action-pin",
 		POSITION: "tap-action-position",
 		COPY: "tap-action-copy",
-		/** The toolbar's notice of the primed action and of what the last copy did. */
+		EXPLAIN: "tap-action-explain",
+		DETAILS: "tap-action-details",
+		/** The strip's control that opens the drawer holding the tap actions. */
+		DRAWER: "tap-actions-drawer",
+		/** The strip's control that lets a primed action go, shown while one waits for its target. */
+		CANCEL: "tap-action-cancel",
+		/** The strip's notice of the primed action and of what the last copy did. */
 		NOTICE: "tap-action-notice",
 	},
 	APP: {
@@ -46,16 +52,8 @@ export const SHU_TEST_IDS = {
 		CHAT_EDIT: "app-chat-edit",
 		/** On a question: the records its bundle names, each a link. */
 		CHAT_CARRIES: "app-chat-carries",
-		/** Under the ask, for an action the last turn was refused: allows it for the page's turns. Its value is the action. */
-		TURN_ALLOW: "app-turn-allow",
-		/** Under the ask, for a call the last turn was refused: runs it with its arguments under the page's key. Its value names the call. */
-		TURN_RUN: "app-turn-run",
 		/** Beside a refused call the reader ran: the record of the step it ran, which the next question carries. */
 		TURN_RAN: "app-turn-ran",
-		/** Beside a refused call the reader ran: why running it failed. */
-		TURN_RUN_FAILED: "app-turn-run-failed",
-		/** Beside a refused call: the arguments of the model's call. */
-		TURN_REFUSED_ARGS: "app-turn-refused-args",
 		SESSION_SELECT: "app-session-select",
 		STEP_SELECT: "app-step-select",
 		MODE_SELECT: "app-mode-select",
@@ -100,11 +98,11 @@ export const SHU_TEST_IDS = {
 		RESULTS: "query-results",
 		HELD_TYPE: "query-held-type",
 		LAYOUT: "query-layout",
-		/** The order the thread layout reads in, which it states beside the layouts, since the reader's sort doesn't apply to it. */
-		THREAD_ORDER: "query-thread-order",
 		/** The cards or the threads of the index, which a card or thread layout shows in place of the table. */
 		STREAM: "query-stream",
 	},
+	/** How widely a record is shared, as each view that shows a record's level marks it. */
+	ACCESS_LEVEL: "access-level",
 	CARD: {
 		/** A record's card, by the record's id after it. */
 		ROOT: "card",
@@ -119,19 +117,16 @@ export const SHU_TEST_IDS = {
 		/** Why a press on a card's count was refused. */
 		REFUSAL: "card-refusal",
 	},
-	QUAD_ITEM: { ROOT: "shu-quad-item" },
 	COLUMN_BROWSER: {
 		COLUMN: "browser-column",
+		/** A record's view, once its record has opened. */
 		ENTITY_DETAILS: "entity-details",
 		/** A field's value, by the field's name after it. */
 		ENTITY_FIELD: "entity-field",
-		/** The record's type, a link to the type's view. */
-		ENTITY_TYPE_LINK: "entity-type-link",
 		/** The frame that states a Class or Property record: its axioms in DL notation and in Manchester syntax. */
 		ENTITY_FRAME: "entity-frame",
 		/** A call the record offers, by its rel: `entity-offer-{rel}`. */
 		ENTITY_OFFER: "entity-offer",
-		ENTITY_STEP: "entity-step",
 		/** One of the classes an `@type` field names, a link to that class's view. */
 		TYPE_VALUE: "type-value",
 		PREDICATE_LINK: "predicate-link",
@@ -144,6 +139,12 @@ export const SHU_TEST_IDS = {
 		/** One button per reading of a record's content; the one shown is pressed. */
 		BODY_READING: "body-reading-switch",
 		REF_SECTION: "ref-section",
+		/** The links the store adds to every record, such as its provenance, which the record's details hold. */
+		PROVENANCE: "entity-provenance",
+		/** What a record states beyond its reading, shown while its pane shows its details. */
+		RECORD_DETAILS: "record-details",
+		/** Who a record is from and to and when it was published, under its title. */
+		ENTITY_HEADING: "entity-heading",
 		ENTITY_STUB: "entity-stub",
 		/** The prefix of an edge target's link, which `edgeTestId` completes with the edge's relation. */
 		EDGE: "edge-",
@@ -219,6 +220,7 @@ export const SHU_TEST_IDS = {
 	STEP_DEFINITION: {
 		ROOT: "step-definition",
 		PATTERN: "step-definition-pattern",
+		SOURCE: "step-definition-source",
 		PARAM: "step-definition-param",
 		PRODUCTS: "step-definition-products",
 		CHOOSE: "step-definition-choose",
@@ -252,6 +254,15 @@ export const SHU_TEST_IDS = {
 		SPINE: "pane-spine",
 		/** The column's label in its header. A press on it activates the column. */
 		LABEL: "pane-label",
+		/** What the pane shows of its declaration while the details tap action stands applied. */
+		DECLARATION: "pane-declaration",
+		TAG: "pane-declaration-tag",
+		TITLE: "pane-declaration-title",
+		DESCRIPTION: "pane-declaration-description",
+		CONCERN: "pane-declaration-concern",
+		TYPE: "pane-declaration-type",
+		COMPONENT_SOURCE: "pane-component-source",
+		SOURCE: "pane-declaration-source",
 	},
 	/** The strip of columns, which states its active pane's key (`SHU_ATTR.ACTIVE_PANE`). */
 	COLUMN_STRIP: { ROOT: "column-strip" },
@@ -331,6 +342,8 @@ export const SHU_TEST_IDS = {
 		A11Y_GROUPS: "polymorphic-a11y-groups",
 		/** The reading's list of the lifelines a view built on actors draws. */
 		A11Y_LANES: "polymorphic-a11y-lanes",
+		/** A relation button in the accessible reading, keyed by its source, predicate and target. */
+		EDGE: "polymorphic-edge-",
 		/** What the axes mean where a view gives them a meaning: the gantt's calendar span and how many tasks it places. */
 		AXIS_LEGEND: "polymorphic-axis-legend",
 		CAMERA: "polymorphic-main-cam",
@@ -363,7 +376,17 @@ export const SHU_TEST_IDS = {
 	},
 	/** The axioms pane: its lines, a frame each. */
 	/** The axioms pane: its list of lines, each line by this prefix and its frame's name (`graphSourceLineTestId`), and a passage's link. */
-	GRAPH_SOURCE: { LINES: "graph-source-lines", LINE: "graph-source-line-", PASSAGE: "graph-source-passage", PASSAGE_STALE: "graph-source-passage-stale" },
+	GRAPH_SOURCE: {
+		LINES: "graph-source-lines",
+		LINE: "graph-source-line-",
+		PASSAGE: "graph-source-passage",
+		PASSAGE_STALE: "graph-source-passage-stale",
+		EDGE_DECLARATION: "graph-source-edge-declaration",
+		EDGE_RELATION: "graph-source-edge-relation",
+		EDGE_TYPE: "graph-source-edge-type",
+		EVALUATE: "graph-source-evaluate",
+		VERDICT: "graph-source-verdict",
+	},
 	AFFORDANCES: { ROOT: "shu-affordances", GOALS_LIST: "affordances-goals", EMPTY: "affordances-empty", CHAIN: "affordances-chain" },
 	DOMAIN_CHAIN: {
 		ROOT: "shu-domain-chain",
@@ -406,3 +429,7 @@ export const graphSourceLineTestId = (name: string): string => `${SHU_TEST_IDS.G
 
 /** The test id of the entry of the node `id` in a graph's reading. */
 export const graphNodeTestId = (id: string): string => `${SHU_TEST_IDS.POLYMORPHIC_VIEW.NODE}${id}`;
+
+/** The accessible relation button for a graph edge, unambiguously keyed by its source, predicate and target. */
+export const graphEdgeTestId = (source: string, predicate: string, target: string): string =>
+	`${SHU_TEST_IDS.POLYMORPHIC_VIEW.EDGE}${[source, predicate, target].map((part) => `${part.length}-${part}`).join("-")}`;

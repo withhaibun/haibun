@@ -1,0 +1,75 @@
+/** The page's shared state, without its store, registry or transport composition. */
+import { Machine, machine, type TMove } from "@haibun/core/lib/machines/machine.js";
+import type { TDelegation } from "@haibun/core/lib/domains/actions.js";
+import { SharedCell } from "../adapters/shared-cell.js";
+import { pagePinned } from "../adapters/page-held.js";
+import { INITIAL_SUBJECT, transition as subjectTransition, type TSubjectEvent, type TSubjectState } from "../machines/current-subject.js";
+import { INITIAL_TAP_ACTION, tapActionTransition, type TTapActionEvent, type TTapActionState } from "../machines/tap-action.js";
+import type { TDockedPane, TPageTypes, TStripPane } from "../domains/page-state.js";
+import type { TPageContext } from "../../domains/schemas.js";
+import type { TEmbeddedPageView } from "../../domains/embedding.js";
+import { NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
+
+const TAP_ACTION_KEY = "__SHU_TAP_ACTION__";
+const SUBJECT_STATE_KEY = "currentSubject";
+const SUBJECT_MOVES_KEY = `${SUBJECT_STATE_KEY}:moves`;
+
+declare global {
+	interface TShuPageValues {
+		[TAP_ACTION_KEY]: Machine<TTapActionState, TTapActionEvent>;
+	}
+	interface TShuPageCells {
+		currentSubject: TSubjectState;
+		"currentSubject:moves": TMove<TSubjectState, TSubjectEvent> | null;
+		timeCursor: number | null;
+		activePane: string | null;
+		pageContext: TPageContext | null;
+		dockedPane: TDockedPane | null;
+		pageTypes: TPageTypes;
+		pageTrail: string;
+		pageStatus: string;
+		selectValues: Readonly<Record<string, Record<string, string[]>>>;
+		stripPanes: ReadonlyArray<TStripPane>;
+		embeddedPageView: TEmbeddedPageView | null;
+		givenDelegation: TDelegation | null;
+	}
+}
+
+/** The current-subject machine, whose state and moves each view reads across bundles. */
+export const subjectMachine = new Machine(new SharedCell(SUBJECT_STATE_KEY, INITIAL_SUBJECT), new SharedCell(SUBJECT_MOVES_KEY, null), subjectTransition);
+
+/** The page's time cursor, or null where the page follows actuality as it happens. */
+export const timeCursor = new SharedCell("timeCursor", null);
+
+/** The column key of the active pane, or null where the query pane is active. */
+export const activePane = new SharedCell("activePane", null);
+
+/** What the active view presents, or null until a view states its context. */
+export const pageContext = new SharedCell("pageContext", null);
+
+/** The pane docked along the bottom of the page, or null while the dock is empty. */
+export const dockedPane = new SharedCell("dockedPane", null);
+
+/** The types the page searches and the one selected now. */
+export const pageTypes = new SharedCell("pageTypes", { options: [], selected: "" });
+
+/** What the page's breadcrumb names first. */
+export const pageTrail = new SharedCell("pageTrail", NOTHING_SELECTED_LABEL);
+
+/** The page's status, which the page strip presents. */
+export const pageStatus = new SharedCell("pageStatus", "");
+
+/** The dropdown values each type's fields offer. */
+export const selectValues = new SharedCell("selectValues", {});
+
+/** The panes the column strip holds, in their order. */
+export const stripPanes = new SharedCell("stripPanes", []);
+
+/** The page open in an embedding window, as that window last posted it. */
+export const embeddedPageView = new SharedCell("embeddedPageView", null);
+
+/** The delegation the embedding page last gave this page's key. */
+export const givenDelegation = new SharedCell("givenDelegation", null);
+
+/** Returns the page's primed tap action machine. */
+export const pageTapAction = (): Machine<TTapActionState, TTapActionEvent> => pagePinned(TAP_ACTION_KEY, () => machine(INITIAL_TAP_ACTION, tapActionTransition));

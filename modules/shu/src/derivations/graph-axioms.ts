@@ -119,6 +119,7 @@ export function graphAxioms({ nodes, edges }: GraphModel, ontology: readonly TOn
 			kind: FRAME_KIND.class,
 			...withLines(classAxioms(name, superclassesOf(name)), vocabularyLines(name)),
 			statement: types.has(name) ? `the type ${name}` : `the class ${name}`,
+			entailed: entailedOf(name),
 			nodes: [...records.values()].filter((node) => node.type === name || isClassRecord(node, name)).map(({ id }) => id),
 			edges: [],
 		}),

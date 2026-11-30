@@ -6,8 +6,9 @@
  * (`rootTestId`) and what slice of the data its scene shows (`buildSceneModel`), and overrides a hook only where it
  * differs, so two hosts of one scene cannot drift apart.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { ShuElement } from "../../components/shu-element.js";
+import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { SHU_EVENT, SHU_ATTR } from "../../../domains/elements.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -285,7 +286,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		if (this.hasAttribute(SHU_ATTR.SNAPSHOT_TIME)) return; // snapshot mode: one fetch, without live updates
 
 		this.autoTeardown(
-			this.subscribeBatched({
+			subscribeBatchedEvents({
 				onBatch: (events) => {
 					const quads = extractQuadsFromEvents(events);
 					if (quads.length === 0) return;

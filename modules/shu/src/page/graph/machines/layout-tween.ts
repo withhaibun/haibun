@@ -22,11 +22,6 @@ export class LayoutTween {
 		return this.#active !== undefined;
 	}
 
-	/** The time since the running tween began, or null while a tween isn't running. */
-	elapsedMs(now: number): number | null {
-		return this.#active === undefined ? null : now - this.#active.start;
-	}
-
 	/**
 	 * Take each placed node's target, rewind every node to its start and pin it there, so the first drawn frame is the
 	 * layout before the change. `anchorId` names the node the reader last chose: the whole solved layout is translated so

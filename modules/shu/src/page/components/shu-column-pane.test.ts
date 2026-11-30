@@ -20,9 +20,13 @@ import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT } from "../../domains/elements
 import { pagePreferences } from "../root.js";
 import { clearStoredFields, installTestMediaQueries, storeFields } from "../../test/setup.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
+import { declareCatalog } from "../../test/catalog-fixture.js";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
+import { ShuTypeColumn } from "./shu-type-column.js";
 import type { EntityColumnSchema } from "../../domains/schemas.js";
 import type { ShuElement } from "./shu-element.js";
+import { endPage } from "../adapters/page-held.js";
 
 /** Flush any pending debounced persistence and clear the pane prefs cookie so tests are isolated. */
 function resetPanePrefs(): void {
@@ -67,6 +71,72 @@ describe("shu-column-pane tap actions", () => {
 		pane = makePane();
 		document.body.appendChild(pane);
 		await nextFrame(pane);
+	});
+
+	describe("pane declaration details", () => {
+		it("shows the declaration and marks its view only while the details tap action holds", async () => {
+			endPage();
+			declareCatalog({ persisted: {}, references: {} });
+			const view = new ShuEntityColumn();
+			pane.appendChild(view);
+			document.body.appendChild(pane);
+			const declaration = () => pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.DECLARATION}"]`);
+			try {
+				await nextFrame(pane);
+				expect(declaration()).toBeNull();
+				expect(view.hasAttribute(SHU_ATTR.SHOW_DETAILS)).toBe(false);
+				pane.applyTapAction("details");
+				await nextFrame(pane);
+				expect(declaration()).not.toBeNull();
+				expect(view.hasAttribute(SHU_ATTR.SHOW_DETAILS)).toBe(true);
+				pane.applyTapAction("details");
+				await nextFrame(pane);
+				expect(declaration()).toBeNull();
+				expect(view.hasAttribute(SHU_ATTR.SHOW_DETAILS)).toBe(false);
+			} finally {
+				endPage();
+			}
+		});
+
+		it("shows the component tag, declared title, concern and both source URLs", async () => {
+			endPage();
+			const ui = { component: SHU_TAG.ENTITY_COLUMN, summary: "Record view", description: "A record pane", js: "/assets/entity.js" };
+			const source = { package: "@haibun/shu", path: "modules/shu/src/page/components/shu-entity-column.ts", line: 1, href: "https://example.test/entity.ts#L1" };
+			declareCatalog({ persisted: {}, references: {} }, { entity: { ui, _links: { source } } });
+			const pane = makePane();
+			pane.appendChild(new ShuEntityColumn());
+			document.body.appendChild(pane);
+			try {
+				pane.applyTapAction("details");
+				await nextFrame(pane);
+				const details = pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.DECLARATION}"]`);
+				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.TAG}"]`)?.textContent).toBe(SHU_TAG.ENTITY_COLUMN);
+				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.TITLE}"]`)?.textContent).toBe(ui.summary);
+				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.CONCERN}"]`)?.textContent).toBe("entity");
+				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.COMPONENT_SOURCE}"]`)?.getAttribute("href")).toBe(ui.js);
+				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SOURCE}"]`)?.getAttribute("href")).toBe(source.href);
+			} finally {
+				endPage();
+			}
+		});
+
+		it("links the type a pane presents through its declared domain", async () => {
+			endPage();
+			declareCatalog({ persisted: {}, references: {} });
+			const view = new ShuTypeColumn();
+			pane.appendChild(view);
+			document.body.appendChild(pane);
+			try {
+				await view.open("Email");
+				pane.applyTapAction("details");
+				await nextFrame(pane);
+				const type = pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.TYPE}"]`);
+				expect(type?.getAttribute("kind")).toBe("domain");
+				expect(JSON.parse(type?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: "Email" });
+			} finally {
+				endPage();
+			}
+		});
 	});
 
 	const tap = async (action: "close" | "minimize" | "maximize" | "pin" | "position" | "settings") => {

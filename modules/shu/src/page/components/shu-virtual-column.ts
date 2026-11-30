@@ -32,6 +32,7 @@ import type { WindowedSource } from "../derivations/windowed-source.js";
 import type { TScrollMarker, TWindow } from "../derivations/rail.js";
 import { visibleWindow, convergeTarget, converged, lastShownRow, viewportShare, MAX_CONVERGE, type TConvergence } from "../derivations/rail.js";
 import { ScrollFollowController } from "../controllers/scroll-follow-controller.js";
+import { recordViewBlip } from "../controllers/blip-controller.js";
 import { FOLLOW_EDGE_SLACK_PX } from "../domains/scroll-follow.js";
 
 /** Paint one row: the absolute `index` and its data (`undefined` when the source has not fetched it yet, return a
@@ -165,7 +166,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		const top = scroller.scrollTop;
 		const delta = this.#lastScrollTop === undefined ? 0 : top - this.#lastScrollTop;
 		this.#lastScrollTop = top;
-		if (delta !== 0) this.recordBlip(VIEW_SCROLL_BLIP, delta, { reason: Date.now() - this.#readerInputAt < READER_INPUT_WINDOW_MS ? "reader" : "system" });
+		if (delta !== 0) recordViewBlip(this, VIEW_SCROLL_BLIP, delta, { reason: Date.now() - this.#readerInputAt < READER_INPUT_WINDOW_MS ? "reader" : "system" });
 		// The live edge moves on appended rows AND on content measured taller after the fact. The second case arrives as
 		// exactly this event: a scroll while the reader is pinned, leaving the pane short of its end in pixels even when
 		// the row window already caches the last index (recorded occurrences showed the document column settling 1396px
@@ -318,7 +319,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		const short = Math.max(0, count - (this.#window.first + this.#window.visible));
 		if (short !== this.#lastWindowShort) {
 			this.#lastWindowShort = short;
-			this.recordBlip(VIEW_WINDOW_BLIP, short, { first: this.#window.first, visible: this.#window.visible, count, following: this.follow && this.#follow.isFollowing });
+			recordViewBlip(this, VIEW_WINDOW_BLIP, short, { first: this.#window.first, visible: this.#window.visible, count, following: this.follow && this.#follow.isFollowing });
 		}
 		this.dispatchEvent(
 			new CustomEvent<WindowChangedDetail>(WINDOW_CHANGED, { detail: { first: this.#window.first, visible: this.#window.visible, total: count }, bubbles: true, composed: true }),
@@ -362,7 +363,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			const raw = total > 0 ? window.visible / total : undefined;
 			if (raw !== undefined && raw !== this.#lastRawFraction) {
 				this.#lastRawFraction = raw;
-				this.recordBlip(VIEW_THUMB_BLIP, raw, { visible: window.visible, total, rendered: fraction !== this.#viewportFraction });
+				recordViewBlip(this, VIEW_THUMB_BLIP, raw, { visible: window.visible, total, rendered: fraction !== this.#viewportFraction });
 			}
 			if (fraction === this.#viewportFraction) return;
 			this.#viewportFraction = fraction;

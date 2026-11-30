@@ -46,7 +46,7 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 			:host { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 			/* A virtualized row is placed absolutely, which would shrink a card to its content, so each card takes the column's width. */
 			shu-record-card { padding-block: var(--shu-space-1); width: 100%; box-sizing: border-box; }
-			shu-record-card.root { padding-block-start: var(--shu-space-3); }
+			shu-record-card.root { padding-block-start: var(--shu-space-2); }
 		`,
 	];
 

@@ -3,9 +3,10 @@
  * axioms pane holds both, so it reads the same view again in another format, and the graph view's DL mode maps them onto its
  * scene.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
 import { GraphAxiomsSchema } from "@haibun/core/lib/records/domains/axioms.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** What a graph view shows: the records of each type it reads at a query level, the reader's choice of each type it shows or
  *  hides, the predicates whose edges it hides, whether it prunes the nodes an edge doesn't connect, and the moment its time cursor
@@ -28,3 +29,26 @@ export const ViewAxiomsSchema = z.object({ ...GraphAxiomsSchema.shape, graphView
 export type TViewAxioms = z.infer<typeof ViewAxiomsSchema>;
 /** The same axioms and view as a step's products carry them, beside hypermedia markers that a reader doesn't read. */
 export const ViewAxiomsProductsSchema = z.object(ViewAxiomsSchema.shape);
+
+/** The records a view presents, by type and id, and the access level at which their axioms are read. */
+export const PresentedRecordsSchema = z
+	.object({
+		records: z
+			.array(z.object({ label: z.string(), id: z.string() }).strict())
+			.min(1)
+			.max(MAX_PAGE_ROWS),
+		accessLevel: AccessQueryLevelSchema,
+	})
+	.strict();
+export type TPresentedRecords = z.infer<typeof PresentedRecordsSchema>;
+
+/** The axioms of the records a view presents, beside those records as `presented`. */
+export const RecordsAxiomsSchema = z.object({ ...GraphAxiomsSchema.shape, presented: PresentedRecordsSchema }).strict();
+export type TRecordsAxioms = z.infer<typeof RecordsAxiomsSchema>;
+/** The same axioms and records as a step's products carry them, beside hypermedia markers that a reader doesn't read. */
+export const RecordsAxiomsProductsSchema = z.object(RecordsAxiomsSchema.shape);
+
+/** What a view shows, whose axioms `show axioms of {view}` states: what a graph view reads, or the records any view presents. */
+export const ViewShownSchema = z.union([GraphViewSchema, PresentedRecordsSchema]);
+/** The axioms of what a view shows, beside the graph view or the records they state. */
+export const ShownAxiomsSchema = z.union([ViewAxiomsSchema, RecordsAxiomsSchema]);

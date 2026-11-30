@@ -88,10 +88,7 @@ export class EnclosureController {
 	get enclosures(): Map<string, Enclosure> {
 		return this.enclosuresMap;
 	}
-	/** The shared unit geometries, reused by the component's gantt drag ghost (kept here so there's one owner). */
-	get unitBox(): Disposable | undefined {
-		return this.unitBoxGeo;
-	}
+	/** The shared unit edges, reused by the component's gantt drag ghost (kept here so there's one owner). */
 	get unitEdges(): Disposable | undefined {
 		return this.unitEdgesGeo;
 	}

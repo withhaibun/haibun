@@ -18,11 +18,11 @@ export class ShuSpinner extends ShuElement<typeof EmptyStateSchema> {
 		:host { display: block; }
 		.spinner-container { display: flex; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) 0; color: var(--shu-fg-muted); font-style: italic; font-size: inherit; }
 		.spinner-container[hidden] { display: none; }
-		.spinner-dot { width: 12px; height: 12px; border: 2px solid var(--shu-border); border-top-color: var(--shu-fg-muted); border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0; }
+		.spinner-dot { width: var(--shu-space-5); height: var(--shu-space-5); border: var(--shu-space-1) solid var(--shu-border); border-top-color: var(--shu-fg-muted); border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0; }
 		.spinner-dot.still { animation: none; }
 		.spinner-dot.pulse { animation: spin 0.8s linear infinite, ping 0.4s ease-out; }
 		@keyframes spin { to { transform: rotate(360deg); } }
-		@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(85,85,85,0.5); } 100% { box-shadow: 0 0 0 6px rgba(85,85,85,0); } }
+		@keyframes ping { 0% { box-shadow: 0 0 0 0 var(--shu-shadow); } 100% { box-shadow: 0 0 0 var(--shu-space-3) transparent; } }
 		.spinner-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	`;
 

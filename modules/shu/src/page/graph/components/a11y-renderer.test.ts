@@ -9,7 +9,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { A11yRenderer, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
 import { READ_STATE } from "../domains/views.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
-import { SHU_TEST_IDS, graphNodeTestId } from "../../../domains/test-ids.js";
+import { graphEdgeTestId, SHU_TEST_IDS, graphNodeTestId } from "../../../domains/test-ids.js";
 
 const nodes: FGNode[] = [
 	{ id: "c1", name: "a note", type: "Note", z: 36 },
@@ -22,10 +22,21 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 	const region = document.createElement("nav");
 	document.body.replaceChildren(region);
 	const onActivate = vi.fn();
+	const onEdgeActivate = vi.fn();
 	const onFocus = vi.fn();
 	const marks: TReadingMarks = { active: null, tierOf: () => "resting", pinned: () => false, ego: undefined };
-	const deps: TA11yRendererDeps = { region: () => region, bars: () => null, labelOf: (n) => n.name, marks: () => marks, groups: () => [], onActivate, onFocus, ...over };
-	return { renderer: new A11yRenderer(deps), region, onActivate, onFocus };
+	const deps: TA11yRendererDeps = {
+		region: () => region,
+		bars: () => null,
+		labelOf: (n) => n.name,
+		marks: () => marks,
+		groups: () => [],
+		onActivate,
+		onEdgeActivate,
+		onFocus,
+		...over,
+	};
+	return { renderer: new A11yRenderer(deps), region, onActivate, onEdgeActivate, onFocus };
 }
 
 describe("A11yRenderer: the graph as an accessible document", () => {
@@ -129,6 +140,20 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect(onActivate).toHaveBeenCalledWith("c1");
 		button?.focus();
 		expect(onFocus).toHaveBeenCalledWith("c1");
+	});
+
+	it("chooses an edge separately from following its target, and keeps that choice through a redraw", () => {
+		const { renderer, region, onEdgeActivate } = harness();
+		renderer.draw({ nodes, links });
+		const id = graphEdgeTestId("c1", "attributedTo", "p1");
+		const edge = region.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+		expect(edge?.getAttribute("aria-label")).toBe("read edge attributedTo from c1 to p1");
+		edge?.focus();
+		renderer.draw({ nodes, links });
+		const redrawn = region.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+		expect(document.activeElement).toBe(redrawn);
+		redrawn?.click();
+		expect(onEdgeActivate).toHaveBeenCalledWith("c1", "attributedTo", "p1");
 	});
 
 	it("opens the node a press lands on without highlighting it first, so the entries don't reflow from under the press", () => {

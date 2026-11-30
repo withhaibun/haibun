@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
-import { catalogOf, rangeOf, type TCatalogSource } from "./catalog.js";
+import { catalogOf, rangeOf, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
 import { catalogOf as specCatalog } from "../../test/catalog-fixture.js";
 
 const sourceOf = (concerns: TCatalogSource["concerns"]): TCatalogSource => ({ concerns, domains: {} });
@@ -52,5 +52,14 @@ describe("one derivation per catalog (SH27)", () => {
 	it("derives a new catalog again, by being new", () => {
 		const concerns = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition]));
 		expect(catalogOf(sourceOf(concerns))).not.toBe(catalogOf(sourceOf(concerns)));
+	});
+});
+
+describe("a UI component's declaration", () => {
+	it("keeps the declaring domain and its source link beside the presentation", () => {
+		const ui = { component: "shu-example", summary: "Example", js: "/assets/shu-example.js" };
+		const source = { package: "@haibun/shu", path: "modules/shu/src/example.ts", line: 12, href: "https://example.test/example.ts#L12" };
+		const catalog = catalogOf({ concerns: { persisted: {}, references: {} }, domains: { example: { ui, _links: { source } } } });
+		expect(uiDeclarationOfComponent(catalog, "shu-example")).toEqual({ domainKey: "example", ui, source });
 	});
 });

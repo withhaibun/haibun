@@ -1,7 +1,7 @@
 /** What the browser reports of the page: each script its Content-Security-Policy refuses, each long animation frame, an
  *  element's resizes and attribute changes, and the changes of a media query. */
 import type { TPageObservers } from "../ports.js";
-import { isLongFrame } from "../../domains/blips.js";
+import { isLongFrame } from "../domains/long-frame.js";
 
 /** The entry type of a long animation frame. */
 const LONG_FRAME = "long-animation-frame";

@@ -5,11 +5,12 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { EVIDENCE_EDGE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../../test/setup.js";
 import { catalogOf } from "../../../test/catalog-fixture.js";
 import { EXTRACTING_STEP, QUOTE, QUOTED_TASK_SPEC, quotedTaskEntity } from "../../../test/quoted-task.js";
 import { endPage } from "../../adapters/page-held.js";
+import { getPropertyDefinition, relationOfPredicate } from "../../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { graphSourceLineTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
@@ -42,7 +43,7 @@ describe("shu-graph-source passages", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		endPage();
-		const concerns = catalogOf({ ...QUOTED_TASK_SPEC, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
+		const concerns = catalogOf({ ...QUOTED_TASK_SPEC, rels: { Task: { [EVIDENCE_EDGE.rel]: EVIDENCE_EDGE.rel } }, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, concerns }) });
 	});
 	afterEach(() => handle.teardown());
@@ -63,6 +64,23 @@ describe("shu-graph-source passages", () => {
 		expect(decodeURIComponent(decodeURIComponent(link.getAttribute("href") ?? "")), "the link opens the Body at the passage, as a text fragment states it").toContain(
 			`e:Body:b1:~:text=${QUOTE.prefix}-,${QUOTE.exact},-${QUOTE.suffix}`,
 		);
+		pane.remove();
+	});
+
+	it("links the chosen graph edge to its vocabulary relation and declaring type", async () => {
+		await getAvailableSteps();
+		const relation = relationOfPredicate(EVIDENCE_EDGE.rel, "Task");
+		const definition = getPropertyDefinition(relation);
+		if (definition === undefined) throw new Error(`the test catalog doesn't declare ${relation}`);
+		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
+		pane.products = { ...DERIVATION, selection: { key: "t1-evidence-sr1", predicate: EVIDENCE_EDGE.rel, declaredBy: "Task" } };
+		const declaration = await vi.waitFor(() => {
+			const found = pane.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_DECLARATION}"]`);
+			if (found === null || found === undefined) throw new Error("the selected edge's declaration isn't shown yet");
+			return found;
+		});
+		expect(declaration.querySelector(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_RELATION}"]`)?.getAttribute("href")).toBe(definition.iri);
+		expect(JSON.parse(declaration.querySelector(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_TYPE}"]`)?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: "Task" });
 		pane.remove();
 	});
 });

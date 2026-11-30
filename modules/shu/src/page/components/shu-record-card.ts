@@ -1,6 +1,7 @@
 /**
- * <shu-record-card>: a record as the index shows it in a card or a thread: its headline first, then who made it, where it is posted,
- * its access and its time, its body's excerpt or a summary of its fields, and the counts of the records that reach it. In a thread it states
+ * <shu-record-card>: a record as the index shows it in a card or a thread, compactly: a line of who made it, where it is posted (titled
+ * by the field that states it), its access and its time, then its headline with its body's excerpt beside it or a summary of its
+ * fields, and the counts of the records that reach it. In a thread it states
  * the records it threads under past its parent, and the control that collapses its replies. The slots come from `cardModel`, so the
  * card doesn't hold a rule of its own for any type.
  *
@@ -19,10 +20,11 @@ import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { originLink, recordRef } from "./shu-ref.js";
+import { accessLevelTpl } from "./shu-access-level.js";
 import { formatInstant, readerZone } from "../derivations/time-format.js";
 import type { TCardCount, TCardModel, TCardRef } from "../derivations/card-model.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import { z } from "zod";
+import * as z from "zod";
 import { findStep } from "../controllers/registry-controller.js";
 import { oneOpenParam } from "../derivations/record-steps.js";
 import { refusalOf } from "../derivations/refusal.js";
@@ -101,50 +103,39 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			/* The host is a size container, so its header and body wrap by the card's width: a host's width is the column's, which a
 			   virtualized row states, and doesn't depend on the card's content. */
 			:host { display: block; container-type: inline-size; }
-			.card {
-				background: var(--shu-bg);
-				border: 1px solid var(--shu-border);
-				border-radius: var(--shu-radius);
-				padding: var(--shu-space-3);
-				cursor: pointer;
-			}
-			.card:hover { border-color: var(--shu-border-strong); }
-			.card:focus-visible { outline: 2px solid var(--shu-accent); outline-offset: 1px; }
-			.card.selected { border-left: 3px solid var(--shu-accent); background: var(--shu-bg-info-soft); }
-			.card-header { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
-			.card-header time { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
-			.scope { background: var(--shu-bg-soft); border: 1px solid var(--shu-border); border-radius: var(--shu-radius); padding: 0 var(--shu-space-1); }
-			.relations { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
-			.card-headline { margin: 0 0 var(--shu-space-1); font-size: var(--shu-font-lg); font-weight: 600; color: var(--shu-fg); }
-			.card-body {
-				max-inline-size: 68ch;
-				line-height: 1.5;
-				white-space: pre-wrap;
+			/* A record's ref reads as the card's text, in its font, rather than as code. */
+			.record { padding: var(--shu-space-2) var(--shu-space-3); border-radius: var(--shu-radius); cursor: pointer; --shu-ref-font: var(--shu-font-reading); --shu-ref-font-size: 1em; }
+			.record:hover { background: var(--shu-bg-soft); }
+			.record:focus-visible { outline: var(--shu-space-1) solid var(--shu-accent); outline-offset: calc(-1 * var(--shu-space-1)); }
+			.record.selected { background: var(--shu-bg-info-soft); }
+			.card-line { display: flex; gap: var(--shu-space-2); align-items: baseline; min-inline-size: 0; font-size: var(--shu-font-sm); color: var(--shu-fg-muted); }
+			.card-line .actor { color: var(--shu-fg); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			.card-line .scope { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			.card-line .end { margin-inline-start: auto; display: flex; gap: var(--shu-space-2); align-items: baseline; flex: none; }
+			.card-line time { font-variant-numeric: tabular-nums; }
+			.card-text {
+				margin: 0;
+				line-height: 1.4;
 				overflow-wrap: anywhere;
-				user-select: text;
 				display: -webkit-box;
-				-webkit-line-clamp: 6;
+				-webkit-line-clamp: 2;
 				-webkit-box-orient: vertical;
 				overflow: hidden;
-				color: var(--shu-fg);
 			}
-			.summary { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
-			.card-footer { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); color: var(--shu-fg-muted); font-size: var(--shu-font-sm); font-variant-numeric: tabular-nums; }
-			.count { border: 1px solid var(--shu-border); border-radius: var(--shu-radius); padding: 0 var(--shu-space-1); background: var(--shu-bg-soft); }
-			.count.held { background: var(--shu-accent-soft); border-color: var(--shu-accent); color: var(--shu-fg); }
-			.card-footer button { font-size: var(--shu-font-sm); padding: 0 var(--shu-space-1); }
+			.card-headline { font-weight: 600; color: var(--shu-fg); }
+			.card-headline + .card-body::before { content: " — "; }
+			.card-body { color: var(--shu-fg-muted); user-select: text; }
+			.relations, .summary { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
+			.card-footer { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); color: var(--shu-fg-muted); font-size: var(--shu-font-sm); font-variant-numeric: tabular-nums; }
+			.card-footer button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+			.card-footer button:hover { color: var(--shu-fg); text-decoration: underline; }
+			.card-footer shu-record-steps { flex-basis: 100%; }
+			.count.held { color: var(--shu-accent); font-weight: 600; }
 			.depth { color: var(--shu-fg-faded); }
-			.thread { display: flex; gap: 0; }
-			.rail { inline-size: calc(16px * var(--shu-scale)); flex: none; }
-			.rail.continues { border-inline-start: 2px solid var(--shu-border); }
-			.thread .card { flex: 1; min-inline-size: 0; }
-			@container (max-width: 520px) {
-				.card-header { flex-direction: column; align-items: flex-start; }
-				.card-header time { margin-inline-start: 0; }
-			}
-			@media (max-width: 600px), (orientation: portrait) {
-				button { min-height: 36px; }
-			}
+			.thread { display: flex; }
+			.rail { inline-size: var(--shu-space-5); flex: none; }
+			.rail.continues { box-shadow: inset var(--shu-border-w) 0 var(--shu-border); }
+			.thread .record { flex: 1; min-inline-size: 0; }
 		`,
 	];
 
@@ -224,17 +215,25 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		// A card is an article named by its headline, or by its body where it doesn't hold one, so a reader's assistive technology
 		// states which record it is, and a step finds it by its role and that name.
 		const name = model.headline ?? model.body?.text;
-		return html`<article class="card ${this.selected ? "selected" : ""}" aria-label=${name ?? nothing} data-testid="${ids.ROOT}-${id}" tabindex="0" @click=${this.#onPress} @keydown=${this.#onKey}>
-			${model.headline === undefined ? nothing : html`<h3 class="card-headline" data-testid=${ids.HEADLINE}>${recordRef(model.address, model.headline)}</h3>`}
-			<header class="card-header">
-				${model.actor === undefined ? nothing : slotTpl(model.actor)}
-				${model.scope === undefined ? nothing : html`<span class="scope">${slotTpl(model.scope)}</span>`}
-				${model.access === undefined ? nothing : html`<span class="access-badge ${model.access}">${model.access}</span>`}
-				${model.time === undefined ? nothing : html`<time datetime=${model.time.iso} title=${model.time.iso}>${formatInstant(model.time.iso, new Date(), zone)}${model.time.edited ? " · edited" : ""}</time>`}
+		const time = model.time;
+		const text =
+			model.headline === undefined && model.body === undefined
+				? nothing
+				: html`<p class="card-text">${model.headline === undefined ? nothing : html`<span class="card-headline" data-testid=${ids.HEADLINE}>${recordRef(model.address, model.headline)}</span>`}${
+						model.body === undefined ? nothing : html`<span class="card-body" data-testid=${ids.BODY}>${model.body.text}</span>`
+					}</p>`;
+		return html`<article class="record ${this.selected ? "selected" : ""}" aria-label=${name ?? nothing} data-testid="${ids.ROOT}-${id}" tabindex="0" @click=${this.#onPress} @keydown=${this.#onKey}>
+			<header class="card-line">
+				${model.actor === undefined ? nothing : html`<span class="actor">${slotTpl(model.actor)}</span>`}
+				${model.scope === undefined ? nothing : html`<span class="scope" title=${model.scope.field}>${slotTpl(model.scope.shown)}</span>`}
+				<span class="end">
+					${model.access === undefined ? nothing : accessLevelTpl(model.access)}
+					${time === undefined ? nothing : html`<time datetime=${time.iso} title=${time.iso}>${formatInstant(time.iso, new Date(), zone)}${time.edited ? " · edited" : ""}</time>`}
+				</span>
 			</header>
+			${text}
 			${place === undefined ? nothing : this.#relations(place, model)}
-			${model.body === undefined ? nothing : html`<div class="card-body" data-testid=${ids.BODY}>${model.body.text}</div>`}
-			${model.summary.length === 0 ? nothing : html`<div class="summary">${model.summary.map(({ field, value }) => html`<span>${field}: ${value}</span> `)}</div>`}
+			${model.summary.length === 0 ? nothing : html`<div class="summary">${model.summary.map(({ field, value }) => html`<span>${field}: ${value}</span>`)}</div>`}
 			${this.#footer(model, place)}
 		</article>`;
 	}

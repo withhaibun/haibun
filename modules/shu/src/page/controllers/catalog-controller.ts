@@ -76,6 +76,9 @@ export const getEdgeTargetLabels = (edgeType: string, sourceLabel?: string): str
 /** Returns the type of the record a field of `label` names, where the field is an edge to one type. */
 export const edgeRecordType = (label: string, field: string): string | undefined => Catalog.edgeRecordType(catalog(`the record type of ${label}.${field}`), label, field);
 
+/** Whether the type `label` declares `edge` among its own edges, where an edge the store adds to every record, such as its provenance, isn't. */
+export const declaresEdge = (label: string, edge: string): boolean => catalog(`the edges of ${label}`).edgeRanges[label]?.[edge] !== undefined;
+
 /** Returns a type's id field, or undefined where the catalog doesn't declare the type. */
 export const getIdField = (label: string): string | undefined => catalog(`the id field of ${label}`).idFields[label];
 
@@ -116,6 +119,10 @@ export const typeShownIn = (component: string): string => Catalog.typeShownIn(ca
 
 /** Returns the concern that presents `kind`. */
 export const getUiPresenting = (kind: string): { type: string; ui: Record<string, unknown> } | undefined => Catalog.uiPresenting(catalog(`the presenter of ${kind}`), kind);
+
+/** Returns the declaration of a component and its domain source when the catalog has one. */
+export const getUiDeclarationOfComponent = (component: string): Catalog.TUiDeclaration | undefined =>
+	Catalog.uiDeclarationOfComponent(catalog(`the declaration of <${component}>`), component);
 
 /** Returns the tags of the elements the concerns mount in `slot`. */
 export const getUiExtensionTags = (slot: string): string[] => Catalog.uiExtensionTags(catalog(`the extensions of ${slot}`), slot);

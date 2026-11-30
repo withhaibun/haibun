@@ -18,7 +18,9 @@ import type { TWorld } from "@haibun/core/lib/world.js";
 import { withOntologySchema } from "../derivations/ontology-projection.js";
 import { buildGraphModelFromQuads } from "../derivations/graph-model.js";
 import { recordFrame } from "../derivations/record-frame.js";
-import { recordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { recordsWithEdges, recordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { readIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
+import type { GraphEdge, GraphNode } from "../domains/graph-model.js";
 import type { TOpenPeerGraphSource, TPeerCalls } from "../ports.js";
 import { RPC_METHOD } from "../domains/elements.js";
 import { AUTHORITY_CAPABILITIES } from "@haibun/core/lib/domains/actions.js";
@@ -28,7 +30,7 @@ import { ontologyToQuads } from "@haibun/core/lib/records/derivations/ontology.j
 import { withVocabularyAxioms } from "@haibun/core/lib/records/derivations/vocabulary-axioms.js";
 import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { graphAxioms } from "../derivations/graph-axioms.js";
-import type { TGraphView, TViewAxioms } from "../domains/graph-view.js";
+import type { TGraphView, TPresentedRecords, TRecordsAxioms, TViewAxioms } from "../domains/graph-view.js";
 import { effectiveHiddenTypes } from "../page/graph/derivations/graph-filter.js";
 
 type TClusters = Awaited<ReturnType<NonNullable<IQuadStore["getClusteredQuads"]>>>["clusters"];
@@ -146,14 +148,54 @@ export async function graphAxiomsOf(world: TWorld, view: TGraphView): Promise<TV
 	const hiddenGraphs = effectiveHiddenTypes(types, view.overrides, new Set([...types].filter((type) => rels.instrumentation(type))));
 	const shown = timeCursor === undefined ? quads : quads.filter((quad) => quad.timestamp <= timeCursor);
 	const model = visibleGraphModel({ quads: shown, clusters, hiddenGraphs, hiddenPredicates: view.hiddenPredicates, prune: view.prune, roleRels: [] });
+	return { ...graphAxioms(model, ontologyStatements(world), edgeRelOf(world)), graphView: view };
+}
+
+/** The statements of the ontology that axioms read: the declared types' and the shared vocabularies'. */
+const ontologyStatements = (world: TWorld) => withVocabularyAxioms(ontologyToQuads(world.domains)).quads;
+
+/** Returns the link relation of an edge of a type: the relation the type declares for the edge, an edge that states a relation the
+ *  type declares, or an edge of the shared vocabulary. Throws where the type doesn't declare the edge. */
+function edgeRelOf(world: TWorld): (type: string, edge: string) => string {
 	const concerns = new Map(Object.values(concernCatalogOf(world.domains).persisted).map((concern) => [concern.label, concern]));
-	const relOf = (type: string, edge: string): string => {
-		const rel = concerns.get(type)?.edges[edge]?.rel ?? (isVocabularyEdge(edge) ? edge : undefined);
+	return (type, edge) => {
+		const declared = concerns.get(type)?.edges;
+		const rel = declared?.[edge]?.rel ?? (declared && Object.values(declared).find((one) => one.rel === edge)?.rel) ?? (isVocabularyEdge(edge) ? edge : undefined);
 		if (rel === undefined) throw new Error(`${type} doesn't declare the edge ${edge} that the graph shows. Declare the edge in the type's topology.`);
 		return rel;
 	};
-	return { ...graphAxioms(model, withVocabularyAxioms(ontologyToQuads(world.domains)).quads, relOf), graphView: view };
 }
+
+/**
+ * The axioms of the records a view presents (L1): each record read with its edges through one windowed read (`recordsWithEdges`),
+ * and the records its edges reach, as individuals with the facts their types declare, beside their classes and the link relations
+ * of their edges. A record the store doesn't hold at the level isn't stated.
+ */
+export async function logicOf(world: TWorld, presented: TPresentedRecords): Promise<TRecordsAxioms> {
+	const read = await recordsWithEdges(world.shared.getStore(), presented.records, presented.accessLevel);
+	const concerns = new Map(Object.values(concernCatalogOf(world.domains).persisted).map((concern) => [concern.label, concern]));
+	const nodes = new Map<string, GraphNode>();
+	const nodeOf = (vertex: Readonly<Record<string, unknown>>): GraphNode => {
+		const type = String(vertex["@type"]);
+		const id = readIdOf(vertex);
+		const concern = concerns.get(type);
+		const declared = (field: string): boolean => concern === undefined || (field in concern.properties && field !== concern.idField);
+		const properties = Object.fromEntries(Object.entries(vertex).filter(([field, value]) => declared(field) && isLiteral(value) && !/^[@_]/.test(field)));
+		const held = nodes.get(id);
+		if (held !== undefined) return held;
+		const node = { id, type, properties };
+		nodes.set(id, node);
+		return node;
+	};
+	const edges = [...read.values()].flatMap(({ vertex, edges: outgoing }) => {
+		const from = nodeOf(vertex);
+		return outgoing.map(({ type, target }): GraphEdge => ({ from: from.id, to: nodeOf(target).id, predicate: type, graph: from.type }));
+	});
+	return { ...graphAxioms({ nodes: [...nodes.values()], edges }, ontologyStatements(world), edgeRelOf(world)), presented };
+}
+
+/** Whether a field's value is a literal an individual's fact states: text, a number or a boolean. */
+const isLiteral = (value: unknown): value is string | number | boolean => typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 
 /** Whether this instance's merged sample, read at `level`, holds `subject`, and the site it names as serving it. A subject
  *  without a site is served by this instance. */

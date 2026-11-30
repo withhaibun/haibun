@@ -6,7 +6,7 @@
  * this view states the action the page lacks and who holds it, each linked.
  */
 import { html, css, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { contractProducts } from "@haibun/core/lib/contract.js";
 import type { TDomainKey } from "@haibun/core/lib/domains.js";
@@ -21,7 +21,7 @@ import { holderOf, pageHolds, type THolder } from "../controllers/authority-cont
 import { isRead, lackedAction, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
-import { actionRef, domainRef, originLink } from "./shu-ref.js";
+import { actionRef, domainRef, originLink, sourceRef } from "./shu-ref.js";
 import { loadRenders } from "./load-renders.js";
 import { holderTpl } from "./shu-action-column.js";
 import { PROV_PLAN } from "@haibun/core/lib/domains/vocabularies.js";
@@ -128,6 +128,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 			<dl>
 				<dt>Stepper</dt><dd>${step.stepperName}: ${step.stepperDescription}</dd>
 				<dt>Method</dt><dd><code>${step.method}</code></dd>
+				${step._links.source ? html`<dt>Source</dt><dd data-testid=${IDS.SOURCE}>${sourceRef(step._links.source)}</dd>` : ""}
 				<dt>Requires</dt><dd>${actionRef(step.capability)}</dd>
 				${rows}
 			</dl>

@@ -15,6 +15,7 @@ import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ShuElement, EmptyStateSchema, applyTapTarget, findTapTarget, withinTapToolbar, type TLinkedData } from "./shu-element.js";
 import { getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import { defineElement, loadComponent } from "../controllers/element-controller.js";
+import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import { activePane, pageContext, stripPanes, timeCursor } from "../controllers/page-cell-controller.js";
 import { paneOpsFor } from "../derivations/affordances.js";
 import { BreadcrumbNavSchema, FilterChangeSchema } from "../domains/page-state.js";
@@ -39,6 +40,7 @@ import "./shu-column-pane.js";
 import "./shu-graph-query.js";
 import "./shu-index-summary.js";
 import "./shu-page-strip.js";
+import "./shu-refusal.js";
 
 /** The page's layout. The app container is the containing block for a docked pane, which overlays the columns above the page
  *  strip and doesn't take layout space. PaneDock sets the strip's footprint to the docked pane's closed height, so the columns
@@ -204,7 +206,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		}) as EventListener);
 		// A completed step's products with view markers open a pane each, the latest operation per pane in a batch.
 		this.autoTeardown(
-			this.subscribeBatched({
+			subscribeBatchedEvents({
 				onBatch: (events) => {
 					for (const op of paneOpsFor(events).values()) requestPane({ paneType: "component", tag: op.tag, label: op.label, data: op.data });
 				},
@@ -296,8 +298,8 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 				<p>This browser keeps the key for ${location.origin}. Clearing this site's data removes the key. A delegation to a removed key doesn't apply here.</p>
 			</div>`;
 		if (opening.status === "failed")
-			return html`<div style="padding:20px;color:#c00;font-family:monospace">
-				<strong>This page didn't start.</strong> ${opening.reason}
+			return html`<div>
+				<shu-refusal .refusal=${{ error: `This page didn't start. ${opening.reason}`, remedy: { do: "reload", what: "client" } }}></shu-refusal>
 				<div data-testid=${SHU_TEST_IDS.APP.PAGE_BUILD}>${opening.build}</div>
 			</div>`;
 		const apiBase = this.#apiBase();

@@ -83,7 +83,9 @@ const MODIFIED_HIGHLIGHT: THighlightStyle = { fill: "transparent", underlineStyl
  *    show a border.
  *  - The body is a row: the content in its OWN scroll region, and the glyph rail beside it. The region's native scrollbar
  *    is hidden so the rail is the ONLY scroll control: a reader never sees two bars, and the marks line up with the one
- *    rail. The body fills the height its host gives it (a flex child of the entity column's content column).
+ *    rail. The body fills the height its host gives it (a flex child of the entity column's content column), and at least
+ *    the reading minimum, so the fields above it scroll the column rather than leave the body a sliver.
+ *  - Highlights blend normally: a multiplied tint reads as black on a dark theme.
  *  - The annotation glyph rail is the body's only scroll control, a full-height strip beside the scroll region marking each
  *    note. It stretches to the body height (it is outside the scroll region, so it stays put as the content scrolls).
  *  - The authoring affordance floats over the content at the selection (top/left set inline), so it appears at the selection
@@ -94,29 +96,29 @@ const ANNOTATED_BODY_STYLE = `
 	shu-annotated-body .annotation-card-modified { font-size: var(--shu-font-sm); color: var(--shu-fg-muted); margin-bottom: var(--shu-space-1); }
 	.r6o-annotatable { position: relative; -webkit-tap-highlight-color: transparent; }
 	.r6o-annotatable:focus, .r6o-annotatable:focus-visible { outline: none; }
-	.r6o-span-highlight-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; mix-blend-mode: multiply; pointer-events: none; overflow: hidden; user-select: none; -webkit-user-select: none; z-index: 1; }
+	.r6o-span-highlight-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; user-select: none; -webkit-user-select: none; z-index: 1; }
 	.r6o-span-highlight-layer.hidden { display: none; }
-	.r6o-span-highlight-layer .r6o-annotation { position: absolute; display: block; border-style: solid; border-width: 0; box-sizing: content-box; background: var(--shu-accent-soft, rgba(0, 128, 255, 0.28)); }
-	shu-annotated-body { display: flex; flex-direction: row; align-items: stretch; flex: 1 1 auto; min-height: 0; gap: var(--shu-space-2); }
+	.r6o-span-highlight-layer .r6o-annotation { position: absolute; display: block; border-style: solid; border-width: 0; box-sizing: content-box; background: var(--shu-accent-soft); }
+	shu-annotated-body { display: flex; flex-direction: row; align-items: stretch; flex: 1 1 auto; min-height: var(--shu-reading-min-h); gap: var(--shu-space-2); }
 	shu-annotated-body .annotated-scroll { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
 	shu-annotated-body .annotated-scroll::-webkit-scrollbar { width: 0; height: 0; }
 	shu-annotated-body .annotated-layout { display: flex; align-items: flex-start; gap: var(--shu-space-4); position: relative; }
 	shu-annotated-body .annotated-content { flex: 1 1 auto; min-width: 0; ${BODY_READING_STYLE} word-break: break-word; }
 	shu-annotated-body .annotated-content .r6o-annotation { cursor: pointer; }
 	shu-annotated-body .annotation-rail { flex: 0 0 ${RAIL_WIDTH}px; width: ${RAIL_WIDTH}px; position: relative; align-self: stretch; }
-	shu-annotated-body .annotation-card { position: absolute; left: 0; width: 100%; box-sizing: border-box; padding: var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-border); border-left: 3px solid var(--shu-accent, #0080ff); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); font-size: var(--shu-font-sm); cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s; }
-	shu-annotated-body .annotation-card:hover, shu-annotated-body .annotation-card.selected { box-shadow: 0 1px 6px rgba(0,0,0,0.18); border-left-color: var(--shu-link, #0a58ca); }
+	shu-annotated-body .annotation-card { position: absolute; left: 0; width: 100%; box-sizing: border-box; padding: var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-border); border-left: calc(3 * var(--shu-border-w)) solid var(--shu-accent); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); font-size: var(--shu-font-sm); cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s; }
+	shu-annotated-body .annotation-card:hover, shu-annotated-body .annotation-card.selected { box-shadow: 0 var(--shu-border-w) var(--shu-space-3) var(--shu-shadow); border-left-color: var(--shu-link); }
 	shu-annotated-body .annotation-card-quote { color: var(--shu-fg-muted); font-style: italic; margin-bottom: var(--shu-space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	shu-annotated-body .annotation-card-body { color: var(--shu-fg); }
 	shu-annotated-body .annotation-card-author { color: var(--shu-fg-faded); margin-top: var(--shu-space-1); }
-	shu-annotated-body .annotation-card-link { display: inline-block; margin-top: var(--shu-space-1); color: var(--shu-link, #0a58ca); cursor: pointer; }
-	shu-annotated-body .annotated-content .quote-selected { background: var(--shu-warn-soft, rgba(255, 196, 0, 0.5)); }
-	shu-annotated-body .annotated-content .quote-selected:focus { outline: 2px solid var(--shu-accent, currentColor); outline-offset: 2px; }
+	shu-annotated-body .annotation-card-link { display: inline-block; margin-top: var(--shu-space-1); color: var(--shu-link); cursor: pointer; }
+	shu-annotated-body .annotated-content .quote-selected { background: var(--shu-bg-warn-soft); }
+	shu-annotated-body .annotated-content .quote-selected:focus { outline: var(--shu-space-1) solid var(--shu-accent); outline-offset: var(--shu-space-1); }
 	shu-annotated-body .annotation-glyph-rail { flex: 0 0 auto; align-self: stretch; }
 	shu-annotated-body .annotation-preparing { position: absolute; top: 0; left: 0; right: 0; padding: var(--shu-space-3); color: var(--shu-fg-muted); font-style: italic; text-align: center; z-index: 2; }
-	shu-annotated-body .annotation-add { position: absolute; margin-top: 2px; padding: 2px var(--shu-space-2); font-size: var(--shu-font-sm); border: var(--shu-border-w) solid var(--shu-accent, #0080ff); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); color: var(--shu-accent, #0080ff); cursor: pointer; z-index: 3; box-shadow: 0 1px 4px rgba(0,0,0,0.2); white-space: nowrap; }
-	shu-annotated-body .annotation-compose { position: absolute; margin-top: 2px; z-index: 3; }
-	shu-annotated-body .annotation-compose input { width: 240px; box-sizing: border-box; padding: var(--shu-space-1) var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-accent, #0080ff); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); background: var(--shu-bg-elevated); color: var(--shu-fg); box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+	shu-annotated-body .annotation-add { position: absolute; margin-top: var(--shu-space-1); padding: var(--shu-space-1) var(--shu-space-2); min-height: var(--shu-control-target); font: inherit; font-size: var(--shu-font-sm); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); color: var(--shu-accent); cursor: pointer; z-index: 3; box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); white-space: nowrap; }
+	shu-annotated-body .annotation-compose { position: absolute; margin-top: var(--shu-space-1); z-index: 3; }
+	shu-annotated-body .annotation-compose input { width: 30ch; min-height: var(--shu-control-target); box-sizing: border-box; padding: var(--shu-space-1) var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-sm); background: var(--shu-bg-elevated); color: var(--shu-fg); box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); }
 `;
 
 /** Drop remote-loading URLs so an inline body never phones home: the privacy stance the body iframe's CSP enforces.
@@ -434,7 +436,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof EmptyStateSchema> {
 				raw.push({ annotation: a, idealTop: rectTop - layoutTop, top: rectTop - layoutTop });
 				if (this.#scrollEl) located.push({ noteId: a.noteId, offset: rectTop - scrollTop + scrollScroll, label: a.body || a.exact });
 			}
-			this.#railMarkers = railMarks(located, "var(--shu-accent, #0080ff)");
+			this.#railMarkers = railMarks(located, "var(--shu-accent)");
 			if (this.#scrollEl) this.#syncRailWindow();
 			// The count of passages located in the text: what is highlighted, distinct from what the graph holds.
 			this.anchoredCount = raw.length;

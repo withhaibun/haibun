@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { STORED_TYPE_PROP } from "../../domains/elements.js";
-import { extractBodyLiterals, extractFieldEntries, idOf, instanceLabel, isVisibleKey } from "./record-controller.js";
+import { extractBodyLiterals, extractFieldEntries, idOf, instanceLabel, isVisibleKey, recordTime } from "./record-controller.js";
 import { isReferenceEdge, SPA_PROPS } from "../derivations/record-fields.js";
 
 /** A type whose id and title field names don't match another type's fields. Only its declaration resolves them. */
@@ -44,6 +44,18 @@ describe("a record's id and title", () => {
 	it("resolves both from the fields its type declares", () => {
 		expect(idOf(concept)).toBe("c-1");
 		expect(instanceLabel(concept)).toBe("Watershed");
+	});
+
+	describe("a record's creation time", () => {
+		it("reads the field declared by its type without a component base", () => {
+			const generatedAtTime = "2026-11-30T12:00:00Z";
+			expect(recordTime({ generatedAtTime }, "SeqPath")).toBe(Date.parse(generatedAtTime));
+		});
+
+		it("returns null when the type or record doesn't declare a time", () => {
+			expect(recordTime({ generatedAtTime: "2026-11-30T12:00:00Z" }, "UnknownLabel")).toBeNull();
+			expect(recordTime({}, "SeqPath")).toBeNull();
+		});
 	});
 
 	it("titles a record its type titles by an edge by the title of the record the edge points at, and by its id without one", () => {

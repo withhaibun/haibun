@@ -4,7 +4,7 @@
  * lock mark. Reads whose inputs are all bound run immediately in place; any act or step with remaining inputs expands
  * into <shu-step-caller> in place. Outcomes remain beside the record until dismissed or replaced.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
@@ -45,40 +45,36 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { display: block; margin: 4px 0; }
-			.record-steps-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+			:host { display: block; margin: var(--shu-space-2) 0; }
+			.record-steps-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2); }
 			.record-step-btn {
-				display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; font-size: 0.85em; font-family: inherit;
-				background: var(--shu-bg-input, #f0f0f0); color: var(--shu-fg, #222); border: 1px solid var(--shu-border, #ccc);
-				border-radius: 3px; cursor: pointer; text-decoration: none; user-select: none;
+				display: inline-flex; align-items: center; gap: var(--shu-space-2); padding: var(--shu-space-1) var(--shu-space-4); font-size: var(--shu-font-sm);
+				background: var(--shu-bg-input); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border-strong);
+				border-radius: var(--shu-radius); cursor: pointer; text-decoration: none; user-select: none;
 			}
-			.record-step-btn:hover:not(:disabled) { background: var(--shu-bg-hover, #e0e0e0); }
+			.record-step-btn:hover:not(:disabled) { background: var(--shu-bg-hover); }
 			.record-step-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-			.record-step-btn.act { border-color: var(--shu-accent-border, #888); font-weight: 500; }
-			.record-step-btn.active { background: var(--shu-bg-active, #d0d0d0); border-color: var(--shu-focus, #333); }
-			.lock-mark { font-size: 0.8em; }
-			details.record-steps-more { display: inline-block; position: relative; }
+			.record-step-btn.act { border-color: var(--shu-accent); font-weight: 500; }
+			.record-step-btn.active { background: var(--shu-accent-soft); border-color: var(--shu-accent); }
+			.lock-mark { font-size: var(--shu-font-xs); }
+			/* An open "more" takes the bar's next row and lists its steps in flow, so the rows after it stay below them. */
+			details.record-steps-more[open] { flex-basis: 100%; }
 			details.record-steps-more summary {
-				font-size: 0.85em; padding: 2px 6px; cursor: pointer; color: var(--shu-fg-muted, #666);
-				background: var(--shu-bg-input, #f0f0f0); border: 1px solid var(--shu-border, #ccc); border-radius: 3px;
+				display: inline-block; font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-3); cursor: pointer; color: var(--shu-fg-muted);
+				background: var(--shu-bg-input); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius);
 			}
-			details.record-steps-more[open] .more-popup {
-				position: absolute; top: 100%; left: 0; z-index: 100; min-width: 160px; padding: 6px;
-				background: var(--shu-bg-popup, #fff); border: 1px solid var(--shu-border, #ccc); border-radius: 4px;
-				box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); display: flex; flex-direction: column; gap: 4px;
-			}
-			.group-title { font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.5px; color: var(--shu-fg-muted, #777); margin: 2px 0; }
-			.group-btns { display: flex; flex-direction: column; gap: 2px; }
-			.group-btns .record-step-btn { justify-content: flex-start; width: 100%; }
-			.record-step-caller-box { margin-top: 6px; padding: 6px; background: var(--shu-bg-soft, #fafafa); border: 1px solid var(--shu-border, #ddd); border-radius: 4px; }
+			.more-popup { display: flex; flex-direction: column; gap: var(--shu-space-1); padding-block-start: var(--shu-space-2); }
+			.group-title { font-size: var(--shu-font-xs); text-transform: uppercase; color: var(--shu-fg-muted); }
+			.group-btns { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
+			.record-step-caller-box { margin-top: var(--shu-space-3); padding: var(--shu-space-3); background: var(--shu-bg-soft); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); }
 			.record-step-outcome {
-				display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px;
-				padding: 3px 8px; font-size: 0.85em; background: var(--shu-bg-info-soft, #eef5ff); border: 1px solid var(--shu-border-info, #cce0ff);
-				border-radius: 3px;
+				display: flex; align-items: center; justify-content: space-between; gap: var(--shu-space-4); margin-top: var(--shu-space-2);
+				padding: var(--shu-space-1) var(--shu-space-4); font-size: var(--shu-font-sm); background: var(--shu-bg-info-soft); border: var(--shu-border-w) solid var(--shu-border-info);
+				border-radius: var(--shu-radius);
 			}
-			.outcome-body { display: flex; align-items: center; gap: 6px; flex: 1; }
-			.outcome-dismiss { background: none; border: none; font-size: 1.1em; cursor: pointer; color: var(--shu-fg-muted, #666); line-height: 1; }
-			.outcome-dismiss:hover { color: var(--shu-fg, #000); }
+			.outcome-body { display: flex; align-items: center; gap: var(--shu-space-3); flex: 1; }
+			.outcome-dismiss { background: none; border: none; font-size: var(--shu-font-lg); cursor: pointer; color: var(--shu-fg-muted); line-height: 1; }
+			.outcome-dismiss:hover { color: var(--shu-fg); }
 		`,
 	];
 

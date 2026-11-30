@@ -15,7 +15,6 @@ import "../src/page/components/shu-entity-column.js";
 import "../src/page/components/shu-filter-column.js";
 import "../src/page/components/shu-actions-bar.js";
 import "../src/page/components/shu-page-strip.js";
-import "../src/page/ask/components/shu-ask.js";
 import "../src/page/components/shu-breadcrumb.js";
 import "../src/page/components/shu-combobox.js";
 import "../src/page/components/shu-spinner.js";

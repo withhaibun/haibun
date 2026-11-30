@@ -133,11 +133,12 @@ import {
 	type TAnnotationView,
 } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
-import { z } from "zod";
+import * as z from "zod";
 import { STEPS_CHANGED } from "@haibun/core/lib/domains/protocol.js";
 import { preferencesCookiePrefix } from "../page/adapters/prefs-cookie.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import type { TStatedContract } from "@haibun/core/lib/contract.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 type TShuTestConfig = {
 	/** Optional dispatch for in-test RPCs. Default throws on every call, naming the unconfigured method, tests opt in by supplying a function that returns wire results for the methods they exercise. */
@@ -212,7 +213,7 @@ export function persistedTypeDefinition(
 	} = {},
 ): TDomainDefinition {
 	const schema = z.object({ id: z.string(), generatedAtTime: z.string(), ...Object.fromEntries(Object.keys(properties).map((field) => [field, z.string()])) });
-	return {
+	return declareDomain({
 		selectors: [selector],
 		schema: fromJsonText(schema),
 		description,
@@ -227,7 +228,7 @@ export function persistedTypeDefinition(
 		},
 		// A feature's `set of {domain} by …` declaration marks what it registers this way.
 		...(declared ? { ui: { declared: true } } : {}),
-	};
+	});
 }
 
 /** The steps given, the domains given, and the types the catalog given declares, as the show steps step returns them

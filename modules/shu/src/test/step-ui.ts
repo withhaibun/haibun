@@ -74,8 +74,12 @@ export const focusedOn = (target: string): string => inState(target, "focused", 
 /** Waits until the element `target` names is shown, which a hidden element that is present isn't. */
 export const shown = (target: string): string => settles(`variable ${target}.visible is "true"`);
 
-/** Taps `pane`, one of `PANES`, with the tap action whose test id is `action`: the action's control, then the pane. */
-export const tapPane = (action: string, pane: string): TKirejiStep[] => [`click "${action}" by test id`, `click ${pane}`];
+/** Primes the tap action whose test id is `action`: the strip's drawer of tap actions, then the action's control in it, which
+ *  closes the drawer. `where` qualifies both presses, such as `where has test id "x", `, or is empty. */
+export const tapAction = (action: string, where = ""): string[] => [`${where}click "${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}" by test id`, `${where}click "${action}" by test id`];
+
+/** Taps `pane`, one of `PANES`, with the tap action whose test id is `action`: primes the action, then presses the pane. */
+export const tapPane = (action: string, pane: string): string[] => [...tapAction(action), `click ${pane}`];
 
 /** Generates feature steps declaring unique element test IDs under the `page-test-id` domain, so later feature lines name each
  *  element by a bare identifier variable. */
@@ -94,13 +98,15 @@ const nthChatMessage = (match: string, n: number): string => `${SHU_TAG.CHAT_MES
 /** The transcript's last message matching `match`. */
 const lastChatMessage = (match: string): string => `${SHU_TAG.CHAT_MESSAGE}:nth-last-child(1 of ${match})`;
 
-/** The links of the record a reader opened last, whose column stands last on the page, and the first of those links: each a
- *  variable `recordLinksNamed` sets. */
-export const RECORD_LINKS = { SECTION: "the open record's links", FIRST: "its first link" } as const;
+/** The links of the record a reader opened last, whose column stands last on the page, the first of those links, and the links
+ *  its details hold, such as its provenance: each a variable `recordLinksNamed` sets. */
+export const RECORD_LINKS = { SECTION: "the open record's links", FIRST: "its first link", PROVENANCE: "the open record's provenance" } as const;
 export const recordLinksNamed: TKirejiStep[] = [
 	setAs({ what: `"${RECORD_LINKS.SECTION}"`, domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_ORDINAL.last}${SHU_TEST_IDS.COLUMN_BROWSER.REF_SECTION}"` }),
 	setAs({ what: `"${RECORD_LINKS.FIRST}"`, domain: DOMAIN_PAGE_ROLE, value: `"${TARGET_ORDINAL.first}link"` }),
+	setAs({ what: `"${RECORD_LINKS.PROVENANCE}"`, domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_ORDINAL.last}${SHU_TEST_IDS.COLUMN_BROWSER.PROVENANCE}"` }),
 ];
+
 /** Follows the first link of the record a reader opened last. */
 export const followFirstLink: TKirejiStep[] = [...recordLinksNamed, `in ${RECORD_LINKS.SECTION}, click ${RECORD_LINKS.FIRST}`];
 
@@ -174,7 +180,7 @@ export function createStepUI(wp: WebPlaywright) {
 	const collapseActionsBar: TKirejiStep[] = [
 		...actionsPaneAttached,
 		`set mode_select as page-test-id to "${IDS.APP.MODE_SELECT}"`,
-		`where has test id "${IDS.APP.MODE_SELECT}", click "${IDS.TAP_ACTIONS.MINIMIZE}" by test id`,
+		...tapAction(IDS.TAP_ACTIONS.MINIMIZE, `where has test id "${IDS.APP.MODE_SELECT}", `),
 		`where has test id "${IDS.APP.MODE_SELECT}", click "${IDS.APP.CHAT_OUTPUT}" by test id`,
 		"wait until {mode_select} is gone",
 	];
@@ -191,7 +197,7 @@ export function createStepUI(wp: WebPlaywright) {
 	 *  they are shown. Idempotent: the priming is skipped where the marker is already on the page. */
 	const showPaneSettings = (marker: string): TKirejiStep[] => [
 		...actionsPaneAttached,
-		`where didn't has test id "${marker}", click "${IDS.TAP_ACTIONS.SETTINGS}" by test id`,
+		...tapAction(IDS.TAP_ACTIONS.SETTINGS, `where didn't has test id "${marker}", `),
 		`where didn't has test id "${marker}", in ${PANES.ACTIONS}, click ${IDS.COLUMN_BROWSER.COLUMN}`,
 		waitFor({ target: marker }),
 	];

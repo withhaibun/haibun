@@ -61,6 +61,30 @@ describe("wait for", () => {
 		expect(JSON.stringify(failed), "and the refusal states the comparison that didn't hold").toContain("differs");
 	});
 
+	it("doesn't match an absent element's attribute as an empty value", { timeout: 20_000 }, async () => {
+		const page = '<a data-testid="available" href="/assets/view.js">View</a>';
+		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const present = 'matches available.attribute.href with "*.js"';
+		const absent = 'matches absent.attribute.href with "*"';
+		const content = [
+			`go to the "http://127.0.0.1:${port}/" webpage`,
+			`set available as ${DOMAIN_PAGE_TEST_ID} to "available"`,
+			`set absent as ${DOMAIN_PAGE_TEST_ID} to "absent"`,
+			`until ${present} within "${TIMEOUT_MS}ms"`,
+			`until ${absent} within "${TIMEOUT_MS}ms"`,
+		].join("\n");
+		try {
+			const res = await failWithDefaults([{ path: "/features/attributes.feature", content }], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
+			const steps = res.featureResults?.[0]?.stepResults ?? [];
+			expect(steps.find((step) => step.in === present)?.ok, "the existing URL matches its extension").toBe(true);
+			expect(steps.find((step) => step.in === absent)?.ok, "a missing target doesn't match the empty string").toBe(false);
+		} finally {
+			server.close();
+		}
+	});
+
 	it("waits within the document an iframe shows, where the container is the iframe", { timeout: 20_000 }, async () => {
 		const server = createServer((_request, response) => response.end("<iframe srcdoc='<p data-testid=framed>In the frame</p>'></iframe>"));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

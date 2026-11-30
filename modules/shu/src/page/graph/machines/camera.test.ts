@@ -353,16 +353,6 @@ describe("the gantt view's frame", () => {
 	});
 });
 
-describe("fitting a few of the nodes", () => {
-	it("fitting around a node and its neighbours frames them closer than fitting the whole graph", () => {
-		const { cam } = liveHarness(SPREAD_OUT);
-		cam.frame(FRAME.fit);
-		const whole = cam.worldPerPxAt({ x: 0, y: 0, z: 0 }) as number;
-		cam.fitPositions([itemAt(SPREAD_OUT, 0), itemAt(SPREAD_OUT, 2)]);
-		expect(cam.worldPerPxAt({ x: 0, y: 0, z: 0 }) as number).toBeLessThan(whole);
-	});
-});
-
 describe("what the camera doesn't change on its own", () => {
 	it("keeps the zoom a reader sees when the canvas becomes shorter, by narrowing the lens as the height shrinks", () => {
 		const { cam, container, target } = liveHarness(SPREAD_OUT);

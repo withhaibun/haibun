@@ -12,6 +12,8 @@
  */
 
 import { css, unsafeCSS, type CSSResult } from "lit";
+import { SHU_LINK_CSS } from "./link-styles.js";
+export { SHU_LINK_CSS };
 
 /**
  * The foreground set. Each token is a rank of emphasis, and each rank is legible: every one of these clears 4.5:1
@@ -37,20 +39,20 @@ const LIGHT_PALETTE = `
 		--shu-bg-hover: rgba(0, 0, 0, 0.06);
 		--shu-fg: #111111;
 		--shu-fg-muted: #555555;
-		--shu-fg-faded: #767676;
+		--shu-fg-faded: #606060;
 		--shu-border: #d0d0d0;
-		--shu-border-strong: #888888;
+		--shu-border-strong: #767676;
 		--shu-accent: #1a6b3c;
 		--shu-accent-fg: #ffffff;
 		--shu-accent-soft: #e8f5e9;
-		--shu-link: #1a73e8;
-		--shu-pred: #7b5ea7;
+		--shu-link: #155fbd;
+		--shu-pred: #71569b;
 		--shu-pred-soft: #f4f0fa;
 		--shu-error: #c00000;
 		--shu-bg-error-soft: #fdecec;
-		--shu-success: #0a8a3a;
+		--shu-success: #076e2d;
 		--shu-bg-success-soft: #d8edd8;
-		--shu-warn: #b58105;
+		--shu-warn: #765400;
 		--shu-bg-warn-soft: #fdf6e3;
 		--shu-border-warn: #f0e0a0;
 		--shu-info: #2848a8;
@@ -73,16 +75,16 @@ const DARK_PALETTE = `
 		--shu-bg-hover: rgba(255, 255, 255, 0.08);
 		--shu-fg: #e6e6e6;
 		--shu-fg-muted: #b0b0b0;
-		--shu-fg-faded: #8a8a8a;
+		--shu-fg-faded: #a0a0a0;
 		--shu-border: #383838;
-		--shu-border-strong: #5a5a5a;
-		--shu-accent: #3aa367;
+		--shu-border-strong: #888888;
+		--shu-accent: #4db77a;
 		--shu-accent-fg: #0e1a13;
 		--shu-accent-soft: #1f3a28;
 		--shu-link: #6ab7ff;
 		--shu-pred: #b88ed4;
 		--shu-pred-soft: #2a1f3a;
-		--shu-error: #ff6868;
+		--shu-error: #ff7474;
 		--shu-bg-error-soft: #3a1f1f;
 		--shu-success: #5cd28c;
 		--shu-bg-success-soft: #1f3a28;
@@ -94,7 +96,7 @@ const DARK_PALETTE = `
 		--shu-bg-info-soft: #1f2a3a;
 		--shu-bg-info-card: #1a2030;
 		--shu-border-info: #3a4a6a;
-		--shu-private: #ff5c5c;
+		--shu-private: #ff7474;
 		--shu-shadow: rgba(0, 0, 0, 0.5);`;
 
 /** Design tokens. Apply at `:host` on every shu component (and at `:root` on the page for context). Override via:
@@ -129,15 +131,21 @@ export const SHU_TOKENS = `
 		--shu-font-lg: calc(14px * var(--shu-scale));
 		--shu-radius: 3px;
 		--shu-border-w: 1px;
-		--shu-icon-btn: calc(20px * var(--shu-scale));
+		--shu-control-target: max(24px, calc(24px * var(--shu-scale)));
+		--shu-icon-btn: var(--shu-control-target);
 		--shu-row-h: calc(24px * var(--shu-scale));
-		--shu-input-h: calc(22px * var(--shu-scale));
+		--shu-input-h: var(--shu-control-target);
 		--shu-resize-w: 10px;
 		--shu-scrollbar-w: 32px;
 		--shu-spine-w: calc(44px * var(--shu-scale));
 		--shu-rail-track-w: calc(14px * var(--shu-scale));
+		--shu-reading-w: calc(760px * var(--shu-scale));
+		--shu-reading-min-h: calc(240px * var(--shu-scale));
+		--shu-body-min-h: calc(200px * var(--shu-scale));
+		--shu-document-bg: #ffffff;
 		--shu-fg-on-swatch: #1a1a1a;
 		--shu-font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		--shu-font-reading: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 ${LIGHT_PALETTE}
 	}
 
@@ -167,6 +175,15 @@ ${LIGHT_PALETTE}
 		}
 	}
 
+	@media (pointer: coarse) {
+		:host, :root {
+			--shu-control-target: max(44px, calc(44px * var(--shu-scale)));
+			--shu-icon-btn: var(--shu-control-target);
+			--shu-row-h: var(--shu-control-target);
+			--shu-input-h: var(--shu-control-target);
+		}
+	}
+
 	${tapCss("", "")}
 `;
 
@@ -185,72 +202,69 @@ export const JSON_DISCLOSURE_CSS = `
 	.record-json > summary { font-weight: 600; color: var(--shu-fg-muted); }
 `;
 
+export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";
+export const SHU_ACCENT_CONTROL_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu-accent);`;
+
 export const SHU_BASE = `
 	* { box-sizing: border-box; }
 	:host {
 		display: block;
-		font-family: var(--shu-font-family);
+		font-family: var(--shu-font-reading);
 		font-size: var(--shu-font-md);
 		color: var(--shu-fg);
 		line-height: 1.5;
 	}
-	a { color: var(--shu-link); text-decoration: none; }
-	a:hover { text-decoration: underline; }
+	button, input, select, textarea { font: inherit; min-width: var(--shu-control-target); min-height: var(--shu-control-target); }
+	input[type="checkbox"], input[type="radio"], ::slotted(input[type="checkbox"]), ::slotted(input[type="radio"]) {
+		width: 1em; height: 1em; min-width: 1em; min-height: 1em;
+	}
+	label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
+		display: inline-flex; align-items: center; min-height: var(--shu-control-target);
+	}
+	${SHU_LINK_CSS}
+	.col-link { color: var(--shu-link); }
+	.col-link:hover, .pred-link:hover { text-decoration: underline; }
 	.error { color: var(--shu-error); }
 	.success { color: var(--shu-success); }
-	.access-badge {
-		display: inline-block;
-		padding: 0 var(--shu-space-3);
-		border-radius: var(--shu-radius);
-		font-size: var(--shu-font-xs);
-		border: var(--shu-border-w) solid var(--shu-border);
-	}
-	.access-badge.public { background: var(--shu-bg-soft); }
-	.access-badge.opened { background: var(--shu-bg-elevated); }
-	.access-badge.private { background: var(--shu-private); color: var(--shu-accent-fg); border-color: var(--shu-private); }
-	.col-link { color: var(--shu-link); cursor: pointer; }
-	.col-link:hover { text-decoration: underline; }
-	.pred-link { color: var(--shu-pred); cursor: pointer; font-style: italic; }
-	.pred-link:hover { text-decoration: underline; }
-	${tapCss(":host([data-tap-target]),", ':host([data-tap-action="copy"]) [data-copy]:not([data-copy=""]),')}
-	:host([data-tap-active]) { ${TAP_ACTIVE_CSS} }
-	code { font-family: var(--shu-font-family); background: var(--shu-bg-elevated); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); color: var(--shu-fg); }
-	.muted { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
-	.faded { color: var(--shu-fg-faded); }
-	.empty { color: var(--shu-fg-faded); font-style: italic; font-size: var(--shu-font-sm); padding: var(--shu-space-3) 0; }
 	.tag {
 		display: inline-block;
 		padding: 0 var(--shu-space-3);
 		border-radius: var(--shu-radius);
+	}
+	.col-link { cursor: pointer; }
+	.pred-link { color: var(--shu-pred); cursor: pointer; font-style: italic; }
+	${tapCss(":host([data-tap-target]),", ':host([data-tap-action="copy"]) [data-copy]:not([data-copy=""]),')}
+	:host([data-tap-active]) { ${TAP_ACTIVE_CSS} }
+	pre, code, kbd, samp { font-family: var(--shu-font-family); }
+	code { background: var(--shu-bg-elevated); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); color: var(--shu-fg); }
+	.muted { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+	.faded { color: var(--shu-fg-faded); }
+	.empty { color: var(--shu-fg-faded); font-style: italic; font-size: var(--shu-font-sm); padding: var(--shu-space-3) 0; }
+	.tag {
 		font-size: var(--shu-font-sm);
 		background: var(--shu-bg-elevated);
 		color: var(--shu-fg-muted);
 		border: var(--shu-border-w) solid transparent;
 	}
 	.tag.success { background: var(--shu-bg-success-soft); color: var(--shu-success); }
-	.tag.warn { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
-	.tag.error { background: var(--shu-bg-error-soft); color: var(--shu-error); }
-	.tag.info { background: var(--shu-bg-info-soft); color: var(--shu-info); }
+	.tag.warn, .banner.warn { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
+	.tag.error, .banner.error { background: var(--shu-bg-error-soft); color: var(--shu-error); }
+	.tag.info, .banner.info { background: var(--shu-bg-info-soft); color: var(--shu-info); }
 	.tag.pred { background: var(--shu-pred-soft); color: var(--shu-pred); }
 	.banner { padding: var(--shu-space-3) var(--shu-space-4); border-radius: var(--shu-radius); margin: var(--shu-space-2) 0; font-size: var(--shu-font-sm); display: flex; align-items: center; gap: var(--shu-space-4); }
-	.banner.error { background: var(--shu-bg-error-soft); color: var(--shu-error); border: var(--shu-border-w) solid var(--shu-error); }
-	.banner.warn { background: var(--shu-bg-warn-soft); color: var(--shu-warn); border: var(--shu-border-w) solid var(--shu-border-warn); }
-	.banner.info { background: var(--shu-bg-info-soft); color: var(--shu-info); border: var(--shu-border-w) solid var(--shu-border-info); }
+	.banner.error { border: var(--shu-border-w) solid var(--shu-error); }
+	.banner.warn { border: var(--shu-border-w) solid var(--shu-border-warn); }
+	.banner.info { border: var(--shu-border-w) solid var(--shu-border-info); }
 	.card { padding: var(--shu-space-4) var(--shu-space-5); margin: var(--shu-space-2) 0; border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); background: var(--shu-bg-soft); }
-	.card.success { border-left: calc(var(--shu-border-w) * 4) solid var(--shu-success); }
-	.card.warn { border-left: calc(var(--shu-border-w) * 4) solid var(--shu-warn); }
-	.card.error { border-left: calc(var(--shu-border-w) * 4) solid var(--shu-error); }
-	.card.info { border-left: calc(var(--shu-border-w) * 4) solid var(--shu-info); }
+	.card:is(.success, .warn, .error, .info) { border-left-width: calc(var(--shu-border-w) * 4); }
+	.card.success { border-left-color: var(--shu-success); }
+	.card.warn { border-left-color: var(--shu-warn); }
+	.card.error { border-left-color: var(--shu-error); }
+	.card.info { border-left-color: var(--shu-info); }
 	.future-event { opacity: 0.4; }
 	${JSON_DISCLOSURE_CSS}
 	.time-current { background: var(--shu-accent-soft); border-left: calc(var(--shu-border-w) * 3) solid var(--shu-accent); }
-	.tap-undo-group {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--shu-space-1);
-		margin-left: auto;
-		flex-shrink: 0;
-	}
+	.tap-undo-group { display: inline-flex; align-items: center; gap: var(--shu-space-1); margin-left: auto; flex-shrink: 0; }
 `;
 
 /** The shared base sheet as a lit `CSSResult`, for `static styles = [shuBaseStyles, css\`…\`]`. One object across all components → lit builds the constructable `CSSStyleSheet` once and adopts it by reference into every shadow root (one parse, N light adoptions). It only consumes tokens and doesn't declare them, so it never blocks the document-level theme cascade. String-injecting shadow roots (manual `innerHTML`, template `<style>`) use the `SHU_BASE` string form instead. */
@@ -262,18 +276,20 @@ export const shuBaseStyles: CSSResult = css`${unsafeCSS(SHU_BASE)}`;
  * fill. Shared so an active control shows identically everywhere. */
 export const SHU_ICON_BUTTON = `
 	button.pane-icon {
-		width: calc(16px * var(--shu-scale));
-		height: calc(16px * var(--shu-scale));
+		width: var(--shu-icon-btn);
+		height: var(--shu-icon-btn);
+		min-width: var(--shu-control-target);
+		min-height: var(--shu-control-target);
 		padding: 0;
 		margin: 0;
 		display: inline-flex;
 		align-items: center; justify-content: center;
 		font: inherit;
-		font-size: calc(12px * var(--shu-scale));
+		font-size: var(--shu-font-sm);
 		line-height: 1;
 		color: var(--shu-fg-muted);
 		background: var(--shu-bg);
-		border: var(--shu-border-w) solid var(--shu-border);
+		border: var(--shu-border-w) solid var(--shu-border-strong);
 		border-radius: var(--shu-radius);
 		cursor: pointer;
 		flex-shrink: 0;
@@ -286,9 +302,7 @@ export const SHU_ICON_BUTTON = `
 	}
 	button.pane-icon[aria-pressed="true"],
 	button.pane-icon[aria-expanded="true"] {
-		color: var(--shu-accent-fg);
-		background: var(--shu-accent);
-		border-color: var(--shu-accent);
+		${SHU_ACCENT_CONTROL_CSS}
 	}
 	button.pane-icon[aria-pressed="true"]:hover,
 	button.pane-icon[aria-expanded="true"]:hover { filter: brightness(1.1); }
@@ -299,7 +313,7 @@ export const shuIconButtonStyles: CSSResult = css`${unsafeCSS(SHU_ICON_BUTTON)}`
 export const shuSegmentedStyles: CSSResult = css`
 	.group {
 		display: inline-flex;
-		border: var(--shu-border-w) solid var(--shu-border);
+		border: var(--shu-border-w) solid var(--shu-border-strong);
 		border-radius: var(--shu-radius);
 		overflow: hidden;
 	}
@@ -312,10 +326,11 @@ export const shuSegmentedStyles: CSSResult = css`
 		cursor: pointer;
 		font: inherit;
 		font-size: var(--shu-font-sm);
-		min-width: 24px;
+		min-width: var(--shu-control-target);
+		min-height: var(--shu-control-target);
 	}
 	.group > button:first-child { border-left: none; }
-	.group > button[aria-pressed="true"] { background: var(--shu-accent); color: var(--shu-accent-fg); }
+	.group > button[aria-pressed="true"] { ${unsafeCSS(SHU_ACCENT_CSS)} }
 	.group > button:hover:not([aria-pressed="true"]) { background: var(--shu-bg-hover); color: var(--shu-fg); }
 `;
 

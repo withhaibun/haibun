@@ -2,7 +2,7 @@
  * The page's layout values: a docked pane's height as a share of the app, the height a drag of its top edge sets, and the
  * name of the actions bar's selection. Each reads values the view holds, so a test reads them without a browser.
  */
-import { NOTHING_SELECTED_LABEL } from "../../domains/schemas.js";
+import { NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 import type { TContextPattern, TContextIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";

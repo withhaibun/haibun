@@ -10,7 +10,7 @@
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 
@@ -33,8 +33,8 @@ class ShuField extends ShuElement<z.ZodObject> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { display: inline-flex; align-items: center; gap: var(--shu-space-1); font-size: var(--shu-font-sm); color: var(--shu-fg); }
-			.name { color: var(--shu-fg-muted); white-space: nowrap; }
+			:host { display: inline-flex; align-items: center; gap: var(--shu-space-1); min-height: var(--shu-control-target); font-size: var(--shu-font-sm); color: var(--shu-fg); }
+			.name { display: inline-flex; align-items: center; min-height: var(--shu-control-target); color: var(--shu-fg-muted); white-space: nowrap; }
 			slot { display: contents; }
 			::slotted(*) { vertical-align: middle; margin: 0; }
 		`,

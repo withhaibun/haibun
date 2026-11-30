@@ -8,10 +8,11 @@ import { calledParts, factSeqPath } from "@haibun/core/lib/seq-path.js";
 import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { findDomain } from "../controllers/registry-controller.js";
-import { edgeRecordType } from "../controllers/catalog-controller.js";
+import { edgeRecordType, getPropertyDefinition } from "../controllers/catalog-controller.js";
 import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
+import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { statedTotal, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { ICON_STEP_COMPLETED } from "@haibun/core/lib/domains/protocol.js";
 import { esc, refLabel, renderRef, stepPathRef, type TRef } from "../derivations/markdown.js";
@@ -49,11 +50,23 @@ export const fieldRef = (label: string, field: string, value: string, testId?: s
 
 /** An instance's origin as a link to it: an address the browser opens, not a record a pane shows, so the elements under
  *  the link don't take the click. */
-export const originLink = (origin: string): TemplateResult => html`<a href=${origin} target="_blank" rel="noopener" @click=${(e: Event) => e.stopPropagation()}>${origin}</a>`;
+export const originLink = (origin: string, testId?: string): TemplateResult =>
+	html`<a href=${origin} target="_blank" rel="noopener" data-testid=${testId ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${origin}</a>`;
+
+/** A declaration's source, named by its package, path and line. */
+export const sourceRef = (source: TSourceLink, testId?: string): TemplateResult =>
+	html`<a href=${source.href} target="_blank" rel="noopener" data-testid=${testId ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${source.package}:${source.path}#L${source.line}</a>`;
 
 /** A domain, by its key, as a link to its view: the view of the type it persists as, or of the domain itself. */
 export const domainRef = (key: TDomainKey, testId?: string): TemplateResult =>
 	refTpl({ kind: REF_DENOTES.type, target: { domain: findDomain(key)?.persistedAs ?? key } }, key, testId);
+
+/** A declared vocabulary relation, linked to its IRI. */
+export const relationRef = (relation: string, testId?: string): TemplateResult => {
+	const definition = getPropertyDefinition(relation);
+	if (definition === undefined) throw new Error(`the catalog doesn't declare the vocabulary relation ${relation}`);
+	return html`<a href=${definition.iri} target="_blank" rel="noopener" data-testid=${testId ?? nothing}>${definition.label ?? relation}</a>`;
+};
 
 /** A step, by its method, as a link to the step as actuality declares it. */
 export const stepRef = (method: TStepMethod, text?: string, testId?: string): TemplateResult => refTpl({ kind: "step", target: { method } }, text ?? method, testId);

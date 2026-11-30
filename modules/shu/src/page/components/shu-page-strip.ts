@@ -5,7 +5,7 @@
  * and the settings.
  */
 import { html, type CSSResultGroup, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
@@ -17,6 +17,7 @@ import { activePane, dockedPane, pageContext, pageStatus, pageTrail, pageTypes, 
 import { CONTROL_LABEL, PAGE_STRIP_FOOTPRINT, PERMISSIONS_SLOT, SEARCH_SLOT, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { isOffline } from "../controllers/hydration-controller.js";
+import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { PAGE_STRIP_STYLES } from "./page-strip-styles.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
@@ -91,7 +92,7 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 			reportToRun("warn", SHU_TAG.PAGE_STRIP, "optional UI extensions failed to load", { error: errorDetail(err) }),
 		);
 		// Actuality moving on changes the cursor's position in it.
-		if (!isOffline()) this.autoTeardown(this.subscribeBatched({ onBatch: () => this.#corners.showTime(this.#timeline.cursor) }));
+		if (!isOffline()) this.autoTeardown(subscribeBatchedEvents({ onBatch: () => this.#corners.showTime(this.#timeline.cursor) }));
 	}
 
 	/** Shows the cursor's position in actuality. It reads `now` while every view shows now, and an offset once a reader pins a moment. */

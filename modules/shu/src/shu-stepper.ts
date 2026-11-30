@@ -3,7 +3,7 @@
  * Any application that loads this stepper gets a UI driven entirely by stepper concerns.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, type IHasOptions } from "@haibun/core/lib/astepper.js";
 import { actionOK, actionNotOK, actionOKWithProducts, errorDetail, getFromRuntime, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
 import { RESPONSE_TIMEOUT_MS, type TDeploymentSettings, type TServedHydration } from "./domains/hydration.js";
@@ -25,6 +25,7 @@ import { servedBundles, servedVersion } from "./root.js";
 import type { TServedAsset } from "./ports.js";
 import { BUNDLE_NAMES, bundleFileName } from "./domains/bundle-files.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The domain of where a graph view placed each node. */
 const DOMAIN_GRAPH_LAYOUT = "graph-layout";
@@ -114,7 +115,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			domains: [
 				// shu's views: each domain that declares a component is a view, which its Domain record states and the views
 				// picker lists. External steppers register their own view domains the same way.
-				{
+				declareDomain({
 					selectors: [SHU_TAG.POLYMORPHIC_GRAPH_VIEW],
 					schema: z.object({}),
 					description: "The polymorphic graph view: one graph as a force cloud, a layered flow, a gantt or a sequence",
@@ -127,8 +128,8 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 						// naming a component.
 						presents: "graph",
 					},
-				},
-				{
+				}),
+				declareDomain({
 					selectors: [SHU_TAG.CLASS_BROWSER],
 					schema: z.object({}),
 					description: "The class browser: the ontology the declarations state, its Class and Property records, drawn over the live graph",
@@ -141,17 +142,17 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 						// The site's schema presenter: the type column embeds this for its schema view.
 						presents: "schema",
 					},
-				},
-				{ selectors: [SHU_TAG.MONITOR_COLUMN], schema: z.object({}), description: "Actuality's monitor and event log", ui: { component: SHU_TAG.MONITOR_COLUMN } },
-				{ selectors: [SHU_TAG.DOCUMENT_COLUMN], schema: z.object({}), description: "Document/artifact viewer", ui: { component: SHU_TAG.DOCUMENT_COLUMN } },
-				{ selectors: [DOMAIN_SHU_APPS], schema: ShuAppsSchema, list: listOf(ShuAppsSchema, "apps"), description: "Where an instance serves shu" },
-				{ selectors: [DOMAIN_GRAPH_LAYOUT], schema: GraphLayoutSchema, description: "Where a graph view placed each node" },
-				{
+				}),
+				declareDomain({ selectors: [SHU_TAG.MONITOR_COLUMN], schema: z.object({}), description: "Actuality's monitor and event log", ui: { component: SHU_TAG.MONITOR_COLUMN } }),
+				declareDomain({ selectors: [SHU_TAG.DOCUMENT_COLUMN], schema: z.object({}), description: "Document/artifact viewer", ui: { component: SHU_TAG.DOCUMENT_COLUMN } }),
+				declareDomain({ selectors: [DOMAIN_SHU_APPS], schema: ShuAppsSchema, list: listOf(ShuAppsSchema, "apps"), description: "Where an instance serves shu" }),
+				declareDomain({ selectors: [DOMAIN_GRAPH_LAYOUT], schema: GraphLayoutSchema, description: "Where a graph view placed each node" }),
+				declareDomain({
 					selectors: [SHU_TAG.VIEWS_PICKER],
 					schema: z.object({}),
 					description: "The views the domains declare, each a Domain record that names the component drawing it, to open one",
 					ui: { component: SHU_TAG.VIEWS_PICKER, summary: "Views" },
-				},
+				}),
 			],
 		}),
 	};

@@ -2,20 +2,33 @@
  * The page's composition root. It installs each of the page's ports once per page, and every bundle on the page reads the
  * installed port, since a bundle that loads this module holds its own copy of it.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { pagePinned } from "./adapters/page-held.js";
 
 /** A load made at its first use: a view loads a module it rarely needs with it. */
 export { loadedOnFirstUse, pagePinned } from "./adapters/page-held.js";
-import { SharedCell } from "./adapters/shared-cell.js";
-import { Machine, machine, type TMove } from "@haibun/core/lib/machines/machine.js";
-import { INITIAL_SUBJECT, transition as subjectTransition, type TSubjectEvent, type TSubjectState } from "./machines/current-subject.js";
+import { type Machine, machine } from "@haibun/core/lib/machines/machine.js";
+export { pagePreferences, pageClipboard } from "./browser/root.js";
+export {
+	subjectMachine,
+	timeCursor,
+	activePane,
+	pageContext,
+	dockedPane,
+	pageTypes,
+	pageTrail,
+	pageStatus,
+	selectValues,
+	stripPanes,
+	embeddedPageView,
+	givenDelegation,
+	pageTapAction,
+} from "./cells/root.js";
 import type {
 	TAuthority,
 	TBlipRing,
 	TClientLog,
 	TClientLogLevel,
-	TClipboard,
 	TClock,
 	TConduit,
 	TElements,
@@ -26,15 +39,12 @@ import type {
 	TPresenterMount,
 	TPageObservers,
 	TEventStream,
-	TPreferences,
 	TStreamReports,
 	TPaneMarks,
 	TPaneStrip,
 	TStripElement,
 	TRemedies,
 } from "./ports.js";
-import type { TDockedPane, TPageTypes, TStripPane } from "./domains/page-state.js";
-import { NOTHING_SELECTED_LABEL, type TPageContext } from "../domains/schemas.js";
 import { SSE_ROUTE, authorityFailed, isServerUnreachable, refusalCarried } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { failFastOrLog, isDev } from "@haibun/core/lib/domains/dev-mode.js";
@@ -44,9 +54,7 @@ import { acts } from "./domains/links.js";
 import { CLIENT_LOG_ACTION, CLIENT_LOG_METHOD } from "./domains/page-calls.js";
 import { initialConduitHeld, LiveConduit, type TConduitHeld } from "./adapters/live-conduit.js";
 import { carriedConduit } from "./adapters/carried-conduit.js";
-import { cookiePreferences } from "./adapters/prefs-cookie.js";
 import { browserClock } from "./adapters/clock.js";
-import { browserClipboard } from "./adapters/clipboard.js";
 import { browserElements } from "./adapters/elements.js";
 import { browserObservers } from "./adapters/page-observers.js";
 import { browserLocation } from "./adapters/location-hash.js";
@@ -55,8 +63,7 @@ import { browserPresenterMount } from "./adapters/presenter-mount.js";
 import { blipRing } from "./adapters/blip-ring.js";
 import { documentHydration } from "./adapters/hydration.js";
 import type { TBlipChannel, TBlipSending } from "./pipelines/client-blips.js";
-import type { TEmbeddedPageView } from "../domains/embedding.js";
-import { type TDelegation, FOLLOWS_THE_RUN, READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
+import { FOLLOWS_THE_RUN, READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
 import type { THashScope, TPageHash } from "./pipelines/page-hash.js";
 import type { TPanesHeld } from "./pipelines/panes.js";
 import { browserPaneStrip } from "./adapters/pane-strip.js";
@@ -66,14 +73,11 @@ import { liveEventStream, type TLiveStreamSource } from "./adapters/live-event-s
 import { CarriedEventStream } from "./adapters/carried-event-stream.js";
 import { INITIAL_STREAM_STATUS, STREAM_EVENT, streamTransition, type TStreamEvent, type TStreamStatus } from "./machines/event-stream.js";
 import { INITIAL_REGISTRY, registryTransition, type TRegistryEvent, type TRegistryState } from "./machines/registry.js";
-import { INITIAL_TAP_ACTION, tapActionTransition, type TTapActionEvent, type TTapActionState } from "./machines/tap-action.js";
 import type { TReadStepsScope, TRegistryReads } from "./pipelines/read-steps.js";
 import type { TRecordStore } from "./pipelines/open-record.js";
 import { pageDeviceStore } from "./client-cache/root.js";
 
-const PREFERENCES_KEY = "__SHU_PREFERENCES__";
 const CLOCK_KEY = "__SHU_CLOCK__";
-const CLIPBOARD_KEY = "__SHU_CLIPBOARD__";
 const ELEMENTS_KEY = "__SHU_ELEMENTS__";
 const OBSERVERS_KEY = "__SHU_OBSERVERS__";
 const LOCATION_KEY = "__SHU_LOCATION__";
@@ -91,7 +95,6 @@ const REGISTRY_KEY = "__SHU_STEP_REGISTRY__";
 const REGISTRY_READS_KEY = "__SHU_STEP_REGISTRY_READS__";
 const PANES_KEY = "__SHU_PANES__";
 const PANES_HELD_KEY = "__SHU_PANES_HELD__";
-const TAP_ACTION_KEY = "__SHU_TAP_ACTION__";
 const REMEDIES_KEY = "__SHU_REMEDIES__";
 const RECORDS_KEY = "__SHU_ENTITY_STORE__";
 const VIEW_LOADERS_KEY = "__SHU_VIEW_LOADERS__";
@@ -101,9 +104,7 @@ type TViewLoaders = Readonly<Record<string, () => Promise<unknown>>>;
 
 declare global {
 	interface TShuPageValues {
-		[PREFERENCES_KEY]: TPreferences;
 		[CLOCK_KEY]: TClock;
-		[CLIPBOARD_KEY]: TClipboard;
 		[ELEMENTS_KEY]: TElements;
 		[OBSERVERS_KEY]: TPageObservers;
 		[LOCATION_KEY]: TLocation;
@@ -121,39 +122,17 @@ declare global {
 		[REGISTRY_READS_KEY]: TRegistryReads;
 		[PANES_KEY]: Machine<TPanesState, TPanesEvent>;
 		[PANES_HELD_KEY]: TPanesHeld;
-		[TAP_ACTION_KEY]: Machine<TTapActionState, TTapActionEvent>;
 		[REMEDIES_KEY]: TRemedies;
 		[RECORDS_KEY]: TRecordStore;
 		[VIEW_LOADERS_KEY]: TViewLoaders;
 	}
-	interface TShuPageCells {
-		currentSubject: TSubjectState;
-		"currentSubject:moves": TMove<TSubjectState, TSubjectEvent> | null;
-		timeCursor: number | null;
-		activePane: string | null;
-		pageContext: TPageContext | null;
-		dockedPane: TDockedPane | null;
-		pageTypes: TPageTypes;
-		pageTrail: string;
-		pageStatus: string;
-		selectValues: Readonly<Record<string, Record<string, string[]>>>;
-		stripPanes: ReadonlyArray<TStripPane>;
-		embeddedPageView: TEmbeddedPageView | null;
-		givenDelegation: TDelegation | null;
-	}
 }
-
-/** Returns the page's preferences, stored in the page's cookies. */
-export const pagePreferences = (): TPreferences => pagePinned(PREFERENCES_KEY, () => cookiePreferences(window));
 
 /** Returns the page's clock: the browser's time, timers and frames, or the clock `installClock` installed. */
 export const pageClock = (): TClock => pagePinned(CLOCK_KEY, () => browserClock(window));
 
 /** Installs `clock` as the page's clock where the page doesn't hold one yet. A test installs a clock it advances. */
 export const installClock = (clock: TClock): TClock => pagePinned(CLOCK_KEY, () => clock);
-
-/** Returns the page's clipboard. */
-export const pageClipboard = (): TClipboard => pagePinned(CLIPBOARD_KEY, () => browserClipboard(window));
 
 /** Returns the page's custom elements. */
 export const pageElements = (): TElements => pagePinned(ELEMENTS_KEY, () => browserElements(customElements));
@@ -184,9 +163,6 @@ export const pageHashScope = (): THashScope => ({ location: pageLocation(), held
 
 /** Returns the page's panes, held across its bundles, and empty on each new page. */
 export const pagePanes = (): Machine<TPanesState, TPanesEvent> => pagePinned(PANES_KEY, () => machine(INITIAL_PANES, panesTransition));
-
-/** Returns the page's primed tap action machine, held across its bundles. */
-export const pageTapAction = (): Machine<TTapActionState, TTapActionEvent> => pagePinned(TAP_ACTION_KEY, () => machine(INITIAL_TAP_ACTION, tapActionTransition));
 
 /** Returns what the page holds of its panes beside their machine. */
 export const panesHeld = (): TPanesHeld => pagePinned(PANES_HELD_KEY, () => ({ strip: undefined, hooks: undefined, lastWritten: undefined, reconciling: false, requested: false }));
@@ -387,47 +363,6 @@ const conduitHeld = () => pagePinned(CONDUIT_HELD_KEY, initialConduitHeld);
 
 /** Returns when the site last responded to the page, or undefined where it hasn't responded. */
 export const lastResponseAt = (): number | undefined => conduitHeld().respondedAt;
-
-/** The current-subject machine: one instance, whose state and moves are cells every view in every bundle reads and follows. */
-export const subjectMachine = new Machine(new SharedCell("currentSubject", INITIAL_SUBJECT), new SharedCell("currentSubject:moves", null), subjectTransition);
-
-/** The page's time cursor, in epoch milliseconds, or null where the page follows actuality as it happens. A view opened at
- *  a moment holds its own cursor. */
-export const timeCursor = new SharedCell("timeCursor", null);
-
-/** The column key of the pane the reader acts from, or null where the query pane is active. The pane router writes it, and
- *  the ask's context, each view's `isActiveView`, the strip and the graph view's dimming read it. */
-export const activePane = new SharedCell("activePane", null);
-
-/** What the view the reader acts from states it shows, or null until a view states it. The page writes it from each view's
- *  `CONTEXT_CHANGE`. */
-export const pageContext = new SharedCell("pageContext", null);
-
-/** The pane docked along the bottom of the page, or null where a pane isn't docked. The docked pane writes it, and the page
- *  strip opens and closes the pane through it. */
-export const dockedPane = new SharedCell("dockedPane", null);
-
-/** The types the page searches. The actions bar's search writes it, and the page strip offers them beside what it found. */
-export const pageTypes = new SharedCell("pageTypes", { options: [], selected: "" });
-
-/** What the page's breadcrumb names first: the search the query surface states. The actions bar's search writes it. */
-export const pageTrail = new SharedCell("pageTrail", NOTHING_SELECTED_LABEL);
-
-/** What the page reports of itself, which the page strip shows: a failure, a site that didn't respond. */
-export const pageStatus = new SharedCell("pageStatus", "");
-
-/** The dropdown values each type's fields offer, by type, as the site returned them and its live quads added to them. */
-export const selectValues = new SharedCell("selectValues", {});
-
-/** The panes the column strip holds, in its order. The strip writes it. */
-export const stripPanes = new SharedCell("stripPanes", []);
-
-/** The page the reader has open in the window that embeds shu, as the embedding page last posted it, or null where the
- *  reader doesn't have a page open. */
-export const embeddedPageView = new SharedCell("embeddedPageView", null);
-
-/** The delegation the embedding page last gave shu's page key, or null where it hasn't given one. */
-export const givenDelegation = new SharedCell("givenDelegation", null);
 
 /** Whether the page is a report that carries actuality's records, rather than a page a site serves. */
 export const pageOffline = (): boolean => pageHydration().carried() !== undefined;

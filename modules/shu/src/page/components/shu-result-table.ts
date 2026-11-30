@@ -18,10 +18,11 @@ import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { shuBaseStyles } from "./styles.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PAGE_ROWS, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { z } from "zod";
+import * as z from "zod";
 import { ResultTableSchema } from "../../domains/schemas.js";
 import { formatInstant, isDateValue, readerZone } from "../derivations/time-format.js";
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
@@ -33,7 +34,9 @@ import { arrayWindowedSource, residentRows, statedCountOf, type WindowedSource }
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { renderRef } from "../derivations/markdown.js";
 import { countRef } from "./shu-ref.js";
-import { idOf, isVisibleKey } from "../controllers/record-controller.js";
+import { accessLevelTpl } from "./shu-access-level.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { idOf, isVisibleKey, recordTime } from "../controllers/record-controller.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 
@@ -104,6 +107,14 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			items: this.#residentSample(Number.POSITIVE_INFINITY),
 			totalItems: total,
 			stated: { saturated, ...(this.persistedAs ? { queryType: this.persistedAs } : {}) },
+		});
+	}
+
+	/** The records of the rows the table holds, each a typed row; a row of an ad-hoc result doesn't name a record. */
+	override presents(): readonly TRecordName[] {
+		return this.#residentSample(MAX_PAGE_ROWS).flatMap((row) => {
+			const label = persistedTypeOf(row);
+			return label === undefined ? [] : [{ label, id: idOf(row) }];
 		});
 	}
 
@@ -281,6 +292,8 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				const reference = referenceOf(v[p]);
 				if (reference)
 					return html`<span class="td" title=${reference["@id"]} data-testid=${testId}>${unsafeHTML(renderRef({ kind: REF_DENOTES.individual, target: { persistedAs: reference["@type"], id: reference["@id"] } }))}</span>`;
+				const level = p === LinkRelations.ACCESS_LEVEL.rel ? accessLevelTpl(v[p]) : undefined;
+				if (level !== undefined) return html`<span class="td" data-testid=${testId}>${level}</span>`;
 				const raw = String(v[p] ?? "");
 				const display = isDateValue(raw) ? formatInstant(raw, new Date(), readerZone()) : ellipsize(raw, CELL_MAX);
 				return html`<span class="td" title=${raw} data-testid=${testId}>${display}</span>`;
@@ -290,7 +303,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	};
 
 	#isFutureRow(v: VertexRow): boolean {
-		const ts = this.extractTimestamp(v, this.persistedAs);
+		const ts = recordTime(v, this.persistedAs);
 		return ts !== null && this.#timeline.isFuture(ts);
 	}
 

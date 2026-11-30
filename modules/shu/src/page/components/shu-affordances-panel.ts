@@ -7,7 +7,7 @@
  */
 import { html, css, nothing, type TemplateResult, type PropertyValues } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { z } from "zod";
+import * as z from "zod";
 import { shuBaseStyles } from "./styles.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { applicableSteps } from "../controllers/read-controller.js";
@@ -20,6 +20,7 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
+import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { pathNodeIds, projectGoalPaths } from "../derivations/project-goal-paths.js";
 import { producingStepOf } from "../derivations/project-domain-chain.js";
@@ -136,7 +137,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof ShuAffordancesPanelSc
 		// A step's end can change the facts the affordances read, so the panel reads the snapshot again after it. A read isn't
 		// recorded as actuality's step, so the panel's own read doesn't end a step. Batched (rAF), so the connect-time history
 		// replay collapses to one re-fetch per frame.
-		this.autoTeardown(this.subscribeBatched({ onBatch: () => this.scheduleRefresh(), filter: isStepEnd }));
+		this.autoTeardown(subscribeBatchedEvents({ onBatch: () => this.scheduleRefresh(), filter: isStepEnd }));
 		// Back/forward navigation should re-sync the open goal / waypoint from the URL so the
 		// panel reflects the address bar. Storing in history rather than state means
 		// a copy-pasted URL also opens the right entry on first load.

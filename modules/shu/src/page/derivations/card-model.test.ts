@@ -34,7 +34,7 @@ describe("a record's card", () => {
 			NOTE,
 		);
 		expect(reached.actor).toEqual({ address: { persistedAs: "Person", id: ME }, text: "Me", origin: "https://site.test" });
-		expect(reached.scope).toEqual({ address: { persistedAs: "Group", id: "g1" }, text: "dev-group" });
+		expect(reached.scope, "with the field that states it").toEqual({ field: "audience", shown: { address: { persistedAs: "Group", id: "g1" }, text: "dev-group" } });
 		expect(cardModel(note({}), NOTE).actor, "the author property, where the caller doesn't read the record").toEqual({ text: ME, origin: "https://site.test" });
 	});
 

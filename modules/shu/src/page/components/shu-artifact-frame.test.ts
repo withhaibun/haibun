@@ -186,6 +186,8 @@ describe("a thumbnail's tile in the document", () => {
 
 	it("is a track of the column's grid, at least a tile wide and never wider than the column", async () => {
 		const { ShuDocumentColumn } = await import("./shu-document-column.js");
-		expect(stylesOf(ShuDocumentColumn.styles)).toMatch(/\.thumb-row \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(min\(160px, 100%\), 1fr\)\);/);
+		expect(stylesOf(ShuDocumentColumn.styles)).toMatch(
+			/\.thumb-row \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(min\(calc\(10 \* var\(--shu-space-6\)\), 100%\), 1fr\)\);/,
+		);
 	});
 });

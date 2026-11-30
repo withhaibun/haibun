@@ -12,6 +12,12 @@ const held = (what: string): TCatalog => heldCatalog(pageRegistry(), what);
 /** Returns the field relations of `label`, or undefined for a record without a type. */
 const fieldRelsOf = (label: string | undefined, what: string): Fields.TFieldRels | undefined => (label ? held(`${what} of ${label}`).fieldRels[label] : undefined);
 
+/** Returns when a record was made, through its type's declared creation or published field. */
+export function recordTime(vertex: Record<string, unknown>, label: string): number | null {
+	const rels = held(`the creation time of ${label}`).rels[label];
+	return rels === undefined ? null : Fields.recordTime(vertex, rels);
+}
+
 /** Returns a record's id: the tail of its `@id`, else its type's id field. */
 export const idOf = (v: Record<string, unknown>): string => Fields.idOf(v, (type) => held(`the id field of ${type}`).idFields[type]);
 

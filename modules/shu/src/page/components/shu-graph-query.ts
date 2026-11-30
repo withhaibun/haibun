@@ -15,6 +15,8 @@ import { CountedSchema, MAX_PAGE_ROWS, THREAD_ORDER, cardReadsOf, counted, viewC
 import { QueryViewSchema } from "../../domains/schemas.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
+import { getHash } from "../controllers/hash-controller.js";
+import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import type { TAccessQueryLevel, TRemedyLink, TViewQuery } from "../domains/view-query.js";
 import { DEFAULT_INDEX_LAYOUT, INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projection.js";
@@ -159,7 +161,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		viewQuery.hydrate(); // store ← URL hash (fail-fast); defaults when empty
 		if (!this.hasHash()) this.seedFromAttributes(); // alternate input when the URL doesn't carry a query
 		this.autoListen(window, "hashchange", () => {
-			if (viewQuery.wroteHash(ShuElement.getHash())) return; // the component's own writes use replaceState (which doesn't fire an event); this catches back/forward
+			if (viewQuery.wroteHash(getHash())) return; // the component's own writes use replaceState (which doesn't fire an event); this catches back/forward
 			viewQuery.hydrate();
 			void this.executeQuery();
 		});
@@ -181,7 +183,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		});
 
 		if (!isOffline()) {
-			this.autoTeardown(this.subscribeBatched({ onBatch: (events) => this.applyLiveQuads(events) }));
+			this.autoTeardown(subscribeBatchedEvents({ onBatch: (events) => this.applyLiveQuads(events) }));
 		}
 		// A call a record's card or steps make changes the records the index shows, so the index reads them again.
 		this.autoListen(this, SHU_EVENT.STEP_SUCCESS, () => this.#requeryOnArrival());
@@ -245,7 +247,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	}
 
 	private hasHash(): boolean {
-		const h = ShuElement.getHash();
+		const h = getHash();
 		return h.length > 1 && h.startsWith("#?");
 	}
 
@@ -528,10 +530,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			<div class="group" role="group" aria-label="Layout">
 				${layouts.map(
 					(layout) =>
-						html`<button type="button" aria-pressed=${String(layout === pressed)} data-testid=${`${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`} @click=${() => this.#showAs(layout)}>${layout}</button>`,
+						html`<button type="button" aria-pressed=${String(layout === pressed)} title=${layout === INDEX_LAYOUT.thread ? THREAD_ORDER_STATED : nothing} data-testid=${`${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`} @click=${() => this.#showAs(layout)}>${layout}</button>`,
 				)}
 			</div>
-			${pressed === INDEX_LAYOUT.thread ? html`<span role="note" data-testid=${SHU_TEST_IDS.QUERY.THREAD_ORDER}>${THREAD_ORDER_STATED}</span>` : nothing}
 		</div>`;
 	}
 }

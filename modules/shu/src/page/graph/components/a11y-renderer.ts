@@ -22,7 +22,10 @@ import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
-import { graphNodeTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
+import { graphEdgeTestId, graphNodeTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
+
+const HTML_BUTTON = "button";
+const CLICK_EVENT = "click";
 
 /** What the medium needs from its host. */
 export type TA11yRendererDeps = {
@@ -40,6 +43,8 @@ export type TA11yRendererDeps = {
 	groups(): readonly string[];
 	/** Open the node: the same entry a pointer click drives. */
 	onActivate(id: string): void;
+	/** Open an edge's source: the relation is a separate choice from following its target node. */
+	onEdgeActivate(sourceId: string, predicate: string, targetId: string): void;
 	/** Highlight the node in the visual media: the same entry a pointer hover drives. */
 	onFocus(id: string): void;
 };
@@ -54,14 +59,15 @@ export type TReadingMarks = {
 };
 
 const NODE_ID_ATTR = "data-node-id";
+const EDGE_KEY_ATTR = "data-edge-key";
 /** The attribute a test id is held in, by which a step finds an entry. */
 const TEST_ID_ATTR = "data-testid";
 const DIMMED: FocusState = "dimmed";
 
 /** A button that is the way to node `id`: activating it opens the node, focusing it hovers the node. */
 const wayTo = (doc: Document, id: string): HTMLButtonElement => {
-	const b = doc.createElement("button");
-	b.type = "button";
+	const b = doc.createElement(HTML_BUTTON);
+	b.type = HTML_BUTTON;
 	b.setAttribute(NODE_ID_ATTR, id);
 	return b;
 };
@@ -150,7 +156,7 @@ export class A11yRenderer implements TGraphRenderer {
 			region.addEventListener("pointerdown", () => {
 				pressing = true;
 			});
-			region.addEventListener("click", (e) => {
+			region.addEventListener(CLICK_EVENT, (e) => {
 				pressing = false;
 				const id = idOfEvent(e);
 				if (id) this.deps.onActivate(id);
@@ -220,6 +226,7 @@ export class A11yRenderer implements TGraphRenderer {
 
 		// A repaint must not throw the reader out: note which entry holds focus and restore it on the new document.
 		const focusedId = doc.activeElement?.closest?.(`[${NODE_ID_ATTR}]`)?.getAttribute(NODE_ID_ATTR) ?? null;
+		const focusedEdge = doc.activeElement?.getAttribute(EDGE_KEY_ATTR) ?? null;
 		let refocus: HTMLElement | undefined;
 		// ONE reading, in the order things were made: a script of what happened, each line naming its actor and
 		// what it is. Grouping split the same events into piles a reader had to reassemble; a script does not. Before it,
@@ -238,7 +245,7 @@ export class A11yRenderer implements TGraphRenderer {
 			if (titles.length === 0) continue;
 			const list = doc.createElement("ul");
 			list.setAttribute(TEST_ID_ATTR, testId);
-			list.setAttribute("aria-label", label);
+			list.setAttribute(SHU_ATTR.ARIA_LABEL, label);
 			for (const title of titles) {
 				const li = doc.createElement("li");
 				li.textContent = title;
@@ -254,7 +261,7 @@ export class A11yRenderer implements TGraphRenderer {
 		}
 		const { list, lines } = this.script;
 		const counted = stated.length < script.length ? `${stated.length} of ${script.length} so far` : `${script.length}`;
-		list.setAttribute("aria-label", `the graph as a script, in the order it was made (${counted})`);
+		list.setAttribute(SHU_ATTR.ARIA_LABEL, `the graph as a script, in the order it was made (${counted})`);
 		// A node's line stays on the document, the same element, while a draw restates it: a press a repaint lands within ends
 		// on the entry it began on and opens the node, where a press across a rebuilt line ends on another element, and is lost.
 		const statedIds = new Set(stated.map((n) => n.id));
@@ -277,12 +284,21 @@ export class A11yRenderer implements TGraphRenderer {
 				const ul = doc.createElement("ul");
 				for (const edge of shown) {
 					// The target is the way to it: a reader who cannot see the picture follows the graph by its own
-					// relationships, which is what clicking a node and looking at its neighbours is for everyone else.
+					// relationships, which is what opening a node and looking at its neighbours is for everyone else.
 					const el = doc.createElement("li");
-					el.append(doc.createTextNode(`${edge.predicate} → `));
+					const edgeKey = JSON.stringify([n.id, edge.predicate, edge.targetId]);
+					const relation = doc.createElement(HTML_BUTTON);
+					relation.type = HTML_BUTTON;
+					relation.setAttribute(EDGE_KEY_ATTR, edgeKey);
+					relation.setAttribute(TEST_ID_ATTR, graphEdgeTestId(n.id, edge.predicate, edge.targetId));
+					relation.setAttribute(SHU_ATTR.ARIA_LABEL, `read edge ${edge.predicate} from ${n.id} to ${edge.targetId}`);
+					relation.textContent = edge.predicate;
+					relation.addEventListener(CLICK_EVENT, () => this.deps.onEdgeActivate(n.id, edge.predicate, edge.targetId));
+					el.append(relation, doc.createTextNode(" → "));
 					const to = wayTo(doc, edge.targetId);
 					to.textContent = edge.count > 1 ? `${edge.targetName} (×${edge.count})` : edge.targetName;
 					if (edge.targetId === focusedId && !refocus) refocus = to;
+					if (edgeKey === focusedEdge) refocus = relation;
 					el.append(to);
 					ul.append(el);
 				}
@@ -303,11 +319,11 @@ export class A11yRenderer implements TGraphRenderer {
 		this.script.readOn = undefined;
 		if (script.length > stated.length) {
 			const readOn = doc.createElement("li");
-			const more = doc.createElement("button");
-			more.type = "button";
+			const more = doc.createElement(HTML_BUTTON);
+			more.type = HTML_BUTTON;
 			more.setAttribute(TEST_ID_ATTR, SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_READ_ON);
 			more.textContent = `read on: ${script.length - stated.length} more, in the same order`;
-			more.addEventListener("click", () => {
+			more.addEventListener(CLICK_EVENT, () => {
 				this.reading += READING_LINES;
 				if (this.lastDrawn) this.draw(this.lastDrawn);
 				this.deps.region()?.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_READ_ON}"]`)?.focus();

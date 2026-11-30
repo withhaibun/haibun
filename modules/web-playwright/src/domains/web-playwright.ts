@@ -4,7 +4,7 @@ import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { RecordSchema, RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
-import { z } from "zod";
+import * as z from "zod";
 import {
 	DOMAIN_BOOLEAN,
 	DOMAIN_LINK,
@@ -39,6 +39,7 @@ import {
 	DOMAIN_RELAY_ATTACHMENT,
 	RelayAttachmentSchema,
 } from "./relay.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** Every tab open in the attached browser, as a counted list. */
 const BrowserTabsListSchema = BrowserTabsSchema.extend(CountedFields);
@@ -155,6 +156,8 @@ const emptyOr = (value: string | null | undefined): string => (value === undefin
 /** Returns the first subpath key, or an empty string when omitted. */
 const subkeyOf = (subpath?: readonly unknown[]): string => (subpath?.[0] === undefined || subpath[0] === null ? "" : String(subpath[0]));
 
+const SOURCE_COMPARISON = { exists: "exists", is: "is", contains: "contains", matches: "matches" } as const;
+
 /** The property that reads whether the first element the mode the subject selects locates is in `state`. */
 const stateProperty = (modeFor: (subject: unknown) => TLocatorMode, state: TElementState): TSourceProperty => ({
 	domain: DOMAIN_BOOLEAN,
@@ -178,7 +181,7 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 				return read.text;
 			},
 			evaluate: async (subject, operator, expected, world) => {
-				if (operator === "exists") return { matches: (await webPagesOf(world, subject).matches(modeFor(subject), String(subject))) > 0, byteLength: 0 };
+				if (operator === SOURCE_COMPARISON.exists) return { matches: (await webPagesOf(world, subject).matches(modeFor(subject), String(subject))) > 0, byteLength: 0 };
 				const verdict = await webPagesOf(world, subject).checkText(modeFor(subject), String(subject), operator, String(expected));
 				// An element that isn't there holds empty text: the comparison fails without waiting out the step's timeout.
 				return verdict === undefined ? { matches: false, byteLength: 0 } : { matches: verdict.holds, byteLength: verdict.byteLength };
@@ -196,8 +199,8 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 			read: (subject, world) => webPagesOf(world, subject).isVisible(modeFor(subject), String(subject)),
 			evaluate: async (subject, operator, expected, world) => {
 				const count = await webPagesOf(world, subject).matches(modeFor(subject), String(subject));
-				if (operator === "exists") return { matches: count > 0, byteLength: 0, read: String(count > 0) };
-				if (operator !== "is") return undefined;
+				if (operator === SOURCE_COMPARISON.exists) return { matches: count > 0, byteLength: 0, read: String(count > 0) };
+				if (operator !== SOURCE_COMPARISON.is) return undefined;
 				const visible = count > 0 && (await webPagesOf(world, subject).isVisible(modeFor(subject), String(subject)));
 				return { matches: visible === (String(expected) === "true"), byteLength: 5, read: String(visible) };
 			},
@@ -209,8 +212,8 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 			evaluate: async (subject, operator, expected, world) => {
 				const count = await webPagesOf(world, subject).matches(modeFor(subject), String(subject));
 				const [byteLength, read] = [String(count).length, String(count)];
-				if (operator === "exists") return { matches: count > 0, byteLength, read };
-				if (operator === "is") return { matches: count === Number(expected), byteLength, read };
+				if (operator === SOURCE_COMPARISON.exists) return { matches: count > 0, byteLength, read };
+				if (operator === SOURCE_COMPARISON.is) return { matches: count === Number(expected), byteLength, read };
 				if (operator === "isLessThan") return { matches: count < Number(expected), byteLength, read };
 				if (operator === "isMoreThan") return { matches: count > Number(expected), byteLength, read };
 				return undefined;
@@ -221,10 +224,21 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 			keyed: true,
 			maxBytes: ATTRIBUTE_MAX_BYTES,
 			read: async (subject, world, subpath) => emptyOr(await webPagesOf(world, subject).attributeOf(modeFor(subject), String(subject), subkeyOf(subpath))),
-			evaluate: async (subject, operator, _expected, world, subpath) => {
-				if (operator !== "exists") return undefined;
-				const value = await webPagesOf(world, subject).attributeOf(modeFor(subject), String(subject), subkeyOf(subpath));
-				return { matches: value !== undefined, byteLength: value === undefined ? 0 : new TextEncoder().encode(value).length };
+			evaluate: async (subject, operator, expected, world, subpath) => {
+				if (operator !== SOURCE_COMPARISON.exists && operator !== SOURCE_COMPARISON.is && operator !== SOURCE_COMPARISON.contains && operator !== SOURCE_COMPARISON.matches)
+					return undefined;
+				const pages = webPagesOf(world, subject);
+				const mode = modeFor(subject);
+				const target = String(subject);
+				if ((await pages.matches(mode, target)) === 0) return { matches: false, byteLength: 0 };
+				const value = await pages.attributeOf(mode, target, subkeyOf(subpath));
+				const byteLength = value === undefined ? 0 : new TextEncoder().encode(value).length;
+				if (operator === SOURCE_COMPARISON.exists) return { matches: value !== undefined, byteLength };
+				if (value === undefined) return { matches: false, byteLength };
+				const text = String(expected);
+				const matches =
+					operator === SOURCE_COMPARISON.is ? value === text : operator === SOURCE_COMPARISON.contains ? value.includes(text) : new RegExp(globSource(text), "s").test(value);
+				return { matches, byteLength };
 			},
 		},
 	};
@@ -469,34 +483,48 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		values: Object.values(AUTHORIZATION_SCHEMES),
 		description: "The scheme an Authorization header sends credentials under",
 	}),
-	{
+	declareDomain({
 		selectors: [DOMAIN_AUTHORIZATION_CREDENTIALS],
 		schema: NameSchema,
 		description: "The credentials an Authorization header sends: user:password under Basic, and the token under Bearer. They grant their holder the access they carry.",
-	},
-	{ selectors: [DOMAIN_URL_GLOB], schema: NameSchema, description: "A URL pattern as a page routes requests by it: * within a path segment, ** across segments" },
-	{ selectors: [DOMAIN_ACCESSIBILITY_SNAPSHOT], schema: AccessibilitySnapshotSchema, description: "A page as its accessibility tree reads, with the steps that act on it" },
-	{ selectors: [DOMAIN_JSON_RESPONSE], schema: JsonResponseListSchema, list: listOf(JsonResponseListSchema, "members"), description: "The members of the last JSON response" },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_URL_GLOB], schema: NameSchema, description: "A URL pattern as a page routes requests by it: * within a path segment, ** across segments" }),
+	declareDomain({
+		selectors: [DOMAIN_ACCESSIBILITY_SNAPSHOT],
+		schema: AccessibilitySnapshotSchema,
+		description: "A page as its accessibility tree reads, with the steps that act on it",
+	}),
+	declareDomain({
+		selectors: [DOMAIN_JSON_RESPONSE],
+		schema: JsonResponseListSchema,
+		list: listOf(JsonResponseListSchema, "members"),
+		description: "The members of the last JSON response",
+	}),
+	declareDomain({
 		selectors: [DOMAIN_BROWSER_EXTENSION],
 		schema: BrowserExtensionSchema,
 		description: "An extension loaded into the browser actuality launches, and the origin its pages are at",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_RUNNING_BROWSER_EXTENSION],
 		schema: RunningBrowserExtensionSchema,
 		description: "An extension the browser runs: its worker, and the side panel its toolbar button opens",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_RELAY_ATTACHMENT],
 		schema: RelayAttachmentListSchema,
 		list: listOf(RelayAttachmentListSchema, "tabs"),
 		description: "What the browser relay holds: a person's attached browser, its holder and its tabs",
-	},
-	{ selectors: [DOMAIN_BROWSER_TAB], schema: BrowserTabSchema, description: "A tab open in the attached browser: its id, title and address" },
-	{ selectors: [DOMAIN_BROWSER_TABS], schema: BrowserTabsListSchema, list: listOf(BrowserTabsListSchema, "tabs"), description: "Every tab open in the attached browser" },
-	{ selectors: [DOMAIN_BROWSER_TAB_TEXT], schema: BrowserTabTextSchema, description: "A tab of the attached browser and the text its page shows" },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_BROWSER_TAB], schema: BrowserTabSchema, description: "A tab open in the attached browser: its id, title and address" }),
+	declareDomain({
+		selectors: [DOMAIN_BROWSER_TABS],
+		schema: BrowserTabsListSchema,
+		list: listOf(BrowserTabsListSchema, "tabs"),
+		description: "Every tab open in the attached browser",
+	}),
+	declareDomain({ selectors: [DOMAIN_BROWSER_TAB_TEXT], schema: BrowserTabTextSchema, description: "A tab of the attached browser and the text its page shows" }),
+	declareDomain({
 		selectors: [HTTP_REQUEST_LABEL],
 		schema: httpRequestSchema,
 		description: "An HTTP request observed on the network: one record of a client, the site, or an external host exchanging a message.",
@@ -524,8 +552,8 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 			},
 			// This type doesn't declare a displayLabel: the id ("GET /path") is the title; status and duration are fields, not a stored summary copy.
 		},
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [HTTP_CLIENT_LABEL],
 		schema: httpClientSchema,
 		description: "The requesting party: the browser (user agent) that calls the site's routes and external resources.",
@@ -539,8 +567,8 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
 			displayLabel: "name",
 		},
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [HTTP_HOST_LABEL],
 		schema: httpHostSchema,
 		description: "A host seen on the network, with how many requests reached it (the http-trace hosts aggregate).",
@@ -554,8 +582,8 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, requestCount: LinkRelations.TAG.rel },
 			displayLabel: "name",
 		},
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [VISITED_PAGE_LABEL],
 		schema: visitedPageSchema,
 		description: "A page the browser navigated to during actuality, identified by its page, its navigation on that page and its time; its name is the page URL.",
@@ -571,59 +599,74 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 			properties: { id: LinkRelations.IDENTIFIER.rel, page: LinkRelations.TAG.rel, navigation: LinkRelations.TAG.rel, name: LinkRelations.NAME.rel },
 			displayLabel: "name",
 		},
-	},
-	{ selectors: [DOMAIN_PAGE_LOCATOR], schema: locatorSchema, properties: locatorRowProperties(DOMAIN_PAGE_LOCATOR), description: "Playwright selector such as css= or text=" },
-	{
+	}),
+	declareDomain({
+		selectors: [DOMAIN_PAGE_LOCATOR],
+		schema: locatorSchema,
+		properties: locatorRowProperties(DOMAIN_PAGE_LOCATOR),
+		description: "Playwright selector such as css= or text=",
+	}),
+	declareDomain({
 		selectors: [DOMAIN_PAGE_TEXT],
 		schema: locatorSchema,
 		properties: locatorRowProperties(DOMAIN_PAGE_TEXT),
 		description: "Text a page shows, located by getByText with an exact match",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [...PAGE_LOCATOR_DOMAINS],
 		schema: locatorSchema,
 		// A value of the union is a literal, which is text the page shows, as a step's literal target is; every other way is named
 		// by its own domain.
 		properties: locatorRowProperties(DOMAIN_PAGE_TEXT),
 		description: "An element on a page, identified by a value of any locator domain; a literal is text the page shows, and each other way is named by its own domain",
-	},
-	{ selectors: [DOMAIN_KEYBOARD_KEY], schema: NameSchema, description: "A key as Playwright names it, such as Enter or Control+A" },
-	{ selectors: [DOMAIN_MEDIA_TYPE], schema: MediaTypeSchema, description: "A media type, such as application/json" },
-	{
+	}),
+	declareDomain({ selectors: [DOMAIN_KEYBOARD_KEY], schema: NameSchema, description: "A key as Playwright names it, such as Enter or Control+A" }),
+	declareDomain({ selectors: [DOMAIN_MEDIA_TYPE], schema: MediaTypeSchema, description: "A media type, such as application/json" }),
+	declareDomain({
 		selectors: [DOMAIN_PAGE_TEST_ID],
 		schema: locatorSchema,
 		properties: locatorRowProperties(DOMAIN_PAGE_TEST_ID),
 		description: "Playwright getByTestId selector (data-testid attribute)",
-	},
-	{ selectors: [DOMAIN_PAGE_LABEL], schema: locatorSchema, properties: locatorRowProperties(DOMAIN_PAGE_LABEL), description: "Playwright getByLabel selector (label text)" },
-	{
+	}),
+	declareDomain({
+		selectors: [DOMAIN_PAGE_LABEL],
+		schema: locatorSchema,
+		properties: locatorRowProperties(DOMAIN_PAGE_LABEL),
+		description: "Playwright getByLabel selector (label text)",
+	}),
+	declareDomain({
 		selectors: [DOMAIN_PAGE_PLACEHOLDER],
 		schema: locatorSchema,
 		properties: locatorRowProperties(DOMAIN_PAGE_PLACEHOLDER),
 		description: "Playwright getByPlaceholder selector (placeholder text)",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_PAGE_ROLE],
 		schema: locatorSchema,
 		properties: locatorRowProperties(DOMAIN_PAGE_ROLE),
 		description: "An ARIA role, and the accessible name it reads after ` named `, as `article named The dough` (Playwright getByRole)",
-	},
-	{ selectors: [DOMAIN_PAGE_TITLE], schema: locatorSchema, properties: locatorRowProperties(DOMAIN_PAGE_TITLE), description: "Playwright getByTitle selector (title attribute)" },
-	{
+	}),
+	declareDomain({
+		selectors: [DOMAIN_PAGE_TITLE],
+		schema: locatorSchema,
+		properties: locatorRowProperties(DOMAIN_PAGE_TITLE),
+		description: "Playwright getByTitle selector (title attribute)",
+	}),
+	declareDomain({
 		selectors: [DOMAIN_PAGE_ALT_TEXT],
 		schema: locatorSchema,
 		properties: locatorRowProperties(DOMAIN_PAGE_ALT_TEXT),
 		description: "Playwright getByAltText selector (alt attribute)",
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_BROWSER_PAGE],
 		schema: z.coerce.number().int().nonnegative(),
 		description: "A page of the browser actuality drives, by the number of its tab: its address, title, cookies, and query",
 		properties: browserPageProperties,
-	},
-	{
+	}),
+	declareDomain({
 		selectors: [DOMAIN_HTTP_RESPONSE],
 		schema: CapturedResponseSchema,
 		description: "A response an HTTP step received, as the step's product: its status, headers, text and json, and the link to the artifact holding a binary body's bytes",
-	},
+	}),
 ];

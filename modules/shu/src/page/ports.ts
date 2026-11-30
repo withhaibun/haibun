@@ -4,7 +4,7 @@
  */
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TLink, TStreamChunk } from "./domains/links.js";
-import type { TLongFrame } from "../domains/blips.js";
+import type { TLongFrame } from "./domains/long-frame.js";
 import type { TFrameMessage } from "../domains/embedding.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";

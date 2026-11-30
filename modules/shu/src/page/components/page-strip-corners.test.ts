@@ -6,12 +6,17 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { render } from "lit";
-import { AWAITING_DECISION } from "../../domains/elements.js";
+import { AWAITING_DECISION, SHU_EVENT } from "../../domains/elements.js";
 import { PageStripCorners, CORNERS, awaitingOf, timeOffsetLabel } from "./page-strip-corners.js";
+import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { aControllerHost, type ControllerHostFake } from "./controller-host.test-fake.js";
 import { PERMISSIONS_SUMMARY } from "./shu-permissions.js";
 import { pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+
+// The drawer renders in the popover beside the permissions extensions, which the catalog names once actuality's steps are read.
+vi.mock("../controllers/catalog-controller.js", async (original) => ({ ...(await original<object>()), getUiExtensionTags: () => [] }));
 
 /** A reference a ref opens: an individual, by its address. */
 const OPENABLE = { kind: REF_DENOTES.individual, target: { persistedAs: "ChangeRequest", id: "a" } };
@@ -48,6 +53,15 @@ function aCornersPage(): TCornersPage {
 /** Render the strip's corner controls and status into the host, as the strip composes them. */
 function renderControls({ host, corners }: TCornersPage): void {
 	render([corners.statusTemplate(), corners.controlsTemplate()], host);
+}
+
+/** Open the drawer of tap actions from its control on the strip, and render the drawer apart from the host's popover. */
+function openTapActions(page: TCornersPage): HTMLElement {
+	renderControls(page);
+	page.host.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}"]`)?.click();
+	const drawer = document.createElement("div");
+	render(page.corners.popoverTemplate(), drawer);
+	return drawer;
 }
 
 const control = (host: HTMLElement, testId: string) => host.querySelector<HTMLElement>(`[data-testid="${PREFIX}${testId}"]`) as HTMLElement;
@@ -123,6 +137,47 @@ describe("the page strip's corners", () => {
 		renderControls(page);
 		expect(control(page.host, "status").style.display).toBe("");
 		expect(control(page.host, "status").textContent).toBe("the server did not respond");
+	});
+
+	it("name the tap-action event and its pane effect in each tooltip of the drawer", async () => {
+		const page = aCornersPage();
+		const drawer = openTapActions(page);
+		await settled();
+		const effects = [
+			[SHU_TEST_IDS.TAP_ACTIONS.CLOSE, `Close (${TAP_ACTION_EVENT.TOGGLE} → ${SHU_EVENT.COLUMN_CLOSE})`],
+			[SHU_TEST_IDS.TAP_ACTIONS.MINIMIZE, `Minimize (${TAP_ACTION_EVENT.TOGGLE} → ${SHU_EVENT.COLUMN_MINIMIZE})`],
+			[SHU_TEST_IDS.TAP_ACTIONS.MAXIMIZE, `Maximize (${TAP_ACTION_EVENT.TOGGLE} → ${SHU_EVENT.COLUMN_MAXIMIZE})`],
+			[SHU_TEST_IDS.TAP_ACTIONS.SETTINGS, `Settings (${TAP_ACTION_EVENT.TOGGLE} → ${SHU_EVENT.STATE_CHANGE})`],
+			[SHU_TEST_IDS.TAP_ACTIONS.PIN, `Pin (${TAP_ACTION_EVENT.TOGGLE} → ${SHU_EVENT.STATE_CHANGE})`],
+			[SHU_TEST_IDS.TAP_ACTIONS.POSITION, `Position (${TAP_ACTION_EVENT.TOGGLE} → ${SHU_EVENT.COLUMN_DOCK})`],
+			[SHU_TEST_IDS.TAP_ACTIONS.COPY, `Copy (${TAP_ACTION_EVENT.TOGGLE} → ${TAP_ACTION_EVENT.COPIED})`],
+		];
+		for (const [testId, title] of effects) expect(drawer.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)?.title).toBe(title);
+	});
+
+	it("hold the tap actions in a drawer, which closes as one is chosen, and let the primed action go from the strip", async () => {
+		const page = aCornersPage();
+		expect(page.host.querySelector(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.CLOSE}"]`), "the strip doesn't show the actions themselves").toBeNull();
+		const drawer = openTapActions(page);
+		await settled();
+		expect(page.corners.openCorner).toBe("tapActions");
+		drawer.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.CLOSE}"]`)?.click();
+		expect(page.corners.openCorner, "choosing an action closes the drawer").toBeNull();
+		expect(getPageTapAction().state.get().primed).toBe("close");
+		renderControls(page);
+		expect(page.host.querySelector(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.NOTICE}"]`)?.textContent).toContain("Close");
+		page.host.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.CANCEL}"]`)?.click();
+		expect(getPageTapAction().state.get().primed).toBeNull();
+		renderControls(page);
+		expect(page.host.querySelector(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.CANCEL}"]`), "the cancel shows only while an action is primed").toBeNull();
+	});
+
+	it("close the drawer on Escape", async () => {
+		const page = aCornersPage();
+		openTapActions(page);
+		await settled();
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		expect(page.corners.openCorner).toBeNull();
 	});
 });
 

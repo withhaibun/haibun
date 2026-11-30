@@ -4,7 +4,7 @@
  * declares, so a card doesn't take a component's own rule for any type.
  */
 import { Access, LinkRelations, type TIncomingTally } from "@haibun/core/lib/domains/resources.js";
-import { z } from "zod";
+import * as z from "zod";
 import { CallLinkSchema, tallyEdgesOf, talliesOf, threadEdgesOf, type TCallLink, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_ACTOR_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
 import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
@@ -36,7 +36,8 @@ export type TCardCount = {
 export type TCardModel = {
 	address: TIndividualAddress;
 	actor?: TCardRef | { text: string; origin?: string };
-	scope?: TCardRef | { text: string };
+	/** Where the record is posted, with the field that states it, which the card states as its title. */
+	scope?: TSlot;
 	access?: typeof Access.private | typeof Access.opened;
 	time?: { iso: string; edited: boolean };
 	headline?: string;
@@ -51,6 +52,9 @@ export type TCardModel = {
 
 /** The most fields a card summarizes where its record doesn't hold a body. */
 export const MAX_SUMMARY_FIELDS = 2;
+
+/** The relations of a time, which a card states once, by its time, rather than summarizing each field that holds one. */
+const CARD_TIME_RELS: ReadonlySet<string> = new Set([LinkRelations.PUBLISHED.rel, LinkRelations.UPDATED.rel]);
 
 /** Returns the text of a field's value where it holds one, or undefined. */
 const textOf = (value: unknown): string | undefined => (typeof value === "string" && value.trim().length > 0 ? value : typeof value === "number" ? String(value) : undefined);
@@ -145,8 +149,8 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 	]);
 	const summary =
 		card.body === undefined
-			? Object.keys(concern.properties).flatMap((field) => {
-					const value = shown.has(field) ? undefined : textOf(record[field]);
+			? Object.entries(concern.properties).flatMap(([field, property]) => {
+					const value = shown.has(field) || CARD_TIME_RELS.has(property.rel) ? undefined : textOf(record[field]);
 					return value === undefined ? [] : [{ field, value }];
 				})
 			: [];
@@ -175,7 +179,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 	return {
 		address: { persistedAs: concern.label, id },
 		...(actor === undefined ? {} : { actor: actor.shown }),
-		...(scope === undefined ? {} : { scope: scope.shown }),
+		...(scope === undefined ? {} : { scope }),
 		...(level === Access.private || level === Access.opened ? { access: level } : {}),
 		...(at === undefined ? {} : { time: { iso: at, edited: updated !== undefined && updated !== at } }),
 		...(headline === undefined ? {} : { headline }),

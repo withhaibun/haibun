@@ -15,6 +15,7 @@ import {
 	readsTextOf,
 	shown,
 	stateIs,
+	tapAction,
 	valueIs,
 } from "@haibun/shu/test/step-ui.js";
 import { roleTarget, TARGET_MATCHING, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
@@ -74,6 +75,7 @@ export const views = {
 	columnIsActive: (match: string) => `column ${match} is active`,
 	activateColumn: (match: string) => `activate column ${match}`,
 	closeColumn: (match: string) => `close column ${match}`,
+	showColumnDetails: (match: string) => `show the details of column ${match}`,
 	queryLists: (type: string, id: string) => `query lists the ${type} individual ${id}`,
 	readAnEarlierTurn: () => "read an earlier turn in the chat",
 	chatShowsItsNewestTurn: () => "chat shows its newest turn",
@@ -83,6 +85,7 @@ export const views = {
 	showGraphReading: (view: string) => `show the reading of graph ${view}`,
 	putAwayGraphReading: (view: string) => `put away the reading of graph ${view}`,
 	openGraphNode: (view: string, id: string) => `open node ${id} in graph ${view}`,
+	openGraphEdge: (view: string, source: string, predicate: string, target: string) => `open edge ${predicate} from ${source} to ${target} in graph ${view}`,
 	openGraphNodeNamed: (view: string, name: string) => `open the node named ${name} in graph ${view}`,
 	hoverGraphNode: (view: string, id: string) => `point at node ${id} in graph ${view}`,
 	hoverGraphNodeNamed: (view: string, name: string) => `point at the node named ${name} in graph ${view}`,
@@ -144,6 +147,7 @@ const CHIP_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.checkb
 /** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
 const NODE = "shu graph node";
 const NODE_NAMED = `compose ${NODE} as page-test-id with ${graphNodeTestId("{id}")}`;
+const EDGE_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.button, "read edge {predicate} from {source} to {target}", { exactly: true })}`;
 /** The attribute a graph's reading carries while it is shown. */
 const READING_SHOWN = "data-shown";
 /** The text a wayfare expects, composed where it holds a placeholder among other words, which a quoted text doesn't fill. */
@@ -271,13 +275,24 @@ export const backgrounds: TKirejiExport = {
 		...proved("Read a control's option", [CONTROL_NAMED, ...inView(VIEW, valueIs(TARGET, '"{value}"'))], views.controlShows(VIEW, "{control}", "{value}")),
 		...proved("Read a ticked control", [CONTROL_NAMED, ...inView(VIEW, inState(TARGET, CHECKED, true))], views.controlIsTicked(VIEW, "{control}")),
 
-		"Every view shows in a column of the strip, which its address segment names. A press on a column's label makes it the active column, and its close control removes it from the strip.",
+		"Every view shows in a column of the strip, which its address segment names. A press on a column's label makes it the active column, its close control removes it from the strip, and its details tap action shows what it states beyond its reading.",
 		...proved("Read the active column", [byTestId(STRIP), attributeMatches(STRIP, SHU_ATTR.ACTIVE_PANE, "*{match}*")], views.columnIsActive("{match}")),
 		...proved("Press a column's label", [...paneMatching, `in ${TARGET}, click ${PANE_LABEL}`], views.activateColumn("{match}")),
 		...proved(
 			"Close a column",
-			[...paneMatching, `click "${SHU_TEST_IDS.TAP_ACTIONS.CLOSE}" by test id`, `in ${TARGET}, click ${PANE_LABEL}`, `wait until ${TARGET} is gone`],
+			[...paneMatching, ...tapAction(SHU_TEST_IDS.TAP_ACTIONS.CLOSE), `in ${TARGET}, click ${PANE_LABEL}`, `wait until ${TARGET} is gone`],
 			views.closeColumn("{match}"),
+		),
+		...proved(
+			"Show a column's details",
+			[
+				...paneMatching,
+				...tapAction(SHU_TEST_IDS.TAP_ACTIONS.DETAILS),
+				`in ${TARGET}, click ${PANE_LABEL}`,
+				byTestId(SHU_TEST_IDS.COLUMN_PANE.DECLARATION),
+				`in ${TARGET}, wait for ${SHU_TEST_IDS.COLUMN_PANE.DECLARATION}`,
+			],
+			views.showColumnDetails("{match}"),
 		),
 
 		"The query lists each individual it matches as a row that carries the individual's type and id.",
@@ -312,6 +327,7 @@ export const backgrounds: TKirejiExport = {
 		...inReading("Show a graph's reading", [...inView(VIEW, `click "${GRAPH.READ}" by test id`), carries(GRAPH.A11Y, READING_SHOWN)], views.showGraphReading(VIEW)),
 		...inReading("Put a graph's reading away", [...inView(VIEW, `click "${GRAPH.READ}" by test id`), lacks(GRAPH.A11Y, READING_SHOWN)], views.putAwayGraphReading(VIEW)),
 		...inReading("Open a node from a graph's reading", [NODE_NAMED, `click ${NODE}`], views.openGraphNode(VIEW, "{id}")),
+		...inReading("Open an edge from a graph's reading", [EDGE_NAMED, `click ${TARGET}`], views.openGraphEdge(VIEW, "{source}", "{predicate}", "{target}")),
 		...inReading("Point at a node from a graph's reading", [NODE_NAMED, `hover over ${NODE}`], views.hoverGraphNode(VIEW, "{id}")),
 		...inReading("Open a node by its name", [NODE_BY_NAME, ...inView(VIEW, `click ${TARGET}`)], views.openGraphNodeNamed(VIEW, "{name}")),
 		...inReading("Point at a node by its name", [NODE_BY_NAME, ...inView(VIEW, `hover over ${TARGET}`)], views.hoverGraphNodeNamed(VIEW, "{name}")),

@@ -9,44 +9,63 @@
  * with, the latter at the frame that states it. It holds the view the axioms state, so it reads that view again
  * in another format. A derivation's products open it at the frame of the first goal the proof couldn't prove, and a proof
  * doesn't state a view to read again. A frame that states a value of a record links to each passage of the record's source that
- * quotes the value, which opens the source with the passage selected.
+ * quotes the value, which opens the source with the passage selected. A view's explain opens it with the records the view presents,
+ * whose axioms it reads at the page's level. A line whose frame carries a claim (`frame-claims.ts`) offers evaluate, which proves the
+ * claim and shows its verdict, and why where it didn't hold, in the line.
  */
-import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { z } from "zod";
+import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
+import * as z from "zod";
 import { FRAME_KIND, GraphAxiomsSchema, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { graphSourceLineTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
-import { GraphViewSchema, ViewAxiomsProductsSchema } from "../../../domains/graph-view.js";
+import { GraphViewSchema, PresentedRecordsSchema, ViewAxiomsProductsSchema, type TPresentedRecords } from "../../../domains/graph-view.js";
+import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { saveFile } from "../../controllers/file-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
-import { typeShownIn } from "../../controllers/catalog-controller.js";
+import { getPropertyDefinition, relationOfPredicate, typeShownIn } from "../../controllers/catalog-controller.js";
 import { callStep, recordEvidenceRead, recordRead } from "../../controllers/read-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles } from "../../components/styles.js";
+import { shuBaseStyles, SHU_ACCENT_CSS } from "../../components/styles.js";
 import { revealInDocument } from "../../components/reveal.js";
 import { paneHref } from "../../components/ref-navigation.js";
+import { domainRef, relationRef } from "../../components/shu-ref.js";
 import { passageTpl } from "../../components/passage-link.js";
 import type { TEvidence } from "../../domains/claims.js";
 import "../../components/shu-refusal.js";
 import { SOURCE_FORMATS, SOURCE_FORMAT_IDS, sourceFormat, type TSourceFormat } from "../domains/sources.js";
 import { frameOfNode, lineAfterKey, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
+import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
+import { verdictStatusTpl } from "../../components/verdict-status.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
+import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
+import type { TGraphEdgeChosen } from "../domains/graph-types.js";
 
 /** The axioms the pane shows, and the view they state where they state one. */
 const PaneAxiomsSchema = z.object({ ...GraphAxiomsSchema.shape, graphView: GraphViewSchema.optional() });
 type TPaneAxioms = z.output<typeof PaneAxiomsSchema>;
 /** The axioms the pane is given, the view they state, and the frame it opens at first. A step's products carry hypermedia markers
  *  and the fields of their own domain beside them, which the pane doesn't read. */
-const GivenAxiomsSchema = PaneAxiomsSchema.extend({ line: z.string().optional() });
-/** What the pane is given: axioms, or the id of a step's record, whose derivation the pane reads. */
-const GraphSourcePaneSchema = z.union([GivenAxiomsSchema, z.object({ step: z.string() })]);
+const GivenAxiomsSchema = PaneAxiomsSchema.extend({
+	line: z.string().optional(),
+	selection: z.object({ key: z.string(), predicate: z.string(), declaredBy: DomainKeySchema }).optional(),
+});
+/** What the pane is given: axioms, the id of a step's record, whose derivation the pane reads, or the records a view presents, whose
+ *  axioms the pane reads at the page's level. */
+const GraphSourcePaneSchema = z.union([GivenAxiomsSchema, z.object({ step: z.string() }), PresentedRecordsSchema.pick({ records: true })]);
 export type TGraphSourcePane = z.input<typeof GraphSourcePaneSchema>;
 
 const GraphSourceStateSchema = z.object({ format: z.enum(SOURCE_FORMAT_IDS) });
+
+/** What `maybe` returns of a claim it proved: the verdict, and why the claim didn't hold, naming its witness, where it didn't. */
+const EvaluatedSchema = z.object({ verdict: z.enum(VERDICT), refusal: z.string().optional() });
+/** A line's claim while its evaluation runs. */
+const EVALUATING = { running: true } as const;
+type TEvaluation = typeof EVALUATING | TCallOutcome<z.output<typeof EvaluatedSchema>>;
 
 /** The id of a line's element, which the list names as its active descendant. */
 const lineId = (name: string): string => `line-${encodeURIComponent(name)}`;
@@ -55,7 +74,7 @@ const lineId = (name: string): string => `line-${encodeURIComponent(name)}`;
 function termRef({ kind, assertedBy, name }: TFrame): TemplateResult | typeof nothing {
 	if (kind === FRAME_KIND.individual && assertedBy !== undefined)
 		return html`<a href=${paneHref({ paneType: "entity", ...assertedBy })} title=${`open ${assertedBy.persistedAs} ${assertedBy.id}`}>↗</a>`;
-	const type = name.slice(FRAME_KIND.class.length + 1);
+	const type = classOfFrame(name);
 	return kind === FRAME_KIND.class ? html`<a href=${paneHref({ paneType: "type", persistedAs: type })} title=${`open the type ${type}`}>↗</a>` : nothing;
 }
 
@@ -79,7 +98,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			: { "@id": "view:graph-axioms", "@type": AS_DOCUMENT, name: "the axioms of what a graph view shows, in Manchester syntax", content: axioms.text };
 	}
 
-	/** The axioms shown: those the pane was given, the derivation of the step it was given, or those it read again in another format. */
+	/** The axioms shown: those the pane was given, the derivation of the step it was given, those of the records it was given, or
+	 *  those it read again in another format. */
 	readonly #axioms: LoadController<TPaneAxioms> = new LoadController<TPaneAxioms>(this, async (): Promise<TCallOutcome<TPaneAxioms>> => {
 		const step = this.#step;
 		if (step !== undefined) {
@@ -95,8 +115,10 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.PROOF_READ, { detail: proof.frames, bubbles: true, composed: true }));
 			return { ok: true, value: proof };
 		}
+		const presented = this.#presented;
+		if (presented !== undefined) return await callStep(RPC_METHOD.SHOW_AXIOMS, { view: presented }, "the axioms of the records a view presents", PaneAxiomsSchema);
 		const view = this.#axioms.page?.graphView;
-		if (view === undefined) throw new Error("the axioms pane reads again the view it was given, and wasn't given one");
+		if (view === undefined) throw new Error("the axioms pane reads again the view or the records it was given, and wasn't given either");
 		const format = sourceFormat(this.state.format);
 		return await callStep(format.step, { view }, `the graph as ${format.label}`, ViewAxiomsProductsSchema);
 	});
@@ -106,8 +128,14 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	#passagesRefusal: TPageRefusal | undefined = undefined;
 	/** The step whose derivation the pane reads, where it was given one. */
 	#step: string | undefined = undefined;
+	/** The records whose axioms the pane reads, where it was given them. */
+	#presented: TPresentedRecords | undefined = undefined;
+	/** The evaluation of each line's claim the reader evaluated, by the frame's name. */
+	#evaluated: ReadonlyMap<string, TEvaluation> = new Map();
 	/** The reader's line. */
 	#line: string | null = null;
+	/** The edge the scene opened this pane for, if any. */
+	#selection: TGraphEdgeChosen | undefined;
 	/** The lines that state the page's active record. */
 	#lit: ReadonlySet<string> = new Set();
 	/** Whether the reader's line or the lit lines moved since the last render, to bring them into view. */
@@ -137,17 +165,21 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	}
 
 	private show(given: z.output<typeof GraphSourcePaneSchema>): void {
-		if ("step" in given) {
-			this.#step = given.step;
-			void this.#axioms.run();
-			return;
+		if ("frames" in given) {
+			this.#evaluated = new Map();
+			return this.#axioms.hold(this.opened(given));
 		}
-		this.#axioms.hold(this.opened(given));
+		this.#selection = undefined;
+		this.#evaluated = new Map();
+		this.#step = "step" in given ? given.step : undefined;
+		this.#presented = "records" in given ? { records: given.records, accessLevel: appAccessLevel() } : undefined;
+		void this.#axioms.run();
 	}
 
 	/** Opens the pane at the line given axioms name, lights the lines of the reader's active record, and returns the axioms. */
-	private opened({ line, ...axioms }: z.output<typeof GivenAxiomsSchema>): TPaneAxioms {
+	private opened({ line, selection, ...axioms }: z.output<typeof GivenAxiomsSchema>): TPaneAxioms {
 		this.#line = line === undefined ? null : line;
+		this.#selection = selection;
 		const record = this.#subject.record;
 		this.light(record === null ? [] : [record.id], axioms);
 		return axioms;
@@ -203,7 +235,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			li { white-space: pre-wrap; padding: 0 var(--shu-space-3); cursor: pointer; }
 			li:hover { background: var(--shu-bg-hover); }
 			li.lit { background: var(--shu-accent-soft); }
-			li[aria-selected="true"] { background: var(--shu-accent); color: var(--shu-accent-fg); }
+			li[aria-selected="true"] { ${unsafeCSS(SHU_ACCENT_CSS)} }
 			li + li { margin-top: var(--shu-space-1); }
 		`,
 	];
@@ -230,6 +262,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 				)}</span>
 				<button type="button" title=${`download the ${format.label} text as ${file}`} @click=${() => saveFile(axioms.text, file)}>⤓</button>
 			</div>
+			${this.#selection ? html`<p data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_DECLARATION}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
 			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal} .readAgain=${() => void this.readPassages(axioms.frames)}></shu-refusal>`}
 			<ol
 				role="listbox"
@@ -242,9 +275,40 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			>
 				${axioms.frames.map(
 					(frame) =>
-						html`<li role="option" id=${lineId(frame.name)} data-testid=${graphSourceLineTestId(frame.name)} data-name=${frame.name} aria-selected=${frame.name === line} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${frame.manchester} ${termRef(frame)}${this.passageLinks(frame)}</li>`,
+						html`<li role="option" id=${lineId(frame.name)} data-testid=${graphSourceLineTestId(frame.name)} data-name=${frame.name} aria-selected=${frame.name === line} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${frame.manchester} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
 				)}
 			</ol>`;
+	}
+
+	private renderEdgeDeclaration({ predicate, declaredBy }: TGraphEdgeChosen): TemplateResult {
+		const relation = relationOfPredicate(predicate, declaredBy);
+		if (getPropertyDefinition(relation) === undefined) throw new Error(`the catalog doesn't declare a vocabulary term for ${declaredBy}.${predicate} (${relation})`);
+		return html`Selected edge: ${relationRef(relation, SHU_TEST_IDS.GRAPH_SOURCE.EDGE_RELATION)} declared by ${domainRef(DomainKeySchema.parse(declaredBy), SHU_TEST_IDS.GRAPH_SOURCE.EDGE_TYPE)}`;
+	}
+
+	/** A line's evaluate control where its frame carries a claim, and the claim's verdict once the reader evaluated it. */
+	private renderEvaluation(frame: TFrame): TemplateResult | typeof nothing {
+		const claim = frameClaim(frame);
+		if (claim === undefined) return nothing;
+		const evaluated = this.#evaluated.get(frame.name);
+		const evaluate = () => void this.evaluate(frame.name, claim);
+		if (evaluated === undefined)
+			return html` <button type="button" data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE} title=${`evaluate the claim of ${frame.name}`} @click=${evaluate}>evaluate</button>`;
+		if ("running" in evaluated) return html` <span role="status">evaluating…</span>`;
+		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal} .readAgain=${evaluate}></shu-refusal>`;
+		const { verdict, refusal } = evaluated.value;
+		if (refusal === undefined) return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, `the claim of ${frame.name} holds`, verdict)}`;
+		return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, refusal, verdict)}<details><summary>why</summary>${refusal}</details>`;
+	}
+
+	/** Evaluates the claim of the frame `name` through `maybe`, which proves it under the reader's authority and holds whatever its
+	 *  verdict, so the line shows the verdict and why. */
+	private async evaluate(name: string, claim: TFrameClaim): Promise<void> {
+		this.#evaluated = new Map([...this.#evaluated, [name, EVALUATING]]);
+		this.requestUpdate();
+		const outcome = await callStep(RPC_METHOD.MAYBE, { statements: claim }, `the claim of ${name}`, EvaluatedSchema);
+		this.#evaluated = new Map([...this.#evaluated, [name, outcome]]);
+		this.requestUpdate();
 	}
 
 	/** The formats a view's axioms read as, which a reader chooses between. */
@@ -267,11 +331,11 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		this.requestUpdate();
 	}
 
-	/** A press on a line moves the reader to it, and a press on the reader's own line lets it go. A press on a link in a line
-	 *  follows the link. */
+	/** A press on a line moves the reader to it, and a press on the reader's own line lets it go. A press on a link or a control
+	 *  in a line follows the link or works the control. */
 	private onPress = (e: Event): void => {
 		const target = e.target as Element;
-		if (target.closest("a") !== null) return;
+		if (target.closest("a, button, details") !== null) return;
 		const name = target.closest("li")?.getAttribute("data-name");
 		if (name) this.chooseLine(name === this.#line ? null : name);
 	};

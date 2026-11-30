@@ -2,7 +2,8 @@
  * The styles of a view of replies: its toolbar and mode buttons, its list, its cards, and the indent of a reply under its parent. The thread
  * column and the post timeline share them.
  */
-import { css } from "lit";
+import { css, unsafeCSS } from "lit";
+import { SHU_ACCENT_CONTROL_CSS } from "./styles.js";
 
 // The badge's background is a theme surface, so its text is the ordinary foreground. A type-colour swatch is dark in both themes.
 export const threadStyles = css`
@@ -10,7 +11,7 @@ export const threadStyles = css`
 		background: var(--shu-bg-soft); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 	.toolbar button { padding: 1px var(--shu-space-3); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); cursor: pointer;
 		font-size: var(--shu-font-sm); background: var(--shu-bg); }
-	.toolbar button.active { background: var(--shu-accent); border-color: var(--shu-accent); color: var(--shu-accent-fg); }
+	.toolbar button.active { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 	.toolbar .count { margin-left: auto; color: var(--shu-fg-muted); }
 	.thread-list { flex: 1; overflow: auto; padding: var(--shu-space-2); }
 	.thread-card { padding: var(--shu-space-3) var(--shu-space-4); margin: var(--shu-space-1) 0; border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border); }

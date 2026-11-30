@@ -4,8 +4,9 @@
  * behind it, with the longest script that ran in it (`page/pipelines/page-observations.ts`). A view records its scroll position, its rail
  * thumb's size and its visible row window on each change, and states whether the reader or the page moved it.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { declareBlips, type TBlipDeclaration } from "@haibun/core/lib/domains/blips.js";
+import type { TLongFrame } from "../page/domains/long-frame.js";
 
 /** A frame held the page's main thread past the browser's long-frame threshold: `value` is the frame's duration. */
 export const PAGE_LONG_FRAME_BLIP = "haibun.shu.page.long_frame";
@@ -82,17 +83,6 @@ const BLIPS: TBlipDeclaration[] = [
 // The module declares its blips as it loads, so a blip's origin names this module. Actuality imports it, and the
 // declarations exist before a batch of blips arrives.
 declareBlips(...BLIPS);
-
-/** The fields of a long animation frame the page reads, beside those of every performance entry. */
-const LongFrameFieldsSchema = z.object({
-	blockingDuration: z.number(),
-	renderStart: z.number(),
-	scripts: z.array(z.object({ duration: z.number(), invoker: z.string(), sourceFunctionName: z.string(), sourceURL: z.string() })),
-});
-/** A long animation frame as the browser reports it: the fields the page reads. */
-export type TLongFrame = PerformanceEntry & z.infer<typeof LongFrameFieldsSchema>;
-/** Whether a performance entry is a long animation frame that states each field the page reads. */
-export const isLongFrame = (entry: PerformanceEntry): entry is TLongFrame => LongFrameFieldsSchema.safeParse(entry).success;
 
 /** Returns the script a frame is attributed to: its longest, by its function's name where the browser states one and by
  *  its invoker otherwise, then by its file where the browser states one. */

@@ -7,6 +7,8 @@
 import { LinkRelations, RESOURCE_LABEL, fromActorRels, getPropertyDefinitions, isSubPropertyOf, roleRels, toActorRels } from "@haibun/core/lib/domains/resources.js";
 import type { TConcernCatalog, TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
+import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
+import { DomainKeySchema, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG } from "../../domains/elements.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
 
@@ -22,6 +24,8 @@ export type TPropertyDefinition = {
 	subPropertyOf?: string | string[];
 	presentation?: "summary" | "body" | "governance";
 };
+
+export type TUiDeclaration = { domainKey: TDomainKey; ui: Record<string, unknown>; source?: TSourceLink };
 
 /** The parts of a catalog a view reads. */
 export type TCatalog = {
@@ -41,7 +45,7 @@ export type TCatalog = {
 	summary: Record<string, string[]>;
 	ui: Record<string, Record<string, unknown>>;
 	/** The declarations of the components each tag names, by the tag. */
-	uiByComponent: Map<string, Record<string, unknown>[]>;
+	uiByComponent: Map<string, TUiDeclaration[]>;
 	propertyDefinitions: Record<string, TPropertyDefinition>;
 	classIris: Record<string, string>;
 	titledBy: Record<string, TTitledBy>;
@@ -169,10 +173,12 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		catalog.ui[domainKey] = info.ui;
 		if (component !== undefined) components.add(component);
 	}
-	for (const entry of Object.values(catalog.ui)) {
+	for (const [domainKey, entry] of Object.entries(catalog.ui)) {
 		if (typeof entry.component !== "string") continue;
 		const held = catalog.uiByComponent.get(entry.component);
-		catalog.uiByComponent.set(entry.component, held === undefined ? [entry] : [...held, entry]);
+		const source = domains[domainKey]?._links?.source;
+		const declaration = { domainKey: DomainKeySchema.parse(domainKey), ui: entry, ...(source === undefined ? {} : { source }) };
+		catalog.uiByComponent.set(entry.component, held === undefined ? [declaration] : [...held, declaration]);
 	}
 	const roleEdgeLabels = [...actorEdgeWeights(concerns, LinkRelations.IN_ROLE_OF.rel, roleRels()).entries()]
 		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -271,9 +277,14 @@ export function typeShownIn(catalog: TCatalog, component: string): string {
 	return types[0] as string;
 }
 
-/** Returns the declaration of the component `component` names, or undefined where the catalog doesn't declare it. Throws
- *  where more than one concern declares it. */
+/** Returns the declaration of the component `component` names when the catalog has one. Throws where more than one
+ *  concern declares it. */
 export function uiOfComponent(catalog: TCatalog, component: string): Record<string, unknown> | undefined {
+	return uiDeclarationOfComponent(catalog, component)?.ui;
+}
+
+/** Returns the declaration, including the domain and source that name `component` when the catalog has one. */
+export function uiDeclarationOfComponent(catalog: TCatalog, component: string): TUiDeclaration | undefined {
 	const matches = catalog.uiByComponent.get(component);
 	if (matches === undefined) return undefined;
 	if (matches.length > 1) throw new Error(`${matches.length} concerns declare the UI extension of component ${component}`);

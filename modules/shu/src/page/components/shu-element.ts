@@ -22,13 +22,10 @@
  * so Lit's change detection (===) fires correctly.
  *
  * A view that shows actuality at the time cursor holds a `TimelineViewController`, and a view that stores fields across
- * reloads names them in `persistFields`, which `PreferencesController` stores. The active-view signal (`activePane`) is
- * wired by #installActiveView, and a subclass overrides `onViewActive(active)` to react.
+ * reloads names them in `persistFields`, which `PreferencesController` stores.
  *
- * Inbound event subscriptions call `subscribeBatched({onBatch, filter})`,
- * which coalesces every event arriving between paints into one handler call
- * inside an animation frame. The transport is the installed `TEventStream`
- * (`event-stream.ts`); subscribers never construct `SseSubscriber` directly.
+ * A view subscribes through the event-stream controller and registers its returned
+ * unsubscribe with `autoTeardown`. Standalone controls don't load the transport.
  *
  * Light DOM: components that render into the host's light DOM (e.g.
  * embedded 3D scenes whose `document.querySelector` lookups need to
@@ -40,12 +37,13 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { html, nothing, LitElement, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SignalWatcher } from "@lit-labs/signals";
-import { z } from "zod";
+import * as z from "zod";
 import { SHU_TAG, SHU_ATTR, SHU_EVENT, SPINE_SLOT, SHU_TAP_ACTIONS, SHU_TAP_ACTION_ICONS, TapActionSchema, tapUndoLabel, type TTapAction } from "../../domains/elements.js";
-import { activePane } from "../controllers/page-cell-controller.js";
 import { copyToClipboard, getPageTapAction, type TTapActionState } from "../controllers/tap-action-controller.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { openAxiomsPane } from "./axioms-pane.js";
 import { unwrap as unwrapWrappers } from "@haibun/core/lib/domains/zod-unwrap.js";
 // Re-exported so every view can annotate its summarizeForContext as `TLinkedData | null` from the same import it already
 // takes for ShuElement, instead of each reaching into core for the node-object type.
@@ -66,26 +64,10 @@ export function ariaFlag(element: Element, attribute: string, on: boolean): void
 }
 /** A tap action an element takes: whether it stands applied, and the change that applies it or reverses it. */
 export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; apply: () => void }>>;
-import { getRels } from "../controllers/catalog-controller.js";
-import { recordTime } from "../derivations/record-fields.js";
-import * as PageHash from "../controllers/hash-controller.js";
-import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
-import { type TEvent, type TEventFilter } from "../ports.js";
 import { PreferencesController } from "../controllers/preferences-controller.js";
-import { recordClientBlip } from "../controllers/blip-controller.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 
 export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(LitElement) {
-	/** Get the current view hash, from URL when a live `window.location` is present, from stored state when running in an offline standalone HTML file. */
-	static getHash(): string {
-		return PageHash.getHash();
-	}
-
-	/** Update view hash. Online: writes to URL. Offline: updates stored state only. */
-	static pushHash(newHash: string): void {
-		PageHash.pushHash(newHash);
-	}
-
 	/** Extra HTML attributes a subclass declares as observed, beyond lit's reactive-property attributes. Declare this static array instead of overriding `observedAttributes` directly: lit computes `elementStyles` lazily inside its `observedAttributes` getter, so a raw override that skips `super` never triggers `finalize()` and the component silently inherits the base's empty styles: every `static styles` rule is dropped from the shadow root. */
 	static observedHtmlAttributes: string[] = [];
 
@@ -147,16 +129,6 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	#dirtyFields = new Set<string>();
 	#restoring = false;
 	readonly #preferences = new PreferencesController(this, this.#storedFields());
-
-	/** Record one fine-grained occurrence of this view's behaviour, at whatever rate it happens: held in the page's
-	 *  fixed ring and handed to actuality in batches, which doesn't retain them. The view attribution is this element's
-	 *  hosting column (or the element itself when unhosted), so any control emits with one call and without plumbing of its
-	 *  own. The name must be declared in `view-blips.ts`, which holds the vocabulary. */
-	protected recordBlip(name: string, value?: number, attributes?: Record<string, unknown>): void {
-		const root = this.getRootNode();
-		const view = root instanceof ShadowRoot ? root.host.localName : this.localName;
-		recordClientBlip(name, value, { view, ...attributes });
-	}
 
 	#collapsedColumn = false;
 
@@ -224,15 +196,6 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	 *  render: the actions bar closes its scope of the active record this way, which a later render may otherwise drop. */
 	protected onColumnCollapse(_collapsed: boolean): void {
 		// Default: an empty body. The actions bar overrides.
-	}
-
-	/** Whether this view is the strip's active pane: its containing column-pane's key equals the global `activePane`
-	 *  signal. Derived, never stored: the signal is the one source of truth (reading it here auto-subscribes an in-bundle
-	 *  render; a cross-bundle view reacts via #installActiveView). */
-	protected get isActiveView(): boolean {
-		const pane = this.closest("shu-column-pane") as HTMLElement | null;
-		const key = pane?.dataset.columnKey ?? pane?.getAttribute("column-type") ?? null;
-		return key !== null && key === activePane.get();
 	}
 
 	// A view states its initial state here, as a machine states its own (CA4D7). An element whose state is empty passes its
@@ -365,17 +328,11 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return this._schema.parse(data);
 	}
 
-	protected safeValidate(data: unknown): { success: boolean; data?: z.infer<T>; error?: z.ZodError } {
-		const result = this._schema.safeParse(data);
-		return result.success ? { success: true, data: result.data } : { success: false, error: result.error };
-	}
-
 	// SEALED: do not override in a subclass. Override the protected onConnected/onDisconnected/onAttributeChanged
 	// hooks instead; the base owns the super-call chain so SignalWatcher cleanup and lit attribute reflection
 	// can never be silently skipped. A subclass that overrides any of these throws at construction (see #assertSealed).
 	connectedCallback(): void {
 		super.connectedCallback();
-		this.#installActiveView();
 		this.#installColumnDisplay();
 		this.#installTapAction();
 		this.onConnected();
@@ -423,19 +380,6 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		for (const [attr, field] of bound) reflectAttributeValue(this, attr, this._schema.shape[field], this.#fields[field], (this.#initial as Record<string, unknown>)[field]);
 	}
 
-	// A view that overrides onViewActive reacts to the active-pane signal across bundles
-	// through the shared signal bus, and only when its OWN active state flips (the signal fires on every pane switch).
-	#installActiveView(): void {
-		if (this.onViewActive === ShuElement.prototype.onViewActive) return;
-		let prev = this.isActiveView;
-		this.watchSignal(activePane, () => {
-			const now = this.isActiveView;
-			if (now === prev) return;
-			prev = now;
-			this.onViewActive(now);
-		});
-	}
-
 	/** Lit's render contract, return a TemplateResult. */
 	abstract render(): TemplateResult;
 
@@ -448,9 +392,10 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	 */
 	abstract summarizeForContext(): TLinkedData | null;
 
-	/** Called when this view's active state toggles. Default no-op; override for custom behavior. */
-	protected onViewActive(_active: boolean): void {
-		// no-op default; subclasses override.
+	/** The records this view draws, by type and id, whose axioms its explain opens. A view that draws records declares them; the
+	 *  default is an empty list, which refuses explain. */
+	presents(): readonly TRecordName[] {
+		return [];
 	}
 
 	/** Override instead of connectedCallback. Runs after super.connectedCallback() and the time-sync effect are installed. */
@@ -499,13 +444,18 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	}
 
 	/** The tap actions this element takes, each with whether it stands applied and the change that applies or reverses it. A
-	 *  view whose schema holds `showControls` takes settings, and a copyable view takes copy. A view declares its others. */
+	 *  view whose schema holds `showControls` takes settings, a copyable view takes copy, and a view that presents records takes
+	 *  explain. A view declares its others. */
 	protected tapActions(): TTapActions {
 		const settings =
 			"showControls" in this._schema.shape
 				? { applied: () => this.showControls, apply: () => this.setState({ showControls: !this.showControls } as unknown as Partial<z.infer<T>>) }
 				: undefined;
-		return { ...(settings && { settings }), ...(this.copyable && { copy: { applied: () => false, apply: () => copyToClipboard(this.copyText()) } }) };
+		return {
+			...(settings && { settings }),
+			...(this.copyable && { copy: { applied: () => false, apply: () => copyToClipboard(this.copyText()) } }),
+			...(this.presents().length > 0 && { explain: { applied: () => false, apply: () => openAxiomsPane(this, "explain", { records: this.presents() }) } }),
+		};
 	}
 
 	/** Whether a copy reads text from this element: a pane's view copies its summary. The text is computed only when the copy is
@@ -540,6 +490,11 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return this.#fields.showControls === true;
 	}
 
+	/** Whether the pane this view is in shows its details, so the view adds what it states of its subject beyond its reading. */
+	protected get detailsShown(): boolean {
+		return this.hasAttribute(SHU_ATTR.SHOW_DETAILS);
+	}
+
 	/** Whether the tap action `action` stands applied on this element. */
 	isTapActionApplied(action: TTapAction): boolean {
 		return this.tapActions()[action]?.applied() === true;
@@ -563,21 +518,10 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		this.requestUpdate();
 	}
 
-	/** Returns when a record of `label` was made, as its type's creation or published field states it. */
-	protected extractTimestamp(vertex: Record<string, unknown>, label: string): number | null {
-		const rels = getRels(label);
-		return rels === undefined ? null : recordTime(vertex, rels);
-	}
-
 	/** Wrap a view's hypermedia products as a W3C `<script type="application/ld+json">` block. Used when a view embeds its structured payload for the chat-context harvester / a downstream agent following `_links`. */
 	protected emitHypermediaScript(products: unknown): string {
 		if (products == null) throw new Error(`<${this.localName}>.emitHypermediaScript called with ${products === null ? "null" : "undefined"} products`);
 		return `<script type="${MEDIA_TYPE.jsonld}">${JSON.stringify(products).replaceAll("</", "<\\/")}</script>`;
-	}
-
-	/** Subscribe to inbound events via the installed `TEventStream`, batching all events received between paints into one `onBatch(events)` call inside an animation frame. Delegates to the shared `subscribeBatchedEvents` (the data controllers use the same path). */
-	protected subscribeBatched(opts: { onBatch: (events: TEvent[]) => void; filter?: TEventFilter; onReconnect?: () => void }): () => void {
-		return subscribeBatchedEvents(opts);
 	}
 }
 

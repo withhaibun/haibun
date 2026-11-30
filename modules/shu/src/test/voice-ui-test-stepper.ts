@@ -11,13 +11,14 @@
  * Used by tests/features/voice-ui.feature.ts.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { z } from "zod";
+import * as z from "zod";
 import { AStepper, IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionOK, getFromRuntime } from "@haibun/core/lib/domains/util.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { IWebServer, Context } from "@haibun/web-server-hono/defs.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 const TEST_COMPONENT_URL = "/assets/voice-ui-test-component.js";
 
@@ -38,12 +39,12 @@ export default class VoiceUITestStepper extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
-				{
+				declareDomain({
 					selectors: [VOICE_UI_TEST_DOMAIN],
 					schema: z.object({ id: z.string() }),
 					description: "Voice UI test (drives ui extension propagation)",
 					ui: { component: "voice-ui-test-component", slot: "action-bar-chat", js: TEST_COMPONENT_URL },
-				},
+				}),
 			],
 		}),
 		// The ui concern is declared in every feature that loads this stepper (it is

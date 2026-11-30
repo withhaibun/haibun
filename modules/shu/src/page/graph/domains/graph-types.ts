@@ -97,11 +97,13 @@ export const GRAPH_SCENE_EVENT = {
 	RESCHEDULE_REQUEST: "graph-reschedule-request",
 	/** Emitted at each repaint end so the host can re-render its control bar. */
 	SCENE_CHANGED: "graph-scene-changed",
-	/** An edge a reader chose: {key}, its linkKey. */
+	/** An edge a reader chose: its linkKey, stored predicate, and the type that declares the relation. */
 	EDGE_CHOSEN: "graph-edge-chosen",
 	/** An embed scope that shows the schema chips: {types}. */
 	SCOPE_REVEALED: "graph-scope-revealed",
 } as const;
+
+export type TGraphEdgeChosen = { key: string; predicate: string; declaredBy: string };
 
 export const linkEndId = (e: string | FGNode): string => (typeof e === "string" ? e : e.id);
 

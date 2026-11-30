@@ -13,9 +13,10 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import { css, html, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { applyTapTarget, findTapTarget, SHOW_CONTROLS_FIELD, ShowControlsSchema, ShuElement, type TLinkedData } from "./shu-element.js";
-import { SHU_ATTR } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import type { TPaneOpen } from "../derivations/pane-kinds.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { clearStoredFields, installTestMediaQueries, reportedErrors, storeFields } from "../../test/setup.js";
 import { pagePreferences } from "../root.js";
@@ -484,5 +485,22 @@ describe("findTapTarget", () => {
 		applyTapTarget([view], view, "settings");
 		expect(view.isTapActionApplied("settings")).toBe(true);
 		await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("value of title"));
+	});
+
+	it("explains a view that presents records, opening the axioms pane of those records, and passes over one that presents an empty list", () => {
+		const records = [{ label: "Email", id: "m1" }];
+		class PresentingProbe extends FinalizeProbe {
+			override presents() {
+				return records;
+			}
+		}
+		customElements.define("shu-presenting-probe", PresentingProbe);
+		const [plain, presenting] = [new FinalizeProbe(), new PresentingProbe()];
+		expect(findTapTarget([plain, document.body], "explain")).toBeNull();
+		expect(findTapTarget([plain, presenting], "explain")).toBe(presenting);
+		const opened: TPaneOpen[] = [];
+		presenting.addEventListener(SHU_EVENT.PANE_OPEN, (e) => opened.push((e as CustomEvent<TPaneOpen>).detail));
+		applyTapTarget([presenting], presenting, "explain");
+		expect(opened).toEqual([{ pane: { paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: "explain", data: { records } }, addToSelection: false }]);
 	});
 });

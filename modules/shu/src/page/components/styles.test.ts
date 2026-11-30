@@ -4,9 +4,83 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { shuBaseStyles, SHU_BASE, SHU_TOKENS, installShuTokens } from "./styles.js";
 
 describe("the base sheet", () => {
-	test("styles shu's own elements and text, and leaves the browser's controls as the browser draws them (CA4D14)", () => {
+	test("keeps the browser's control presentation while sharing typography and minimum targets (CA4D14)", () => {
 		expect(SHU_BASE).not.toMatch(/appearance/);
-		expect(SHU_BASE).not.toMatch(/(^|[\s,}])(button|input|select|textarea)\b/m);
+		const controls = SHU_BASE.match(/button, input, select, textarea\s*\{([^}]+)\}/)?.[1];
+		expect(controls).toBeDefined();
+		expect(controls).not.toMatch(/(?:background|border|color|padding|radius)\s*:/);
+	});
+
+	const paletteOf = (theme: string): Map<string, string> => {
+		const selector = theme === "light" ? /:host, :root\s*\{([^}]+)\}/ : /:root\[data-theme="dark"\]\s*\{([^}]+)\}/;
+		const block = SHU_TOKENS.match(selector)?.[1];
+		if (block === undefined) throw new Error(`The token sheet doesn't declare the ${theme} palette`);
+		const palette = new Map([...block.matchAll(/--shu-([\w-]+):\s*(#[\da-f]{6});/gi)].map(([, name, value]) => [String(name), String(value)]));
+		const hover = block
+			.match(/--shu-bg-hover:\s*rgba\(([\d.,\s]+)\)/)?.[1]
+			?.split(",")
+			.map(Number);
+		if (hover?.length !== 4 || hover.some((channel) => !Number.isFinite(channel))) throw new Error(`The ${theme} palette doesn't declare its hover overlay`);
+		for (const surface of ["bg", "bg-soft", "bg-elevated"]) {
+			const background = palette.get(surface);
+			if (background === undefined) throw new Error(`The ${theme} palette doesn't declare --shu-${surface}`);
+			const alpha = itemAt(hover, 3);
+			const channels = Array.from({ length: 3 }, (_, index) =>
+				Math.round(itemAt(hover, index) * alpha + Number.parseInt(background.slice(1 + index * 2, 3 + index * 2), 16) * (1 - alpha))
+					.toString(16)
+					.padStart(2, "0"),
+			);
+			palette.set(`bg-hover-${surface}`, `#${channels.join("")}`);
+		}
+		return palette;
+	};
+
+	const luminance = (hex: string): number =>
+		[0.2126, 0.7152, 0.0722].reduce((total, weight, index) => {
+			const channel = Number.parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16) / 255;
+			return total + weight * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+		}, 0);
+
+	describe.each(["light", "dark"])("%s token contrast", (theme) => {
+		test("keeps text legible on reading surfaces and essential boundaries visible", () => {
+			const palette = paletteOf(theme);
+			const colour = (name: string): number => {
+				const value = palette.get(name);
+				if (value === undefined) throw new Error(`The ${theme} palette doesn't declare --shu-${name}`);
+				return luminance(value);
+			};
+			const contrast = (foreground: string, background: string, minimum: number): void => {
+				const a = colour(foreground);
+				const b = colour(background);
+				expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${theme}: ${foreground} on ${background}`).toBeGreaterThanOrEqual(minimum);
+			};
+			const backgrounds = [
+				"bg",
+				"bg-soft",
+				"bg-elevated",
+				"bg-input",
+				"bg-input-focus",
+				"bg-info-card",
+				"accent-soft",
+				"pred-soft",
+				"bg-error-soft",
+				"bg-success-soft",
+				"bg-warn-soft",
+				"bg-info-soft",
+				"bg-hover-bg",
+				"bg-hover-bg-soft",
+				"bg-hover-bg-elevated",
+			];
+			for (const background of backgrounds) {
+				for (const foreground of ["fg", "fg-muted", "fg-faded", "link", "pred", "accent", "error", "success", "warn", "info", "private"]) contrast(foreground, background, 4.5);
+				contrast("border-strong", background, 3);
+			}
+			for (const status of ["error", "success", "warn", "info"]) contrast(status, `bg-${status}-soft`, 4.5);
+			contrast("pred", "pred-soft", 4.5);
+			contrast("accent-fg", "accent", 4.5);
+			contrast("accent-fg", "private", 4.5);
+			contrast("info-fg", "info", 4.5);
+		});
 	});
 });
 

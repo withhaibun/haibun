@@ -5,7 +5,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { carries, createStepUI, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stepCall, tapPane } from "@haibun/shu/test/step-ui.js";
+import { carries, createStepUI, holdsText, lacks, registerTestIds, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES } from "@haibun/shu/domains/test-ids.js";
 import { SHU_ATTR, SHU_TAG, tapUndoLabel, type TTapAction } from "@haibun/shu/domains/elements.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -186,7 +186,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A tap action primed on the toolbar applies to the pane pressed next" }),
 		"Each tap action is primed on the strip's toolbar and applies to the pane a reader presses next. The toolbar's notice states the primed action. Settings show the monitor's own settings, and its undo control in the pane's header hides them again.",
-		click({ target: IDS.TAP_ACTIONS.SETTINGS }),
+		...tapAction(IDS.TAP_ACTIONS.SETTINGS),
 		notice("Settings"),
 		`click ${MONITOR}`,
 		...undone(SHU_ATTR.DATA_CONTROLS_ON, "settings"),
@@ -208,11 +208,17 @@ export const features: TKirejiExport = {
 		notice("Copied"),
 
 		scenario({ scenario: "Escape lets a primed action go" }),
-		"Prime close and press Escape: the toolbar doesn't hold close primed any more.",
-		click({ target: IDS.TAP_ACTIONS.CLOSE }),
+		"Prime close and press Escape: the strip doesn't hold close primed any more, so its cancel is gone.",
+		...tapAction(IDS.TAP_ACTIONS.CLOSE),
 		notice("Close"),
 		'press "Escape"',
-		`until variable ${IDS.TAP_ACTIONS.CLOSE}.attribute.aria-pressed is "false" within ${SETTLES_WITHIN}`,
+		`wait until ${IDS.TAP_ACTIONS.CANCEL} is gone`,
+
+		scenario({ scenario: "Cancel lets a primed action go" }),
+		"Prime close and press the strip's cancel: the strip doesn't hold close primed any more.",
+		...tapAction(IDS.TAP_ACTIONS.CLOSE),
+		click({ target: IDS.TAP_ACTIONS.CANCEL }),
+		`wait until ${IDS.TAP_ACTIONS.CANCEL} is gone`,
 
 		scenario({ scenario: "Close removes the pressed pane" }),
 		"Prime close and press the document: its pane leaves the strip.",

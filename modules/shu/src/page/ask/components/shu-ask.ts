@@ -7,12 +7,12 @@
  */
 import type { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { z } from "zod";
+import * as z from "zod";
 import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
-import { nothing, html, css, type TemplateResult } from "lit";
+import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles } from "../../components/styles.js";
+import { shuBaseStyles, SHU_ACCENT_CONTROL_CSS } from "../../components/styles.js";
 import { acts, actsInReplyTo, reads } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
@@ -191,7 +191,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-md);
 			cursor: pointer; flex-shrink: 0; min-height: var(--shu-input-h);
 		}
-		.send-btn { background: var(--shu-accent); color: var(--shu-accent-fg); border-color: var(--shu-accent); }
+		.send-btn { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 		.send-btn:hover { filter: brightness(1.1); }
 		.stop-btn { background: var(--shu-error); color: var(--shu-accent-fg); border-color: var(--shu-error); }
 		.stop-btn:hover { filter: brightness(1.1); }

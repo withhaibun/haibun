@@ -24,9 +24,9 @@
  * and its collapsed form is its spine laid out along the width, in the header row. The pane stays where it is in the DOM
  * either way, so its view isn't disconnected. `PaneDock` holds what docking adds.
  */
-import { html, css, unsafeCSS, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ariaFlag, ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
-import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG } from "../../domains/elements.js";
+import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, TapActionSchema } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
@@ -34,6 +34,9 @@ import { INDEX_PANE_KEY } from "../../domains/elements.js";
 import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import { startPointerDrag } from "./pointer-drag.js";
 import { PaneDock } from "./pane-dock.js";
+import { getUiDeclarationOfComponent, hasCatalog } from "../controllers/catalog-controller.js";
+import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
+import { domainRef, originLink, sourceRef } from "./shu-ref.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle" } as const;
 const TEST_ID = { SPINE: SHU_TEST_IDS.COLUMN_PANE.SPINE, BROWSER_COLUMN: SHU_TEST_IDS.COLUMN_BROWSER.COLUMN } as const;
@@ -106,6 +109,10 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		:host([collapsed][has-spine]) .pane-header { flex: 0 0 auto; }
 		.pane-spine { flex: 0 0 auto; min-height: 0; overflow: hidden; display: flex; justify-content: center; }
 		:host([has-spine]) .pane-spine { flex: 1; }
+		.pane-declaration { flex: 0 0 auto; padding: var(--shu-space-2) var(--shu-space-3); border-bottom: var(--shu-border-w) solid var(--shu-border); }
+		.pane-declaration dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-3); margin: 0; }
+		.pane-declaration dt { color: var(--shu-fg-muted); }
+		.pane-declaration dd { margin: 0; overflow-wrap: anywhere; }
 		:host([collapsed]) .tap-undo-group { writing-mode: horizontal-tb; flex-direction: column; margin-left: 0; margin-top: var(--shu-space-3); }
 		:host([docked]) {
 			position: absolute; left: 0; right: 0; bottom: var(${unsafeCSS(PAGE_STRIP_FOOTPRINT)}, 0px); z-index: 20;
@@ -177,7 +184,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	];
 
 	constructor() {
-		super(ColumnPaneSchema, { label: "", active: false, minimized: false, maximized: false, docked: false, closable: true, pinned: false, columnType: "query" });
+		super(ColumnPaneSchema, { label: "", active: false, minimized: false, maximized: false, docked: false, closable: true, pinned: false, details: false, columnType: "query" });
 	}
 
 	static attributeFields = {
@@ -190,8 +197,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		docked: "docked",
 	};
 
-	/** Width, user-minimize, and pin are kept per column across reloads (ShuElement.persistFields), keyed by the column's identity; `pinned` is a bidirectional attributeField, so restoring it re-asserts the `pinned` attribute the pane strip's prune reads. Maximize is deliberately not kept: the URL hash alone holds it. */
-	static persistFields = ["width", "height", "minimized", "pinned"] as const;
+	/** Width, user-minimize, pin and details are kept per column across reloads (ShuElement.persistFields), keyed by the column's identity; `pinned` is a bidirectional attributeField, so restoring it re-asserts the `pinned` attribute the pane strip's prune reads. Maximize is deliberately not kept: the URL hash alone holds it. */
+	static persistFields = ["width", "height", "minimized", "pinned", "details"] as const;
 
 	/** A pane's persistence identity is its column key (assigned before attach by the pane strip; "query" for the root pane). A pane without one doesn't persist. */
 	protected override get persistKey(): string | null {
@@ -359,18 +366,21 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	}
 
 	/** The pane takes every tap action but copy, which its view takes: close where the pane is closable, position where it
-	 *  isn't the index pane, and settings where its view takes them, while the view's own spine stands in for it. */
+	 *  isn't the index pane, details, and settings and explain where its view takes them, while the view's own spine stands in for it. */
 	protected override tapActions(): TTapActions {
 		const view = this.columnView;
 		const settings = view instanceof ShuElement && view.acceptsTapAction("settings") ? view : undefined;
+		const explains = view instanceof ShuElement && view.acceptsTapAction(TapActionSchema.enum.explain) ? view : undefined;
 		return {
 			...(this.state.closable && { close: { applied: () => false, apply: this.onClose } }),
 			// A pane the strip's accordion collapses opens, and a minimized or docked pane toggles its minimize, which the address follows.
 			minimize: { applied: () => this.isCollapsed, apply: () => (this.isCollapsed && !this.state.minimized && !this.docked ? this.open() : this.onMinimize()) },
 			maximize: { applied: () => this.state.maximized, apply: this.onMaximize },
 			pin: { applied: () => this.state.pinned, apply: this.onPin },
+			details: { applied: () => this.state.details, apply: () => this.openWith(() => this.setState({ details: !this.state.details })) },
 			...(this.state.columnType !== INDEX_PANE_KEY && { position: { applied: () => this.docked, apply: this.onDock } }),
 			...(settings && { settings: { applied: () => settings.isTapActionApplied("settings"), apply: () => this.openWith(() => settings.applyTapAction("settings")) } }),
+			...(explains && { explain: { applied: () => false, apply: () => explains.applyTapAction(TapActionSchema.enum.explain) } }),
 		};
 	}
 
@@ -430,6 +440,27 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		if (!this.activates) return;
 		if (!this.state.active) this.dispatchEvent(new CustomEvent(SHU_EVENT.COLUMN_ACTIVATE, { bubbles: true, composed: true }));
 	};
+
+	/** What the pane shows of its view's declaration while it shows its details. */
+	private declarationDetails(view: Element | undefined): TemplateResult | typeof nothing {
+		if (view === undefined || !this.state.details) return nothing;
+		const declaration = hasCatalog() ? getUiDeclarationOfComponent(view.localName) : undefined;
+		const ui = declaration?.ui;
+		const subjects = view instanceof ShuElement ? view.paneSubject() : undefined;
+		const typeNames = subjects?.map(({ persistedAs }) => persistedAs);
+		const types = typeNames === undefined ? undefined : [...new Set(typeNames)];
+		return html`<section class="pane-declaration" aria-label="Details" data-testid=${SHU_TEST_IDS.COLUMN_PANE.DECLARATION}>
+			<dl>
+				<dt>Tag</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.TAG}><code>${view.localName}</code></dd>
+				${typeof ui?.summary === "string" ? html`<dt>Title</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.TITLE}>${ui.summary}</dd>` : nothing}
+				${typeof ui?.description === "string" ? html`<dt>Description</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.DESCRIPTION}>${ui.description}</dd>` : nothing}
+				${declaration ? html`<dt>Concern</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.CONCERN}>${domainRef(declaration.domainKey)}</dd>` : nothing}
+				${types !== undefined && types.length > 0 ? html`<dt>Type</dt><dd>${types.map((type, i) => html`${i ? ", " : ""}${domainRef(DomainKeySchema.parse(type), i === 0 ? SHU_TEST_IDS.COLUMN_PANE.TYPE : undefined)}`)}</dd>` : nothing}
+				${typeof ui?.js === "string" ? html`<dt>Component</dt><dd><span>Source: </span>${originLink(ui.js, SHU_TEST_IDS.COLUMN_PANE.COMPONENT_SOURCE)}</dd>` : nothing}
+				${declaration?.source ? html`<dt>Declaration</dt><dd>${sourceRef(declaration.source, SHU_TEST_IDS.COLUMN_PANE.SOURCE)}</dd>` : nothing}
+			</dl>
+		</section>`;
+	}
 
 	/** A control the pane's view offers, which takes its own clicks. The rest of the strip opens the pane. */
 	private static readonly VIEW_CONTROL = "button, input, select, textarea, a[href], [role='button'], [contenteditable]";
@@ -525,6 +556,11 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		view?.toggleAttribute(SHU_ATTR.SPINE, ownSpine);
 		// The view reads the axis it lies along. A docked pane's spine runs along the width.
 		view?.toggleAttribute(SHU_ATTR.DOCKED, this.docked);
+		// The view adds what it states of its subject while the pane shows its details, and renders again where that changed.
+		if (view !== undefined && view.hasAttribute(SHU_ATTR.SHOW_DETAILS) !== this.state.details) {
+			view.toggleAttribute(SHU_ATTR.SHOW_DETAILS, this.state.details);
+			if (view instanceof ShuElement) view.requestUpdate();
+		}
 		const hasSpine = ownSpine || Array.from(this.children).some((child) => child.getAttribute("slot") === SPINE_SLOT);
 		this.toggleAttribute(SHU_ATTR.HAS_SPINE, hasSpine);
 		// A pane is a region named by its label, which a reader's assistive technology lists, and the active pane is the current one.
@@ -544,7 +580,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				<span class=${CLASS.LABEL} data-testid=${SHU_TEST_IDS.COLUMN_PANE.LABEL} title=${label}>${label}</span>
 				${this.renderTapUndoButtons()}
 			</div>
-			${collapsed ? spine : html`<div class=${CLASS.CONTENT}><slot @slotchange=${this.onSlotChange}></slot></div>`}
+			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}
 			<div class=${CLASS.RESIZE} @pointerdown=${this.onResizeDown}></div>
 		`;
 	}

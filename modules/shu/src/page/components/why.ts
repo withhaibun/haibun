@@ -5,16 +5,14 @@
  */
 import { html, nothing, type TemplateResult } from "lit";
 import { formatRecordName } from "@haibun/core/lib/seq-path.js";
-import type { TPaneOpen } from "../derivations/pane-kinds.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { openAxiomsPane } from "./axioms-pane.js";
 
 /** A control that opens why the step whose record is `step` holds or was refused: the axioms pane reads the derivation actuality
  *  recorded for the step and shows its records as frames, beside the pane that holds the control. */
 export function whyTpl(step: string): TemplateResult {
-	const detail: TPaneOpen = { pane: { paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: `why ${step}`, data: { step } }, addToSelection: false };
-	const open = (e: Event) => e.target?.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_OPEN, { detail, bubbles: true, composed: true }));
+	const open = (e: Event) => e.target && openAxiomsPane(e.target, `why ${step}`, { step });
 	return html`<button type="button" data-testid=${SHU_TEST_IDS.WHY} title=${`open the proof actuality recorded for ${step}`} @click=${open}>Show why</button>`;
 }
 

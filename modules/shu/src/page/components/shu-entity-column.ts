@@ -3,11 +3,11 @@
  * Fetches individual+edges via RPC on open. Renders once per navigation.
  * HATEOAS rel-based links, each addressing the pane it opens. Fully type-agnostic, driven by schema metadata.
  */
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { disclosure, jsonTpl, literalWithJson, recordJson } from "./json-disclosure.js";
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
-import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { BODY_FRAME_TITLE, SHU_EVENT, ANNOTATION_GLYPH, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
@@ -34,7 +34,11 @@ import {
 	roleEdgeLabelSet,
 	getDeclaredEdgeLabel,
 	firstDeclaredType,
+	fromActorEdgeLabels,
+	toActorEdgeLabels,
+	declaresEdge,
 } from "../controllers/catalog-controller.js";
+import { formatInstant, isDateValue, readerZone } from "../derivations/time-format.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
 import { linkTpl, paneHref, refHref } from "./ref-navigation.js";
 import { passageTpl } from "./passage-link.js";
@@ -57,8 +61,9 @@ import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { verdictStatusTpl } from "./verdict-status.js";
 import { utf8ToBase64, refsInContent } from "../derivations/markdown.js";
 import { refTpl } from "./shu-ref.js";
+import { accessLevelTpl } from "./shu-access-level.js";
 import { buildBodyIframeDoc } from "../derivations/body-frame.js";
-import { idOf, instanceLabel, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields } from "../controllers/record-controller.js";
+import { idOf, instanceLabel, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields, recordTime } from "../controllers/record-controller.js";
 import { isReferenceEdge } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TWritten } from "../pipelines/call-step.js";
@@ -70,6 +75,7 @@ import { ObserverController } from "../controllers/observer-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import "./shu-record-steps.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 
 type VertexData = Record<string, unknown>;
 type EdgeData = { type: string; target: VertexData; direction?: "out" | "in" };
@@ -98,9 +104,8 @@ const listed = (items: readonly TShown[], separator: string): TemplateResult[] =
 const BODY_COPY_KEY = "@body";
 const copyTextOf = (v: unknown): string => (Array.isArray(v) ? v.join(", ") : v === null || v === undefined ? "" : String(v));
 
-/** How many fields the field table shows open. A record with many fields dumps them all at once, so a table holding more
- *  starts closed behind a summary naming how many, and a reader opens it when a field is the question. */
-const FIELDS_FOLD_AT = 6;
+/** What a record's header names the time it was published. */
+const PUBLISHED_LABEL = "Date";
 
 /** Where a reason's first statement ends, before the detail that supports it: a parenthesis, or a stop, colon or semicolon. */
 const REASON_DETAIL = /\s\(|[.:;]\s/;
@@ -129,59 +134,63 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// The annotate toggle is a pane-icon (min/max/pin/settings look; aria-pressed = the accent-fill highlight the pane toggles
 		// use). The pencil glyph reads greyscale until the record carries annotations, then colour, so annotation presence is
 		// visible independently of whether the gutter is currently open.
-		// The field table collapsed behind a disclosure: the summary line names how many fields it holds, and the table opens on
-		// demand. A reader reads the summary first and opens the table when a field is the question.
+		// A record's header reads as a message's: its title, then a grid of who it is from and to and when.
 		// A reference group collapsed the same way: the first few targets stay visible, and the rest open on demand.
 		// Provenance mark (from the served @context): a standard/consumer vocabulary shows its prefix; haibun's own reads faint.
 		// Locally-rendered (black-on-white) bodies invert in dark themes so they read natively; a text/html body is the original
 		// document with its own colours and never inverts (see renderContentIframe).
 		css`
-		:host { display: flex; flex-direction: column; height: 100%; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); font-family: inherit; color: var(--shu-fg); }
+		:host { display: flex; flex-direction: column; height: 100%; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); font-family: var(--shu-font-reading); color: var(--shu-fg); }
 		.entity-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 		.entity-step .needs { opacity: 0.7; }
 		.entity-header { padding: var(--shu-space-2) 0; }
+		.entity-title { margin: var(--shu-space-1) 0 var(--shu-space-2); font-size: var(--shu-font-lg); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+		.entity-title-row { display: flex; align-items: baseline; gap: var(--shu-space-2); }
+		.entity-title-row .entity-title { flex: 1; }
+		.entity-heading { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-3); margin: 0 0 var(--shu-space-2); font-size: var(--shu-font-sm); }
+		.entity-heading dt { color: var(--shu-fg-muted); }
+		.entity-heading dt::first-letter { text-transform: uppercase; }
+		.entity-heading dd { margin: 0; overflow-wrap: anywhere; }
+		.record-details { padding-bottom: var(--shu-space-2); margin-bottom: var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 		.entity-from-store { align-self: flex-start; margin-bottom: var(--shu-space-1); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); }
 		.body-reading { padding: var(--shu-space-3); color: var(--shu-fg-muted); font-style: italic; }
-		.entity-type { font-weight: 600; color: var(--shu-accent); font-size: 0.85em; letter-spacing: 0.5px; margin-right: var(--shu-space-4); }
+		.entity-type { font-weight: 600; color: var(--shu-accent); font-size: var(--shu-font-sm); margin-right: var(--shu-space-4); }
 		.entity-id { color: var(--shu-fg-muted); word-break: break-all; }
-		.entity-summary { display: flex; flex-wrap: wrap; gap: var(--shu-space-1) 10px; padding: var(--shu-space-1) 0 var(--shu-space-2); color: var(--shu-fg-muted); font-size: 0.9em; }
+		.entity-summary { display: flex; flex-wrap: wrap; gap: var(--shu-space-1) var(--shu-space-5); padding: var(--shu-space-1) 0 var(--shu-space-2); color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 		.summary-field:first-child { font-weight: 500; }
 		.references { padding: var(--shu-space-2) 0; margin: var(--shu-space-1) 0; }
-		.ref-group { padding: 1px 0; display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; }
-		.ref-type { color: var(--shu-fg-faded); font-size: 0.8em; min-width: 70px; }
+		.ref-links { display: flex; flex-wrap: wrap; gap: var(--shu-space-4); }
+		.ref-group, .role-row { padding: var(--shu-space-1) 0; display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; }
+		.ref-type { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); min-width: calc(6 * var(--shu-space-5)); }
 		.roles-explanation { padding: var(--shu-space-2) 0; margin: var(--shu-space-1) 0; border-bottom: var(--shu-border-w) solid var(--shu-border); }
 		.roles-explanation .section-label { display: block; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); margin-bottom: var(--shu-space-1); }
-		.role-row { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; padding: 1px 0; }
-		.role-phrase { color: var(--shu-fg-muted); min-width: 90px; }
+		.role-phrase { color: var(--shu-fg-muted); min-width: calc(6 * var(--shu-space-6)); }
 		.ref-count { color: var(--shu-fg-faded); }
-		.entity-detail { margin: var(--shu-space-1) 0; font-size: 0.9em; }
 		.entity-controls { padding: var(--shu-space-1) 0 var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); margin-bottom: var(--shu-space-2); }
 		:host(:not([data-show-controls])) .entity-controls { display: none; }
 		.annotation-toggle { display: flex; gap: var(--shu-space-2); align-items: center; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); cursor: pointer; }
-		.annotate-enter .anno-glyph { display: inline-flex; color: var(--shu-fg-muted); opacity: 0.75; transition: color 0.15s, opacity 0.15s; }
+		.annotate-enter .anno-glyph { display: inline-flex; font-variant-emoji: text; color: var(--shu-fg-muted); opacity: 0.75; transition: color 0.15s, opacity 0.15s; }
 		.annotate-enter.has-annotations .anno-glyph { color: var(--shu-accent); opacity: 1; }
+		.annotate-enter[aria-pressed="true"] .anno-glyph { color: inherit; }
 		.content-toolbar { display: flex; gap: var(--shu-space-2); padding: var(--shu-space-1) 0; align-items: center; }
 		.content-switcher { display: flex; gap: var(--shu-space-2); }
-		.content-switch-btn { font-size: 0.75em; padding: 1px var(--shu-space-3); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); cursor: pointer; background: var(--shu-bg-elevated); color: var(--shu-fg-muted); }
-		.content-switch-btn[aria-pressed="true"] { background: var(--shu-accent); border-color: var(--shu-accent); color: var(--shu-accent-fg); }
+		.content-switch-btn { font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-3); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius); cursor: pointer; background: var(--shu-bg-elevated); color: var(--shu-fg-muted); }
+		.content-switch-btn[aria-pressed="true"] { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 		.hidden { display: none; }
 		.detail-table { width: 100%; border-collapse: collapse; }
-		.detail-table td { padding: 1px var(--shu-space-2); vertical-align: top; overflow-wrap: anywhere; }
+		.detail-table td { padding: var(--shu-space-1) var(--shu-space-2); vertical-align: top; overflow-wrap: anywhere; }
 		.fields-table { margin: var(--shu-space-1) 0 var(--shu-space-2); }
-		.fields-disclosure { margin: var(--shu-space-1) 0 var(--shu-space-2); }
-		.fields-disclosure > summary { color: var(--shu-fg-muted); font-size: 0.85em; cursor: pointer; padding: 2px 0; list-style-position: inside; }
-		.fields-disclosure[open] > summary { margin-bottom: var(--shu-space-1); }
-		.ref-more > summary { color: var(--shu-fg-faded); font-size: 0.85em; cursor: pointer; }
-		.field-json { margin: 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); font-size: 0.8em; white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
+		.ref-more > summary { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); cursor: pointer; }
+		.field-json { margin: 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
 		.literal-body { margin: var(--shu-space-2) 0 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
-		.field-name { white-space: nowrap; color: var(--shu-fg-faded); width: 80px; font-size: 0.85em; }
-		.vocab { font-size: 0.7em; margin-left: 2px; padding: 0 2px; border-radius: 2px; vertical-align: super; }
+		.field-name { white-space: nowrap; color: var(--shu-fg-faded); width: calc(5 * var(--shu-space-6)); font-size: var(--shu-font-sm); }
+		.vocab { font-size: var(--shu-font-xs); margin-left: var(--shu-space-1); padding: 0 var(--shu-space-1); border-radius: var(--shu-radius); vertical-align: super; }
 		.vocab-standard { color: var(--shu-accent); background: var(--shu-accent-soft); }
 		.vocab-haibun { color: var(--shu-fg-faded); }
-		.body-container { display: flex; flex-direction: column; flex: 1; min-height: 200px; }
-		.body-iframe { width: 100%; height: 100%; min-height: 200px; border: none; background: #fff; }
+		.body-container { display: flex; flex-direction: column; flex: 1; min-height: var(--shu-body-min-h); }
+		.body-iframe { width: 100%; height: 100%; min-height: var(--shu-body-min-h); border: none; background: var(--shu-document-bg); }
 		.body-refs { padding: var(--shu-space-2) 0; font-size: var(--shu-font-sm); }
-		.body-iframe.invertible { filter: invert(var(--shu-invert, 0)) hue-rotate(calc(var(--shu-invert, 0) * 180deg)); }
+		.body-iframe.invertible { filter: invert(var(--shu-invert)) hue-rotate(calc(var(--shu-invert) * 180deg)); }
 		.loading, .empty { color: var(--shu-fg-faded); padding: var(--shu-space-4); }
 		`,
 	];
@@ -219,6 +228,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return this.#augmentedProducts();
 	}
 
+	/** The record the column opens, once its products are read. */
+	override presents(): readonly TRecordName[] {
+		const { persistedAs, individualId } = this.state;
+		return this.products === null || !persistedAs || !individualId || persistedAs === PRODUCTS_LABEL ? [] : [{ label: persistedAs, id: individualId }];
+	}
+
 	#augmentedProducts(): Record<string, unknown> | null {
 		if (this.products === null) return null;
 		const { persistedAs, individualId } = this.state;
@@ -247,7 +262,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  that doesn't state a valid time isn't after it. */
 	#isFuture(): boolean {
 		if (this.vertex === null) return false;
-		const at = this.extractTimestamp(this.vertex, this.state.persistedAs);
+		const at = recordTime(this.vertex, this.state.persistedAs);
 		return at !== null && this.#timeline.isFuture(at);
 	}
 
@@ -434,35 +449,35 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const bodyLiterals = this.renderBodyLiterals(persistedAs);
 		const governance = this.renderGovernance(persistedAs);
 		const isStub = Object.values(fields).filter((v) => (Array.isArray(v) ? v.length > 0 : v)).length <= 1 && contentIframe === undefined && bodyLiterals.length === 0;
-		// A Class or Property record states its frame below its type.
-		const typeLine = html`${this.typeLine(persistedAs)}${frameTpl(this.#frame)}`;
+		// A record with a body reads as its body under its header, as a message does, and what else it states is in its details.
+		// A record without one reads as its fields.
+		const readsAsBody = contentIframe !== undefined || bodyLiterals.length > 0;
+		const header = this.renderHeader(persistedAs, fields);
+		const headed = new Set(header.fields);
 
-		let content: TemplateResult;
+		let reading: TemplateResult;
+		let stated: TemplateResult;
 		if (isStub) {
-			content = html`<div class="entity-header" data-testid="entity-stub"><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span></div>${typeLine}${this.renderRoles()}${this.renderClaims()}${this.renderReferences()}`;
+			reading = html`<div class="entity-header" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_STUB}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span></div>`;
+			stated = html`${this.renderRoles()}${this.renderClaims()}`;
 		} else {
 			const summaryFields = getSummaryFields(persistedAs);
-			// Every non-summary, non-edge scalar field, shown in full between the type line and the body. Object
-			// values render as formatted JSON. Body-presentation content (a SeqPath's stepText) renders below via bodyLiterals.
-			const detailEntries = Object.entries(fields).filter(([k]) => !getEdgeTargetLabels(k, persistedAs) && !summaryFields.has(k));
-			const detailRows = detailEntries.map(([k, v]) => {
-				if (this.isTypeField(k)) return this.typeRow(k, v);
-				const value = listed(
-					[v].flat().map((item) => this.formatFieldValue(item, k)),
-					LIST_SEPARATOR,
-				);
-				return html`<tr><td class="field-name">${this.predicateLink(k)}${this.vocabBadge(k)}</td><td data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${value}${this.fieldEvidence(k, v)}${this.fieldStatus(k, v)}</td></tr>`;
-			});
-			const detailTable = html`<table class="detail-table fields-table" data-testid="entity-fields">${detailRows}</table>`;
-			const fieldsTpl =
-				detailRows.length === 0
-					? nothing
-					: detailEntries.length > FIELDS_FOLD_AT
-						? html`<details class="fields-disclosure" data-testid="entity-fields-disclosure"><summary class="fields-summary">${detailEntries.length} fields</summary>${detailTable}</details>`
-						: detailTable;
+			// Every non-summary, non-edge scalar field the header doesn't show, in full. Object values render as formatted JSON.
+			// Body-presentation content (a SeqPath's stepText) renders below via bodyLiterals.
+			const detailRows = Object.entries(fields)
+				.filter(([k]) => !getEdgeTargetLabels(k, persistedAs) && !summaryFields.has(k) && !headed.has(k))
+				.map(([k, v]) => {
+					if (this.isTypeField(k)) return this.typeRow(k, v);
+					const value = listed(
+						[v].flat().map((item) => this.formatFieldValue(item, k)),
+						LIST_SEPARATOR,
+					);
+					return html`<tr><td class="field-name">${this.predicateLink(k)}${this.vocabBadge(k)}</td><td data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${value}${this.fieldEvidence(k, v)}${this.fieldStatus(k, v)}</td></tr>`;
+				});
+			const fieldsTpl = detailRows.length === 0 ? nothing : html`<table class="detail-table fields-table" data-testid="entity-fields">${detailRows}</table>`;
 			const summarySpans = Array.from(summaryFields).flatMap((k) => {
 				const v = fields[k];
-				if (!v || (Array.isArray(v) && v.length === 0)) return [];
+				if (headed.has(k) || !v || (Array.isArray(v) && v.length === 0)) return [];
 				const value = listed(
 					[v].flat().map((item) => this.fieldValueTpl(item, k)),
 					LIST_SEPARATOR,
@@ -471,17 +486,73 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 					html`<span class="summary-field" data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${this.predicateLink(k)}${this.vocabBadge(k)} ${value}${this.fieldEvidence(k, v)}${this.fieldStatus(k, v)}</span>`,
 				];
 			});
-			const summaryTpl = summaryFields.size > 0 ? html`<div class="entity-summary" data-testid="entity-summary">${listed(summarySpans, " ")}</div>` : nothing;
-			// The body area (iframe or inline-annotated) renders after the record's JSON, below the fields.
-			content = html`${typeLine}${summaryTpl}${this.renderRoles()}${this.renderTargetCounts()}${fieldsTpl}${this.renderClaims()}${this.renderItemsTable()}${this.renderReferences()}${governance}${bodyLiterals}`;
+			const summaryTpl = summarySpans.length > 0 ? html`<div class="entity-summary" data-testid="entity-summary">${listed(summarySpans, " ")}</div>` : nothing;
+			const fieldsStated = html`${summaryTpl}${this.renderRoles()}${fieldsTpl}${this.renderClaims()}`;
+			reading = html`${header.template}${readsAsBody ? nothing : fieldsStated}${this.renderTargetCounts()}${this.renderItemsTable()}${bodyLiterals}`;
+			stated = readsAsBody ? fieldsStated : html``;
 		}
 
+		// What the record states beyond its reading, which the pane shows while it shows its details, below the pane's own,
+		// which link the record's type. A Class or Property record states its frame first.
+		const details = this.detailsShown
+			? html`<section class="record-details" aria-label="Record details" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.RECORD_DETAILS}>${frameTpl(this.#frame)}${stated}${this.renderLinks(false)}${governance}${recordJson(this.vertex, false)}</section>`
+			: nothing;
 		const recordStepsBar =
 			persistedAs && individualId && persistedAs !== PRODUCTS_LABEL
 				? html`<shu-record-steps ?active=${this.#paneActive} label=${persistedAs} record-id=${individualId} .links=${this.vertex?._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#onStepSuccess}></shu-record-steps>`
 				: nothing;
 
-		return html`${unsafeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}">${this.renderFromStore()}${recordStepsBar}${this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`}${content}${recordJson(this.vertex, false)}${this.renderBodyArea(contentIframe)}</div>`;
+		return html`${unsafeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_DETAILS}>${this.renderFromStore()}${details}${reading}${recordStepsBar}${this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`}${this.renderBodyArea(contentIframe)}${this.renderLinks(true)}</div>`;
+	}
+
+	/** The record's header, as a message's: its name as its title, then who it is from and to, and when it was published, each
+	 *  as the type's declaration maps it, with the fields it shows. */
+	private renderHeader(persistedAs: string, fields: Record<string, string | string[]>): { template: TemplateResult; fields: string[] } {
+		const withRel = (rel: string): string[] => Object.keys(fields).filter((k) => getFieldRel(persistedAs, k) === rel && copyTextOf(fields[k]) !== "");
+		const titles = withRel(LinkRelations.NAME.rel);
+		const published = withRel(LinkRelations.PUBLISHED.rel);
+		const zone = readerZone();
+		const now = new Date();
+		const lines = [
+			...this.#actorLines(),
+			...published.flatMap((k) =>
+				[fields[k]]
+					.flat()
+					.filter((v): v is string => v !== undefined)
+					.map(
+						(v) =>
+							html`<dt>${PUBLISHED_LABEL}</dt><dd><time datetime=${v} title=${v} data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${isDateValue(v) ? formatInstant(v, now, zone) : v}</time></dd>`,
+					),
+			),
+		];
+		const titled = titles.map((k) => html`<h2 class="entity-title" data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${copyTextOf(fields[k])}</h2>`);
+		// The record's level marks its header, beside its title, so a reader sees how widely it is shared before reading it.
+		const level = accessLevelTpl(this.vertex?.[LinkRelations.ACCESS_LEVEL.rel]);
+		const template = html`${level === undefined ? titled : html`<div class="entity-title-row">${titled}${level}</div>`}${
+			lines.length === 0 ? nothing : html`<dl class="entity-heading" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_HEADING}>${lines}</dl>`
+		}`;
+		return { template, fields: [...titles, ...published] };
+	}
+
+	/** Who the record is from and who it is to: its source actors, then its target actors, each edge's targets on one line. */
+	#actorLines(): TemplateResult[] {
+		const from = fromActorEdgeLabels();
+		const to = toActorEdgeLabels();
+		const byEdge = new Map<string, EdgeData[]>();
+		for (const e of this.#roleEdges().filter((e) => from.has(e.type) || to.has(e.type))) {
+			const group = byEdge.get(e.type);
+			if (group) group.push(e);
+			else byEdge.set(e.type, [e]);
+		}
+		return [...byEdge.entries()]
+			.sort(([a], [b]) => Number(to.has(a)) - Number(to.has(b)))
+			.map(
+				([type, edges]) =>
+					html`<dt>${this.#rolePhrase(type)}</dt><dd>${listed(
+						edges.map((e) => this.renderEdgeTarget(e.target, e.type)),
+						LIST_SEPARATOR,
+					)}</dd>`,
+			);
 	}
 
 	/** The part of a file of `mediaType` at which a link the record offers opens it: the part a reference named, or the page of
@@ -510,20 +581,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return html`<div class="entity-from-store" data-testid="entity-from-store">${label}</div>`;
 	}
 
-	/** The record's type as a link to the type's own view, which holds its description, schema and individuals: the same
-	 *  navigation a @type value and a #Type reference use. Empty for an ad-hoc result view without a registered type. */
-	private typeLine(persistedAs: string): TemplateResult | typeof nothing {
-		if (getRels(persistedAs) === undefined) return nothing;
-		const link = linkTpl(refHref({ kind: REF_DENOTES.type, target: { domain: persistedAs } }), persistedAs, { testId: SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_TYPE_LINK });
-		return html`<div class="entity-detail" data-testid="entity-details">${link}</div>`;
-	}
-
 	/** Render arrays of objects as tables (e.g. a list's items). Skips `hasBody` (rendered as iframes), JSON-LD keywords, and underscore-projected keys. */
 	private renderItemsTable(): TemplateResult[] {
 		if (!this.vertex) return [];
 		const { persistedAs } = this.state;
 		return Object.entries(this.vertex).flatMap(([k, v]) => {
-			if (!isVisibleKey(k, persistedAs) || !Array.isArray(v) || v.length === 0 || typeof v[0] !== "object") return [];
+			// An edge field's targets are its links, which the header, roles and references show.
+			if (!isVisibleKey(k, persistedAs) || getEdgeTargetLabels(k, persistedAs) || !Array.isArray(v) || v.length === 0 || typeof v[0] !== "object") return [];
 			const items = RecordsSchema.parse(v);
 			// Inner table: items don't have a per-row label, fall back to projection-only filter.
 			const keys = Object.keys(itemAt(items, 0)).filter((key) => isVisibleKey(key));
@@ -580,33 +644,45 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		)}</div>`;
 	}
 
-	/** The node's roles in plain language, who plays what role toward it, so the roles are explained rather than left
-	 *  as raw rels. Reads the role edges (the catalog controller's roleEdgeLabelSet). A role is one fact per (rel, party), so a rel
-	 *  repeated to the same party renders once, as renderReferences dedups its targets. */
-	private renderRoles(): TemplateResult | typeof nothing {
+	/** The record's role edges: one per relation and party, as a role is one fact per (rel, party), so a rel repeated to the same
+	 *  party shows once, as renderLinks dedups its targets. Reads the role edges (the catalog controller's roleEdgeLabelSet). */
+	#roleEdges(): EdgeData[] {
 		const roles = roleEdgeLabelSet();
 		const seen = new Set<string>();
-		const rows = this.edges
-			.filter((e) => roles.has(e.type) && isReferenceEdge(e.type))
-			.filter((e) => {
-				const key = `${e.type}${idOf(e.target)}`;
-				return seen.has(key) ? false : (seen.add(key), true);
-			})
-			.map(
-				(e) =>
-					html`<div class="role-row"><span class="role-phrase">${ShuEntityColumn.ROLE_PHRASE[e.type] ?? getDeclaredEdgeLabel(e.type) ?? e.type}</span> ${this.renderEdgeTarget(e.target, e.type)}</div>`,
-			);
+		return this.edges.filter((e) => {
+			if (!roles.has(e.type) || !isReferenceEdge(e.type)) return false;
+			const key = `${e.type}${idOf(e.target)}`;
+			return seen.has(key) ? false : (seen.add(key), true);
+		});
+	}
+
+	/** The plain-language phrase for the role an edge names: CORE's own, else its declared label, else its name. */
+	#rolePhrase(type: string): string {
+		return ShuEntityColumn.ROLE_PHRASE[type] ?? getDeclaredEdgeLabel(type) ?? type;
+	}
+
+	/** The node's roles in plain language other than who it is from and to, which its header states, so the roles are explained
+	 *  rather than left as raw rels. */
+	private renderRoles(): TemplateResult | typeof nothing {
+		const from = fromActorEdgeLabels();
+		const to = toActorEdgeLabels();
+		const rows = this.#roleEdges()
+			.filter((e) => !from.has(e.type) && !to.has(e.type))
+			.map((e) => html`<div class="role-row"><span class="role-phrase">${this.#rolePhrase(e.type)}</span> ${this.renderEdgeTarget(e.target, e.type)}</div>`);
 		if (rows.length === 0) return nothing;
 		return html`<div class="roles-explanation" data-testid="entity-roles"><span class="section-label">Roles</span>${rows}</div>`;
 	}
 
-	private renderReferences(): TemplateResult | typeof nothing {
+	/** The record's outgoing links. `declared` takes the links its type declares, with what links here and its replies, which
+	 *  close its reading; otherwise the links the store adds to every record, such as its provenance, which its details hold. */
+	private renderLinks(declared: boolean): TemplateResult | typeof nothing {
 		// Exclude edges already shown in the summary section
-		const summaryFields = getSummaryFields(this.state.persistedAs);
+		const { persistedAs } = this.state;
+		const summaryFields = getSummaryFields(persistedAs);
 		const roles = roleEdgeLabelSet();
-		const outgoing = this.edges.filter((e) => !summaryFields.has(e.type) && isReferenceEdge(e.type) && !roles.has(e.type));
+		const outgoing = this.edges.filter((e) => !summaryFields.has(e.type) && isReferenceEdge(e.type) && !roles.has(e.type) && declaresEdge(persistedAs, e.type) === declared);
 
-		if (outgoing.length === 0 && this.incomingCount.total === 0) return nothing;
+		if (outgoing.length === 0 && (!declared || this.incomingCount.total === 0)) return nothing;
 
 		// Deduplicate targets for display, inReplyTo takes priority over references
 		const seen = new Set<string>();
@@ -623,8 +699,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const groups = Array.from(grouped.entries()).map(
 			([type, items]) => html`<div class="ref-group"><span class="ref-type">${type}</span>${foldedTargets(items.map((i) => this.renderEdgeTarget(i.target, i.edgeType)))}</div>`,
 		);
+		if (!declared) return html`<div class="references" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.PROVENANCE}>${groups}</div>`;
 
-		const { persistedAs, individualId: subject } = this.state;
+		const { individualId: subject } = this.state;
 		const incoming = paneHref({ paneType: "filter-incoming", persistedAs, subject });
 		const linksHere =
 			this.incomingCount.total > 0
@@ -632,8 +709,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 				: nothing;
 		const hasReplies = this.edges.some((e) => isReplyEdge(e.type)) || this.incomingCount.total > 0;
 		const replies = hasReplies ? html`<a class="section-label thread-link" href=${paneHref({ paneType: "thread", persistedAs, subject })}>View replies</a>` : nothing;
+		const links = linksHere === nothing && replies === nothing ? nothing : html`<nav class="ref-links">${linksHere}${replies}</nav>`;
 
-		return html`<div class="references" data-testid="ref-section">${groups}${linksHere}${replies}</div>`;
+		return html`<div class="references" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.REF_SECTION}>${groups}${links}</div>`;
 	}
 
 	/**
@@ -802,6 +880,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  filter), an edge-valued or queryable field links through valueLink, and anything else is text. */
 	private fieldValueTpl(value: string, propertyName: string): TShown {
 		const label = this.state.persistedAs;
+		const level = (getFieldRel(label, propertyName) ?? propertyName) === LinkRelations.ACCESS_LEVEL.rel ? accessLevelTpl(value) : undefined;
+		if (level !== undefined) return level;
 		if (propertyName === getIdField(label)) return linkTpl(refHref({ kind: REF_DENOTES.individual, target: { persistedAs: label, id: value } }), value);
 		if (rangeOf(label, propertyName) === "iri" || getQueryableFields(label).includes(propertyName)) return this.valueLink(value, propertyName);
 		return value;

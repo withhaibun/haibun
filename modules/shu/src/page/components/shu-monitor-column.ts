@@ -5,13 +5,14 @@
  */
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
-import { z } from "zod";
+import * as z from "zod";
 import { shuBaseStyles } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { eventMarkerStyle, markFor } from "../derivations/event-marker.js";
 import type { TEventMarkerStyle } from "../derivations/status-mark.js";
 import { HAIBUN_LOG_LEVELS, LOG_LEVEL_INFO, ICON_DEFAULT, ICON_LOG_ERROR, ICON_LOG_INFO, ICON_LOG_WARN, RECORDED_STATUS, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import "./shu-virtual-column.js";
+import "./shu-spinner.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
 import { atLiveEdge, ActualityController, type ActualitySource } from "../client-cache/controllers/actuality-controller.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
@@ -179,29 +180,28 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		// What a step produced, at the height of its own row: a reader reading actuality's steps sees what each one made, and
 		// follows the image itself to see it whole.
 		css`
-		:host { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: auto; font-family: var(--shu-font-family); font-size: var(--shu-font-md); }
+		:host { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: auto; font-family: var(--shu-font-reading); font-size: var(--shu-font-md); }
 		:host(:not([data-show-controls])) .toolbar { display: none; }
 		.toolbar { display: flex; gap: var(--shu-space-3); align-items: center; padding: var(--shu-space-2) var(--shu-space-4); flex: 0 0 auto;
 			background: var(--shu-bg-soft); border-bottom: var(--shu-border-w) solid var(--shu-border); }
-		.toolbar select { font-size: var(--shu-font-sm); padding: 1px var(--shu-space-2); }
+		.toolbar select { font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-2); }
 		.toolbar .count { margin-left: auto; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 		.log-rows { flex: 1; overflow: auto; }
-		.log-row { display: grid; grid-template-columns: 130px 1fr; border-bottom: var(--shu-border-w) solid var(--shu-border); font-size: var(--shu-font-sm); line-height: 1.4; }
+		.log-row { display: grid; grid-template-columns: calc(10 * var(--shu-font-md)) 1fr; border-bottom: var(--shu-border-w) solid var(--shu-border); font-size: var(--shu-font-sm); line-height: 1.4; }
 		.log-row:hover { background: var(--shu-bg-hover); }
-		.log-row .time-group { display: flex; gap: var(--shu-space-2); padding: 1px var(--shu-space-2); cursor: pointer; border-right: var(--shu-border-w) solid var(--shu-border); overflow: hidden; }
+		.log-row .time-group { display: flex; gap: var(--shu-space-2); border-right: var(--shu-border-w) solid var(--shu-border); overflow: hidden; }
 		.log-row .time-group:hover { color: var(--shu-accent); }
-		.log-row .row-content { padding: 1px var(--shu-space-2); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.log-row .time-group, .log-row .row-content { padding: var(--shu-space-1) var(--shu-space-2); min-height: var(--shu-control-target); cursor: pointer; }
+		.log-row .row-content { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.log-row .time { color: var(--shu-fg-muted); margin-left: auto; flex: 0 0 auto; }
 		.log-row .time-group:hover .time { color: var(--shu-accent); }
 		.log-row .seqpath { color: var(--shu-fg-muted); font-size: var(--shu-font-xs); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 		.carried { display: none; }
 		.log-row .produced { display: inline-flex; gap: var(--shu-space-1); vertical-align: middle; margin-left: var(--shu-space-2); }
-		.log-row .produced img { height: 1.4em; width: auto; border: var(--shu-border-w) solid var(--shu-border); border-radius: 2px; display: block; }
-		.log-row .dispatch { color: var(--shu-fg-muted); font-size: var(--shu-font-xs); margin-left: var(--shu-space-2); }
-		.log-row .capability { color: var(--shu-fg-muted); font-size: var(--shu-font-xs); margin-left: var(--shu-space-2); }
-		.loader { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--shu-border); border-top-color: var(--shu-accent);
-			border-radius: 50%; animation: spin 1.2s linear infinite; vertical-align: middle; }
-		@keyframes spin { to { transform: rotate(360deg); } }
+		.log-row .produced img { height: var(--shu-font-lg); width: auto; border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); display: block; }
+		.log-row .dispatch, .log-row .capability { color: var(--shu-fg-muted); font-size: var(--shu-font-xs); margin-left: var(--shu-space-2); }
+		.log-row .time, .log-row .seqpath, .log-row .dispatch, .log-row .capability { font-family: var(--shu-font-family); }
+		shu-spinner { display: inline-block; vertical-align: middle; }
 		.log-row .step { color: var(--shu-fg); font-weight: 500; }
 		.log-row .msg { color: var(--shu-fg-muted); }
 		.log-row.error { background: var(--shu-bg-error-soft); }
@@ -434,7 +434,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 				: "";
 		return html`<div class="log-row${cls}" data-testid=${testId}>
 			<span class="time-group" data-testid=${SHU_TEST_IDS.TIME_CURSOR.MOMENT} @click=${this.onTimeClick(r.timestamp)}>${stepPath}<span class="time">${r.time}</span></span>
-			<span class="row-content" @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? html`<span class="loader"></span>` : html`<span class="icon">${r.icon}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
+			<span class="row-content" @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? html`<shu-spinner visible></shu-spinner>` : html`<span class="icon">${r.icon}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
 		</div>`;
 	};
 }

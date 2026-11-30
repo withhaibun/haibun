@@ -11,7 +11,7 @@
 import { html, css, nothing, type TemplateResult } from "lit";
 import { ARTIFACT_SANDBOX } from "@haibun/core/lib/domains/run-artifact.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { z } from "zod";
+import * as z from "zod";
 import DOMPurify from "dompurify";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
@@ -126,30 +126,28 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 		// column), each frame stretching only to its track, wrapping to new rows. The strip spans the column; the tiles stay
 		// thumbnails, and the fullscreen click expands one.
 		css`
-			:host { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; font-family: "Source Serif 4", Georgia, serif; font-size: 15px; line-height: 1.7; color: var(--shu-fg); }
-			.doc-block { max-width: 760px; margin: 0 auto; padding: 0 1.5rem; }
+			:host { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; font-family: var(--shu-font-reading); font-size: var(--shu-font-md); line-height: 1.7; color: var(--shu-fg); }
+			.doc-block { max-width: var(--shu-reading-w); margin: 0 auto; padding: 0 calc(2 * var(--shu-space-5)); }
 			.doc-block.doc-empty { padding: 0; }
-			.doc-block.doc-skeleton { min-height: 1.7em; }
-			h1 { font-size: 1.75rem; font-weight: 700; margin: 1.5rem 0 1rem; padding-bottom: 0.5rem; border-bottom: 2px solid var(--shu-border); }
-			h2 { font-size: 1.35rem; font-weight: 600; margin: 1.25rem 0 0.75rem; color: var(--shu-fg-muted); }
-			h3 { font-size: 1.1rem; font-weight: 600; margin: 1rem 0 0.5rem; color: var(--shu-fg-muted); }
-			p { margin: 0.5em 0; }
-			a { color: var(--shu-link); text-decoration: none; }
-			a:hover { text-decoration: underline; }
+			.doc-block.doc-skeleton { min-height: 1lh; }
+			h1 { font-size: calc(2 * var(--shu-font-lg)); font-weight: 700; margin: calc(2 * var(--shu-space-5)) 0 var(--shu-space-6); padding-bottom: var(--shu-space-4); border-bottom: var(--shu-space-1) solid var(--shu-border); }
+			h2 { font-size: calc(1.5 * var(--shu-font-lg)); font-weight: 600; margin: calc(var(--shu-space-6) + var(--shu-space-2)) 0 var(--shu-space-5); color: var(--shu-fg-muted); }
+			h3 { font-size: calc(1.25 * var(--shu-font-lg)); font-weight: 600; margin: var(--shu-space-6) 0 var(--shu-space-4); color: var(--shu-fg-muted); }
+			p { margin: var(--shu-space-3) 0; }
 			.doc-row { padding: var(--shu-space-2) var(--shu-space-4); border-radius: var(--shu-radius); cursor: pointer; transition: background 0.15s; }
 			.doc-row:hover { background: var(--shu-bg-hover); }
-			.log-row { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 0.9rem; font-weight: 500; color: var(--shu-fg); line-height: 1.5; border-left: 2px solid transparent; padding: var(--shu-space-2) 0; margin-left: 32px; }
-			.log-row.nested { border-left-color: var(--shu-border); margin-left: 32px; padding-left: var(--shu-space-3); }
+			.log-row { font-family: var(--shu-font-family); font-size: var(--shu-font-sm); font-weight: 500; color: var(--shu-fg); line-height: 1.5; border-left: var(--shu-space-1) solid transparent; padding: var(--shu-space-2) 0; margin-left: calc(2 * var(--shu-space-6)); }
+			.log-row.nested { border-left-color: var(--shu-border); padding-left: var(--shu-space-3); }
 			.log-row.show-connector { position: relative; }
-			.log-row.show-connector::before { content: ""; position: absolute; left: -1px; top: 0; width: 8px; height: 1px; background: var(--shu-border); }
-			.h-1 { height: 12px; }
-			.prose-block { font-size: 15px; }
-			.header-block { margin-top: 0.5rem; }
-			.artifact { margin: var(--shu-space-4) 0 var(--shu-space-4) 32px; }
-			.json-block { font-family: "Source Code Pro", monospace; font-size: var(--shu-font-sm); background: var(--shu-bg-soft); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); padding: var(--shu-space-4) var(--shu-space-5); overflow-x: auto; max-height: 300px; overflow-y: auto; }
+			.log-row.show-connector::before { content: ""; position: absolute; left: calc(-1 * var(--shu-border-w)); top: 0; width: var(--shu-space-4); height: var(--shu-border-w); background: var(--shu-border); }
+			.h-1 { height: var(--shu-space-5); }
+			.prose-block { font-size: var(--shu-font-md); }
+			.header-block { margin-top: var(--shu-space-4); }
+			.artifact { margin: var(--shu-space-4) 0 var(--shu-space-4) calc(2 * var(--shu-space-6)); }
+			.json-block { font-family: var(--shu-font-family); font-size: var(--shu-font-sm); background: var(--shu-bg-soft); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); padding: var(--shu-space-4) var(--shu-space-5); overflow-x: auto; max-height: 20lh; overflow-y: auto; }
 			img { display: block; }
-			.feature-artifacts, .standalone-artifact { margin-left: 32px; }
-			.thumb-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: var(--shu-space-2); margin-left: 32px; }
+			.feature-artifacts, .standalone-artifact, .thumb-row { margin-left: calc(2 * var(--shu-space-6)); }
+			.thumb-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(calc(10 * var(--shu-space-6)), 100%), 1fr)); gap: var(--shu-space-2); }
 			.thumb-row > * { margin: 0; }
 			shu-artifact-frame { margin: var(--shu-space-3) 0; }
 			.empty { padding: var(--shu-space-4); color: var(--shu-fg-faded); font-size: var(--shu-font-sm); }

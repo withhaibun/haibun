@@ -2,7 +2,7 @@ import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { z } from "zod";
+import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import { statedTotal, type TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
@@ -10,6 +10,7 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { acts } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
+import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import type { TPresenterNodeClick } from "../../ports.js";
 import { applyScene, captureScene, listScenes, readScene, saveScene } from "../controllers/scenes-controller.js";
 import { sceneType, type TSceneState } from "../derivations/scenes.js";
@@ -46,7 +47,7 @@ import { ClockController } from "../../controllers/clock-controller.js";
 import { SOURCE_FORMATS } from "../domains/sources.js";
 import type { TDrawn } from "../derivations/source-lines.js";
 import { axiomOverlay, sameOverlay, type TAxiomOverlay, type TCarried, type TWitness } from "../derivations/axiom-overlay.js";
-import { linkEndId } from "../domains/graph-types.js";
+import { linkEndId, type TGraphEdgeChosen } from "../domains/graph-types.js";
 import "./shu-graph-source.js";
 import type { TGraphSourcePane } from "./shu-graph-source.js";
 import "../../components/shu-refusal.js";
@@ -466,11 +467,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.scene?.setUserPins(this.state.pins);
 		// Seed the persisted layout choices; the base's first refetch (below onGraphConnected) then pushes the initial model.
 		this.configureScene();
-		// In the DL view an edge a reader chooses opens the frame that states its axioms in the axioms pane.
-		this.autoListen(this, GRAPH_SCENE_EVENT.EDGE_CHOSEN, ((e: CustomEvent<{ key: string }>) => this.openFrameOf(this.#overlay?.edges.get(e.detail.key), false)) as EventListener);
+		// An edge opens its relation declaration, and in the DL view the frame that states its axioms.
+		this.autoListen(this, GRAPH_SCENE_EVENT.EDGE_CHOSEN, ((e: CustomEvent<TGraphEdgeChosen>) =>
+			this.openFrameOf(this.#overlay?.edges.get(e.detail.key), false, e.detail)) as EventListener);
 		// A claim a step refuses names its witness in its products, and in the products of `didn't` and `maybe` over it; a
 		// derivation names the frames of its proof's records.
-		if (!this.usesExternalData) this.autoTeardown(this.subscribeBatched({ onBatch: (events) => this.noteWitness(events), filter: carriesWitness }));
+		if (!this.usesExternalData) this.autoTeardown(subscribeBatchedEvents({ onBatch: (events) => this.noteWitness(events), filter: carriesWitness }));
 		// A proof the axioms pane read from a step's why is a witness as a derivation's step end is.
 		if (!this.usesExternalData) this.autoListen(document, SHU_EVENT.PROOF_READ, ((e: CustomEvent<TFrame[]>) => this.markWitness({ proof: e.detail })) as EventListener);
 		if (this.usesExternalData) {
@@ -624,18 +626,18 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	/** Opens the axioms of what the graph shows in a pane of their own, at the frame `line` names, read afresh. This bundle's panes
 	 *  aren't the page's, so the request is an event, as the scene's is. */
-	private async openAxioms(line: string | undefined, addToSelection: boolean): Promise<void> {
+	private async openAxioms(line: string | undefined, addToSelection: boolean, selection?: TGraphEdgeChosen): Promise<void> {
 		await this.#axioms.refresh();
 		const axioms = this.#axioms.page;
 		if (axioms === undefined) return;
-		const data: TGraphSourcePane = { ...axioms, ...(line === undefined ? {} : { line }) };
+		const data: TGraphSourcePane = { ...axioms, ...(line === undefined ? {} : { line }), ...(selection === undefined ? {} : { selection }) };
 		const detail: TPaneOpen = PaneOpenSchema.parse({ pane: { paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: `axioms (${AXIOMS_FORMAT.label})`, data }, addToSelection });
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_OPEN, { detail, bubbles: true, composed: true }));
 	}
 
 	/** Opens the frame that states what a reader chose in the DL view, as the axioms pane shows it. */
-	private openFrameOf(carried: TCarried | undefined, addToSelection: boolean): void {
-		if (carried !== undefined) void this.openAxioms(carried.frame, addToSelection);
+	private openFrameOf(carried: TCarried | undefined, addToSelection: boolean, selection: TGraphEdgeChosen): void {
+		void this.openAxioms(carried?.frame, addToSelection, selection);
 	}
 
 	/**

@@ -3,7 +3,7 @@ import "aframe";
 import ForceGraphVR from "3d-force-graph-vr";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { html, type TemplateResult } from "lit";
-import { z } from "zod";
+import * as z from "zod";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { SITE_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { omittedOf } from "../../../derivations/graph-model.js";
@@ -61,12 +61,13 @@ import type { TFenceGl } from "../adapters/frame-time.js";
 import { ObserverController } from "../../controllers/observer-controller.js";
 import { pageAddress } from "../../controllers/hash-controller.js";
 import { carriedLabelFont } from "../../controllers/hydration-controller.js";
+import { recordViewBlip } from "../../controllers/blip-controller.js";
 import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../domains/serving.js";
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS, evaluateRegulation, newRegulationState, recordFrameTime } from "../derivations/regulation.js";
 import { GRAPH_DRAWING_BLIP, GRAPH_FRAME_BLIP, GRAPH_REGULATION_BLIP, type TDrawingReason, type TWakeCause } from "../../../domains/graph-blips.js";
 import { actorBars, seqLabelOf, seqNodesOf, sequenceExtentOf, type SeqNode } from "../derivations/sequence-model.js";
-import { type FGNode, type FGLink, type XYZ, GRAPH_SCENE_EVENT, linkEndId, isPlaced } from "../domains/graph-types.js";
+import { type FGNode, type FGLink, type XYZ, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TGraphEdgeChosen } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { NODE_TEXT_COLOR, chipTextHeight } from "../derivations/layout-forces.js";
 import { paintMarkScene, type ShapeThree } from "./node-shapes.js";
@@ -869,10 +870,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return html`
 			<style>
 				shu-graph-scene { display: contents; }
-				shu-graph-scene #polymorphic-info { position: absolute; bottom: var(--shu-space-5); left: var(--shu-space-5); z-index: 12; max-width: 70%; min-height: 20px; background: var(--shu-bg-elevated); padding: var(--shu-space-3) var(--shu-space-4); border-left: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-mono, monospace); font-size: var(--shu-font-sm); color: var(--shu-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+				shu-graph-scene #polymorphic-info { position: absolute; bottom: var(--shu-space-5); left: var(--shu-space-5); z-index: 12; max-width: 70%; min-height: 20px; background: var(--shu-bg-elevated); padding: var(--shu-space-3) var(--shu-space-4); border-left: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 				shu-graph-scene #polymorphic-info[hidden] { display: none; }
 				shu-graph-scene #polymorphic-compass { position: absolute; top: var(--shu-space-5); left: var(--shu-space-5); width: 72px; height: 72px; z-index: 9; pointer-events: none; opacity: 0.9; }
-				shu-graph-scene #polymorphic-axis-legend { position: absolute; top: var(--shu-space-5); right: var(--shu-space-5); z-index: 10; pointer-events: none; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-4); border-right: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-mono, monospace); font-size: var(--shu-font-sm); color: var(--shu-fg); }
+				shu-graph-scene #polymorphic-axis-legend { position: absolute; top: var(--shu-space-5); right: var(--shu-space-5); z-index: 10; pointer-events: none; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-4); border-right: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); }
 				shu-graph-scene #polymorphic-axis-legend .axis-row { display: flex; gap: var(--shu-space-2); align-items: baseline; }
 				shu-graph-scene #polymorphic-axis-legend .axis-key { color: var(--shu-fg-muted); min-width: 3.5em; }
 				shu-graph-scene #polymorphic-canvas { position: absolute; inset: 0; overflow: hidden; }
@@ -964,6 +965,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			marks: () => ({ active: this.activeSubject, tierOf: this.focusCtl.tierOf(), pinned: (id) => this.userPins.has(id), ego: this.egoOverlay.shown }),
 			groups: () => (this.groupingActive() ? [...groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor).values()] : []),
 			onActivate: (id) => this.openNode(id),
+			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
 			onFocus: (id) => this.setHoveredNode(id),
 		});
 		this.renderer ??= compositeRenderer(
@@ -1178,7 +1180,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				if (this.#parts.tween.running || this.pick.drag.dragging || !this.pick.pointerOver || this.#parts.engine.mode === "settling") return;
 				this.showInfo(l === null ? null : this.linkInfo(l));
 			})
-			.onLinkClick((l) => this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.EDGE_CHOSEN, { detail: { key: linkKey(l) }, bubbles: true, composed: true })));
+			.onLinkClick((l) => this.onEdgeChosen(linkEndId(l.source), l.predicate, linkEndId(l.target)));
+	}
+
+	private onEdgeChosen(sourceId: string, predicate: string, targetId: string): void {
+		const source = this.nodeMap.get(sourceId);
+		if (source === undefined) throw new Error(`the chosen edge ${linkKey({ source: sourceId, target: targetId, predicate })} references a source node absent from the graph`);
+		const detail: TGraphEdgeChosen = { key: linkKey({ source: sourceId, target: targetId, predicate }), predicate, declaredBy: source.type };
+		this.dispatchEvent(new CustomEvent<TGraphEdgeChosen>(GRAPH_SCENE_EVENT.EDGE_CHOSEN, { detail, bubbles: true, composed: true }));
 	}
 
 	/**
@@ -1514,10 +1523,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  and the time behind it. */
 	private regulate(timeMs: number, now: number, drew: { calls: number }): void {
 		recordFrameTime(this.regulation, timeMs, DEFAULT_REGULATION_THRESHOLDS.windowSamples);
-		this.recordBlip(GRAPH_FRAME_BLIP, timeMs, { drawCalls: drew.calls, nodes: this.nodeMap.size });
+		recordViewBlip(this, GRAPH_FRAME_BLIP, timeMs, { drawCalls: drew.calls, nodes: this.nodeMap.size });
 		const signal = evaluateRegulation(this.regulation, DEFAULT_REGULATION_THRESHOLDS, now);
 		if (!signal) return;
-		this.recordBlip(GRAPH_REGULATION_BLIP, signal.frameTimeMs, { signal: signal.kind, share: signal.share });
+		recordViewBlip(this, GRAPH_REGULATION_BLIP, signal.frameTimeMs, { signal: signal.kind, share: signal.share });
 		this.lastBreathAt = 0; // the next tick redraws the glow in its new state
 	}
 
@@ -1538,7 +1547,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private drawFor(reason: TDrawingReason, now: number): void {
 		const was = this.drawingFor;
 		if (reason === was.reason) return;
-		this.recordBlip(GRAPH_DRAWING_BLIP, now - was.since, { reason, was: was.reason, frames: this.rafFrame - was.frame, wakes: was.wakes });
+		recordViewBlip(this, GRAPH_DRAWING_BLIP, now - was.since, { reason, was: was.reason, frames: this.rafFrame - was.frame, wakes: was.wakes });
 		this.drawingFor = { reason, since: now, frame: this.rafFrame, wakes: 0 };
 	}
 

@@ -1,6 +1,6 @@
 // The graph a page reads, over the store this instance holds: the values a filter offers for a type, one individual with the
 // edges its quads name, and the axioms of what a graph view shows.
-import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
+import { heldRecordIri, inTestStep, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDefaultWorld, getTestWorldWithOptions, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
@@ -17,10 +17,10 @@ import { MAX_PAGE_ROWS, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { distinctOf } from "@haibun/core/lib/records/derivations/read-records.js";
-import { z } from "zod";
+import * as z from "zod";
 import { callStatedStepFrom } from "@haibun/core/lib/call-step.js";
 import GraphSourceStepper from "./graph-source-stepper.js";
-import { ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "./domains/graph-view.js";
+import { RecordsAxiomsProductsSchema, ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "./domains/graph-view.js";
 import { augmentViewHypermedia } from "@haibun/core/lib/steps/derivations/step-hypermedia.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 
@@ -246,6 +246,41 @@ describe("the axioms of what a graph view shows", () => {
 		expect(frame("Class Email")).toMatchObject({ manchester: "Class: Email", dl: "Email ⊑ ⊤", nodes: [A, B, C] });
 		expect(summary).toEqual({ classes: 3, properties: 1, individuals: 5 });
 		expect(text.split("\n\n")).toHaveLength(frames.length);
+	});
+
+	it("states the axioms of the records a view presents, each read with its edges, and the records its edges reach", async () => {
+		const stepper = new GraphSourceStepper();
+		const world = getDefaultWorld();
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE]) };
+		world.runtime.steppers = [stepper];
+		await stepper.setWorld(world, world.runtime.steppers);
+		const store = storeOfDomains([EMAIL_TYPE], TEST_LEVELS);
+		await inTestStep("0.1", async () => {
+			await store.create({ "@type": EMAIL, id: A, subject: "Roadmap", generatedAtTime: "2026-01-01T00:00:00Z" });
+			await store.create({ "@type": EMAIL, id: B, subject: "Re: Roadmap", generatedAtTime: "2026-01-02T00:00:00Z", inReplyTo: referenceTo(EMAIL, A) });
+		});
+		world.shared.getStore = () => store;
+		const presented = {
+			records: [
+				{ label: EMAIL, id: B },
+				{ label: EMAIL, id: "absent" },
+			],
+			accessLevel: Access.private,
+		};
+		const result = await runAuthorizedWith(RUN_AUTHORITY, async () => stepper.steps.showAxioms.action({ view: presented }));
+		if (!result.ok) throw new Error(result.errorMessage);
+		const { frames, presented: stated } = RecordsAxiomsProductsSchema.parse(result.products);
+		expect(stated).toEqual(presented);
+		const replied = frames.find(({ name }) => name === `Individual ${B}`);
+		expect(replied).toMatchObject({ assertedBy: { persistedAs: EMAIL, id: B } });
+		expect(replied?.edges).toContainEqual({ from: B, label: "inReplyTo", to: A });
+		expect(replied?.dl).toContain(`Email(<${B}>) · `);
+		expect(replied?.dl).toContain(`subject(<${B}>, "Re: Roadmap")`);
+		expect(frames.map(({ name }) => name)).toEqual(expect.arrayContaining([`Individual ${A}`, "Class Email", `ObjectProperty ${LinkRelations.IN_REPLY_TO.rel}`]));
+		expect(
+			frames.map(({ name }) => name),
+			"a record the store doesn't hold isn't stated",
+		).not.toContain("Individual absent");
 	});
 
 	it("hides the types a view hides and the predicates a reader hid, prunes, and stops at the time cursor", async () => {

@@ -166,15 +166,26 @@ describe("the records a message names", () => {
 		const context = [markdownRef("ask-1 -> self -> the question", NOTE_LABEL, "ask-1")];
 		const el = await rendered({ id: "a1", role: "llm", status: "running", context, calls, spinnerStatus: line, spinnerVisible: true });
 		const within = (id: string) => el.querySelector(`[data-testid="${id}"]`) as ParentNode;
-		expect(refs(within(SHU_TEST_IDS.APP.CHAT_CALLS))).toEqual(calls.map(() => [REF_DENOTES.individual, { persistedAs: TOOL_CALL, id: CALL_ID }]));
+		expect(refs(within(SHU_TEST_IDS.APP.CHAT_CALLS))).toEqual(
+			calls.flatMap(() => [
+				["step", { method: CALLED }],
+				[REF_DENOTES.individual, { persistedAs: TOOL_CALL, id: CALL_ID }],
+			]),
+		);
 		expect([...within(SHU_TEST_IDS.APP.CHAT_CALLS).querySelectorAll("shu-ref")].map((ref) => ref.textContent)).toEqual([
 			`${ICON_STEP_COMPLETED} ${CALLED}`,
+			"call record",
 			`${RETURNED_TO_CALLER} ${CALLED}`,
+			"call record",
 		]);
 		expect(
 			within(SHU_TEST_IDS.APP.CHAT_CALLS).querySelectorAll(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CALL_BY_READER}"]`),
 			"the call the reader ran is marked as theirs",
 		).toHaveLength(1);
+		const opened = followPaneRequests();
+		within(SHU_TEST_IDS.APP.CHAT_CALLS).querySelector('shu-ref[kind="step"]')?.shadowRoot?.querySelector("a")?.click();
+		expect(opened.requested).toEqual([{ paneType: "step", method: CALLED }]);
+		opened.stop();
 		expect(refs(within(SHU_TEST_IDS.APP.CHAT_CONTEXT))).toEqual([[REF_DENOTES.individual, { persistedAs: NOTE_LABEL, id: "ask-1" }]]);
 		expect((el.querySelector("shu-spinner") as HTMLElement & { status?: string }).status).toBe(CALLED);
 	});

@@ -10,7 +10,7 @@
  *               `{ "domain": "…" }`, `{ "method": "…" }` or `{ "action": "…" }`
  *   text: the words the link shows
  */
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -23,6 +23,7 @@ import { refOf, type TRef } from "../derivations/markdown.js";
 import { hasCatalog } from "../controllers/catalog-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
+import { SHU_LINK_CSS } from "./link-styles.js";
 
 export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	/** A reference is part of the view that shows it, so it doesn't contribute to a conversation's context on its own. */
@@ -32,18 +33,19 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 
 	static styles = css`
 		:host { display: inline; }
-		:host([inline-image]) { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 4px 0; }
-		.ref-line { display: inline-flex; align-items: center; gap: 4px; }
-		a { color: var(--shu-link); text-decoration: none; }
-		a:hover { text-decoration: underline; }
-		code { font-family: var(--shu-font-family); font-size: 0.95em; }
+		:host([inline-image]) { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-2); margin: var(--shu-space-2) 0; }
+		.ref-line { display: inline-flex; align-items: center; gap: var(--shu-space-2); }
+		${unsafeCSS(SHU_LINK_CSS)}
+		/* A view whose text a ref is part of states the ref's font through these, which cross the ref's shadow root. */
+		code { font-family: var(--shu-ref-font, var(--shu-font-family)); font-size: var(--shu-ref-font-size, var(--shu-font-sm)); }
 		.ref-download {
-			display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; font-size: 0.85em;
-			background: var(--shu-bg-input, #f0f0f0); color: var(--shu-fg, #222); border: 1px solid var(--shu-border, #ccc);
-			border-radius: 3px; cursor: pointer; line-height: 1.2;
+			display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--shu-space-2); font: inherit; font-size: var(--shu-font-sm);
+			min-width: var(--shu-control-target); min-height: var(--shu-control-target);
+			background: var(--shu-bg-input); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border-strong);
+			border-radius: var(--shu-radius); cursor: pointer; line-height: 1.2;
 		}
-		.ref-download:hover { background: var(--shu-bg-hover, #e0e0e0); }
-		.ref-inline-image { max-width: min(100%, 360px); max-height: 260px; border-radius: 4px; border: 1px solid var(--shu-border, #ccc); object-fit: contain; }
+		.ref-download:hover { background: var(--shu-bg-hover); }
+		.ref-inline-image { max-width: min(100%, 45ch); max-height: 20lh; border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border); object-fit: contain; }
 	`;
 
 	@property() accessor kind = "";

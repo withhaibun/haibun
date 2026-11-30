@@ -1,7 +1,7 @@
 /**
  * SPA-side schemas for graph query results and shared UI components.
  */
-import { z } from "zod";
+import * as z from "zod";
 import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 import { AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
@@ -41,9 +41,6 @@ const ComboboxOptionSchema = z.object({
 });
 export type TComboboxOption = z.infer<typeof ComboboxOptionSchema>;
 
-/** The author of a chat message: the reader's question or the model's reply. */
-export const ChatRoleSchema = z.enum(["user", "llm"]);
-export type TChatRole = z.infer<typeof ChatRoleSchema>;
 /** The status of the page's turn: idle before the first question, else the status of the turn asked last. */
 const TurnStatusSchema = z.enum(["idle", ...ChatStatusSchema.options]);
 export type TTurnStatus = z.infer<typeof TurnStatusSchema>;
@@ -84,6 +81,8 @@ export const ColumnPaneSchema = z.object({
 	docked: z.boolean(),
 	closable: z.boolean(),
 	pinned: z.boolean(),
+	// The pane shows its details: its declaration, and what its view states of its subject beyond its reading.
+	details: z.boolean(),
 	// Free-form: the pane strip writes the component tag for component panes; CSS only matches the well-known values.
 	columnType: z.string(),
 });
@@ -115,9 +114,6 @@ export const FilterColumnSchema = z.object({ persistedAs: z.string().optional(),
 export const TypeChoiceSchema = z.object({ key: z.string().min(1) });
 
 // --- Breadcrumb ---
-
-/** What the page's search is called when the reader hasn't selected a record, since the page then acts on everything. */
-export const NOTHING_SELECTED_LABEL = "All";
 
 export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.array(z.string()), activeIndex: z.number(), hasSync: z.boolean() });
 

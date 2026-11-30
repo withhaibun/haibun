@@ -110,7 +110,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 			table {
 				border-collapse: collapse;
 				width: 100%;
-				font-family: var(--shu-font-mono, monospace);
+				font-family: var(--shu-font-family);
 				font-size: var(--shu-font-sm);
 			}
 			th,

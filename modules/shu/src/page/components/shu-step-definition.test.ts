@@ -29,6 +29,7 @@ const VERIFY = {
 	paramDomains: { record: RECORD },
 	contract: { products: CHECK },
 };
+const SOURCE = { package: "@haibun/core", path: "modules/core/src/steps/example.ts", line: 42, href: "https://example.test/steps/example.ts#L42" };
 const STATEMENT_PARAM = "what";
 const [TYPE_PARAM, RECORD_ID] = ["label", "record-id"];
 const READ = {
@@ -64,7 +65,10 @@ describe("a step's view", () => {
 		installMemoryDeviceStore();
 		handle = setupShuTest({
 			dispatch: (method) => {
-				if (method === SHOW_STEP_DEFINITIONS_METHOD) return stepsShown([VERIFY, HOLDING, READ, SUSPEND], { [RECORD]: { persistedAs: RECORD_TYPE }, [CHECK]: {} });
+				if (method === SHOW_STEP_DEFINITIONS_METHOD) {
+					const shown = stepsShown([VERIFY, HOLDING, READ, SUSPEND], { [RECORD]: { persistedAs: RECORD_TYPE }, [CHECK]: {} });
+					return { ...shown, steps: shown.steps.map((step) => (step.method === VERIFY.method ? { ...step, _links: { ...step._links, source: SOURCE } } : step)) };
+				}
 				throw new Error(`unexpected ${method}`);
 			},
 		});
@@ -92,6 +96,13 @@ describe("a step's view", () => {
 		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.PATTERN}"]`)?.textContent).toBe(VERIFY.pattern);
 		expect(refsAt(view, IDS.PARAM)).toEqual([{ kind: REF_DENOTES.type, target: { domain: RECORD_TYPE }, text: RECORD }]);
 		expect(refsAt(view, IDS.PRODUCTS)).toEqual([{ kind: REF_DENOTES.type, target: { domain: CHECK }, text: CHECK }]);
+	});
+
+	it("links the step definition to its declared source", async () => {
+		const view = await opened(VERIFY.method);
+		const link = view.shadowRoot?.querySelector<HTMLAnchorElement>(`[data-testid="${IDS.SOURCE}"] a`);
+		expect(link?.getAttribute("href")).toBe(SOURCE.href);
+		expect(link?.textContent).toBe(`${SOURCE.package}:${SOURCE.path}#L${SOURCE.line}`);
 	});
 
 	it("states the type a record id's step names it by", async () => {

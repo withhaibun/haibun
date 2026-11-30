@@ -1,7 +1,13 @@
 /** Shared constants for custom events and data attributes across shu components. */
-import { z } from "zod";
-import { ChatRoleSchema } from "./schemas.js";
+import * as z from "zod";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
+
+/** The author of a chat message: the reader's question or the model's reply. */
+export const ChatRoleSchema = z.enum(["user", "llm"]);
+export type TChatRole = z.infer<typeof ChatRoleSchema>;
+
+/** What the page's search is called when the reader hasn't selected a record or type. */
+export const NOTHING_SELECTED_LABEL = "All";
 
 /** How many occurrences the browser holds between batches, and so the most a batch of them holds. The size is fixed, so
  *  the buffer doesn't grow while a batch is in flight. */
@@ -35,8 +41,9 @@ export const DEEP_LINK_PREFIX = "#?";
 /** Where the site serves its JSON-LD @context: the well-known address, and its alias under the namespace. */
 export const CONTEXT_DOCUMENT = { wellKnown: "/.well-known/haibun-context.jsonld", namespace: "/ns/context.jsonld" } as const;
 
-/** The seven actions offered by the lower-right toolbar of the page strip. */
-export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pin", "position", "copy"] as const;
+/** The actions offered by the lower-right toolbar of the page strip. `explain` opens the axioms of the records a view presents,
+ *  and `details` shows what a pane holds beyond its reading: its declaration, and what its view states of its subject. */
+export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pin", "position", "copy", "explain", "details"] as const;
 export const TapActionSchema = z.enum(SHU_TAP_ACTIONS);
 export type TTapAction = z.infer<typeof TapActionSchema>;
 
@@ -54,8 +61,8 @@ export const CALL_OUTCOME = { result: "result", error: "error" } as const;
  *  placeholder a waypoint fills with it. */
 export const screenshotLabel = (position: number | string): string => `Screenshot ${position}`;
 
-/** What the index states of the order the thread layout reads in (`THREAD_ORDER`): whole threads, the thread with the latest reply
- *  first. */
+/** The order the thread layout reads in (`THREAD_ORDER`), which its layout control states as its title, since the reader's sort
+ *  doesn't apply to it. */
 export const THREAD_ORDER_STATED = "Threads by their latest reply, newest first";
 
 /** The accessible names of the controls of the actions bar and the ask pane, which a reader's assistive technology states in place
@@ -71,7 +78,19 @@ export const DISMISS_LABEL = "Remove";
 /** The title and accessible name of the control that undoes a tap action a pane holds. */
 export const tapUndoLabel = (action: TTapAction): string => `Undo ${action}`;
 
-export const SHU_TAP_ACTION_ICONS: Readonly<Record<TTapAction, string>> = { close: "×", minimize: "―", maximize: "⤢", settings: "⚙", pin: "📌", position: "⤓", copy: "⧉" };
+export const SHU_TAP_ACTION_ICONS: Readonly<Record<TTapAction, string>> = {
+	close: "×",
+	minimize: "―",
+	maximize: "⤢",
+	settings: "⚙",
+	pin: "📌",
+	position: "⤓",
+	copy: "⧉",
+	explain: "∴",
+	details: "ⓘ",
+};
+/** The control on the page strip that opens the drawer of tap actions. */
+export const TAP_ACTIONS_DRAWER_ICON = "☰";
 
 export const SHU_EVENT = {
 	/** A view in the graph bundle opens a pane (a `TPaneOpen` detail): that bundle's panes aren't the page's. */
@@ -106,8 +125,6 @@ export const SHU_EVENT = {
 	GRAPH_TYPE_PREVIEW: "graph-type-preview",
 	GRAPH_CLUSTER_EXPAND: "graph-cluster-expand",
 	GRAPH_NODE_CLICK: "graph-node-click",
-	GRAPH_NODE_HOVER: "graph-node-hover",
-	GRAPH_NODE_LEAVE: "graph-node-leave",
 	ROW_CLICK: "row-click",
 	// A thumbnail requests that its document column move the global time cursor to the thumbnail's step row. The column
 	// holds the start-time → absolute-time mapping. The event is composed, so it crosses the column's shadow boundary from
@@ -127,9 +144,9 @@ export const SHU_EVENT = {
 	STEP_ERROR: "step-error",
 } as const;
 
-/** The glyph that marks an annotation in the gutter toggle and the rail markers. It is a text glyph (the flipped pencil)
- *  and not an emoji, so CSS `color` tints it for the has-annotations grey or colour treatment. */
-export const ANNOTATION_GLYPH = "✎";
+/** The glyph that marks an annotation in the gutter toggle and the rail markers: the flipped pencil with the text
+ *  presentation selector, so a colour emoji font doesn't draw it and CSS `color` tints it. */
+export const ANNOTATION_GLYPH = "\u270E\uFE0E";
 
 /** The actions bar's extension slot. A concern whose ui declares this slot with a js asset is mounted in the bar's input
  *  line in every mode. The slot holds controls a reader uses to enter text into that line, such as dictation, which
@@ -169,6 +186,8 @@ export const SHU_TAG = {
 	GRAPH_QUERY: "shu-graph-query",
 	RESULT_TABLE: "shu-result-table",
 	RECORD_CARD: "shu-record-card",
+	/** How widely a record is shared, as one mark wherever a record's level shows. */
+	ACCESS_LEVEL: "shu-access-level",
 	RECORD_STREAM: "shu-record-stream",
 	/** The column container that holds every view. A view selects its hosting column by this tag. */
 	COLUMN_PANE: "shu-column-pane",
@@ -232,6 +251,8 @@ export const SEARCH_SLOT = "search";
 export const PRODUCTS_LABEL = "Result";
 
 export const SHU_ATTR = {
+	/** The WAI-ARIA attribute that names a control. */
+	ARIA_LABEL: "aria-label",
 	/** The WAI-ARIA state that marks the current item of a set, such as the message or the node at which a reader is. */
 	ARIA_CURRENT: "aria-current",
 	/** The WAI-ARIA state of a toggle that is pressed, such as a count that states the reader's own reaction. */
@@ -267,6 +288,8 @@ export const SHU_ATTR = {
 	GROWS: "grows",
 	IS_LAST: "is-last",
 	SHOW_CONTROLS: "data-show-controls",
+	/** Set by a pane on its view while the pane shows its details, so the view adds what it states of its subject. */
+	SHOW_DETAILS: "data-show-details",
 	COLUMN_TYPE: "column-type",
 	/** Reflected by a chat message from the message it renders: its role, turn status, turn seqPath and recorded note. */
 	DATA_ROLE: "data-role",
@@ -312,6 +335,11 @@ export const RPC_METHOD = {
 	/** The derivation actuality recorded for a step, as a read, which a step's why opens. */
 	RECORDED_DERIVATION: "LogicStepper-recordedDerivation",
 	SHOW_APPLICABLE_STEPS: "LogicStepper-showApplicableSteps",
+	/** A statement's proof whatever its verdict, which an axiom line's evaluate calls with the claim of its frame. */
+	MAYBE: "LogicStepper-maybe",
+	/** The claims an axiom line evaluates: an individual's membership, and a class's subsumption. */
+	INDIVIDUAL_IS_A: "LogicStepper-individualIsA",
+	EVERY_IS_A: "LogicStepper-everyIsA",
 	SHOW_GRAPH_VIEW: "ShuStepper-showPolymorphicGraphView",
 } as const;
 

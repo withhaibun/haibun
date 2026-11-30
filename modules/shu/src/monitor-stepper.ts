@@ -6,7 +6,7 @@
  */
 import { CLIENT_LOG_ACTION } from "./page/domains/page-calls.js";
 import { resolve } from "node:path";
-import { z } from "zod";
+import * as z from "zod";
 
 import { AStepper, type IHasCycles, type IHasOptions, StepperKinds, CycleWhen, type TEndFeature, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { recordBlip } from "@haibun/core/lib/pipelines/record-blip.js";
@@ -40,6 +40,7 @@ import type ShuStepper from "./shu-stepper.js";
 import { DOMAIN_GRAPH_QUERY } from "@haibun/core/lib/quad-types.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 // The monitor holds a window of what actuality sends, never actuality itself: an unbounded buffer exhausts the process's
 // heap over months. The store holds the graph and the disk log holds the events.
@@ -114,6 +115,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		PORT: {
 			desc: `The port the monitor serves the shu views of actuality on, at ${MONITOR_PATH}, apart from any server a feature starts. Unset, the monitor doesn't serve them`,
 			parse: intOrError,
+			port: {},
 		},
 	};
 
@@ -156,9 +158,9 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
-				{ selectors: [DOMAIN_LOG_EVENT], schema: fromJsonText(LogEventSchema), description: "Client-side log event forwarded from the SPA" },
-				{ selectors: [DOMAIN_CLIENT_BLIPS], schema: fromJsonText(ClientBlipsSchema), description: "A batch of fine-grained occurrences recorded in the SPA" },
-				{ selectors: [DOMAIN_SHU_REPORT], schema: z.object({ path: z.string() }), description: "Where a standalone shu report was written" },
+				declareDomain({ selectors: [DOMAIN_LOG_EVENT], schema: fromJsonText(LogEventSchema), description: "Client-side log event forwarded from the SPA" }),
+				declareDomain({ selectors: [DOMAIN_CLIENT_BLIPS], schema: fromJsonText(ClientBlipsSchema), description: "A batch of fine-grained occurrences recorded in the SPA" }),
+				declareDomain({ selectors: [DOMAIN_SHU_REPORT], schema: z.object({ path: z.string() }), description: "Where a standalone shu report was written" }),
 				// This stepper writes records of these two types: what actuality logged and what it produced.
 				logMessageDomainDefinition,
 				runArtifactDomainDefinition,
