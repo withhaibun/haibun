@@ -121,8 +121,8 @@ export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.ar
 
 // --- Permissions ---
 
-/** What the permissions view keeps: whether the principals this deployment holds are shown. */
-export const PermissionsSchema = z.object({ showPrincipals: z.boolean() });
+/** The permissions view's open sections. */
+export const PermissionsSchema = z.object({ principalsOpen: z.boolean(), actionsOpen: z.boolean() });
 
 export const PageKeySchema = z.object({
 	/** The page's key as a did:key: the key to which a holder delegates. */
@@ -193,6 +193,7 @@ export const RecordStepsStateSchema = z.object({
 	recordId: z.string(),
 	compact: z.boolean(),
 	active: z.boolean(),
+	moreOpen: z.boolean(),
 	activeMethod: z.string().optional(),
 	outcome: RecordStepOutcomeSchema.optional(),
 });

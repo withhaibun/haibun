@@ -69,6 +69,8 @@ export const SHU_TEST_IDS = {
 
 		/** The permissions panel, inside the access popover. */
 		PERMISSIONS: "app-permissions",
+		PERMISSIONS_ACTIONS: "permissions-actions",
+		PERMISSIONS_PRINCIPALS: "permissions-principals",
 		/** The row stating how many await a decision. A reference, so pressing it opens its subject. */
 		AWAITING: "permissions-awaiting",
 		/** An action this reader caches. A reference, so pressing it opens the record of what granted it. */

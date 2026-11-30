@@ -5,7 +5,7 @@
  * into <shu-step-caller> in place. Outcomes remain beside the record until dismissed or replaced.
  */
 import * as z from "zod";
-import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
@@ -23,7 +23,7 @@ import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { oneOpenParam } from "../derivations/record-steps.js";
 import { refusalOf } from "../derivations/refusal.js";
-import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
+import { disclosure, shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
 import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
 import { saveFile, showFile } from "../controllers/file-controller.js";
@@ -41,6 +41,11 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	static domainSelector = SHU_TAG.RECORD_STEPS;
 	static schema = RecordStepsStateSchema;
 	static attributeFields = { label: "label", "record-id": "recordId", compact: "compact", active: "active" };
+	static override persistFields = ["moreOpen"];
+
+	protected override get persistKey(): string | null {
+		return this.state.label && this.state.recordId ? JSON.stringify([this.state.label, this.state.recordId]) : null;
+	}
 
 	static styles = [
 		shuBaseStyles,
@@ -57,12 +62,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			.record-step-btn.act { border-color: var(--shu-accent); font-weight: 500; }
 			.record-step-btn.active { background: var(--shu-accent-soft); border-color: var(--shu-accent); }
 			.lock-mark { font-size: var(--shu-font-xs); }
-			/* An open "more" takes the bar's next row and lists its steps in flow, so the rows after it stay below them. */
-			details.record-steps-more[open] { flex-basis: 100%; }
-			details.record-steps-more summary {
-				display: inline-block; ${unsafeCSS(SHU_METADATA_CSS)} padding: var(--shu-space-1) var(--shu-space-3); cursor: pointer;
-				background: var(--shu-bg-input); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius);
-			}
+			.record-steps-bar > .shu-disclosure { border: 0; padding: 0; margin: 0; }
+			.record-steps-bar > .shu-disclosure[open] { flex-basis: 100%; }
 			.more-popup { display: flex; flex-direction: column; gap: var(--shu-space-1); padding-block-start: var(--shu-space-2); }
 			.group-title { font-size: var(--shu-font-xs); text-transform: uppercase; color: var(--shu-fg-muted); }
 			.group-btns { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
@@ -95,7 +96,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	}
 
 	constructor() {
-		super(RecordStepsStateSchema, { label: "", recordId: "", compact: false, active: false });
+		super(RecordStepsStateSchema, { label: "", recordId: "", compact: false, active: false, moreOpen: false });
 	}
 
 	protected override onConnected(): void {
@@ -162,10 +163,10 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	}
 
 	#renderMore(acts: TRecordStep[], reads: TRecordStep[]): TemplateResult {
-		return html`
-			<details class="record-steps-more" data-testid=${SHU_TEST_IDS.RECORD_STEPS.MORE}>
-				<summary>more</summary>
-				<div class="more-popup">
+		return disclosure(
+			SHU_TEST_IDS.RECORD_STEPS.MORE,
+			"More actions",
+			html`<div class="more-popup">
 					${
 						acts.length > 0
 							? html`
@@ -182,9 +183,10 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 						`
 							: nothing
 					}
-				</div>
-			</details>
-		`;
+				</div>`,
+			this.state.moreOpen,
+			{ count: acts.length + reads.length, onToggle: (moreOpen) => this.setState({ moreOpen }) },
+		);
 	}
 
 	/** The steps in flight, whose controls are busy until each ends, so a second press doesn't run a step twice. */

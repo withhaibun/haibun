@@ -14,7 +14,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { shuBaseStyles } from "./styles.js";
+import { disclosure, shuBaseStyles } from "./styles.js";
 import { PermissionsSchema } from "../../domains/schemas.js";
 import { AuthorityController, type TAuthority } from "../controllers/authority-controller.js";
 import { principalAddress } from "@haibun/core/lib/domains/resources.js";
@@ -31,7 +31,7 @@ export type TPermissionsSummary = { holds: number; principals: number };
 export const summaryOf = (held: TAuthority): TPermissionsSummary => ({ holds: held.holds.length, principals: held.principals.length });
 
 export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
-	static persistFields = ["showPrincipals"] as const;
+	static override persistFields = ["principalsOpen", "actionsOpen"] as const;
 
 	#authority = new AuthorityController(this);
 	/** What holds here, read when the panel connects. */
@@ -49,7 +49,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	static observedHtmlAttributes = [];
 
 	constructor() {
-		super(PermissionsSchema, { showPrincipals: false });
+		super(PermissionsSchema, { principalsOpen: false, actionsOpen: false });
 		this.level = "";
 		this.levels = [];
 		this.onLevelChange = () => undefined;
@@ -109,14 +109,10 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		return html`<span class="action">${actionRef(action)}</span>`;
 	}
 
-	private onTogglePrincipals = (): void => {
-		this.setState({ showPrincipals: !this.state.showPrincipals });
-	};
-
 	render(): TemplateResult {
 		return html`
 			<div class="level">
-				<label for="read-access">read access</label>
+				<label for="read-access">Read access</label>
 				<select id="read-access" data-testid="permissions-read-access" @change=${(e: Event) => this.onLevelChange((e.target as HTMLSelectElement).value)}>
 					${this.levels.map((l) => html`<option value=${l} ?selected=${l === this.level}>${l}</option>`)}
 				</select>
@@ -140,30 +136,24 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	private renderHeld(held: TAuthority): TemplateResult {
 		const { controller, holds, principals } = held;
 		return html`
-			<h3>this page signs as</h3>
+			<h3>Signs as</h3>
 			${controller ? html`<shu-page-key controller=${controller}></shu-page-key>` : html`<p class="none">this page doesn't hold a key, so it holds only what doesn't need a delegation here</p>`}
 
-			<h3>what this page may do</h3>
-			${
-				holds.length
-					? html`<ul class="holds">
-						${holds.map((action) => html`<li>${this.grantedAt(held, action)}</li>`)}
-					</ul>`
-					: html`<p class="none">this page's key doesn't hold a delegation</p>`
-			}
-
-			<h3>
-				<button type="button" aria-expanded=${this.state.showPrincipals} @click=${this.onTogglePrincipals}>
-					${this.state.showPrincipals ? "▾" : "▸"} principals (${principals.length})
-				</button>
-			</h3>
-			${
-				this.state.showPrincipals
-					? html`<ul>
-						${principals.map((p) => html`<li>${recordRef(principalAddress(p.id), p.id)}</li>`)}
-					</ul>`
-					: ""
-			}
+			${disclosure(
+				SHU_TEST_IDS.APP.PERMISSIONS_ACTIONS,
+				"Held actions",
+				html`<ul class="holds">${holds.map((action) => html`<li>${this.grantedAt(held, action)}</li>`)}</ul>`,
+				this.state.actionsOpen,
+				{ count: holds.length, onToggle: (actionsOpen) => this.setState({ actionsOpen }) },
+			)}
+			${holds.length === 0 ? html`<p class="none">this page's key doesn't hold a delegation</p>` : nothing}
+			${disclosure(
+				SHU_TEST_IDS.APP.PERMISSIONS_PRINCIPALS,
+				"Principals",
+				html`<ul>${principals.map((principal) => html`<li>${recordRef(principalAddress(principal.id), principal.id)}</li>`)}</ul>`,
+				this.state.principalsOpen,
+				{ count: principals.length, onToggle: (principalsOpen) => this.setState({ principalsOpen }) },
+			)}
 		`;
 	}
 }

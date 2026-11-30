@@ -89,7 +89,7 @@ describe("entity body content renders for every type and view that should show i
 			{ id: "vb", content: '{"age_over_18":true}', mediaType: "application/json" },
 		]);
 		expect(html).toContain('data-testid="email-body-iframe"');
-		expect(html).toMatch(new RegExp(`<details class="record-json" data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_DOCUMENT}">`));
+		expect(html).toMatch(new RegExp(`<details class="shu-disclosure" data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_DOCUMENT}"\\s*>`));
 	});
 
 	it("REGRESSION: an entity with only an id plus a body still renders the content (not hidden as a stub)", async () => {

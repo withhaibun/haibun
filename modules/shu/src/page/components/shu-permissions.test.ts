@@ -10,6 +10,7 @@ import type { TAuthority } from "../controllers/authority-controller.js";
 import { pageAuthorityFails, pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 
 const PAGE = "did:key:zDnaePage";
 const held: TAuthority = {
@@ -77,18 +78,20 @@ describe("what a reader may do here", () => {
 		el.requestUpdate();
 		await el.updateComplete;
 		const label = el.shadowRoot?.querySelector("label[for='read-access']");
-		expect(label?.textContent?.trim()).toBe("read access");
+		expect(label?.textContent?.trim()).toBe("Read access");
 		expect((el.shadowRoot?.querySelector("#read-access") as HTMLSelectElement | null)?.value, "showing the one in force").toBe("public");
 	});
 
 	it("shows how many principals the deployment holds, and names each on request as a way to its record", async () => {
 		const el = await mounted();
-		expect(el.shadowRoot?.textContent, "the count, so the panel opens the size of a panel").toContain("principals (2)");
-		expect(refTexts(el, "entity"), "and doesn't link them until a reader asks for them").toEqual([]);
-		Array.from(el.shadowRoot?.querySelectorAll("button") ?? [])
-			.find((b) => b.textContent?.includes("principals"))
-			?.click();
+		expect(el.shadowRoot?.textContent, "the count, so the panel opens the size of a panel").toContain("Principals (2)");
+		const principals = el.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.APP.PERMISSIONS_PRINCIPALS}"]`);
+		if (principals === null || principals === undefined) throw new Error("the principals don't have their disclosure");
+		expect(principals.open).toBe(false);
+		principals.open = true;
+		principals.dispatchEvent(new Event("toggle"));
 		await el.updateComplete;
+		expect(el.state.principalsOpen).toBe(true);
 		expect(refTexts(el, "entity"), "each named, and each a way to its own record").toEqual(["did:site:0", "did:site:0:kihan-session"]);
 	});
 

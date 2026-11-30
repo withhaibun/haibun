@@ -11,6 +11,7 @@
  */
 import { jsonCarried } from "@haibun/core/lib/domains/json-text.js";
 import { html, nothing, type TemplateResult } from "lit";
+import { disclosure } from "./styles.js";
 
 /** The test id of the whole record as JSON. */
 export const RECORD_JSON = "record-json";
@@ -51,11 +52,6 @@ export function jsonTpl(value: unknown, name = ""): TemplateResult {
 	if (value === null || typeof value !== "object") return html`<div class="json-line" data-testid="json-line">${named}<span class="json-value">${scalar(value)}</span></div>`;
 	return html`<details class="json-disclosure" ?open=${name !== WRITTEN_IN} data-testid=${`json-${name || "root"}`}><summary>${named}<span class="json-holds">${holds(value)}</span></summary>${entries(value).map(([key, held]) => jsonTpl(held, key))}</details>`;
 }
-
-/** A section a view shows under its summary, open or closed, as the record's Data and a JSON body are, with `inner` as its
- *  content. */
-export const disclosure = (testId: string, summary: string, inner: TemplateResult, open: boolean): TemplateResult =>
-	html`<details class="record-json" ?open=${open} data-testid=${testId}><summary>${summary}</summary>${inner}</details>`;
 
 /** The whole of a record as JSON, last in the view that shows it, so what the view's fields leave out reads there. It starts
  *  closed where a body follows it, so the body keeps the height in which it reads. */

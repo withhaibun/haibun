@@ -102,6 +102,7 @@ describe("<shu-record-steps>", () => {
 
 		const more = el.shadowRoot?.querySelector(`details[data-testid="${SHU_TEST_IDS.RECORD_STEPS.MORE}"]`);
 		expect(more).not.toBeNull();
+		expect(more?.querySelector("summary")?.textContent?.trim()).toBe("More actions (3)");
 
 		const moreButtons = more?.querySelectorAll("button.record-step-btn");
 		expect(moreButtons?.length, "the steps past the first 3, the note among them").toBe(3);

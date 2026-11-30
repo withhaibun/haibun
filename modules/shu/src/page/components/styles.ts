@@ -11,7 +11,7 @@
  *   2. Components NEVER re-declare tokens in their own shadow root. A `:host { --shu-bg: <default> }` rule inside a shadow tree overrides the inherited value on the host and dams the cascade: the component is then stranded on the default palette regardless of the document theme. Components consume only: `static styles = [shuBaseStyles, css\`…component layout with var(--shu-…)…\`]`. The shared `shuBaseStyles` CSSResult is one constructable stylesheet lit adopts by reference into every shadow root (parsed once, not per-component).
  */
 
-import { css, unsafeCSS, type CSSResult } from "lit";
+import { css, html, nothing, unsafeCSS, type CSSResult, type TemplateResult } from "lit";
 import { SHU_LINK_CSS } from "./link-styles.js";
 export { SHU_LINK_CSS };
 
@@ -198,9 +198,23 @@ export const JSON_DISCLOSURE_CSS = `
 	.json-holds { color: var(--shu-fg-faded); font-size: 0.85em; }
 	.json-value { white-space: pre-wrap; overflow-wrap: anywhere; }
 	.json-said { margin-bottom: var(--shu-space-1); }
-	.record-json { border-top: var(--shu-border-w) solid var(--shu-border); padding-top: var(--shu-space-3); margin-top: var(--shu-space-4); }
-	.record-json > summary { font-weight: 600; color: var(--shu-fg-muted); }
 `;
+
+export const SHU_DISCLOSURE_CSS = `
+	.shu-disclosure { margin-block: var(--shu-space-2); }
+	.shu-disclosure > summary { font-family: var(--shu-font-reading); font-size: var(--shu-font-sm); font-weight: 600; color: var(--shu-fg-muted); cursor: pointer; min-height: var(--shu-control-target); }
+`;
+
+export const disclosure = (
+	testId: string,
+	name: string | TemplateResult,
+	inner: TemplateResult,
+	open: boolean,
+	options: { count?: number; onToggle?: (open: boolean) => void } = {},
+): TemplateResult =>
+	html`<details class="shu-disclosure" ?open=${open} data-testid=${testId} @toggle=${(event: Event) => options.onToggle?.((event.currentTarget as HTMLDetailsElement).open)}>
+		<summary>${name}${options.count === undefined ? nothing : ` (${options.count})`}</summary>${inner}
+	</details>`;
 
 export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";
 export const SHU_ACCENT_CONTROL_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu-accent);`;
@@ -266,6 +280,7 @@ export const SHU_BASE = `
 	.card.info { border-left-color: var(--shu-info); }
 	.future-event { opacity: 0.4; }
 	${JSON_DISCLOSURE_CSS}
+	${SHU_DISCLOSURE_CSS}
 	.time-current { background: var(--shu-accent-soft); border-left: calc(var(--shu-border-w) * 3) solid var(--shu-accent); }
 	.tap-undo-group { display: inline-flex; align-items: center; gap: var(--shu-space-1); margin-left: auto; flex-shrink: 0; }
 `;

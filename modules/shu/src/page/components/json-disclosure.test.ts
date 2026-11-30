@@ -3,8 +3,9 @@
 // in, which is part of what it is. The disclosures give it structure a reader can follow and collapse, and don't remove
 // a part of it.
 import { describe, it, expect } from "vitest";
-import { render, type TemplateResult } from "lit";
+import { html, render, type TemplateResult } from "lit";
 import { jsonTpl, literalWithJson } from "./json-disclosure.js";
+import { disclosure } from "./styles.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import "./shu-json-tree.js";
 
@@ -17,6 +18,29 @@ const into = (shown: TemplateResult | string): HTMLElement => {
 /** The disclosures of a value, as nodes. */
 const tree = (value: unknown, name?: string): HTMLElement => into(jsonTpl(value, name));
 const disclosures = (at: HTMLElement): HTMLDetailsElement[] => [...at.querySelectorAll("details")];
+
+describe("a named disclosure", () => {
+	it("shows its count and retains the state its owner records when rendered again", () => {
+		let open = false;
+		const view = () =>
+			disclosure("fields", "Fields", html`<p>Complete fields</p>`, open, {
+				count: 2,
+				onToggle: (value) => {
+					open = value;
+				},
+			});
+		const shown = into(view());
+		const details = shown.querySelector("details");
+		if (details === null) throw new Error("the fields don't have their disclosure");
+		expect(details.querySelector("summary")?.textContent?.trim()).toBe("Fields (2)");
+		expect(details.open).toBe(false);
+		details.open = true;
+		details.dispatchEvent(new Event("toggle"));
+		render(view(), shown);
+		expect(shown.querySelector("details")?.open).toBe(true);
+		expect(shown.textContent).toContain("Complete fields");
+	});
+});
 
 describe("a JSON value as disclosures", () => {
 	it("shows a scalar as it reads, without a disclosure to open", () => {
