@@ -12,7 +12,7 @@ import { EXTRACTING_STEP, QUOTE, QUOTED_TASK_SPEC, quotedTaskEntity } from "../.
 import { endPage } from "../../adapters/page-held.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { SHU_TAG } from "../../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
+import { graphSourceLineTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import "./shu-graph-source.js";
 
 /** The step whose proof the pane reads. */
@@ -58,6 +58,7 @@ describe("shu-graph-source passages", () => {
 			return found;
 		});
 		expect(link.closest("li")?.getAttribute("data-name"), "the link is on the assumption's line").toBe(ASSUMPTION);
+		expect(link.closest("li")?.getAttribute("data-testid"), "and the line carries its frame's test id").toBe(graphSourceLineTestId(ASSUMPTION));
 		expect(link.getAttribute("aria-label")).toBe(`the value ${ASSUMPTION} states as Body b1 quotes it, which step ${EXTRACTING_STEP} extracted`);
 		expect(decodeURIComponent(decodeURIComponent(link.getAttribute("href") ?? "")), "the link opens the Body at the passage, as a text fragment states it").toContain(
 			`e:Body:b1:~:text=${QUOTE.prefix}-,${QUOTE.exact},-${QUOTE.suffix}`,

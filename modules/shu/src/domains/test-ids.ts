@@ -360,7 +360,8 @@ export const SHU_TEST_IDS = {
 		SCENE_ERROR: "polymorphic-scene-error",
 	},
 	/** The axioms pane: its lines, a frame each. */
-	GRAPH_SOURCE: { LINES: "graph-source-lines", PASSAGE: "graph-source-passage", PASSAGE_STALE: "graph-source-passage-stale" },
+	/** The axioms pane: its list of lines, each line by this prefix and its frame's name (`graphSourceLineTestId`), and a passage's link. */
+	GRAPH_SOURCE: { LINES: "graph-source-lines", LINE: "graph-source-line-", PASSAGE: "graph-source-passage", PASSAGE_STALE: "graph-source-passage-stale" },
 	AFFORDANCES: { ROOT: "shu-affordances", GOALS_LIST: "affordances-goals", EMPTY: "affordances-empty", CHAIN: "affordances-chain" },
 	DOMAIN_CHAIN: {
 		ROOT: "shu-domain-chain",
@@ -391,6 +392,9 @@ export const STEP_FORM = { CALL: "step-call", RUN: "step-run", INPUT: "step-inpu
 
 /** The test id of a link to an edge's target, by the edge's relation, such as `edge-references`. */
 export const edgeTestId = (rel: string): string => `${SHU_TEST_IDS.COLUMN_BROWSER.EDGE}${rel}`;
+
+/** The test id of the axioms pane's line of the frame named `name`, such as `individual Email-1`. */
+export const graphSourceLineTestId = (name: string): string => `${SHU_TEST_IDS.GRAPH_SOURCE.LINE}${name}`;
 
 /** The test id of the entry of the node `id` in a graph's reading. */
 export const graphNodeTestId = (id: string): string => `${SHU_TEST_IDS.POLYMORPHIC_VIEW.NODE}${id}`;

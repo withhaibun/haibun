@@ -1,6 +1,6 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { CALL_OUTCOME, RAIL_EDGE_TITLE, RUN_LABEL, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
-import { graphNodeTestId, PANES, paneTestId, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
+import { graphNodeTestId, graphSourceLineTestId, PANES, paneTestId, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import {
 	attributeMatches,
 	carries,
@@ -32,17 +32,13 @@ const inView = (view: string, step: string): string[] => [`set ${SHU_VIEW} as pa
 /** The variable that holds the locator each wayfare composes, which it then waits for or presses. */
 const TARGET = "shu view target";
 const testId = (id: string): string => `[data-testid="${id}"]`;
-const PANE = SHU_TAG.COLUMN_PANE;
 /** A wayfare that reads the whole page rather than one view. */
 const PAGE = "the page";
 const DOCUMENT = PANES.DOCUMENT;
 const GRAPH = SHU_TEST_IDS.POLYMORPHIC_VIEW;
 /** The axioms pane's lines, in the pane of their own. */
-const AXIOM_LINES = `${PANE}[data-column-key*="${SHU_TAG.GRAPH_SOURCE}"] ${testId(SHU_TEST_IDS.GRAPH_SOURCE.LINES)}`;
 /** The graph's reading, and each entry of it, which names the node it opens. */
 const READING = testId(GRAPH.A11Y);
-/** The scene picker's option for a scene, by its name. */
-const SCENE_OFFERED = `${testId(GRAPH.SCENE_PICKER)}:has(option[value="{name}"])`;
 /** What an entry states of a node a focus or a preview dims. */
 /** A wayfare that presses the toggle of `view` whose test id is `id` once it states `from` as `aria-pressed`, and waits for it to
  *  state the other, stated as the waypoint `head`. A press that doesn't reach the toggle fails the wayfare. */
@@ -175,6 +171,9 @@ const paneMatching = [
 	`compose ${TARGET} as page-test-id with ${TARGET_ORDINAL.first}${TARGET_MATCHING}${paneTestId("*{match}*")}`,
 	`set ${PANE_LABEL} as page-test-id to "${TARGET_ORDINAL.first}${SHU_TEST_IDS.COLUMN_PANE.LABEL}"`,
 ];
+/** The option of the scene picker named `{name}`, a scene a graph offers, in the variable `TARGET`. An option of a closed select
+ *  isn't shown, so a wayfare counts it in place of waiting for it to show. */
+const SCENE_NAMED = `compose ${TARGET} as page-role with option${ROLE_NAMED}${TARGET_EXACTLY}{name}`;
 /** The rail's head, which states the first row on screen, and the rail, which states its position as a scrollbar. */
 const FIRST_ROW = SHU_TEST_IDS.SCROLLBAR.POS_TOP;
 const RAIL = SHU_TEST_IDS.SCROLLBAR.RAIL;
@@ -221,7 +220,7 @@ export const backgrounds: TKirejiExport = {
 		wayfareHeading("Ask why"),
 		`set ${TARGET} as page-test-id to "${TARGET_ORDINAL.last}${SHU_TEST_IDS.WHY}"`,
 		...inView(VIEW, `click ${TARGET}`),
-		`compose ${TARGET} as page-locator with ${AXIOM_LINES} [role="option"][data-name^="${FRAME_KIND.individual} "] >> nth=0`,
+		`set ${TARGET} as page-test-id to "${TARGET_ORDINAL.first}${TARGET_MATCHING}${graphSourceLineTestId(`${FRAME_KIND.individual} *`)}"`,
 		`wait for ${TARGET}`,
 		`waypoint ${views.askWhy(VIEW)}`,
 
@@ -294,12 +293,16 @@ export const backgrounds: TKirejiExport = {
 		"A graph view opens the axioms of what it shows in a pane of their own, in Manchester syntax with their DL notation, a frame for each class, property and record, through the step that describes the graph on the server. The graph view stays whole beside it.",
 		`${FEATURE_HEADING.wayfare}: Open a graph's axioms in a pane`,
 		...inView(VIEW, `click "${GRAPH.AXIOMS}" by test id`),
-		`compose ${TARGET} as page-locator with ${AXIOM_LINES} [role="option"] >> nth=0`,
+		`set ${TARGET} as page-test-id to "${TARGET_ORDINAL.first}${TARGET_MATCHING}${graphSourceLineTestId("*")}"`,
 		`wait for ${TARGET}`,
-		`compose ${TARGET} as page-locator with ${SHU_TAG.GRAPH_SOURCE}`,
-		...inView(VIEW, `wait until ${TARGET} is gone`),
+		byTestId(SHU_TEST_IDS.GRAPH_SOURCE.LINES),
+		...inView(VIEW, `wait until ${SHU_TEST_IDS.GRAPH_SOURCE.LINES} is gone`),
 		`waypoint ${views.openGraphAxioms(VIEW)}`,
-		...within("Read the axioms pane's line", PAGE, `${AXIOM_LINES} [data-name="{line}"][aria-selected="true"]`, "wait for", views.axiomsPaneIsOn("{line}")),
+		...proved(
+			"Read the axioms pane's line",
+			[`compose ${TARGET} as page-test-id with ${graphSourceLineTestId("{line}")}`, stateIs(TARGET, SHU_ATTR.ARIA_SELECTED, "true")],
+			views.axiomsPaneIsOn("{line}"),
+		),
 		"A graph view's DL view draws the same nodes and edges with the axioms the ontology states of them: a class its superclasses, an edge its property's domain and range, and a record the type it asserts (∈) and the types the ontology entails (⊨ ∈). A node or an edge a reader chooses in it opens the frame that states it in the axioms pane.",
 		...toggled("Show a graph's DL view", GRAPH.DL, false, views.showGraphDL(VIEW)),
 		...toggled("Put a graph's DL view away", GRAPH.DL, true, views.putAwayGraphDL(VIEW)),
@@ -354,10 +357,15 @@ export const backgrounds: TKirejiExport = {
 		byTestId(GRAPH.SCENE_NAME),
 		...inView(VIEW, `enter "{name}" into ${GRAPH.SCENE_NAME}`),
 		...inView(VIEW, `click "${GRAPH.SCENE_SAVE}" by test id`),
-		`compose ${TARGET} as page-locator with ${SCENE_OFFERED}`,
-		...inView(VIEW, `wait for ${TARGET}`),
+		byTestId(GRAPH.SCENE_PICKER),
+		SCENE_NAMED,
+		`in ${GRAPH.SCENE_PICKER}, ${countsAtLeast(TARGET, "1")}`,
 		`waypoint ${views.saveGraphScene(VIEW, "{name}")}`,
-		...within("Read a scene a graph offers", "{view}", SCENE_OFFERED, "wait for", views.graphOffersScene(VIEW, "{name}")),
+		...proved(
+			"Read a scene a graph offers",
+			[byTestId(GRAPH.SCENE_PICKER), SCENE_NAMED, `in ${GRAPH.SCENE_PICKER}, ${countsAtLeast(TARGET, "1")}`],
+			views.graphOffersScene(VIEW, "{name}"),
+		),
 		wayfareHeading("Return a graph to a scene"),
 		byTestId(GRAPH.SCENE_PICKER),
 		...inView(VIEW, `enter "{name}" into ${GRAPH.SCENE_PICKER}`),

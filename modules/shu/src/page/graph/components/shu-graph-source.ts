@@ -15,7 +15,7 @@ import { css, html, nothing, type PropertyValues, type TemplateResult } from "li
 import { z } from "zod";
 import { FRAME_KIND, GraphAxiomsSchema, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
+import { graphSourceLineTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { GraphViewSchema, ViewAxiomsProductsSchema } from "../../../domains/graph-view.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { saveFile } from "../../controllers/file-controller.js";
@@ -242,7 +242,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			>
 				${axioms.frames.map(
 					(frame) =>
-						html`<li role="option" id=${lineId(frame.name)} data-name=${frame.name} aria-selected=${frame.name === line} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${frame.manchester} ${termRef(frame)}${this.passageLinks(frame)}</li>`,
+						html`<li role="option" id=${lineId(frame.name)} data-testid=${graphSourceLineTestId(frame.name)} data-name=${frame.name} aria-selected=${frame.name === line} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${frame.manchester} ${termRef(frame)}${this.passageLinks(frame)}</li>`,
 				)}
 			</ol>`;
 	}
