@@ -2,6 +2,7 @@
  * A run of the cli: it parses the command line and the environment, reads the configuration its bases name, and runs their
  * features or statements, each through the ports the program's entry point builds.
  */
+import { grantsOf } from "../domains/permission.js";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
@@ -91,6 +92,18 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 	const configBases = direct !== undefined ? [path.basename(direct)] : parsed.configLoc ? [parsed.configLoc] : runBases(first, ports.fs);
 	const specl = await speclOf(configBases, ports);
 	if (typeof specl === "number") return specl;
+	// A run holds the permissions its config grants it under Node's permission model: this process, which holds every permission, starts
+	// the same command line under them, and returns its status (review C1).
+	if (!ports.permission.held()) {
+		const grants = grantsOf({
+			configDir: process.cwd(),
+			clears: specl.clears === undefined ? [] : specl.clears,
+			writes: locatedBases(specl.writes === undefined ? [] : specl.writes, ports.fs),
+			codeRoots: ports.permission.codeRoots(shell),
+			scratch: ports.permission.scratch(shell),
+		});
+		return await ports.permission.run(args, grants, started, shell);
+	}
 	// A direct run reads its bases and filter from its config, and a filter the command line states replaces the config's.
 	const bases = direct === undefined ? runBases(first, ports.fs) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs);
 	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
@@ -128,6 +141,8 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 
 		world = getCliWorld(protoOptions, bases, ports);
 		pr.world = world;
+		// A process states the permissions it holds, so its log shows what it may read, write and start (review C6).
+		world.eventLogger.info(`this process holds Node's permissions ${ports.permission.stated().join(" ")}`);
 		const warnedWorld = world;
 		loop = ports.eventLoop((heldMs, work) =>
 			warnedWorld.eventLogger.warn(

@@ -21,11 +21,15 @@ import { processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { cliPorts } from "../root.js";
 import { fileSystem } from "../adapters/processes.js";
 import { OPTION_LIST } from "../domains/suite.js";
+import type { TGrants } from "../domains/permission.js";
 
 // Mocks loadAndValidateRunPolicy so a test does not read test-policy.json.
 vitest.mock("@haibun/core/run-policy/pipelines/policy-file.js", () => ({ loadAndValidateRunPolicy: vitest.fn() }));
 
 const s = (s: string) => s.split(" ");
+
+/** The CLI's ports in a process that holds its run's permissions, so a test runs the command line in this process. */
+const heldPorts = () => ({ ...cliPorts(), permission: { ...cliPorts().permission, held: () => true } });
 
 describe("usageStatus", () => {
 	it("exits with success code 0", async () => {
@@ -200,32 +204,32 @@ describe("processArgs", () => {
 
 describe("runCli", () => {
 	it("runs with --show-steppers", async () => {
-		await expect(lib.runCli(s("--config modules/cli/test --show-steppers"), {}, cliPorts())).resolves.toBe(0);
+		await expect(lib.runCli(s("--config modules/cli/test --show-steppers"), {}, heldPorts())).resolves.toBe(0);
 	});
 	it("applies its config's env to this process's own environment, and leaves the shell's environment as it was given, which a subprocess receives", async () => {
 		const dir = testTempDir("config-env");
 		writeFileSync(join(dir, "config.json"), JSON.stringify({ env: { HAIBUN_TEST_CONFIG_STATED: "from the config" }, steppers: ["variables-stepper"] }));
 		const shell: NodeJS.ProcessEnv = {};
-		await expect(lib.runCli(s(`--config ${dir} --show-steppers`), shell, cliPorts())).resolves.toBe(0);
+		await expect(lib.runCli(s(`--config ${dir} --show-steppers`), shell, heldPorts())).resolves.toBe(0);
 		expect(shell, "the shell's environment").toEqual({});
 		expect(process.env.HAIBUN_TEST_CONFIG_STATED, "this process's environment").toBeUndefined();
 	});
 	it("fails without a config", async () => {
-		await expect(lib.runCli(s("--config nowhere/noway"), {}, cliPorts())).resolves.toBe(1);
+		await expect(lib.runCli(s("--config nowhere/noway"), {}, heldPorts())).resolves.toBe(1);
 	});
 	it("exits where a phase before its features fails, even where HAIBUN_STAY states always, since its features didn't start", async () => {
 		const unresolved = ["--config", "modules/cli/test", "modules/cli/test/tests", "--statement", "no step states this line"];
-		await expect(lib.runCli(unresolved, { [`HAIBUN_${STAY}`]: STAY_ALWAYS }, cliPorts())).resolves.toBe(1);
+		await expect(lib.runCli(unresolved, { [`HAIBUN_${STAY}`]: STAY_ALWAYS }, heldPorts())).resolves.toBe(1);
 	});
 	it("runs a basic test", async () => {
-		await expect(lib.runCli(s("--config modules/cli/test modules/cli/test/tests"), {}, cliPorts())).resolves.toBe(0);
+		await expect(lib.runCli(s("--config modules/cli/test modules/cli/test/tests"), {}, heldPorts())).resolves.toBe(0);
 	});
 	it("runs a kireji test with backgrounds and features", async () => {
-		await expect(lib.runCli(s("--config modules/cli/test/kireji modules/cli/test/kireji"), {}, cliPorts())).resolves.toBe(0);
+		await expect(lib.runCli(s("--config modules/cli/test/kireji modules/cli/test/kireji"), {}, heldPorts())).resolves.toBe(0);
 	});
 
 	it("runs a kireji test with outcomes", async () => {
-		await expect(lib.runCli(s("--config modules/cli/test/kireji-outcomes modules/cli/test/kireji-outcomes"), {}, cliPorts())).resolves.toBe(0);
+		await expect(lib.runCli(s("--config modules/cli/test/kireji-outcomes modules/cli/test/kireji-outcomes"), {}, heldPorts())).resolves.toBe(0);
 	});
 });
 
@@ -322,7 +326,7 @@ describe("a direct run of a config", () => {
 		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], ...config }));
 		return dir;
 	};
-	const ports = { ...cliPorts(), eventLoop: () => ({ summary: () => ({ maxMs: 0, p99Ms: 0, blocked: 0 }), stop: () => undefined }) };
+	const ports = { ...heldPorts(), eventLoop: () => ({ summary: () => ({ maxMs: 0, p99Ms: 0, blocked: 0 }), stop: () => undefined }) };
 	/** Runs the command line, which ends the process with `code`, and returns what it printed and its working directory. */
 	const ran = async (args: string[], code: number): Promise<{ printed: string; cwd: string }> => {
 		const from = process.cwd();
@@ -357,5 +361,31 @@ describe("a direct run of a config", () => {
 	it("refuses a path a config clears outside its directory, and the listing a suite prints", async () => {
 		expect((await ran([aConfig({ clears: ["../elsewhere"] }), OPTION_DRY_RUN], 1)).printed).toContain("clears ../elsewhere, outside its directory");
 		expect((await ran([aConfig({}), OPTION_LIST], 1)).printed).toContain(`${OPTION_LIST} prints the configs a suite lists`);
+	});
+});
+
+describe("a run's permissions", () => {
+	it("starts the command line under its config's grants where this process doesn't hold them, and returns its status", async () => {
+		const started: { args: readonly string[]; grants: TGrants; cwd: string }[] = [];
+		const ports = {
+			...cliPorts(),
+			permission: {
+				held: () => false,
+				stated: () => [],
+				codeRoots: () => ["/code"],
+				scratch: () => ["/scratch"],
+				run: (args: readonly string[], grants: TGrants, cwd: string) => {
+					started.push({ args, grants, cwd });
+					return Promise.resolve(3);
+				},
+			},
+		};
+		await expect(lib.runCli(s("--config modules/cli/test --show-steppers"), {}, ports)).resolves.toBe(3);
+		const [run] = started;
+		expect(run?.args).toEqual(s("--config modules/cli/test --show-steppers"));
+		expect(run?.grants).toMatchObject({ childProcess: true, worker: true, addons: true });
+		expect(run?.grants.read).toEqual(expect.arrayContaining(["/code", "/scratch", process.cwd()]));
+		expect(run?.grants.write).toEqual(expect.arrayContaining(["/scratch", process.cwd()]));
+		expect(run?.grants.write).not.toContain("/code");
 	});
 });

@@ -35,6 +35,10 @@ export const SpeclSchema = zr.looseObject({
 	/** The paths, from the config's directory, that a direct run removes first: a store or a browser's profile that its features fill
 	 *  and keep across their own processes, which an earlier run leaves. */
 	clears: zr.array(zr.string()).optional(),
+	/** The paths outside the config's directory that a run writes, each from the directory or by a package's export, such as another
+	 *  group's files a test-runner step changes, `@haibun/e2e-tests/once`. A run under Node's permission model writes its directory, the
+	 *  paths it clears and these alone (review C1). */
+	writes: zr.array(zr.string()).optional(),
 	/** Whether a run reads the .env file of its starting directory, which holds the values of the external services its features
 	 *  use, such as a mail server or a model. Without it, a run skips the file, so it runs the same with or without one. */
 	dotenv: zr.boolean().optional(),

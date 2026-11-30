@@ -83,6 +83,12 @@
         "type": "string"
       }
     },
+    "writes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "dotenv": {
       "type": "boolean"
     },

@@ -1,6 +1,7 @@
 {
 	"bases": [".", "@haibun/cli/waypoints", "@haibun/logic/waypoints", "@haibun/core/waypoints"],
 	"extends": "@haibun/cli/config.base.json",
+	"writes": ["@haibun/e2e-tests/once"],
 	"steppers": [
 		"wayfare-stepper",
 		"@haibun/core/steps/authority-stepper",

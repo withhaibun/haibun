@@ -64,7 +64,7 @@
 				"status": "passed",
 				"tookMs": 2000,
 				"digest": {
-					"modules/core/src": "b1b232f996b0012dea1ccb9b2125b12b0ca45df0b583409d0e6509e6d3a200a1",
+					"modules/core/src": "df4ebe6f920b81110caf55fb398797f624f7e4e6876988e9c699f817f3d25a86",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/shu/src": "782a3d29937ca433d6bab473373b955b986a3e196c9d10cbf43429dc42bf8065",

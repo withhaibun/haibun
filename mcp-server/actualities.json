@@ -57,10 +57,10 @@
 			"actuality": {
 				"text": "mcp-server",
 				"status": "passed",
-				"tookMs": 700,
+				"tookMs": 1000,
 				"digest": {
 					"mcp-server": "60c19d8afa921fd393a2294b2ac09203be816e7cf4a8a5e2f6e4bf78a85e1e24",
-					"modules/core/src": "a3f38bd92aeab9d4ae660879b4cefcf7b0210a7ab25d7efd65382fc45d3c99f5",
+					"modules/core/src": "b68ac14f508ec0ecf0ac81f1c317afc1a66e1cc9f8873a6ca16f09ef3068c2b0",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
@@ -73,7 +73,7 @@
 				"/features/mcp-client.feature": {
 					"text": "/features/mcp-client",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 900,
 					"steps": 10
 				}
 			}
