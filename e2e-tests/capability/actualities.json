@@ -124,7 +124,7 @@
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "ebdf2dd45a0f373a73a9b1d705c7fa16c6b9c120768dc0b8c8a1fa361a3fca34",
+					"modules/core/src": "a3543d760ced7d32623407e8b6141bbdeb8cd059bceff936cb70088fa95a22bb",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "31fbd4f232f1c88e41cf1a1a123d1e000ff83342858c8dbfc42939bd8db3c70f",
 					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
@@ -147,7 +147,7 @@
 					"text": "Identity and capability authorization",
 					"status": "passed",
 					"tookMs": 500,
-					"steps": 30
+					"steps": 29
 				}
 			}
 		},

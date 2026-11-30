@@ -92,6 +92,9 @@ const CallContextSchema = z
 		shown: ActionsSchema,
 		step: z.custom<TStepInFlight>().optional(),
 		delegatedWrites: z.custom<TStepWrites>().optional(),
+		/** Set within a read from outside, which isn't recorded as actuality's step. Each step it runs beneath it, such as a waypoint's
+		 *  proof the read evaluates, is part of the read, so it isn't recorded or announced either, and its verdict is the same. */
+		unrecorded: z.literal(true).optional(),
 	})
 	.strict();
 export type TCallContext = z.infer<typeof CallContextSchema>;

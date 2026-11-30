@@ -1387,13 +1387,13 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 36400,
+				"tookMs": 36700,
 				"digest": {
 					"e2e-tests/requirements": "d51ae2aeb434a852e28e9cd2edb173f2f8bca8406b47c7c169bb5a4ba61347ef",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "ebdf2dd45a0f373a73a9b1d705c7fa16c6b9c120768dc0b8c8a1fa361a3fca34",
+					"modules/core/src": "a3543d760ced7d32623407e8b6141bbdeb8cd059bceff936cb70088fa95a22bb",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "31fbd4f232f1c88e41cf1a1a123d1e000ff83342858c8dbfc42939bd8db3c70f",
@@ -1439,7 +1439,7 @@
 				"/features/05-goals.feature.ts": {
 					"text": "Goals over producer rules",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1200,
 					"steps": 41
 				},
 				"/features/06-world-and-products.feature.ts": {
@@ -1463,8 +1463,8 @@
 				"/features/09-surfaces.feature.ts": {
 					"text": "One path for every surface",
 					"status": "passed",
-					"tookMs": 600,
-					"steps": 77
+					"tookMs": 500,
+					"steps": 76
 				},
 				"/features/10-cli.feature.ts": {
 					"text": "The command line",
@@ -1505,7 +1505,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 29300,
+					"tookMs": 29700,
 					"steps": 93
 				}
 			}

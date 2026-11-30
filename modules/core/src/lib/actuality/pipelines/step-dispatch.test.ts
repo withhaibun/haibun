@@ -937,6 +937,47 @@ describe("step-dispatch", () => {
 			expect(world.runtime.stepResults?.length ?? 0, "and is kept with actuality's other steps").toBe(kept + 1);
 		});
 
+		it("doesn't record the steps a read over a transport runs beneath it, such as a waypoint's proof, and keeps their verdicts", async () => {
+			const proved: Array<boolean> = [];
+			const stepper = new (class extends AStepper {
+				description = "A read that proves statements beneath it, as a read of the applicable steps proves each waypoint's proof.";
+				steps = declareSteps({
+					holds: { description: TEST_STEP, gwta: "holds", action: async () => actionOK() },
+					refutes: { description: TEST_STEP, gwta: "refutes", action: async () => actionNotOK("refuted") },
+					proves: {
+						description: TEST_STEP,
+						gwta: "proves",
+						readsAt: Access.private,
+						contract: { read: true as const, products: TEST_DOMAIN.count },
+						action: async () => {
+							for (const [name, at] of [
+								["holds", 1],
+								["refutes", 2],
+							] as const) {
+								const nested = buildFeatureStepForTransport(registry.named(`${stepper.constructor.name}-${name}`), {}, [0, 9, 6, at]);
+								nested.programmatic = undefined;
+								nested.isSubStep = true;
+								proved.push((await dispatchStep({ registry, world, steppers }, nested)).ok);
+							}
+							return actionOKWithProducts({ count: proved.length });
+						},
+					},
+				});
+			})();
+			const steppers = [stepper];
+			const registry = new StepRegistry(steppers, world);
+			const store = world.shared.getStore();
+			const recordOf = (path: number[]) => store.query({ subject: formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), namedGraph: SEQ_PATH_LABEL });
+			const kept = world.runtime.stepResults?.length ?? 0;
+			const counted = world.runtime.steps.count;
+			const read = buildFeatureStepForTransport(registry.named(`${stepper.constructor.name}-proves`), {}, [0, 9, 6]);
+			expect((await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, read))).ok).toBe(true);
+			expect(proved, "each statement beneath the read keeps its verdict").toEqual([true, false]);
+			expect([...(await recordOf([0, 9, 6, 1])), ...(await recordOf([0, 9, 6, 2]))], "a step beneath the read doesn't leave a record").toEqual([]);
+			expect(world.runtime.stepResults?.length ?? 0, "nor a result actuality keeps").toBe(kept);
+			expect(world.runtime.steps.count, "nor a step actuality counts, which a page follows as a step's end").toBe(counted);
+		});
+
 		it("records an RPC call's results as a record of their type linked to its step, held where the steps' records are and retained as they are", async () => {
 			const stepper = new (class extends AStepper {
 				description = "An act that counts.";

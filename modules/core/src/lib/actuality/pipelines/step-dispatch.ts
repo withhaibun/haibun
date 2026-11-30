@@ -140,7 +140,8 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// feature reads, and the read's result is the step's result. The rule tests `programmatic` and not `isSubStep`, because
 	// a read beneath a combinator is also a substep, and actuality records it. A read a transport carries within a step, such
 	// as a model's tool call during a turn, is that step's act, so actuality records it too.
-	const recorded = !(isRead(action.step) && featureStep.programmatic === true && call?.step === undefined);
+	// A step beneath such a read, such as a waypoint's proof the read evaluates, is part of the read, so it isn't recorded either.
+	const recorded = call?.unrecorded !== true && !(isRead(action.step) && featureStep.programmatic === true && call?.step === undefined);
 	// Actuality holds two records of the steps a feature has finished. `world.runtime.steps` holds how many ran, when they
 	// began and ended, and which one failed. foldStep updates it as each step settles. `world.runtime.stepResults` holds
 	// the most recent RESULTS_READ_IN_FULL results in full, since a reader of the result reads what those steps produced.
@@ -229,7 +230,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	};
 	let actionResult: TActionResult | undefined;
 	let lastStepResult: TStepResult | undefined;
-	await runInCall(nestedOf(call, step), () =>
+	await runInCall(recorded ? nestedOf(call, step) : { ...nestedOf(call, step), unrecorded: true }, () =>
 		runAsWork(`the step ${step.seqPath}, ${featureStep.in}`, async () => {
 			let doAction = true;
 			while (doAction) {

@@ -268,7 +268,7 @@
 				"tookMs": 1400,
 				"digest": {
 					"AGENTS.md": "2e092235b10d1ee7f1f19861fa939d8233a5d98d0d104b33993ef8b1c16d80f0",
-					"modules/core/src": "94b6b2229552cf33c79e9f82b088fd28e748497dd855ea46702f7de558ed9a2f",
+					"modules/core/src": "bff8eff6b27ce7a8d6fbcde9a9480aab6b81140d93cdc8ef3b9d54300d3c0d20",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "31fbd4f232f1c88e41cf1a1a123d1e000ff83342858c8dbfc42939bd8db3c70f",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
@@ -281,7 +281,7 @@
 				"/AGENTS.md": {
 					"text": "/AGENTS",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 1300,
 					"steps": 392
 				}
 			}
