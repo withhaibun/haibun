@@ -47,6 +47,7 @@ import {
 	DOMAIN_BROWSER_PAGE,
 	DOMAIN_BROWSER_TYPE,
 	DOMAIN_FIND_WAY,
+	DOMAIN_CLICK_MODE,
 	DOMAIN_AUTHORIZATION_CREDENTIALS,
 	DOMAIN_AUTHORIZATION_SCHEME,
 	DOMAIN_HTTP_METHOD,
@@ -397,11 +398,11 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		// CLICK
 		click: {
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
-			gwta: `click {target: ${DOMAIN_PAGE_TARGET}}`,
-			description: "Clicks the element the target locates.",
+			gwta: `click {target: ${DOMAIN_PAGE_TARGET}}( using {mode: ${DOMAIN_CLICK_MODE}})?`,
+			description: "Clicks the located element with the pointer unless accessibility activation is named, which preserves pointer position and keyboard focus.",
 			contract: { changes: [] },
 			...ANSWERED_BY_THE_PAGE,
-			action: ({ target }) => click(this.session, target),
+			action: ({ target, mode }) => click(this.session, target, mode),
 		},
 		inElement: {
 			capability: WEB_PLAYWRIGHT_ACTIONS.read,

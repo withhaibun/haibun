@@ -24,6 +24,7 @@ import {
 	DOMAIN_PAGE_ROLE,
 	DOMAIN_PAGE_TARGET,
 	DOMAIN_PAGE_TEST_ID,
+	CLICK_MODE,
 	ROLE_NAMED,
 	TARGET_EXACTLY,
 	TARGET_MATCHING,
@@ -52,6 +53,36 @@ const moduleOptions = {
 };
 
 describe("wait for", () => {
+	it("activates a clipped control through accessibility without moving focus, while pointer clicks and disabled controls refuse", { timeout: 20_000 }, async () => {
+		const html = `<style>#guide { position:absolute; width:1px; height:1px; clip-path:inset(50%); } #guide:focus-within { width:auto; height:auto; clip-path:none; }</style>
+<button autofocus data-testid="focus">Keep focus</button><div id="guide"><button data-testid="open" onclick="this.dataset.opened='true'">Open record</button></div>
+<button disabled data-testid="disabled" data-opened="false" onclick="this.dataset.opened='true'">Unavailable</button>`;
+		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(html));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const target = "clipped control";
+		const pointer = `click ${target}`;
+		const disabled = `click disabled using ${CLICK_MODE.accessibility}`;
+		const lines = [
+			`go to the "http://127.0.0.1:${port}/" webpage`,
+			`set ${target} as ${DOMAIN_PAGE_ROLE} to "button named exactly Open record"`,
+			`set focus as ${DOMAIN_PAGE_TEST_ID} to "focus"`,
+			`set disabled as ${DOMAIN_PAGE_TEST_ID} to "disabled"`,
+			`click ${target} using ${CLICK_MODE.accessibility}`,
+			`variable ${target}.attribute.data-opened is "true"`,
+			'variable focus.focused is "true"',
+			`didn't ${pointer}`,
+			`didn't ${disabled}`,
+			'variable disabled.attribute.data-opened is "false"',
+		];
+		try {
+			const result = await passWithDefaults([{ path: "/features/activation.feature", content: lines.join("\n") }], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
+			expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+		} finally {
+			server.close();
+		}
+	});
+
 	it("waits for a test id's element until the bound its until states, and fails where the element doesn't appear within it", { timeout: 20_000 }, async () => {
 		const until = `until variable absent.count is more than "0" within "${TIMEOUT_MS}ms"`;
 		const features = [{ path: "/features/wait.feature", content: `set absent as page-test-id to "absent"\n${until}\n` }];

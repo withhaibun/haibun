@@ -2,13 +2,14 @@
 import type { Dialog } from "playwright";
 import type { TActionResult, TStepValue } from "@haibun/core/lib/domains/protocol.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { REQUEST_STATE, DOMAIN_PAGE_TEST_ID, type TFindWay } from "../domains/web-playwright.js";
+import { CLICK_MODE, REQUEST_STATE, DOMAIN_PAGE_TEST_ID, type TClickMode, type TFindWay } from "../domains/web-playwright.js";
 import { locatorOf, wayLocator } from "../derivations/locators.js";
 import type { BrowserSession } from "./browser-session.js";
 import { attempted, locateByDomain, locateWith } from "./locate.js";
 
 /** What a dialog the page opened holds, as the step that accepts it keeps it. */
 type TDialogSays = { defaultValue: string; message: string; type: string };
+const VISIBLE = "visible";
 
 export const press = (session: BrowserSession, key: string): Promise<TActionResult> => attempted(`press "${key}"`, () => session.withPage((page) => page.keyboard.press(key)));
 
@@ -31,9 +32,20 @@ export const enterInto = (session: BrowserSession, what: string, field: TStepVal
 export const selectOption = (session: BrowserSession, option: string, field: TStepValue): Promise<TActionResult> =>
 	attempted(`select "${option}" for ${String(field.value)}`, () => session.withScope(async (scope) => void (await locateByDomain(scope, field).selectOption({ label: option }))));
 
-/** Clicks a target once it is visible and takes the click. */
-export const click = (session: BrowserSession, target: TStepValue): Promise<TActionResult> =>
-	attempted(`click ${String(target.value)}`, () => session.withScope((scope) => locateByDomain(scope, target).click()));
+/** Activates the target by pointer, or through its HTML activation without moving focus where accessibility is named. */
+export const click = (session: BrowserSession, target: TStepValue, mode?: TClickMode): Promise<TActionResult> =>
+	attempted(`click ${String(target.value)}`, () =>
+		session.withScope(async (scope) => {
+			const located = locateByDomain(scope, target);
+			if (mode !== CLICK_MODE.accessibility) return located.click();
+			await located.waitFor({ state: VISIBLE });
+			if (!(await located.isEnabled())) throw new Error("the element is disabled; enable it before activating it");
+			await located.evaluate((element) => {
+				if (!(element instanceof HTMLElement)) throw new Error("accessibility activation requires an HTML element");
+				element.click();
+			});
+		}),
+	);
 
 /** Moves the pointer over the element a target locates, as a reader pointing at it does; the pointer leaves it for the next target. */
 export const hoverOver = (session: BrowserSession, target: TStepValue): Promise<TActionResult> =>
@@ -44,7 +56,7 @@ export const hoverOver = (session: BrowserSession, target: TStepValue): Promise<
 export const waitFor = (session: BrowserSession, target: TStepValue): Promise<TActionResult> =>
 	attempted(`wait for ${String(target.value)}`, () =>
 		session.withScope(async (scope) => {
-			const state = locatorOf(target).domain === DOMAIN_PAGE_TEST_ID ? "attached" : "visible";
+			const state = locatorOf(target).domain === DOMAIN_PAGE_TEST_ID ? "attached" : VISIBLE;
 			await locateByDomain(scope, target).first().waitFor({ state });
 		}),
 	);
