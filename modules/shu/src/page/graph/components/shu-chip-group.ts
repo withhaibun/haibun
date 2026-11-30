@@ -33,7 +33,8 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 	declare chips: TChip[];
 	/** Reports a chip ticked or unticked. The host defines what visibility means. */
 	declare onToggle: (id: string, checked: boolean) => void;
-	/** Reports a chip hovered (id) or the hover ending (null). Optional: a group without a preview doesn't pass one. */
+	/** Reports a chip hovered or its box focused (id), or the hover or the focus ending (null), so a reader on the keyboard previews
+	 *  as one with a pointer does. Optional: a group without a preview doesn't pass one. */
 	declare onPreview?: (id: string | null) => void;
 
 	/** A swatch chip carries its type colour, and its text is the on-swatch ink, dark in both themes on the light palette. */
@@ -82,6 +83,8 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 						style=${c.color ? `background:${c.color}` : ""}
 						@mouseenter=${() => this.onPreview?.(c.id)}
 						@mouseleave=${() => this.onPreview?.(null)}
+						@focusin=${() => this.onPreview?.(c.id)}
+						@focusout=${() => this.onPreview?.(null)}
 						><input type="checkbox" aria-label=${c.label} .checked=${c.checked} @change=${(e: Event) => this.toggle(c, e)} />${c.label}${
 							c.count !== undefined ? html` <span class="count">(${statedTotal(c.count)})</span>` : ""
 						}</label
