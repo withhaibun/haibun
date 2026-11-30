@@ -251,6 +251,8 @@ export const SHU_TEST_IDS = {
 		/** The column's label in its header. A press on it activates the column. */
 		LABEL: "pane-label",
 	},
+	/** The strip of columns, which states its active pane's key (`SHU_ATTR.ACTIVE_PANE`). */
+	COLUMN_STRIP: { ROOT: "column-strip" },
 	/** What the index reports about itself in the strip it collapses to: which search, and how many it found. */
 	INDEX_SUMMARY: { ROOT: "index-summary" },
 	/** The client cache view: what the page caches of actuality. Every value has its own id, so a feature asserts cache facts

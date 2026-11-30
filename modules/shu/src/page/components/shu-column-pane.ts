@@ -527,10 +527,13 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		view?.toggleAttribute(SHU_ATTR.DOCKED, this.docked);
 		const hasSpine = ownSpine || Array.from(this.children).some((child) => child.getAttribute("slot") === SPINE_SLOT);
 		this.toggleAttribute(SHU_ATTR.HAS_SPINE, hasSpine);
-		// A pane is a region named by its label, which a reader's assistive technology lists. Its test id names it by its address
-		// id, which is a view pane's tag and is unique among the panes, and the index pane, which the address leaves out, by its type.
+		// A pane is a region named by its label, which a reader's assistive technology lists, and the active pane is the current one.
+		// Its test id names it by its address id, which is a view pane's tag and is unique among the panes, and the index pane, which
+		// the address leaves out, by its type.
 		this.setAttribute("role", "region");
 		this.setAttribute("aria-label", label);
+		if (this.state.active) this.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
+		else this.removeAttribute(SHU_ATTR.ARIA_CURRENT);
 		this.setAttribute("data-testid", paneTestId(this.dataset.columnKey ?? columnType));
 		const controlsActive = !!this.columnView?.hasAttribute?.(SHU_ATTR.SHOW_CONTROLS);
 		this.toggleAttribute(SHU_ATTR.DATA_CONTROLS_ON, controlsActive);

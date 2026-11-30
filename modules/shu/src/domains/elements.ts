@@ -266,6 +266,8 @@ export const SHU_ATTR = {
 	SCENE: "data-scene",
 	/** On a step's form once its call ends: one of `CALL_OUTCOME`. The form states `aria-busy` while the call runs. */
 	CALL_OUTCOME: "data-outcome",
+	/** On the column strip: the key of its active pane (`activePane`), the column in which a reader acts. */
+	ACTIVE_PANE: "data-active-pane",
 	/** The WAI-ARIA state of an element whose content is changing, such as a step's form while its call runs. */
 	ARIA_BUSY: "aria-busy",
 } as const;

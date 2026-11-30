@@ -1,8 +1,8 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { CALL_OUTCOME, RAIL_EDGE_TITLE, RUN_LABEL, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
-import { graphNodeTestId, PANES, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { carries, countsAtLeast, holdsText, holdsTextOf, inState, lacks, lacksText, lacksTextOf, shown, stateIs } from "@haibun/shu/test/step-ui.js";
-import { ROLE_NAMED, TARGET_EXACTLY, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
+import { graphNodeTestId, PANES, paneTestId, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
+import { attributeMatches, carries, countsAtLeast, holdsText, holdsTextOf, inState, lacks, lacksText, lacksTextOf, shown, stateIs } from "@haibun/shu/test/step-ui.js";
+import { ROLE_NAMED, TARGET_EXACTLY, TARGET_MATCHING, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
@@ -156,6 +156,14 @@ const within = (wayfare: string, view: string, selector: string, step: TOnTarget
 	`waypoint ${head}`,
 ];
 
+/** The column strip, which states its active pane's key, and the first pane whose key holds `{match}`, in `TARGET`, with the label
+ *  in its head, which activates the pane where a reader presses it. A pane's test id is `paneTestId` of its key. */
+const STRIP = SHU_TEST_IDS.COLUMN_STRIP.ROOT;
+const PANE_LABEL = "shu pane label";
+const paneMatching = [
+	`compose ${TARGET} as page-test-id with ${TARGET_ORDINAL.first}${TARGET_MATCHING}${paneTestId("*{match}*")}`,
+	`set ${PANE_LABEL} as page-test-id to "${TARGET_ORDINAL.first}${SHU_TEST_IDS.COLUMN_PANE.LABEL}"`,
+];
 /** The document's screenshot at `position`, counted from 1, by the name its image takes, in the variable `TARGET`. */
 const screenshotNamed = (position: string): string => `compose ${TARGET} as page-role with img${ROLE_NAMED}${TARGET_EXACTLY}${screenshotLabel(position)}`;
 /** The screenshot a reader expanded, a dialog over the document. Its image is slotted into the dialog, outside the dialog's own
@@ -248,14 +256,13 @@ export const backgrounds: TKirejiExport = {
 		...within("Read a ticked control", "{view}", `[data-testid="{control}"]:checked`, "wait for", views.controlIsTicked(VIEW, "{control}")),
 
 		"Every view shows in a column of the strip, which its address segment names. A press on a column's label makes it the active column, and its close control removes it from the strip.",
-		...within("Read the active column", PAGE, `${PANE}[active][data-column-key*="{match}"]`, "wait for", views.columnIsActive("{match}")),
-		...within("Press a column's label", PAGE, `${PANE}[data-column-key*="{match}"] ${testId(SHU_TEST_IDS.COLUMN_PANE.LABEL)} >> nth=0`, "click", views.activateColumn("{match}")),
-		wayfareHeading("Close a column"),
-		`compose ${TARGET} as page-locator with ${PANE}[data-column-key*="{match}"] ${testId(SHU_TEST_IDS.COLUMN_PANE.LABEL)} >> nth=0`,
-		`click "${SHU_TEST_IDS.TAP_ACTIONS.CLOSE}" by test id`,
-		`click ${TARGET}`,
-		`wait until ${TARGET} is gone`,
-		`waypoint ${views.closeColumn("{match}")}`,
+		...proved("Read the active column", [byTestId(STRIP), attributeMatches(STRIP, SHU_ATTR.ACTIVE_PANE, "*{match}*")], views.columnIsActive("{match}")),
+		...proved("Press a column's label", [...paneMatching, `in ${TARGET}, click ${PANE_LABEL}`], views.activateColumn("{match}")),
+		...proved(
+			"Close a column",
+			[...paneMatching, `click "${SHU_TEST_IDS.TAP_ACTIONS.CLOSE}" by test id`, `in ${TARGET}, click ${PANE_LABEL}`, `wait until ${TARGET} is gone`],
+			views.closeColumn("{match}"),
+		),
 
 		"The query lists each individual it matches as a row that carries the individual's type and id.",
 		...within("Read a listed individual", PAGE, `[data-persisted-as="{type}"][data-individual-id="{id}"]`, "wait for", views.queryLists("{type}", "{id}")),

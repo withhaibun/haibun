@@ -60,18 +60,19 @@ export const DOMAIN_PAGE_TEXT = "page-text";
 /** The ways a step locates an element on a page, in the order a union of locator domains selects one. Each row holds the
  *  locator domain whose values it locates, the way a click by way names it, the Playwright method that locates it, whether a
  *  value of its domain matches the element's whole text, whether a value may state `TARGET_EXACTLY` to match the whole text or
- *  name (a role target states it before its name), and the prefix the method's argument takes. The row of a Playwright
+ *  name, whether it may state `TARGET_MATCHING` to match it by a glob (a role target states either before its name), and the
+ *  prefix the method's argument takes. The row of a Playwright
  *  selector doesn't name a way, and the row of a reference an accessibility snapshot names doesn't name a domain. */
 export const PAGE_LOCATORS = [
-	{ domain: DOMAIN_PAGE_TEXT, way: "text", method: "getByText", exact: true, exactly: false, prefix: "" },
-	{ domain: DOMAIN_PAGE_TEST_ID, way: "test id", method: "getByTestId", exact: false, exactly: false, prefix: "" },
-	{ domain: DOMAIN_PAGE_LABEL, way: "label", method: "getByLabel", exact: false, exactly: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_PLACEHOLDER, way: "placeholder", method: "getByPlaceholder", exact: false, exactly: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_ROLE, way: "role", method: "getByRole", exact: false, exactly: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_TITLE, way: "title", method: "getByTitle", exact: false, exactly: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_ALT_TEXT, way: "alt text", method: "getByAltText", exact: false, exactly: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_LOCATOR, way: undefined, method: "locator", exact: false, exactly: false, prefix: "" },
-	{ domain: undefined, way: "reference", method: "locator", exact: false, exactly: false, prefix: "aria-ref=" },
+	{ domain: DOMAIN_PAGE_TEXT, way: "text", method: "getByText", exact: true, exactly: false, matching: false, prefix: "" },
+	{ domain: DOMAIN_PAGE_TEST_ID, way: "test id", method: "getByTestId", exact: false, exactly: false, matching: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_LABEL, way: "label", method: "getByLabel", exact: false, exactly: true, matching: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_PLACEHOLDER, way: "placeholder", method: "getByPlaceholder", exact: false, exactly: true, matching: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_ROLE, way: "role", method: "getByRole", exact: false, exactly: true, matching: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_TITLE, way: "title", method: "getByTitle", exact: false, exactly: true, matching: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_ALT_TEXT, way: "alt text", method: "getByAltText", exact: false, exactly: true, matching: true, prefix: "" },
+	{ domain: DOMAIN_PAGE_LOCATOR, way: undefined, method: "locator", exact: false, exactly: false, matching: false, prefix: "" },
+	{ domain: undefined, way: "reference", method: "locator", exact: false, exactly: false, matching: false, prefix: "aria-ref=" },
 ] as const;
 export type TPageLocator = (typeof PAGE_LOCATORS)[number];
 /** A row of `PAGE_LOCATORS` that locates the values of a domain. */
@@ -101,7 +102,7 @@ const TEXT_MAX_BYTES = 4 * 1024 * 1024;
 const ATTRIBUTE_MAX_BYTES = 4 * 1024;
 
 /** The way a row of `PAGE_LOCATORS` locates, held structurally so the property readers don't name Playwright to this module. */
-export type TLocatorMode = { method: string; prefix: string; exact: boolean; exactly: boolean };
+export type TLocatorMode = { method: string; prefix: string; exact: boolean; exactly: boolean; matching: boolean };
 /** What a text comparison checked in the page returned: whether the expected value holds, and the text's length in bytes. Only these cross to Node. */
 export type TTextVerdict = { holds: boolean; byteLength: number };
 /** The browser actuality drives, as the property readers of the locator domains and of `browser-page` reach it: located by the
@@ -147,7 +148,7 @@ function webPagesOf(world: TWorld, subject: unknown): TBrowserPages {
 const tabOf = (subject: unknown): number => Number(subject);
 
 /** The way a property reads the elements of a row of `PAGE_LOCATORS`. */
-const modeOf = ({ method, prefix, exact, exactly }: TDomainLocator): TLocatorMode => ({ method, prefix, exact, exactly });
+const modeOf = ({ method, prefix, exact, exactly, matching }: TDomainLocator): TLocatorMode => ({ method, prefix, exact, exactly, matching });
 /** Returns `value` as a string, or an empty string when absent. */
 const emptyOr = (value: string | null | undefined): string => (value === undefined || value === null ? "" : value);
 
@@ -367,6 +368,9 @@ export const NTH_OF = new RegExp(`^(\\d+)${ORDINAL_OF}`);
 /** What a page target states before a name or a text, as `checkbox named exactly Note`, to match the element's whole name or
  *  text, case and all, in place of words it holds. The ways whose rows of `PAGE_LOCATORS` state `exactly` take it. */
 export const TARGET_EXACTLY = "exactly ";
+/** What a page target states before a name, a text or a test id, as `matching pane-*a@test.com*`, to match it by a glob with
+ *  `*` wildcards, as haibun's `matches` reads one. The ways whose rows of `PAGE_LOCATORS` state `matching` take it. */
+export const TARGET_MATCHING = "matching ";
 /** The states a located element reads as a boolean property, each the CSS its first element matches while it is in it:
  *  `focused` while it holds the keyboard's focus, and `checked` while a checkbox, a radio or an option is chosen, by its own
  *  state or as `aria-checked` states it. */

@@ -106,6 +106,16 @@ describe("shu-column-strip activation invariant", () => {
 		expect(activePane.get()).toBe("A");
 	});
 
+	it("states its active pane's key, and the active pane alone states that it is current", async () => {
+		const [a, b] = [makePane("A"), makePane("B")];
+		strip.addPane(a as ShuColumnPane & HTMLElement);
+		strip.addPane(b as ShuColumnPane & HTMLElement);
+		activePane.set("B");
+		await Promise.all([a.updateComplete, b.updateComplete]);
+		expect(strip.getAttribute(SHU_ATTR.ACTIVE_PANE)).toBe("B");
+		expect([a, b].map((pane) => pane.getAttribute(SHU_ATTR.ARIA_CURRENT))).toEqual([null, "true"]);
+	});
+
 	it("leaves an existing activation alone when another pane is added", () => {
 		strip.addPane(makePane("A") as ShuColumnPane & HTMLElement);
 		strip.addPane(makePane("B") as ShuColumnPane & HTMLElement);

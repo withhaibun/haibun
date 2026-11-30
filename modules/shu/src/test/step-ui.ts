@@ -64,6 +64,9 @@ export const lacks = (target: string, attribute: string): string => `until didn'
  *  states `aria-pressed`. */
 export const stateIs = (target: string, attribute: string, value: string, container?: string): string =>
 	`until ${container === undefined ? "" : `in ${container}, `}variable ${target}.attribute.${attribute} is "${value}" within ${SETTLES_WITHIN}`;
+/** Waits until the element `target` names states a value for `attribute` that matches `glob`, with `*` wildcards. */
+export const attributeMatches = (target: string, attribute: string, glob: string): string =>
+	`until matches ${target}.attribute.${attribute} with "${glob}" within ${SETTLES_WITHIN}`;
 /** Waits until the element `target` names is in `state`, one of web-playwright's `ELEMENT_STATES`, where `holds`, or out of it. */
 export const inState = (target: string, state: TElementState, holds: boolean): string => `until variable ${target}.${state} is "${holds}" within ${SETTLES_WITHIN}`;
 /** Waits until the element `target` names holds the keyboard's focus. */
