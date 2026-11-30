@@ -31,7 +31,7 @@ the same way, and `haibun-cli modules/shu/tests a-` runs its features whose path
 `npm run build`, `npm run lint`, `npm test` and `npm run test:e2e` check a change, as CI runs them. `npm run test:e2e -- --once` skips
 a group whose last pass holds against its present dependencies.
 
-`npm install` points git at the hooks of `@haibun/tooling` (`modules/tooling/hooks`), whose pre-commit hook runs lint and the unit tests, so a commit passes them.
+`npm install` points git at the hooks of `@haibun/tooling` (`modules/tooling/hooks`), whose pre-commit hook runs lint and the unit tests and whose `commit-msg` hook rejects attribution lines, so each commit passes them.
 
 ## Developing a repository on Haibun
 

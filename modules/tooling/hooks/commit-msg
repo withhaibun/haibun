@@ -1,0 +1,24 @@
+#!/bin/sh
+# Rejects commit messages that carry attribution trailers or footers (such as Co-authored-by or Generated with).
+# Ignores git comment lines and everything after git's scissor line.
+set -e
+
+file="$1"
+if [ -z "$file" ] || [ ! -f "$file" ]; then
+	exit 0
+fi
+
+matched=$(
+	awk '
+		/^# -+ >8 -+$/ { exit }
+		/^#/ { next }
+		{ print }
+	' "$file" | grep -inE '^[[:space:]]*((co-authored|authored|assisted|ai-assisted|generated|helped|signed-off)-by|made-with)[[:space:]]*:|^[[:space:]]*(🤖[[:space:]]*)?generated[[:space:]]+(with|by)[[:space:]]' || true
+)
+
+if [ -n "$matched" ]; then
+	printf '%s\n' "commit-msg: commit message carries attribution lines:" >&2
+	printf '%s\n' "$matched" >&2
+	printf '%s\n' "Remove the attribution lines and commit again." >&2
+	exit 1
+fi
