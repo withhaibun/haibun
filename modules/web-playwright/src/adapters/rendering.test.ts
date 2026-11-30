@@ -31,6 +31,14 @@ describe("launching Chromium to render WebGL", () => {
 		expect(closed).toHaveBeenCalledWith(GPU_GL_ARGS.darwin);
 	});
 
+	it("takes the arguments that rendered on a platform at once, after its first launch probed them", async () => {
+		const first = launches(() => true);
+		await launchRendering("win32", first.launch);
+		const later = launches(() => false);
+		await launchRendering("win32", later.launch);
+		expect(later.taken, "a later launch takes the GPU's arguments without probing them again").toEqual([GPU_GL_ARGS.win32]);
+	});
+
 	it("launches in software on a platform whose GPU arguments the table doesn't name", async () => {
 		const { launch, taken } = launches(() => true);
 		await launchRendering("freebsd", launch);

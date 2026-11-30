@@ -45,7 +45,9 @@ export function browserPages(session: BrowserSession, world: TWorld): TBrowserPa
 	return {
 		matches: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).count()),
 		isVisible: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).first().isVisible()),
-		holdsState: async (mode, target, state) => (await atFirst(mode, target, (element, selector) => element.matches(selector), ELEMENT_STATES[state])) === true,
+		// A state reads the elements there now, without waiting for one to arrive, so a read of an absent element is false at once.
+		holdsState: (mode, target, state) =>
+			session.withScope(async (scope) => await locate(scope, mode, target).evaluateAll((elements, selector) => elements[0]?.matches(selector) === true, ELEMENT_STATES[state])),
 		textOf: async (mode, target) => await atFirst(mode, target, (element) => element.textContent ?? undefined, ""),
 		checkText: async (mode, target, operator, expected): Promise<TTextVerdict | undefined> => {
 			// A glob is given as its text; the page checks the comparison, and only the verdict and the length cross.

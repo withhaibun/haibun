@@ -6,17 +6,13 @@
 import { chromium, devices, firefox, webkit, type Browser, type BrowserContext, type BrowserType, type LaunchOptions, type Page } from "playwright";
 import type { TBrowserLog, TBrowserOptions, TBrowserPages, THolding, TPageObserver } from "../ports.js";
 import { observePage } from "./page-events.js";
-import { launchRendering } from "./rendering.js";
+import { launchRendering, type TLaunched } from "./rendering.js";
 
 /** The browsers actuality launches, by name. */
 const BROWSERS: Record<TBrowserOptions["browserType"], BrowserType> = { firefox, chromium, webkit };
 /** Launches a browser, Chromium rendering WebGL on the machine's GPU where it reaches one (`launchRendering`) before the caller's own
  *  arguments, and another browser with its arguments as they are. */
-const launched = <T extends { newPage(): Promise<Page>; close(): Promise<void> }>(
-	browserType: TBrowserOptions["browserType"],
-	options: { args?: string[] },
-	launch: (args: string[]) => Promise<T>,
-): Promise<T> => {
+const launched = <T extends TLaunched>(browserType: TBrowserOptions["browserType"], options: { args?: string[] }, launch: (args: string[]) => Promise<T>): Promise<T> => {
 	const own = options.args === undefined ? [] : options.args;
 	return browserType === "chromium" ? launchRendering(process.platform, (glArgs) => launch([...glArgs, ...own])) : launch(own);
 };
