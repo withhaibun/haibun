@@ -1,6 +1,6 @@
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import path, { join } from "node:path";
 import { vitest, describe, it, expect } from "vitest";
 
 import { CONTINUE_AFTER_ERROR, DEFAULT_DEST, MODULE_OPTION_PREFIX, STAY, STAY_ALWAYS, STAY_FAILURE, STEP_DELAY } from "@haibun/core/lib/domains/protocol.js";
@@ -327,15 +327,17 @@ describe("a direct run of a config", () => {
 		return dir;
 	};
 	const ports = { ...heldPorts(), eventLoop: () => ({ summary: () => ({ maxMs: 0, p99Ms: 0, blocked: 0 }), stop: () => undefined }) };
-	/** Runs the command line, which ends the process with `code`, and returns what it printed and its working directory. */
-	const ran = async (args: string[], code: number): Promise<{ printed: string; cwd: string }> => {
+	/** Runs the command line from `at`, as the process that holds a run's permissions starts in its config's directory, which ends with
+	 *  `code`, and returns what it printed. */
+	const ran = async (args: string[], code: number, at: string): Promise<{ printed: string }> => {
 		const from = process.cwd();
+		process.chdir(at);
 		const printed: string[] = [];
 		const info = vitest.spyOn(console, "info").mockImplementation((...line: unknown[]) => void printed.push(line.join(" ")));
 		const error = vitest.spyOn(console, "error").mockImplementation((...line: unknown[]) => void printed.push(line.join(" ")));
 		try {
 			await expect(lib.runCli(args, {}, ports)).resolves.toBe(code);
-			return { printed: printed.join("\n"), cwd: process.cwd() };
+			return { printed: printed.join("\n") };
 		} finally {
 			process.chdir(from);
 			info.mockRestore();
@@ -345,22 +347,29 @@ describe("a direct run of a config", () => {
 
 	it("runs from the config's directory with the config's filter, after it removes what the config clears", async () => {
 		const dir = aConfig({ filter: ["b-"], clears: ["capture/profile"] });
-		const { printed, cwd } = await ran([dir, OPTION_DRY_RUN], 0);
-		expect(cwd).toBe(dir);
+		const { printed } = await ran([dir, OPTION_DRY_RUN], 0, dir);
 		expect(printed).toContain("b-two.feature");
 		expect(printed).not.toContain("a-one.feature");
 		expect(existsSync(join(dir, "capture", "profile"))).toBe(false);
 	});
 
 	it("runs the filter a command gives in place of the config's, and names a config by its file", async () => {
-		const { printed } = await ran([join(aConfig({ filter: ["b-"] }), "config.json"), "a-", OPTION_DRY_RUN], 0);
+		const dir = aConfig({ filter: ["b-"] });
+		const { printed } = await ran([join(dir, "config.json"), "a-", OPTION_DRY_RUN], 0, dir);
 		expect(printed).toContain("a-one.feature");
 		expect(printed).not.toContain("b-two.feature");
 	});
 
 	it("refuses a path a config clears outside its directory, and the listing a suite prints", async () => {
-		expect((await ran([aConfig({ clears: ["../elsewhere"] }), OPTION_DRY_RUN], 1)).printed).toContain("clears ../elsewhere, outside its directory");
-		expect((await ran([aConfig({}), OPTION_LIST], 1)).printed).toContain(`${OPTION_LIST} prints the configs a suite lists`);
+		const clearing = aConfig({ clears: ["../elsewhere"] });
+		expect((await ran([clearing, OPTION_DRY_RUN], 1, clearing)).printed).toContain("clears ../elsewhere, outside its directory");
+		const listed = aConfig({});
+		expect((await ran([listed, OPTION_LIST], 1, listed)).printed).toContain(`${OPTION_LIST} prints the configs a suite lists`);
+	});
+
+	it("refuses a run that holds its permissions and starts outside its config's directory, since a run keeps its process's directory", async () => {
+		const dir = aConfig({});
+		expect((await ran([dir, OPTION_DRY_RUN], 1, process.cwd())).printed).toContain(`a run that holds Node's permissions starts from its directory, ${dir}`);
 	});
 });
 
@@ -383,9 +392,30 @@ describe("a run's permissions", () => {
 		await expect(lib.runCli(s("--config modules/cli/test --show-steppers"), {}, ports)).resolves.toBe(3);
 		const [run] = started;
 		expect(run?.args).toEqual(s("--config modules/cli/test --show-steppers"));
+		expect(run?.cwd, "a command without --cwd starts in the working directory").toBe(process.cwd());
 		expect(run?.grants).toMatchObject({ childProcess: true, worker: true, addons: true });
 		expect(run?.grants.read).toEqual(expect.arrayContaining(["/code", "/scratch", process.cwd()]));
 		expect(run?.grants.write).toEqual(expect.arrayContaining(["/scratch", process.cwd()]));
 		expect(run?.grants.write).not.toContain("/code");
+	});
+
+	it("starts a config named directly in the config's directory, naming the config by its absolute path", async () => {
+		const started: { args: readonly string[]; cwd: string }[] = [];
+		const ports = {
+			...cliPorts(),
+			permission: {
+				...cliPorts().permission,
+				held: () => false,
+				run: (args: readonly string[], _grants: TGrants, cwd: string) => {
+					started.push({ args, cwd });
+					return Promise.resolve(0);
+				},
+			},
+		};
+		const dir = testTempDir("permitted-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [] }));
+		const named = path.relative(process.cwd(), dir);
+		await expect(lib.runCli([named, OPTION_DRY_RUN], {}, ports)).resolves.toBe(0);
+		expect(started).toEqual([{ args: [join(dir, "config.json"), OPTION_DRY_RUN], cwd: dir }]);
 	});
 });
