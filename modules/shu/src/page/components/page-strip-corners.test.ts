@@ -179,6 +179,38 @@ describe("the page strip's corners", () => {
 		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 		expect(page.corners.openCorner).toBeNull();
 	});
+
+	it("returns focus to the drawer control after Escape without changing focus on a press elsewhere", async () => {
+		const page = aCornersPage();
+		openTapActions(page);
+		await settled();
+		const action = page.popover.appendChild(document.createElement("button"));
+		action.focus();
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		expect(document.activeElement).toBe(page.host.querySelector(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}"]`));
+		page.host.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}"]`)?.click();
+		await settled();
+		const elsewhere = document.body.appendChild(document.createElement("input"));
+		elsewhere.focus();
+		elsewhere.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+		expect(page.corners.openCorner).toBeNull();
+		expect(document.activeElement).toBe(elsewhere);
+	});
+
+	it("fits the available height above the dock and keeps its right edge inside the viewport", async () => {
+		const page = aCornersPage();
+		vi.spyOn(page.host, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 40, 100, 24));
+		renderControls(page);
+		const trigger = page.host.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}"]`);
+		expect(trigger).not.toBeNull();
+		if (trigger === null) throw new Error("the page strip didn't render its tap-actions control");
+		vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(window.innerWidth - 24, 40, 24, 24));
+		trigger.click();
+		await settled();
+		expect(page.popover.style.maxHeight).toBe("36px");
+		expect(page.popover.style.bottom).toBe(`${window.innerHeight - 36}px`);
+		expect(page.popover.style.right).toBe("4px");
+	});
 });
 
 describe("the cursor's position along actuality", () => {

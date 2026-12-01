@@ -13,8 +13,6 @@ import { SHU_METADATA_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.j
 // right edge over its control) is set at show time.
 // display only in the open state: an unconditional display would override the UA's [popover] hidden rule (author origin
 // beats UA origin), leaving a closed popover centred over the page intercepting clicks.
-// a floating panel sizes to its content and never scrolls it, without this the UA's [popover] overflow:auto turns a
-// control's few px of spill into scrollbars
 // The type the search reads stands beside what the search found, at the strip's reading end.
 // The negative margin cancels the strip's vertical padding so the buttons take the strip's full height.
 // A text toggle sizes to its label; the compound selector outweighs pane-icon's fixed square width.
@@ -34,15 +32,15 @@ const STYLES = css`
 	}
 	.status-full { margin: 0; max-width: 32rem; max-height: 40vh; overflow: auto; user-select: text; white-space: pre-wrap; display: flex; gap: var(--shu-space-2); align-items: flex-start; }
 	.corner-popover {
-		width: auto; cursor: default;
+		width: auto; max-width: calc(100vw - var(--shu-space-4) * 2); cursor: default;
 		display: none;
 		padding: var(--shu-space-2) var(--shu-space-3);
 		background: var(--shu-bg-elevated); color: var(--shu-fg);
 		border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius);
 		box-shadow: 0 1px 4px var(--shu-shadow);
-		overflow: hidden;
+		overflow: auto;
 	}
-	.corner-popover:popover-open { display: inline-flex; align-items: center; }
+	.corner-popover:popover-open { display: inline-flex; flex-wrap: wrap; align-items: flex-start; }
 	.type-select { flex: 0 0 auto; width: 12em; }
 	shu-breadcrumb { flex: 1; font-size: var(--shu-font-md); min-width: 0; overflow: hidden; }
 	.corner-controls {
@@ -50,6 +48,7 @@ const STYLES = css`
 		align-self: stretch; margin: calc(-1 * var(--shu-space-2)) 0;
 	}
 	.tap-actions, .tap-actions-toolbar { display: inline-flex; align-items: stretch; gap: var(--shu-space-1); }
+	.tap-actions-toolbar { flex-wrap: wrap; min-width: 0; }
 	.tap-notice { align-self: center; font-size: var(--shu-font-xs); }
 	.corner-controls .pane-icon { height: auto; }
 	.corner-controls .corner-toggle { width: auto; padding: 0 var(--shu-space-2); }

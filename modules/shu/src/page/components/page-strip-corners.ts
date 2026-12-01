@@ -54,6 +54,7 @@ export const CORNERS = Object.values(CORNER);
 type TCorner = (typeof CORNER)[keyof typeof CORNER];
 const CLICK_AWAY = "click-away";
 const TAP_ACTIONS_LABEL = "Tap actions";
+const POPOVER_GAP = 4;
 
 /** How each corner's popover closes. A picker closes on a press away. Playback is a panel used beside the view (set the
  *  playback running, then open a node to see it at that moment), so only its own control closes it. A new corner states
@@ -129,6 +130,7 @@ export class PageStripCorners implements ReactiveController {
 	#awaiting: TAwaiting = { count: 0, ref: null };
 	#timeOffset = "now";
 	#unsubTapAction?: () => void;
+	#trigger: HTMLElement | null = null;
 
 	constructor(host: TControllerHost, deps: TPageStripCornersDeps) {
 		this.#host = host;
@@ -194,8 +196,11 @@ export class PageStripCorners implements ReactiveController {
 
 	close(): void {
 		const popover = this.#popover();
+		const returnFocus = popover?.contains(this.#host.renderRoot.querySelector(":focus"));
 		if (popover?.matches(":popover-open")) popover.hidePopover();
 		this.#open = null;
+		if (returnFocus) this.#trigger?.focus();
+		this.#trigger = null;
 		this.#host.requestUpdate();
 	}
 
@@ -349,11 +354,14 @@ export class PageStripCorners implements ReactiveController {
 	#show(control: HTMLElement): void {
 		const popover = this.#popover();
 		if (!popover) throw new Error("page-strip: corner popover missing from the rendered template");
+		this.#trigger = control;
+		const available = Math.max(0, Math.min(window.innerHeight, this.#deps.anchorTop()) - POPOVER_GAP);
 		popover.style.margin = "0";
 		popover.style.inset = "auto";
-		popover.style.bottom = `${window.innerHeight - this.#deps.anchorTop() + 4}px`;
+		popover.style.bottom = `${window.innerHeight - available}px`;
+		popover.style.maxHeight = `${available}px`;
 		popover.style.left = "auto";
-		popover.style.right = `${window.innerWidth - control.getBoundingClientRect().right}px`;
+		popover.style.right = `${Math.max(POPOVER_GAP, window.innerWidth - control.getBoundingClientRect().right)}px`;
 		popover.showPopover();
 	}
 }
