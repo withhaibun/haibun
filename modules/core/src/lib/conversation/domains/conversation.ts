@@ -80,7 +80,8 @@ export const TurnEnvelopeSchema = z
 	.object({
 		patterns: ContextQuerySchema,
 		viewLd: z.array(z.record(z.string(), z.unknown())),
-		maxToolCalls: z.number().int().min(0).max(99).optional(),
+		/** The tool calls the turn may chain, within the most the server that runs it allows. */
+		maxToolCalls: z.number().int().min(0).optional(),
 		session: z.string().optional(),
 		inReplyTo: z.string().optional(),
 		/** The delegation the asker signed to the turn's key: what the turn may do, which an ask from a key carries. */

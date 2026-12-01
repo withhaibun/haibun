@@ -83,29 +83,35 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 			return 1;
 		}
 		if (suite !== undefined) return await runSuite(String(parsed.params[0]), suite, args, started, shell, ports);
-		process.chdir(path.dirname(direct));
 	}
+	// The directory a run reads as its working directory: its config's, for a config named directly, or the one --cwd names. The
+	// process that runs the features starts there, so a run doesn't change the directory of a process that steps share (review C18).
+	const runDir = direct !== undefined ? path.resolve(path.dirname(direct)) : parsed.cwd !== undefined ? path.resolve(parsed.cwd) : started;
 	if (parsed.list) {
 		console.error(`\n${CHECK_NO} ${OPTION_LIST} prints the configs a suite lists. Name a suite, a JSON file that states "configs".`);
 		return 1;
 	}
-	const configBases = direct !== undefined ? [path.basename(direct)] : parsed.configLoc ? [parsed.configLoc] : runBases(first, ports.fs);
+	const configBases = direct !== undefined ? [path.resolve(direct)] : (parsed.configLoc ? [parsed.configLoc] : basesFrom(first)).map((base) => inRunDir(base, runDir, ports.fs));
 	const specl = await speclOf(configBases, ports);
 	if (typeof specl === "number") return specl;
 	// A run holds the permissions its config grants it under Node's permission model: this process, which holds every permission, starts
 	// the same command line under them, and returns its status (review C1).
 	if (!ports.permission.held()) {
 		const grants = grantsOf({
-			configDir: process.cwd(),
+			configDir: runDir,
 			clears: specl.clears === undefined ? [] : specl.clears,
-			writes: locatedBases(specl.writes === undefined ? [] : specl.writes, ports.fs),
+			writes: locatedBases(specl.writes === undefined ? [] : specl.writes, ports.fs, runDir),
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
 		});
-		return await ports.permission.run(args, grants, started, shell);
+		return await ports.permission.run(fromRunDir(args, parsed, direct, runDir), grants, runDir, shell);
+	}
+	if (process.cwd() !== runDir) {
+		console.error(`\n${CHECK_NO} a run that holds Node's permissions starts from its directory, ${runDir}; start it there, or without --permission`);
+		return 1;
 	}
 	// A direct run reads its bases and filter from its config, and a filter the command line states replaces the config's.
-	const bases = direct === undefined ? runBases(first, ports.fs) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs);
+	const bases = direct === undefined ? runBases(first, ports.fs) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs, runDir);
 	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
 	// This process's environment is a copy of the shell's, with the config's .env and env applied where the shell doesn't state a variable.
 	// process.env stays as the shell gave it, so a subprocess this process starts doesn't receive what the config states.
@@ -490,10 +496,21 @@ export async function collect(
 
 /** Returns the bases a command line names, comma-separated: each a directory by its path, or by a package's export, such as
  *  `@haibun/shu/waypoints`, which is found from the working directory as Node finds a package. */
-export const runBases = (named: string | undefined, fs: TConfigFiles): TBase => locatedBases(basesFrom(named?.replace(/\/$/, "")), fs);
+export const runBases = (named: string | undefined, fs: TConfigFiles): TBase => locatedBases(basesFrom(named?.replace(/\/$/, "")), fs, process.cwd());
 
-/** Returns each base by its path, with a base a package's export names found from the working directory as Node finds a package. */
-const locatedBases = (bases: readonly string[], fs: TConfigFiles): TBase => bases.map((base) => (namesPackage(base) ? fs.packageLocation(base, process.cwd()) : base));
+/** Returns each base by its path, with a base a package's export names found from `from` as Node finds a package. */
+const locatedBases = (bases: readonly string[], fs: TConfigFiles, from: string): TBase => bases.map((base) => (namesPackage(base) ? fs.packageLocation(base, from) : base));
+
+/** A base a command names, read from `runDir`: a package's export found from there, and a path joined to it. */
+const inRunDir = (base: string, runDir: string, fs: TConfigFiles): string =>
+	namesPackage(base) ? fs.packageLocation(base, runDir) : path.isAbsolute(base) ? base : path.join(runDir, base);
+
+/** The command line of the process that starts in `runDir`: the config named directly, and the directory --cwd names,
+ *  each by its absolute path, since the process reads a relative path from its own directory. */
+function fromRunDir(args: readonly string[], parsed: { params: (string | undefined)[]; cwd?: string }, direct: string | undefined, runDir: string): string[] {
+	const named = parsed.params[0];
+	return args.map((arg, at) => (direct !== undefined && arg === named ? path.resolve(direct) : args[at - 1] === OPTION_CWD ? runDir : arg));
+}
 
 /** The bases of a direct run of a config that doesn't state them: the config's directory. */
 const DIRECT_BASES = ["."];
@@ -525,6 +542,7 @@ export function processArgs(args: string[]) {
 	const statements: string[] = [];
 	const params = [];
 	let configLoc;
+	let cwd: string | undefined;
 	while (args.length > 0) {
 		const cur = args.shift();
 
@@ -533,7 +551,7 @@ export function processArgs(args: string[]) {
 		} else if (cur === OPTION_CWD) {
 			const dir = args.shift();
 			if (!dir) throw new Error(`${OPTION_CWD} requires a working directory`);
-			process.chdir(dir);
+			cwd = dir;
 		} else if (cur === OPTION_HELP || cur === OPTION_HELP_SHORT) {
 			showHelp = true;
 		} else if (cur === OPTION_SHOW_STEPPERS) {
@@ -570,5 +588,5 @@ export function processArgs(args: string[]) {
 			params.push(cur);
 		}
 	}
-	return { params, configLoc, showHelp, showSteppers, withSteppers, policyConfig, dryRun, once, list, statements };
+	return { params, configLoc, cwd, showHelp, showSteppers, withSteppers, policyConfig, dryRun, once, list, statements };
 }

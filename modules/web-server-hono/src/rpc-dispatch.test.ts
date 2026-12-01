@@ -8,6 +8,7 @@ import {
 	REFUSED_CALL_STATUS,
 	REFUSED_INVOCATION,
 	RELOAD,
+	OF_FEATURE_ACTION,
 	RPC_PROTOCOL,
 	RpcRefusalSchema,
 	rpcEnvelope,
@@ -221,6 +222,21 @@ class RpcVerifyStepper extends AStepper {
 				};
 				const [feature, page] = [await levelOf(true), await levelOf(false)];
 				return feature === stepLevel(false) && page === SUBSTEP_LEVEL ? OK : actionNotOK(`a feature's step is at ${String(feature)} and a page's at ${String(page)}`);
+			},
+		},
+		featureCallRefused: {
+			description: TEST_STEP,
+			gwta: `rpc call at {url: ${DOMAIN_LINK}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} stating it runs a feature's step is refused`,
+			action: async ({ url, holder }) => {
+				const body = await rpcBody(String(url), { method: "PingStepper-ping", under: [0, 1, 1, 1], ofFeature: true });
+				const headers = { "content-type": "application/json" };
+				const res = await fetch(String(url), {
+					method: "POST",
+					headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, "PingStepper:ping"),
+					body,
+				});
+				const answered = (await res.json()) as { error?: string };
+				return answered.error?.includes(OF_FEATURE_ACTION) ? OK : actionNotOK(`a call stating ofFeature without ${OF_FEATURE_ACTION} returned ${JSON.stringify(answered)}`);
 			},
 		},
 		remoteTurnNamesNoQuestion: {
@@ -1144,14 +1160,16 @@ rpc call at "http://localhost:${port}/rpc/${REPLIES_METHOD}" replies to a questi
 		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
-	it("records a call that runs a feature's step, as on host does, at the step level, and a page's call at trace", async () => {
+	it("records a call that runs a feature's step, as on host does, at the step level, and a page's call at trace, and refuses that statement to a caller without its action", async () => {
 		const port = await freePort();
 		const feature = {
 			path: "/features/feature-call-level.feature",
 			content: `
 webserver is listening for "rpc-feature-call-level"
-accept authority from "agent" for "PingStepper:ping,Read:public"
+accept authority from "agent" for "PingStepper:ping,Read:public,${OF_FEATURE_ACTION}"
+accept authority from "page" for "PingStepper:ping,Read:public"
 rpc call at "http://localhost:${port}/rpc/PingStepper-ping" signed by "agent" records a feature's step at the step level and a page's at trace
+rpc call at "http://localhost:${port}/rpc/PingStepper-ping" signed by "page" stating it runs a feature's step is refused
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
