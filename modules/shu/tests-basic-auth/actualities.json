@@ -66,7 +66,7 @@
 				"digest": {
 					"modules/core/src": "5f469c4e061adc273d31cf06bb60f972be71143d1cf00631bee27994922a5156",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "5a4bd962ef4c54355057980623b6811d9501e736abc06f995426c9c66f83b891",
+					"modules/logic/src": "43df08a84c2495fe45421cb7ccb8e0793f24f03854bff996ba526db43c3590ff",
 					"modules/shu/src": "283ba971ecdc3f6bbab01fc3e022b7f7aa06e8e459ca09066f5c2f3f827a729b",
 					"modules/shu/tests-basic-auth": "9a82974b79b8be8391b046d495a505e24923cc2b2ce5b6b63ddcfd18e9f2c7f5",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",

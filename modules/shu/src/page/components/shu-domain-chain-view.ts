@@ -115,6 +115,8 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 				return html`the steps don't take or return ${domainRef(f.domain)}`;
 			case LINT_FINDING.UNPRODUCED_DOMAIN:
 				return html`a step takes ${domainRef(f.domain)}, and the steps don't return it`;
+			case LINT_FINDING.IMPURE_PROOF:
+				return html`the proof of ${f.waypoint} runs ${f.line}, which changes what it reads`;
 		}
 	}
 

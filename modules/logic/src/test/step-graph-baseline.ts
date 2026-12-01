@@ -22,6 +22,7 @@ const FIX: Record<TLintFinding["kind"], string> = {
 	[LINT_FINDING.UNSUPPLIED_STEP]: "declare the step that produces the domain",
 	[LINT_FINDING.UNREACHABLE_DOMAIN]: "declare a step that consumes or produces the domain, or remove it",
 	[LINT_FINDING.UNPRODUCED_DOMAIN]: "declare the step that produces the domain",
+	[LINT_FINDING.IMPURE_PROOF]: "rewrite the proof to read, and move what the line changes into the waypoint's wayfare",
 };
 
 type TStepGraphBaseline = {
@@ -47,7 +48,7 @@ async function stepGraphFindings({ owned, alongside = [], moduleOptions = {} }: 
 	await setStepperWorldsAndDomains(steppers, world);
 	addStepperConcerns(world, steppers);
 	const names = new Set(owned.map((stepper) => stepper.name));
-	const about = (finding: TLintFinding) => ("stepperName" in finding ? finding.stepperName : world.domains[finding.domain]?.stepperName);
+	const about = (finding: TLintFinding) => ("stepperName" in finding ? finding.stepperName : "domain" in finding ? world.domains[finding.domain]?.stepperName : undefined);
 	return (await lintFindings(reasoner(), steppers, world.domains))
 		.filter((finding) => names.has(about(finding) ?? ""))
 		.map(lintFindingLine)

@@ -1281,22 +1281,22 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 35900,
+				"tookMs": 35800,
 				"digest": {
 					"e2e-tests/requirements": "01d129da591b2acb56758c0ed58e6f2a7a455bab11d4da22117b08a07572f61c",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"modules/cli/src": "7813935dfd47540c6dd8b35f53cf0fdfdc71a3110d73b63566f96247d9e0ac6b",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "c9e0f8077f30e5ef628ac04da8753cd4c4b0d564e1404b2debebd5c1476951f0",
+					"modules/core/src": "98cd81ea9d04efe072ce5471414ba72f619eeaa9e23178aa1cb8b03d6078c9c3",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "5a4bd962ef4c54355057980623b6811d9501e736abc06f995426c9c66f83b891",
+					"modules/logic/src": "43df08a84c2495fe45421cb7ccb8e0793f24f03854bff996ba526db43c3590ff",
 					"modules/logic/waypoints": "a1be893537a9375430db811ea1015ffa83d7129e9fa199578c715086f521ba9a",
 					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
 					"modules/recorder/src": "3e8da166177b6ddfc78ca035e362db49f3ff50424de066bf22bd42f2b8717605",
-					"modules/shu/src": "86863f32e018a725c377f36bdd0255325ea039d1efa0ccb892d43e71fd0312e6",
+					"modules/shu/src": "bef9cfa40db871e86e4a9e5b046e87e4658372c6129376cb9e5ebbffb78ff486",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
@@ -1345,7 +1345,7 @@
 				"/features/07-records.feature.ts": {
 					"text": "Records, events and actualities",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1200,
 					"steps": 33
 				},
 				"/features/08-timing.feature.ts": {
@@ -1399,7 +1399,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 29000,
+					"tookMs": 28900,
 					"steps": 93
 				}
 			}
