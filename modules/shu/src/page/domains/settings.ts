@@ -5,7 +5,15 @@
  */
 import * as z from "zod";
 
-export const PAGE_DRAWER = { SETTINGS: "settings", PLAYBACK: "playback", ACCESS: "access", STATUS: "status", TAP_ACTIONS: "tapActions", COLUMN_ACTIONS: "columnActions" } as const;
+export const PAGE_DRAWER = {
+	SETTINGS: "settings",
+	PLAYBACK: "playback",
+	ACCESS: "access",
+	STATUS: "status",
+	TAP_ACTIONS: "tapActions",
+	COLUMN_ACTIONS: "columnActions",
+	VIEW_SETTINGS: "viewSettings",
+} as const;
 export const PageDrawerSchema = z.enum(PAGE_DRAWER);
 export type TPageDrawer = z.infer<typeof PageDrawerSchema>;
 export const COLUMN_ACTIONS_LABEL = "Column actions";

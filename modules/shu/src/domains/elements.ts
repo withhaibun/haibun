@@ -153,6 +153,8 @@ export const SHU_EVENT = {
 	ANNOTATION_CREATED: "annotation-created",
 	SORT_CHANGE: "sort-change",
 	STATE_CHANGE: "state-change",
+	/** A view updates or closes its settings in the page's shared drawer. */
+	VIEW_DRAWER: "view-drawer",
 	SYNC_AVAILABLE: "sync-available",
 	/** A step caller ran its step, and the step succeeded or failed. Both events bubble out of the caller's view. The view expands in place. */
 	STEP_SUCCESS: "step-success",

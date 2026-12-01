@@ -41,6 +41,7 @@ const STYLES = css`
 		overflow: auto;
 	}
 	.corner-popover:popover-open { display: inline-flex; flex-wrap: wrap; align-items: flex-start; }
+	.view-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-3); min-width: 0; max-width: 100%; }
 	.type-select { flex: 0 0 auto; width: 12em; }
 	shu-breadcrumb { flex: 1; font-size: var(--shu-font-md); min-width: 0; overflow: hidden; }
 	.corner-controls {

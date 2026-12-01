@@ -209,8 +209,12 @@ export function createStepUI(wp: WebPlaywright) {
 	/** Expand the actions-bar and switch to Ask mode. Symmetric to enterStepMode. */
 	const enterAskMode: TKirejiStep[] = [...expandActionsBar, selectionOption({ option: '"Ask"', field: IDS.APP.MODE_SELECT }), waitFor({ target: IDS.APP.CHAT_INPUT })];
 
-	/** Show the ask's settings: the session, the model, the tool calls and what a turn sends. */
-	const showChatSettings: TKirejiStep[] = [...enterAskMode, ...showPaneSettings(IDS.APP.SESSION_SELECT)];
+	/** Open the question's settings directly, retaining an already open drawer. */
+	const showChatSettings: TKirejiStep[] = [
+		...enterAskMode,
+		`where didn't has test id "${IDS.APP.SESSION_SELECT}", click "${IDS.APP.QUESTION_SETTINGS}" by test id`,
+		waitFor({ target: IDS.APP.SESSION_SELECT }),
+	];
 
 	/** Enter a prompt into the Ask area's chat-input whole, as one input, and submit. Keep curly braces out of the prompt when the
 	 *  reply feeds `matches`: its `{var}` interpolation breaks on a model echoing braces back. */

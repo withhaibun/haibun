@@ -87,8 +87,8 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		return this.getAttribute("testid-prefix") || "";
 	}
 
-	/** The mode and showControls are kept across reloads (ShuElement.persistFields; singleton key). Its pane keeps its height and pin. */
-	static persistFields = ["mode", "showControls"] as const;
+	/** The mode is kept across reloads. A settings drawer starts closed. */
+	static persistFields = ["mode"] as const;
 
 	constructor() {
 		super(ActionsBarSchema, { mode: "search", showControls: false });
@@ -231,9 +231,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		// owns that line; the bar renders them for every other mode. What is about the ask itself rides the ask's slot,
 		// which the pane alone renders: rendered in every mode, the context status stood under a search bar reporting a
 		// conversation the reader was not having.
-		// The ask mode holds the output region between its own settings and its input line, so the settings stand above the
-		// transcript. Every other mode holds it above the input line the bar renders.
-		// The search's filters are settings, which the pane's settings control shows above the transcript, as the ask's are.
+		// The question pane contains the transcript and input line. Search filters remain above the bar's transcript.
 		const searchSettings = mode === "search" && this.showControls ? this.#query.settingsTemplate() : nothing;
 		const body = expanded
 			? mode === "ask"
@@ -259,10 +257,16 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	 *  control reaches the chat's settings through this view, which holds that control's state. */
 	private askModeTemplate(hasAsk: boolean): TemplateResult {
 		void askPane();
-		return html`<shu-ask testid-prefix=${this.testIdPrefix} ?data-show-controls=${this.showControls}
+		return html`<shu-ask testid-prefix=${this.testIdPrefix} ?data-show-controls=${this.showControls} @state-change=${this.#onAskState}
 			>${this.modeToggleTemplate(hasAsk, "mode-toggle")}${this._history}</shu-ask
 		>`;
 	}
+
+	#onAskState = (event: CustomEvent<{ showControls: boolean }>): void => {
+		if (event.composedPath()[0] !== event.currentTarget) return;
+		const { showControls } = event.detail;
+		if (showControls !== this.showControls) this.setState({ showControls });
+	};
 
 	private uiExtensionsTemplate(): TemplateResult {
 		return html`${unsafeHTML(

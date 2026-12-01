@@ -23,6 +23,33 @@ import {
 import { type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { persistedTypeDefinition, stepsShown, type TDispatch } from "../../../test/setup.js";
 import type { TStatedContract } from "@haibun/core/lib/contract.js";
+import { nothing, render } from "lit";
+import { SHU_EVENT } from "../../../domains/elements.js";
+import type { TViewDrawerUpdate } from "../../controllers/view-drawer-controller.js";
+
+/** Captures the settings a view sends to the drawer. The shared drawer's dismissal and ownership have separate cases. */
+export function captureViewDrawer(): { root: HTMLElement; dispose: () => void } {
+	const root = document.createElement("section");
+	let owner: HTMLElement | null = null;
+	const update = (event: Event): void => {
+		const drawer = (event as CustomEvent<TViewDrawerUpdate>).detail;
+		if (!drawer.shown) {
+			if (drawer.owner === owner) render(nothing, root);
+			return;
+		}
+		owner = drawer.owner;
+		if (!root.isConnected) document.body.append(root);
+		render(drawer.content(), root);
+	};
+	document.addEventListener(SHU_EVENT.VIEW_DRAWER, update);
+	return {
+		root,
+		dispose: () => {
+			document.removeEventListener(SHU_EVENT.VIEW_DRAWER, update);
+			root.remove();
+		},
+	};
+}
 
 /** The consumer's stepper that offers the steps the pane calls. */
 export const CHAT_STEPPER = "AskingStepper";

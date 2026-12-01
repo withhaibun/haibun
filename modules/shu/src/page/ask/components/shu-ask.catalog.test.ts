@@ -8,7 +8,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { CONVERSATION_MODEL_CLASS } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { buildConcernCatalog, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { CHAT_STEP, CONVERSE_LINKS, chatDispatch } from "./chat-pane.test-fake.js";
+import { CHAT_STEP, CONVERSE_LINKS, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
 import type { TDriven } from "../../../test/driven-ask.js";
 import { persistedTypeDefinition, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
@@ -32,7 +32,9 @@ const MODELS_BY_PROVIDER = buildConcernCatalog(
 );
 
 let t: TShuTestHandle;
+let drawer: ReturnType<typeof captureViewDrawer>;
 beforeEach(() => {
+	drawer = captureViewDrawer();
 	const listing = (vertices: unknown[]) => ({ vertices, ...counted(vertices.length) });
 	// The read of a type returns the records of the type its query names: the models, or their providers.
 	const ofType = (params: Record<string, unknown>) => ((params.query as { label?: string } | undefined)?.label === MODELS ? models : providers);
@@ -40,7 +42,10 @@ beforeEach(() => {
 		step === CHAT_STEP.catalog ? listing(ofType(params)) : step === CHAT_STEP.sessions ? { sessions: [], ...counted(0) } : {};
 	t = setupShuTest({ dispatch: chatDispatch(respond, { concerns: MODELS_BY_PROVIDER }) });
 });
-afterEach(() => t.teardown());
+afterEach(() => {
+	drawer.dispose();
+	t.teardown();
+});
 
 const MODEL = { id: "openai:a-model", displayName: "a model" };
 const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -52,15 +57,15 @@ describe("the models the ask pane offers", () => {
 		document.body.appendChild(pane);
 		await flush();
 		await pane.updateComplete;
-		expect(pane.shadowRoot?.querySelector('[data-testid$="no-models"]')?.textContent).toBe("Actuality doesn't hold a model.");
-		expect(pane.shadowRoot?.querySelector(".model-select")).toBeNull();
+		expect(drawer.root.querySelector('[data-testid$="no-models"]')?.textContent).toBe("Actuality doesn't hold a model.");
+		expect(drawer.root.querySelector(".model-select")).toBeNull();
 
 		models = [MODEL];
 		t.emit(quadObservation(`${MODEL.id}.q`, 1, [{ subject: MODEL.id, predicate: "name", object: MODEL.displayName, namedGraph: MODELS, timestamp: 1 }]));
 		await flush();
 		await pane.updateComplete;
-		expect(pane.shadowRoot?.querySelector('[data-testid$="no-models"]')).toBeNull();
-		expect(pane.shadowRoot?.querySelector(".model-select"), "the model actuality recorded is offered").not.toBeNull();
+		expect(drawer.root.querySelector('[data-testid$="no-models"]')).toBeNull();
+		expect(drawer.root.querySelector(".model-select"), "the model actuality recorded is offered").not.toBeNull();
 	});
 });
 
@@ -76,7 +81,7 @@ describe("the providers the ask pane lists", () => {
 		document.body.appendChild(pane);
 		await flush();
 		await pane.updateComplete;
-		const listed = pane.shadowRoot?.querySelector('[data-testid$="providers-without"]');
+		const listed = drawer.root.querySelector('[data-testid$="providers-without"]');
 		expect(listed?.textContent).toContain("did not respond to discovery: it refused the key");
 		expect(JSON.parse(listed?.querySelector("shu-ref")?.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: PROVIDER, id: "gemini" });
 	});

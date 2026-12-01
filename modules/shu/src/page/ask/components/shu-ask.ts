@@ -1,7 +1,7 @@
 /**
  * The ask: its settings, the transcript, and the input line with the question, Send and Stop. The settings hold the
- * session, the model, the tool limit and who reads the context, and the pane's settings control shows them, above the
- * transcript, which scrolls under them. The conversation and the page's turn are page-level machines, and the bar's
+ * session, the model and the tool limit in the shared page drawer. The transcript scrolls above the input line.
+ * The conversation and the page's turn are page-level machines, and the bar's
  * activity history renders the transcript from them into this element's transcript slot. This element doesn't hold either, so
  * the bar removes it when it closes and the conversation continues.
  */
@@ -12,7 +12,7 @@ import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
+import { iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { acts, actsInReplyTo, reads } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
@@ -62,7 +62,9 @@ import {
 } from "../controllers/conversation-controller.js";
 import { pageMay } from "../../controllers/authority-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { CONTROL_LABEL, runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
+import { CONTROL_LABEL, runRefusedLabel, SHU_TAG, SHU_TAP_ACTION_ICONS } from "../../../domains/elements.js";
+import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
+import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
@@ -72,6 +74,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { readerZone } from "../../derivations/time-format.js";
 import { sessionLabel, type TListedSession } from "../derivations/session-label.js";
 import "../../components/shu-combobox.js";
+import "../../components/shu-field.js";
 
 const STANDING_TOOL_LIMIT = 5;
 const TOOL_LIMIT_MIN = 0;
@@ -154,20 +157,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		// The settings stand above the transcript, which scrolls under them, and the input line stands below it.
-		// The row wraps rather than overflowing: the host clips what does not fit, and Send, Stop and the model the turn runs
-		// under are the controls a reader reaches for while a turn is in flight.
-		// Input/textarea visuals come from SHU_BASE. The ask only adjusts layout (flex basis, height cap).
-		// The files a question carries, above its input line: an image as a thumbnail, another file by its name.
+		shuIconButtonStyles,
 		css`
 		:host, .transcript { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 auto; }
-		.chat-settings, .input-line {
+		.input-line {
 			display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: center;
 			min-width: 0;
-		}
-		.chat-settings {
-			padding: var(--shu-space-2) var(--shu-space-4); flex: 0 0 auto;
-			background: var(--shu-bg-soft); border-bottom: var(--shu-border-w) solid var(--shu-border);
 		}
 		.input-line {
 			padding: var(--shu-space-3) var(--shu-space-4); flex-shrink: 0;
@@ -178,12 +173,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			overflow-y: auto; line-height: 1.4;
 		}
 		::slotted([slot="mode-toggle"]), ::slotted(.mode-select) { flex: 0 0 auto; }
-		.model-select { flex: 0 0 auto; max-width: 14em; }
-		.tool-limit-label {
-			display: inline-flex; align-items: center; gap: var(--shu-space-1);
-			${unsafeCSS(SHU_METADATA_CSS)} flex: 0 0 auto;
-		}
-		.tool-limit { width: 4em; font-size: var(--shu-font-sm); }
 		.refusal { flex-basis: 100%; font-size: var(--shu-font-sm); color: var(--shu-error); }
 		.ask-files img { max-height: 4rem; }
 		.turn-authority { flex: 0 0 auto; padding: 0 var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} }
@@ -199,8 +188,19 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	];
 	static schema = ChatSchema;
 	static domainSelector = SHU_TAG.ASK;
-	/** The chat's remembered options; a new visit restores the model, the tool limit, who reads the context, and controls visibility. */
-	static persistFields = ["model", "toolLimit", "showControls"] as const;
+	/** A new visit restores the chosen model and tool limit. */
+	static persistFields = ["model", "toolLimit"] as const;
+
+	readonly #settings = new ViewDrawerController(this, {
+		testId: () => this.settingsTestId(),
+		shown: () => this.showControls,
+		setShown: (showControls) => this.setState({ showControls }),
+		content: () => this.settingsTemplate(this.#conversation.state),
+	});
+
+	private settingsTestId(): string {
+		return `${this.testIdPrefix}${SHU_TEST_IDS.ASK.SETTINGS}`;
+	}
 
 	private _models: TConversationModel[] = [];
 	/** The conversation target type of each target the reader may choose, by its id: the type whose conversation carries a turn to it. */
@@ -429,7 +429,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		// The input line's own extensions, and the ask pane's: this pane owns the line in its mode, so it renders both.
 		const uiExtensionTags = [...getActionBarChatExtensionTags(), ...getActionBarAskExtensionTags()];
 		return html`
-			${this.showControls ? this.settingsTemplate(conversation) : nothing}
 			<div class="transcript"><slot></slot></div>
 			${this.turnAuthorityTemplate(conversation.asked)}
 			${
@@ -453,6 +452,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			}
 			<div class="input-line">
 				<slot name="mode-toggle"></slot>
+				${iconToggle({ id: this.settingsTestId(), glyph: SHU_TAP_ACTION_ICONS.settings, title: "Question settings", expanded: this.showControls, press: this.#settings.toggle })}
 				${
 					// A file the reader adds is kept as a record by the conversation's step that keeps it, so the pane offers files only where the conversation holds that step.
 					chosenConversation()?.steps.file === undefined
@@ -551,25 +551,24 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		}
 	}
 
-	/** What the reader states about the conversation, which the pane's settings control shows: the session the questions
+	/** What the reader states about the conversation: the session the questions
 	 *  join, the model that responds to them, how many tool calls a turn chains, and what a turn sends about the records. */
 	private settingsTemplate(conversation: TConversationState): TemplateResult {
 		return html`
-			<div class="chat-settings">
+			<shu-field label=${CONTROL_LABEL.session}>
 				<shu-combobox class="session-select" testid=${`${this.testIdPrefix}session-select`} label=${CONTROL_LABEL.session} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
+			</shu-field>
 				${
 					this._models.length > 0
-						? html`<shu-combobox class="model-select" testid=${`${this.testIdPrefix}model-select`} label=${CONTROL_LABEL.model} placeholder="model..." .options=${this.#modelOptions} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox>`
+						? html`<shu-field label=${CONTROL_LABEL.model}><shu-combobox class="model-select" testid=${`${this.testIdPrefix}model-select`} label=${CONTROL_LABEL.model} placeholder="model..." .options=${this.#modelOptions} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
 						: this.#modelsRead
 							? html`<span data-testid=${`${this.testIdPrefix}no-models`}>Actuality doesn't hold a model.</span>`
 							: nothing
 				}
 				${this.providersWithoutTemplate()}
-				<label class="tool-limit-label" title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails, and 0 doesn't offer the model a tool.">
-					<span>tool calls</span>
+				<shu-field label=${CONTROL_LABEL.toolCalls} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails, and 0 doesn't offer the model a tool.">
 					<input class="tool-limit" type="number" aria-label=${CONTROL_LABEL.toolCalls} min=${TOOL_LIMIT_MIN} max=${TOOL_LIMIT_MAX} step="1" .value=${String(this.state.toolLimit)} data-testid=${`${this.testIdPrefix}tool-limit`} @change=${this.onToolLimitChange}>
-				</label>
-			</div>
+				</shu-field>
 		`;
 	}
 

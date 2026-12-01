@@ -168,7 +168,7 @@ describe("the actions bar reads the page's state", () => {
 		expect(bar.shadowRoot?.querySelector(".expression"), "the class expression a reader writes").not.toBeNull();
 	});
 
-	it("holds the transcript inside the ask, with the settings its pane's control states, so the settings stand above it", async () => {
+	it("holds the transcript inside the ask and synchronizes direct question settings with the pane's settings state", async () => {
 		const { pane, bar } = await mountDockedBar();
 		pane.open();
 		bar.setState({ mode: "ask" });
@@ -181,6 +181,14 @@ describe("the actions bar reads the page's state", () => {
 		bar.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
 		await bar.updateComplete;
 		expect(ask?.hasAttribute(SHU_ATTR.SHOW_CONTROLS)).toBe(true);
+		await settle();
+		ask?.shadowRoot?.querySelector(".chat-input")?.dispatchEvent(new CustomEvent(SHU_EVENT.STATE_CHANGE, { detail: { showControls: false }, bubbles: true, composed: true }));
+		expect(bar.hasAttribute(SHU_ATTR.SHOW_CONTROLS)).toBe(true);
+		ask?.shadowRoot?.querySelector<HTMLButtonElement>('[aria-label="Question settings"]')?.click();
+		expect(bar.hasAttribute(SHU_ATTR.SHOW_CONTROLS)).toBe(false);
+		await bar.updateComplete;
+		ask?.shadowRoot?.querySelector<HTMLButtonElement>('[aria-label="Question settings"]')?.click();
+		expect(bar.hasAttribute(SHU_ATTR.SHOW_CONTROLS)).toBe(true);
 	});
 
 	it("opens its scope of the active record with its pane, closes it with its pane, and closes it when the bar goes", async () => {

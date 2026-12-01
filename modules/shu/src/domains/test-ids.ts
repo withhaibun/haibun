@@ -5,6 +5,7 @@ import { SHU_TAG, type TClientCacheSection } from "./elements.js";
  * them; shu must not name them here.
  */
 export const SHU_TEST_IDS = {
+	ASK: { SETTINGS: "question-settings" },
 	TAP_ACTIONS: {
 		CLOSE: "tap-action-close",
 		MINIMIZE: "tap-action-minimize",
@@ -56,6 +57,7 @@ export const SHU_TEST_IDS = {
 		/** Beside a refused call the reader ran: the record of the step it ran, which the next question carries. */
 		TURN_RAN: "app-turn-ran",
 		SESSION_SELECT: "app-session-select",
+		QUESTION_SETTINGS: "app-question-settings",
 		STEP_SELECT: "app-step-select",
 		MODE_SELECT: "app-mode-select",
 		MODEL_SELECT: "app-model-select",

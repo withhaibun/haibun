@@ -24,6 +24,7 @@ import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
 import { applyTapTarget, findTapTarget, ShuElement } from "./shu-element.js";
 import { iconToggle } from "./styles.js";
+import type { TViewDrawerUpdate } from "../controllers/view-drawer-controller.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-theme-switch.js";
 import "./shu-playback.js";
@@ -54,7 +55,7 @@ const TAP_ACTION_EFFECT_EVENT: Readonly<Record<TTapAction, string>> = {
 /** What the toolbar's notice states after a copy. */
 const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", empty: "The view didn't hold text to copy", refused: "The clipboard didn't take the text" };
 
-export const CORNERS = Object.values(CORNER).filter((corner) => corner !== CORNER.COLUMN_ACTIONS);
+export const CORNERS = Object.values(CORNER).filter((corner) => corner !== CORNER.COLUMN_ACTIONS && corner !== CORNER.VIEW_SETTINGS);
 type TCorner = TPageDrawer;
 const CLICK_AWAY = "click-away";
 const TAP_ACTIONS_LABEL = "Tap actions";
@@ -70,6 +71,7 @@ const CORNER_DISMISS: Record<TCorner, typeof CLICK_AWAY | "panel"> = {
 	[CORNER.STATUS]: CLICK_AWAY,
 	[CORNER.TAP_ACTIONS]: CLICK_AWAY,
 	[CORNER.COLUMN_ACTIONS]: CLICK_AWAY,
+	[CORNER.VIEW_SETTINGS]: CLICK_AWAY,
 };
 
 /** What an extension in the permissions area reports awaits the reader's decision: how many, and the reference that leads
@@ -142,6 +144,7 @@ export class PageStripCorners implements ReactiveController {
 	#unsubTapAction?: () => void;
 	#unsubDrawer?: () => void;
 	#trigger: HTMLElement | null = null;
+	#viewDrawer: Extract<TViewDrawerUpdate, { shown: true }> | null = null;
 
 	constructor(host: TControllerHost, deps: TPageStripCornersDeps) {
 		this.#host = host;
@@ -151,14 +154,21 @@ export class PageStripCorners implements ReactiveController {
 	}
 
 	hostConnected(): void {
+		if (this.#open === CORNER.VIEW_SETTINGS && this.#viewDrawer === null) this.#open = null;
 		this.#unsubTapAction = getPageTapAction().state.subscribe(() => this.#host.requestUpdate());
 		this.#unsubDrawer = pageDrawer.subscribe(() => {
+			if (this.#viewDrawer !== null && this.#open !== CORNER.VIEW_SETTINGS) {
+				const drawer = this.#viewDrawer;
+				this.#viewDrawer = null;
+				drawer.close();
+			}
 			if (this.#open === null) this.#hidePopover();
 			this.#host.requestUpdate();
 		});
 		document.addEventListener("pointerdown", this.#onDocumentPress, true);
 		document.addEventListener("keydown", this.#onDocumentKey);
 		document.addEventListener(SHU_EVENT.STATE_CHANGE, this.#onColumnState);
+		document.addEventListener(SHU_EVENT.VIEW_DRAWER, this.#onViewDrawer);
 		// An extension in the permissions area reports what awaits from anywhere in the page, so the mark shows before the
 		// popover has been opened.
 		document.addEventListener(AWAITING_DECISION, this.#onAwaiting);
@@ -174,9 +184,12 @@ export class PageStripCorners implements ReactiveController {
 	hostDisconnected(): void {
 		this.#unsubTapAction?.();
 		this.#unsubDrawer?.();
+		this.#viewDrawer?.close();
+		this.#viewDrawer = null;
 		document.removeEventListener("pointerdown", this.#onDocumentPress, true);
 		document.removeEventListener("keydown", this.#onDocumentKey);
 		document.removeEventListener(SHU_EVENT.STATE_CHANGE, this.#onColumnState);
+		document.removeEventListener(SHU_EVENT.VIEW_DRAWER, this.#onViewDrawer);
 		document.removeEventListener(AWAITING_DECISION, this.#onAwaiting);
 		this.#host.removeEventListener(PERMISSIONS_SUMMARY, this.#onSummary);
 	}
@@ -256,18 +269,20 @@ export class PageStripCorners implements ReactiveController {
 	popoverTemplate(): TemplateResult {
 		const prefix = this.#deps.testIdPrefix();
 		const content =
-			this.#open === CORNER.SETTINGS
-				? html`<shu-theme-switch></shu-theme-switch>`
-				: this.#open === CORNER.PLAYBACK
-					? html`<shu-playback></shu-playback>`
-					: this.#open === CORNER.STATUS
-						? html`<p class="status-full" data-copy=${this.#status}>${this.#status}</p>`
-						: this.#open === CORNER.TAP_ACTIONS
-							? this.#tapActionsTemplate(false)
-							: this.#open === CORNER.COLUMN_ACTIONS
-								? this.#tapActionsTemplate(true)
-								: this.#open === CORNER.ACCESS
-									? html`<shu-permissions
+			this.#open === CORNER.VIEW_SETTINGS
+				? this.#viewSettingsTemplate()
+				: this.#open === CORNER.SETTINGS
+					? html`<shu-theme-switch></shu-theme-switch>`
+					: this.#open === CORNER.PLAYBACK
+						? html`<shu-playback></shu-playback>`
+						: this.#open === CORNER.STATUS
+							? html`<p class="status-full" data-copy=${this.#status}>${this.#status}</p>`
+							: this.#open === CORNER.TAP_ACTIONS
+								? this.#tapActionsTemplate(false)
+								: this.#open === CORNER.COLUMN_ACTIONS
+									? this.#tapActionsTemplate(true)
+									: this.#open === CORNER.ACCESS
+										? html`<shu-permissions
 								data-testid=${`${prefix}permissions`}
 								.level=${this.#deps.readLevel()}
 								.levels=${AccessQueryLevelSchema.options}
@@ -275,7 +290,7 @@ export class PageStripCorners implements ReactiveController {
 								.awaitingRef=${this.#awaiting.ref}
 								.onLevelChange=${(level: string) => this.#deps.setReadLevel(AccessQueryLevelSchema.parse(level))}
 							></shu-permissions>`
-									: nothing;
+										: nothing;
 		const extensions = unsafeHTML(
 			getUiExtensionTags(PERMISSIONS_SLOT)
 				.map((tag) => `<${tag}></${tag}>`)
@@ -287,6 +302,26 @@ export class PageStripCorners implements ReactiveController {
 			<div class="permissions-extensions" ?hidden=${this.#open !== CORNER.ACCESS}>${extensions}</div>
 		</div>`;
 	}
+
+	#viewSettingsTemplate(): TemplateResult {
+		if (this.#viewDrawer === null) throw new Error("The view settings drawer requires a connected view's content");
+		return html`<div class="view-settings">${this.#viewDrawer.content()}</div>`;
+	}
+
+	#onViewDrawer = (event: Event): void => {
+		const drawer = (event as CustomEvent<TViewDrawerUpdate>).detail;
+		if (!drawer.shown) {
+			if (this.#viewDrawer?.owner === drawer.owner) this.close();
+			return;
+		}
+		if (this.#viewDrawer?.owner !== drawer.owner) this.#viewDrawer?.close();
+		this.#viewDrawer = drawer;
+		this.#open = CORNER.VIEW_SETTINGS;
+		this.#host.requestUpdate();
+		void this.#host.updateComplete.then(() => {
+			if (this.#host.isConnected && drawer.owner.isConnected && this.#viewDrawer === drawer && this.#open === CORNER.VIEW_SETTINGS) this.#show(drawer.control);
+		});
+	};
 
 	/** The status on the strip, shown while there is one, which opens its full text. */
 	statusTemplate(): TemplateResult {

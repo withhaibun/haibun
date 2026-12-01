@@ -7,7 +7,7 @@
  * fault: the selector is always rendered, and its options fill in as sessions arrive.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { A_CATALOG, CHAT_STEP, chatDispatch } from "./chat-pane.test-fake.js";
+import { A_CATALOG, CHAT_STEP, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
 import { DrivenStream, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 // The selector must be a real combobox, so define that one element rather than the whole registry.
 import "../../components/shu-combobox.js";
@@ -30,12 +30,17 @@ const aTurn = () =>
 	});
 
 let t: TShuTestHandle;
+let drawer: ReturnType<typeof captureViewDrawer>;
 beforeEach(() => {
+	drawer = captureViewDrawer();
 	t = setupShuTest({
 		dispatch: chatDispatch((step) => (step === CHAT_STEP.sessions ? sessionsAnswer() : step === CHAT_STEP.catalog ? A_CATALOG : step === CHAT_STEP.ask ? aTurn() : {})),
 	});
 });
-afterEach(() => t.teardown());
+afterEach(() => {
+	drawer.dispose();
+	t.teardown();
+});
 
 async function chat(): Promise<HTMLElement> {
 	document.body.innerHTML = "";
@@ -47,7 +52,7 @@ async function chat(): Promise<HTMLElement> {
 	return el as unknown as HTMLElement;
 }
 
-const hasSelector = (el: HTMLElement) => !!el.shadowRoot?.querySelector(".session-select");
+const hasSelector = () => !!drawer.root.querySelector(".session-select");
 
 /** Type the question and submit it, as a reader does, and let the turn end. */
 async function turn(el: HTMLElement, prompt = "ask something"): Promise<void> {
@@ -58,7 +63,7 @@ async function turn(el: HTMLElement, prompt = "ask something"): Promise<void> {
 	await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 }
 
-const optionCount = (el: HTMLElement) => (el.shadowRoot?.querySelector(".session-select") as unknown as { options?: unknown[] })?.options?.length ?? 0;
+const optionCount = () => (drawer.root.querySelector(".session-select") as unknown as { options?: unknown[] })?.options?.length ?? 0;
 
 describe("the session selector", () => {
 	beforeEach(() => {
@@ -68,23 +73,23 @@ describe("the session selector", () => {
 	});
 
 	it("is there before any turn, offering a new conversation without sessions", async () => {
-		const el = await chat();
-		expect(hasSelector(el)).toBe(true);
-		expect(optionCount(el)).toBe(1);
+		await chat();
+		expect(hasSelector()).toBe(true);
+		expect(optionCount()).toBe(1);
 	});
 
 	it("is still there after a turn, now offering the session that turn created after a new conversation", async () => {
 		const el = await chat();
 		await turn(el);
-		expect(hasSelector(el)).toBe(true);
-		expect(optionCount(el)).toBe(2);
+		expect(hasSelector()).toBe(true);
+		expect(optionCount()).toBe(2);
 	});
 
 	it("keeps the pane rendering when the read returns without a list, so the conversation continues past that turn", async () => {
 		sessionsAnswer = () => ({});
 		const el = await chat();
 		await turn(el, "the first");
-		expect(hasSelector(el)).toBe(true);
+		expect(hasSelector()).toBe(true);
 		await turn(el, "the second");
 		expect(conversationState.get().asked).toMatchObject({ prompt: "the second", status: "completed" });
 	});
@@ -92,7 +97,7 @@ describe("the session selector", () => {
 
 /**
  * The chat's settings are the view's settings: the session, the model, the tool limit and what a turn sends. The pane's
- * settings control shows them, as it shows every view's, and they stand above the transcript the ask holds.
+ * settings control shows them in the shared page drawer.
  */
 describe("the chat's settings", () => {
 	beforeEach(() => {
@@ -111,7 +116,7 @@ describe("the chat's settings", () => {
 
 	it("holds the question and its Send without them, so a reader asks without stating any of them", async () => {
 		const el = await withoutSettings();
-		expect(el.shadowRoot?.querySelector(".chat-settings"), "the settings are not shown").toBeNull();
+		expect(drawer.root.childElementCount, "the settings aren't shown").toBe(0);
 		expect(el.shadowRoot?.querySelector(".chat-input"), "the question is").not.toBeNull();
 		expect(el.shadowRoot?.querySelector(".send-btn")).not.toBeNull();
 	});
@@ -120,22 +125,27 @@ describe("the chat's settings", () => {
 		const el = await withoutSettings();
 		el.setAttribute("data-show-controls", "");
 		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
-		const settings = el.shadowRoot?.querySelector(".chat-settings");
-		expect(settings?.querySelector(".session-select"), "the session").not.toBeNull();
-		expect(settings?.querySelector(".tool-limit"), "and the tool limit").not.toBeNull();
+		expect(drawer.root.querySelector(".session-select"), "the session").not.toBeNull();
+		expect(drawer.root.querySelector(".tool-limit"), "and the tool limit").not.toBeNull();
 		el.removeAttribute("data-show-controls");
 		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
-		expect(el.shadowRoot?.querySelector(".chat-settings")).toBeNull();
+		expect(drawer.root.childElementCount).toBe(0);
 	});
 
-	it("stands above the transcript, and the transcript stands above the input line", async () => {
+	it("keeps the transcript and input line in the pane while settings use the drawer", async () => {
 		const el = await chat();
 		// jsdom holds the styles as elements in the root; the regions are what the chat renders.
 		const parts = Array.from(el.shadowRoot?.children ?? [])
 			.map((c) => c.className)
 			.filter(Boolean);
-		expect(parts).toEqual(["chat-settings", "transcript", "input-line"]);
+		expect(parts).toEqual(["transcript", "input-line"]);
 		expect(el.shadowRoot?.querySelector(".transcript slot"), "the transcript takes what the bar puts in it").not.toBeNull();
+		const settings = el.shadowRoot?.querySelector<HTMLButtonElement>('[aria-label="Question settings"]');
+		expect(settings?.getAttribute("aria-expanded")).toBe("true");
+		settings?.click();
+		await (el as ShuAsk).updateComplete;
+		expect(settings?.getAttribute("aria-expanded")).toBe("false");
+		expect(drawer.root.childElementCount).toBe(0);
 	});
 });
 

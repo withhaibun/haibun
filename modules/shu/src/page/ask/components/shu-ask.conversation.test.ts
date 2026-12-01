@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TChatMessage } from "./shu-chat-message.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { A_CATALOG, CHAT_STEP, answer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
+import { A_CATALOG, CHAT_STEP, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
 import type { TDriven as Driven } from "../../../test/driven-ask.js";
 import { DrivenStream, STREAM_ABORTED, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
@@ -135,7 +135,9 @@ const OTHER = entryOf([anIndividual("Email", "other@bakery.test")], "private");
 // The machines are module state shared by every case. Each case starts without a turn in flight, a conversation or an
 // active record, because a turn left running refuses the next case's question.
 let t: TShuTestHandle;
+let drawer: ReturnType<typeof captureViewDrawer>;
 beforeEach(async () => {
+	drawer = captureViewDrawer();
 	t = setupShuTest({ dispatch: chatDispatch(respond) });
 	dispatchConversationEvent({ type: "stop", reason: "the case ended" });
 	await settle();
@@ -155,7 +157,10 @@ beforeEach(async () => {
 	mergeHashParams({ [CONVERSATION_PARAM]: undefined, access: undefined });
 	document.body.innerHTML = "";
 });
-afterEach(() => t.teardown());
+afterEach(() => {
+	drawer.dispose();
+	t.teardown();
+});
 
 /** The page's column strip as the view harvest reads it: the pane the reader is on, holding a view that states what it shows. */
 function aViewOnScreen(): void {
@@ -204,7 +209,7 @@ const turnsShown = (history: HTMLElement) => [
 			.map((el) => el.message.turn ?? "pending"),
 	),
 ];
-const pickSession = (pane: Driven, value: string) => inside(pane.shadowRoot, ".session-select").dispatchEvent(new CustomEvent("combo-change", { detail: { value } }));
+const pickSession = (_pane: Driven, value: string) => inside(drawer.root, ".session-select").dispatchEvent(new CustomEvent("combo-change", { detail: { value } }));
 
 /** Type the question and submit it, as a reader does, and let the turn start. */
 async function submit(pane: Driven, prompt: string): Promise<void> {
@@ -380,7 +385,7 @@ describe("the model a question is sent to", () => {
 		pane.setState({ model: "llama:thinker" });
 		await submit(pane, "what is this");
 		expect(sent.at(-1)?.target).toBe("openai:a-model");
-		expect(inside<HTMLElement & { value?: string }>(pane.shadowRoot, ".model-select").value, "and the selector shows the model that received the question").toBe("openai:a-model");
+		expect(inside<HTMLElement & { value?: string }>(drawer.root, ".model-select").value, "and the selector shows the model that received the question").toBe("openai:a-model");
 	});
 
 	it("is actuality's standing default where the reader hasn't chosen a model actuality offers, before a model without reasoning", async () => {

@@ -5,11 +5,11 @@
  * the popover's show and hide are stated by each case.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "lit";
+import { html, render } from "lit";
 import { AWAITING_DECISION, SHU_ATTR, SHU_EVENT } from "../../domains/elements.js";
 import { PageStripCorners, CORNERS, awaitingOf, timeOffsetLabel } from "./page-strip-corners.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
-import { aControllerHost, type ControllerHostFake } from "./controller-host.test-fake.js";
+import { aControllerHost, ControllerHostFake } from "./controller-host.test-fake.js";
 import { PERMISSIONS_SUMMARY } from "./shu-permissions.js";
 import { pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
@@ -20,6 +20,7 @@ import { ShuColumnPane } from "./shu-column-pane.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { pageClipboard } from "../browser/root.js";
+import { ViewDrawerController } from "../controllers/view-drawer-controller.js";
 
 // The drawer renders in the popover beside the permissions extensions, which the catalog names once actuality's steps are read.
 vi.mock("../controllers/catalog-controller.js", async (original) => ({ ...(await original<object>()), getUiExtensionTags: () => [] }));
@@ -94,6 +95,71 @@ function pressCorner({ host, corners }: TCornersPage, corner: (typeof CORNERS)[n
 }
 
 describe("the page strip's corners", () => {
+	it("updates a view's settings in the shared drawer and clears its state on Escape or another corner", async () => {
+		const page = aCornersPage();
+		const owner = document.body.appendChild(new ControllerHostFake());
+		let shown = false;
+		let value = "first";
+		const settings = new ViewDrawerController(owner, {
+			testId: () => "settings",
+			shown: () => shown,
+			setShown: (next) => {
+				shown = next;
+			},
+			content: () => html`<input .value=${value}>`,
+		});
+		const trigger = owner.appendChild(document.createElement("button"));
+		trigger.dataset.testid = "settings";
+		settings.toggle();
+		settings.hostUpdated();
+		await settled();
+		expect(page.corners.openCorner).toBe(PAGE_DRAWER.VIEW_SETTINGS);
+		const drawer = document.createElement("div");
+		render(page.corners.popoverTemplate(), drawer);
+		expect(drawer.querySelector("input")?.value).toBe("first");
+		value = "second";
+		settings.hostUpdated();
+		render(page.corners.popoverTemplate(), drawer);
+		expect(drawer.querySelector("input")?.value).toBe("second");
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		expect(shown).toBe(false);
+		expect(page.corners.openCorner).toBeNull();
+		settings.toggle();
+		settings.hostUpdated();
+		pressCorner(page, PAGE_DRAWER.SETTINGS);
+		expect(shown).toBe(false);
+		settings.hostUpdated();
+		expect(page.corners.openCorner).toBe(PAGE_DRAWER.SETTINGS);
+	});
+
+	it("closes the previous view's settings and dismisses a disconnected owner", () => {
+		const page = aCornersPage();
+		const view = () => {
+			const owner = document.body.appendChild(new ControllerHostFake());
+			let shown = true;
+			const setShown = vi.fn((next: boolean) => {
+				shown = next;
+			});
+			const settings = new ViewDrawerController(owner, { testId: () => "settings", shown: () => shown, setShown, content: () => html`<p>settings</p>` });
+			const trigger = owner.appendChild(document.createElement("button"));
+			trigger.dataset.testid = "settings";
+			return { owner, settings, setShown, shown: () => shown };
+		};
+		const first = view();
+		const second = view();
+		first.settings.hostUpdated();
+		second.settings.hostUpdated();
+		expect(first.shown()).toBe(false);
+		expect(second.shown()).toBe(true);
+		first.settings.hostUpdated();
+		expect(page.corners.openCorner).toBe(PAGE_DRAWER.VIEW_SETTINGS);
+		second.owner.remove();
+		second.settings.hostDisconnected();
+		expect(page.corners.openCorner).toBeNull();
+		expect(second.shown()).toBe(false);
+		expect(second.setShown).toHaveBeenCalledOnce();
+	});
+
 	it("doesn't open a drawer after it was closed before rendering finished", async () => {
 		const page = aCornersPage();
 		openTapActions(page);
