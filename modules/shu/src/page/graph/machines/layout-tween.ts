@@ -51,10 +51,10 @@ export class LayoutTween {
 	}
 
 	/** Ease each node's pin toward its target for the frame at `now`. Returns whether the tween has reached its end. */
-	step(now: number, nodeOf: (id: string) => FGNode | undefined): boolean {
+	step(now: number, nodeOf: (id: string) => FGNode | undefined, reducedMotion: boolean): boolean {
 		const active = this.#active;
 		if (active === undefined) throw new Error("LayoutTween: step without a running tween");
-		const e = this.ease(Math.min((now - active.start) / this.durationMs, 1));
+		const e = reducedMotion ? 1 : this.ease(Math.min((now - active.start) / this.durationMs, 1));
 		for (const [id, f] of active.from) {
 			const t = active.to.get(id);
 			const n = nodeOf(id);

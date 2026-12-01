@@ -86,7 +86,7 @@ describe("a newcomer's grow-in", () => {
 
 describe("the focus magnify", () => {
 	/** A focused chip a camera sees too far away to read, so it magnifies to be read. */
-	function focused(decorates: boolean) {
+	function focused(decorates: () => boolean) {
 		const scaled: number[][] = [];
 		const n = {
 			id: "n1",
@@ -98,23 +98,34 @@ describe("the focus magnify", () => {
 			__baseScale: { x: 1, y: 1 },
 			__visual: { object: { renderOrder: 0, scale: { set: (...xyz: number[]) => scaled.push(xyz) } } },
 		} as unknown as FGNode;
-		const deps = { focusId: () => "n1", nodeMap: () => new Map([[n.id, n]]), worldPerPxAt: () => 1, focusTextPx: () => 20, decorates: () => decorates } as unknown as FocusDeps;
+		const deps = { focusId: () => "n1", nodeMap: () => new Map([[n.id, n]]), worldPerPxAt: () => 1, focusTextPx: () => 20, decorates } as unknown as FocusDeps;
 		return { focus: new PolymorphicFocus(deps), n, scaled };
 	}
 
 	it("eases the focused chip to its readable size where decoration runs", () => {
-		const { focus, n } = focused(true);
+		const { focus, n } = focused(() => true);
 		focus.retargetMagnify();
 		expect(focus.magnifying, "the scene draws the easing").toBe(true);
 		expect(n.__k, "not there yet").toBe(1);
 	});
 
 	it("gives the focused chip its readable size at once where decoration rests, without a frame to draw after", () => {
-		const { focus, n, scaled } = focused(false);
+		const { focus, n, scaled } = focused(() => false);
 		focus.retargetMagnify();
 		expect(focus.magnifying).toBe(false);
 		expect(n.__k).toBeGreaterThan(1);
 		expect(scaled.at(-1), "the sprite takes the size").toEqual([n.__k, n.__k, 1]);
+	});
+
+	it("finishes an active size change when decorative motion is disabled", () => {
+		let decorates = true;
+		const { focus, n, scaled } = focused(() => decorates);
+		focus.retargetMagnify();
+		decorates = false;
+		focus.updateMagnify();
+		expect(focus.magnifying).toBe(false);
+		expect(n.__k).toBeGreaterThan(1);
+		expect(scaled.at(-1)).toEqual([n.__k, n.__k, 1]);
 	});
 });
 

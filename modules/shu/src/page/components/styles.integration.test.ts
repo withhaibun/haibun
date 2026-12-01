@@ -108,3 +108,32 @@ test("keeps pointer targets at least 24 pixels when scaled down and provides 44-
 		await context.close();
 	}
 });
+
+test("disables native control animation and transitions when reduced motion changes", async () => {
+	const browser = mounted.page.context().browser();
+	if (browser === null) throw new Error("The control test doesn't hold its browser");
+	const context = await browser.newContext({ reducedMotion: "no-preference" });
+	try {
+		const page = await context.newPage();
+		await page.goto(mounted.url);
+		await showControls(page);
+		const button = page.getByRole("button");
+		await button.evaluate((element) => {
+			const root = element.getRootNode();
+			if (!(root instanceof ShadowRoot)) throw new Error("The control doesn't hold its shadow root");
+			const style = document.createElement("style");
+			style.textContent = "@keyframes test-motion { to { opacity: 0.5; } }";
+			root.appendChild(style);
+			element.style.animation = "test-motion 1s linear infinite";
+			element.style.transition = "opacity 1s";
+			element.style.scrollBehavior = "smooth";
+		});
+		expect(await button.evaluate((element) => element.getAnimations().length)).toBeGreaterThan(0);
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		expect(await button.evaluate((element) => element.getAnimations().length)).toBe(0);
+		expect(await button.evaluate((element) => getComputedStyle(element).transitionProperty)).toBe("none");
+		expect(await button.evaluate((element) => getComputedStyle(element).scrollBehavior)).toBe("auto");
+	} finally {
+		await context.close();
+	}
+});

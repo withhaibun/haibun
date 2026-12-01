@@ -2,11 +2,12 @@
  * <shu-spinner>: what a view waits for, as text beside a turning dot. The dot pulses at each new status, so a reader sees
  * the wait advance.
  */
-import { html, css, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
+import { SHU_REDUCED_MOTION_CSS } from "./styles.js";
 
 export class ShuSpinner extends ShuElement<typeof EmptyStateSchema> {
 	/** A spinner is part of the view that shows it, so it doesn't contribute to a conversation's context on its own. */
@@ -24,6 +25,7 @@ export class ShuSpinner extends ShuElement<typeof EmptyStateSchema> {
 		@keyframes spin { to { transform: rotate(360deg); } }
 		@keyframes ping { 0% { box-shadow: 0 0 0 0 var(--shu-shadow); } 100% { box-shadow: 0 0 0 var(--shu-space-3) transparent; } }
 		.spinner-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		${unsafeCSS(SHU_REDUCED_MOTION_CSS)}
 	`;
 
 	/** The wait the spinner states. */

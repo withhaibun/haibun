@@ -12,9 +12,9 @@ describe("a layout tween", () => {
 		const tween = new LayoutTween(100, linear);
 		tween.begin(0, new Map<string, XYZ>([["a", { x: 0, y: 0, z: 7 }]]), nodes, null);
 		expect([nodes[0]?.x, nodes[0]?.fx]).toEqual([0, 0]);
-		expect(tween.step(50, byId(nodes))).toBe(false);
+		expect(tween.step(50, byId(nodes), false)).toBe(false);
 		expect([nodes[0]?.fx, nodes[0]?.fy, nodes[0]?.z]).toEqual([5, 10, 7]);
-		expect(tween.step(100, byId(nodes))).toBe(true);
+		expect(tween.step(100, byId(nodes), false)).toBe(true);
 		expect([nodes[0]?.fx, nodes[0]?.fy]).toEqual([10, 20]);
 	});
 
@@ -22,7 +22,7 @@ describe("a layout tween", () => {
 		const nodes = [node("a", 10, 10), node("b", 30, 10)];
 		const tween = new LayoutTween(100, linear);
 		tween.begin(0, new Map<string, XYZ>([["a", { x: 0, y: 0, z: 7 }]]), nodes, "a");
-		tween.step(100, byId(nodes));
+		tween.step(100, byId(nodes), false);
 		expect(nodes.map((n) => [n.fx, n.fy])).toEqual([
 			[0, 0],
 			[20, 0],
@@ -38,6 +38,18 @@ describe("a layout tween", () => {
 			[10, undefined],
 			[30, 30],
 		]);
+		expect(tween.running).toBe(false);
+	});
+
+	it.each([0, 50])("reaches the solved layout without further motion when reduction is requested at %i ms", (elapsed) => {
+		const nodes = [node("a", 10, 20)];
+		const tween = new LayoutTween(100, linear);
+		tween.begin(0, new Map([["a", { x: 0, y: 0 }]]), nodes, null);
+		if (elapsed > 0) tween.step(elapsed, byId(nodes), false);
+		expect(tween.step(elapsed, byId(nodes), true)).toBe(true);
+		tween.finish(nodes, () => false);
+		expect([nodes[0]?.x, nodes[0]?.y, nodes[0]?.z]).toEqual([10, 20, 7]);
+		expect(nodes[0]?.fx).toBeUndefined();
 		expect(tween.running).toBe(false);
 	});
 

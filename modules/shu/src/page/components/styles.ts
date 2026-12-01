@@ -230,6 +230,10 @@ export const SHU_METADATA_CSS = "font-size: var(--shu-font-sm); color: var(--shu
 export const SHU_PANEL_HEADING_CSS = "margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg-muted);";
 export const SHU_SLOTTED_VIEW_CSS = "::slotted([data-external]) { display: block; height: 100%; }";
 export const SHU_VIEWPORT_CSS = "display: flex; flex-direction: column; height: 100%; overflow: hidden;";
+export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+export const SHU_REDUCED_MOTION_CSS = `@media ${REDUCED_MOTION_QUERY} {
+	:host, *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}`;
 
 export const SHU_BASE = `
 	* { box-sizing: border-box; }
@@ -291,6 +295,7 @@ export const SHU_BASE = `
 	${SHU_DISCLOSURE_CSS}
 	.time-current { background: var(--shu-accent-soft); border-left: calc(var(--shu-border-w) * 3) solid var(--shu-accent); }
 	.tap-undo-group { display: inline-flex; align-items: center; gap: var(--shu-space-1); margin-left: auto; flex-shrink: 0; }
+	${SHU_REDUCED_MOTION_CSS}
 `;
 
 /** The shared base sheet as a lit `CSSResult`, for `static styles = [shuBaseStyles, css\`…\`]`. One object across all components → lit builds the constructable `CSSStyleSheet` once and adopts it by reference into every shadow root (one parse, N light adoptions). It only consumes tokens and doesn't declare them, so it never blocks the document-level theme cascade. String-injecting shadow roots (manual `innerHTML`, template `<style>`) use the `SHU_BASE` string form instead. */

@@ -27,6 +27,8 @@ export class SceneController {
 	#connection = 0;
 	#ended = false;
 
+	constructor(readonly reducedMotion: () => boolean) {}
+
 	/** The scene's clock: the page's clock, whose timers and frames call back only in the connection that requested them,
 	 *  before the scene ends. A frame in progress can request the next frame as the scene ends, and that frame doesn't call
 	 *  its callback. */

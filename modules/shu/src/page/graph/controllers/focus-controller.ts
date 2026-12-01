@@ -341,6 +341,7 @@ export class PolymorphicFocus {
 	updateMagnify(): void {
 		if (this.magnifyAnims.size === 0) return;
 		const now = performance.now();
+		const decorates = this.deps.decorates();
 		for (const [n, a] of this.magnifyAnims) {
 			const sprite = n.__visual?.object;
 			const base = n.__baseScale;
@@ -349,7 +350,7 @@ export class PolymorphicFocus {
 				if (now - a.start > 2000) this.magnifyAnims.delete(n);
 				continue;
 			}
-			const t = Math.min((now - a.start) / MAGNIFY_MS, 1);
+			const t = decorates ? Math.min((now - a.start) / MAGNIFY_MS, 1) : 1;
 			let k = a.from + (a.to - a.from) * easeOutBack(t);
 			if (a.pulse) k += PULSE_AMP * Math.sin(Math.PI * t); // up and back, acknowledgement without a resize
 			n.__k = k;

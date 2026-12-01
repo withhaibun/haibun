@@ -1,10 +1,10 @@
 /// <reference path="./three-controls.d.ts" />
 import "aframe";
 import ForceGraphVR from "3d-force-graph-vr";
-import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
+import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
 import { SITE_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { omittedOf } from "../../../derivations/graph-model.js";
 import { latestStepLabel, readsEveryStatement, statedAboutFirst } from "../derivations/summary.js";
@@ -324,8 +324,9 @@ const COMPASS_AXES = [
 
 export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	readonly #observers = new ObserverController(this);
+	readonly #motion = window.matchMedia(REDUCED_MOTION_QUERY);
 	/** The scene's engine, frame jobs, layout tween and data pipeline, and the page's clock and frame timing. */
-	readonly #parts = new SceneController();
+	readonly #parts = new SceneController(() => this.#motion.matches);
 	/** The graph as an accessible document, which states what the picture shows of each node. */
 	#reading?: A11yRenderer;
 	/** The host's time-filtered data slice; replaced whole via setModel. */
@@ -446,6 +447,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		layoutRests: () => this.#parts.engine.mode === "frozen",
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,
+		reducedMotion: this.#parts.reducedMotion,
 		project: (id) => this.pick.project(id),
 		guide: () => this.querySelector<HTMLElement>("#polymorphic-a11y"),
 		sizeRenderer: (w, h) => this.renderer?.size(w, h),
@@ -1315,7 +1317,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.forcegraphEl = fgEl;
 		// Named after load, since A-Frame may swap in its own camera entity during scene init.
 		scene.querySelector("[camera]")?.setAttribute("data-testid", SHU_TEST_IDS.POLYMORPHIC_VIEW.CAMERA);
-		this.startFrameLoop(scene, this.cameraCtl.attach(scene), drawing, frameTime);
+		this.cameraCtl.attach(scene);
+		this.startFrameLoop(scene, drawing, frameTime);
 		this.removeLibraryForces();
 		this.applyTheme();
 		// Own the size end-to-end: the lib's wrapper frame (fitGraphFrame) plus the drawing buffer + camera. A genuine
@@ -1552,9 +1555,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	/** Start the scene's frame loop: the frame jobs, and the gate that draws while something moves and rests otherwise. */
-	private startFrameLoop(scene: TSceneElement, controls: OrbitControls, drawing: TGraphFrameLoop, frameTime: TGraphFrameTime): void {
+	private startFrameLoop(scene: TSceneElement, drawing: TGraphFrameLoop, frameTime: TGraphFrameTime): void {
 		// The frame's jobs, declared with their cadences in one place (see FrameScheduler).
-		this.#parts.frame.add("controls", () => controls.update(), EVERY_FRAME);
+		this.#parts.frame.add("controls", () => this.cameraCtl.update(), EVERY_FRAME);
 		this.#parts.frame.add("compass", () => this.drawCompass(), 2);
 		this.#parts.frame.add("retarget-magnify", () => this.focusCtl.retargetMagnify(), 15);
 		this.#parts.frame.add("magnify", () => this.focusCtl.updateMagnify(), EVERY_FRAME);
@@ -1705,7 +1708,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// Place before the feed: existing nodes are pinned above, so only newcomers move, from their seeds, damped, so a
 		// streamed clump settles near its neighbours. The first feed places from scratch and rests at equilibrium, so a
 		// later hover/focus repool moves an at-rest layout by zero. The renderer then only displays these positions.
-		this.layoutForFeed().place(nodes, links, { damped: !firstFeed });
+		this.layoutForFeed().place(nodes, links, { damped: !firstFeed && !this.#parts.reducedMotion() });
 		this.#parts.engine.settle();
 		if (this.nodeRebuildPending) this.forceNodeObjectRebuild(); // re-run the shape factory for every node this feed
 		this.renderer?.draw({ nodes, links });
@@ -1824,7 +1827,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Advance the tween one frame. At its end each node rests at its target, its pin released unless the reader dropped it
 	 *  there or chose it, since a placement by hand is a decision and the reader's reference point mustn't drift. */
 	private updateLayoutTween(): void {
-		if (!this.#parts.tween.running || !this.#parts.tween.step(this.#parts.clock.now(), (id) => this.nodeMap.get(id))) return;
+		if (!this.#parts.tween.running || !this.#parts.tween.step(this.#parts.clock.now(), (id) => this.nodeMap.get(id), this.#parts.reducedMotion())) return;
 		this.#parts.tween.finish(this.nodeMap.values(), (id) => id === this.selectedSubject || this.userPins.has(id));
 		this.#parts.engine.freeze(); // targets are an equilibrium; stop ticking so the graph rests
 		this.onLayoutSettled(); // queued view-type re-aim + (re)draw the gantt ruler, now the layout rests at its targets
@@ -1865,7 +1868,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Whether decorative motion (the breath, a newcomer's grow-in, particles on fresh links) may run: not while the
 	 *  regulator rests it, since a frame then takes longer than decoration may. */
 	private decorates(): boolean {
-		return !this.regulation.resting;
+		return !this.#parts.reducedMotion() && !this.regulation.resting;
 	}
 
 	/** Particles run along the links a feed brought, as decorative motion. Each particle wakes the scene for the frames
@@ -1875,6 +1878,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const l of fresh.slice(0, 20)) {
 			for (const delay of [80, 480, 880]) {
 				this.#parts.clock.after(delay, () => {
+					if (!this.decorates()) return;
 					this.graph?.emitParticle(l);
 					this.markDirty("particles", PARTICLE_CROSSING_FRAMES);
 				});

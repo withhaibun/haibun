@@ -11,7 +11,7 @@ import { SceneController } from "./scene-controller.js";
 function partsOverManualClock(): { parts: SceneController; advance(ms: number): void; ran: string[] } {
 	const time = manualClock(0);
 	installClock(time.clock);
-	return { parts: new SceneController(), advance: time.advance, ran: [] };
+	return { parts: new SceneController(() => false), advance: time.advance, ran: [] };
 }
 
 describe("a scene's clock", () => {

@@ -42,6 +42,7 @@ type TCameraControllerDeps = {
 	/** The selected node where the graph shows it, else null. */
 	activeId: () => string | null;
 	follows: () => boolean;
+	reducedMotion: () => boolean;
 	/** The pixel a node is drawn at, or null before the scene can project it. */
 	project: (id: string) => TClientPoint | null;
 	/** The scene's reading guide, which covers the canvas while it shows. */
@@ -89,6 +90,13 @@ export class CameraController {
 		return this.#controls;
 	}
 
+	update(): void {
+		const controls = this.#controls;
+		if (controls === undefined) throw new Error("CameraController: attach the scene's controls before updating them");
+		controls.enableDamping = !this.deps.reducedMotion();
+		controls.update();
+	}
+
 	/** Whether the camera moved and hasn't rested, or the column resized and the frame hasn't taken its size, so following
 	 *  hasn't checked the node is still in view. */
 	get pending(): boolean {
@@ -112,7 +120,7 @@ export class CameraController {
 		rigEl?.setAttribute("position", "0 0 0");
 		camera.position.set(0, 0, 300);
 		const controls = new OrbitControls(camera, renderer.domElement);
-		controls.enableDamping = true;
+		controls.enableDamping = !this.deps.reducedMotion();
 		controls.dampingFactor = 0.12;
 		controls.screenSpacePanning = true;
 		// Ctrl/meta/shift-to-orbit is OrbitControls' own behaviour: with LEFT mapped to PAN, a modified press rotates.
