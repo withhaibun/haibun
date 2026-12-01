@@ -1,0 +1,415 @@
+/**
+ * The layer of quads a quad store holds itself, apart from its backing stores: what it holds of a record, the changes a write makes
+ * to it, the level each of its quads is held at, and what a read at a level and in an audience reads of it. `QuadStore` extends it
+ * with the routing of each named graph to a backing store.
+ */
+import { openedParts } from "../../records/derivations/audience-writes.js";
+import * as z from "zod";
+import { unwrapToShape } from "../../domains/zod-unwrap.js";
+import { heldValue, RecordSchema, recordOf, schemaRecord } from "../../domains/json-text.js";
+import { JSON_LD_KEYWORD } from "../../domains/hypermedia.js";
+import { matchesQuadPattern, type TQuad, type TQuadPattern } from "../domains/quad-types.js";
+import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
+import { Access, AccessLevelSchema, BODY_LABEL, LinkRelations, withinAccess, type AccessLevel } from "../../domains/resources.js";
+import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
+import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
+import { ownedEdges, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
+import { QuadLayer } from "../../records/machines/quad-layer.js";
+import { NotUnique, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
+import { changedFields, partDeclarationOf, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
+import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
+import { callWriteLevel } from "../../domains/capability-context.js";
+import { ACCESS_KIND, ACCESS_RING_CAPACITY } from "../../records/domains/access-ring.js";
+import { AccessRing } from "../../records/machines/access-ring.js";
+
+/**
+ * The backing stores and federated peers that a chain of stores shares by reference. Each store of a scenario and a
+ * feature is built with its predecessor's chain, so a registration exists in one place and its removal removes it from
+ * every store of the chain at once. A copy per store let a registration outlive its engine: a closed engine's store
+ * stayed registered in an earlier copy and the next feature's reads read it.
+ */
+export type TStoreChain = {
+	/** Each named graph's backing store. It holds the store's writes and pattern reads. */
+	routing: Map<string, IQuadStore>;
+	/** The federated peers, which only getClusteredQuads reads: a peer serves its sample within an access level, and doesn't
+	 *  serve a write or a pattern read. */
+	federated: Set<TFederatedGraphSource>;
+	/** Bounded in-memory ring buffer of recent reads and writes on this store's own layer. */
+	accessRing: AccessRing;
+	/** Named stores registered on this actuality, keyed by store name. */
+	named: Map<string, IQuadStore>;
+};
+
+/** A chain of stores without a backing store or a federated peer. The first store of actuality starts one. */
+export const newStoreChain = (): TStoreChain => ({ routing: new Map(), federated: new Set(), accessRing: new AccessRing(ACCESS_RING_CAPACITY), named: new Map() });
+
+/** Throws where a fact a write sets on a record of a declared type isn't a field its schema parses or an edge its topology
+ *  declares, so a fact set alone fits the type as a whole record's write does. */
+export function declaredField(schema: z.ZodType, { surface }: TReadDeclaration, { namedGraph, predicate, object }: Omit<TQuad, "timestamp">): void {
+	// A JSON-LD keyword, such as the `@id` a page holds a served record by, isn't a field of the type.
+	if (predicate in surface.references || predicate.startsWith(JSON_LD_KEYWORD)) return;
+	const field = fieldSchemaOf(schema, predicate);
+	if (field === undefined)
+		throw new Error(`${namedGraph} doesn't declare the field ${predicate}, so a ${namedGraph} record doesn't hold it. Declare the field in the type's schema.`);
+	schemaRecord(field, namedGraph, { [predicate]: object }, true);
+}
+
+/** Each type's schema of one field, by the type's schema and the field, built once: a write of a fact parses it through it. */
+const fieldSchemas = new WeakMap<z.ZodType, Map<string, z.ZodType | undefined>>();
+
+/** The schema that parses one field of a type's schema, or undefined where the type doesn't declare the field. */
+function fieldSchemaOf(schema: z.ZodType, predicate: string): z.ZodType | undefined {
+	let fields = fieldSchemas.get(schema);
+	if (fields === undefined) {
+		fields = new Map();
+		fieldSchemas.set(schema, fields);
+	}
+	if (!fields.has(predicate)) {
+		const field = unwrapToShape(schema)?.[predicate];
+		fields.set(predicate, field === undefined ? undefined : z.object({ [predicate]: field }));
+	}
+	return fields.get(predicate);
+}
+
+/** Returns a record of a declared type as a store writes it: the stored fields its schema parsed, apart from the content fields its
+ *  Bodies hold, and the edges its topology declares, which the schema doesn't state. */
+function declaredRecord(schema: z.ZodType, { surface, contents }: TReadDeclaration, label: string, data: unknown): Record<string, unknown> {
+	const edges = Object.entries(recordOf(data, `a ${label} record`)).filter(([field]) => field in surface.references);
+	return { ...schemaRecord(storedFieldsOf(schema, contents, label), label, data, true), ...Object.fromEntries(edges) };
+}
+
+/** A change of this store's own layer: it removes the quads of a subject that `replaces` selects, and then holds `holds`. */
+export type TChange = { namedGraph: string; subject: string; replaces: (held: TQuad) => boolean; holds?: Omit<TQuad, "timestamp"> };
+
+/** Returns the change that holds a quad, after it removes the quads of its subject that `replaces` selects. */
+export const holding = (quad: Omit<TQuad, "timestamp">, replaces: (held: TQuad) => boolean): TChange => ({
+	namedGraph: quad.namedGraph,
+	subject: quad.subject,
+	replaces,
+	holds: quad,
+});
+
+/** Doesn't select a quad, for a change that only adds one. */
+const keepsEvery = (): boolean => false;
+
+/** The key of a record of type `label` and id `id` among the records a read reaches, which a type and an id name together. */
+export const subjectKey = (label: string, id: string): string => JSON.stringify([label, id]);
+
+export abstract class OwnLayerStore {
+	protected readonly quads: IQuadLayer;
+
+	constructor(
+		protected readonly chain: TStoreChain,
+		protected readonly levels?: TStoreLevels,
+		protected readonly declarations?: () => TReadDeclarations,
+		layer?: IQuadLayer,
+	) {
+		this.quads = layer === undefined ? new QuadLayer() : layer;
+	}
+
+	/** The field that identifies a record of a type: the one its declaration states, or `id` for a type it doesn't declare. */
+	protected idFieldOf(label: string): string {
+		const declared = this.declarations?.().of(label)?.id;
+		return declared === undefined ? UNDECLARED_ID_FIELD : declared;
+	}
+
+	/** What a write reads of a type's declaration: its id field, its schema's fields and its edges, or the id field alone for a type
+	 *  the store's declarations don't name. */
+	protected readonly partDeclaration = (label: string) => {
+		const declaration = this.declarations?.().of(label);
+		return declaration === undefined ? undefined : partDeclarationOf(declaration);
+	};
+
+	/** Returns the field that places a type's records in time where its schema holds it, or undefined for a type that doesn't
+	 *  declare its schema's time field. */
+	protected timeFieldOf(label: string): string | undefined {
+		const declaration = this.partDeclaration(label);
+		const field = this.declarations?.().of(label)?.defaultSort;
+		return field === undefined || declaration?.fields?.has(field) === false ? undefined : field;
+	}
+
+	/** Returns the fields and relations a part changes in this store's own layer: each field whose value differs from the held
+	 *  value, and each relation of an edge the layer doesn't hold. */
+	protected partChanges(part: TPart): TPartChanges {
+		const held = [...this.quads.ofSubject(part.label, part.id)];
+		const fields = this.heldFields(part);
+		const edges = part.edges.filter(({ rel, id }) => !held.some((q) => q.objectType !== undefined && q.predicate === rel && q.object === id)).map(({ rel }) => rel);
+		return contractChangesOf(part, [...changedFields(part, held.length === 0 ? undefined : fields, this.idFieldOf(part.label)), ...edges], this.partDeclaration);
+	}
+
+	/** Returns the level of the record `name` that this store's own layer holds, or undefined where it doesn't hold the record. */
+	private heldLevelOf({ label, id }: TRecordName): AccessLevel | undefined {
+		const [held] = this.quads.ofSubject(label, id);
+		return held?.accessLevel;
+	}
+
+	/** Returns the level of a part's record as this store writes it: the level the part states, else the level of the record this
+	 *  store's own layer holds, else the level the call writes at, else the level its type declares, within the caller's write bound. A store without levels doesn't
+	 *  state one. */
+	protected writtenLevelOf(part: TPart): AccessLevel | undefined {
+		const stated = part.fields.accessLevel;
+		const level = stated === undefined || stated === null ? (this.heldLevelOf(part) ?? callWriteLevel()) : AccessLevelSchema.parse(stated);
+		return this.levels ? writtenAt(level, this.levels.declared(part.label), this.levels.writeBound()) : level;
+	}
+
+	/** Returns a Body part as it writes over the Body this store's own layer holds: it keeps each held form the part doesn't state.
+	 *  A write of one form of a Body of several then keeps the others. Any other part is returned as it is. */
+	protected keepingForms(part: TPart): TPart {
+		if (part.label !== BODY_LABEL || !this.holds(part)) return part;
+		const held = Object.fromEntries([...this.quads.ofSubject(part.label, part.id)].filter((q) => !q.objectType).map((q) => [q.predicate, q.object]));
+		return { ...part, fields: keptBodyFields(part.fields, formsOfBody(held), `Body "${part.id}"`) };
+	}
+
+	/** Refuses the changes where they give the record `name` names the values of a set of properties its type declares unique,
+	 *  which another record of the type in this store's own layer holds. */
+	protected assertUnique(name: TRecordName, changes: readonly TChange[]): void {
+		const sets = this.declarations?.().of(name.label)?.unique;
+		for (const fields of sets === undefined ? [] : sets) {
+			const values = uniqueValuesOf(fields, (field) => this.valueAfter(name, changes, field));
+			if (values === undefined) continue;
+			const [first] = fields;
+			const holds = (subject: string) => subject !== name.id && fields.every((field) => this.propertyQuad({ label: name.label, id: subject }, field)?.object === values[field]);
+			const held = this.quads.candidates({ namedGraph: name.label, predicate: first });
+			if ([...held].some((q) => q.namedGraph === name.label && q.predicate === first && holds(q.subject))) throw new NotUnique(name, values);
+		}
+	}
+
+	/** Returns the value of a property of the record `name` names once `changes` are applied, or undefined where it doesn't hold one. */
+	private valueAfter(name: TRecordName, changes: readonly TChange[], field: string): unknown {
+		const own = changes.filter(({ namedGraph, subject }) => namedGraph === name.label && subject === name.id);
+		const written = own.flatMap(({ holds }) => (holds?.predicate === field && !holds.objectType ? [holds] : [])).at(-1);
+		if (written !== undefined) return written.object;
+		const held = this.propertyQuad(name, field);
+		return held === undefined || own.some(({ replaces }) => replaces(held)) ? undefined : held.object;
+	}
+
+	/** Returns the quad of a property of the record `name` names in this store's own layer, or undefined where it doesn't hold one. */
+	protected propertyQuad({ label, id }: TRecordName, field: string): TQuad | undefined {
+		return [...this.quads.ofSubject(label, id)].find((q) => q.predicate === field && !q.objectType);
+	}
+
+	/** Returns whether this store's own layer holds the record `name` names: a field of it. A subject of which the layer holds
+	 *  only edges is a reference, which a write of the record replaces, as a store that keeps edges strictly holds one. */
+	/** The fields this store's own layer holds of a part's record. */
+	protected heldFields({ label, id }: TRecordName): Record<string, unknown> {
+		return Object.fromEntries([...this.quads.ofSubject(label, id)].filter((q) => !q.objectType).map((q) => [q.predicate, q.object]));
+	}
+
+	protected holds({ label, id }: TRecordName): boolean {
+		return [...this.quads.ofSubject(label, id)].some(({ objectType }) => objectType === undefined);
+	}
+
+	/** Applies changes in order inside an atomic layer transaction when supported. */
+	protected apply(changes: readonly TChange[]): void {
+		const timestamp = Date.now();
+		const run = () => {
+			const recorded = new Set<string>();
+			for (const { namedGraph, subject, replaces, holds } of changes) {
+				this.quads.removeWhere(this.quads.ofSubject(namedGraph, subject), replaces);
+				if (holds !== undefined) {
+					this.quads.add({ ...holds, timestamp });
+					const key = `${namedGraph}\0${subject}`;
+					if (!recorded.has(key)) {
+						recorded.add(key);
+						const level = holds.accessLevel === undefined ? this.levels?.bound().ceiling : holds.accessLevel;
+						if (level !== undefined) this.chain.accessRing.record({ kind: ACCESS_KIND.write, label: namedGraph, id: subject, accessLevel: level, at: timestamp });
+					}
+				}
+			}
+		};
+		if (this.quads.transact) this.quads.transact(run);
+		else run();
+	}
+
+	/** Returns the changes one part's record and edges make in this store's own layer: the record whole where the layer doesn't
+	 *  hold it, or else each field it states. Throws for a record its type refuses. */
+	protected changesOf(part: TPart, held: boolean): TChange[] {
+		const { label, id } = part;
+		const records = held ? this.fieldChanges(label, id, part.fields) : statesOnlyId(part) ? [] : this.recordChanges(part);
+		// An edge of a record the unit writes is held at the record's level, which the store doesn't hold before the unit is applied.
+		const written = records.find(({ holds }) => holds?.accessLevel !== undefined)?.holds?.accessLevel;
+		const level = written === undefined ? {} : { accessLevel: written };
+		// A record's quads are held at one level, so a read at a level reads the record whole. A part that moves a held record to
+		// another level moves each quad of the record, and the part's own changes then replace the quads they write.
+		const moved =
+			held && written !== undefined && written !== this.heldLevelOf(part)
+				? [...this.quads.ofSubject(label, id)].map(({ timestamp: _timestamp, ...q }) =>
+						holding({ ...q, accessLevel: written }, (h) => h.predicate === q.predicate && h.object === q.object && h.objectType === q.objectType),
+					)
+				: [];
+		const edges = part.edges.map(({ rel, label: toLabel, id: toId, replaces }): TChange => {
+			// objectType states the target's type, so the quad reads back as an edge rather than a literal property.
+			const quad = this.classified({ subject: id, predicate: rel, object: toId, namedGraph: label, objectType: toLabel, ...level });
+			// An edge replaces edges alone: an edge field holds its target's id as a field beside the edge.
+			return holding(quad, (q) => q.objectType !== undefined && q.predicate === rel && (replaces || q.object === toId));
+		});
+		return [...moved, ...records, ...edges];
+	}
+
+	/**
+	 * Returns the changes of a record this store's own layer doesn't hold. A record states its level, as every persisted type's
+	 * record does, and each of its quads is held at that level. A type that declares its schema writes the fields its schema
+	 * parsed and the edges its topology declares; a type a store holds without a declaration, such as a test's own, is a record
+	 * of fields. A null states a field the record doesn't hold.
+	 */
+	private recordChanges(part: TPart): TChange[] {
+		const { label, id } = part;
+		const fields = wholeFields(part, this.idFieldOf(label));
+		const declared = this.levels?.declared(label);
+		const parsedLevel = fields.accessLevel === undefined || fields.accessLevel === null ? undefined : AccessLevelSchema.parse(fields.accessLevel);
+		// A record this layer doesn't hold that doesn't state its level is written at the level its call writes at, where a call states one.
+		const accessLevel = this.levels ? writtenAt(parsedLevel ?? callWriteLevel(), declared, this.levels.writeBound()) : parsedLevel;
+		const stated = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null));
+		const leveled = declared ? { ...stated, accessLevel } : stated;
+		const declaration = this.declarations?.().of(label);
+		const validated = declaration?.schema === undefined ? RecordSchema.parse(leveled) : declaredRecord(declaration.schema, declaration, label, leveled);
+		const level = accessLevel ? { accessLevel } : {};
+		return Object.entries(validated)
+			.filter(([, value]) => value !== undefined && value !== null)
+			.map(([predicate, object]) => holding({ subject: id, predicate, object: heldValue(object), namedGraph: label, ...level }, keepsEvery));
+	}
+
+	/** Returns the changes of fields of a record: a value replaces the field, and a null removes it. Each field is held at the
+	 *  level the fields state, else at the record's. A field of a declared type is one its schema parses or an edge its topology
+	 *  declares, so a field written alone fits the type as a whole record does. */
+	private fieldChanges(label: string, id: string, fields: Readonly<Record<string, unknown>>): TChange[] {
+		const declaration = this.declarations?.().of(label);
+		const level = fields.accessLevel === undefined || fields.accessLevel === null ? {} : { accessLevel: AccessLevelSchema.parse(fields.accessLevel) };
+		// The level a type's schema doesn't declare as a field is the level of the quads alone, as a whole record's is.
+		const levelField = declaration?.schema === undefined || fieldSchemaOf(declaration.schema, LinkRelations.ACCESS_LEVEL.rel) !== undefined;
+		return Object.entries(fields).flatMap(([predicate, object]): TChange[] => {
+			if (object === undefined || (predicate === LinkRelations.ACCESS_LEVEL.rel && !levelField)) return [];
+			// A field replaces the field alone, and an edge the part writes beside it replaces the edges of its relation.
+			const replaces = (q: TQuad): boolean => q.predicate === predicate && q.objectType === undefined;
+			if (object === null) return [{ namedGraph: label, subject: id, replaces }];
+			const quad = { subject: id, predicate, object: heldValue(object), namedGraph: label, ...level };
+			if (declaration?.schema !== undefined) declaredField(declaration.schema, declaration, quad);
+			return [holding(this.classified(quad), replaces)];
+		});
+	}
+
+	/**
+	 * A quad as this store holds it: at the level `writtenAt` determines, as every store writes. A quad about a subject
+	 * this store already holds is written into that subject, and states its level; a quad about a new one takes the level
+	 * its type declares, where the writer may write there.
+	 */
+	protected classified(quad: Omit<TQuad, "timestamp">): Omit<TQuad, "timestamp"> {
+		if (!this.levels) return quad;
+		const [first] = this.quads.ofSubject(quad.namedGraph, quad.subject);
+		const accessLevel = writtenAt(quad.accessLevel === undefined ? first?.accessLevel : quad.accessLevel, this.levels.declared(quad.namedGraph), this.levels.writeBound());
+		return { ...quad, accessLevel };
+	}
+
+	/** Whether a read at `asked` returns a quad this store holds, by the rule of every store. A read that doesn't state a
+	 *  level reads at the caller's ceiling, and the instance's own read returns every level. */
+	protected seen(asked: AccessLevel | undefined): (q: TQuad) => boolean {
+		if (!this.levels) return () => true;
+		const { ceiling, audience } = this.levels.bound();
+		const level = asked === undefined ? ceiling : seenAt(asked, ceiling);
+		const within = level === undefined ? () => true : (q: TQuad) => withinAccess(q.accessLevel, level);
+		if (audience === undefined) return within;
+		// A read reads the audience's records at the first private record it checks, so a read of public records skips them.
+		let members: Set<string> | undefined;
+		const posted = (q: TQuad) => {
+			members = members === undefined ? this.audienceMembers(audience) : members;
+			return members.has(subjectKey(q.namedGraph, q.subject));
+		};
+		return (q) => within(q) && visibleInAudience(q.accessLevel, audience, () => posted(q));
+	}
+
+	/** The records this store's own layer holds that are posted in `audience`, by their type and id: each record whose audience edge
+	 *  reaches it, and each record those own, transitively, as a Note owns its Body. */
+	private audienceMembers(audience: string): Set<string> {
+		return this.postedIn((target) => target === audience);
+	}
+
+	/** Refuses a unit that opens a private record of an audience: a part held at private that states opened or public, where an
+	 *  audience holds its record. */
+	protected assertOpensOutsideAudiences(parts: readonly { part: TPart; held: boolean }[]): void {
+		const opened = openedParts(parts, ({ part, held }) => (held ? this.heldLevelOf(part) : undefined));
+		if (opened.length === 0) return;
+		const posted = this.postedIn(() => true);
+		const inAudience = opened.find(({ held: { part } }) => posted.has(subjectKey(part.label, part.id)));
+		if (inAudience !== undefined) throw new Error(widenedInAudience(inAudience.held.part.label, inAudience.held.part.id, inAudience.level));
+	}
+
+	/** The records this store's own layer holds that are posted in an audience `posted` admits, by their type and id: each record
+	 *  whose audience edge reaches such an audience, and each record those own, transitively. */
+	private postedIn(posted: (audience: string) => boolean): Set<string> {
+		const members = new Set<string>();
+		const pending = [...this.quads.candidates({ predicate: LinkRelations.AUDIENCE.rel })]
+			.filter((q) => posted(String(q.object)))
+			.map((q) => ({ label: q.namedGraph, id: q.subject }));
+		for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+			const key = subjectKey(next.label, next.id);
+			if (members.has(key)) continue;
+			members.add(key);
+			const owning = this.declarations === undefined ? [] : ownedEdges(this.declarations(), next.label);
+			for (const q of this.quads.ofSubject(next.label, next.id))
+				if (q.objectType !== undefined && owning.includes(q.predicate)) pending.push({ label: String(q.objectType), id: String(q.object) });
+		}
+		return members;
+	}
+
+	/** Refuses the removal of a quad the caller may not write at, or of a record outside the caller's audience. Removing a fact
+	 *  is written into its subject, as adding one is. */
+	protected removable(quads: TQuad[]): TQuad[] {
+		this.assertWritesInAudience(quads.map((q) => ({ label: q.namedGraph, id: q.subject })));
+		return this.removableAtLevels(quads);
+	}
+
+	/** Refuses the removal of a quad at a level that the caller doesn't write. */
+	protected removableAtLevels(quads: TQuad[]): TQuad[] {
+		const bound = this.levels?.writeBound();
+		if (bound && !writesAtEveryLevel(bound)) for (const q of quads) if (q.accessLevel) writtenAt(q.accessLevel, undefined, bound);
+		return quads;
+	}
+
+	/** Refuses a write into a record of this layer outside the caller's audience. A caller confined to an audience writes that
+	 *  audience's records and records outside every other audience. A record that this layer doesn't hold yet is new, and the write
+	 *  proceeds. */
+	protected assertWritesInAudience(names: readonly TRecordName[]): void {
+		const audience = this.levels?.writeBound().audience;
+		if (audience === undefined) return;
+		const outside = this.firstOutside(names, audience);
+		if (outside !== undefined) throw new Error(outsideAudience(outside.label, outside.id, audience));
+	}
+
+	/** Returns the first of `names` outside `audience`, or undefined where each is in it: a private record of this layer that
+	 *  `audience` doesn't hold, or a record of this layer that another audience holds, at any level. */
+	private firstOutside(names: readonly TRecordName[], audience: string): TRecordName | undefined {
+		const distinct = new Map(names.map((name) => [subjectKey(name.label, name.id), name]));
+		let members: Set<string> | undefined;
+		let others: Set<string> | undefined;
+		for (const [key, name] of distinct) {
+			others = others === undefined ? this.postedIn((target) => target !== audience) : others;
+			if (others.has(key)) return name;
+			if (!this.holdsPrivate(name.label, name.id)) continue;
+			members = members === undefined ? this.audienceMembers(audience) : members;
+			if (!visibleInAudience(Access.private, audience, () => members?.has(key) === true)) return name;
+		}
+		return undefined;
+	}
+
+	/** Refuses a confined removal of `name` where a private record of this layer outside `audience` holds an edge to it. The refusal doesn't
+	 *  name that record, because the caller doesn't read it. The layer doesn't index quads by their object, so this reads each quad. */
+	protected assertHoldersInAudience(name: TRecordName, audience: string): void {
+		const holders: TRecordName[] = [];
+		for (const q of this.quads) if (q.objectType === name.label && q.object === name.id) holders.push({ label: q.namedGraph, id: q.subject });
+		if (this.firstOutside(holders, audience) !== undefined) throw new Error(heldOutsideAudience(name.label, name.id, audience));
+	}
+
+	/** Whether an edge `rel` of a record of `label` owns its target, as the type declares it. */
+	protected readonly ownsEdge = (label: string, rel: string): boolean => this.declarations?.().of(label)?.edges[rel]?.owns === true;
+
+	/** Whether this store's own layer holds a private quad of the record `label` `id`. */
+	private holdsPrivate(label: string, id: string): boolean {
+		for (const q of this.quads.ofSubject(label, id)) if (q.accessLevel === Access.private) return true;
+		return false;
+	}
+
+	protected localQuery(pattern: TQuadPattern): TQuad[] {
+		const seen = this.seen(undefined);
+		return [...this.quads.candidates(pattern)].filter((q) => matchesQuadPattern(q, pattern) && seen(q));
+	}
+}

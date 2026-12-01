@@ -1,0 +1,104 @@
+/**
+ * How the index shows a type's records: the layout it opens in, the tallies a card counts, and the calls each record offers. A
+ * stepper adds these to a type another package declares through a domain augmentation.
+ */
+import * as z from "zod";
+
+/** The layouts in which the index shows a type's records: rows of fields, a card for each record, or the cards threaded under the
+ *  records to which they reply. */
+export const INDEX_LAYOUTS = ["table", "cards", "thread"] as const;
+export const IndexLayoutSchema = z.enum(INDEX_LAYOUTS);
+export type TIndexLayout = z.infer<typeof IndexLayoutSchema>;
+/** The layout of a type's index where the type doesn't declare one. */
+/** The layouts of the index, by name. */
+export const INDEX_LAYOUT = IndexLayoutSchema.enum;
+export const DEFAULT_INDEX_LAYOUT: TIndexLayout = INDEX_LAYOUT.table;
+/** The most of a record's body a card shows, and the share it shows where the type doesn't state one. */
+export const MAX_CARD_PREVIEW_CHARS = 800;
+export const DEFAULT_CARD_PREVIEW_CHARS = 400;
+
+/** How the index shows a type's records (`THypermediaTopology.index`): the layout it opens in, the edges that thread a record under
+ *  another record of its type, the characters of a body a card shows, and the field each slot of a card's header takes. */
+export const IndexViewSchema = z
+	.object({
+		defaultLayout: IndexLayoutSchema.optional(),
+		threadEdges: z.array(z.string().min(1)).min(1).optional(),
+		bodyPreviewChars: z.number().int().positive().max(MAX_CARD_PREVIEW_CHARS).optional(),
+		cardSlots: z
+			.object({ actor: z.string().min(1).optional(), scope: z.string().min(1).optional(), headline: z.string().min(1).optional() })
+			.strict()
+			.optional(),
+	})
+	.strict();
+export type TIndexView = z.infer<typeof IndexViewSchema>;
+
+/** Who a tally's own record is attributed to: the key the caller proved (`ACTOR_BY_CALLER`), or the actor a stepper's resolver of
+ *  that name resolves from the caller (`IStepperConcerns.actorResolvers`). */
+export const ACTOR_BY_CALLER = "caller";
+
+/**
+ * The records of type `fromLabel` whose `edgeRel` edges reach a record, which a card counts: grouped by the values of
+ * `groupByProperty` where it names one, each group up to `MAX_TALLY_BUCKETS`. Where `actorEdgeRel` names the edge that attributes a
+ * record to its actor, the tally states the caller's own record, by the actor `actorBy` resolves from the verified caller. `actLink`
+ * and `undoLink` name the type's links that add and remove the caller's record: the act's open input takes `actValue`, or the group's
+ * value where the tally groups, and the undo's open input takes the caller's own record.
+ */
+export const IncomingTallySchema = /* @__PURE__ */ z
+	.object({
+		id: z.string().min(1),
+		fromLabel: z.string().min(1),
+		edgeRel: z.string().min(1),
+		includeSubProperties: z.boolean().optional(),
+		groupByProperty: z.string().min(1).optional(),
+		actorEdgeRel: z.string().min(1).optional(),
+		actorBy: z.string().min(1).optional(),
+		label: z.string().min(1),
+		glyph: z.string().min(1).max(4).optional(),
+		actLink: z.string().min(1).optional(),
+		/** The value the act link's open input takes, as a like's kind; a grouped tally's act takes its group's value. */
+		actValue: z.string().min(1).optional(),
+		undoLink: z.string().min(1).optional(),
+	})
+	.strict()
+	.refine((tally) => tally.actorEdgeRel === undefined || tally.actorBy !== undefined, {
+		message: `a tally that names the edge to its records' actor names actorBy: "${ACTOR_BY_CALLER}", or a resolver a stepper registers`,
+		path: ["actorBy"],
+	})
+	.refine((tally) => tally.actorBy === undefined || tally.actorEdgeRel !== undefined, {
+		message: "a tally that names actorBy names the edge to its records' actor in actorEdgeRel",
+		path: ["actorEdgeRel"],
+	})
+	.refine((tally) => tally.actLink === undefined || tally.actValue !== undefined || tally.groupByProperty !== undefined, {
+		message: "a tally that names actLink states the value its act sends in actValue, or groups by the value its act sends",
+		path: ["actValue"],
+	});
+export type TIncomingTally = z.infer<typeof IncomingTallySchema>;
+
+/** The types whose records a write beside a call changes what the call's results read back (`changedBy`). A client that shows those
+ *  results reads them again where actuality's stream reports a write of a record of one of the types. Absent means only the call's own
+ *  step changes them. */
+const ChangedBySchema = z.array(z.string().min(1)).readonly().optional();
+
+/** A call each record of a type offers: the step's method, and the parameter that takes the record by its id or the parameters
+ *  whose values the record's fields of the same names hold, what the call does, and the types whose writes change its results. */
+/** How a page runs a call a record offers: at once on a press (`direct`), with one field it fills in place (`inline`), or through the
+ *  step's form (`form`). A read whose inputs the record fills runs at once without stating it. */
+export const CALL_INVOKE = { direct: "direct", inline: "inline", form: "form" } as const;
+export const CallInvokeSchema = z.enum([CALL_INVOKE.direct, CALL_INVOKE.inline, CALL_INVOKE.form]);
+export type TCallInvoke = z.infer<typeof CallInvokeSchema>;
+
+/** What an offered call states beside its step: how a page runs it, and whether a record's card shows it first. */
+const CallPresentationFields = { invoke: CallInvokeSchema.optional(), primary: z.literal(true).optional() };
+
+export const OfferedCallSchema = z.union([
+	z.object({ method: z.string(), param: z.string(), summary: z.string(), changedBy: ChangedBySchema, ...CallPresentationFields }).strict(),
+	z.object({ method: z.string(), params: z.array(z.string()).readonly(), summary: z.string(), changedBy: ChangedBySchema, ...CallPresentationFields }).strict(),
+]);
+export type TOfferedCall = z.infer<typeof OfferedCallSchema>;
+
+/** What a stepper adds to a type another package declares (`IStepperConcerns.augment`): the type's links, its tallies, and how its
+ *  index shows it. Each is merged into the type's topology as actuality registers its domains. */
+export const DomainAugmentationSchema = /* @__PURE__ */ z
+	.object({ links: z.record(z.string(), OfferedCallSchema).optional(), incomingTallies: z.array(IncomingTallySchema).optional(), index: IndexViewSchema.optional() })
+	.strict();
+export type TDomainAugmentation = z.infer<typeof DomainAugmentationSchema>;

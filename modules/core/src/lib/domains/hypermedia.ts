@@ -1,47 +1,82 @@
 /**
  * Hypermedia concern catalog, canonical contract between server and SPA.
  *
- * Grounded in ActivityStreams / JSON-LD.  Derived entirely from getConcerns domains
- * with TDomainTopology: one declaration drives CRUD, JSON-LD context, and UI behaviour.
+ * Grounded in ActivityStreams / JSON-LD. Derived entirely from getConcerns domains with TDomainTopology: one declaration drives
+ * CRUD, JSON-LD context, and UI behaviour. This module holds the concern catalog and its builder, the queryable fields of a type,
+ * the type a JSON-LD context declares, the rel-to-field lookup, a record's title and the served JSON-LD context. It re-exports
+ * the modules that declare the parts these read.
  *
  * StepDiscovery (the show steps step) embeds a ConcernCatalog so any client (shu, MCP, ...)
  * receives machine-readable hypermedia metadata without a separate RPC call.
  */
 
 import * as z from "zod";
+import { RDFS_CLASS, RDF_PROPERTY, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
 import {
-	edgeRanges,
-	REL_CONTEXT,
-	LinkRelations,
 	BODY_LABEL,
-	getRelRange,
-	propertyIriOf,
-	propertyVocabOf,
-	isPersisted,
-	sortFieldOf,
-	type TPropertyDef,
-	type TRel,
-	type THypermediaTopology,
-	PersistedVertexSchema,
-	edgeRelOf,
+	DOMAIN_PERSISTED_TYPE,
 	declaredEdgeRel,
+	edgeRanges,
+	edgeRelOf,
+	GeneratedAtTimeTextSchema,
+	getRelRange,
+	HAIBUN_NS,
+	IncomingTallySchema,
+	IndexViewSchema,
+	isPersisted,
+	LinkRelations,
+	OfferedCallSchema,
+	PersistedVertexSchema,
+	propertyVocabOf,
+	REL_CONTEXT,
+	sortFieldOf,
+	topologyEdges,
+	type THypermediaTopology,
+	type TRecordNamespace,
+	type TRegisteredDomain,
+	type TRel,
 } from "./resources.js";
-import { ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
-import type { TSearchCondition } from "../steps/domains/quad-types.js";
-import { describedWithContract, type TContractSentences } from "../steps/domains/contract.js";
-import { textDigestOf } from "./body-digest.js";
+import { hypermediaDomainMap, refTargetOf } from "./domains.js";
+import { jsonSchemaFor } from "./json-schema-of.js";
+import { unwrap, unwrapToShape, zodTypeLabel } from "./zod-unwrap.js";
+import { ellipsize } from "./util.js";
+import { itemAt } from "./item-at.js";
+import { DEFAULT_SORT_ORDER, relOf, SORT_ORDER } from "./type-fields.js";
+import { QuerySurfaceSchema, REACHED_BY, type TQuerySurface, type TReachedBy } from "./query-surface.js";
+import { assertIndexView, assertTallies } from "./concern-tallies.js";
+import {
+	assertBoundPrefixes,
+	assertFieldsApartFromPrefixes,
+	assertFieldsNamed,
+	assertTagUnclaimed,
+	fieldTermOf,
+	STANDARD_NAMESPACES,
+	type THypermediaContext,
+} from "./context-terms.js";
+import {
+	DISPLAY_LABEL_EXPLICIT,
+	DISPLAY_LABEL_SHARED,
+	DISPLAY_LABEL_WEAK,
+	displayLabelOf,
+	linkedBodyContents,
+	MAX_DISPLAY_LABEL_LEN,
+	resolveDeclaredLabel,
+	resolveFromCandidates,
+	shortestBody,
+	type TDeclaredTitle,
+	titledByOf,
+	type TTitledBy,
+} from "./title-sources.js";
+import { endingOf, retentionOf, type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
 
-/** Resolve a property def to its rel, regardless of plain-string or object (content / term) form. */
-export function relOf(def: TPropertyDef): TRel {
-	return typeof def === "string" ? def : (def.rel as TRel);
-}
-
-/** Returns the field that states when each record of a type ended: the property its topology maps to prov:endedAtTime, else
- *  the time each record was generated. A type that doesn't declare an end holds entities, and an entity ends at its generation. */
-export function endFieldOf(topology: THypermediaTopology): string {
-	const ended = Object.entries(topology.properties).find(([, def]) => relOf(def) === LinkRelations.ENDED_AT_TIME.rel);
-	return ended === undefined ? LinkRelations.GENERATED_AT_TIME.rel : ended[0];
-}
+export * from "./type-fields.js";
+export { assertDeclaredEdge, holdsEdge, isVocabularyEdge, JSON_LD_KEYWORD, pointsThrough, QuerySurfaceSchema, REACHED_BY, reachedBy, type TQuerySurface } from "./query-surface.js";
+export { cardReadsOf, REPLIES_TALLY_LABEL, reachesItsType, tallyEdgesOf, tallyEdgesReaching, talliesOf, THREAD_ORDER, threadEdgesOf } from "./concern-tallies.js";
+export * from "./call-links.js";
+export * from "./counted-pages.js";
+export { declaredFieldIri, fieldTermOf, HypermediaContextSchema, iriIn, nameIn, namespacesOfType, type THypermediaContext, type TLinkedData } from "./context-terms.js";
+export { MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
+export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
 
 /** Schema field kinds that are queryable by their nature, bounded values a store can index and compare.
  *  A string is queryable only as a CONTEXT facet, never from its type. */
@@ -80,11 +115,6 @@ export function queryableFields(domain: { schema: z.ZodType | undefined; topolog
 	return [...out].sort();
 }
 
-/** The directions in which a read orders its records. */
-export const SORT_ORDER = { asc: "asc", desc: "desc" } as const;
-/** The direction a read of one type orders its records in where the read doesn't state one: descending, the latest first. */
-export const DEFAULT_SORT_ORDER = SORT_ORDER.desc;
-
 /** The fields a read of a persisted type may order its records by, which each store accepts and refuses another: its declared
  *  `sortColumns`, each field its schema types as a date, which places a record in time, the field it orders by where a read doesn't
  *  state one, and `generatedAtTime`, which every record states. A number or a flag that a filter compares is outside the set
@@ -93,25 +123,6 @@ export function sortableFields({ schema, topology }: { schema: z.ZodType | undef
 	const dated = Object.entries(schemaShape(schema)).flatMap(([field, zodField]) => (boundedPrimitiveKind(zodField) === DATE_KIND ? [field] : []));
 	const declared = Object.keys(topology.sortColumns === undefined ? {} : topology.sortColumns);
 	return [...new Set([...declared, ...dated, sortFieldOf(topology), LinkRelations.GENERATED_AT_TIME.rel])].sort();
-}
-
-/** The fields a store indexes for a persisted type: the id that names a record and its sort columns. A read that filters or orders
- *  by another field reads every record of the type. */
-export const indexedFields = (topology: THypermediaTopology): string[] => [
-	topology.id,
-	...Object.keys(topology.sortColumns === undefined ? {} : topology.sortColumns),
-	...Object.keys(topology.digests === undefined ? {} : topology.digests),
-];
-
-/** Returns filters with each filter of a digested text replaced by the filter of its digest. Throws for a comparison of a digested
- *  text other than equality, since its digest doesn't order the text. */
-export function digestedFilters(topology: THypermediaTopology, filters: readonly TSearchCondition[]): TSearchCondition[] {
-	return filters.map((filter) => {
-		const digest = topology.digests?.[filter.predicate];
-		if (digest === undefined) return filter;
-		if (filter.operator !== "eq") throw new Error(`${topology.persistedAs} indexes ${filter.predicate} by its digest, so a filter compares it with is, not ${filter.operator}`);
-		return { predicate: digest, operator: "eq", value: textDigestOf(String(filter.value)) };
-	});
 }
 
 /**
@@ -176,56 +187,6 @@ export function searchableFields(domain: { schema: z.ZodType | undefined; topolo
 	return searched.map(({ field }) => field).sort();
 }
 
-/**
- * The properties a type declares as facets: values that categorise a record, such as a folder, an account or a status.
- *
- * A facet is declared once, as a `context` rel, and is queryable by that declaration. A string is otherwise not
- * compared by a filter, since a string holds a body as readily as a word and a store indexes what it can compare. A
- * consumer maps these to whatever a comparison takes, and the declaration states what a facet is.
- */
-export function facetFields(topology: THypermediaTopology): string[] {
-	return Object.entries(topology.properties)
-		.filter(([, def]) => relOf(def) === LinkRelations.CONTEXT.rel)
-		.map(([field]) => field)
-		.sort();
-}
-
-/** How a reader reaches a property: a filter compares it, or a search reads its text. A property that isn't reached either way is
- *  held and shown, and a reader can't query it. */
-export const REACHED_BY = { filter: "filter", search: "search" } as const;
-type TReachedBy = (typeof REACHED_BY)[keyof typeof REACHED_BY];
-
-/**
- * What a type offers a reader: per property, the primitive that reaches it, and per relation its records point through,
- * the type at the other end.
- *
- * A reference read names a record and returns the records pointing at it, so a reader finding the messages a party sent
- * names the party and the relation a message points through, with the message type as the label. The relations and
- * their types are what that read takes.
- */
-export const QuerySurfaceSchema = z.object({
-	label: z.string(),
-	properties: z.record(z.string(), z.array(z.enum([REACHED_BY.filter, REACHED_BY.search]))),
-	references: z.record(z.string(), z.array(z.string()).min(1)),
-});
-export type TQuerySurface = z.infer<typeof QuerySurfaceSchema>;
-
-/** The properties one primitive reaches, from a type's surface. A refusal and an offer name the same fields, so the
- *  reader corrected by one is corrected against the list the other gave them. */
-export function reachedBy(surface: TQuerySurface, by: TReachedBy): string[] {
-	return Object.entries(surface.properties)
-		.filter(([, kinds]) => kinds.includes(by))
-		.map(([field]) => field)
-		.sort();
-}
-
-/** The relations a type's records point through, each with the type at the other end, as `relation (Type)`. */
-export function pointsThrough(surface: TQuerySurface): string[] {
-	return Object.entries(surface.references)
-		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([relation, ranges]) => `${relation} (${ranges.join(DOMAIN_UNION)})`);
-}
-
 /** Which primitive reaches each property of a type, and the type at which each of its relations points. A property reached two
  *  ways states both. */
 export function querySurface(domain: { schema: z.ZodType | undefined; topology: THypermediaTopology }): TQuerySurface {
@@ -238,28 +199,6 @@ export function querySurface(domain: { schema: z.ZodType | undefined; topology: 
 	return QuerySurfaceSchema.parse({ label: domain.topology.persistedAs, properties, references });
 }
 
-/** The character every JSON-LD keyword begins with, such as `@id` and `@type` (JSON-LD 1.1 §1.7). */
-export const JSON_LD_KEYWORD = "@";
-
-/** Whether an edge is a relation of the shared vocabulary that reaches an IRI, which a record of any type may state, as a typed
- *  link in a text states it. */
-export const isVocabularyEdge = (edge: string): boolean => getRelRange(edge) === "iri";
-
-/** Returns whether a record of the type `surface` describes can hold the edge: its type declares the edge, or the shared vocabulary
- *  holds it. A read of a record's edges reads only these relations. */
-export const holdsEdge = ({ references }: TQuerySurface, edge: string): boolean => edge in references || isVocabularyEdge(edge);
-
-/** Throws where a type's surface doesn't declare the edge a write states and the shared vocabulary doesn't hold it, so a record
- *  holds only the edges its type or the vocabulary declares. */
-export function assertDeclaredEdge(surface: TQuerySurface, edge: string): void {
-	if (holdsEdge(surface, edge)) return;
-	const { label, references } = surface;
-	const declared = Object.keys(references);
-	throw new Error(
-		`${label} doesn't declare the edge ${edge}, so a ${label} record doesn't hold it. Declare the edge in the type's topology, or write an edge it declares (${declared.length === 0 ? "it doesn't declare an edge" : declared.join(", ")}).`,
-	);
-}
-
 /** A rel's declared `rdfs:subPropertyOf` parent(s) (the canonical LinkRelations declaration), mapped to their term
  *  strings; undefined when the rel doesn't declare one. Mirrors the `subClassOf` lookup the type node emits, so a served
  *  JSON-LD context carries the genuine rel hierarchy (e.g. `schema:author rdfs:subPropertyOf hbn:inRoleOf`). */
@@ -269,35 +208,6 @@ function subPropertyOfRel(rel: string): string | string[] | undefined {
 	}
 	return undefined;
 }
-import { NAMESPACE, RDFS_CLASS, RDF_PROPERTY, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
-import {
-	DeclaredLevelsSchema,
-	INDEX_LAYOUT,
-	DOMAIN_PERSISTED_TYPE,
-	topologyEdges,
-	GeneratedAtTimeTextSchema,
-	HAIBUN_NS,
-	HAIBUN_PREFIX,
-	fieldIri,
-	OfferedCallSchema,
-	IndexViewSchema,
-	RESOURCE_LABEL,
-	isReplyEdge,
-	type TRecordNamespace,
-	type TRegisteredDomain,
-	IncomingTallySchema,
-	isSubPropertyOf,
-	type TIncomingTally,
-	CALL_INVOKE,
-	CallInvokeSchema,
-	type TCallInvoke,
-	HAS_BODY_EDGE,
-} from "./resources.js";
-import { DOMAIN_UNION, hypermediaDomainMap, refTargetOf } from "./domains.js";
-import { jsonSchemaFor } from "./json-schema-of.js";
-import { unwrap, unwrapToShape, zodTypeLabel } from "./zod-unwrap.js";
-import { ellipsize } from "./util.js";
-import { itemAt } from "./item-at.js";
 
 // ============================================================================
 // Schemas  (Zod → TypeScript, Zod → JSON Schema, single source of truth)
@@ -373,106 +283,6 @@ const HypermediaConcernSchema = z.object({
 	incomingTallies: z.array(IncomingTallySchema),
 });
 export type THypermediaConcern = z.infer<typeof HypermediaConcernSchema>;
-
-/** Returns whether the edge `edge` of the type `label` reaches a record of that type, under which a record of it threads. */
-/** Whether `edge` reaches a record of the type `label`: it names the type, or reaches a record of any type. */
-export const reachesItsType = (label: string, edge: Pick<TEdgeConcern, "targets">): boolean => edge.targets.includes(label) || edge.targets.includes(RESOURCE_LABEL);
-
-/** The order of a threaded type's page by thread, which a read names as its sort: each thread's records together, the threads
- *  ordered by the latest time among their records, newest first, and a thread's records by their own time, oldest first. */
-export const THREAD_ORDER = "lastReplyAt";
-
-/** Returns the edges that thread a record of `concern`'s type under another of its type: the edges its index declares, else each of its
- *  reply edges (`isReplyEdge`) that reaches a record of the type. */
-export function threadEdgesOf(concern: { label: string; index?: THypermediaConcern["index"]; edges: Readonly<Record<string, Pick<TEdgeConcern, "rel" | "targets">>> }): string[] {
-	const declared = concern.index?.threadEdges;
-	if (declared !== undefined) return [...declared];
-	return Object.entries(concern.edges).flatMap(([field, edge]) => (isReplyEdge(edge.rel) && reachesItsType(concern.label, edge) ? [field] : []));
-}
-
-/** The label of the tally of a type's replies, which the index counts where a type threads by a reply edge. */
-export const REPLIES_TALLY_LABEL = "Replies";
-
-/** Returns the edges of `from` that a tally over `tally.edgeRel` counts: each edge of that rel, and each of a rel below it where the
- *  tally counts sub-properties. */
-export function tallyEdgesOf(from: Pick<THypermediaConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel" | "includeSubProperties">): string[] {
-	return Object.entries(from.edges).flatMap(([field, edge]) =>
-		edge.rel === tally.edgeRel || (tally.includeSubProperties === true && isSubPropertyOf(edge.rel, tally.edgeRel)) ? [field] : [],
-	);
-}
-
-/** Returns the edges of `from` that a tally counts and that reach a record of the type `label`, so a count joins those edges alone. */
-export function tallyEdgesReaching(from: Pick<THypermediaConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel" | "includeSubProperties">, label: string): string[] {
-	return tallyEdgesOf(from, tally).filter((field) => {
-		const edge = from.edges[field];
-		return edge !== undefined && reachesItsType(label, edge);
-	});
-}
-
-/** Returns the tallies a card of `concern`'s type counts: the ones it declares, and a tally of the records of its type that thread
- *  under it for each rel of its thread edges that a declared tally of its type doesn't count. Thread edges of one rel take one tally,
- *  named by the first of them. */
-export function talliesOf(concern: Pick<THypermediaConcern, "label" | "edges" | "index" | "incomingTallies">): TIncomingTally[] {
-	const declared = concern.incomingTallies;
-	const counted = new Set(declared.filter(({ fromLabel }) => fromLabel === concern.label).flatMap((tally) => tallyEdgesOf(concern, tally)));
-	const threads = threadEdgesOf(concern);
-	const rels = new Set<string>();
-	const threading = Object.entries(concern.edges).flatMap(([field, edge]) => {
-		if (!threads.includes(field) || counted.has(field) || rels.has(edge.rel)) return [];
-		rels.add(edge.rel);
-		return [{ id: field, fromLabel: concern.label, edgeRel: edge.rel, label: isReplyEdge(edge.rel) ? REPLIES_TALLY_LABEL : field }];
-	});
-	return [...declared, ...threading];
-}
-
-/** Returns the types whose records a card of `concern`'s type reads: the type's own, the bodies its records hold, the records its tallies
- *  count, and the types whose changes its links state they follow. A change to a record of any of them changes a card. */
-export function cardReadsOf(concern: Pick<THypermediaConcern, "label" | "edges" | "index" | "incomingTallies" | "links">): string[] {
-	const bodies = Object.values(concern.edges).flatMap((edge) => (edge.rel === HAS_BODY_EDGE ? edge.targets : []));
-	const changing = Object.values(concern.links).flatMap((link) => (link.changedBy === undefined ? [] : link.changedBy));
-	return [...new Set([concern.label, ...bodies, ...talliesOf(concern).map(({ fromLabel }) => fromLabel), ...changing])];
-}
-
-/** Throws where a tally of `concern`'s type names a type, an edge or a property the catalog doesn't hold, a link the type doesn't
- *  offer, or an id another of its tallies holds, the replies `talliesOf` adds among them. */
-function assertTallies(concern: THypermediaConcern, persisted: Readonly<Record<string, THypermediaConcern>>): void {
-	const seen = new Set<string>();
-	for (const { id } of talliesOf(concern)) {
-		if (seen.has(id)) throw new Error(`the tally ${id} of ${concern.label} has the id of another of its tallies, or of the replies it threads by`);
-		seen.add(id);
-	}
-	for (const tally of concern.incomingTallies) {
-		const where = `the tally ${tally.id} of ${concern.label}`;
-		const from = persisted[tally.fromLabel];
-		if (from === undefined) throw new Error(`${where} counts ${tally.fromLabel} records, a type the catalog doesn't hold`);
-		if (tallyEdgesReaching(from, tally, concern.label).length === 0)
-			throw new Error(`${where} counts ${tally.fromLabel} records by ${tally.edgeRel}, and ${tally.fromLabel} doesn't declare an edge of it to ${concern.label}`);
-		if (tally.groupByProperty !== undefined && from.properties[tally.groupByProperty] === undefined)
-			throw new Error(`${where} groups by ${tally.groupByProperty}, which isn't a property of ${tally.fromLabel}`);
-		if (tally.actorEdgeRel !== undefined && tallyEdgesOf(from, { edgeRel: tally.actorEdgeRel }).length === 0)
-			throw new Error(`${where} names the actor edge ${tally.actorEdgeRel}, which ${tally.fromLabel} doesn't declare`);
-		const unoffered = [tally.actLink, tally.undoLink].filter((link): link is string => link !== undefined && concern.links[link] === undefined);
-		if (unoffered.length > 0) throw new Error(`${where} names the link ${unoffered.join(", ")}, which ${concern.label} doesn't offer`);
-	}
-}
-
-/** Throws where the index declaration of the type `label` names a thread edge or a card slot the type doesn't declare, a thread edge
- *  that doesn't reach a record of the type, or a thread default without a thread edge. */
-function assertIndexView(concern: Pick<THypermediaConcern, "label" | "domainKey" | "edges" | "properties" | "index">): void {
-	const { label, domainKey, index } = concern;
-	if (index === undefined) return;
-	for (const field of index.threadEdges === undefined ? [] : index.threadEdges) {
-		const edge = concern.edges[field];
-		if (edge === undefined) throw new Error(`persisted domain "${label}" (${domainKey}) threads by "${field}", which isn't one of its edges`);
-		if (!reachesItsType(label, edge))
-			throw new Error(`persisted domain "${label}" (${domainKey}) threads by "${field}", which reaches ${edge.targets.join(", ")} and not a ${label}`);
-	}
-	if (index.defaultLayout === INDEX_LAYOUT.thread && threadEdgesOf(concern).length === 0)
-		throw new Error(`persisted domain "${label}" (${domainKey}) opens its index as a thread, and doesn't have an edge that reaches a ${label}: declare one in index.threadEdges`);
-	for (const field of Object.values(index.cardSlots === undefined ? {} : index.cardSlots))
-		if (concern.properties[field] === undefined && concern.edges[field] === undefined)
-			throw new Error(`persisted domain "${label}" (${domainKey}) shows "${field}" on its cards, which isn't one of its properties or edges`);
-}
 
 /**
  * Reference-domain concern: a non-persisted composite whose `topology.ranges.id`
@@ -615,192 +425,6 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>):
 
 const IRI_TO_REL: Record<string, TRel> = Object.fromEntries(Object.entries(REL_CONTEXT).map(([rel, iri]) => [iri, rel as TRel]));
 
-/** A JSON-LD @context as a feature declares a type by one: each term's IRI, or its IRI with its type and range, the
- *  terms a reader filters by, and the level at which the type's records are stored. */
-export const HypermediaContextSchema = z.object({
-	"@context": z.record(z.string(), z.union([z.string(), z.object({ "@id": z.string(), "@type": z.string().optional(), range: z.string().optional() })])),
-	"@queryable": z.array(z.string()).optional(),
-	"@accessLevel": DeclaredLevelsSchema,
-	/** The declared types that don't share a record with this one (owl:disjointWith), for a case a standard vocabulary
-	 *  doesn't state. */
-	"@disjointWith": z.array(z.string().min(1)).optional(),
-});
-export type THypermediaContext = z.infer<typeof HypermediaContextSchema>;
-
-/** A JSON-LD node object: an optional `@context`, an optional `@id`/`@type`, and any number of term→value entries. THE
- *  one shape every linked-data projection in the system produces: a served vertex, a view's `summarizeForContext`, the
- *  chat pane manifest, the graph export, so they share this contract instead of each being `unknown`. The `@context`
- *  form reuses {@link THypermediaContext}'s, plus the string-URL and array forms a 1.1 processor accepts. */
-export type TLinkedData = {
-	"@context"?: THypermediaContext["@context"] | string | ReadonlyArray<THypermediaContext["@context"] | string>;
-	"@id"?: string;
-	"@type"?: string | string[];
-	[term: string]: unknown;
-};
-
-/**
- * The members a view holds, as the block a page carries states them.
- *
- * A view describes what a reader is looking at while they look at it. A store doesn't persist it, so it doesn't carry a vocabulary
- * type: a type states what a persisted resource is. It keeps its `@id`, since a reader of the block reads statements
- * about that subject, and every projection this system makes stays JSON-LD compatible. `items` holds the members, in the
- * order the view states for reading, and `totalItems` states how many the view holds.
- *
- * A collection built through `viewCollection` states its `name` and its count. A page's summary of a view states its
- * members under `items` and may state a name or a count. A page that carries fewer members states the page terms.
- */
-export const ViewCollectionSchema = z.looseObject({
-	"@id": z.string().min(1),
-	name: z.string().min(1).optional(),
-	items: z.array(z.unknown()),
-	totalItems: z.number().int().nonnegative().optional(),
-});
-export type TViewCollection = z.infer<typeof ViewCollectionSchema>;
-
-/** The terms a page of a view states beside the members it carries. `partOf` names the source view of the members.
- *  `next` holds the call that reads the members the page doesn't carry. */
-export const PAGE_TERMS = { partOf: "partOf", next: "next" } as const;
-
-/** A call a link names: the step it runs, by method, and the parameters it takes. A view's `next` is one, and so is the
- *  link a record offers to read it. */
-export const CallLinkSchema = z.object({
-	method: z.string(),
-	params: z.record(z.string(), z.unknown()).optional(),
-	/** What following the link does, where a reader is offered it: a link that states it is one a page offers as a control. */
-	summary: z.string().optional(),
-	/** How a page runs the call, where the call a record offers states it. */
-	invoke: CallInvokeSchema.optional(),
-	/** Whether a record's card shows the call first. */
-	primary: z.literal(true).optional(),
-});
-export type TCallLink = z.infer<typeof CallLinkSchema>;
-
-/** A link to a step that takes a record: the step's description as its summary, whether it reads or acts, the action a caller
- *  holds to call it, and whether it is a kaname step of the record's type, which a viewport shows first. */
-/** What a step a link names does: it reads, or it acts. */
-export const STEP_ASKS = { read: "read", act: "act" } as const;
-
-export const StepLinkSchema = CallLinkSchema.extend({
-	summary: z.string(),
-	asks: z.enum([STEP_ASKS.read, STEP_ASKS.act]),
-	capability: z.string(),
-	kaname: z.literal(true).optional(),
-});
-export type TStepLink = z.infer<typeof StepLinkSchema>;
-
-/** A step offered on a record: its verb phrase as a control's label, how many inputs remain to be filled, and an optional link relation. */
-export const RecordStepSchema = StepLinkSchema.extend({
-	verb: z.string().min(1),
-	unboundCount: z.number().int().nonnegative(),
-	rel: z.string().optional(),
-	invoke: CallInvokeSchema,
-	primary: z.literal(true).optional(),
-});
-export type TRecordStep = z.infer<typeof RecordStepSchema>;
-
-/**
- * Returns how a page runs a step a record offers: a read whose inputs the record fills runs at once, and a call states it runs at
- * once (`direct`) where the record fills its inputs, or with one field in place (`inline`) where one input remains. Another call
- * opens its step's form. Throws where a call states a way its step's inputs don't fit, since a page wouldn't run it as stated.
- */
-export function invokeOf(step: Pick<TRecordStep, "method" | "asks" | "unboundCount">, stated: TCallInvoke | undefined): TCallInvoke {
-	if (stated === CALL_INVOKE.direct && step.unboundCount !== 0)
-		throw new Error(`a call to ${step.method} states it runs at once, and ${step.unboundCount} of its inputs remain for a reader to fill`);
-	if (stated === CALL_INVOKE.inline && step.unboundCount !== 1)
-		throw new Error(`a call to ${step.method} states a reader fills its one input in place, and ${step.unboundCount} of its inputs remain`);
-	if (stated !== undefined) return stated;
-	return step.asks === STEP_ASKS.read && step.unboundCount === 0 ? CALL_INVOKE.direct : CALL_INVOKE.form;
-}
-
-/** Returns the link to a step, from what its declaration states, with `params` naming the record it takes. */
-export const stepLinkOf = (
-	step: { method: string; description: string; read: boolean; capability: string; kaname: boolean; contract?: TContractSentences },
-	params?: Record<string, unknown>,
-): TStepLink => ({
-	method: step.method,
-	...(params === undefined ? {} : { params }),
-	summary: describedWithContract(step),
-	asks: step.read ? STEP_ASKS.read : STEP_ASKS.act,
-	capability: step.capability,
-	...(step.kaname ? { kaname: true } : {}),
-});
-
-/**
- * The fields that hold a read's count: how many records it found, and whether it stopped at a ceiling rather than
- * reaching the end.
- *
- * Counting every record of a type is work that grows with the records, so a read counts to a ceiling and stops. A total
- * that stopped there is a floor, and a total that reached the end is exact. Stating both apart lets a reader say "more
- * than this" and ask again another way, where a bare number reads as a count without a source.
- */
-export const CountedFields = { total: z.number().int().nonnegative(), saturated: z.boolean() };
-export const CountedSchema = z.object(CountedFields);
-export type TCounted = z.infer<typeof CountedSchema>;
-
-/** A count that reached the end of what it counted, so the total is exact. */
-export const counted = (total: number): TCounted => ({ total, saturated: false });
-
-/** A count read against the ceiling it was allowed. Reaching the ceiling states a floor rather than a total. */
-export const countedTo = (total: number, ceiling: number): TCounted => ({ total, saturated: total >= ceiling });
-
-/** A count as a reader is told it: "or more" where the count stopped at its ceiling, since a stopped count is a floor. */
-export const statedTotal = ({ total, saturated }: TCounted): string => (saturated ? `${total} or more` : String(total));
-
-/** The most rows a store returns for one page read. A store reads each page in one statement. The largest page a client
- *  reads is a run's window of 10,000 records of one type. A client reads a longer span as several pages. */
-export const MAX_PAGE_ROWS = 10_000;
-
-/** Returns `limit` where it is a whole number from 1 to `MAX_PAGE_ROWS`. Throws an error that names `method` otherwise, so
- *  a store doesn't return a shorter page than its caller requested. */
-export function pageLimit(method: string, limit: number): number {
-	if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_ROWS)
-		throw new Error(`${method} rejects a limit of ${limit} rows: a page holds 1 to ${MAX_PAGE_ROWS} rows. A client reads a longer span as several pages.`);
-	return limit;
-}
-
-/** The most records a count reaches. A count that reaches it states a floor and `saturated`. Every store counts to this
- *  ceiling, so a page states one count whichever store returns it. */
-export const COUNT_CEILING = 1_000;
-
-/** A page of records with the count of the read that returned it. */
-export type TCountedPage<T> = { vertices: readonly T[] } & TCounted;
-
-/** Where a paged read starts: at an offset, or after an id of one type in the order of its ids, ascending. A keyset start reads
- *  each later page after the id `cursorOf` returns for the last record of the page before. The empty id starts at the first record. */
-export type TPageStart<T> = { offset: number } | { after: string; cursorOf: (row: T) => string };
-
-/** Reads `count` records from `start` in pages of at most `size` records, in order: `readPage` reads `limit` records from where
- *  each page starts. Stops at the first page shorter than its limit, which is the end of the data. Returns the records with the
- *  last page's count. A keyset read states the same order on every page, so a record written or removed between two pages
- *  doesn't move another past the read. */
-export async function readInPages<T, S extends { offset: number } | { after: string }>(
-	readPage: (at: S, limit: number) => Promise<TCountedPage<T>>,
-	start: S & TPageStart<T>,
-	count: number,
-	size: number,
-): Promise<{ vertices: T[] } & TCounted> {
-	pageLimit("readInPages", size);
-	const vertices: T[] = [];
-	let last = counted(0);
-	let at = start;
-	while (vertices.length < count) {
-		const limit = Math.min(size, count - vertices.length);
-		const page = await readPage(at, limit);
-		vertices.push(...page.vertices);
-		last = { total: page.total, saturated: page.saturated };
-		if (page.vertices.length < limit) break;
-		at = "cursorOf" in at ? { ...at, after: at.cursorOf(itemAt(page.vertices, page.vertices.length - 1)) } : { ...at, offset: at.offset + limit };
-	}
-	return { vertices, ...last };
-}
-
-/** A view's members, validated as the block is built, so every view states them the one way. `totalItems` counts the
- *  members given, unless the view states that it holds more. */
-export function viewCollection(states: { id: string; name: string; items: ReadonlyArray<unknown>; totalItems?: number; stated?: Record<string, unknown> }): TViewCollection {
-	const { id, name, items, totalItems, stated } = states;
-	return ViewCollectionSchema.parse({ ...stated, "@id": id, name, items: [...items], totalItems: totalItems ?? items.length });
-}
-
 /** Type hint (xsd / primitive) → {zod, sql}. Defaults to string/TEXT. A bundler keeps an object with computed keys, so it is
  *  built by a pure call, which a bundle that doesn't read it leaves out. */
 const TYPE_KINDS: Record<string, { zod: () => z.ZodType; sql: string }> = /* @__PURE__ */ (() => ({
@@ -886,58 +510,6 @@ export function hypermediaDomainFromContext(domainName: string, doc: THypermedia
 	return { topology, schema: PersistedVertexSchema.extend(fields).strict() };
 }
 
-// ============================================================================
-// Resource rels, rel-to-field lookups per persisted type
-// ============================================================================
-
-/** Rel-to-field lookup for resource types. Derived from topology at runtime. */
-export type ResourceRels = {
-	types: string[];
-	field(type: string, rel: string): string | undefined;
-	idField(type: string): string;
-	createdField(type: string): string;
-	nameField(type: string): string | undefined;
-	contentField(type: string): string | undefined;
-	/** The property or edge that titles this type, where it declares one. */
-	titledBy(type: string): TTitledBy | undefined;
-	/** Whether the type records actuality itself (`topology.instrumentation`). */
-	instrumentation(type: string): boolean;
-	/** The fields a store counts the type's removed records by (`topology.countedBy`), empty where it doesn't declare them.
-	 *  Throws for a type that isn't declared. */
-	countedBy(type: string): readonly string[];
-	/** The days a store keeps ended records of the type by `actionStatus` (`topology.retention`), or undefined where it doesn't declare them. */
-	retention(type: string): Readonly<Record<string, number>> | undefined;
-	/** The sets of properties that two of the type's records don't share (`topology.unique`), empty where it doesn't declare one. */
-	uniqueFields(type: string): readonly (readonly string[])[];
-	/** The fields a start-up writes in a record of an instrumentation type that an interrupted actuality left without an end,
-	 *  or undefined where the type doesn't state an end. */
-	ending(type: string): TEnding | undefined;
-	fields(type: string): Record<string, string>;
-	schema(type: string): z.ZodType;
-};
-
-/** What a start-up writes in a record that an interrupted actuality left without an end: the time it ended, the status that
- *  states it was interrupted, the start-up step that ended it, and the time of writing where the type states one. `actuality`
- *  is the field that names the record's actuality, by the id `actualityFeatureOf` returns. */
-export type TEnding = { end: string; status: string; endedBy: string; actuality: string; recordedAt?: string };
-
-/** Returns the ending of an instrumentation type that maps a property to `prov:endedAtTime`, or undefined where it doesn't
- *  map one. Throws where it doesn't also state its status, the step that ended it and its actuality, since a start-up ends
- *  a record an interrupted actuality left open by those fields. */
-function endingOf(type: string, topology: THypermediaTopology, fieldByRel: (rel: string) => string | undefined): TEnding | undefined {
-	const end = fieldByRel(LinkRelations.ENDED_AT_TIME.rel);
-	if (!topology.instrumentation || end === undefined) return undefined;
-	const status = fieldByRel(LinkRelations.ACTION_STATUS.rel);
-	const endedBy = fieldByRel(LinkRelations.WAS_ENDED_BY.rel);
-	const actuality = topology.properties[ACTUALITY_FIELD] === undefined ? undefined : ACTUALITY_FIELD;
-	if (status === undefined || endedBy === undefined || actuality === undefined)
-		throw new Error(
-			`${type} states its end in ${end}, and doesn't map a property to each of ${LinkRelations.ACTION_STATUS.rel}, ${LinkRelations.WAS_ENDED_BY.rel} and ${ACTUALITY_FIELD}. A start-up ends a record that an interrupted actuality left open by its status, the step that ended it and its actuality; declare the three`,
-		);
-	const recordedAt = fieldByRel(LinkRelations.RECORDED_AT_TIME.rel);
-	return { end, status, endedBy, actuality, ...(recordedAt === undefined ? {} : { recordedAt }) };
-}
-
 /** Returns `fields`, which `type` declares in `topology.countedBy`. Throws where the type isn't instrumentation, since a
  *  store removes only instrumentation records past its retention, or where a field isn't one a read compares, since a
  *  density reads the counts by its group and filter fields. */
@@ -949,38 +521,6 @@ function countedFields(type: string, schema: z.ZodType | undefined, topology: TH
 	if (uncompared.length > 0)
 		throw new Error(`${type} is counted by ${uncompared.join(", ")}, which a read doesn't compare; count it by its queryable fields: ${queryable.join(", ")}`);
 	return fields;
-}
-
-/** Returns the retention `type` declares by its status field `status`. Throws where the field doesn't state its values as an enum,
- *  where a key isn't one of those values, and where a number of days isn't a whole number above 0, since a store removes the records
- *  of each status the retention names after its days. */
-function retentionOf(type: string, schema: z.ZodType, status: string, retention: Readonly<Record<string, number>>): Readonly<Record<string, number>> {
-	const field = unwrapToShape(schema)?.[status];
-	const inner = field === undefined ? undefined : unwrap(field).inner;
-	if (!(inner instanceof z.ZodEnum))
-		throw new Error(`${type} declares retention by ${status}, and its schema doesn't state the values of ${status} as an enum; state them with z.enum`);
-	const values: readonly unknown[] = inner.options;
-	const unheld = Object.keys(retention).filter((key) => !values.includes(key));
-	if (unheld.length > 0) throw new Error(`${type} declares retention for ${unheld.join(", ")}, which ${status} doesn't hold; name one of ${values.join(", ")}`);
-	const unwhole = Object.entries(retention).filter(([, days]) => !Number.isInteger(days) || days < 1);
-	if (unwhole.length > 0)
-		throw new Error(`${type} declares retention of ${unwhole.map(([key, days]) => `${days} days for ${key}`).join(", ")}; state the days as a whole number above 0`);
-	return retention;
-}
-
-/** Returns the sets of properties `type` declares unique. Throws for an empty set or a field its topology doesn't declare as a
- *  property, since a store compares the values a record's properties hold. */
-export function uniqueFieldsOf(type: string, topology: THypermediaTopology): readonly (readonly string[])[] {
-	const sets = topology.unique === undefined ? [] : topology.unique;
-	for (const fields of sets) {
-		const undeclared = fields.filter((field) => topology.properties[field] === undefined);
-		if (fields.length === 0) throw new Error(`${type} declares an empty unique set; a unique set names one or more of the type's properties`);
-		if (undeclared.length > 0)
-			throw new Error(
-				`${type} declares [${fields.join(", ")}] unique, and ${undeclared.join(", ")} isn't one of its properties; declare it in properties or remove it from the set`,
-			);
-	}
-	return sets;
 }
 
 /** Build ResourceRels from world.domains concern metadata. */
@@ -1088,105 +628,6 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 }
 
 /**
- * Property rels searched to derive an individual's display label, split by strength.
- * HEADLINE rels (LABEL, NAME, CONTENT) are the node's own title, returned bare. LABEL
- * (rdfs:label) is first: the explicit, type-agnostic display label any resource may carry
- * it applies where the AS `name` doesn't (a Principal/DID, a cross-vocab node) and an
- * explicit label deliberately overrides the entity's name. WEAK rels (seqPath, schemaObject,
- * context) are provenance pointers, returned prefixed (`field: value`) since the value alone
- * isn't self-describing: they only label a node that doesn't have a better title. `composeDisplayLabel`
- * slots the linked-body preview BETWEEN them: a body-backed node (e.g. a Note with a
- * seqPath) is titled by its body, never by its seqPath. Shared by every cluster producer so
- * priorities can't drift.
- */
-/** rdfs:label alone: the reader's explicit display label, which outranks even the type's own declared labeling property. */
-const DISPLAY_LABEL_EXPLICIT: ReadonlyArray<{ rel: string; bare: boolean }> = [{ rel: LinkRelations.LABEL.rel, bare: true }];
-/** The cross-domain title rels every domain shares, resolved when a type doesn't designate a labeling property of its own. */
-const DISPLAY_LABEL_SHARED: ReadonlyArray<{ rel: string; bare: boolean }> = [
-	{ rel: LinkRelations.NAME.rel, bare: true },
-	{ rel: LinkRelations.CONTENT.rel, bare: true },
-];
-/** The rels whose field value titles a record. composeDisplayLabel reads them in this order. */
-export const TITLE_RELS: readonly string[] = [...DISPLAY_LABEL_EXPLICIT, ...DISPLAY_LABEL_SHARED].map(({ rel }) => rel);
-const DISPLAY_LABEL_WEAK: ReadonlyArray<{ rel: string; bare: boolean }> = [
-	{ rel: LinkRelations.SEQ_PATH.rel, bare: false },
-	{ rel: LinkRelations.SCHEMA_OBJECT.rel, bare: false },
-	{ rel: LinkRelations.CONTEXT.rel, bare: false },
-];
-/**
- * Whether a declared label resolves THROUGH the property, to the label of the individual it points at, rather than
- * reading the property's own value. The rel's declared range determines it, so a type states only WHICH property titles it,
- * never how that property resolves.
- */
-/** What titles a type: the property or edge it declares (`topology.displayLabel`), and whether it is an edge, which
- *  titles it by the record at which it points. */
-export type TTitledBy = { key: string; through: boolean };
-
-/** Returns the property or edge that titles a type's records: the one the type declares (`topology.displayLabel`), else the
- *  property it declares as its name (`as:name`), such as an email's subject. Each other type is titled record by record. */
-export function titledByOf({ displayLabel, edges, properties }: Pick<THypermediaTopology, "displayLabel" | "edges" | "properties">): TTitledBy | undefined {
-	if (displayLabel !== undefined) return { key: displayLabel, through: edges?.[displayLabel] !== undefined };
-	const named = Object.entries(properties).find(([, def]) => relOf(def) === LinkRelations.NAME.rel)?.[0];
-	return named === undefined ? undefined : { key: named, through: false };
-}
-
-/** The field that titles a type's records, as a concern of the catalog states it, where the type has one. */
-const displayLabelOf = (topology: THypermediaTopology): { displayLabel?: string } => {
-	const title = titledByOf(topology);
-	return title === undefined ? {} : { displayLabel: title.key };
-};
-
-/** A title as a type declares it for one record: for an edge, the title of the record it points at, where it points at one. */
-export type TDeclaredTitle = TTitledBy & { linkedLabel?: string };
-
-/** A value as a title: text or a number as it is, a list as its members. */
-function titleOfValue(value: unknown): string | undefined {
-	if (typeof value === "string") return value.trim() || undefined;
-	if (typeof value === "number" || typeof value === "boolean") return String(value);
-	if (Array.isArray(value))
-		return (
-			value
-				.map(titleOfValue)
-				.filter((member) => member !== undefined)
-				.join(", ") || undefined
-		);
-	return undefined;
-}
-
-/** Maximum length for a display label (bytes/chars). Truncated values are suffixed with an ellipsis. */
-export const MAX_DISPLAY_LABEL_LEN = 80;
-
-function resolveFromCandidates(
-	rels: Record<string, string> | undefined,
-	getProperty: (field: string) => unknown,
-	candidates: ReadonlyArray<{ rel: string; bare: boolean }>,
-): string | undefined {
-	if (!rels) return undefined;
-	const fieldByRel = new Map<string, string>();
-	for (const [field, rel] of Object.entries(rels)) {
-		if (!fieldByRel.has(rel)) fieldByRel.set(rel, field);
-	}
-	for (const candidate of candidates) {
-		const field = fieldByRel.get(candidate.rel);
-		if (!field) continue;
-		const value = getProperty(field);
-		if (value === undefined || value === null || value === "") continue;
-		return candidate.bare ? String(value) : `${field}: ${String(value)}`;
-	}
-	return undefined;
-}
-
-/** Shortest non-empty trimmed string: the concise linked-body summary, not a large signed or encoded blob. */
-function shortestBody(values: ReadonlyArray<string | null | undefined>): string | undefined {
-	let best: string | undefined;
-	for (const v of values) {
-		const s = typeof v === "string" ? v.trim() : "";
-		if (s && (best === undefined || s.length < best.length)) best = s;
-	}
-	return best;
-}
-
-/**
  * The single rule for a node's display label, used by every cluster producer (quad
  * stores and the live-snapshot merge) so a node's title can never differ between
  * views. Priority: the reader's explicit rdfs:label → the type's own declared labeling
@@ -1227,34 +668,6 @@ export function composeTitle(args: TTitleSource): string {
 	const body = headline ? undefined : shortestBody(args.bodyContents ?? []);
 	const weak = headline || body ? undefined : resolveFromCandidates(args.rels, args.getProperty, DISPLAY_LABEL_WEAK);
 	return (headline ?? body ?? weak ?? args.id).trim();
-}
-
-/** The type's declared title resolved to text: the title of the record its edge points at, else its property's value. */
-function resolveDeclaredLabel(args: { getProperty: (field: string) => unknown; displayLabel?: TDeclaredTitle }): string | undefined {
-	const declared = args.displayLabel;
-	if (!declared) return undefined;
-	if (declared.through) return declared.linkedLabel?.trim() || undefined;
-	return titleOfValue(args.getProperty(declared.key));
-}
-
-/**
- * Contents of a subject's linked Body sub-resources, gathered from quads already in
- * memory: for each `hasBody` edge (object typed as the body label) look up that body's
- * content via `contentOfBody`. Feeds `composeDisplayLabel` where the preview must come
- * from quads rather than a server-side index.
- */
-function linkedBodyContents(
-	subjectQuads: ReadonlyArray<{ object: unknown; objectType?: string }>,
-	contentOfBody: (bodySubject: string) => string | undefined,
-	bodyLabel: string,
-): string[] {
-	const out: string[] = [];
-	for (const q of subjectQuads) {
-		if (q.objectType !== bodyLabel || typeof q.object !== "string") continue;
-		const c = contentOfBody(q.object);
-		if (typeof c === "string" && c.length > 0) out.push(c);
-	}
-	return out;
 }
 
 type LabelQuad = { predicate: string; object: unknown; objectType?: string };
@@ -1311,135 +724,6 @@ function linkRelFromSemantic(rel: string): "item" | "filter" | "select" {
 	if (range === "iri") return "item";
 	if (range === "container") return "select";
 	return "filter";
-}
-
-/** Throws where a schema field isn't a property or an edge of the topology. The store holds such a field and serves it
- *  without a term. */
-function assertFieldsNamed(label: string, domainKey: string, topology: THypermediaTopology, fields: string[]): void {
-	const unnamed = fields.filter((field) => topology.properties[field] === undefined && topology.edges?.[field] === undefined);
-	if (unnamed.length > 0)
-		throw new Error(
-			`persisted domain "${label}" (${domainKey}) has schema fields that its topology doesn't name: ${unnamed.join(", ")}. Map each field to its relation in topology.properties or topology.edges, or remove it from the schema`,
-		);
-}
-
-/** Refuses a field named as a prefix the served context binds for the type, since the field's term would replace the prefix's
- *  namespace and every term of the prefix would then expand wrongly. */
-function assertFieldsApartFromPrefixes(label: string, domainKey: string, topology: THypermediaTopology, fields: string[]): void {
-	const prefixes = namespacesOfType(topology);
-	const named = fields.filter((field) => prefixes[field] !== undefined);
-	if (named.length > 0)
-		throw new Error(
-			`persisted domain "${label}" (${domainKey}) names its fields ${named.join(", ")} as prefixes the served context binds, so each field's term would replace its prefix's namespace. Rename each field`,
-		);
-}
-
-/** Each relation by its rel and by the local name of its IRI. A rel takes precedence over another relation's local name. */
-const RELATION_BY_NAME: ReadonlyMap<string, { rel: string; uri: string }> = new Map([
-	...Object.values(LinkRelations).map((relation) => [relation.uri.slice(relation.uri.indexOf(":") + 1), relation] as const),
-	...Object.values(LinkRelations).map((relation) => [relation.rel, relation] as const),
-]);
-
-/** Throws where a property maps to `tag` and a relation's rel or IRI local name is the property's name. `tag` states only
- *  that a record carries a value, and the named relation states what the value is. */
-function assertTagUnclaimed(label: string, domainKey: string, topology: THypermediaTopology): void {
-	for (const [field, def] of Object.entries(topology.properties)) {
-		const named = RELATION_BY_NAME.get(field);
-		if (relOf(def) === LinkRelations.TAG.rel && named !== undefined && named.rel !== LinkRelations.TAG.rel)
-			throw new Error(
-				`persisted domain "${label}" (${domainKey}) maps property "${field}" to "${LinkRelations.TAG.rel}", and the relation "${named.rel}" (${named.uri}) is named for it. Map "${field}" to "${named.rel}"`,
-			);
-	}
-}
-
-/** The CURIE prefix a term names, or "" for a bare local name or an absolute IRI (these don't bind a vocabulary). */
-function curiePrefix(term: string): string {
-	if (term.startsWith("http://") || term.startsWith("https://")) return "";
-	const colon = term.indexOf(":");
-	return colon > 0 ? term.slice(0, colon) : "";
-}
-
-/**
- * A type may not claim a term in a vocabulary it has not bound. Every CURIE a topology uses: its class (`type`), the
- * classes it states it is a kind of (`subClassOf`), and the genuine IRIs its properties/edges declare, must resolve
- * through a prefix core binds (STANDARD_NAMESPACES + hbn) or one the type declares itself (`topology.namespaces`).
- *
- * Unbound, the prefix still serves: `getJsonLdContext` emits the term and the reader's JSON-LD doesn't resolve it to an IRI:
- * a claim about a standard that a processor can't follow, and the served context doesn't report it. The rel checks beside this one already
- * hold a type to its own vocabulary; this holds it to the standards it names.
- */
-function assertBoundPrefixes(label: string, domainKey: string, topology: THypermediaTopology): void {
-	const bound = new Set([...Object.keys(STANDARD_NAMESPACES), "hbn", ...(topology.namespaces === undefined ? [] : Object.keys(topology.namespaces))]);
-	const claims: Array<[string, string]> = [];
-	if (topology.type) claims.push(["type", topology.type]);
-	if (topology.subClassOf !== undefined) for (const superClass of [topology.subClassOf].flat()) claims.push(["subClassOf", superClass]);
-	for (const [field, def] of Object.entries(topology.properties)) {
-		const iri = propertyIriOf(def);
-		if (iri) claims.push([`property "${field}"`, iri]);
-	}
-	for (const [edgeField, edgeDef] of topology.edges === undefined ? [] : Object.entries(topology.edges)) {
-		if (edgeDef.iri) claims.push([`edge "${edgeField}"`, edgeDef.iri]);
-	}
-	for (const [where, term] of claims) {
-		const prefix = curiePrefix(term);
-		if (prefix && !bound.has(prefix))
-			throw new Error(
-				`persisted domain "${label}" (${domainKey}) ${where} names "${term}", but the "${prefix}:" vocabulary is not bound, declare it in topology.namespaces so the served @context resolves it`,
-			);
-	}
-}
-
-/** The vocabularies core itself binds: the standards every domain may name, without declaring them. A consumer's own
- *  prefixes are NOT here: each domain declares those in `topology.namespaces`. ONE source, so what is served and what
- *  `assertBoundPrefixes` accepts cannot drift: a prefix that resolves in the context is exactly one a type may use. */
-const SERVED_PREFIXES = ["as", "foaf", "dcterms", "prov", "sec", "did", "sosa", "schema", "oa", "skos", "cito", "earl", "ptr", "ldp", "otel", "rdf", "rdfs", "owl"] as const;
-/** Each prefix's namespace, as the served context binds it. */
-const namespacesOf = (prefixes: readonly (keyof typeof NAMESPACE)[]): Record<string, string> => Object.fromEntries(prefixes.map((prefix) => [prefix, NAMESPACE[prefix]]));
-// A pure call, so a page that doesn't serve a context leaves the namespaces out of its bundle.
-const STANDARD_NAMESPACES = /* @__PURE__ */ namespacesOf(SERVED_PREFIXES);
-
-/** Returns the term of a type's field or edge, as the served context names it: the standard term the field declares, or the
- *  term `fieldIri` gives it. Throws where the type doesn't declare the field. */
-export function fieldTermOf(topology: THypermediaTopology, field: string): string {
-	const property = topology.properties[field];
-	if (property !== undefined) return fieldIri(topology, field, relOf(property), propertyIriOf(property));
-	const edge = topologyEdges(topology)[field];
-	if (edge === undefined) throw new Error(`${topology.persistedAs} doesn't declare the field ${field}. Name a field its topology declares.`);
-	return fieldIri(topology, field, edgeRelOf(field, edge), edge.iri);
-}
-
-/** Returns the namespaces the terms of a type expand through, as the served context binds them: the standards core binds,
- *  haibun's own, and the type's. */
-export const namespacesOfType = (topology: Pick<THypermediaTopology, "namespaces">): Record<string, string> => ({
-	...STANDARD_NAMESPACES,
-	[HAIBUN_PREFIX]: HAIBUN_NS,
-	...topology.namespaces,
-});
-
-const CURIE = /^([A-Za-z][\w-]*):(?!\/\/)(.+)$/;
-const ABSOLUTE_IRI = /^[a-z][a-z\d+.-]*:\/\//i;
-
-/** Returns the IRI a term names: an absolute IRI as itself, a CURIE through the context's prefixes, and a bare name in the
- *  haibun namespace. Throws where a CURIE's prefix isn't bound in the context. */
-export function iriIn(context: Record<string, unknown>, term: string): string {
-	if (ABSOLUTE_IRI.test(term)) return term;
-	const curie = CURIE.exec(term);
-	const [prefix, local] = curie === null ? [HAIBUN_PREFIX, term] : [curie[1], curie[2]];
-	const namespace = prefix === undefined ? undefined : context[prefix];
-	if (typeof namespace !== "string") throw new Error(`the prefix ${prefix} of ${term} isn't bound in the served @context. Declare it in the type's \`namespaces\`.`);
-	return `${namespace}${local}`;
-}
-
-/** Returns the IRI of a type's field or edge: its term, expanded through the namespaces the served context binds for the type. */
-export const declaredFieldIri = (topology: THypermediaTopology, field: string): string => iriIn(namespacesOfType(topology), fieldTermOf(topology, field));
-
-/** Returns the name an IRI has in the context, the inverse of `iriIn`: a term of the haibun namespace by its bare name, a term of a
- *  namespace a prefix binds as a CURIE of the longest such namespace, and any other IRI as itself. */
-export function nameIn(context: Record<string, unknown>, iri: string): string {
-	const namespaces = Object.entries(context).filter((bound): bound is [string, string] => typeof bound[1] === "string" && /[#/]$/.test(bound[1]) && iri.startsWith(bound[1]));
-	const [prefix, namespace] = namespaces.reduce<[string, string] | [undefined, ""]>((longest, bound) => (bound[1].length > longest[1].length ? bound : longest), [undefined, ""]);
-	if (prefix === undefined || iri.length === namespace.length) return iri;
-	return prefix === HAIBUN_PREFIX ? iri.slice(namespace.length) : `${prefix}:${iri.slice(namespace.length)}`;
 }
 
 /** A JSON-LD context document: its term map, and the class and property nodes it states. */
