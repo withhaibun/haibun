@@ -283,8 +283,8 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const branch =
 			place === undefined || !place.hasChildren
 				? nothing
-				: html`<button type="button" data-testid="${SHU_TEST_IDS.CARD.BRANCH}-${model.address.id}" aria-expanded=${!place.collapsed} @click=${this.#toggleBranch}>
-						${place.collapsed ? "▸" : "▾"} ${place.descendantCount} ${place.descendantCount === 1 ? "reply" : "replies"}${place.collapsed ? " hidden" : ""}
+				: html`<button type="button" class="shu-disclosure-marker" data-testid="${SHU_TEST_IDS.CARD.BRANCH}-${model.address.id}" aria-expanded=${!place.collapsed} @click=${this.#toggleBranch}>
+						${place.descendantCount} ${place.descendantCount === 1 ? "reply" : "replies"}${place.collapsed ? " hidden" : ""}
 					</button>`;
 		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;
 		// A selected card offers the record's calls beside its counts, as its column does.

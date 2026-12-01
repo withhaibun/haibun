@@ -88,8 +88,8 @@ describe("the graph view's head", () => {
 			const head = document.createElement("div");
 			render(html`${viewActions({ fitId: IDS.FIT, onFit: () => undefined, settings: { openGroup, idFor: (group) => IDS.SETTINGS[group], onGroup: () => undefined } })}`, head);
 			expect(shown(head, [IDS.FIT, ...Object.values(IDS.SETTINGS)]), `with ${openGroup} open`).toEqual([IDS.FIT, ...Object.values(IDS.SETTINGS)]);
-			const pressed = [...head.querySelectorAll('[aria-pressed="true"]')].map((b) => b.getAttribute("data-testid"));
-			expect(pressed, "one group open at a time").toEqual(openGroup === null ? [] : [IDS.SETTINGS[openGroup]]);
+			const expanded = [...head.querySelectorAll('[aria-expanded="true"]')].map((b) => b.getAttribute("data-testid"));
+			expect(expanded, "one group open at a time").toEqual(openGroup === null ? [] : [IDS.SETTINGS[openGroup]]);
 		}
 	});
 });

@@ -1,7 +1,34 @@
 // @vitest-environment jsdom
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { html, render } from "lit";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { shuBaseStyles, SHU_BASE, SHU_TOKENS, installShuTokens } from "./styles.js";
+import { iconToggle, shuBaseStyles, SHU_BASE, SHU_TOKENS, installShuTokens } from "./styles.js";
+
+describe("shared icon controls", () => {
+	test("names glyphs and distinguishes actions, pressed toggles and expanded sections", () => {
+		const press = vi.fn();
+		const shown = document.createElement("div");
+		render(
+			html`
+			${iconToggle({ id: "fit", glyph: "+", label: "fit", title: "Fit the graph", press })}
+			${iconToggle({ id: "follow", glyph: ">", title: "Follow selection", on: false, press })}
+			${iconToggle({ id: "settings", glyph: "*", title: "Layout settings", expanded: true, press })}
+		`,
+			shown,
+		);
+		const [action, toggle, section] = shown.querySelectorAll("button");
+		expect(action?.getAttribute("aria-label")).toBe("fit: Fit the graph");
+		expect(action?.hasAttribute("aria-pressed")).toBe(false);
+		expect(action?.hasAttribute("aria-expanded")).toBe(false);
+		expect(toggle?.getAttribute("aria-label")).toBe("Follow selection");
+		expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+		expect(toggle?.hasAttribute("aria-expanded")).toBe(false);
+		expect(section?.getAttribute("aria-expanded")).toBe("true");
+		expect(section?.hasAttribute("aria-pressed")).toBe(false);
+		for (const control of shown.querySelectorAll("button")) control.click();
+		expect(press).toHaveBeenCalledTimes(3);
+	});
+});
 
 describe("the base sheet", () => {
 	test("keeps the browser's control presentation while sharing typography and minimum targets (CA4D14)", () => {

@@ -11,7 +11,7 @@
  * a mount may set the host's display inline (e.g. display:block), which would disable a tag-level flex.
  */
 import { html, type TemplateResult } from "lit";
-import { SHU_ICON_BUTTON, shuRowSeparated } from "../../components/styles.js";
+import { iconToggle, SHU_ICON_BUTTON, shuRowSeparated } from "../../components/styles.js";
 import { SETTINGS_GROUP, type TSettingsGroup } from "../../../domains/elements.js";
 
 /** The settings groups in row order. Each is a disclosure: its icon opens its controls row. */
@@ -59,19 +59,11 @@ export function viewHeadCss(host: string): string {
 /** One head toggle: what it is called, how it shows, and what pressing it means. */
 type TViewToggle = { id: string; glyph: string; label?: string; title: string; on: boolean; onToggle: (on: boolean) => void };
 
-/** THE pressed-state button of the head: one shape for a settings group and a view toggle alike. A glyph-only face is
- *  the shared icon button; a face with a word keeps the row's button look. */
-function iconToggle(b: { id: string; glyph: string; label?: string; title: string; on: boolean; press: () => void }): TemplateResult {
-	return html`<button type="button" class=${b.label ? "" : "pane-icon"} data-testid=${b.id} title=${b.title} aria-pressed=${b.on} @click=${b.press}>
-		${b.label ? `${b.glyph} ${b.label}` : b.glyph}
-	</button>`;
-}
-
 /** The two head-on aims, wherever they are offered: on a host's head (the class browser) or inside the polymorphic view's
  *  orientation settings row. One definition, so the wording and the behaviour cannot drift between them. */
 export function rotateControls(o: { xyId: string; zId: string; onRotate: (aim: "xy" | "z") => void }): TemplateResult {
-	return html`<button type="button" data-testid=${o.xyId} title="rotate to face the layout plane" @click=${() => o.onRotate("xy")}>xy</button>
-		<button type="button" data-testid=${o.zId} title="rotate to face the depth axis (time reads left to right)" @click=${() => o.onRotate("z")}>z</button>`;
+	return html`${iconToggle({ id: o.xyId, glyph: "", label: "xy", title: "rotate to face the layout plane", press: () => o.onRotate("xy") })}
+		${iconToggle({ id: o.zId, glyph: "", label: "z", title: "rotate to face the depth axis (time reads left to right)", press: () => o.onRotate("z") })}`;
 }
 
 export function viewActions(o: {
@@ -86,12 +78,12 @@ export function viewActions(o: {
 	settings?: { openGroup: TSettingsGroup | null; idFor: (group: TSettingsGroup) => string; onGroup: (group: TSettingsGroup | null) => void };
 }): TemplateResult {
 	const s = o.settings;
-	return html`<button type="button" data-testid=${o.fitId} title="fit the whole graph in view" @click=${o.onFit}>⛶ fit</button>
+	return html`${iconToggle({ id: o.fitId, glyph: "⛶", label: "fit", title: "fit the whole graph in view", press: o.onFit })}
 		${o.toggles === undefined ? "" : o.toggles.map((t) => iconToggle({ id: t.id, glyph: t.glyph, label: t.label, title: t.title, on: t.on, press: () => t.onToggle(!t.on) }))}
 		${
 			s
 				? SETTINGS_GROUPS.map(({ group, glyph, title }) =>
-						iconToggle({ id: s.idFor(group), glyph, title, on: s.openGroup === group, press: () => s.onGroup(s.openGroup === group ? null : group) }),
+						iconToggle({ id: s.idFor(group), glyph, title, expanded: s.openGroup === group, press: () => s.onGroup(s.openGroup === group ? null : group) }),
 					)
 				: ""
 		}

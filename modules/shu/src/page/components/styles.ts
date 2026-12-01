@@ -203,6 +203,8 @@ export const JSON_DISCLOSURE_CSS = `
 export const SHU_DISCLOSURE_CSS = `
 	.shu-disclosure { margin-block: var(--shu-space-2); }
 	.shu-disclosure > summary { font-family: var(--shu-font-reading); font-size: var(--shu-font-sm); font-weight: 600; color: var(--shu-fg-muted); cursor: pointer; min-height: var(--shu-control-target); }
+	.shu-disclosure-marker { display: list-item; list-style: disclosure-closed inside; }
+	.shu-disclosure-marker[aria-expanded="true"] { list-style-type: disclosure-open; }
 `;
 
 export const disclosure = (
@@ -328,6 +330,14 @@ export const SHU_ICON_BUTTON = `
 	button.pane-icon[aria-expanded="true"]:hover { filter: brightness(1.1); }
 `;
 export const shuIconButtonStyles: CSSResult = css`${unsafeCSS(SHU_ICON_BUTTON)}`;
+
+export function iconToggle(b: { id: string; glyph: string; label?: string; title: string; on?: boolean; expanded?: boolean; press: () => void }): TemplateResult {
+	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : ""} data-testid=${b.id}
+		title=${b.title} aria-label=${b.label === undefined ? b.title : `${b.label}: ${b.title}`}
+		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded} @click=${b.press}>
+		${b.label === undefined ? b.glyph : `${b.glyph} ${b.label}`}
+	</button>`;
+}
 
 /** A row whose children are each a distinct control: a rule between them, so the row reads as separate settings rather
  *  than a run of words. Takes the row's selector, since a light-DOM host scopes its rules by tag and a shadow-DOM

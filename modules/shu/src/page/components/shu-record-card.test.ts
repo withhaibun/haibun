@@ -102,6 +102,30 @@ describe("a selected card's counts", () => {
 	}
 	const likes = (card: ShuRecordCard) => card.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${cardCountTestId("likes")}"]`);
 
+	it("shows the thread branch state without text arrow glyphs", async () => {
+		const card = await mount(modelOf(undefined), false);
+		const place = {
+			visualDepth: 0,
+			overflowDepth: 0,
+			ancestorRails: [],
+			hasChildren: true,
+			descendantCount: 2,
+			collapsed: false,
+			offPageParents: [],
+			crossParents: [],
+			cycleParents: [],
+		};
+		card.place = place;
+		await card.updateComplete;
+		const branch = (): HTMLButtonElement | null | undefined => card.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-n1"]`);
+		expect(branch()?.textContent?.trim()).toBe("2 replies");
+		expect(branch()?.getAttribute("aria-expanded")).toBe("true");
+		card.place = { ...place, collapsed: true };
+		await card.updateComplete;
+		expect(branch()?.textContent?.trim()).toBe("2 replies hidden");
+		expect(branch()?.getAttribute("aria-expanded")).toBe("false");
+	});
+
 	it("adds the caller's like on a press, with the value the count sends, and states the call's success", async () => {
 		const card = await mount(modelOf(undefined), true);
 		const succeeded: Event[] = [];
