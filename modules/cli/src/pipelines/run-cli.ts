@@ -532,9 +532,10 @@ const inRunDir = (base: string, runDir: string, fs: TConfigFiles): string =>
 
 /** The command line of the process that starts in `runDir`: the config named directly, and the directory --cwd names,
  *  each by its absolute path, since the process reads a relative path from its own directory. */
-function fromRunDir(args: readonly string[], parsed: { params: (string | undefined)[]; cwd?: string }, direct: string | undefined, runDir: string): string[] {
-	const named = parsed.params[0];
-	return args.map((arg, at) => (direct !== undefined && arg === named ? path.resolve(direct) : args[at - 1] === OPTION_CWD ? runDir : arg));
+function fromRunDir(args: readonly string[], parsed: { params: (string | undefined)[] }, direct: string | undefined, runDir: string): string[] {
+	// The config is the first word, so only that word is the config's name; a filter that spells the same word stays as it is.
+	const at = direct === undefined ? -1 : args.indexOf(String(parsed.params[0]));
+	return args.map((arg, index) => (index === at && direct !== undefined ? path.resolve(direct) : args[index - 1] === OPTION_CWD ? runDir : arg));
 }
 
 /** The bases of a direct run of a config that doesn't state them: the config's directory. */

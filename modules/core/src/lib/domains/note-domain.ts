@@ -77,6 +77,9 @@ export const NOTE_AUTHOR_FIELD = "author";
 /** The column type of a text field that a read sorts and compares. */
 export const TEXT_COLUMN = "TEXT";
 
+/** The media type of the Body that holds a response's context lines, the Note's `sentContext`, one line to a context line. */
+export const NOTE_CONTEXT_MEDIA = MEDIA_TYPE.plain;
+
 export const NOTE_TOPOLOGY: THypermediaTopology = {
 	persistedAs: NOTE_LABEL,
 	// A note is an ActivityStreams Note, which a federated message is, so a Note another server sends reads as a Note.
@@ -99,7 +102,7 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
 		seqPath: LinkRelations.SEQ_PATH.rel,
 		body: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.markdown },
-		sentContext: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.plain },
+		sentContext: { rel: LinkRelations.CONTENT.rel, mediaType: NOTE_CONTEXT_MEDIA },
 		updated: LinkRelations.UPDATED.rel,
 		unverified: LinkRelations.TAG.rel,
 		// The Note another server sent that this note copies, by its ActivityPub id, which a read of a group's Notes compares.

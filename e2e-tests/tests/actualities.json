@@ -1067,13 +1067,13 @@
 			"actuality": {
 				"text": "e2e-tests/tests, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 17000,
+				"tookMs": 18500,
 				"digest": {
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"e2e-tests/tests": "8c60b156ba11f9011a93ecc03701dc7dde82ae690de1b73d8e83a3efcee2f7d4",
-					"modules/cli/src": "7813935dfd47540c6dd8b35f53cf0fdfdc71a3110d73b63566f96247d9e0ac6b",
+					"modules/cli/src": "4ed3abc8602a1f68b1fdddf2d147c587470fae4fc8114b392f91ffb70d204268",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "98cd81ea9d04efe072ce5471414ba72f619eeaa9e23178aa1cb8b03d6078c9c3",
+					"modules/core/src": "3b83f7201efb89d9cee74f08544f08134631c00c6f99db19d4d0f3e7d53d617b",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "43df08a84c2495fe45421cb7ccb8e0793f24f03854bff996ba526db43c3590ff",
 					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
@@ -1095,7 +1095,7 @@
 				"/features/a11y-fail.feature": {
 					"text": "/features/a11y-fail",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 800,
 					"steps": 13
 				},
 				"/features/a11y-pass.feature": {
@@ -1137,25 +1137,25 @@
 				"/features/counter.feature": {
 					"text": "/features/counter",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 500,
 					"steps": 23
 				},
 				"/features/counter.feature.ts": {
 					"text": "Counts feature",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 2000,
 					"steps": 23
 				},
 				"/features/counts.feature.ts": {
 					"text": "Counts feature",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 600,
 					"steps": 22
 				},
 				"/features/elements.feature": {
 					"text": "/features/elements",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 700,
 					"steps": 15
 				},
 				"/features/executor-rpc.feature.ts": {
@@ -1179,7 +1179,7 @@
 				"/features/not.feature": {
 					"text": "/features/not",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 300,
 					"steps": 14
 				},
 				"/features/once.feature.ts": {

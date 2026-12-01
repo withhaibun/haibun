@@ -60,7 +60,7 @@
 				"tookMs": 800,
 				"digest": {
 					"mcp-server": "60c19d8afa921fd393a2294b2ac09203be816e7cf4a8a5e2f6e4bf78a85e1e24",
-					"modules/core/src": "65d98ee395832e9bd0579ed85242c7bca9a8b8c944146e97b0303e00179f3b62",
+					"modules/core/src": "f3b4ebad2720a7cc85cbf6d9106317e5ad05a3b8f92e0b23b4f711c601de44eb",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "43df08a84c2495fe45421cb7ccb8e0793f24f03854bff996ba526db43c3590ff",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
