@@ -101,6 +101,25 @@ describe("the combobox", () => {
 		expect(await offered(combo), "and the list is put away").toEqual([]);
 	});
 
+	it.each([
+		{ open: false, shiftKey: false },
+		{ open: false, shiftKey: true },
+		{ open: true, shiftKey: false },
+		{ open: true, shiftKey: true },
+	])("leaves its list closed and its value unchanged at Tab (open=$open, shift=$shiftKey)", async ({ open, shiftKey }) => {
+		const combo = await aCombobox();
+		const changes: Event[] = [];
+		combo.addEventListener("combo-change", (event) => changes.push(event));
+		if (open) input(combo).dispatchEvent(new FocusEvent("focus"));
+		await combo.updateComplete;
+		const tab = new KeyboardEvent("keydown", { key: "Tab", shiftKey, cancelable: true });
+		input(combo).dispatchEvent(tab);
+		expect(await offered(combo)).toEqual([]);
+		expect(combo.value).toBe("email-domain");
+		expect(changes).toEqual([]);
+		expect(tab.defaultPrevented).toBe(false);
+	});
+
 	it("filters by the text a reader enters, and states where the text doesn't match an option", async () => {
 		const combo = await aCombobox();
 		combo.enter("fi");

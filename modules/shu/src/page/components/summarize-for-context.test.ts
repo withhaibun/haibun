@@ -1,4 +1,4 @@
-import { noteAnnotation, NOTE_AUTHOR_FIELD } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, noteAnnotation, NOTE_AUTHOR_FIELD, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /**
  * summarizeForContext projections for the enriched content views: the linked data the chat harvest pulls from the
@@ -52,7 +52,15 @@ describe("summarizeForContext, enriched view projections", () => {
 		expect(s["@id"]).toBe("file:1");
 		expect(s["@type"]).toBe(AS_DOCUMENT);
 		expect(s.content).toBe("the body text");
-		expect(s.annotations[0]).toEqual({ exact: "body", note: "a note", author: "vid", linksTo: ["elsewhere"] });
+		expect(s.annotations[0]).toEqual({
+			type: NOTE_LABEL,
+			rel: LinkRelations.TARGET.rel,
+			exact: "body",
+			note: "a note",
+			author: "vid",
+			record: { [NOTE_AUTHOR_FIELD]: "vid" },
+			linksTo: ["elsewhere"],
+		});
 	});
 
 	it("product-view: delegates to the mounted child, so the wrapper never blanks its subtree", () => {

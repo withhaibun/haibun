@@ -21,6 +21,7 @@ import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patt
 import { currentSubjectState, dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { INITIAL_SUBJECT } from "../machines/current-subject.js";
 import { SCOPE, entryOf } from "../domains/current-subject.js";
+import { installTestMediaQueries } from "../../test/jsdom-layout.js";
 
 const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition])).persisted[NOTE_LABEL];
 if (NOTE === undefined) throw new Error("the catalog holds the Note");
@@ -71,7 +72,10 @@ const within = (card: ShuRecordCard, selector: string): HTMLElement => {
 
 describe("the records of the index as cards and threads", () => {
 	// A selected card offers its record's steps, which the page reads from its registry.
-	beforeEach(() => declareRegistry({ steps: [], domains: {}, concerns: catalogOf({ types: [NOTE_LABEL] }), predicates: [] }));
+	beforeEach(() => {
+		installTestMediaQueries();
+		declareRegistry({ steps: [], domains: {}, concerns: catalogOf({ types: [NOTE_LABEL] }), predicates: [] });
+	});
 	afterEach(() => document.body.replaceChildren());
 
 	it("shows a card for each record, with its body and the counts of its tallies", async () => {
@@ -111,7 +115,7 @@ describe("the records of the index as cards and threads", () => {
 		expect(shown(stream)).toEqual(["a", "·bb", "··ccc", "·dddd"]);
 		const [root] = cardsOf(stream);
 		if (root === undefined) throw new Error("the stream shows a");
-		expect(within(root, `[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-a"]`).textContent?.trim(), "the replies a thread shows, counted once").toBe("▾ 3 replies");
+		expect(within(root, `[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-a"]`).textContent?.trim(), "the replies a thread shows, counted once").toBe("3 replies");
 		const ccc = cardsOf(stream)[2];
 		if (ccc === undefined) throw new Error("the stream shows ccc");
 		expect(within(ccc, `[data-testid="${SHU_TEST_IDS.CARD.RELATION}"]`).textContent).toContain("gone");

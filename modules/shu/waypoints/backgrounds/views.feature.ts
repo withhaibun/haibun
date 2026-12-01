@@ -206,7 +206,10 @@ const runLastStepForm = (outcome: string): string[] => [
 
 export const backgrounds: TKirejiExport = {
 	"Shu views": [
-		...proved("Move keyboard focus with Tab", [`set ${SHU_VIEW} as page-test-id to "${VIEW}"`, 'press "Tab"', `variable ${SHU_VIEW}.focused is "true"`], views.focusWithTab(VIEW)),
+		wayfareHeading("Move keyboard focus with Tab"),
+		byTestId(VIEW),
+		'press "Tab"',
+		`waypoint ${views.focusWithTab(VIEW)} with variable ${VIEW}.focused is "true"`,
 		"The actions bar's step input takes a whole statement, such as set greeting to hello. It opens the form of the step the statement names, with the statement's values in its inputs, and the form runs that step.",
 		...proved(
 			"Enter a statement in the step input",

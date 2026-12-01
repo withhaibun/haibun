@@ -28,6 +28,7 @@ export const SHU_TEST_IDS = {
 		MAIN: "shu-main",
 		/** On the page strip: opens and closes the pane docked along the bottom of the page. */
 		DOCK_TOGGLE: "app-dock-toggle",
+		PAGE_SETTINGS: "app-page-settings",
 		CHAT_INPUT: "app-chat-input",
 		CHAT_SUBMIT: "app-chat-submit",
 		/** The control that adds a file to the question being written. */

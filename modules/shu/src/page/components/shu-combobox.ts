@@ -145,6 +145,10 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	}
 
 	#onKeydown = (e: KeyboardEvent): void => {
+		if (e.key === "Tab") {
+			this.#list.close();
+			return;
+		}
 		const input = e.target as HTMLInputElement;
 		// A driver that fills the input can press a key before the input event commits its text.
 		if (!this.#list.open || input.value !== this.#list.filter) this.#list.filterBy(input.value);
@@ -234,7 +238,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			return [header, option];
 		});
 		return html`<div class="list" popover="manual">
-			<ul role="listbox" @mousedown=${this.#onPress} @click=${this.#onPress}>${offered.length === 0 ? html`<li class="unmatched">The text doesn't match an option</li>` : items}</ul>
+			<ul role="listbox" tabindex="-1" @mousedown=${this.#onPress} @click=${this.#onPress}>${offered.length === 0 ? html`<li class="unmatched">The text doesn't match an option</li>` : items}</ul>
 			${detailed ? html`<aside data-role="details-panel">${shownDetails}</aside>` : nothing}
 		</div>`;
 	}

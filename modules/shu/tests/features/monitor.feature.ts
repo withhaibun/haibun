@@ -22,7 +22,7 @@ const { click, gotoPage, takeScreenshot } = withAction(wp);
 const { setAs } = withAction(new VariablesStepper());
 const { watchBlips } = withAction(new BlipsStepper());
 const { feature, scenario } = withAction(new Haibun());
-const { enterStepMode, passesStepForm } = createStepUI(wp);
+const { enterStepMode, passesStepForm, chooseGraphLabel } = createStepUI(wp);
 const host = "http://localhost:8237";
 const IDS = SHU_TEST_IDS;
 const MONITOR = PANES.MONITOR;
@@ -35,7 +35,7 @@ const testIdSetup = registerTestIds(IDS, PANES);
 /** States that the toolbar's notice reads `text`. */
 const notice = (text: string): string => holdsText(IDS.TAP_ACTIONS.NOTICE, text);
 const keyboardTap = (action: string, pane: string): string[] =>
-	[IDS.TAP_ACTIONS.DRAWER, action, pane].flatMap((target) => [`until ${views.focusWithTab(target)} within ${SETTLES_WITHIN}`, 'press "Enter"']);
+	[IDS.TAP_ACTIONS.DRAWER, action, pane].flatMap((target) => [`until ensure ${views.focusWithTab(target)} within ${SETTLES_WITHIN}`, 'press "Enter"']);
 const undone = (attribute: string, action: string): string[] => [carries(MONITOR, attribute), ...tapPane(action, MONITOR), lacks(MONITOR, attribute)];
 /** Event count larger than any viewport capacity to verify virtualized monitor window rendering. */
 const BULK_EVENTS = 200;
@@ -186,10 +186,10 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Page settings open directly from their corner and close with Escape" }),
 		"The page settings control opens the shared drawer without selecting a tap action or a target.",
-		`click ${IDS.PAGE_STRIP.SETTINGS}`,
-		stateIs(IDS.PAGE_STRIP.SETTINGS, SHU_ATTR.ARIA_EXPANDED, "true"),
+		`click ${IDS.APP.PAGE_SETTINGS}`,
+		stateIs(IDS.APP.PAGE_SETTINGS, SHU_ATTR.ARIA_EXPANDED, "true"),
 		'press "Escape"',
-		stateIs(IDS.PAGE_STRIP.SETTINGS, SHU_ATTR.ARIA_EXPANDED, "false"),
+		stateIs(IDS.APP.PAGE_SETTINGS, SHU_ATTR.ARIA_EXPANDED, "false"),
 
 		scenario({ scenario: "A tap action primed on the toolbar applies to the pane pressed next" }),
 		"Each tap action is selected in the strip's drawer and applies to the pane pressed next. Settings opens the monitor's settings, and applying Settings again closes them.",
@@ -208,6 +208,8 @@ export const features: TKirejiExport = {
 		'press "Escape"',
 
 		scenario({ scenario: "The keyboard selects a tap action and its target" }),
+		"The index lists principals. This keeps the keyboard sequence separate from the event table's record links.",
+		...chooseGraphLabel(PRINCIPAL_LABEL),
 		"Tab reaches the drawer, its Settings action and the monitor pane. Enter applies the action once, and the same keyboard sequence reverses it.",
 		...keyboardTap(IDS.TAP_ACTIONS.SETTINGS, MONITOR),
 		carries(MONITOR, SHU_ATTR.DATA_CONTROLS_ON),
