@@ -181,7 +181,7 @@ describe("the page strip's corners", () => {
 	it("open one popover at a time above the strip, and close the corner open when its control is pressed again", async () => {
 		const page = aCornersPage();
 		renderControls(page);
-		page.corners.openSettings();
+		control(page.host, SHU_TEST_IDS.PAGE_STRIP.SETTINGS).click();
 		await settled();
 		expect(page.corners.openCorner).toBe("settings");
 		expect(page.popover.showPopover).toHaveBeenCalledTimes(1);
@@ -223,11 +223,13 @@ describe("the page strip's corners", () => {
 		expect(control(page.host, "access-indicator").querySelector(".awaiting-count")?.textContent).toBe("3");
 	});
 
-	it("show on the access indicator the authority the permissions panel reports", () => {
+	it("shows the read level alone and retains the authority counts in the tooltip", () => {
 		const page = aCornersPage();
 		page.host.dispatchEvent(new CustomEvent(PERMISSIONS_SUMMARY, { detail: { holds: 1, principals: 2 } }));
 		renderControls(page);
-		expect(control(page.host, "access-indicator").textContent?.replace(/\s+/g, "")).toBe("all+1+2");
+		const access = control(page.host, "access-indicator");
+		expect(access.textContent?.trim()).toBe("all");
+		expect(access.title).toContain("1 actions held, 2 principals");
 	});
 
 	it("show the status on the strip while there is one", () => {

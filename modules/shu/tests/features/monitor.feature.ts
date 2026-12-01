@@ -5,7 +5,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { carries, createStepUI, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
+import { carries, createStepUI, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stateIs, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES } from "@haibun/shu/domains/test-ids.js";
 import { SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -183,6 +183,13 @@ export const features: TKirejiExport = {
 		views.moveCursorToFirstMoment(MONITOR),
 		views.dimsRowsPastCursor(MONITOR),
 		views.dimsRowsPastCursor(DOCUMENT),
+
+		scenario({ scenario: "Page settings open directly from their corner and close with Escape" }),
+		"The page settings control opens the shared drawer without selecting a tap action or a target.",
+		`click ${IDS.PAGE_STRIP.SETTINGS}`,
+		stateIs(IDS.PAGE_STRIP.SETTINGS, SHU_ATTR.ARIA_EXPANDED, "true"),
+		'press "Escape"',
+		stateIs(IDS.PAGE_STRIP.SETTINGS, SHU_ATTR.ARIA_EXPANDED, "false"),
 
 		scenario({ scenario: "A tap action primed on the toolbar applies to the pane pressed next" }),
 		"Each tap action is selected in the strip's drawer and applies to the pane pressed next. Settings opens the monitor's settings, and applying Settings again closes them.",

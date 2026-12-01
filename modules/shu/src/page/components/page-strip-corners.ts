@@ -216,14 +216,17 @@ export class PageStripCorners implements ReactiveController {
 	toggle(corner: TCorner): (e: Event) => void {
 		return (e: Event) => {
 			e.stopPropagation();
-			if (this.#open === corner) return this.close();
-			this.#open = corner;
-			const control = e.currentTarget as HTMLElement;
-			this.#host.requestUpdate();
-			void this.#host.updateComplete.then(() => {
-				if (this.#host.isConnected && this.#open === corner) this.#show(control);
-			});
+			this.#toggleAt(corner, e.currentTarget as HTMLElement);
 		};
+	}
+
+	#toggleAt(corner: TCorner, control: HTMLElement): void {
+		if (this.#open === corner) return this.close();
+		this.#open = corner;
+		this.#host.requestUpdate();
+		void this.#host.updateComplete.then(() => {
+			if (this.#host.isConnected && this.#open === corner) this.#show(control);
+		});
 	}
 
 	close(): void {
@@ -300,11 +303,18 @@ export class PageStripCorners implements ReactiveController {
 		const awaiting = this.#awaiting.count;
 		const { primed, copied } = getPageTapAction().state.get();
 		const primedLabel = primed === null ? undefined : TAP_ACTION_BUTTONS.find((b) => b.action === primed)?.label;
-		return html`<span class="corner-controls">
+		return html`<span class="corner-controls" data-tap-toolbar>
+			${iconToggle({
+				id: `${prefix}${SHU_TEST_IDS.PAGE_STRIP.SETTINGS}`,
+				glyph: SHU_TAP_ACTION_ICONS.settings,
+				title: "Page settings",
+				expanded: this.#open === CORNER.SETTINGS,
+				press: this.toggleSettings,
+			})}
 			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" aria-label=${`Access ${level} +${holds}+${principals}`} aria-expanded=${this.#open === CORNER.ACCESS}
 				title=${`read access ${level}; ${holds} actions held, ${principals} principals${awaiting > 0 ? `; ${awaiting} awaiting your decision` : ""}`}
 				data-testid=${`${prefix}access-indicator`} @click=${this.toggle(CORNER.ACCESS)}>${level}
-				+${holds}+${principals}${awaiting > 0 ? html`<span class="awaiting-count" title=${`${awaiting} awaiting your decision`}>${awaiting}</span>` : nothing}</button>
+				${awaiting > 0 ? html`<span class="awaiting-count" title=${`${awaiting} awaiting your decision`}>${awaiting}</span>` : nothing}</button>
 
 			<button class="pane-icon corner-toggle time-offset" aria-label=${`Open the log at ${this.#timeOffset}`} aria-expanded=${this.#open === CORNER.PLAYBACK}
 				title="where actuality is; opens the log, whose rail is where you move it from"
@@ -365,16 +375,11 @@ export class PageStripCorners implements ReactiveController {
 		this.#host.requestUpdate();
 	}
 
-	openSettings(): void {
-		if (this.#open === CORNER.SETTINGS) return;
-		this.#open = CORNER.SETTINGS;
-		this.#host.requestUpdate();
-		void this.#host.updateComplete.then(() => {
-			if (!this.#host.isConnected || this.#open !== CORNER.SETTINGS) return;
-			const btn = this.#host.renderRoot.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}"]`);
-			if (btn) this.#show(btn);
-		});
-	}
+	toggleSettings = (): void => {
+		const control = this.#host.renderRoot.querySelector<HTMLElement>(`[data-testid="${this.#deps.testIdPrefix()}${SHU_TEST_IDS.PAGE_STRIP.SETTINGS}"]`);
+		if (control === null) throw new Error("Page settings require their opening control; render the page strip's controls first");
+		this.#toggleAt(CORNER.SETTINGS, control);
+	};
 
 	#setSummary(summary: TPermissionsSummary): void {
 		this.#summary = summary;

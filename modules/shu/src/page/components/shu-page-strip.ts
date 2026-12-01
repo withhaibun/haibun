@@ -8,7 +8,7 @@ import { html, type CSSResultGroup, type TemplateResult } from "lit";
 import * as z from "zod";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
+import { ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
 import { PageStripCorners } from "./page-strip-corners.js";
 import { FootprintController } from "./footprint.js";
 import { loadSlotExtensions } from "./slot-extensions.js";
@@ -23,13 +23,13 @@ import { PAGE_STRIP_STYLES } from "./page-strip-styles.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
+import { PAGE_DRAWER } from "../domains/settings.js";
 import "./shu-breadcrumb.js";
 import "./shu-combobox.js";
 
-export const PageStripSchema = z.object({ showControls: z.boolean() });
+export const PageStripSchema = z.object({});
 
 export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
-	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** The page's time cursor, which the strip's corners show. */
 	readonly #timeline = new TimelineViewController(this, { onMove: (cursor) => this.#corners.showTime(cursor) });
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -39,7 +39,6 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 
 	static schema = PageStripSchema;
 	static domainSelector = SHU_TAG.PAGE_STRIP;
-	static persistFields = ["showControls"] as const;
 	static observedHtmlAttributes = ["api-base", "testid-prefix"];
 
 	static get styles(): CSSResultGroup {
@@ -70,15 +69,11 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 	#footprint = new FootprintController(this, PAGE_STRIP_FOOTPRINT, () => this.offsetHeight);
 
 	constructor() {
-		super(PageStripSchema, { showControls: false });
+		super(PageStripSchema, {});
 	}
 
-	protected override onAttributeChanged(name: string, oldValue: string | null, newValue: string | null): void {
-		super.onAttributeChanged(name, oldValue, newValue);
-		if (name === SHU_ATTR.SHOW_CONTROLS) {
-			if (this.showControls) this.#corners.openSettings();
-			else this.#corners.close();
-		}
+	protected override tapActions(): TTapActions {
+		return { ...super.tapActions(), settings: { applied: () => this.#corners.openCorner === PAGE_DRAWER.SETTINGS, apply: this.#corners.toggleSettings } };
 	}
 
 	private get testIdPrefix(): string {

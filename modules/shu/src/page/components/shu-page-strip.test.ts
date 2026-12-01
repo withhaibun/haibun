@@ -13,10 +13,10 @@ import { ShuPageStrip } from "./shu-page-strip.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-breadcrumb.js";
 import "./shu-combobox.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { activePane, dockedPane, pageContext, pageStatus, pageTrail, pageTypes, stripPanes } from "../controllers/page-cell-controller.js";
-import { carryAnActuality, setupShuTest } from "../../test/setup.js";
+import { carryAnActuality, setupShuTest, storeFields } from "../../test/setup.js";
 
 provideLayout();
 
@@ -122,6 +122,32 @@ describe("the page strip", () => {
 		pageStatus.set("3 results");
 		await strip.updateComplete;
 		expect(control(strip, `${PREFIX}status`).textContent).toBe("3 results");
+	});
+
+	it("starts with settings closed and shares the direct corner's state with its tap action", async () => {
+		storeFields(SHU_TAG.PAGE_STRIP, "", { showControls: true });
+		const strip = await mountStrip();
+		const trigger = control(strip, `${PREFIX}${SHU_TEST_IDS.PAGE_STRIP.SETTINGS}`);
+		const popover = strip.renderRoot.querySelector<HTMLElement>(".corner-popover");
+		if (popover === null) throw new Error("The page strip didn't render its shared drawer");
+		popover.showPopover = vi.fn();
+		expect(trigger.getAttribute(SHU_ATTR.ARIA_EXPANDED)).toBe("false");
+		expect(strip.isTapActionApplied("settings")).toBe(false);
+		trigger.click();
+		await strip.updateComplete;
+		expect(trigger.getAttribute(SHU_ATTR.ARIA_EXPANDED)).toBe("true");
+		expect(strip.isTapActionApplied("settings")).toBe(true);
+		expect(strip.renderRoot.querySelector(SHU_TAG.THEME_SWITCH)).not.toBeNull();
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		await strip.updateComplete;
+		expect(trigger.getAttribute(SHU_ATTR.ARIA_EXPANDED)).toBe("false");
+		expect(strip.isTapActionApplied("settings")).toBe(false);
+		strip.applyTapAction("settings");
+		await strip.updateComplete;
+		expect(trigger.getAttribute(SHU_ATTR.ARIA_EXPANDED)).toBe("true");
+		strip.applyTapAction("settings");
+		await strip.updateComplete;
+		expect(trigger.getAttribute(SHU_ATTR.ARIA_EXPANDED)).toBe("false");
 	});
 
 	it("opens and closes the docked pane, and holds its controls disabled where a pane isn't docked", async () => {
