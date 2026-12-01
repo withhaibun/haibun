@@ -505,15 +505,15 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 65000,
+				"tookMs": 65900,
 				"digest": {
 					"modules/cli/src": "f1b8b6c0ecd0295b773d8be062c6ec28045cc6f53989b204407f9271c4ddf845",
 					"modules/core/src": "78d21cb6a6fed7fa7edbd2c55e86acd8d7c5616bb43b30566b48b92f4216f695",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "a04a578e581c18d5bddc909d8adcde8cc0c626c09b1a4e94e16c40092f5924db",
-					"modules/shu/tests": "0350ffb29a007530edf796894eed1c011ddc320ecda53271d1f198ade54d37ca",
+					"modules/shu/src": "44b36cf871661a3608e59aa450e04b010f19058d93284a7f34b76a2a46187a60",
+					"modules/shu/tests": "dd84bf056e67754543657cecb49e3e5f29860ef1f01c12ef0b8e80c7364fc22e",
 					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
@@ -526,14 +526,14 @@
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1300,
 					"steps": 273
 				},
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 63000,
-					"steps": 2020
+					"tookMs": 63800,
+					"steps": 2052
 				}
 			}
 		},
