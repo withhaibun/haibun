@@ -237,12 +237,12 @@
 			"actuality": {
 				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
 				"status": "passed",
-				"tookMs": 36100,
+				"tookMs": 35500,
 				"digest": {
 					"e2e-tests/shu-self-test": "7b7db8a7e52f88f1d90aaef0591bb4e3b9b9e4a8d8a3615c048d4f5ef1bd9f12",
-					"modules/core/src": "80ba0491679bfc0ac18d925cd11e9bb0f3d4d20f411e5fe55fe8eee209f6fe10",
+					"modules/core/src": "3928f36ce3705c331e96c297daee30ca79fc07d4aca72d62234193a86c70e01f",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "cc347cd2bf0454508c64dfd7df21017899227c4d5fa71f707738e6087c9a7880",
+					"modules/logic/src": "62123d8fcfbd4f0fc4e4bf833cbfae15bdceb5696520b9049a90f828075ddf22",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/shu/src": "49aff5ab43a84cf34e6a8eae7804dfed4b42308e32e36325a41e30644e1c496f",
 					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
@@ -257,7 +257,7 @@
 				"/features/shu-self-test.feature.ts": {
 					"text": "Shu SPA Self-Test",
 					"status": "passed",
-					"tookMs": 35200,
+					"tookMs": 34300,
 					"steps": 817
 				},
 				"/features/z-post.feature.ts": {

@@ -64,9 +64,9 @@
 				"status": "passed",
 				"tookMs": 2100,
 				"digest": {
-					"modules/core/src": "c8d9497f75fd2fd8cf0eb9df78f074ca62ac43564ef036656b911742e328d1ac",
+					"modules/core/src": "f4353ac8e5688dcbf7586fcb6de6dcabfcefa98bf0485f43f759184d95078823",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "cc347cd2bf0454508c64dfd7df21017899227c4d5fa71f707738e6087c9a7880",
+					"modules/logic/src": "62123d8fcfbd4f0fc4e4bf833cbfae15bdceb5696520b9049a90f828075ddf22",
 					"modules/shu/src": "283ba971ecdc3f6bbab01fc3e022b7f7aa06e8e459ca09066f5c2f3f827a729b",
 					"modules/shu/tests-basic-auth": "9a82974b79b8be8391b046d495a505e24923cc2b2ce5b6b63ddcfd18e9f2c7f5",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
@@ -80,7 +80,7 @@
 				"/features/behind-basic-auth.feature.ts": {
 					"text": "A page behind basic auth",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1400,
 					"steps": 296
 				}
 			}

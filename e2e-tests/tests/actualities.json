@@ -1067,15 +1067,15 @@
 			"actuality": {
 				"text": "e2e-tests/tests, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 18700,
+				"tookMs": 19600,
 				"digest": {
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"e2e-tests/tests": "8c60b156ba11f9011a93ecc03701dc7dde82ae690de1b73d8e83a3efcee2f7d4",
-					"modules/cli/src": "998d750852cf77200f42a9dc10cbc007d637ed4511e6dabafcf83d00b7562c9e",
+					"modules/cli/src": "cc918223b3f8db568bbe672841003a3b410155e18f635239601204c7f7356dca",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "4c6b70e80ee50422d39f72f769d329380cf67d522955cae65698cecac8838846",
+					"modules/core/src": "f7b2b35ed308e2e37089c6346b155b46bee157bf5868fe0245cf1455e6b302cc",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "cc347cd2bf0454508c64dfd7df21017899227c4d5fa71f707738e6087c9a7880",
+					"modules/logic/src": "62123d8fcfbd4f0fc4e4bf833cbfae15bdceb5696520b9049a90f828075ddf22",
 					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
@@ -1137,19 +1137,19 @@
 				"/features/counter.feature": {
 					"text": "/features/counter",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 1700,
 					"steps": 23
 				},
 				"/features/counter.feature.ts": {
 					"text": "Counts feature",
 					"status": "passed",
-					"tookMs": 1500,
+					"tookMs": 2000,
 					"steps": 23
 				},
 				"/features/counts.feature.ts": {
 					"text": "Counts feature",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 600,
 					"steps": 22
 				},
 				"/features/elements.feature": {
@@ -1197,7 +1197,7 @@
 				"/features/popup.feature": {
 					"text": "/features/popup",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 600,
 					"steps": 16
 				},
 				"/features/qrcode.feature": {
@@ -1233,7 +1233,7 @@
 				"/features/visited-pages.feature": {
 					"text": "/features/visited-pages",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 1100,
 					"steps": 42
 				},
 				"/features/workflow.feature.ts": {
