@@ -22,6 +22,9 @@ type PaneEl = ShuColumnPane & HTMLElement;
 
 /** Layout snapshot taken when a pane maximizes; restored on un-maximize. Flex is derived state (the pane recomputes it), so only display and accordion collapse are stashed. */
 type SavedPaneState = { accordionCollapsed: boolean; inlineDisplay: string };
+const HIDDEN_DISPLAY = "none";
+const SCROLL_BEHAVIOR = "smooth";
+const NEAREST = "nearest";
 
 export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -61,6 +64,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		this.autoListen(this, SHU_EVENT.COLUMN_MAXIMIZE, this.handlePaneMaximize as EventListener);
 		this.autoListen(this, SHU_EVENT.COLUMN_MINIMIZE, this.handlePaneMinimize as EventListener);
 		this.autoListen(this, SHU_EVENT.COLUMN_DOCK, this.handlePaneDock);
+		this.autoListen(this, "keydown", this.moveColumnFocus);
 		// A pane titled anew, as a record's pane once its record is read, is stated to the breadcrumb.
 		this.#observers.attributes(this, ["label"], true, () => this.publishPanes());
 		// The active pane is the `activePane` signal; repaint the DOM active state whenever it changes (a click, a
@@ -81,6 +85,21 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		return this.panes.filter((pane) => !pane.docked);
 	}
 
+	private moveColumnFocus = (event: Event): void => {
+		if (!(event instanceof KeyboardEvent) || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+		const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+		if (direction === 0) return;
+		const columns = this.columns.filter((pane) => pane.activates && !pane.isCollapsed && !pane.hidden && pane.style.display !== HIDDEN_DISPLAY);
+		const index = columns.findIndex((pane) => event.composedPath()[0] === pane);
+		if (index < 0) return;
+		const target = columns[index + direction];
+		if (target === undefined) return;
+		event.preventDefault();
+		activePane.set(paneKeyOf(target));
+		target.focus();
+		revealInDocument(target, { behavior: SCROLL_BEHAVIOR, block: NEAREST, inline: NEAREST });
+	};
+
 	/** Add a new pane (appends at end). A pane arriving minimized, pre-marked by the pane strip or restored from its persisted state on attach, never takes activation or scroll. */
 	addPane(pane: PaneEl): void {
 		this.appendChild(pane);
@@ -90,7 +109,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		this.updateQueryAlone();
 		this.updateEdges();
 		this.publishPanes();
-		if (!minimized) requestAnimationFrame(() => revealInDocument(pane, { behavior: "smooth", block: "start", inline: "end" }));
+		if (!minimized) requestAnimationFrame(() => revealInDocument(pane, { behavior: SCROLL_BEHAVIOR, block: "start", inline: "end" }));
 		// A maximized column is the ONLY one visible. A column opened while one is maximized ends the maximize rather
 		// than arriving hidden: it was opened to be read. The strip owns this because it owns which panes exist; a pane
 		// never arrives already maximized (the flag applies once the whole desired set is attached, via setMaximized).
@@ -246,7 +265,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 			this.savedLayout = new Map();
 			for (const p of this.columns) this.savedLayout.set(p, { accordionCollapsed: p.accordionCollapsed, inlineDisplay: p.style.display });
 			for (const p of this.columns) {
-				if (p !== pane) p.style.display = "none";
+				if (p !== pane) p.style.display = HIDDEN_DISPLAY;
 				else {
 					p.setCollapsed(false);
 					p.style.display = "";
@@ -276,7 +295,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 			this.activatePane(index);
 			this.updateAccordion();
 			this.publishPanes();
-			requestAnimationFrame(() => revealInDocument(pane, { behavior: "smooth", block: "start", inline: "center" }));
+			requestAnimationFrame(() => revealInDocument(pane, { behavior: SCROLL_BEHAVIOR, block: "start", inline: "center" }));
 		}
 	};
 

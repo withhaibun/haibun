@@ -122,6 +122,70 @@ describe("shu-column-strip activation invariant", () => {
 		expect(activePane.get()).toBe("A");
 	});
 
+	it("moves focus and activation between expanded columns with unmodified horizontal arrows, without wrapping", async () => {
+		const panes = [makePane("A"), makePane("B")];
+		for (const pane of panes) strip.addPane(pane);
+		await Promise.all(panes.map((pane) => pane.updateComplete));
+		const [a, b] = [itemAt(panes, 0), itemAt(panes, 1)];
+		a.focus();
+		const moves = [
+			[a, "ArrowRight", b],
+			[b, "ArrowLeft", a],
+		] as const;
+		for (const [source, key, target] of moves) {
+			const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+			source.dispatchEvent(event);
+			expect(event.defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(target);
+			expect(activePane.get()).toBe(target.dataset.columnKey);
+		}
+		const boundary = new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true });
+		a.dispatchEvent(boundary);
+		expect(boundary.defaultPrevented).toBe(false);
+		expect(document.activeElement).toBe(a);
+	});
+
+	it("doesn't use collapsed, hidden, docked or non-activating panes as horizontal keyboard targets", async () => {
+		const panes = ["A", "collapsed", "hidden", "docked", "controls", "B"].map(makePane);
+		for (const pane of panes) strip.addPane(pane);
+		itemAt(panes, 1).setMinimized(true);
+		itemAt(panes, 2).style.display = "none";
+		itemAt(panes, 3).setDocked(true);
+		class KeyboardControls extends HTMLElement {
+			static activates = false;
+		}
+		if (!customElements.get("keyboard-controls")) customElements.define("keyboard-controls", KeyboardControls);
+		itemAt(panes, 4).appendChild(document.createElement("keyboard-controls"));
+		await Promise.all(panes.map((pane) => pane.updateComplete));
+		itemAt(panes, 0).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+		expect(document.activeElement).toBe(itemAt(panes, 5));
+		expect(activePane.get()).toBe("B");
+	});
+
+	it("leaves arrows within a view's shadow controls and modified shortcuts unchanged", async () => {
+		const a = makePane("A");
+		strip.addPane(a);
+		strip.addPane(makePane("B"));
+		const view = document.createElement("div");
+		a.appendChild(view);
+		const input = document.createElement("input");
+		view.attachShadow({ mode: "open" }).appendChild(input);
+		await a.updateComplete;
+		input.focus();
+		const native = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, composed: true, cancelable: true });
+		input.dispatchEvent(native);
+		expect(native.defaultPrevented).toBe(false);
+		expect(view.shadowRoot?.activeElement).toBe(input);
+		a.focus();
+		for (const modifier of ["altKey", "ctrlKey", "metaKey", "shiftKey"]) {
+			const event = new KeyboardEvent("keydown", { key: "ArrowRight", [modifier]: true, bubbles: true, cancelable: true });
+			a.dispatchEvent(event);
+			expect(event.defaultPrevented).toBe(false);
+		}
+		expect(activePane.get()).toBe("A");
+		expect(document.activeElement).toBe(a);
+	});
+
 	it("leaves a signal naming a pane that is not open yet, which is a restore about to attach it", () => {
 		activePane.set("p:Scene:generatedAtTime");
 		strip.addPane(makePane("query") as ShuColumnPane & HTMLElement);

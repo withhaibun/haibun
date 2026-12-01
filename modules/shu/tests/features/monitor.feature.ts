@@ -194,6 +194,17 @@ export const features: TKirejiExport = {
 		stateIs(MONITOR, SHU_ATTR.ARIA_CURRENT, "true"),
 		stateIs(DOCUMENT, SHU_ATTR.ARIA_CURRENT, "false"),
 
+		scenario({ scenario: "Horizontal arrows move between focused columns" }),
+		"Tab reaches a column without a primed tap action. Left and Right move focus and current state between the adjacent monitor and document columns.",
+		`until ensure ${views.focusWithTab(DOCUMENT)} within ${SETTLES_WITHIN}`,
+		'press "ArrowLeft"',
+		`variable ${MONITOR}.focused is "true"`,
+		stateIs(MONITOR, SHU_ATTR.ARIA_CURRENT, "true"),
+		'press "ArrowRight"',
+		`variable ${DOCUMENT}.focused is "true"`,
+		stateIs(DOCUMENT, SHU_ATTR.ARIA_CURRENT, "true"),
+		views.activateColumn(`"${SHU_TAG.MONITOR_COLUMN}"`),
+
 		scenario({ scenario: "Page settings open directly from their corner and close with Escape" }),
 		"The page settings control opens the shared drawer without selecting a tap action or a target.",
 		`click ${IDS.APP.PAGE_SETTINGS}`,

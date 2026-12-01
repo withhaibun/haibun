@@ -270,10 +270,12 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	}
 
 	protected override onConnected(): void {
+		this.tabIndex = 0;
 		// A pane docked before it attached opens where its restored pin indicates, since a pinned pane keeps its state.
 		if (this.docked) this.#dockClosed = !this.state.pinned;
 		this.#reflectLayout(); // persisted width/minimized restored just before this, reflect synchronously so the strip's addPane sees the attributes
 		this.addEventListener("pointerdown", this.onPaneActivate, { capture: true });
+		this.autoListen(this, "focus", this.onPaneActivate);
 		this.autoListen(this, "click", this.onPaneClick);
 		this.watchSignal(pageDrawer, () => this.requestUpdate());
 		this.autoListen(this, SHU_EVENT.STATE_CHANGE, (e) => e.target === this.columnView && this.requestUpdate());
