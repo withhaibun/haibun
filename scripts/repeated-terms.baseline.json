@@ -363,7 +363,7 @@
 		"writes a term more than once in place of a constant": 1
 	},
 	"modules/shu/src/page/components/shu-element.ts": {
-		"writes a term more than once in place of a constant": 6
+		"writes a term more than once in place of a constant": 5
 	},
 	"modules/shu/src/page/components/shu-entity-column.ts": {
 		"writes a term more than once in place of a constant": 4
