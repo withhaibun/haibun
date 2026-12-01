@@ -7,7 +7,7 @@
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { disclosure, SHU_CARD_CSS, SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
+import { disclosure, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { applicableSteps } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -349,7 +349,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		shuBaseStyles,
 		css`
 		:host { display: block; padding: var(--shu-space-5); }
-		h3 { margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg-muted); }
+		h3 { ${unsafeCSS(SHU_PANEL_HEADING_CSS)} }
 		.section-header { display: flex; justify-content: space-between; align-items: baseline; margin: var(--shu-space-5) 0 var(--shu-space-3); }
 		::slotted([slot="domain-chain"]) { display: block; height: 60vh; }
 		.explanation-body { padding: var(--shu-space-3) 0; }
@@ -375,7 +375,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		.plan-steps li { margin: var(--shu-space-1) 0; }
 		.path-heading { color: var(--shu-fg-muted); margin-bottom: var(--shu-space-3); }
 		.goal-graph { display: block; height: 320px; margin: var(--shu-space-3) 0; }
-		::slotted([data-external]) { display: block; height: 100%; }
+		${unsafeCSS(SHU_SLOTTED_VIEW_CSS)}
 		.path-list { display: flex; flex-direction: column; gap: var(--shu-space-3); }
 		.path-card { padding: var(--shu-space-3) var(--shu-space-4); border: var(--shu-border-w) solid var(--shu-border-info); border-radius: var(--shu-radius); background: var(--shu-bg-info-card); }
 		.path-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--shu-space-2); }

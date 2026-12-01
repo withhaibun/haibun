@@ -8,8 +8,8 @@
  * affordances panel holds the view and gives it the affordances it reads; the view owns the deep-link selection and lists the
  * affordances' lint findings.
  */
-import { html, css, type TemplateResult } from "lit";
-import { disclosure, shuBaseStyles } from "./styles.js";
+import { html, css, unsafeCSS, type TemplateResult } from "lit";
+import { disclosure, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import { producingStepOf, projectDomainChain, waypointNodeId, type TAffordancesSnapshot } from "../derivations/project-domain-chain.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
 import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG, VIEW_READING_LABEL } from "../../domains/elements.js";
@@ -49,11 +49,11 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		css`
 		:host { display: flex; flex-direction: column; height: 100%; font-family: inherit; }
 		.header { display: flex; justify-content: space-between; align-items: baseline; padding: var(--shu-space-4) var(--shu-space-5) var(--shu-space-2); flex-shrink: 0; }
-		.header h3 { margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg-muted); }
+		.header h3 { ${unsafeCSS(SHU_PANEL_HEADING_CSS)} }
 		.shu-disclosure { padding-inline: var(--shu-space-5); flex-shrink: 0; }
 		.shu-disclosure p { margin-block: var(--shu-space-2); }
 		.graph { flex: 1; min-height: 0; overflow: hidden; }
-		::slotted([data-external]) { display: block; height: 100%; }
+		${unsafeCSS(SHU_SLOTTED_VIEW_CSS)}
 	`,
 	];
 	static domainSelector = SHU_TAG.DOMAIN_CHAIN_VIEW;
