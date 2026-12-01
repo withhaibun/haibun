@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LACKS_A_REMEDY, RELAYS_A_CAUGHT_ERROR, refusalFindings, STATES_FEW_WORDS } from "./refusal-rules.js";
+import { LACKS_A_REMEDY, RELAYS_A_CAUGHT_ERROR, refusalFindings, STATES_FEW_WORDS, thrownMessageFindings } from "./refusal-rules.js";
 import { parsedSources } from "./repository-files.js";
 
 const FILE = "steps.ts";
@@ -19,6 +19,38 @@ function findingsOf(source: string): [string, number | undefined][] {
 	writeFileSync(join(repository, FILE), source);
 	return refusalFindings(parsedSources(repository, [FILE])).map(({ finding, line }) => [finding, line]);
 }
+
+/** The findings of the errors a source in `file` throws, each with its line. */
+function thrownOf(source: string, file = FILE): [string, number | undefined][] {
+	const repository = mkdtempSync(join(tmpdir(), "haibun-thrown-"));
+	made.push(repository);
+	writeFileSync(join(repository, file), source);
+	return thrownMessageFindings(parsedSources(repository, [file])).map(({ finding, line }) => [finding, line]);
+}
+
+describe("an error a runtime path throws", () => {
+	it("states its cause in its own words, beside a caught error where it carries one", () => {
+		const source = [
+			'export const a = () => { throw new Error("the store doesn\'t hold the record; write it first"); };',
+			"export const b = () => { try { run(); } catch (err) { throw new RangeError(`the run's step failed: ${String(err)}`); } };",
+		].join("\n");
+		expect(thrownOf(source)).toEqual([]);
+	});
+
+	it("is short of its cause without words, with too few, or relaying a caught error alone, and a test's invariant isn't read", () => {
+		const source = [
+			'export const a = () => { throw new Error("failed"); };',
+			"export const b = () => { throw new TypeError(); };",
+			"export const c = () => { try { run(); } catch (err) { throw new Error(String(err)); } };",
+		].join("\n");
+		expect(thrownOf(source)).toEqual([
+			[STATES_FEW_WORDS, 1],
+			[STATES_FEW_WORDS, 2],
+			[RELAYS_A_CAUGHT_ERROR, 3],
+		]);
+		expect(thrownOf(source, "steps.test.ts"), "a test file").toEqual([]);
+	});
+});
 
 describe("a step's refusal", () => {
 	it("states its cause in its own words, through a const or a template", () => {

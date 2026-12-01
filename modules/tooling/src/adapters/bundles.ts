@@ -299,7 +299,8 @@ export async function buildInMemory(root: string, bundle: TBundle): Promise<{ me
 	} catch (err) {
 		const parsed = BuildFailureSchema.safeParse(err);
 		const errors = parsed.success ? parsed.data.errors : undefined;
-		throw new Error(errors !== undefined && errors.length > 0 ? errors.map((e) => `${e.location?.file ?? root}: ${e.text}`).join("\n") : String(err), { cause: err });
+		const why = errors !== undefined && errors.length > 0 ? errors.map((e) => `${e.location?.file ?? root}: ${e.text}`).join("\n") : String(err);
+		throw new Error(`the bundle of ${root} didn't build. Correct each error esbuild states:\n${why}`, { cause: err });
 	}
 }
 

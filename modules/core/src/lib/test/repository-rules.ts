@@ -28,7 +28,7 @@ import { declaredComponents, declaredDomains, declaredTickers } from "../steps/d
 import { componentPath } from "../domains/authority-types.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
-import { refusalFindings } from "./refusal-rules.js";
+import { refusalFindings, thrownMessageFindings } from "./refusal-rules.js";
 import { parsedSources, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages } from "./repository-files.js";
 import {
 	declaredSteps,
@@ -48,6 +48,7 @@ import {
 } from "./step-rules.js";
 import {
 	absenceCheckFindings,
+	unresolvedLinkFindings,
 	downstreamNameFindings,
 	oneReadFindings,
 	onePathFindings,
@@ -250,6 +251,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expectWithinBaseline({ baselineFile: baseline("refusals"), found: refusalFindings(sources), testFile, fix, ...scopedOpt });
 			});
 
+			it("states the cause of each error a runtime path throws, apart from what thrown-messages.baseline.json records (D19)", async () => {
+				const fix = "state what failed and why, and what a reader does next, in the error's own words";
+				await expectWithinBaseline({ baselineFile: baseline("thrown-messages"), found: thrownMessageFindings(sources), testFile, fix, ...scopedOpt });
+			});
+
 			it("doesn't state a default value, apart from what defaults.baseline.json records (CR8)", async () => {
 				const fix = "refuse the absent value with a message that names what supplies it, or type it as optional and read its absence by name";
 				await expectWithinBaseline({ baselineFile: baseline("defaults"), found: defaultFindings(sources), testFile, fix, ...scopedOpt });
@@ -436,6 +442,12 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const found = proseFindings(repository, { ...rules.prose, roots: proseRoots, allowedFile: join(rules.baselines, "prose.allowed.json") });
 				const fix = "rewrite the prose, or allow its text in prose.allowed.json with the reason it doesn't break the rule";
 				await expectWithinBaseline({ baselineFile: baseline("prose"), found, testFile, fix, ...scopedOpt });
+			});
+
+			it("links each relative path a document names to a file that holds it, apart from what links.baseline.json records (D4)", async () => {
+				const found = unresolvedLinkFindings(repository, proseRoots, rules.prose.exclude);
+				const fix = "correct the link's path, or remove the link where its file was removed";
+				await expectWithinBaseline({ baselineFile: baseline("links"), found, testFile, fix, ...scopedOpt });
 			});
 		},
 		REPOSITORY_SCAN_MS,

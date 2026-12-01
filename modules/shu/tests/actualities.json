@@ -163,9 +163,9 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 62700,
+				"tookMs": 27500,
 				"digest": {
-					"modules/cli/src": "b455a26c0db088ef8deafe48cd734af4f601a4157c9489b7a5c0c3216ea91e94",
+					"modules/cli/src": "f1b8b6c0ecd0295b773d8be062c6ec28045cc6f53989b204407f9271c4ddf845",
 					"modules/core/src": "c578483e28b58f704592e5770340a246eb952e9371fd1e34e62c6919b14d48e7",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
@@ -190,31 +190,31 @@
 				"/features/federate.feature.ts": {
 					"text": "Federated graph reads from a sibling instance",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1000,
 					"steps": 6
 				},
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 700,
 					"steps": 244
 				},
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 47600,
-					"steps": 913
+					"tookMs": 20300,
+					"steps": 874
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
 					"status": "passed",
-					"tookMs": 3300,
+					"tookMs": 1000,
 					"steps": 8
 				},
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 4600,
+					"tookMs": 1200,
 					"steps": 261
 				}
 			}

@@ -1,20 +1,33 @@
 # Developing Haibun
 
-Clone this repository, then install its packages and build every module:
+Haibun needs Node 24 with npm 11 (`engines` in `package.json`). From a clean clone, the sequence CI runs is:
 
-`npm install`
+```bash
+npm ci
+npx playwright install --with-deps
+npm run build
+npm run lint
+npm test
+npm run test:e2e
+```
 
-`npm run build`
+`npm install` in place of `npm ci` keeps a lock file's changes, which a working checkout makes.
 
 The build is `tsc -b`, which builds each module after the modules its tsconfig references, the end-to-end tests' server and
 the type checks of the features and the tests, then each module's `bundle` script. `npm run clean` removes what it built.
 
 While modules change, `npm run build:watch` rebuilds them and shu's bundles.
 
-`npm test` runs every module's unit and integration tests from the root, and `npm run test:watch` runs them on each change.
-A module's own `build` and `test` scripts run the same tools for that module alone.
+`npm test` runs every module's unit and integration tests from the root, and `npm run test:watch` runs them on each change. The root's
+`vite.config.ts` is the one Vitest configuration: it spreads `@haibun/tooling/vitest-preset.js` and states the `unit` and `integration`
+projects. From the root, `npx vitest run modules/core` runs one module's tests under it, `npx vitest run --project unit` the unit tests
+alone, and `npx vitest related --run <files>` the tests that import the files changed. A module's own `test` script runs Vitest from the
+module's directory, without the root's projects and environment, so a test that reads them runs from the root.
 
-`npm run lint` runs biome and `tsc -b`.
+`npm run lint` runs Biome, `tsc -b` and ESLint. `npm run build` type-checks with the same `tsc -b`, and after a build `tsc -b` reads each
+project's build info and takes about a quarter of a second, as measured on 2026-11-30, so lint and build share one type-check. The root
+`tsconfig.json` references `modules` (whose `tsconfig.json` references each module), `e2e-tests` and `tsconfig.tests.json`, so `tsc -b`
+checks each of them in reference order.
 
 `npm run test:e2e` is `haibun-cli e2e.json`, which runs the suite `e2e.json`: a JSON file whose `configs` lists the configs of
 `e2e-tests`, shu's `tests*`, `mcp-server` and `config.agents.json`, which runs the examples of `AGENTS.md`. It runs each config in
@@ -37,7 +50,7 @@ the same host, such as `HAIBUN_PORT_OFFSET=4000 npm run test:e2e -- --once`. A f
 since an instance it launches opens the port its launcher states. The offset doesn't change a run's key in `actualities.json`, so a run
 with it and one without it share their records.
 
-`npm install` points git at the hooks of `@haibun/tooling` (`modules/tooling/hooks`), whose pre-commit hook runs lint and the unit tests and whose `commit-msg` hook rejects attribution lines, so each commit passes them.
+`npm install` points git at the hooks of `@haibun/tooling` (`modules/tooling/hooks`), whose pre-commit hook lints the staged files and runs the unit tests they reach and whose `commit-msg` hook rejects attribution lines, so each commit passes them.
 
 Each group's `actualities.json` is committed with the code it measures, and each run of the group rewrites its entry for the machine
 and the conditions it ran under. `.gitattributes` names the merge driver `haibun-actualities` for the file, and `npm install` registers

@@ -55,6 +55,8 @@ import { runSuite, suiteConfigs } from "./suite.js";
 const OPTION_CONFIG = "--config";
 const OPTION_CWD = "--cwd";
 const OPTION_HELP = "--help";
+/** Prints the variables that set a config's options as an env file a deployment copies. */
+const OPTION_ENV_EXAMPLE = "--env-example";
 const OPTION_HELP_SHORT = "-h";
 const OPTION_SHOW_STEPPERS = "--show-steppers";
 const OPTION_WITH_STEPPERS = "--with-steppers";
@@ -121,6 +123,10 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 
 	if (parsed.showHelp) return await usageStatus(specl, ports.steppers);
 	if (parsed.showSteppers) return await showSteppers(specl, ports.steppers);
+	if (parsed.envExample) {
+		console.info(await envExample(specl, ports.steppers));
+		return 0;
+	}
 
 	let world: TWorld | undefined;
 	let protoOptions: TProtoOptions | undefined;
@@ -405,6 +411,7 @@ const RUN_OPTIONS_HELP: readonly THelpEntry[] = [
 	{ name: "--cwd directory", does: "the working directory of a run" },
 	{ name: OPTION_HELP, does: "prints this, with the variables the steppers of the config read" },
 	{ name: OPTION_SHOW_STEPPERS, does: "prints each step of the steppers the config lists" },
+	{ name: OPTION_ENV_EXAMPLE, does: "prints the variables that set the config's options as an env file, each with what it holds" },
 	{ name: `${OPTION_WITH_STEPPERS} stepper[,stepper]`, does: "loads these steppers with those the config lists" },
 	{ name: `${OPTION_RUN_POLICY} place dir:access[,dir:access]`, does: "a run policy, which selects the features by their directories" },
 	{ name: `${OPTION_STATEMENT} "a statement"`, does: "a line that runs after the filtered features, or alone; repeatable" },
@@ -426,16 +433,34 @@ const RUN_WORDS_HELP: readonly THelpEntry[] = [
 	{ name: FILTER_WORD, does: "regular expressions of feature paths; ^(?!.*name) leaves out each feature whose path holds name" },
 ];
 
-export async function usage(specl: TSpecl, loaded: TCliPorts["steppers"], message?: string) {
+/** Returns the option each stepper the config lists declares, by the variable that sets it, with what it holds. */
+async function stepperOptions(specl: TSpecl, loaded: TCliPorts["steppers"]): Promise<Record<string, { desc: string }>> {
 	const steppers = createSteppers(await loaded(specl.steppers));
-	let a: { [name: string]: { desc: string } } = {};
-	steppers.forEach((s) => {
-		const { options } = s as IHasOptions;
-		if (options) {
-			const p = getPre(s);
-			a = { ...a, ...Object.fromEntries(Object.entries(options).map(([name, option]) => [`${p}${name}`, option])) };
-		}
-	});
+	return Object.fromEntries(
+		steppers.flatMap((s) => {
+			const { options } = s as IHasOptions;
+			return options === undefined ? [] : Object.entries(options).map(([name, option]) => [`${getPre(s)}${name}`, option] as const);
+		}),
+	);
+}
+
+/** The variables that set the options of a run of `specl`, as an env file a deployment copies: each variable with what it holds as
+ *  the comment above it, and without a value, since a deployment states each value it sets. */
+export async function envExample(specl: TSpecl, loaded: TCliPorts["steppers"]): Promise<string> {
+	const entry = (name: string, desc: string) => [...desc.split("\n").map((line) => `# ${line}`), `# ${name}=`, ""];
+	const stepped = await stepperOptions(specl, loaded);
+	return [
+		`# The variables that set the options of a run of this config, as \`${CLI} ${OPTION_ENV_EXAMPLE}\` writes them. Uncomment a variable to set it.`,
+		"",
+		"# --- Actuality ---",
+		...Object.entries(BaseOptions.options).flatMap(([name, { desc }]) => entry(`${BASE_PREFIX}${name}`, desc)),
+		"# --- The steppers the config lists ---",
+		...Object.entries(stepped).flatMap(([name, { desc }]) => entry(name, desc)),
+	].join("\n");
+}
+
+export async function usage(specl: TSpecl, loaded: TCliPorts["steppers"], message?: string) {
+	const a = await stepperOptions(specl, loaded);
 
 	const variables = [
 		"",
@@ -534,6 +559,7 @@ export function runsOnce(parsed: { once: boolean }, options: TBaseOptions): bool
 export function processArgs(args: string[]) {
 	let showHelp = false;
 	let showSteppers = false;
+	let printsEnv = false;
 	let withSteppers: string[] = [];
 	let policyConfig: TRunPolicyConfig | undefined;
 	let dryRun = false;
@@ -556,6 +582,8 @@ export function processArgs(args: string[]) {
 			showHelp = true;
 		} else if (cur === OPTION_SHOW_STEPPERS) {
 			showSteppers = true;
+		} else if (cur === OPTION_ENV_EXAMPLE) {
+			printsEnv = true;
 		} else if (cur === OPTION_WITH_STEPPERS || cur?.startsWith(OPTION_WITH_STEPPERS + "=")) {
 			// Accepts both --with-steppers value and --with-steppers=value.
 			let stepperList: string | undefined;
@@ -588,5 +616,5 @@ export function processArgs(args: string[]) {
 			params.push(cur);
 		}
 	}
-	return { params, configLoc, cwd, showHelp, showSteppers, withSteppers, policyConfig, dryRun, once, list, statements };
+	return { params, configLoc, cwd, showHelp, showSteppers, envExample: printsEnv, withSteppers, policyConfig, dryRun, once, list, statements };
 }

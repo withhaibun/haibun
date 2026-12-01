@@ -6,7 +6,7 @@
  */
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
-import { constInitializers, lineOf, unwrapped, type TSources } from "./repository-files.js";
+import { constInitializers, lineOf, TEST_MODULE, unwrapped, type TSources } from "./repository-files.js";
 
 /** The words a refusal's own text holds at least, where it doesn't include another value: a subject, a verb and an object. */
 const WORDS_OF_A_CAUSE = 3;
@@ -177,6 +177,43 @@ function refusalsOf(source: ts.SourceFile): TRefusal[] {
 	};
 	visit(source);
 	return found;
+}
+
+/** An error a runtime path throws, built by a class whose name ends in `Error`, with the message it states, where it states one. */
+function thrownErrors(source: ts.SourceFile): { thrown: ts.NewExpression; message: ts.Expression | undefined }[] {
+	const found: { thrown: ts.NewExpression; message: ts.Expression | undefined }[] = [];
+	const visit = (node: ts.Node): void => {
+		if (ts.isThrowStatement(node) && node.expression !== undefined) {
+			const thrown = unwrapped(node.expression);
+			if (ts.isNewExpression(thrown) && ts.isIdentifier(thrown.expression) && thrown.expression.text.endsWith(ERROR_CLASS)) found.push({ thrown, message: thrown.arguments?.[0] });
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return found;
+}
+
+/** The suffix of the name of an error's class. */
+const ERROR_CLASS = "Error";
+
+/** The findings of each error a runtime path throws whose message doesn't state its cause in words, or relays a caught error alone,
+ *  as a refusal's message is read (D19). A test's thrown error states an invariant of the test, so a test file is left out. */
+export function thrownMessageFindings(sources: TSources): TFound[] {
+	return [...sources]
+		.filter(([file]) => !TEST_MODULE.test(file))
+		.flatMap(([file, source]) => {
+			const reader = new MessageReader(source);
+			return thrownErrors(source).flatMap(({ thrown, message }) => {
+				const cause =
+					message === undefined
+						? STATES_FEW_WORDS
+						: reader
+								.read(message)
+								.map(causeFinding)
+								.find((finding) => finding !== undefined);
+				return cause === undefined ? [] : [{ file, finding: cause, line: lineOf(thrown) }];
+			});
+		});
 }
 
 /** The findings of each file's refusals: a message that doesn't state its cause, and a refusal a caller can act on without a remedy. */
