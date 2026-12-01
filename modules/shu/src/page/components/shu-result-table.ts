@@ -14,8 +14,7 @@
  *   sort-change: { field, order }
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { join } from "lit/directives/join.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { MAX_PAGE_ROWS, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
@@ -32,8 +31,7 @@ import "./shu-record-steps.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
 import { arrayWindowedSource, residentRows, statedCountOf, type WindowedSource } from "../derivations/windowed-source.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
-import { renderRef } from "../derivations/markdown.js";
-import { countRef } from "./shu-ref.js";
+import { countRef, fieldRef, recordRef } from "./shu-ref.js";
 import { accessLevelTpl } from "./shu-access-level.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { idOf, isVisibleKey, recordTime } from "../controllers/record-controller.js";
@@ -47,13 +45,14 @@ type VertexRow = Record<string, unknown>;
 
 /** A value that names another individual, in JSON-LD's own form (`@id` + `@type`), or undefined when the value is plain data. */
 function referenceOf(value: unknown): { "@id": string; "@type": string } | undefined {
-	if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-	const { "@id": id, "@type": type } = value as { "@id"?: unknown; "@type"?: unknown };
+	if (!value || typeof value !== "object" || Array.isArray(value) || !("@id" in value) || !("@type" in value)) return undefined;
+	const { "@id": id, "@type": type } = value;
 	return typeof id === "string" && id.length > 0 && typeof type === "string" && type.length > 0 ? { "@id": id, "@type": type } : undefined;
 }
 
 /** A cell's text cap: past it the value is ellipsized, and the row stays one line. The full value is in the record the row opens. */
 const CELL_MAX = 50;
+const CELL_SEPARATOR = ", ";
 
 export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	/** The instant this view shows, which is the page's time cursor or the moment `data-snapshot-time` states. */
@@ -286,21 +285,33 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			>
 			${this.#props.map((p, j) => {
 				const testId = j === 0 ? (index === 0 ? "query-row-first" : "query-row") : "";
-				// A cell that NAMES another individual is a reference, not text: it opens that individual, as every other
-				// reference in the app does. A row whose cells are references (a statement and where it came from) is
-				// therefore clickable cell by cell, without a table of its own.
-				const reference = referenceOf(v[p]);
-				if (reference)
-					return html`<span class="td" title=${reference["@id"]} data-testid=${testId}>${unsafeHTML(renderRef({ kind: REF_DENOTES.individual, target: { persistedAs: reference["@type"], id: reference["@id"] } }))}</span>`;
 				const level = p === LinkRelations.ACCESS_LEVEL.rel ? accessLevelTpl(v[p]) : undefined;
 				if (level !== undefined) return html`<span class="td" data-testid=${testId}>${level}</span>`;
-				const raw = String(v[p] ?? "");
-				const display = isDateValue(raw) ? formatInstant(raw, new Date(), readerZone()) : ellipsize(raw, CELL_MAX);
-				return html`<span class="td" title=${raw} data-testid=${testId}>${display}</span>`;
+				const value = this.#cellValue(v[p], vlabel ?? this.persistedAs, p);
+				return html`<span class="td" title=${value.text} data-testid=${testId}>${value.content}</span>`;
 			})}
 			${rowSteps}
 		</div>`;
 	};
+
+	#cellValue(value: unknown, label: string, field: string): { text: string; content: TemplateResult | string } {
+		if (Array.isArray(value)) {
+			const items = value.map((item) => this.#cellValue(item, label, field));
+			const content = join(
+				items.map((item) => item.content),
+				CELL_SEPARATOR,
+			);
+			return { text: items.map((item) => item.text).join(CELL_SEPARATOR), content: html`${content}` };
+		}
+		const reference = referenceOf(value);
+		if (reference) return { text: reference["@id"], content: recordRef({ persistedAs: reference["@type"], id: reference["@id"] }) };
+		const text = value !== null && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
+		if (typeof value === "string" && label !== "") {
+			const content = fieldRef(label, field, value);
+			if (typeof content !== "string") return { text, content };
+		}
+		return { text, content: isDateValue(text) ? formatInstant(text, new Date(), readerZone()) : ellipsize(text, CELL_MAX) };
+	}
 
 	#isFutureRow(v: VertexRow): boolean {
 		const ts = recordTime(v, this.persistedAs);

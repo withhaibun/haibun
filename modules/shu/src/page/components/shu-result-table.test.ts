@@ -201,6 +201,34 @@ describe("shu-result-table", () => {
 		expect(q(el, ".td").some((cell) => cell.textContent?.includes("passed"))).toBe(true);
 	});
 
+	it("links every record in a reference list and a scalar whose field declares an edge", async () => {
+		declareSpec({ types: ["Email", "SeqPath"], edgeRanges: { Email: { wasGeneratedBy: ["SeqPath"] } } });
+		const el = await mount();
+		const reference = (id: string) => ({ "@id": id, "@type": "Email" });
+		el.setResults([
+			{ "@id": recordIri(RECORD_PREFIX, "Email", "m1"), "@type": "Email", inReplyTo: reference("m0"), references: [reference("m0"), reference("m2")], wasGeneratedBy: "0.1.2" },
+		]);
+		await settle(el);
+		expect(q(el, "shu-ref").map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
+			{ persistedAs: "Email", id: "m0" },
+			{ persistedAs: "Email", id: "m0" },
+			{ persistedAs: "Email", id: "m2" },
+			{ persistedAs: "SeqPath", id: "0.1.2" },
+		]);
+		expect(el.shadowRoot?.textContent).not.toContain("[object Object]");
+	});
+
+	it("renders structured literals as JSON and scalar lists as text without inventing record links", async () => {
+		const el = await mount();
+		el.setResults([{ ...itemAt(rows(1), 0), metadata: { matches: 2 }, flags: [true, false], missing: null }]);
+		await settle(el);
+		const cells = q(el, ".td").map((cell) => cell.textContent);
+		expect(cells).toContain('{"matches":2}');
+		expect(cells).toContain("true, false");
+		expect(cells).toContain("");
+		expect(q(el, "shu-ref")).toHaveLength(0);
+	});
+
 	it("shows a type's id field beside the fixed field in pairs mode, where the id field isn't the first field", async () => {
 		declareSpec({ types: ["Email"], idFields: { Email: "messageId" }, rels: { Email: { sender: "attributedTo", messageId: "identifier", folder: "context" } } });
 		const el = await mount();
