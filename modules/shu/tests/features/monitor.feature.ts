@@ -5,8 +5,8 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { carries, createStepUI, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stateIs, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
-import { PANES } from "@haibun/shu/domains/test-ids.js";
+import { carries, createStepUI, hidden, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stateIs, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
+import { PANES, tapUndoTestId } from "@haibun/shu/domains/test-ids.js";
 import { SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
@@ -25,13 +25,14 @@ const { feature, scenario } = withAction(new Haibun());
 const { enterStepMode, passesStepForm, chooseGraphLabel } = createStepUI(wp);
 const host = "http://localhost:8237";
 const IDS = SHU_TEST_IDS;
+const PIN_UNDO = tapUndoTestId("pin");
 const MONITOR = PANES.MONITOR;
 const DOCUMENT = PANES.DOCUMENT;
 /** The instance check's step, and the line whose record its form picks by title. */
 const INSTANCE_CHECK = stepMethodName(LogicStepper, "individualIsA");
 const CLAIMED_LINE = "set claimed line to 5";
 
-const testIdSetup = registerTestIds(IDS, PANES);
+const testIdSetup = registerTestIds(IDS, PANES, [PIN_UNDO]);
 /** States that the toolbar's notice reads `text`. */
 const notice = (text: string): string => holdsText(IDS.TAP_ACTIONS.NOTICE, text);
 const keyboardTap = (action: string, pane: string): string[] =>
@@ -193,6 +194,7 @@ export const features: TKirejiExport = {
 		views.activateColumn(`"${SHU_TAG.MONITOR_COLUMN}"`),
 		stateIs(MONITOR, SHU_ATTR.ARIA_CURRENT, "true"),
 		stateIs(DOCUMENT, SHU_ATTR.ARIA_CURRENT, "false"),
+		`wait until ${IDS.QUERY.SETTINGS} is gone`,
 
 		scenario({ scenario: "Horizontal arrows move between focused columns" }),
 		"Tab reaches a column without a primed tap action. Left and Right move focus and current state between the adjacent monitor and document columns.",
@@ -220,23 +222,30 @@ export const features: TKirejiExport = {
 		...undone(SHU_ATTR.DATA_CONTROLS_ON, IDS.TAP_ACTIONS.SETTINGS),
 
 		scenario({ scenario: "The active column's drawer applies and reverses an action without another target" }),
-		"The monitor's Column actions control opens the shared drawer. Pin applies directly, and Undo Pin reverses it without selecting the pane again.",
+		"The active title bar's Column actions control opens the shared drawer. The lower-right drawer uses its controls glyph. Pin applies directly and closes the drawer, and the title bar's Undo Pin reverses it without selecting the pane again.",
+		holdsText(IDS.TAP_ACTIONS.DRAWER, "🎛️"),
 		`in ${MONITOR}, click ${IDS.COLUMN_PANE.ACTIONS}`,
 		`click ${IDS.TAP_ACTIONS.PIN}`,
 		carries(MONITOR, SHU_ATTR.PINNED),
-		`click ${IDS.TAP_ACTIONS.PIN}`,
+		hidden(IDS.TAP_ACTIONS.PIN),
+		`in ${MONITOR}, click ${PIN_UNDO}`,
 		lacks(MONITOR, SHU_ATTR.PINNED),
-		'press "Escape"',
 
 		scenario({ scenario: "The keyboard selects a tap action and its target" }),
 		"The index lists principals. This keeps the keyboard sequence separate from the event table's record links.",
 		...chooseGraphLabel(PRINCIPAL_LABEL),
-		"Tab reaches the drawer, its Settings action and the monitor pane. Enter applies the action once, and the same keyboard sequence reverses it.",
+		"Tab reaches the drawer, its Settings action and the monitor pane, and Enter applies the action. Only the active column shows its controls, so activating another column closes the monitor's settings.",
 		...keyboardTap(IDS.TAP_ACTIONS.SETTINGS, MONITOR),
 		carries(MONITOR, SHU_ATTR.DATA_CONTROLS_ON),
 		`wait until ${IDS.TAP_ACTIONS.CANCEL} is gone`,
-		...keyboardTap(IDS.TAP_ACTIONS.SETTINGS, MONITOR),
+		`in ${DOCUMENT}, click ${IDS.COLUMN_PANE.LABEL}`,
 		lacks(MONITOR, SHU_ATTR.DATA_CONTROLS_ON),
+		"The same keyboard sequence applies Pin once and reverses it.",
+		...keyboardTap(IDS.TAP_ACTIONS.PIN, MONITOR),
+		carries(MONITOR, SHU_ATTR.PINNED),
+		`wait until ${IDS.TAP_ACTIONS.CANCEL} is gone`,
+		...keyboardTap(IDS.TAP_ACTIONS.PIN, MONITOR),
+		lacks(MONITOR, SHU_ATTR.PINNED),
 
 		scenario({ scenario: "Minimize, maximize, pin and position each apply and undo" }),
 		"Minimize collapses the pane, maximize fills the strip with it, pin retains it through a prune, and position docks it along the bottom of the page. Applying each action again reverses it.",

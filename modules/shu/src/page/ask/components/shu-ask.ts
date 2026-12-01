@@ -62,7 +62,7 @@ import {
 } from "../controllers/conversation-controller.js";
 import { pageMay } from "../../controllers/authority-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { CONTROL_LABEL, runRefusedLabel, SHU_TAG, SHU_TAP_ACTION_ICONS } from "../../../domains/elements.js";
+import { CONTROL_LABEL, runRefusedLabel, SHU_TAG, SHU_TAP_ACTION_ICONS, SHU_ATTR } from "../../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -160,6 +160,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		shuIconButtonStyles,
 		css`
 		:host, .transcript { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 auto; }
+		:host(:not([${unsafeCSS(SHU_ATTR.DATA_ACTIVE)}])) .settings-control { display: none; }
 		.input-line {
 			display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: center;
 			min-width: 0;
@@ -452,7 +453,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			}
 			<div class="input-line">
 				<slot name="mode-toggle"></slot>
-				${iconToggle({ id: this.settingsTestId(), glyph: SHU_TAP_ACTION_ICONS.settings, title: "Question settings", expanded: this.showControls, press: this.#settings.toggle })}
+				<span class="settings-control">${iconToggle({ id: this.settingsTestId(), glyph: SHU_TAP_ACTION_ICONS.settings, title: "Question settings", expanded: this.showControls, press: this.#settings.toggle })}</span>
 				${
 					// A file the reader adds is kept as a record by the conversation's step that keeps it, so the pane offers files only where the conversation holds that step.
 					chosenConversation()?.steps.file === undefined

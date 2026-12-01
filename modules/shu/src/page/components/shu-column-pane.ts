@@ -26,7 +26,7 @@
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
-import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, TAP_ACTIONS_DRAWER_ICON, TapActionSchema } from "../../domains/elements.js";
+import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, COLUMN_ACTIONS_ICON, DRAG_THRESHOLD_PX, TapActionSchema } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
@@ -36,11 +36,15 @@ import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER } from "../domains/settings.js";
 import { startPointerDrag } from "./pointer-drag.js";
 import { PaneDock } from "./pane-dock.js";
+import type { ShuScrollbar } from "./shu-scrollbar.js";
 import { getUiDeclarationOfComponent, hasCatalog } from "../controllers/catalog-controller.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { domainRef, originLink, sourceRef } from "./shu-ref.js";
 
-const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle" } as const;
+const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle", DRAGGING: "dragging" } as const;
+/** What a drag along the right edge of a pane whose view scrolls on a rail does, chosen by its first movement's axis. */
+const EDGE_DRAG = { RESIZE: "resize", SEEK: "seek" } as const;
+type TEdgeDrag = (typeof EDGE_DRAG)[keyof typeof EDGE_DRAG];
 const TEST_ID = { SPINE: SHU_TEST_IDS.COLUMN_PANE.SPINE, BROWSER_COLUMN: SHU_TEST_IDS.COLUMN_BROWSER.COLUMN } as const;
 const FIELD = ColumnPaneSchema.keyof().enum;
 
@@ -132,7 +136,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		:host([docked][collapsed]) .pane-header { display: contents; writing-mode: horizontal-tb; }
 		:host([docked][collapsed]) .pane-label { flex: 0 1 auto; }
 		:host([docked][collapsed]) .pane-spine { order: 1; flex: 1; min-width: 0; align-self: stretch; justify-content: flex-start; }
-		:host([docked][collapsed]) .column-actions { order: 2; margin-left: auto; padding: 0; }
+		:host([docked][collapsed]) .column-actions { order: 2; margin-left: auto; }
 		:host([docked]) .resize-handle { top: 0; left: 0; right: 0; width: auto; height: var(--shu-resize-w); cursor: row-resize; }
 		:host([docked]) .resize-handle::after { top: 0; left: 0; right: 0; bottom: auto; width: auto; height: 2px; }
 		:host([docked]) .resize-handle:hover::after, :host([docked]) .resize-handle.dragging::after { width: auto; height: 4px; }
@@ -156,7 +160,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			flex: 1; min-width: 0;
 		}
 		.pane-content { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-		.column-actions { display: flex; justify-content: flex-end; flex: none; padding: 0 var(--shu-space-3); }
+		.column-actions { display: flex; flex: none; align-items: center; writing-mode: horizontal-tb; }
 		.pane-content ::slotted(*) { flex: 1; min-height: 0; overflow: auto; }
 		.pane-spine ::slotted(*) { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 		.pane-spine slot[name="spine"]::slotted(*) { flex: 0 1 auto; }
@@ -329,6 +333,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	/** Toggle active state. Reflects to the `[active]` host attribute so the `:host([active])` CSS rules apply without re-rendering, and dispatches `VIEW_ACTIVE` to the slotted child so it can adjust selection/update behavior. */
 	setActive(active: boolean): void {
 		if (this.state.active === active) return;
+		const view = this.columnView;
+		if (!active && view instanceof ShuElement && view.isTapActionApplied(TapActionSchema.enum.settings)) view.applyTapAction(TapActionSchema.enum.settings);
 		this.setState({ active }); // the `active` attribute reflects automatically (bidirectional attributeFields), driving :host([active]) CSS
 	}
 
@@ -513,26 +519,57 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	/** A resize in flight, so a pane that goes away mid-drag takes its drag with it. */
 	#stopResize: (() => void) | null = null;
 
+	/** The right edge resizes the pane. Where its view scrolls on a rail, the edge is that rail too: the first movement's axis
+	 *  chooses resizing or seeking, and a press that doesn't move seeks where it is. */
 	private onResizeDown = (e: PointerEvent): void => {
-		// A drag states the pane's size, which is more specific than filling the strip or the app.
-		this.setMaximized(false);
-		if (this.docked) return this.#dock.onResizeDown(e);
+		if (this.docked) {
+			this.setMaximized(false);
+			return this.#dock.onResizeDown(e);
+		}
 		e.preventDefault();
 		e.stopPropagation();
 		const handle = e.currentTarget as HTMLElement;
-		handle.classList.add("dragging");
-		const startX = e.clientX;
+		const scrollbar = this.#findScrollbar(this);
+		const { clientX: startX, clientY: startY } = e;
 		const startWidth = this.offsetWidth;
 		const maxWidth = this.#maxResizeWidth();
+		let axis: TEdgeDrag | null = null;
+		const choose = (chosen: TEdgeDrag): void => {
+			axis = chosen;
+			if (chosen === EDGE_DRAG.SEEK) return;
+			this.setMaximized(false);
+			handle.classList.add(CLASS.DRAGGING);
+		};
+		if (scrollbar === null) choose(EDGE_DRAG.RESIZE);
 		this.#stopResize = startPointerDrag(e, {
-			onMove: (ev) => this.setWidth(this.#asShare(Math.min(maxWidth, Math.max(MIN_RESIZED_WIDTH, startWidth + (ev.clientX - startX))))),
+			onMove: (move) => {
+				const dx = move.clientX - startX;
+				const dy = move.clientY - startY;
+				if (axis === null) {
+					if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_THRESHOLD_PX) return;
+					choose(Math.abs(dx) > Math.abs(dy) ? EDGE_DRAG.RESIZE : EDGE_DRAG.SEEK);
+				}
+				if (axis === EDGE_DRAG.SEEK) scrollbar?.seekAt(move.clientY);
+				else this.setWidth(this.#asShare(Math.min(maxWidth, Math.max(MIN_RESIZED_WIDTH, startWidth + dx))));
+			},
 			onEnd: () => {
 				this.#stopResize = null;
-				handle.classList.remove("dragging");
-				this.dispatchEvent(new CustomEvent(SHU_EVENT.COLUMN_RESIZE, { detail: { width: this.state.width }, bubbles: true, composed: true }));
+				handle.classList.remove(CLASS.DRAGGING);
+				if (axis === null) scrollbar?.seekAt(startY);
+				if (axis === EDGE_DRAG.RESIZE) this.dispatchEvent(new CustomEvent(SHU_EVENT.COLUMN_RESIZE, { detail: { width: this.state.width }, bubbles: true, composed: true }));
 			},
 		});
 	};
+
+	/** The rail of a virtualized view within this pane, through the shadow roots of the views that hold it. */
+	#findScrollbar(root: ParentNode): ShuScrollbar | null {
+		for (const element of root.querySelectorAll("*")) {
+			if (element.localName === SHU_TAG.SCROLLBAR) return element as ShuScrollbar;
+			const found = element.shadowRoot ? this.#findScrollbar(element.shadowRoot) : null;
+			if (found) return found;
+		}
+		return null;
+	}
 
 	/** Whether acting in this pane makes it the active pane, as its view declares. */
 	get activates(): boolean {
@@ -557,6 +594,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		// serving as the spine so it can render only what fits the strip. Everything else is swapped for the view
 		// mounted in the spine slot.
 		const view = this.columnView;
+		view?.toggleAttribute(SHU_ATTR.DATA_ACTIVE, this.state.active);
 		const ownSpine = collapsed && this.#ownSpineColumn;
 		view?.toggleAttribute(SHU_ATTR.SPINE, ownSpine);
 		// The view reads the axis it lies along. A docked pane's spine runs along the width.
@@ -580,20 +618,21 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		</div>`;
 		return html`
 			<div class=${CLASS.HEADER} data-testid=${columnType !== "query" ? TEST_ID.BROWSER_COLUMN : ""}>
+				${
+					this.state.active
+						? html`<span class="column-actions" data-tap-toolbar>${iconToggle({
+								id: SHU_TEST_IDS.COLUMN_PANE.ACTIONS,
+								glyph: COLUMN_ACTIONS_ICON,
+								title: COLUMN_ACTIONS_LABEL,
+								expanded: pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS,
+								press: () => pageDrawer.set(pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS ? null : PAGE_DRAWER.COLUMN_ACTIONS),
+							})}</span>`
+						: nothing
+				}
 				<span class=${CLASS.LABEL} data-testid=${SHU_TEST_IDS.COLUMN_PANE.LABEL} title=${label}>${label}</span>
+				${this.state.active ? this.renderTapUndoButtons() : nothing}
 			</div>
 			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}
-			${
-				this.state.active
-					? html`<div class="column-actions" data-tap-toolbar>${iconToggle({
-							id: SHU_TEST_IDS.COLUMN_PANE.ACTIONS,
-							glyph: TAP_ACTIONS_DRAWER_ICON,
-							title: COLUMN_ACTIONS_LABEL,
-							expanded: pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS,
-							press: () => pageDrawer.set(pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS ? null : PAGE_DRAWER.COLUMN_ACTIONS),
-						})}</div>`
-					: nothing
-			}
 			<div class=${CLASS.RESIZE} @pointerdown=${this.onResizeDown}></div>
 		`;
 	}

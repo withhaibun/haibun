@@ -13,10 +13,10 @@
  *   - collapsed, a pane renders its spine slot and not its default one, so a column's main view is not rendered
  *     while it is collapsed and its spine view is not rendered while it is not
  */
-import { describe, it, expect, afterEach, beforeEach, beforeAll } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, beforeAll, vi } from "vitest";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuColumnStrip } from "./shu-column-strip.js";
-import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT, COLUMN_ACTIONS_ICON } from "../../domains/elements.js";
 import { pagePreferences } from "../root.js";
 import { clearStoredFields, storeFields } from "../../test/setup.js";
 import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
@@ -29,6 +29,7 @@ import { ShuTypeColumn } from "./shu-type-column.js";
 import type { EntityColumnSchema } from "../../domains/schemas.js";
 import type { ShuElement } from "./shu-element.js";
 import { endPage } from "../adapters/page-held.js";
+import { ShuScrollbar } from "./shu-scrollbar.js";
 
 /** Flush any pending debounced persistence and clear the pane prefs cookie so tests are isolated. */
 function resetPanePrefs(): void {
@@ -194,15 +195,22 @@ describe("shu-column-pane tap actions", () => {
 		expect(pane.hasAttribute("pinned")).toBe(false); // unpin removes it
 	});
 
-	it("shows one actions control only while active instead of repeating applied actions in its header", async () => {
+	it("shows its actions control and applied actions in its header only while active", async () => {
 		pageDrawer.set(null);
-		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
 		await tap("pin");
 		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
 		pane.setActive(true);
 		await nextFrame(pane);
+		const undo = pane.renderRoot.querySelector<HTMLButtonElement>(".pane-header .tap-undo-group button[data-tap-undo='pin']");
+		expect(undo).not.toBeNull();
+		undo?.click();
+		await nextFrame(pane);
+		expect(pane.hasAttribute("pinned")).toBe(false);
+		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
 		const actionControl = pane.renderRoot.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`);
 		expect(actionControl).not.toBeNull();
+		expect(actionControl?.textContent?.trim()).toBe(COLUMN_ACTIONS_ICON);
+		expect(actionControl?.closest(".pane-header")).not.toBeNull();
 		actionControl?.click();
 		await nextFrame(pane);
 		expect(pageDrawer.get()).toBe(PAGE_DRAWER.COLUMN_ACTIONS);
@@ -211,6 +219,60 @@ describe("shu-column-pane tap actions", () => {
 		await nextFrame(pane);
 		expect(pane.renderRoot.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`)).toBeNull();
 		pageDrawer.set(null);
+	});
+
+	it("marks its view active and closes view settings when the column loses focus", async () => {
+		const view = pane.appendChild(new ShuEntityColumn());
+		const isApplied = vi.spyOn(view, "isTapActionApplied").mockReturnValue(true);
+		const apply = vi.spyOn(view, "applyTapAction");
+		pane.setActive(true);
+		await nextFrame(pane);
+		expect(view.hasAttribute(SHU_ATTR.DATA_ACTIVE)).toBe(true);
+		pane.setActive(false);
+		expect(apply).toHaveBeenCalledWith("settings");
+		await nextFrame(pane);
+		expect(view.hasAttribute(SHU_ATTR.DATA_ACTIVE)).toBe(false);
+		isApplied.mockRestore();
+	});
+
+	it("uses the virtual rail and the same edge for vertical scrolling and horizontal resizing", async () => {
+		const strip = document.createElement("div");
+		const sibling = makePane("Sibling");
+		const rail = new ShuScrollbar();
+		stripWidth(strip, 500);
+		Object.defineProperty(pane, "offsetWidth", { value: 200, configurable: true });
+		Object.defineProperty(sibling, "offsetWidth", { value: 100, configurable: true });
+		strip.append(pane, sibling);
+		pane.append(rail);
+		document.body.append(strip);
+		await nextFrame(pane);
+		const seek = vi.spyOn(rail, "seekAt");
+		const handle = pane.renderRoot.querySelector<HTMLElement>(".resize-handle");
+		if (!handle) throw new Error("the pane didn't render its resize edge");
+		const down = (x: number, y: number) => handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerId: 1, clientX: x, clientY: y }));
+		const move = (x: number, y: number) => document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: x, clientY: y }));
+		const up = (x: number, y: number) => document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: x, clientY: y }));
+
+		pane.setMaximized(true);
+		down(300, 100);
+		move(301, 130);
+		expect(seek).toHaveBeenCalledWith(130);
+		expect(pane.state.width).toBeUndefined();
+		expect(pane.state.maximized).toBe(true);
+		up(301, 130);
+
+		down(300, 100);
+		move(320, 101);
+		expect(pane.state.width).toBeCloseTo(0.44);
+		expect(pane.state.maximized).toBe(false);
+		up(320, 101);
+
+		pane.setWidth(undefined);
+		Object.defineProperty(pane, "offsetWidth", { value: 200, configurable: true });
+		down(300, 100);
+		move(260, 101);
+		expect(pane.state.width).toBeCloseTo(0.32);
+		up(260, 101);
 	});
 
 	it("close dispatches column-close (it doesn't remove the DOM node on its own, the pane machine owns that)", async () => {

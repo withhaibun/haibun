@@ -406,8 +406,9 @@ export class PageStripCorners implements ReactiveController {
 		const current = this.#columnTarget(action);
 		if (current === null) throw new Error(`The active column no longer accepts ${action}; select its available action`);
 		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
+		// Closed before applying, so an action that opens its own drawer, as settings does, keeps it open.
+		this.close();
 		applyTapTarget(current.path, current.target, action);
-		this.#host.requestUpdate();
 	}
 
 	toggleSettings = (): void => {
@@ -454,19 +455,38 @@ export class PageStripCorners implements ReactiveController {
 		if (e.key === "Escape" && this.#open && CORNER_DISMISS[this.#open] === CLICK_AWAY) this.close();
 	};
 
-	/** Float the popover just above its anchor's top edge, its right edge over the control that opened it. */
+	/** Float a drawer beside its view control, or just above a page-strip control. */
 	#show(control: HTMLElement): void {
 		const popover = this.#popover();
 		if (!popover) throw new Error("page-strip: corner popover missing from the rendered template");
 		this.#trigger = control;
+		const rect = control.getBoundingClientRect();
+		if (this.#open === CORNER.COLUMN_ACTIONS || this.#open === CORNER.VIEW_SETTINGS) {
+			const below = Math.max(0, window.innerHeight - rect.bottom - POPOVER_GAP);
+			const above = Math.max(0, rect.top - POPOVER_GAP);
+			const opensBelow = below >= above;
+			const size = showUnplaced(popover, opensBelow ? below : above);
+			popover.style.top = `${opensBelow ? rect.bottom + POPOVER_GAP : rect.top - POPOVER_GAP - Math.min(size.height, above)}px`;
+			popover.style.left = `${withinWidth(rect.left, size.width)}px`;
+			return;
+		}
 		const available = Math.max(0, Math.min(window.innerHeight, this.#deps.anchorTop()) - POPOVER_GAP);
-		popover.style.margin = "0";
-		popover.style.inset = "auto";
+		const size = showUnplaced(popover, available);
 		popover.style.bottom = `${window.innerHeight - available}px`;
-		popover.style.maxHeight = `${available}px`;
-		popover.style.left = "auto";
-		if (!popover.matches(":popover-open")) popover.showPopover();
-		const maxRight = window.innerWidth - popover.getBoundingClientRect().width - POPOVER_GAP;
-		popover.style.right = `${Math.max(POPOVER_GAP, Math.min(maxRight, window.innerWidth - control.getBoundingClientRect().right))}px`;
+		popover.style.right = `${withinWidth(window.innerWidth - rect.right, size.width)}px`;
 	}
+}
+
+/** Show `popover` at most `maxHeight` tall with each edge left to the layout, and return its size, by which it is then placed. */
+function showUnplaced(popover: HTMLElement, maxHeight: number): DOMRect {
+	popover.style.margin = "0";
+	popover.style.inset = "auto";
+	popover.style.maxHeight = `${maxHeight}px`;
+	if (!popover.matches(":popover-open")) popover.showPopover();
+	return popover.getBoundingClientRect();
+}
+
+/** The horizontal offset `offset` of a popover `width` wide, kept inside the viewport. */
+function withinWidth(offset: number, width: number): number {
+	return Math.max(POPOVER_GAP, Math.min(window.innerWidth - width - POPOVER_GAP, offset));
 }

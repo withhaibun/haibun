@@ -73,6 +73,8 @@ export const inState = (target: string, state: TElementState, holds: boolean): s
 export const focusedOn = (target: string): string => inState(target, "focused", true);
 /** Waits until the element `target` names is shown, which a hidden element that is present isn't. */
 export const shown = (target: string): string => settles(`variable ${target}.visible is "true"`);
+/** Waits until the element `target` names is not shown, being hidden or absent. */
+export const hidden = (target: string): string => settles(`variable ${target}.visible is "false"`);
 
 /** Primes the tap action whose test id is `action`: the strip's drawer of tap actions, then the action's control in it, which
  *  closes the drawer. `where` qualifies both presses, such as `where has test id "x", `, or is empty. */

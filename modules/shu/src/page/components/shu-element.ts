@@ -39,6 +39,7 @@ import { property } from "lit/decorators.js";
 import { SignalWatcher } from "@lit-labs/signals";
 import * as z from "zod";
 import { SHU_TAG, SHU_ATTR, SHU_EVENT, SPINE_SLOT, SHU_TAP_ACTIONS, SHU_TAP_ACTION_ICONS, TapActionSchema, tapUndoLabel, type TTapAction } from "../../domains/elements.js";
+import { tapUndoTestId } from "../../domains/test-ids.js";
 import { copyToClipboard, getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
@@ -534,7 +535,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		const actions = SHU_TAP_ACTIONS.filter((action) => this.isTapActionApplied(action));
 		if (actions.length === 0) return nothing;
 		return html`<span class="tap-undo-group">${actions.map(
-			(action) => html`<button class="pane-icon tap-undo" type="button" aria-pressed="true" data-tap-undo=${action}
+			(action) => html`<button class="pane-icon tap-undo" type="button" aria-pressed="true" data-tap-undo=${action} data-testid=${tapUndoTestId(action)}
 				title=${tapUndoLabel(action)} aria-label=${tapUndoLabel(action)} @click=${(e: Event) => {
 					e.stopPropagation();
 					this.applyTapAction(action);

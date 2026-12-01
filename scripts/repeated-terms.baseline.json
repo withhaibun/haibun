@@ -321,7 +321,7 @@
 		"writes a term more than once in place of a constant": 9
 	},
 	"modules/shu/src/page/components/page-strip-corners.ts": {
-		"writes a term more than once in place of a constant": 6
+		"writes a term more than once in place of a constant": 5
 	},
 	"modules/shu/src/page/components/pane-dock.ts": {
 		"writes a term more than once in place of a constant": 1
@@ -348,7 +348,7 @@
 		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/components/shu-column-pane.ts": {
-		"writes a term more than once in place of a constant": 7
+		"writes a term more than once in place of a constant": 6
 	},
 	"modules/shu/src/page/components/shu-column-strip.ts": {
 		"writes a term more than once in place of a constant": 4

@@ -5,7 +5,7 @@
 import { firstDeclaredType, getConcernCatalog, getTypes } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
-import { SHU_EVENT, SHU_TAG, SHU_TAP_ACTION_ICONS, THREAD_ORDER_STATED } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG, SHU_TAP_ACTION_ICONS, THREAD_ORDER_STATED, SHU_ATTR } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
 import { titlePane } from "../derivations/pane-kinds.js";
@@ -65,6 +65,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		shuIconButtonStyles,
 		css`
 		:host { height: 100%; overflow: hidden; }
+		:host(:not([${unsafeCSS(SHU_ATTR.DATA_ACTIVE)}])) .index-toolbar { display: none; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
 		.remedies { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-2) var(--shu-space-4); }
 		.index-toolbar { display: flex; justify-content: flex-end; align-items: center; padding: var(--shu-space-1) var(--shu-space-2); }

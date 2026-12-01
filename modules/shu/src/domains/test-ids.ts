@@ -1,4 +1,4 @@
-import { SHU_TAG, type TClientCacheSection } from "./elements.js";
+import { SHU_TAG, type TClientCacheSection, type TTapAction } from "./elements.js";
 /**
  * Test IDs for Playwright targeting of components defined in @haibun/shu.
  * The components that declare external-component test ids (domains via getConcerns()) hold
@@ -22,6 +22,8 @@ export const SHU_TEST_IDS = {
 		CANCEL: "tap-action-cancel",
 		/** The strip's notice of the primed action and of what the last copy did. */
 		NOTICE: "tap-action-notice",
+		/** Prefixes the action of a button that reverses an applied action. */
+		UNDO: "tap-undo-",
 	},
 	APP: {
 		ROOT: "shu-app",
@@ -418,6 +420,9 @@ export const SHU_TEST_IDS = {
 
 /** The test id of the pane whose address id is `paneId`, such as a view's tag, which a feature names as a container. */
 export const paneTestId = (paneId: string): string => `${SHU_TEST_IDS.COLUMN_PANE.PANE}${paneId}`;
+
+/** The test id of the button that reverses the applied tap action `action`. */
+export const tapUndoTestId = (action: TTapAction): string => `${SHU_TEST_IDS.TAP_ACTIONS.UNDO}${action}`;
 
 export const cacheSectionTestId = (section: TClientCacheSection): string => `${SHU_TEST_IDS.CLIENT_CACHE.ROOT}-${section}`;
 
