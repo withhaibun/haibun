@@ -102,6 +102,7 @@ describe("the page strip's corners", () => {
 		let value = "first";
 		const settings = new ViewDrawerController(owner, {
 			testId: () => "settings",
+			title: "Settings",
 			shown: () => shown,
 			setShown: (next) => {
 				shown = next;
@@ -140,7 +141,7 @@ describe("the page strip's corners", () => {
 			const setShown = vi.fn((next: boolean) => {
 				shown = next;
 			});
-			const settings = new ViewDrawerController(owner, { testId: () => "settings", shown: () => shown, setShown, content: () => html`<p>settings</p>` });
+			const settings = new ViewDrawerController(owner, { testId: () => "settings", title: "Settings", shown: () => shown, setShown, content: () => html`<p>settings</p>` });
 			const trigger = owner.appendChild(document.createElement("button"));
 			trigger.dataset.testid = "settings";
 			return { owner, settings, setShown, shown: () => shown };

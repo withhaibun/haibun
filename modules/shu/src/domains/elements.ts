@@ -296,8 +296,6 @@ export const SHU_ATTR = {
 	 *  that carries this attribute, and repositions when one is added or removed, so a node isn't rendered under a panel. */
 	DATA_COVERS_VIEWS: "data-covers-views",
 	DATA_MAXIMIZED: "data-maximized",
-	/** On the view of the active pane, which alone shows its own controls, such as its settings. */
-	DATA_ACTIVE: "data-active",
 	/** A pane docked along the bottom of the app, where every other pane is a column in the strip. */
 	DOCKED: "docked",
 	/** Declared by an element whose controls open, close and pin the docked pane, so a click in it isn't a click

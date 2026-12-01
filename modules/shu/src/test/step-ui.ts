@@ -7,8 +7,8 @@ import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
-import { PANES, SHU_TEST_IDS, STEP_FORM, stepFormTestId } from "../domains/test-ids.js";
-import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG } from "../domains/elements.js";
+import { cacheSectionTestId, PANES, SHU_TEST_IDS, STEP_FORM, stepFormTestId } from "../domains/test-ids.js";
+import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG, type TClientCacheSection } from "../domains/elements.js";
 
 const { setAs } = withAction(new VariablesStepper());
 
@@ -92,6 +92,28 @@ export const registerTestIds = (...idSets: Array<Record<string, unknown> | Reado
 export function registerTestIdStep(id: string): TKirejiStep {
 	return setAs({ what: id, domain: DOMAIN_PAGE_TEST_ID, value: `"${id}"` });
 }
+
+/** Makes `pane`, one of `PANES`, the active pane, whose view alone shows its controls: a press on its title, which leaves the pane as it stands. */
+export const activatePane = (pane: string): TKirejiStep[] => [...registerTestIds([pane, SHU_TEST_IDS.COLUMN_PANE.LABEL]), `in ${pane}, click ${SHU_TEST_IDS.COLUMN_PANE.LABEL}`];
+
+/** Names the summary of the client cache view's `section` as a variable, where `open` states whether it names that section only while it is open. */
+const cacheSectionSummary = (section: TClientCacheSection, open: boolean): { what: string; step: TKirejiStep } => {
+	const what = `cache-section-${section}-${open ? "open" : "closed"}`;
+	const selector = `[data-testid="${cacheSectionTestId(section)}"]${open ? "[open]" : ":not([open])"} > summary`;
+	return { what, step: setAs({ what, domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(selector) }) };
+};
+
+/** Waits until the client cache view's `section` is open, which it stays for the address it was opened at, across reloads and actualities. */
+export const cacheSectionOpen = (section: TClientCacheSection): TKirejiStep[] => {
+	const { what, step } = cacheSectionSummary(section, true);
+	return [step, `wait for ${what}`];
+};
+
+/** Opens the client cache view's `section` where it is closed, by its summary, and waits until it is open. */
+export const openCacheSection = (section: TClientCacheSection): TKirejiStep[] => {
+	const { what, step } = cacheSectionSummary(section, false);
+	return [step, `click ${what}`, ...cacheSectionOpen(section)];
+};
 
 const IDS = SHU_TEST_IDS;
 

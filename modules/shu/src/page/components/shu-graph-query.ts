@@ -5,7 +5,7 @@
 import { firstDeclaredType, getConcernCatalog, getTypes } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
-import { SHU_EVENT, SHU_TAG, SHU_TAP_ACTION_ICONS, THREAD_ORDER_STATED, SHU_ATTR } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
 import { titlePane } from "../derivations/pane-kinds.js";
@@ -39,7 +39,7 @@ import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-
 import { ClockController } from "../controllers/clock-controller.js";
 import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
-import { ViewDrawerController } from "../controllers/view-drawer-controller.js";
+import { ViewDrawerController, type TViewSettingsToggle } from "../controllers/view-drawer-controller.js";
 import "./shu-field.js";
 
 /** The name of the delay before the query reads again after arrivals. */
@@ -65,7 +65,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		shuIconButtonStyles,
 		css`
 		:host { height: 100%; overflow: hidden; }
-		:host(:not([${unsafeCSS(SHU_ATTR.DATA_ACTIVE)}])) .index-toolbar { display: none; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
 		.remedies { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-2) var(--shu-space-4); }
 		.index-toolbar { display: flex; justify-content: flex-end; align-items: center; padding: var(--shu-space-1) var(--shu-space-2); }
@@ -79,6 +78,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	#query = new QueryController(this);
 	readonly #settings = new ViewDrawerController(this, {
 		testId: () => SHU_TEST_IDS.QUERY.SETTINGS,
+		title: "Index settings",
 		shown: () => this.state.showControls,
 		setShown: (showControls) => this.setState({ showControls }),
 		content: () => this.#settingsTemplate(),
@@ -530,8 +530,14 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		void this.executeQuery();
 	}
 
-	#indexHead(): TemplateResult {
-		return html`<div class="index-toolbar">${iconToggle({ id: SHU_TEST_IDS.QUERY.SETTINGS, glyph: SHU_TAP_ACTION_ICONS.settings, title: "Index settings", expanded: this.state.showControls, press: this.#settings.toggle })}</div>`;
+	override settingsToggle(): TViewSettingsToggle {
+		return this.#settings.settingsToggle;
+	}
+
+	/** The settings toggle, where a pane's title bar doesn't hold it. */
+	#indexHead(): TemplateResult | typeof nothing {
+		if (this.#settings.inPane || !this.columnActive) return nothing;
+		return html`<div class="index-toolbar">${iconToggle(this.#settings.settingsToggle)}</div>`;
 	}
 
 	#settingsTemplate(): TemplateResult {

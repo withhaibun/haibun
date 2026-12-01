@@ -430,6 +430,7 @@ export const cacheSectionTestId = (section: TClientCacheSection): string => `${S
  *  `registerTestIds(PANES)`. */
 export const PANES = {
 	GRAPH: paneTestId(SHU_TAG.POLYMORPHIC_GRAPH_VIEW),
+	QUERY: paneTestId("query"),
 	ACTIONS: paneTestId(SHU_TAG.ACTIONS_BAR),
 	MONITOR: paneTestId(SHU_TAG.MONITOR_COLUMN),
 	DOCUMENT: paneTestId(SHU_TAG.DOCUMENT_COLUMN),

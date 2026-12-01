@@ -1,10 +1,13 @@
+import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
+import { movedPort } from "@haibun/core/lib/held-module-options.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { registerTestIds } from "@haibun/shu/test/step-ui.js";
+import { CLIENT_CACHE_SECTION } from "@haibun/shu/domains/elements.js";
+import { cacheSectionOpen, registerTestIds } from "@haibun/shu/test/step-ui.js";
 
 const wp = new WebPlaywright();
 const { click, gotoPage } = withAction(wp);
@@ -12,7 +15,7 @@ const { serveShuApp } = withAction(new ShuStepper());
 const { setAs } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 
-const host = "http://localhost:8241";
+const host = localOrigin(movedPort(8241));
 const IDS = SHU_TEST_IDS;
 const SOURCE_LOADED = `${SHU_TEST_IDS.CLIENT_CACHE.SOURCE}info-loaded`;
 const testIdSetup = registerTestIds(IDS);
@@ -32,6 +35,8 @@ export const features: TKirejiExport = {
 		`wait for ${IDS.MONITOR.LOG_STREAM}`,
 		"show client cache",
 		`wait for ${IDS.CLIENT_CACHE.ROOT}`,
+		"The section of the actualities this device holds is open, as the reader left it in the actuality before.",
+		...cacheSectionOpen(CLIENT_CACHE_SECTION.held),
 		"The device is read after the view opens, so the list is waited for by the control that exists only once an earlier actuality is held, rather than read the moment the view attaches.",
 		`wait for ${IDS.CLIENT_CACHE.READ_EARLIER}`,
 		`set cachedActualities to ${IDS.CLIENT_CACHE.ROOT}.text`,

@@ -25,11 +25,21 @@ import { PAGE_DRAWER } from "../domains/settings.js";
 import { declareCatalog } from "../../test/catalog-fixture.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
+
+/** A view that states whether it shows its own controls, which a view reads of itself. */
+class ShuControlledView extends ShuEntityColumn {
+	get showsControls(): boolean {
+		return this.columnActive;
+	}
+}
+customElements.define("shu-controlled-view-test", ShuControlledView);
 import { ShuTypeColumn } from "./shu-type-column.js";
 import type { EntityColumnSchema } from "../../domains/schemas.js";
 import type { ShuElement } from "./shu-element.js";
 import { endPage } from "../adapters/page-held.js";
 import { ShuScrollbar } from "./shu-scrollbar.js";
+import { html } from "lit";
+import { ViewDrawerController, type TViewDrawerUpdate } from "../controllers/view-drawer-controller.js";
 
 /** Flush any pending debounced persistence and clear the pane prefs cookie so tests are isolated. */
 function resetPanePrefs(): void {
@@ -221,18 +231,75 @@ describe("shu-column-pane tap actions", () => {
 		pageDrawer.set(null);
 	});
 
-	it("marks its view active and closes view settings when the column loses focus", async () => {
-		const view = pane.appendChild(new ShuEntityColumn());
+	it("shows a view's controls only while its pane is active, at any depth, and closes its settings as the pane stops being active", async () => {
+		const view = pane.appendChild(new ShuControlledView());
+		const host = view.renderRoot.appendChild(document.createElement("div"));
+		const nested = host.appendChild(new ShuControlledView());
+		const shows = (element: ShuControlledView): boolean => element.showsControls;
 		const isApplied = vi.spyOn(view, "isTapActionApplied").mockReturnValue(true);
 		const apply = vi.spyOn(view, "applyTapAction");
 		pane.setActive(true);
 		await nextFrame(pane);
-		expect(view.hasAttribute(SHU_ATTR.DATA_ACTIVE)).toBe(true);
+		expect([shows(view), shows(nested)]).toEqual([true, true]);
 		pane.setActive(false);
 		expect(apply).toHaveBeenCalledWith("settings");
 		await nextFrame(pane);
-		expect(view.hasAttribute(SHU_ATTR.DATA_ACTIVE)).toBe(false);
+		expect([shows(view), shows(nested)]).toEqual([false, false]);
 		isApplied.mockRestore();
+	});
+
+	it("shows its view's settings toggle in its title bar only while active, and opens the view's drawer from there", async () => {
+		class ShuSettingsView extends ShuEntityColumn {
+			shown = false;
+			readonly settings = new ViewDrawerController(this, {
+				testId: () => "view-settings",
+				title: "View settings",
+				shown: () => this.shown,
+				setShown: (shown) => {
+					this.shown = shown;
+					this.dispatchEvent(new CustomEvent(SHU_EVENT.STATE_CHANGE, { bubbles: true, composed: true }));
+					this.requestUpdate();
+				},
+				content: () => html`settings`,
+			});
+			override settingsToggle() {
+				return this.settings.settingsToggle;
+			}
+		}
+		customElements.define("shu-settings-view-test", ShuSettingsView);
+		const view = pane.appendChild(new ShuSettingsView());
+		const toggle = () => pane.renderRoot.querySelector<HTMLButtonElement>('[data-testid="view-settings"]');
+		const opened = new Promise<HTMLElement>((resolve) =>
+			view.addEventListener(SHU_EVENT.VIEW_DRAWER, (e) => {
+				const drawer = (e as CustomEvent<TViewDrawerUpdate>).detail;
+				if (drawer.shown) resolve(drawer.control);
+			}),
+		);
+		await nextFrame(pane);
+		expect(toggle()).toBeNull();
+		const content = view.shadowRoot?.innerHTML;
+		pane.setActive(true);
+		await nextFrame(pane);
+		await nextFrame(view);
+		expect(toggle()?.closest(".pane-header")).not.toBeNull();
+		expect(view.shadowRoot?.innerHTML).toBe(content);
+		toggle()?.click();
+		expect(await opened).toBe(toggle());
+		expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
+		pane.setActive(false);
+		await nextFrame(pane);
+		expect(toggle()).toBeNull();
+	});
+
+	it("shows the controls of a view whose pane never takes activation, as the actions bar's", async () => {
+		class ShuActingView extends ShuControlledView {
+			static override activates = false;
+		}
+		customElements.define("shu-acting-view-test", ShuActingView);
+		const view = pane.appendChild(new ShuActingView());
+		await nextFrame(pane);
+		expect(pane.state.active).toBe(false);
+		expect(view.showsControls).toBe(true);
 	});
 
 	it("uses the virtual rail and the same edge for vertical scrolling and horizontal resizing", async () => {

@@ -66,6 +66,7 @@ export function ariaFlag(element: Element, attribute: string, on: boolean): void
 /** A tap action an element takes: whether it stands applied, and the change that applies it or reverses it. */
 export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; apply: () => void }>>;
 import { PreferencesController } from "../controllers/preferences-controller.js";
+import type { TViewSettingsToggle } from "../controllers/view-drawer-controller.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
@@ -133,6 +134,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	readonly #preferences = new PreferencesController(this, this.#storedFields());
 
 	#collapsedColumn = false;
+	#activeColumn = true;
 
 	/**
 	 * Whether the column hosting this view is collapsed to its strip, rather than open.
@@ -147,6 +149,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	 */
 	protected get columnCollapsed(): boolean {
 		return this.#collapsedColumn;
+	}
+
+	/** Whether this view shows its own controls, such as its settings: where the pane hosting it, at any depth, is the active pane,
+	 *  where that pane never takes activation, as the actions bar's doesn't, or where a pane doesn't host it. */
+	protected get columnActive(): boolean {
+		return this.#activeColumn;
 	}
 
 	/** The column-pane hosting this view, across shadow boundaries, `closest` stops at the first shadow root, and most
@@ -166,12 +174,17 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return null;
 	}
 
-	/** Follow the hosting column's collapsed state. Watched on the pane's own attribute, which is the pane's single
-	 *  writer of it, so a copy doesn't need to be kept in step, and an event doesn't route down through the views between. */
+	/** Follow the hosting column's collapsed and active states. Watched on the pane's own attributes, which the pane alone
+	 *  writes, so a copy doesn't need to be kept in step, and an event doesn't route down through the views between. */
 	#installColumnDisplay(): void {
 		const pane = this.#hostingColumn();
 		if (!pane) return;
 		const read = (): void => {
+			const active = (pane as HTMLElement & { activates?: boolean }).activates === false || pane.hasAttribute(SHU_ATTR.ACTIVE);
+			if (active !== this.#activeColumn) {
+				this.#activeColumn = active;
+				this.requestUpdate();
+			}
 			const collapsed = pane.hasAttribute(SHU_ATTR.COLLAPSED);
 			if (collapsed !== this.#collapsedColumn) {
 				this.#collapsedColumn = collapsed;
@@ -183,7 +196,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		};
 		read();
 		const observer = new MutationObserver(read);
-		observer.observe(pane, { attributes: true, attributeFilter: [SHU_ATTR.COLLAPSED] });
+		observer.observe(pane, { attributes: true, attributeFilter: [SHU_ATTR.COLLAPSED, SHU_ATTR.ACTIVE] });
 		this.#teardowns.push(() => observer.disconnect());
 	}
 
@@ -486,6 +499,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 			...(this.copyable && { copy: { applied: () => false, apply: () => copyToClipboard(this.copyText()) } }),
 			...(this.presents().length > 0 && { explain: { applied: () => false, apply: () => openAxiomsPane(this, "explain", { records: this.presents() }) } }),
 		};
+	}
+
+	/** The toggle of this view's settings drawer, which the title bar of the pane hosting it shows while the pane is active. A view
+	 *  that keeps its settings in a drawer states it. */
+	settingsToggle(): TViewSettingsToggle | undefined {
+		return undefined;
 	}
 
 	/** Whether a copy reads text from this element: a pane's view copies its summary. The text is computed only when the copy is

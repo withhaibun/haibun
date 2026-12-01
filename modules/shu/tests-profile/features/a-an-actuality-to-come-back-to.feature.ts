@@ -1,10 +1,13 @@
+import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
+import { movedPort } from "@haibun/core/lib/held-module-options.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { registerTestIds } from "@haibun/shu/test/step-ui.js";
+import { CLIENT_CACHE_SECTION } from "@haibun/shu/domains/elements.js";
+import { openCacheSection, registerTestIds } from "@haibun/shu/test/step-ui.js";
 
 const wp = new WebPlaywright();
 const { gotoPage } = withAction(wp);
@@ -12,7 +15,7 @@ const { serveShuApp } = withAction(new ShuStepper());
 const { setAs } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 
-const host = "http://localhost:8241";
+const host = localOrigin(movedPort(8241));
 const IDS = SHU_TEST_IDS;
 const testIdSetup = registerTestIds(IDS);
 const earlierEvents = Array.from({ length: 6 }, (_, i) => setAs({ what: `earlierEvent${i}`, domain: "page-test-id", value: `"e${i}"` }));
@@ -37,5 +40,7 @@ export const features: TKirejiExport = {
 		"show client cache",
 		`wait for ${IDS.CLIENT_CACHE.ROOT}`,
 		`wait for ${IDS.CLIENT_CACHE.HELD}`,
+		"The reader opens the section of the actualities this device holds, and it stays open for this address, so the group's later actualities find it open.",
+		...openCacheSection(CLIENT_CACHE_SECTION.held),
 	],
 };

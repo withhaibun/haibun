@@ -158,6 +158,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			font-weight: 500;
 			overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 			flex: 1; min-width: 0;
+			padding: 0; border: 0; background: none; color: inherit; text-align: start; cursor: inherit;
 		}
 		.pane-content { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 		.column-actions { display: flex; flex: none; align-items: center; writing-mode: horizontal-tb; }
@@ -274,7 +275,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	}
 
 	protected override onConnected(): void {
-		this.tabIndex = 0;
 		// A pane docked before it attached opens where its restored pin indicates, since a pinned pane keeps its state.
 		if (this.docked) this.#dockClosed = !this.state.pinned;
 		this.#reflectLayout(); // persisted width/minimized restored just before this, reflect synchronously so the strip's addPane sees the attributes
@@ -452,6 +452,16 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		if (!this.state.active) this.dispatchEvent(new CustomEvent(SHU_EVENT.COLUMN_ACTIVATE, { bubbles: true, composed: true }));
 	};
 
+	/** The column's keyboard stop: its title, a control that opens a collapsed column. The pane itself isn't focusable, so a press
+	 *  on its content leaves the keyboard's order starting where the reader pressed. */
+	get titleControl(): HTMLButtonElement | null {
+		return this.renderRoot.querySelector(`.${CLASS.LABEL}`);
+	}
+
+	private onTitlePress = (): void => {
+		if (this.isCollapsed) this.open();
+	};
+
 	/** What the pane shows of its view's declaration while it shows its details. */
 	private declarationDetails(view: Element | undefined): TemplateResult | typeof nothing {
 		if (view === undefined || !this.state.details) return nothing;
@@ -476,7 +486,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	/** A control the pane's view offers, which takes its own clicks. The rest of the strip opens the pane. */
 	private static readonly VIEW_CONTROL = "button, input, select, textarea, a[href], [role='button'], [contenteditable]";
 
-	/** Opens a collapsed pane on a press anywhere on its strip: its label, its spine, or the strip around them.
+	/** Opens a collapsed pane on a press anywhere on its strip: its spine, or the strip around it. Its title is its own control, which opens it.
 	 *
 	 *  Two presses leave it collapsed. A control the view offers takes its own press. The spine of a column that renders a
 	 *  narrow form of ITSELF takes its presses too, since that spine is the view's own control surface: the log's rail
@@ -576,6 +586,11 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		return (this.columnView?.constructor as { activates?: boolean } | undefined)?.activates !== false;
 	}
 
+	/** Whether the title bar shows its view's controls: while the pane is active, or always where it never takes activation. */
+	get showsViewControls(): boolean {
+		return this.state.active || !this.activates;
+	}
+
 	/** The column's own view: the first child that is not its spine view. `controls` and the context summary both mean
 	 *  this one, so the spine view doesn't provide either when a column declares one. */
 	get columnView(): Element | undefined {
@@ -594,7 +609,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		// serving as the spine so it can render only what fits the strip. Everything else is swapped for the view
 		// mounted in the spine slot.
 		const view = this.columnView;
-		view?.toggleAttribute(SHU_ATTR.DATA_ACTIVE, this.state.active);
 		const ownSpine = collapsed && this.#ownSpineColumn;
 		view?.toggleAttribute(SHU_ATTR.SPINE, ownSpine);
 		// The view reads the axis it lies along. A docked pane's spine runs along the width.
@@ -613,6 +627,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		this.setAttribute("data-testid", paneTestId(this.dataset.columnKey ?? columnType));
 		const controlsActive = !!this.columnView?.hasAttribute?.(SHU_ATTR.SHOW_CONTROLS);
 		this.toggleAttribute(SHU_ATTR.DATA_CONTROLS_ON, controlsActive);
+		// The active pane's title bar holds its view's settings toggle, so activating the pane doesn't move the view's content.
+		const settings = this.showsViewControls && view instanceof ShuElement ? view.settingsToggle() : undefined;
 		const spine = html`<div class=${CLASS.SPINE} data-testid=${TEST_ID.SPINE}>
 			<slot name=${ownSpine ? "" : SPINE_SLOT} @slotchange=${this.onSlotChange}></slot>
 		</div>`;
@@ -629,8 +645,9 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 							})}</span>`
 						: nothing
 				}
-				<span class=${CLASS.LABEL} data-testid=${SHU_TEST_IDS.COLUMN_PANE.LABEL} title=${label}>${label}</span>
+				<button type="button" class=${CLASS.LABEL} data-testid=${SHU_TEST_IDS.COLUMN_PANE.LABEL} title=${label} @click=${this.onTitlePress}>${label}</button>
 				${this.state.active ? this.renderTapUndoButtons() : nothing}
+				${settings === undefined ? nothing : iconToggle(settings)}
 			</div>
 			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}
 			<div class=${CLASS.RESIZE} @pointerdown=${this.onResizeDown}></div>

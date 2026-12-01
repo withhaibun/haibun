@@ -30,6 +30,17 @@ function makePane(label: string): ShuColumnPane {
 	return pane;
 }
 
+/** A pane's title, its keyboard stop. */
+const titleOf = (pane: ShuColumnPane): HTMLButtonElement => {
+	const title = pane.titleControl;
+	if (title === null) throw new Error(`pane ${pane.dataset.columnKey} doesn't render a title`);
+	return title;
+};
+
+/** A horizontal arrow's keydown, composed as the keyboard's is, so it leaves the title's shadow root. */
+const arrow = (key: string, modifiers: KeyboardEventInit = {}): KeyboardEvent =>
+	new KeyboardEvent("keydown", { key, ...modifiers, bubbles: true, composed: true, cancelable: true });
+
 function minimize(pane: ShuColumnPane): void {
 	pane.setMinimized(true);
 	pane.dispatchEvent(new CustomEvent(SHU_EVENT.COLUMN_MINIMIZE, { detail: { minimized: true }, bubbles: true, composed: true }));
@@ -127,22 +138,32 @@ describe("shu-column-strip activation invariant", () => {
 		for (const pane of panes) strip.addPane(pane);
 		await Promise.all(panes.map((pane) => pane.updateComplete));
 		const [a, b] = [itemAt(panes, 0), itemAt(panes, 1)];
-		a.focus();
+		titleOf(a).focus();
 		const moves = [
 			[a, "ArrowRight", b],
 			[b, "ArrowLeft", a],
 		] as const;
 		for (const [source, key, target] of moves) {
-			const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
-			source.dispatchEvent(event);
+			const event = arrow(key);
+			titleOf(source).dispatchEvent(event);
 			expect(event.defaultPrevented).toBe(true);
-			expect(document.activeElement).toBe(target);
+			expect(target.shadowRoot?.activeElement).toBe(titleOf(target));
 			expect(activePane.get()).toBe(target.dataset.columnKey);
 		}
-		const boundary = new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true });
-		a.dispatchEvent(boundary);
+		const boundary = arrow("ArrowLeft");
+		titleOf(a).dispatchEvent(boundary);
 		expect(boundary.defaultPrevented).toBe(false);
-		expect(document.activeElement).toBe(a);
+		expect(a.shadowRoot?.activeElement).toBe(titleOf(a));
+	});
+
+	it("isn't itself focusable, so a press on a column's content starts the keyboard's order there, and its title is its keyboard stop", async () => {
+		const pane = makePane("A");
+		strip.addPane(pane);
+		await pane.updateComplete;
+		pane.focus();
+		expect(document.activeElement).not.toBe(pane);
+		titleOf(pane).focus();
+		expect(pane.shadowRoot?.activeElement).toBe(titleOf(pane));
 	});
 
 	it("doesn't use collapsed, hidden, docked or non-activating panes as horizontal keyboard targets", async () => {
@@ -157,8 +178,8 @@ describe("shu-column-strip activation invariant", () => {
 		if (!customElements.get("keyboard-controls")) customElements.define("keyboard-controls", KeyboardControls);
 		itemAt(panes, 4).appendChild(document.createElement("keyboard-controls"));
 		await Promise.all(panes.map((pane) => pane.updateComplete));
-		itemAt(panes, 0).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
-		expect(document.activeElement).toBe(itemAt(panes, 5));
+		titleOf(itemAt(panes, 0)).dispatchEvent(arrow("ArrowRight"));
+		expect(itemAt(panes, 5).shadowRoot?.activeElement).toBe(titleOf(itemAt(panes, 5)));
 		expect(activePane.get()).toBe("B");
 	});
 
@@ -176,10 +197,10 @@ describe("shu-column-strip activation invariant", () => {
 		input.dispatchEvent(native);
 		expect(native.defaultPrevented).toBe(false);
 		expect(view.shadowRoot?.activeElement).toBe(input);
-		a.focus();
+		titleOf(a).focus();
 		for (const modifier of ["altKey", "ctrlKey", "metaKey", "shiftKey"]) {
-			const event = new KeyboardEvent("keydown", { key: "ArrowRight", [modifier]: true, bubbles: true, cancelable: true });
-			a.dispatchEvent(event);
+			const event = arrow("ArrowRight", { [modifier]: true });
+			titleOf(a).dispatchEvent(event);
 			expect(event.defaultPrevented).toBe(false);
 		}
 		expect(activePane.get()).toBe("A");

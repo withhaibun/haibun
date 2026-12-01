@@ -4,10 +4,11 @@ import { steps } from "@haibun/logic/waypoints/backgrounds/steps.feature.ts";
 import { RPC_ROUTE } from "@haibun/core/lib/rpc-wire.js";
 import { DEFAULT_PORT } from "@haibun/web-server-hono/domains/web-server.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
+import { movedPort } from "@haibun/core/lib/held-module-options.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 const { feature, scenario } = withAction(new Haibun());
-const RPC = `${localOrigin(DEFAULT_PORT)}${RPC_ROUTE}`;
+const RPC = `${localOrigin(movedPort(DEFAULT_PORT))}${RPC_ROUTE}`;
 
 export const features: TKirejiExport = {
 	"Records, events and actualities": [

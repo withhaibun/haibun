@@ -1,3 +1,5 @@
+import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
+import { movedPort } from "@haibun/core/lib/held-module-options.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
@@ -13,7 +15,7 @@ const { serveShuApp } = withAction(new ShuStepper());
 const { setAs } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 
-const host = "http://localhost:8241";
+const host = localOrigin(movedPort(8241));
 const IDS = SHU_TEST_IDS;
 const REPORT = "/tmp/haibun-shu-report.html";
 const testIdSetup = registerTestIds(IDS, PANES);
@@ -44,6 +46,6 @@ export const features: TKirejiExport = {
 		views.showsRowContaining(PANES.MONITOR, '"reportedEvent7"'),
 		`wait for ${IDS.CLIENT_CACHE.ROOT}`,
 		`set reportCache to ${IDS.CLIENT_CACHE.ROOT}.text`,
-		'matches reportCache with "*Actualities this device holds*"',
+		'matches reportCache with "*Actualities held*"',
 	],
 };
