@@ -42,16 +42,14 @@ const ROLE = { button: "button", checkbox: "checkbox", option: "option", img: "i
 const CHECKED: TElementState = "checked";
 /** The entry of a graph's reading that states it is the active node, which a role target doesn't filter by its state. */
 const ACTIVE_ENTRY = `[data-testid="${GRAPH.A11Y}"] ol > li > [aria-current="true"]`;
-/** A wayfare that presses the toggle of `view` whose test id is `id` once it states `from` as `aria-pressed`, and waits for it to
- *  state the other, stated as the waypoint `head`. A press that doesn't reach the toggle fails the wayfare. */
-const toggled = (wayfare: string, id: string, from: boolean, head: string): string[] =>
-	proved(wayfare, [byTestId(id), ...inView(VIEW, pressedIs(id, from), `click ${id}`, pressedIs(id, !from))], head);
+const toggled = (wayfare: string, id: string, attribute: typeof SHU_ATTR.ARIA_PRESSED | typeof SHU_ATTR.ARIA_EXPANDED, from: boolean, head: string): string[] =>
+	proved(wayfare, [byTestId(id), ...inView(VIEW, stateIs(id, attribute, String(from)), `click ${id}`, stateIs(id, attribute, String(!from)))], head);
 /** Waits until the toggle whose test id is `id` states `pressed` as `aria-pressed`. */
 const pressedIs = (id: string, pressed: boolean): string => stateIs(id, SHU_ATTR.ARIA_PRESSED, String(pressed));
 /** The waypoints of a settings group, opened and closed by its icon on the graph's head. */
 const settingsGroup = (group: (typeof SETTINGS_GROUP)[keyof typeof SETTINGS_GROUP]): string[] => [
-	...toggled(`Open the graph's ${group} settings`, GRAPH.SETTINGS[group], false, views.openGraphSettings(VIEW, group)),
-	...toggled(`Close the graph's ${group} settings`, GRAPH.SETTINGS[group], true, views.closeGraphSettings(VIEW, group)),
+	...toggled(`Open the graph's ${group} settings`, GRAPH.SETTINGS[group], SHU_ATTR.ARIA_EXPANDED, false, views.openGraphSettings(VIEW, group)),
+	...toggled(`Close the graph's ${group} settings`, GRAPH.SETTINGS[group], SHU_ATTR.ARIA_EXPANDED, true, views.closeGraphSettings(VIEW, group)),
 ];
 
 /** The heads of shu's view waypoints, which a feature states and each waypoint below declares. */
@@ -320,8 +318,8 @@ export const backgrounds: TKirejiExport = {
 			views.axiomsPaneIsOn("{line}"),
 		),
 		"A graph view's DL view draws the same nodes and edges with the axioms the ontology states of them: a class its superclasses, an edge its property's domain and range, and a record the type it asserts (∈) and the types the ontology entails (⊨ ∈). A node or an edge a reader chooses in it opens the frame that states it in the axioms pane.",
-		...toggled("Show a graph's DL view", GRAPH.DL, false, views.showGraphDL(VIEW)),
-		...toggled("Put a graph's DL view away", GRAPH.DL, true, views.putAwayGraphDL(VIEW)),
+		...toggled("Show a graph's DL view", GRAPH.DL, SHU_ATTR.ARIA_PRESSED, false, views.showGraphDL(VIEW)),
+		...toggled("Put a graph's DL view away", GRAPH.DL, SHU_ATTR.ARIA_PRESSED, true, views.putAwayGraphDL(VIEW)),
 		...inReading("Read a node's axiom", [NODE_NAMED, holdsText(NODE, "{axiom}")], views.graphNodeCarries(VIEW, "{id}", "{axiom}")),
 
 		"A graph view reads its graph as a document beside the picture: an entry for each node it draws, which names the node as its chip reads, opens it, and states the node active, dimmed or pinned as the picture shows it, the title of each box it draws around a group, and each lifeline a view built on actors draws. The document is busy while what the graph shows still changes.",
