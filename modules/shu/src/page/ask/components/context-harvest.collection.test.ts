@@ -97,7 +97,12 @@ describe("the harvest rejects a non-conformant summary with an error that names 
 		strip.appendChild(pane("bad", view("shu-bad-view", { "@id": "view:bad", totalItems: "many", items: [{ at: 0 }] })));
 		document.body.appendChild(strip);
 		activePane.set("bad");
-		expect(() => harvestChatViewLd(document)).toThrow(/shu-bad-view/);
+		expect(() => harvestChatViewLd(document)).toThrow(
+			expect.objectContaining({
+				message: expect.stringContaining("<shu-bad-view> returned an invalid context summary"),
+				cause: expect.objectContaining({ message: expect.stringContaining("ViewCollectionSchema") }),
+			}),
+		);
 	});
 
 	it("bounds the members a view sends in the harvest to the members a page carries", () => {

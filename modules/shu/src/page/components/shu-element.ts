@@ -249,9 +249,10 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		} catch (error) {
 			// A raw ZodError names only the field, not which element, which write, or what value. setState is
 			// re-entrant (state → attribute → attributeChangedCallback → setState), so the stack alone does not show either.
-			throw new Error(`<${this.tagName.toLowerCase()}> setState ${describeStateWrite(partial)}: ${error instanceof z.ZodError ? z.prettifyError(error) : String(error)}`, {
-				cause: error,
-			});
+			throw new Error(
+				`<${this.tagName.toLowerCase()}> rejected the state update ${describeStateWrite(partial)}: ${error instanceof z.ZodError ? z.prettifyError(error) : String(error)}`,
+				{ cause: error },
+			);
 		}
 		if (!this.#restoring) {
 			for (const k of Object.keys(partial)) this.#dirtyFields.add(k);

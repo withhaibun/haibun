@@ -95,7 +95,7 @@ export function harvestChatViewLd(root: ParentNode): TLinkedData[] {
 		} catch (err) {
 			// A summary that ViewCollectionSchema rejects is a fault in its view. The error names the view's tag, so a
 			// developer can find the view.
-			throw new Error(`${el.tagName.toLowerCase()}: ${errorDetail(err)}`);
+			throw new Error(`<${el.tagName.toLowerCase()}> returned an invalid context summary: ${errorDetail(err)}`, { cause: err });
 		}
 	}
 	const manifest = viewCollection({

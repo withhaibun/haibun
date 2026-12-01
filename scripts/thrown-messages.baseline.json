@@ -1,8 +1,1 @@
-{
-	"modules/shu/src/page/ask/components/context-harvest.ts": {
-		"relays a caught error without stating what failed": 1
-	},
-	"modules/shu/src/page/components/shu-element.ts": {
-		"relays a caught error without stating what failed": 1
-	}
-}
+{}
