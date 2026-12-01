@@ -1,3 +1,4 @@
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect } from "vitest";
 import { SOURCE_DOMAIN } from "@haibun/core/lib/domains/goal-resolution.js";
 import { projectDomainChain, waypointNodeId, factNodeId, type TAffordancesSnapshot } from "./project-domain-chain.js";
@@ -174,8 +175,8 @@ describe("projectDomainChain", () => {
 			forward: [{ stepperName: "Cred", stepName: "issue", inputDomains: [], outputDomains: [d("vc")], readyToRun: true }],
 			goals: [{ domain: d("vc"), resolution: { verdict: "unknown" } }],
 			waypoints: [
-				{ outcome: "VC issued", method: "WayfareStepper-VC issued", ensured: false },
-				{ outcome: "Logged in as admin", method: "WayfareStepper-Logged in as admin", ensured: true },
+				{ outcome: "VC issued", method: "WayfareStepper-VC issued", verdict: VERDICT.unknown },
+				{ outcome: "Logged in as admin", method: "WayfareStepper-Logged in as admin", verdict: VERDICT.proved },
 			],
 		};
 		const g = projectDomainChain(snap);

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ShuAffordancesPanel } from "./shu-affordances-panel.js";
 import { installConduit, pagePreferences } from "../root.js";
@@ -358,7 +359,7 @@ describe("shu-affordances-panel", () => {
 		const wp = {
 			outcome: "deliver-report",
 			description: "Deliver the report",
-			ensured: false,
+			verdict: VERDICT.unknown,
 			method: "Acts-ensure",
 			args: {},
 			paramSlots: [],

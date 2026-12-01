@@ -99,8 +99,8 @@ export type TForwardAffordance = z.infer<typeof ForwardSchema>;
 const CompositeRangesSchema = z.record(z.string(), z.record(z.string(), z.string()));
 export type TCompositeRanges = z.infer<typeof CompositeRangesSchema>;
 
-/** A waypoint a stepper offers, ensured where its proof holds now, with its description, the step that ensures it and the
- *  arguments it takes. */
+/** A waypoint a stepper offers, with the verdict its proof gives now and why where it isn't proved, its description, the step that
+ *  ensures it and the arguments it takes. */
 const WaypointEntrySchema = z
 	.object({
 		outcome: z.string(),
@@ -109,7 +109,7 @@ const WaypointEntrySchema = z
 		args: z.record(z.string(), z.string()),
 		paramSlots: z.array(z.string()),
 		proofStatements: z.array(z.string()),
-		ensured: z.boolean(),
+		verdict: z.enum(VERDICT),
 		error: z.string().optional(),
 		source: z.object({ path: z.string(), lineNumber: z.number().optional() }).strict(),
 		isBackground: z.boolean(),

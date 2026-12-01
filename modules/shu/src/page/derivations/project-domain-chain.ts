@@ -29,7 +29,7 @@ const applicableStepsAt = (param: (typeof AFFORDANCE_PARAM)[keyof typeof AFFORDA
 	hashWithColumns([SHU_TAG.AFFORDANCES_PANEL], { [param]: value });
 
 /** The chain projection consumes the waypoint fields it renders: a subset of the core panel entry. */
-type TWaypointSnapshot = Pick<TWaypointEntry, "outcome" | "method" | "ensured">;
+type TWaypointSnapshot = Pick<TWaypointEntry, "outcome" | "method" | "verdict">;
 
 /** A forward step as the chain reads it: its name, its pattern, the domains it takes and returns, and whether it is ready. */
 type TForwardEdge = Pick<TForwardAffordance, "stepperName" | "stepName" | "gwta" | "inputDomains" | "outputDomains" | "readyToRun">;
@@ -190,7 +190,7 @@ export function projectDomainChain(a: TAffordancesSnapshot): TGraph {
 	if (Array.isArray(a.waypoints)) {
 		for (const w of a.waypoints) {
 			const id = waypointNodeId(w.outcome);
-			const kind = w.ensured ? NODE_KIND.waypointEnsured : NODE_KIND.waypointPending;
+			const kind = w.verdict === VERDICT.proved ? NODE_KIND.waypointEnsured : NODE_KIND.waypointPending;
 			const [stepperName, stepName] = w.method.includes("-") ? [w.method.slice(0, w.method.indexOf("-")), w.method.slice(w.method.indexOf("-") + 1)] : [w.method, w.method];
 			nodes.push({ id, label: `waypoint: ${w.outcome}`, kind, link: { href: applicableStepsAt(AFFORDANCE_PARAM.WAYPOINT, w.outcome) }, invokes: { stepperName, stepName } });
 		}

@@ -329,8 +329,8 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	}
 
 	private renderWaypointEntryTpl(w: TWaypointEntry): TemplateResult {
-		const stateClass = w.ensured ? "wp-ensured" : "wp-pending";
-		const stateLabel = w.ensured ? "ensured" : "needs proof";
+		const stateClass = w.verdict === VERDICT.proved ? "wp-ensured" : "wp-pending";
+		const stateLabel = w.verdict === VERDICT.proved ? "ensured" : "needs proof";
 		return html`<div class=${`waypoint ${stateClass}`} data-testid=${`waypoint-${w.outcome}`}>
 			<div class="wp-header">
 				<span class="wp-outcome">${w.outcome}</span>

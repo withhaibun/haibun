@@ -6,6 +6,7 @@ import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, dePolite
 import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE, DOMAIN_UNIVERSAL, DOMAIN_WAYPOINT_ARGUMENT, UNIVERSAL } from "../lib/domains/domains.js";
 import { Resolver, findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
+import { proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
 import type { TWaypointEntry } from "../lib/domains/goal-resolution.js";
 import { stepMethodName } from "../lib/steps/domains/step-method.js";
 import { phraseParts } from "../lib/steps/domains/phrase.js";
@@ -230,16 +231,14 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		},
 	});
 
-	/** Returns the waypoints whose rules apply, for the affordances snapshot (the ProvidesWaypoints capability). A waypoint is
-	 *  ensured where its proof holds now, which this step proves beneath itself. */
+	/** Returns the waypoints whose rules apply, for the affordances snapshot (the ProvidesWaypoints capability), each with the
+	 *  verdict its proof gives now, which this step proves beneath itself without running a wayfare. */
 	async waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]> {
-		const world = this.getWorld();
+		const ctx = stepperContext(this.getWorld(), this.steppers);
 		const waypoints: TWaypointEntry[] = [];
-		for (const rule of this.inScope().filter(({ after }) => after === undefined)) {
+		for (const rule of this.waypointRules()) {
 			const paramSlots = phraseParts(rule.pattern).map(({ name }) => name);
-			const proof = rule.proof.flatMap((line) => findFeatureStepsFromStatement(line.in, this.steppers, world, line.source?.path, [0]));
-			const proved = proof.length > 0 && paramSlots.length === 0 ? await proveStatements(stepperContext(world, this.steppers), featureStep, proof) : undefined;
-			const error = proved === undefined || proved.ok ? {} : { error: proved.errorMessage };
+			const { verdict, why } = await proveWaypoint(ctx, featureStep, rule);
 			const { head, description, source } = rule;
 			const proofStatements = rule.proof.map((line) => line.in);
 			waypoints.push({
@@ -249,8 +248,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				args: { outcome: head },
 				paramSlots,
 				proofStatements,
-				ensured: proved?.ok === true,
-				...error,
+				verdict,
+				...(why === undefined ? {} : { error: why }),
 				source,
 				isBackground: rule.scope === undefined,
 			});
