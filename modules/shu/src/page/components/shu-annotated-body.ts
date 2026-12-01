@@ -36,7 +36,6 @@ import type { TAnnotationDraft } from "../domains/entity.js";
 import {
 	type TAnchorSource,
 	type TAnnotationView,
-	NOTE_LABEL,
 	annotationAuthor,
 	annotationKey,
 	annotationListOf,
@@ -55,11 +54,11 @@ import { revealInDocument } from "./reveal.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { renderContentHtml, refSanitizeOptions } from "../derivations/markdown-render.js";
-import { getIdField, getPropertyOrder, getRels, getTitledBy, hasCatalog, refContext } from "../controllers/catalog-controller.js";
+import { classIriOf, getIdField, getPropertyOrder, getRels, getTitledBy, hasCatalog, refContext } from "../controllers/catalog-controller.js";
 import { extractFieldEntries, titleFields } from "../controllers/record-controller.js";
 import { instanceLabel } from "../derivations/record-fields.js";
 import type { TWritten } from "../pipelines/call-step.js";
-import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
+import { AS_DOCUMENT, AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
 import { SHU_METADATA_CSS } from "./styles.js";
 
 /** How long a quoted passage stays marked after the view reveals it, and the name of that delay. */
@@ -689,9 +688,9 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	}
 
 	private renderRecord(annotation: TAnnotationView): TemplateResult | typeof nothing {
-		if (annotation.type === NOTE_LABEL) return nothing;
 		const { type, id, record } = annotation;
 		const catalog = hasCatalog();
+		if (catalog && classIriOf(type) === AS_NOTE) return nothing;
 		const title = catalog ? instanceLabel(record, getRels(type), getTitledBy(type), id) : id;
 		const entries: Record<string, string | string[]> = catalog ? extractFieldEntries(record, type) : {};
 		const titles = catalog ? titleFields(type) : [];

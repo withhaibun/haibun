@@ -11,6 +11,7 @@ import { provideLayout } from "../../test/jsdom-layout.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { annotationKindKey } from "../derivations/annotations.js";
+import { AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The Body the view shows, as it reads now. */
 const SHOWN = { id: "b-1", digest: "now" };
@@ -75,6 +76,20 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		document.body.appendChild(el);
 		await el.updateComplete;
 		expect(el.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTES}"]`)).toBeNull();
+	});
+
+	it("keeps a declared ActivityStreams Note's body presentation when its stored type has another name", async () => {
+		const type = "Comment";
+		declareSpec({ types: [type], classIris: { [type]: AS_NOTE } });
+		el = new ShuAnnotatedBody();
+		Object.assign(el, { content: "Anyone up for hiking this weekend?", sourceId: "e1", sourceLabel: "Email", quoted: SHOWN });
+		el.annotations = [{ ...note("c-1", SHOWN.digest), type }];
+		document.body.appendChild(el);
+		await el.updateComplete;
+		await vi.runAllTimersAsync();
+		await el.updateComplete;
+		expect(el.querySelector(".annotation-card-body")?.textContent?.trim()).toBe("note c-1");
+		expect(el.querySelector(".annotation-record")).toBeNull();
 	});
 
 	it("names non-Note records and their declared fields, and filters their cards, highlights, rail and stale list together", async () => {

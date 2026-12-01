@@ -39,6 +39,8 @@ export const getConcernCatalog = (): TConcernCatalog => heldSteps(pageRegistry()
 /** Returns a type's fields by relation, or undefined where the catalog doesn't declare the type. */
 export const getRels = (label: string): Record<string, string> | undefined => catalog(`the fields of ${label}`).rels[label];
 
+export const classIriOf = (label: string): string | undefined => catalog(`the standard class of ${label}`).classIris[label];
+
 /** Whether records persist under `name`, which a `#Type` link names. */
 const isKnownType = (name: string): boolean => getRels(name) !== undefined;
 
