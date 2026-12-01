@@ -5,7 +5,7 @@
  * into <shu-step-caller> in place. Outcomes remain beside the record until dismissed or replaced.
  */
 import * as z from "zod";
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
@@ -23,7 +23,7 @@ import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { oneOpenParam } from "../derivations/record-steps.js";
 import { refusalOf } from "../derivations/refusal.js";
-import { disclosure, shuBaseStyles } from "./styles.js";
+import { disclosure, SHU_SOFT_SELECTION_CSS, shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
 import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
 import { saveFile, showFile } from "../controllers/file-controller.js";
@@ -60,7 +60,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			.record-step-btn:hover:not(:disabled) { background: var(--shu-bg-hover); }
 			.record-step-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 			.record-step-btn.act { border-color: var(--shu-accent); font-weight: 500; }
-			.record-step-btn.active { background: var(--shu-accent-soft); border-color: var(--shu-accent); }
+			.record-step-btn.active { ${unsafeCSS(SHU_SOFT_SELECTION_CSS)} }
 			.lock-mark { font-size: var(--shu-font-xs); }
 			.record-steps-bar > .shu-disclosure { border: 0; padding: 0; margin: 0; }
 			.record-steps-bar > .shu-disclosure[open] { flex-basis: 100%; }

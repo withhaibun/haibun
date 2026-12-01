@@ -68,7 +68,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		// Header and every row share one grid template (one track per visible column) so columns line up; the header reserves the
 		// scrollbar's width on the right so its tracks match the virtualized rows' width.
 		css`
-			:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} }
+			:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
 			.results-wrapper { display: flex; flex: 1; min-height: 0; }
 			.results-area { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow-x: auto; }
 			.grid-header, shu-virtual-column { min-width: max-content; }

@@ -223,12 +223,13 @@ export const disclosure = (
 
 export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";
 export const SHU_ACCENT_CONTROL_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu-accent);`;
+export const SHU_SOFT_SELECTION_CSS = "background: var(--shu-accent-soft); border-color: var(--shu-accent);";
 export const SHU_CARD_CSS =
 	"padding: var(--shu-space-4) var(--shu-space-5); margin: var(--shu-space-2) 0; border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); background: var(--shu-bg-soft);";
 export const SHU_METADATA_CSS = "font-size: var(--shu-font-sm); color: var(--shu-fg-muted);";
 export const SHU_PANEL_HEADING_CSS = "margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg-muted);";
 export const SHU_SLOTTED_VIEW_CSS = "::slotted([data-external]) { display: block; height: 100%; }";
-export const SHU_VIEWPORT_CSS = "display: flex; flex-direction: column; height: 100%; overflow: hidden; position: relative;";
+export const SHU_VIEWPORT_CSS = "display: flex; flex-direction: column; height: 100%; overflow: hidden;";
 
 export const SHU_BASE = `
 	* { box-sizing: border-box; }

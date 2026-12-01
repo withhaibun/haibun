@@ -161,14 +161,16 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		// The files a question carries, above its input line: an image as a thumbnail, another file by its name.
 		css`
 		:host, .transcript { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 auto; }
-		.chat-settings {
+		.chat-settings, .input-line {
 			display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: center;
-			padding: var(--shu-space-2) var(--shu-space-4); flex: 0 0 auto; min-width: 0;
+			min-width: 0;
+		}
+		.chat-settings {
+			padding: var(--shu-space-2) var(--shu-space-4); flex: 0 0 auto;
 			background: var(--shu-bg-soft); border-bottom: var(--shu-border-w) solid var(--shu-border);
 		}
 		.input-line {
-			display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: center;
-			padding: var(--shu-space-3) var(--shu-space-4); flex-shrink: 0; min-width: 0;
+			padding: var(--shu-space-3) var(--shu-space-4); flex-shrink: 0;
 		}
 		.chat-input {
 			flex: 1 1 0; min-width: 16ch; resize: none;
@@ -191,9 +193,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			cursor: pointer; flex-shrink: 0; min-height: var(--shu-input-h);
 		}
 		.send-btn { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
-		.send-btn:hover { filter: brightness(1.1); }
 		.stop-btn { background: var(--shu-error); color: var(--shu-accent-fg); border-color: var(--shu-error); }
-		.stop-btn:hover { filter: brightness(1.1); }
+		.send-btn:hover, .stop-btn:hover { filter: brightness(1.1); }
 	`,
 	];
 	static schema = ChatSchema;

@@ -64,7 +64,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		shuSegmentedStyles,
 		css`
 		:host { height: 100%; overflow: hidden; }
-		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} }
+		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
 		.remedies { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-2) var(--shu-space-4); }
 		.index-toolbar { display: flex; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 	`,

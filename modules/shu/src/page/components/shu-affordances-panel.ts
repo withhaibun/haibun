@@ -371,8 +371,9 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		.goal-unplanned .finding { background: var(--shu-bg-error-soft); color: var(--shu-error); }
 		.finding { display: inline-block; padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); ${unsafeCSS(SHU_METADATA_CSS)} background: var(--shu-bg-elevated); }
 		.resolution-detail { display: block; margin-top: var(--shu-space-3); color: var(--shu-fg); }
-		.plan-steps { margin: var(--shu-space-2) 0 var(--shu-space-2) var(--shu-space-6); padding: 0; font-size: var(--shu-font-sm); }
-		.plan-steps li { margin: var(--shu-space-1) 0; }
+		.plan-steps, .composite-fields { margin: var(--shu-space-2) 0 var(--shu-space-2) var(--shu-space-6); padding: 0; }
+		.plan-steps { font-size: var(--shu-font-sm); }
+		.plan-steps li, .composite-fields li { margin: var(--shu-space-1) 0; }
 		.path-heading { color: var(--shu-fg-muted); margin-bottom: var(--shu-space-3); }
 		.goal-graph { display: block; height: 320px; margin: var(--shu-space-3) 0; }
 		${unsafeCSS(SHU_SLOTTED_VIEW_CSS)}
@@ -388,8 +389,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		.binding-composite { background: var(--shu-pred-soft); color: var(--shu-pred); }
 		.composite-binding { display: inline-block; margin: 0 var(--shu-space-2); }
 		.composite-binding > .shu-disclosure { margin: 0; }
-		.composite-fields { margin: var(--shu-space-2) 0 var(--shu-space-2) var(--shu-space-6); padding: 0; list-style: disc; color: var(--shu-fg-muted); }
-		.composite-fields li { margin: var(--shu-space-1) 0; }
+		.composite-fields { list-style: disc; color: var(--shu-fg-muted); }
 		.field-name { font-weight: 500; }
 		.field-domain { color: var(--shu-pred); font-size: var(--shu-font-xs); }
 		.as-of-banner { padding: var(--shu-space-3) var(--shu-space-4); background: var(--shu-bg-warn-soft); border: var(--shu-border-w) solid var(--shu-border-warn); border-radius: var(--shu-radius); margin: var(--shu-space-2) 0; display: flex; align-items: center; gap: var(--shu-space-4); }

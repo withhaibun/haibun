@@ -3,10 +3,10 @@
  * Fetches thread via getRelated RPC, renders flat (chronological) or tree (indented reply structure).
  */
 import { RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
-import { html, css, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
-import { shuBaseStyles } from "./styles.js";
+import { SHU_SOFT_SELECTION_CSS, SHU_SLOTTED_VIEW_CSS, SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { threadStyles } from "./thread-styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { PRODUCTS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
@@ -83,11 +83,11 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		// The item's @type, so a mixed thread (a Note replying to a File, etc.) reads its kinds at a glance.
 		threadStyles,
 		css`
-			:host { display: flex; flex-direction: column; height: 100%; overflow: hidden; font-family: var(--shu-font-family); font-size: var(--shu-font-md); }
+			:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} }
 			:host(:not([data-show-controls])) .toolbar { display: none; }
 			.thread-card { cursor: pointer; }
 			.thread-card:hover { background: var(--shu-bg-hover); border-color: var(--shu-border-strong); }
-			.thread-card.current { background: var(--shu-accent-soft); border-color: var(--shu-accent); }
+			.thread-card.current { ${unsafeCSS(SHU_SOFT_SELECTION_CSS)} }
 			.thread-card .subject { color: var(--shu-fg-muted); margin-top: var(--shu-space-1); }
 			.thread-card .preview { color: var(--shu-fg-muted); margin-top: var(--shu-space-1); font-size: var(--shu-font-md); overflow: hidden; text-overflow: ellipsis;
 				white-space: nowrap; }
@@ -97,7 +97,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			.field-label::after { content: ":"; }
 			.content-area { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 			.graph-container { flex: 1; overflow: auto; padding: var(--shu-space-4); min-height: 0; }
-			::slotted([data-external]) { display: block; height: 100%; }
+			${unsafeCSS(SHU_SLOTTED_VIEW_CSS)}
 		`,
 	];
 
