@@ -74,6 +74,11 @@ describe("the feature files of a file system", () => {
 		expect(await featureFiles(nfs(files)).collect(bases as string[], [], undefined)).toEqual(expected);
 	});
 
+	it("reads the backgrounds of each base without its features, where the first base holds features alone", async () => {
+		const files = { "/0/features": { "a.feature": "#" }, "/1/backgrounds": { "b.feature": "#" } };
+		expect(await featureFiles(nfs(files)).backgrounds(basesFrom("/0,/1"), undefined)).toEqual([feature("/1", "backgrounds", "b")]);
+	});
+
 	it("collects a base that names a file as one feature, whatever its extension, where the filter takes it", async () => {
 		const dir = testTempDir("file-base-");
 		const guide = join(dir, "GUIDE.md");

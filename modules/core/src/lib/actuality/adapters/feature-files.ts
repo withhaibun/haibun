@@ -51,9 +51,17 @@ export const toBdd = (feature: TkirejiFeature): TBddWithLineMap => {
 	return { content: bddString, lineMap };
 };
 
+/** The kind of a background, and the directory of a base that holds them. */
+const BACKGROUND_KIND = { kind: "background", plural: "backgrounds" } as const;
+
 /** The feature source that reads a file system. */
 export const featureFiles = (fs: TFileSystem): TFeatureSource => ({
 	collect: (bases, featureFilter, policyConfig) => getFeaturesAndBackgrounds(bases, featureFilter, policyConfig, fs),
+	backgrounds: async (bases, policyConfig) => {
+		const { kind, plural } = BACKGROUND_KIND;
+		const held = bases.map((base) => path.resolve(base)).filter((base) => fs.existsSync(`${base}/${plural}`));
+		return (await Promise.all(held.map((base) => recurse(base, `/${plural}`, kind, [], policyConfig, fs)))).flat();
+	},
 });
 
 /** The feature source that reads this process's file system. */
@@ -75,10 +83,7 @@ async function getFeaturesAndBackgrounds(
 		const ff: Record<string, string[] | undefined> = { feature: featureFilter, background: [] };
 
 		const rawFeaturesAndBackgrounds: TFeaturesBackgrounds = { features: [], backgrounds: [] };
-		const KIND_KEYS = [
-			{ kind: "feature", plural: "features" },
-			{ kind: "background", plural: "backgrounds" },
-		] as const;
+		const KIND_KEYS = [{ kind: "feature", plural: "features" }, BACKGROUND_KIND] as const;
 		for (const { kind, plural } of KIND_KEYS) {
 			const checkPath = `${abase}/${plural}`;
 			if (fs.existsSync(checkPath)) {

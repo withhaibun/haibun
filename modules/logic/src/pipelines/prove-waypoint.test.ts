@@ -20,6 +20,7 @@ describe("a waypoint's verdict", () => {
 			'waypoint Opened with variable opened is "yes"',
 			'waypoint Closed with variable opened is "no"',
 			"waypoint Room {n} is lit with variable opened is set",
+			"waypoint Elsewhere with frobnicate the widget",
 			'set made to "yes"',
 			"waypoint Made",
 			"set affordances from show the applicable steps",
@@ -31,6 +32,7 @@ describe("a waypoint's verdict", () => {
 			Opened: { verdict: VERDICT.proved, why: false },
 			Closed: { verdict: VERDICT.refuted, why: true },
 			"Room {n} is lit": { verdict: VERDICT.unknown, why: true },
+			Elsewhere: { verdict: VERDICT.unknown, why: true },
 			Made: { verdict: VERDICT.unknown, why: true },
 		});
 		expect(await result.world.shared.get("made")).toBeUndefined();

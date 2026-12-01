@@ -3,7 +3,7 @@
  * prover that proves every step.
  */
 import type { TRunPolicyConfig } from "../../run-policy/domains/run-policy.js";
-import type { TFeaturesBackgrounds } from "./domains/actuality.js";
+import type { TFeature, TFeaturesBackgrounds } from "./domains/actuality.js";
 import type { TBase, TWorld } from "./domains/world.js";
 import type { DispatchContext } from "./pipelines/step-dispatch.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
@@ -23,7 +23,11 @@ export const BASE_WITHOUT_FEATURES = "doesn't hold a feature or a background";
 
 /** The features and the backgrounds of a set of bases. A feature filter selects the features, and a run policy selects
  *  the directories a run may read; the backgrounds are read whatever the filter. */
-export type TFeatureSource = { collect: (bases: TBase, featureFilter: string[] | undefined, policyConfig: TRunPolicyConfig | undefined) => Promise<TFeaturesBackgrounds> };
+export type TFeatureSource = {
+	collect: (bases: TBase, featureFilter: string[] | undefined, policyConfig: TRunPolicyConfig | undefined) => Promise<TFeaturesBackgrounds>;
+	/** The backgrounds each base holds, apart from its features, as a run of statements reads them. */
+	backgrounds: (bases: TBase, policyConfig: TRunPolicyConfig | undefined) => Promise<TFeature[]>;
+};
 
 /** The claims about an assumed step's records, and the checks they read, each as `checkN3` states it. */
 export type TAssumedClaims = { readonly claims: readonly TAssumedClaim[]; readonly checks: readonly string[] };

@@ -9,7 +9,6 @@ import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actualit
 import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resources.js";
 import { namesPackage, type TSpecl, type TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
-import { BASE_WITHOUT_FEATURES } from "@haibun/core/lib/actuality/ports.js";
 import type { TBase, TBaseOptions, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
 import {
 	BASE_PREFIX,
@@ -481,16 +480,6 @@ export async function usage(specl: TSpecl, loaded: TCliPorts["steppers"], messag
 	].join("\n");
 }
 
-/** A filter that a feature path can't contain. Collecting with it returns the base's backgrounds without its features. */
-const NO_FEATURE_MATCHES = "\u0000no-feature-matches";
-
-/** Returns empty features and backgrounds for a base that doesn't hold either, since statements run without them. Any
- *  other error is rethrown. */
-const emptyIfNoFeatures = (e: unknown): TFeaturesBackgrounds => {
-	if (!String((e as Error)?.message ?? e).includes(BASE_WITHOUT_FEATURES)) throw e;
-	return { features: [], backgrounds: [] };
-};
-
 /**
  * Collects what a run executes: the base's features, statements given on the command line, or both.
  *
@@ -500,7 +489,7 @@ const emptyIfNoFeatures = (e: unknown): TFeaturesBackgrounds => {
  * run against the base's backgrounds.
  */
 export async function collect(
-	{ features, fs }: Pick<TCliPorts, "features" | "fs">,
+	{ features }: Pick<TCliPorts, "features">,
 	bases: TBase,
 	featureFilter: string[] | undefined,
 	statements: string[],
@@ -512,11 +501,8 @@ export async function collect(
 		const collected = await features.collect(bases, featureFilter, policyConfig);
 		return { features: [...collected.features, statementFeature], backgrounds: collected.backgrounds };
 	}
-	// A filter that doesn't match a feature collects the base's backgrounds alone. Statements still run against a base
-	// that doesn't exist or doesn't hold features or backgrounds. emptyIfNoFeatures rethrows any other collector error.
-	const holdsNothing = !fs.existsSync(itemAt(bases, 0));
-	const backgrounds = holdsNothing ? [] : (await features.collect(bases, [NO_FEATURE_MATCHES], policyConfig).catch(emptyIfNoFeatures)).backgrounds;
-	return { features: [statementFeature], backgrounds };
+	// Statements run with the backgrounds of each base, including where a base holds features alone.
+	return { features: [statementFeature], backgrounds: await features.backgrounds(bases, policyConfig) };
 }
 
 /** Returns the bases a command line names, comma-separated: each a directory by its path, or by a package's export, such as
