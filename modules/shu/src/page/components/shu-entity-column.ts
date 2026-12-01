@@ -189,7 +189,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.body-iframe { width: 100%; height: 100%; min-height: var(--shu-body-min-h); border: none; background: var(--shu-document-bg); }
 		.body-refs { padding: var(--shu-space-2) 0; font-size: var(--shu-font-sm); }
 		.body-iframe.invertible { filter: invert(var(--shu-invert)) hue-rotate(calc(var(--shu-invert) * 180deg)); }
-		.loading, .empty { color: var(--shu-fg-faded); padding: var(--shu-space-4); }
 		`,
 	];
 	static persistFields = ["showAnnotations", "showControls", "openDisclosures"] as const;

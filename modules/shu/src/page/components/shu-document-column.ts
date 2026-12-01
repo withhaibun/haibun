@@ -150,7 +150,6 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 			.thumb-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(calc(10 * var(--shu-space-6)), 100%), 1fr)); gap: var(--shu-space-2); }
 			.thumb-row > * { margin: 0; }
 			shu-artifact-frame { margin: var(--shu-space-3) 0; }
-			.empty { padding: var(--shu-space-4); color: var(--shu-fg-faded); font-size: var(--shu-font-sm); }
 			.doc-controls { padding: var(--shu-space-2) var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} flex-shrink: 0; }
 			:host(:not([data-show-controls])) .doc-controls { display: none; }
 		`,

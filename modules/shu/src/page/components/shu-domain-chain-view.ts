@@ -52,15 +52,6 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		.header h3 { margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg-muted); }
 		.shu-disclosure { padding-inline: var(--shu-space-5); flex-shrink: 0; }
 		.shu-disclosure p { margin-block: var(--shu-space-2); }
-		.empty {
-			color: var(--shu-fg-muted); font-size: var(--shu-font-md); padding: var(--shu-space-5); margin: var(--shu-space-5);
-			background: var(--shu-bg-soft); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius);
-		}
-		.empty code { background: var(--shu-bg-elevated); padding: var(--shu-space-1) var(--shu-space-2); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); }
-		.error {
-			color: var(--shu-error); font-size: var(--shu-font-md); padding: var(--shu-space-4) var(--shu-space-5); margin: var(--shu-space-4) var(--shu-space-5);
-			background: var(--shu-bg-error-soft); border: var(--shu-border-w) solid var(--shu-error); border-radius: var(--shu-radius);
-		}
 		.graph { flex: 1; min-height: 0; overflow: hidden; }
 		::slotted([data-external]) { display: block; height: 100%; }
 	`,

@@ -21,5 +21,4 @@ export const threadStyles = css`
 	.thread-card .sender { color: var(--shu-fg); font-weight: 500; }
 	.thread-card .edited { font-style: italic; }
 	.indent { margin-left: 20px; border-left: 2px solid var(--shu-border); padding-left: var(--shu-space-2); }
-	.empty { padding: var(--shu-space-6); color: var(--shu-fg-muted); text-align: center; }
 `;

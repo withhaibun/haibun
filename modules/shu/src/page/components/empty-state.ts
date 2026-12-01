@@ -8,8 +8,8 @@ import "./shu-spinner.js";
  * false "no data".
  *
  * Each control supplies its own `loaded` (e.g. a run source's `loaded`, the clustered base's snapshot-loaded, or a
- * per-view fetch flag); the render is shared so the distinction is made identically everywhere. Relies on the consuming
- * view's `.empty` style and the globally-registered `<shu-spinner>`.
+ * per-view fetch flag); the render is shared so the distinction is made identically everywhere. Uses the shared base
+ * sheet's `.empty` presentation and the globally-registered `<shu-spinner>`.
  */
 
 /** The next step a state offers: a reference, a control or a refusal with its remedy. */
