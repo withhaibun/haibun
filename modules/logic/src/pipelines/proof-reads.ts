@@ -48,7 +48,7 @@ export function unreadLines(steps: readonly TFeatureStep[], resolve: TResolveLin
 /** The `impure-proof` finding of each line that isn't a read in the proof of a waypoint `providers` offer. */
 export function impureProofs(providers: readonly ProvidesWaypoints[], steppers: AStepper[], world: TWorld): TLintFinding[] {
 	return providers.flatMap((provider) =>
-		provider.waypointProofs().flatMap(({ head, proof }) => {
+		provider.waypointRules().flatMap(({ head, proof }) => {
 			const resolve = (statement: string, path?: string) => findFeatureStepsFromStatement(statement, steppers, world, path, [0]);
 			const lines = unreadLines(
 				proof.flatMap((line) => resolve(line.in, line.source.path)),

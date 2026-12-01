@@ -258,11 +258,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		return waypoints;
 	}
 
-	/** The proof of each waypoint whose rule applies, by its head, as its lines state it. */
-	waypointProofs(): Pick<TWaypointRule, "head" | "proof">[] {
-		return this.inScope()
-			.filter(({ after }) => after === undefined)
-			.map(({ head, proof }) => ({ head, proof }));
+	/** The rule of each waypoint that applies: its head, its proof and its wayfare as its lines state them, and where it is stated. */
+	waypointRules(): TWaypointRule[] {
+		return this.inScope().filter(({ after }) => after === undefined);
 	}
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {

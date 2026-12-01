@@ -121,7 +121,7 @@ export type TWaypointEntry = z.infer<typeof WaypointEntrySchema>;
 export interface ProvidesWaypoints {
 	waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]>;
 	/** The proof of each waypoint whose rule applies, by its head and its lines as stated, which a check reads without proving. */
-	waypointProofs(): readonly Pick<TWaypointRule, "head" | "proof">[];
+	waypointRules(): readonly TWaypointRule[];
 }
 export const providesWaypoints = <T>(s: T): s is T & ProvidesWaypoints => typeof (s as { waypointEntries?: unknown })?.waypointEntries === "function";
 
@@ -142,12 +142,15 @@ export const LINT_FINDING = {
 	UNPRODUCED_DOMAIN: "unproduced-domain",
 	/** A waypoint's proof runs a line that isn't a read, so evaluating the proof would change what it reads. */
 	IMPURE_PROOF: "impure-proof",
+	/** A feature ensures a waypoint it names at run time, so the waypoints it reaches can't be read before it runs. */
+	UNREACHED_WAYPOINT: "unreached-waypoint",
 } as const;
 export const LintFindingSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(LINT_FINDING.UNSUPPLIED_STEP), stepperName: z.string(), stepName: z.string(), inputDomain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNREACHABLE_DOMAIN), domain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNPRODUCED_DOMAIN), domain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.IMPURE_PROOF), waypoint: z.string(), line: z.string() }).strict(),
+	z.object({ kind: z.literal(LINT_FINDING.UNREACHED_WAYPOINT), feature: z.string(), line: z.string() }).strict(),
 ]);
 export type TLintFinding = z.infer<typeof LintFindingSchema>;
 
@@ -158,11 +161,13 @@ export const LINT_FINDING_FIX: Record<TLintFinding["kind"], string> = {
 	[LINT_FINDING.UNREACHABLE_DOMAIN]: "declare a step that consumes or produces the domain, or remove it",
 	[LINT_FINDING.UNPRODUCED_DOMAIN]: "declare the step that produces the domain",
 	[LINT_FINDING.IMPURE_PROOF]: "rewrite the proof to read, and move what the line changes into the waypoint's wayfare",
+	[LINT_FINDING.UNREACHED_WAYPOINT]: "state the waypoint's head in the line, with its arguments as variables where they vary",
 };
 
 export function lintFindingLine(finding: TLintFinding): string {
 	if (finding.kind === LINT_FINDING.UNSUPPLIED_STEP) return `${finding.kind} ${finding.stepperName}.${finding.stepName} consumes ${finding.inputDomain}`;
 	if (finding.kind === LINT_FINDING.IMPURE_PROOF) return `${finding.kind} ${finding.waypoint} runs ${finding.line}`;
+	if (finding.kind === LINT_FINDING.UNREACHED_WAYPOINT) return `${finding.kind} ${finding.feature} ensures ${finding.line}`;
 	return `${finding.kind} ${finding.domain}`;
 }
 
