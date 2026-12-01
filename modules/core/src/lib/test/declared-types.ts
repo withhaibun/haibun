@@ -33,6 +33,8 @@ export type TDeclaredType = {
 	id?: string;
 	time?: string;
 	filters?: readonly string[];
+	/** The fields the type declares as sort fields, beside its time field and `generatedAtTime`, which order every type's records. */
+	sorts?: readonly string[];
 	relations?: Record<string, readonly string[]>;
 	schema?: z.ZodType;
 	unique?: readonly (readonly string[])[];
@@ -70,10 +72,12 @@ export function declaredTypes(types: Record<string, TDeclaredType>): TReadDeclar
 				type.edges === undefined
 					? edgeDeclarationsOf({ ...owned, ...Object.fromEntries(Object.entries(references).map(([relation, range]) => [relation, { range }])) })
 					: type.edges;
+			const time = type.time === undefined ? LinkRelations.GENERATED_AT_TIME.rel : type.time;
 			const declared = {
 				id: type.id === undefined ? "id" : type.id,
 				surface: { label, properties, references },
-				defaultSort: type.time === undefined ? LinkRelations.GENERATED_AT_TIME.rel : type.time,
+				defaultSort: time,
+				sortable: [...new Set([...(type.sorts === undefined ? [] : type.sorts), time, LinkRelations.GENERATED_AT_TIME.rel])].sort(),
 				edges,
 				threadEdges: type.threadEdges === undefined ? [] : type.threadEdges,
 				properties: new Set<string>(),

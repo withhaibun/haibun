@@ -398,6 +398,9 @@ function patternApplies(pattern: string, curt: string, actionName: string, stepp
 	return applied === undefined ? [] : [applied];
 }
 
+/** The step a line that doesn't resolve becomes, whose action returns the resolution's error. */
+export const UNRESOLVED_STEP = { stepperName: "Resolver", actionName: "error" } as const;
+
 export function findFeatureStepsFromStatement(statement: string, steppers: AStepper[], world: TWorld, base: string | undefined, seqStart: number[]): TFeatureStep[] {
 	const featureSteps: TFeatureStep[] = [];
 	if (!world.runtime.backgrounds) {
@@ -427,7 +430,7 @@ export function findFeatureStepsFromStatement(statement: string, steppers: AStep
 				seqPath,
 				// The line didn't resolve to a step, so it becomes a Resolver error step. The registry doesn't hold that step. Its
 				// action returns the resolution error.
-				action: { actionName: "error", stepperName: "Resolver", step: { description: why, action: async () => actionNotOK(`"${x.line}" doesn't resolve to a step: ${why}`) } },
+				action: { ...UNRESOLVED_STEP, step: { description: why, action: async () => actionNotOK(`"${x.line}" doesn't resolve to a step: ${why}`) } },
 			});
 		}
 	}

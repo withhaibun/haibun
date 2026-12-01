@@ -426,7 +426,7 @@ describe("a run's permissions", () => {
 		const dir = testTempDir("permitted-");
 		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [] }));
 		const named = path.relative(process.cwd(), dir);
-		await expect(lib.runCli([named, OPTION_DRY_RUN], {}, ports)).resolves.toBe(0);
-		expect(started).toEqual([{ args: [join(dir, "config.json"), OPTION_DRY_RUN], cwd: dir }]);
+		await expect(lib.runCli([named, named, OPTION_DRY_RUN], {}, ports)).resolves.toBe(0);
+		expect(started, "a filter that spells the config's name stays a filter").toEqual([{ args: [join(dir, "config.json"), named, OPTION_DRY_RUN], cwd: dir }]);
 	});
 });

@@ -182,6 +182,15 @@ const NOT_A_PATH = /^([a-z][a-z0-9+.-]*:|#)/i;
  *  a line break within its paragraph (CommonMark §6.1). */
 const QUOTED_CODE = /```[\s\S]*?```|`(?:[^`\n]|\n(?!\n))*`/g;
 
+/** A link's path with its percent-escapes decoded, or as written where an escape doesn't decode, which a file named so then holds. */
+function decodedPath(path: string): string {
+	try {
+		return decodeURI(path);
+	} catch {
+		return path;
+	}
+}
+
 /** Each relative link of a Markdown document under the roots whose path, read from the document's directory, is missing from the
  *  repository, by its line. A link to a fragment of another document is checked for the document alone. */
 export function unresolvedLinkFindings(repository: string, roots: readonly string[], exclude: readonly RegExp[]): TFound[] {
@@ -195,7 +204,7 @@ export function unresolvedLinkFindings(repository: string, roots: readonly strin
 				[...line.matchAll(MARKDOWN_LINK)].flatMap(([, target = ""]) => {
 					const path = target.split("#")[0] ?? "";
 					if (path === "" || NOT_A_PATH.test(target)) return [];
-					return existsSync(join(repository, dirname(file), decodeURI(path))) ? [] : [{ file, finding: UNRESOLVED_LINK, line: at + 1 }];
+					return existsSync(join(repository, dirname(file), decodedPath(path))) ? [] : [{ file, finding: UNRESOLVED_LINK, line: at + 1 }];
 				}),
 			);
 		});

@@ -19,7 +19,15 @@ import { WAYFARE_STEPPER } from "@haibun/core/steps/domains/wayfare-actions.js";
 import * as z from "zod";
 import { Access, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
-import { DOMAIN_APPLICABLE_STEPS, DOMAIN_GOAL_RESOLUTION, DOMAIN_PLAN_ID, DOMAIN_PLAN_PROGRESS, goalDomainDefinitions } from "@haibun/core/lib/domains/goal-resolution.js";
+import {
+	DOMAIN_APPLICABLE_STEPS,
+	DOMAIN_GOAL_RESOLUTION,
+	DOMAIN_PLAN_ID,
+	DOMAIN_PLAN_PROGRESS,
+	goalDomainDefinitions,
+	providesWaypoints,
+} from "@haibun/core/lib/domains/goal-resolution.js";
+import { impureProofs, impureProofsRefusal } from "./pipelines/proof-reads.js";
 import { stepMembers } from "./pipelines/reads.js";
 import { applicableStepsAt, ensured, planAdvanced, planBegun, resolved, type TGoalScope } from "./pipelines/goals.js";
 import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
@@ -83,9 +91,13 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 
 	cycles: IStepperCycles = {
 		// The vocabularies a deployment declares are read as actuality starts, where its options are held.
+		// A waypoint's proof is read to find whether the waypoint holds, before and apart from its wayfare, so a run whose waypoints
+		// state a proof line that changes what it reads doesn't start.
 		startActuality: () => {
 			const declared = getStepperOption(this, "VOCABULARIES", this.getWorld().moduleOptions);
 			if (declared !== undefined) declareVocabularies(declared.split(",").map((prefix) => vocabularyEntry(prefix.trim()).prefix));
+			const impure = impureProofs(this.steppers.filter(providesWaypoints), this.steppers, this.getWorld());
+			if (impure.length > 0) throw new Error(impureProofsRefusal(impure));
 		},
 		getConcerns: () => ({
 			domains: [

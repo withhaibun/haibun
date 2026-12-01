@@ -4,6 +4,7 @@
  * and a suite runs as many at once as this host's processors hold.
  */
 import { type ChildProcess, spawn } from "node:child_process";
+import { superviseChild } from "@haibun/core/lib/adapters/owned-children.js";
 import nodeFS from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -38,6 +39,7 @@ const marked = (from: Readable, to: Writable, label: string) => readline.createI
 export const suiteRuns: TSuite = {
 	run: (args, cwd, label) => {
 		const child = spawn(process.execPath, [cliEntry(), ...args], { cwd, stdio: [INHERITED, PIPED, PIPED] });
+		superviseChild(child);
 		marked(child.stdout, process.stdout, label);
 		marked(child.stderr, process.stderr, label);
 		return exitOf(child, args);
@@ -86,6 +88,9 @@ export const permission: TPermission = {
 	// The host's shared temporary directory, where a tool or a feature writes by its name, beside the one TMPDIR names.
 	scratch: (env) => [...new Set([os.tmpdir(), SHARED_TMP])].concat(compileCacheDir(env, os.homedir())),
 	run: (args, grants, cwd, env) => {
-		return exitOf(spawn(process.execPath, [...grantFlags(grants), cliEntry(), ...args], { cwd, env, stdio: INHERITED }), args);
+		// The permitted process ends with this one, as every child this process starts does, so a launcher that ends it leaves its ports free.
+		const child = spawn(process.execPath, [...grantFlags(grants), cliEntry(), ...args], { cwd, env, stdio: INHERITED });
+		superviseChild(child);
+		return exitOf(child, args);
 	},
 };

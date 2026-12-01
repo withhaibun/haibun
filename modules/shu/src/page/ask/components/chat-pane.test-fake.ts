@@ -116,6 +116,7 @@ export const answer = (turn: string): string => `response-${turn}`;
 export const readBack = (turn: string, inReplyTo?: string, bundle: TSessionTurn["bundle"] = []): TSessionTurn => ({
 	prompt: `asked ${turn}`,
 	response: `answered ${turn}`,
+	context: [],
 	askId: question(turn),
 	sayId: answer(turn),
 	...(inReplyTo ? { inReplyTo: question(inReplyTo) } : {}),

@@ -358,10 +358,13 @@ const visitedPageSchema = PersistedVertexSchema.extend({ id: z.string(), page: z
 
 /** The HTTP methods a request is made with: those that send a body, and those that don't. */
 export const HTTP_METHODS_WITH_BODY = ["POST", "PUT", "PATCH"] as const;
-const HTTP_METHODS_WITHOUT_BODY = ["GET", "DELETE", "HEAD"] as const;
+/** The methods RFC 9110 §9.2.1 states as safe, whose request reads and doesn't change what it names: a request made with one is a read. */
+const HTTP_SAFE_METHODS = ["GET", "HEAD"] as const;
+const HTTP_METHODS_WITHOUT_BODY = [...HTTP_SAFE_METHODS, "DELETE"] as const;
 export const DOMAIN_HTTP_METHOD = "http-method";
 export const DOMAIN_HTTP_METHOD_WITH_BODY = "http-method-with-body";
 export const DOMAIN_HTTP_METHOD_WITHOUT_BODY = "http-method-without-body";
+export const DOMAIN_HTTP_SAFE_METHOD = "http-safe-method";
 export const DOMAIN_FIND_WAY = "page-find-way";
 export const CLICK_MODE = { pointer: "pointer", accessibility: "accessibility" } as const;
 export type TClickMode = (typeof CLICK_MODE)[keyof typeof CLICK_MODE];
@@ -443,6 +446,7 @@ declare module "@haibun/core/lib/domains/domains.js" {
 		[DOMAIN_HTTP_METHOD]: (typeof HTTP_METHODS_WITHOUT_BODY)[number] | (typeof HTTP_METHODS_WITH_BODY)[number];
 		[DOMAIN_HTTP_METHOD_WITH_BODY]: (typeof HTTP_METHODS_WITH_BODY)[number];
 		[DOMAIN_HTTP_METHOD_WITHOUT_BODY]: (typeof HTTP_METHODS_WITHOUT_BODY)[number];
+		[DOMAIN_HTTP_SAFE_METHOD]: (typeof HTTP_SAFE_METHODS)[number];
 		[DOMAIN_FIND_WAY]: TFindWay;
 		[DOMAIN_CLICK_MODE]: TClickMode;
 		[DOMAIN_REQUEST_STATE]: (typeof REQUEST_STATE)[keyof typeof REQUEST_STATE];
@@ -471,6 +475,12 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 	createEnumDomainDefinition({ name: DOMAIN_HTTP_METHOD, values: [...HTTP_METHODS_WITHOUT_BODY, ...HTTP_METHODS_WITH_BODY], description: "An HTTP method a request is made with" }),
 	createEnumDomainDefinition({ name: DOMAIN_HTTP_METHOD_WITH_BODY, values: [...HTTP_METHODS_WITH_BODY], description: "An HTTP method whose request sends a body" }),
 	createEnumDomainDefinition({ name: DOMAIN_HTTP_METHOD_WITHOUT_BODY, values: [...HTTP_METHODS_WITHOUT_BODY], description: "An HTTP method whose request doesn't send a body" }),
+	// A line that writes another method, or a variable's name, falls to the request step that isn't a read.
+	{
+		...createEnumDomainDefinition({ name: DOMAIN_HTTP_SAFE_METHOD, values: [...HTTP_SAFE_METHODS], description: "An HTTP method RFC 9110 states as safe, whose request reads" }),
+		refuses: (term) => (HTTP_SAFE_METHODS.some((method) => method === term) ? undefined : `${term} isn't a safe method (${HTTP_SAFE_METHODS.join(", ")})`),
+		completions: (term) => HTTP_SAFE_METHODS.filter((method) => method.startsWith(term)),
+	},
 	createEnumDomainDefinition({
 		name: DOMAIN_FIND_WAY,
 		values: WAY_LOCATORS.map(({ way }) => way),

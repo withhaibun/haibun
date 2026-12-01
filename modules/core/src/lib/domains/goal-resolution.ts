@@ -4,7 +4,7 @@
  * stepper contributes to the affordances.
  */
 import * as z from "zod";
-import type { TFeatureStep } from "../steps/domains/stepper.js";
+import type { TFeatureStep, TWaypointRule } from "../steps/domains/stepper.js";
 import type { TDomainDefinition } from "./resources.js";
 import { VERDICT, shownIn } from "./protocol.js";
 import { DomainKeySchema, NameSchema, type TDomainKey } from "./domains.js";
@@ -120,6 +120,8 @@ export type TWaypointEntry = z.infer<typeof WaypointEntrySchema>;
 /** A stepper that contributes waypoint entries to the affordances. */
 export interface ProvidesWaypoints {
 	waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]>;
+	/** The proof of each waypoint whose rule applies, by its head and its lines as stated, which a check reads without proving. */
+	waypointProofs(): readonly Pick<TWaypointRule, "head" | "proof">[];
 }
 export const providesWaypoints = <T>(s: T): s is T & ProvidesWaypoints => typeof (s as { waypointEntries?: unknown })?.waypointEntries === "function";
 
@@ -134,19 +136,35 @@ const snapshot = {
 	[ACTUALITY_FIELD]: z.string(),
 };
 /** The kinds of the step graph's lint findings, each a way the graph is incomplete. */
-export const LINT_FINDING = { UNSUPPLIED_STEP: "unsupplied-step", UNREACHABLE_DOMAIN: "unreachable-domain", UNPRODUCED_DOMAIN: "unproduced-domain" } as const;
+export const LINT_FINDING = {
+	UNSUPPLIED_STEP: "unsupplied-step",
+	UNREACHABLE_DOMAIN: "unreachable-domain",
+	UNPRODUCED_DOMAIN: "unproduced-domain",
+	/** A waypoint's proof runs a line that isn't a read, so evaluating the proof would change what it reads. */
+	IMPURE_PROOF: "impure-proof",
+} as const;
 export const LintFindingSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(LINT_FINDING.UNSUPPLIED_STEP), stepperName: z.string(), stepName: z.string(), inputDomain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNREACHABLE_DOMAIN), domain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNPRODUCED_DOMAIN), domain: DomainKeySchema }).strict(),
+	z.object({ kind: z.literal(LINT_FINDING.IMPURE_PROOF), waypoint: z.string(), line: z.string() }).strict(),
 ]);
 export type TLintFinding = z.infer<typeof LintFindingSchema>;
 
 /** A finding as one line: its kind, then the step or domain it names. */
-export const lintFindingLine = (finding: TLintFinding): string =>
-	finding.kind === LINT_FINDING.UNSUPPLIED_STEP
-		? `${finding.kind} ${finding.stepperName}.${finding.stepName} consumes ${finding.inputDomain}`
-		: `${finding.kind} ${finding.domain}`;
+/** What fixes each kind of finding. */
+export const LINT_FINDING_FIX: Record<TLintFinding["kind"], string> = {
+	[LINT_FINDING.UNSUPPLIED_STEP]: "declare the step that produces the domain",
+	[LINT_FINDING.UNREACHABLE_DOMAIN]: "declare a step that consumes or produces the domain, or remove it",
+	[LINT_FINDING.UNPRODUCED_DOMAIN]: "declare the step that produces the domain",
+	[LINT_FINDING.IMPURE_PROOF]: "rewrite the proof to read, and move what the line changes into the waypoint's wayfare",
+};
+
+export function lintFindingLine(finding: TLintFinding): string {
+	if (finding.kind === LINT_FINDING.UNSUPPLIED_STEP) return `${finding.kind} ${finding.stepperName}.${finding.stepName} consumes ${finding.inputDomain}`;
+	if (finding.kind === LINT_FINDING.IMPURE_PROOF) return `${finding.kind} ${finding.waypoint} runs ${finding.line}`;
+	return `${finding.kind} ${finding.domain}`;
+}
 
 /** The affordances: the snapshot, the waypoints, and the step graph's lint findings, the ways the steps' chain is incomplete. */
 export const ApplicableStepsSchema = z.object({ ...snapshot, waypoints: z.array(WaypointEntrySchema), findings: z.array(LintFindingSchema) }).strict();

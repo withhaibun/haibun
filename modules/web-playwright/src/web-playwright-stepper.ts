@@ -52,6 +52,7 @@ import {
 	DOMAIN_AUTHORIZATION_SCHEME,
 	DOMAIN_HTTP_METHOD,
 	DOMAIN_HTTP_METHOD_WITH_BODY,
+	DOMAIN_HTTP_SAFE_METHOD,
 	DOMAIN_HTTP_METHOD_WITHOUT_BODY,
 	DOMAIN_HTTP_RESPONSE,
 	DOMAIN_KEYBOARD_KEY,
@@ -717,6 +718,15 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			description:
 				"Makes the HTTP request of the method to the endpoint inside the page and returns its response as the step's product. A method that sends a body sends an empty JSON body where the step omits it.",
 			contract: { products: DOMAIN_HTTP_RESPONSE, changes: [] },
+			action: ({ method, endpoint }, featureStep) => request(this.#rest, featureStep, endpoint, method),
+		},
+		readEndpoint: {
+			capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
+			precludes: [`${constructorName(this)}.restEndpointRequest`],
+			gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_SAFE_METHOD}} to {endpoint: ${DOMAIN_LINK}}`,
+			description:
+				"Makes the request of a safe method, GET or HEAD, to the endpoint and returns its response as the step's product. It reads, so a waypoint's proof states it, and an endpoint that doesn't respond refuses it with the fetch's cause.",
+			contract: { read: true, products: DOMAIN_HTTP_RESPONSE },
 			action: ({ method, endpoint }, featureStep) => request(this.#rest, featureStep, endpoint, method),
 		},
 		restEndpointRequestWithPayload: {

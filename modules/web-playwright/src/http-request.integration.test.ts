@@ -1,7 +1,8 @@
 /**
  * HTTP requests a feature makes: a JSON payload sent as the request's body without opening a browser page, a binary
  * response saved to storage on disk with only its link held in the response's product, and a Wayfare that submits a JSON
- * generation request and fetches the resulting image.
+ * generation request and fetches the resulting image. A request of a safe method is a read, so a waypoint's proof states it, and
+ * the proof of an endpoint that doesn't respond is unknown, with the fetch's cause.
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -17,6 +18,8 @@ import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
+import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 
 const PNG_ONE_PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", "base64");
 const PDF_SAMPLE = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n", "utf-8");
@@ -113,5 +116,31 @@ describe("HTTP requests without a browser", () => {
 		} finally {
 			server.close();
 		}
+	});
+
+	it("reads with a safe method, and leaves a method that changes to the request step", { timeout: 20_000 }, async () => {
+		const result = await passWithDefaults([{ path: "/features/none.feature", content: "" }], [WebPlaywright, VariablesStepper, StorageMem, LogicStepper], {
+			options: { DEST: DEFAULT_DEST },
+			moduleOptions,
+		});
+		const resolver = new Resolver(result.world.runtime.steppers ?? [], []);
+		const actionOf = (method: string) => resolver.findSingleStepAction(`make an HTTP ${method} to "http://127.0.0.1/"`).actionName;
+		expect(["GET", "HEAD", "DELETE", "POST"].map(actionOf)).toEqual(["readEndpoint", "readEndpoint", "restEndpointRequest", "restEndpointRequest"]);
+	});
+
+	it("proves a waypoint of an endpoint that doesn't respond as unknown, with the fetch's cause", { timeout: 40_000 }, async () => {
+		const server = createServer();
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		await new Promise<void>((resolve) => server.close(() => resolve()));
+		const endpoint = `http://127.0.0.1:${port}/`;
+		const feature = [wayfareHeading("The endpoint responds"), `waypoint the endpoint responds with make an HTTP GET to "${endpoint}"`, "ensure the endpoint responds"].join("\n");
+		const result = await passWithDefaults([{ path: "/features/answers.feature", content: feature }], [WebPlaywright, VariablesStepper, StorageMem, LogicStepper, WayfareStepper], {
+			options: { DEST: DEFAULT_DEST },
+			moduleOptions,
+		});
+		const failed = result.featureResults?.[0]?.stepResults?.find((step) => !step.ok);
+		expect(failed?.verdict).toBe(VERDICT.unknown);
+		expect(failed?.errorMessage).toContain(`the fetch of GET ${endpoint} failed`);
 	});
 });

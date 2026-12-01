@@ -83,6 +83,8 @@ export type TContainers = {
 	/** The labels of the container `name` holds: null for one without labels, and undefined where the name doesn't hold one. */
 	labelsOf(name: string): Promise<Record<string, string> | null | undefined>;
 	succeeds(url: string): Promise<boolean>;
+	/** The version the engine's server states, which throws where the engine doesn't respond. */
+	engineVersion(): Promise<string>;
 };
 
 /** The containers a feature starts, the clock that times their readiness, and the log of each stage of a container as it happens. */

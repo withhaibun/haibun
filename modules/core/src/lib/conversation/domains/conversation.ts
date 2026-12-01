@@ -39,6 +39,8 @@ const SessionTurnSchema = z
 	.object({
 		prompt: z.string().describe("What the reader asked."),
 		response: z.string().describe("The model's response; empty before the model responded."),
+		/** The lines the turn stated about the context it sent its model, as its response records them; empty before the turn wrote a response. */
+		context: z.array(z.string()).describe("The lines the turn stated about the context it sent its model."),
 		askId: z.string().describe("The question's record, which names the turn."),
 		sayId: z.string().optional().describe("The response's record, once there is one."),
 		inReplyTo: z.string().optional().describe("The question record of the turn this one replies to; unset for a session's first turn."),

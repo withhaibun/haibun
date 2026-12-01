@@ -71,7 +71,8 @@ describe("WayfareStepper", () => {
 			const background = {
 				path: "/backgrounds/test.feature",
 				content: `${FEATURE_HEADING.wayfare}: Test
-waypoint Task completed with set result to "done"`,
+set result to "done"
+waypoint Task completed with variable result is "done"`,
 			};
 
 			const feature = {

@@ -54,14 +54,9 @@ describe("waypoints' proofs on the reasoner", () => {
 	});
 
 	it("refuses a proof that nests sessions past the bound of nesting without repeating a head", { timeout: 120_000 }, async () => {
-		await passes(
-			"set counter as number to 0",
-			wayfareHeading("Count"),
-			"waypoint Count {n: number} with where increment counter, didn't didn't Count `counter`",
-			"set counted from maybe Count 0",
-			'variable counted.verdict is "unknown"',
-			`variable counter is ${MAX_NESTED_SESSIONS}`,
-			'matches counted.refusal with "*the bound of nesting*"',
-		);
+		// Each head's proof nests the next of a ring of more heads than the bound, so the bound refuses before a head repeats, and the proof reads.
+		const ring = MAX_NESTED_SESSIONS + 2;
+		const nests = Array.from({ length: ring }, (_, at) => `waypoint Nest ${at} with didn't didn't Nest ${(at + 1) % ring}`);
+		await passes(wayfareHeading("Nest"), ...nests, "set nested from maybe Nest 0", 'variable nested.verdict is "unknown"', 'matches nested.refusal with "*the bound of nesting*"');
 	});
 });

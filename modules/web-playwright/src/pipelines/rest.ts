@@ -10,9 +10,9 @@ import { artifactAddress } from "@haibun/core/lib/domains/run-artifact.js";
 import { trackOutboundRequest } from "@haibun/core/lib/pipelines/http-observations.js";
 import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { fromJsonText, RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
-import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts, errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import type { TActionResult, TStepValue } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT, type TActionResult, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
 import { basicAuthorization, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
@@ -77,7 +77,9 @@ export async function request(
 ): Promise<TActionResult> {
 	const sendsBody = (HTTP_METHODS_WITH_BODY as readonly string[]).includes(method);
 	const body = sendsBody && payload?.postData === undefined ? { postData: "", headers: JSON_CONTENT } : {};
-	const fetched = await fetchInPage(context, endpoint, method, { ...body, ...payload });
+	const fetched = await fetchInPage(context, endpoint, method, { ...body, ...payload }).catch((caught: unknown) => errorDetail(caught));
+	// A request that doesn't complete, such as one to an endpoint that doesn't respond, ends before a response arrives, so its verdict is unknown.
+	if (typeof fetched === "string") return actionNotOK(fetched, { verdict: VERDICT.unknown });
 	if (fetched.bytes !== undefined && fetched.mediaType !== undefined && context.storage !== undefined) {
 		const filename = payload?.saveAs !== undefined ? payload.saveAs : `http-${featureStep.seqPath.join(".")}.${extensionForMediaType(fetched.mediaType)}`;
 		const isImage = isImageFormat(fetched.mediaType);

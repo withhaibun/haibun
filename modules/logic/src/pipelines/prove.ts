@@ -303,7 +303,8 @@ class Proof {
 
 	private held(path: readonly number[], result: TStepResult): string {
 		this.hold(path, result);
-		return result.ok ? CALL_OUTCOME.passed : CALL_OUTCOME.failed;
+		// A failed step that states unknown couldn't read what it reads, so its line is unknown, as a refused call's is.
+		return result.ok ? CALL_OUTCOME.passed : result.verdict === VERDICT.unknown ? CALL_OUTCOME.refused : CALL_OUTCOME.failed;
 	}
 
 	/** Holds a result at its position, and its products as the last products under each position above it. */

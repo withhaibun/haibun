@@ -1,0 +1,356 @@
+/**
+ * The hypermedia topology a stepper declares for a persisted type: its properties, its edges, its keys and the levels of its
+ * records. The hypermedia builder (`hypermedia.ts`) derives the concern catalog and the served JSON-LD context from it.
+ */
+import { itemAt } from "./item-at.js";
+import { ACCESS_BROADEST_FIRST, type AccessLevel } from "./access-levels.js";
+import { HAIBUN_PREFIX } from "./resource-identity.js";
+import { HAS_BODY_EDGE, OWNED_BODY } from "./record-labels.js";
+import { REL_CONTEXT, type TRel } from "./link-relations.js";
+import type { TIncomingTally, TIndexView, TOfferedCall } from "./index-view.js";
+import type { TRegisteredDomain } from "./domain-definition.js";
+
+/**
+ * A content property definition. The plain-string form (`TRel`) declares only a property's rel. The object form
+ * declares a content-shaped property: its rel, the media type of the form of text it holds and an optional `kind`. The
+ * writer partitions such fields from the parent into Body sub-resources linked through hasBody at upsert time.
+ *
+ * The object form keeps each content field's declaration in one place. It matches the JSON-LD model, where mediaType
+ * is data on the Body resource and not on the parent's stored state.
+ *
+ * `kind` names one Body of the parent, and a field without `kind` holds a form of the parent's one Body. The content fields
+ * of one kind are the forms of one text, each in its own media type, such as an email's plain part, its HTML part and the
+ * markdown converted from the HTML. The Body's text is the form `BODY_PREFERENCE` orders first, and its other forms are its
+ * representations. Two texts are two kinds, such as a tool call's parameters and its result.
+ */
+type TContentPropertyDef = { rel: "content"; mediaType: string; kind?: string; iri?: string };
+
+/**
+ * A property whose vocabulary IRI isn't its rel's default. The rel still determines behaviour (sort, facet,
+ * presentation). The served `@context` maps the field to `iri`, so a standards-conformant field carries its own term
+ * instead of the placeholder IRI of a catch-all rel. For example, a consumer field `dueDate` maps to `ex:dueDate` under
+ * the consumer's declared prefix. `iri` is a CURIE whose prefix the context declares (topology.namespaces).
+ */
+export type TTermPropertyDef = { rel: TRel; iri: string; vocab?: string };
+
+export type TPropertyDef = TRel | TContentPropertyDef | TTermPropertyDef;
+
+function isContentPropertyDef(def: TPropertyDef | undefined): def is TContentPropertyDef {
+	return typeof def === "object" && def !== null && def.rel === "content" && "mediaType" in def;
+}
+
+/** A content field a type declares: the field, the media type of the form it holds, and the kind of the Body that holds the form,
+ *  where the type states one. */
+export type TContentField = { field: string; mediaType: string; kind?: string };
+
+/** Returns the content fields a type's properties declare. A store writes the text of each as a form of a Body the record owns.
+ *  Every store then holds a record's content in its Bodies. */
+export const contentFieldsOf = (properties: Readonly<Record<string, TPropertyDef>>): TContentField[] =>
+	Object.entries(properties).flatMap(([field, def]) =>
+		isContentPropertyDef(def) ? [{ field, mediaType: def.mediaType, ...(def.kind === undefined ? {} : { kind: def.kind }) }] : [],
+	);
+
+/** Returns the edges a topology declares. A type with a content property owns the Bodies a write partitions its content into,
+ *  through `hasBody`, where its topology doesn't declare that edge. */
+export function topologyEdges({ properties, edges }: Pick<THypermediaTopology, "properties" | "edges">): Record<string, TEdgeDef> {
+	const declared = edges === undefined ? {} : edges;
+	return Object.values(properties).some(isContentPropertyDef) && declared[HAS_BODY_EDGE] === undefined ? { [HAS_BODY_EDGE]: OWNED_BODY, ...declared } : declared;
+}
+
+/** Returns the vocabulary IRI a property declares (TTermPropertyDef), or undefined where it doesn't declare one and its rel's IRI applies. */
+export function propertyIriOf(def: TPropertyDef | undefined): string | undefined {
+	return typeof def === "object" && def !== null && "iri" in def ? def.iri : undefined;
+}
+
+/** Returns the JSON-LD `@vocab` IRI a property declares for its string values (TTermPropertyDef), when its values name terms in that vocabulary. */
+export function propertyVocabOf(def: TPropertyDef | undefined): string | undefined {
+	return typeof def === "object" && def !== null && "vocab" in def ? def.vocab : undefined;
+}
+
+/** The IRI of a type's field or edge: the standard term it declares, its relation's term where the field is named for its
+ *  relation, or else its own in the vocabulary that defines the type's terms, unique to the type and the field. A field's own
+ *  property is a subproperty of its relation, so a field that shares a relation with another stays apart from it, and a read of
+ *  the relation reaches both. */
+export function fieldIri(
+	topology: Pick<THypermediaTopology, "persistedAs" | "vocabulary" | "namespaces">,
+	field: string,
+	rel: TRel | undefined,
+	declared: string | undefined,
+): string {
+	if (declared !== undefined) return declared;
+	if (rel !== undefined && field === rel) return REL_CONTEXT[rel];
+	const { persistedAs, vocabulary, namespaces } = topology;
+	if (vocabulary === undefined) return `${HAIBUN_PREFIX}:${persistedAs}.${field}`;
+	if (namespaces?.[vocabulary] === undefined)
+		throw new Error(`persisted domain "${persistedAs}" defines its terms in the vocabulary "${vocabulary}", which its namespaces don't bind: add it to namespaces`);
+	return `${vocabulary}:${persistedAs}.${field}`;
+}
+
+/** The ontology's name of a type's field or edge as a property: the type and the field. */
+export const fieldPropertyId = (persistedAs: string, field: string): string => `${persistedAs}.${field}`;
+
+/** Returns the types an edge's range lists. */
+export const edgeRanges = (edge: { range: string | string[] }): string[] => (Array.isArray(edge.range) ? edge.range : [edge.range]);
+
+/** An edge definition and its target node type. The rel resolves from EdgePredicates[key]. A domain-specific edge
+ *  outside the standard set states an explicit rel. A consumer vocabulary's edge declares an upper ontology pointer as
+ *  its rel, such as `fromActor` or `toActor`, and `iri` carries its own term. The edge key is the written edge label,
+ *  the rel classifies it and the iri serves it. `rolePriority` orders actor edges when a node carries several, and the
+ *  highest names its container or lane. It uses the same scale as the core rels' declared rolePriority. */
+export type TEdgeDef = {
+	/** The edge's target type, or each type it may target where it has more than one. */
+	range: string | string[];
+	rel?: TRel;
+	iri?: string;
+	rolePriority?: number;
+	label?: string;
+	/** The noun that names this edge's target party: `X issuer→ P` makes P an "Issuer". A view reads it from the
+	 *  projection, so the edge that gives a party its role also declares the role's name. */
+	roleNoun?: string;
+	/** Set where the edge's target may be absent when a record is written. A store writes such an edge to a reference. */
+	reference?: boolean;
+	/** Set where the edge's target is part of the record, such as a Note's Body. A node embeds each record it owns under the
+	 *  edge, and a store writes the record and what it owns in one operation, and removes them together. */
+	owns?: true;
+	/** Set where a record reaches at most one target by the edge (`owl:FunctionalProperty`), so a write of the edge replaces the
+	 *  record's edge to any other. */
+	functional?: true;
+	/** Set where the edge records what actuality did, as the host an observed request reached does, and not a feature's data. A
+	 *  step's contract doesn't list a write of it, since actuality writes it while any step is in progress. */
+	observesActuality?: true;
+};
+
+/**
+ * Per-property domain ranges. Each entry maps a schema field name to another registered domain key and declares that
+ * the field's values range over instances of that domain. This is haibun's equivalent of SHACL's `sh:node` and RDFS's
+ * `rdfs:range`. It states the kind of value a property carries. The goal resolver reads it to decompose composite
+ * inputs into their typed component goals, and the chain view reads it to emit field nodes.
+ *
+ * It differs from `THypermediaTopology.edges`. Edges declare outgoing graph edges keyed by predicate name, with their
+ * own rel and range. Ranges annotate the scalar and nested-object schema fields that `properties` lists with their
+ * declared domain. The resolver treats a field without a ranges entry as primitive and resolves it to an `argument`
+ * binding.
+ */
+type TDomainRanges = Record<string, string>;
+
+/** The key that identifies a record: `inverseFunctional` names the field whose value is the record's id, a property two records
+ *  don't share, such as a mailbox. `address` lists the fields whose values the id is the content address of, so two records that
+ *  state the same values are one record. */
+export type TRecordKey = { readonly inverseFunctional: string } | { readonly address: readonly string[] };
+
+/**
+ * The hypermedia topology that describes a persisted domain. `persistedAs`, `id` and `properties` are required
+ * together. The hypermedia builder validates them, such as the presence of an identifier rel and a published rel.
+ */
+export type THypermediaTopology = {
+	persistedAs: string;
+	/** The standard class the type's records are members of, such as `prov:Entity`. The served JSON-LD names the type's own class
+	 *  `hbn:<persistedAs>` and states this IRI as its superclass, since several types declare one IRI. */
+	type?: string;
+	/**
+	 * The @context prefix→IRI bindings this type's vocabulary needs beyond the standard prefixes and haibun's own that
+	 * core declares. A consumer whose @type or rel IRI uses `foo:Bar` declares `foo` here. getJsonLdContext merges it into
+	 * the served context.
+	 */
+	namespaces?: Record<string, string>;
+	/**
+	 * The prefix of the vocabulary that defines this type's own terms, such as an application's, which `namespaces` binds. A
+	 * field that doesn't declare a standard term is a property of its own in it. haibun's types define theirs in haibun's
+	 * vocabulary, so they don't state it. The records' namespace names individuals, so it isn't one.
+	 */
+	vocabulary?: string;
+	/**
+	 * The published standard @context documents this type conforms to, as absolute URLs. The served type-scoped
+	 * @context references them as a JSON-LD 1.1 array. The URLs come first and this type's own field terms last, so
+	 * haibun's definitions take precedence on a collision and the type's full standard vocabulary is expressible. The
+	 * schema-graph projection enumerates their terms to show every property a conforming instance may carry and marks
+	 * each one that is absent from the data.
+	 */
+	standardContexts?: string[];
+	/**
+	 * rdfs:subClassOf: the superclass IRIs of this type. The served JSON-LD states each on the type's class node in
+	 * `@graph`, so the type's class entails them. The single-string `@type` carries only the bare label, one navigable
+	 * type. A second standards class that a node must satisfy is declared here as an RDFS axiom and doesn't make `@type`
+	 * multi-valued. An example is a `sec:Issuer` or `sec:Controller` that is the target of `prov:wasAttributedTo`
+	 * (range `prov:Agent`).
+	 */
+	subClassOf?: string | string[];
+	/**
+	 * owl:disjointWith: the declared types that don't share a record with this one, for a case a standard vocabulary doesn't
+	 * state, and where the declaration was made, a feature's path or a module's name, which an axiom citing it names.
+	 */
+	disjointWith?: { types: readonly string[]; declaredIn: string };
+	id: string;
+	/** What identifies a record of the type, each key an owl:hasKey of its own. A store derives a record's id from the first key
+	 *  whose fields the record states, and refuses a write that states another id. Absent means a record's id is the value its id
+	 *  field states, as a source outside the store names it. */
+	keys?: readonly TRecordKey[];
+	properties: Record<string, TPropertyDef>;
+	edges?: Record<string, TEdgeDef>;
+	/** Per-property ranges (sh:node / rdfs:range). See TDomainRanges. */
+	ranges?: TDomainRanges;
+	/** DB-specific: the sortable columns, each with its SQL type. */
+	sortColumns?: Record<string, string>;
+	/** Each text field a store indexes by a digest of its value, with the sort column that holds the digest. A text such as a line
+	 *  can be longer than an index entry holds, so a write states its digest, and a filter of the text for equality filters the
+	 *  digest. */
+	digests?: Readonly<Record<string, string>>;
+	/**
+	 * Sets of properties whose values two records of the type don't share, such as a status list and a place in it. A store
+	 * refuses a write that gives a record the values of a set that another record of the type holds, and names the fields and
+	 * values. A record that doesn't state every field of a set doesn't hold a value of it. Absent means the id alone is unique.
+	 */
+	unique?: readonly (readonly string[])[];
+	/**
+	 * Whether writing a record of this type emits an observation of the quads it holds. A type whose records are the
+	 * record of an event already emitted declares false, because emitting the write would repeat that event to the
+	 * reader. A message that actuality logged reaches a reader as the log event. Its record is the durable copy of that
+	 * statement and not a second occurrence. Absent means the write is emitted, which a record needs when its write is
+	 * the only event that reports it.
+	 */
+	announceWrites?: boolean;
+	/**
+	 * Whether the type records actuality itself and not a feature's data. A step path, a log line and an HTTP
+	 * exchange are examples. A search for a reader's records doesn't read the type. A conversation's context excludes
+	 * its records. A view hides it until a reader shows it. Absent means a feature's data.
+	 */
+	instrumentation?: boolean;
+	/**
+	 * Set where the type's records record what actuality did, and not a feature's data: a step's record, a fact it asserts, a
+	 * variable it sets, a message it logs and an HTTP exchange observed on the network. Actuality writes them while any step is
+	 * in progress, so a step's contract doesn't list a write of them, and the contract check doesn't check one.
+	 */
+	observesActuality?: true;
+	/**
+	 * Whether the type's named graph is complete: its records are every record of the type, so the reasoner states them as
+	 * one formula and a rule's scoped negation (`log:notIncludes`) over it is a closed check. Absent means the graph is open,
+	 * where a claim the records don't prove is unknown.
+	 */
+	complete?: boolean;
+	/**
+	 * The fields a store counts an instrumentation type's records by, each day, as it removes the records older than its
+	 * retention: the fields the density reads group and filter by, so a rail still marks a day whose records are removed.
+	 * Absent means the store counts the records of each day by their type alone.
+	 */
+	countedBy?: readonly string[];
+	/**
+	 * The days a store keeps ended records of this type by their `actionStatus` (for example, `completed` for 14 days
+	 * and `failed` for 30 days) before archiving and removing them. Absent means the retention ticker removes the type's
+	 * ended records only where the type declares `instrumentation`, at the store's retention.
+	 */
+	retention?: Readonly<Record<string, number>>;
+	/**
+	 * The fields every record of the type has, by the type's declaration. The stored schema doesn't require them (`openWorld`),
+	 * since the open world doesn't read an absent field as false: a record without one is stored, and the check of an assumed
+	 * step's writes states each field the record holds proved, and each it doesn't hold unknown.
+	 */
+	required?: readonly string[];
+	/**
+	 * The level every record of this type is stored at, or the levels its records are stored at where they differ, such as a
+	 * step's record at its caller's ceiling or an email at its folder's configured level. A store refuses a write at a level
+	 * the type doesn't declare (`writtenAt`), so a level derived from the declaration is the level the records hold.
+	 * Registration refuses a persisted type that doesn't state it.
+	 */
+	accessLevel: AccessLevel | readonly AccessLevel[];
+	/**
+	 * Where core holds the records of a type that core writes or derives. A backing store registers each persisted type
+	 * that doesn't state `heldBy`. `in-memory store` states that core's in-memory store holds the records. `declarations`
+	 * states that core derives the records from the declarations and rejects a write.
+	 */
+	heldBy?: THeldBy;
+	/** The default sort field when a query doesn't specify one. It must be one of this type's sort columns. Declare it for a type whose event or content time differs from its record creation time, such as an email's received time and its import time. Queries sort by generatedAtTime where a type doesn't declare it. */
+	defaultSort?: string;
+	/**
+	 * The property or edge that titles records of this type. It is the vocabulary's labelling property, as foaf:name or
+	 * dcterms:title labels its own type. Declare it for a type that titles itself through a term of its own vocabulary and
+	 * not through the cross-domain rdfs:label, as:name or content that `DISPLAY_LABEL_SHARED` (hypermedia.ts) resolves.
+	 * An oa:TextQuoteSelector is the passage it quotes (oa:exact) and doesn't have a name.
+	 *
+	 * A property titles the record by its value, and a list by its members. An edge titles the record by the title of its
+	 * target record. A record that stands for another is titled this way: an oa:SpecificResource by the passage its
+	 * selector locates, and a verdict by the record it checked. A record titled through a second record that is titled
+	 * through a third takes the third record's title. An explicit rdfs:label on an individual takes precedence. This field
+	 * sets the type's title and doesn't replace a label a reader gave.
+	 */
+	displayLabel?: string;
+	/**
+	 * The calls each record of this type offers, keyed by the rel that names each call. Each call states the step's
+	 * method, the parameter that takes the record and what the call does. The store attaches each call as a link to every
+	 * record it reads. A reader follows the link as it follows the record's `self`, and a view offers the link by its
+	 * summary.
+	 */
+	links?: Record<string, TOfferedCall>;
+	/**
+	 * How an edit of a record of this type is kept: a store stamps `updated` (`as:updated`) on each write that changes a record it
+	 * holds, so a reader reads that the record was edited, and where the revisions are kept, it writes the earlier state of each part
+	 * the write changes as a `Revision` in the same unit. A type that states it declares `updated` in its schema. Absent means a
+	 * write replaces what the store holds without a stamp.
+	 */
+	edits?: { revisions: TEditRevisions };
+	/** The content field whose text names each record, which a write states as the record's `name`, so an edit of the text renames
+	 *  the record. */
+	nameFrom?: string;
+	/** How the index shows the type's records: the layout it opens in, the edges that thread a record under another of its type,
+	 *  how much of a record's body a card shows, and the fields a card's header takes. Absent means the index opens on a table and
+	 *  threads by the type's own reply edges. */
+	index?: TIndexView;
+	/** The records of other types whose edges reach a record of the type, which a card counts beside the record. The index counts
+	 *  the replies of a type that threads (`threadEdgesOf`) where a tally doesn't count them. */
+	incomingTallies?: TIncomingTally[];
+};
+
+/** How a type keeps its edits (`THypermediaTopology.edits`): each earlier state kept as a Revision, or replaced. */
+export const EDIT_REVISIONS = { kept: "kept", replaced: "replaced" } as const;
+export type TEditRevisions = (typeof EDIT_REVISIONS)[keyof typeof EDIT_REVISIONS];
+
+/** Where core holds the records of a type that core writes or derives (`THypermediaTopology.heldBy`). */
+export const HELD_BY = { inMemoryStore: "in-memory store", declarations: "declarations" } as const;
+export type THeldBy = (typeof HELD_BY)[keyof typeof HELD_BY];
+
+/**
+ * A lightweight topology for a non-persisted domain whose fields range over registered persisted domains. Step input
+ * composite shapes typically use it. It carries only `ranges`. The hypermedia builder skips it, and only the resolver
+ * reads it.
+ */
+type TRangesTopology = {
+	ranges: TDomainRanges;
+	/** A ranges-only topology doesn't declare `persistedAs`, and the absent key distinguishes it from a hypermedia topology. */
+	persistedAs?: never;
+};
+
+/**
+ * A domain topology is either a full hypermedia topology or a lightweight ranges-only declaration. Partial persisted
+ * fields without a persistedAs are invalid, and the type system rejects them.
+ */
+export type TDomainTopology = THypermediaTopology | TRangesTopology;
+
+/** Returns true when a domain's topology states persistedAs. */
+export function isPersisted(topology: TDomainTopology | undefined): topology is THypermediaTopology {
+	return !!topology && "persistedAs" in topology && typeof topology.persistedAs === "string";
+}
+
+/** A stored type and the levels at which it declares its records. `writtenAt` reads it for each write of a record of the type. */
+export type TTypeLevels = { type: string; levels: readonly AccessLevel[] };
+
+/** Returns the levels at which a topology declares its records: its one level, or each of its levels. */
+export const levelsOf = ({ accessLevel }: Pick<THypermediaTopology, "accessLevel">): readonly AccessLevel[] => (typeof accessLevel === "string" ? [accessLevel] : accessLevel);
+
+/** Returns the broadest of a type's declared levels: the level whose readers see each of the type's records. */
+export const broadestOf = (levels: readonly AccessLevel[]): AccessLevel =>
+	itemAt(
+		ACCESS_BROADEST_FIRST.filter((level) => levels.includes(level)),
+		0,
+	);
+
+/** Returns a stored type and the levels its topology declares. */
+export const typeLevelsOf = (topology: THypermediaTopology): TTypeLevels => ({ type: topology.persistedAs, levels: levelsOf(topology) });
+
+/** Returns the stored type a domain declares and the levels of its records. A name that isn't a persisted type doesn't
+ *  declare levels and returns undefined. */
+export function declaredLevels(domain: TRegisteredDomain | undefined): TTypeLevels | undefined {
+	const topology = domain?.topology;
+	return isPersisted(topology) ? typeLevelsOf(topology) : undefined;
+}
+
+/** The domain name for type labels. Registered persisted domains populate it. */
+export const DOMAIN_PERSISTED_TYPE = "persisted-type";

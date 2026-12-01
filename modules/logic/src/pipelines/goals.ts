@@ -6,6 +6,7 @@
  * its calls asserted. Its plan is proved again at each call, from the facts that hold then.
  */
 import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
+import { impureProofs } from "./proof-reads.js";
 import type { TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { nextSeqPath, proveStep, type DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { validatedFeatureStep } from "@haibun/core/lib/steps/pipelines/call-step.js";
@@ -247,7 +248,8 @@ async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined
 export async function applicableStepsAt(scope: TGoalScope, parent: TFeatureStep, asOf: readonly number[] | undefined): Promise<TActionResult> {
 	const waypointers = asOf === undefined ? scope.ctx.steppers.filter(providesWaypoints) : [];
 	const waypoints = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
-	const findings = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
+	const linted = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
+	const findings = [...linted, ...impureProofs(waypointers, scope.ctx.steppers, scope.ctx.world)];
 	return actionOKWithProducts(ApplicableStepsSchema.parse({ ...(await snapshotOf(scope, asOf)), waypoints, findings }));
 }
 

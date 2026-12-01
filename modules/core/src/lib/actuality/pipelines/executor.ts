@@ -20,7 +20,7 @@ import { FACT_LABEL, type TDomainDefinition } from "../../domains/resources.js";
 import { actorResolversOf, assertActorResolvers, augmentedDomains, type TStepperAugment, type TStepperResolvers } from "../../steps/derivations/augmented-domains.js";
 import { registerDomains, registerStepperNames } from "../../domains/domains.js";
 import { doStepperCycle, doStepperCycleSync } from "../../steps/pipelines/stepper-cycles.js";
-import { calculateShouldClose, actualityFailure, scenarioDigest, staysAfterActuality } from "../derivations/actuality-end.js";
+import { calculateShouldClose, actualityFailure, reachedWaypoints, scenarioDigest, scenarioEndDigest, staysAfterActuality } from "../derivations/actuality-end.js";
 import { actualityEvent, featureEvent, scenarioEvent } from "../derivations/lifecycle-events.js";
 import { moveActuality } from "./move-actuality.js";
 import { digestFields } from "../../domains/digest.js";
@@ -181,14 +181,17 @@ export class FeatureExecutor {
 		// The scenario a step is in, by its ordinal among the feature's scenarios, or 0 before the first scenario. A feature
 		// heading after a scenario starts a scenario too, from the variables the feature's steps before its first scenario
 		// left, so each step's path and its scenario's events state one number, and a number doesn't repeat.
-		let running: { ordinal: number; name: string } | undefined;
+		let running: { ordinal: number; name: string; at: number } | undefined;
 		let ordinal = 0;
 		let baseVars = new FeatureVariables(world);
 		const pending: string[] = [];
 		/** Ends the running scenario: its event, then the cycle that closes what its steppers opened for it. */
 		const endScenario = async (scenarioOk: boolean): Promise<void> => {
 			if (running === undefined) throw new Error(`feature ${feature.path} ended a scenario that didn't start; a scenario heading starts one`);
-			await moveActuality(world, scenarioEvent(featureNum, running.ordinal, running.name, endOf(scenarioOk), world.clock.now()));
+			// The scenario's level states the verdicts of the waypoints it reached beside its lines, so a later run reads it as changed where one differs.
+			const reached = reachedWaypoints(world.runtime.stepResults, [world.tag.hostId, featureNum, running.ordinal]);
+			const ended = scenarioEvent(featureNum, running.ordinal, running.name, endOf(scenarioOk), world.clock.now());
+			await moveActuality(world, ended, digestFields(scenarioEndDigest(feature.featureSteps, running.at, reached)));
 			running = undefined;
 			await doStepperCycle(this.steppers, "endScenario", undefined);
 		};
@@ -211,7 +214,7 @@ export class FeatureExecutor {
 				if (ordinal === 0) baseVars = await FeatureVariables.carrying(world, await world.shared.carried());
 				else if (actionName === FEATURE_START) world.shared = await FeatureVariables.carrying(world, await baseVars.carried());
 				ordinal = ordinal + 1;
-				running = { ordinal, name: step.in.replace(/^\w+:\s*/, "") };
+				running = { ordinal, name: step.in.replace(/^\w+:\s*/, ""), at };
 				const started = scenarioEvent(featureNum, running.ordinal, running.name, { stage: "start" }, world.clock.now());
 				await moveActuality(world, started, digestFields(scenarioDigest(feature.featureSteps, at)));
 				await doStepperCycle(this.steppers, "startScenario", { scopedVars: await FeatureVariables.carrying(world, await world.shared.carried()) });

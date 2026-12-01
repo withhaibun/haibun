@@ -1,0 +1,71 @@
+/**
+ * The links to the calls a record or a view offers: the step a link runs and its parameters, the step a record offers with how a
+ * page runs it, and the link a step's declaration states.
+ */
+import * as z from "zod";
+import { CALL_INVOKE, CallInvokeSchema, type TCallInvoke } from "./resources.js";
+import { describedWithContract, type TContractSentences } from "../steps/domains/contract.js";
+
+/** A call a link names: the step it runs, by method, and the parameters it takes. A view's `next` is one, and so is the
+ *  link a record offers to read it. */
+export const CallLinkSchema = z.object({
+	method: z.string(),
+	params: z.record(z.string(), z.unknown()).optional(),
+	/** What following the link does, where a reader is offered it: a link that states it is one a page offers as a control. */
+	summary: z.string().optional(),
+	/** How a page runs the call, where the call a record offers states it. */
+	invoke: CallInvokeSchema.optional(),
+	/** Whether a record's card shows the call first. */
+	primary: z.literal(true).optional(),
+});
+export type TCallLink = z.infer<typeof CallLinkSchema>;
+
+/** A link to a step that takes a record: the step's description as its summary, whether it reads or acts, the action a caller
+ *  holds to call it, and whether it is a kaname step of the record's type, which a viewport shows first. */
+/** What a step a link names does: it reads, or it acts. */
+export const STEP_ASKS = { read: "read", act: "act" } as const;
+
+export const StepLinkSchema = CallLinkSchema.extend({
+	summary: z.string(),
+	asks: z.enum([STEP_ASKS.read, STEP_ASKS.act]),
+	capability: z.string(),
+	kaname: z.literal(true).optional(),
+});
+export type TStepLink = z.infer<typeof StepLinkSchema>;
+
+/** A step offered on a record: its verb phrase as a control's label, how many inputs remain to be filled, and an optional link relation. */
+export const RecordStepSchema = StepLinkSchema.extend({
+	verb: z.string().min(1),
+	unboundCount: z.number().int().nonnegative(),
+	rel: z.string().optional(),
+	invoke: CallInvokeSchema,
+	primary: z.literal(true).optional(),
+});
+export type TRecordStep = z.infer<typeof RecordStepSchema>;
+
+/**
+ * Returns how a page runs a step a record offers: a read whose inputs the record fills runs at once, and a call states it runs at
+ * once (`direct`) where the record fills its inputs, or with one field in place (`inline`) where one input remains. Another call
+ * opens its step's form. Throws where a call states a way its step's inputs don't fit, since a page wouldn't run it as stated.
+ */
+export function invokeOf(step: Pick<TRecordStep, "method" | "asks" | "unboundCount">, stated: TCallInvoke | undefined): TCallInvoke {
+	if (stated === CALL_INVOKE.direct && step.unboundCount !== 0)
+		throw new Error(`a call to ${step.method} states it runs at once, and ${step.unboundCount} of its inputs remain for a reader to fill`);
+	if (stated === CALL_INVOKE.inline && step.unboundCount !== 1)
+		throw new Error(`a call to ${step.method} states a reader fills its one input in place, and ${step.unboundCount} of its inputs remain`);
+	if (stated !== undefined) return stated;
+	return step.asks === STEP_ASKS.read && step.unboundCount === 0 ? CALL_INVOKE.direct : CALL_INVOKE.form;
+}
+
+/** Returns the link to a step, from what its declaration states, with `params` naming the record it takes. */
+export const stepLinkOf = (
+	step: { method: string; description: string; read: boolean; capability: string; kaname: boolean; contract?: TContractSentences },
+	params?: Record<string, unknown>,
+): TStepLink => ({
+	method: step.method,
+	...(params === undefined ? {} : { params }),
+	summary: describedWithContract(step),
+	asks: step.read ? STEP_ASKS.read : STEP_ASKS.act,
+	capability: step.capability,
+	...(step.kaname ? { kaname: true } : {}),
+});

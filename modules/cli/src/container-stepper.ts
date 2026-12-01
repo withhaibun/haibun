@@ -4,7 +4,9 @@
  * shell, and removes each container it started as the feature closes, with its storage.
  */
 import { AStepper, type IHasCycles, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
-import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOK, actionOKWithProducts, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { CONTAINER_CAPABILITIES, CONTAINER_DOMAIN, containerDomainDefinitions } from "./domains/containers.js";
@@ -41,6 +43,18 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 				this.started.add(name);
 				return actionOKWithProducts({ name, image, ready });
 			},
+		},
+		engineResponds: {
+			gwta: "container engine responds",
+			description:
+				"Reads the version the container engine's server states. It reads, so a waypoint's proof states it, and an engine that doesn't respond fails it as unknown, with the cause.",
+			readsAt: Access.private,
+			contract: { read: true },
+			action: () =>
+				this.ports.containers.engineVersion().then(
+					() => actionOK(),
+					(caught: unknown) => actionNotOK(errorDetail(caught), { verdict: VERDICT.unknown }),
+				),
 		},
 		runInContainer: {
 			gwta: `run {command: ${CONTAINER_DOMAIN.command}} in container {name: ${CONTAINER_DOMAIN.name}}`,

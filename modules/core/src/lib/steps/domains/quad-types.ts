@@ -8,7 +8,7 @@ import * as z from "zod";
 import type { TListQuery } from "../../domains/lists.js";
 import { AccessLevelSchema, AccessQueryLevelSchema, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { parsedRecord } from "../../domains/json-text.js";
-import { CountedFields, CountedSchema, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
+import { CountedFields, CountedSchema, DEFAULT_SORT_ORDER, MAX_PAGE_ROWS, SORT_ORDER } from "../../domains/hypermedia.js";
 import type { TJsonArtifact } from "../../domains/protocol.js";
 import { ellipsize } from "../../domains/util.js";
 import { conditionExpression, KEYWORD, manchesterOf } from "../../records/domains/class-expression.js";
@@ -46,7 +46,7 @@ export const TERM_WORDS = { every: "every", any: "any" } as const;
 export type TTermWords = (typeof TERM_WORDS)[keyof typeof TERM_WORDS];
 
 /** The directions of a page's sort. */
-export const SortOrderSchema = z.enum(["asc", "desc"]);
+export const SortOrderSchema = z.enum(SORT_ORDER);
 type TSortOrder = z.infer<typeof SortOrderSchema>;
 
 /** One record by its type and id. */
@@ -148,8 +148,8 @@ export type TGraphQueryInput = z.input<typeof GraphQuerySchema>;
 
 /** The records of a page whose read doesn't state a limit. */
 export const PAGE_ROWS = 50;
-/** The direction a page sorts in where its read doesn't state one: descending, the latest first. */
-const UNSTATED_SORT_ORDER: TSortOrder = "desc";
+/** The direction a page sorts in where its read doesn't state one. */
+const UNSTATED_SORT_ORDER: TSortOrder = DEFAULT_SORT_ORDER;
 
 /** A graph query with each part a store reads stated. */
 export type TStatedQuery = TGraphQuery & Required<Pick<TGraphQuery, "filters" | "words" | "sortOrder" | "limit" | "offset" | "explain" | "skipCount">>;

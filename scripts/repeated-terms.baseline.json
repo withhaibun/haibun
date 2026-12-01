@@ -63,16 +63,13 @@
 		"writes a term more than once in place of a constant": 1
 	},
 	"modules/core/src/lib/domains/hypermedia.ts": {
-		"writes a term more than once in place of a constant": 8
+		"writes a term more than once in place of a constant": 6
 	},
 	"modules/core/src/lib/domains/lists.ts": {
 		"writes a term more than once in place of a constant": 1
 	},
 	"modules/core/src/lib/domains/protocol.ts": {
 		"writes a term more than once in place of a constant": 5
-	},
-	"modules/core/src/lib/domains/resources.ts": {
-		"writes a term more than once in place of a constant": 57
 	},
 	"modules/core/src/lib/domains/run-artifact.ts": {
 		"writes a term more than once in place of a constant": 1
@@ -123,7 +120,7 @@
 		"writes a term more than once in place of a constant": 7
 	},
 	"modules/core/src/lib/steps/domains/quad-types.ts": {
-		"writes a term more than once in place of a constant": 6
+		"writes a term more than once in place of a constant": 4
 	},
 	"modules/core/src/lib/steps/domains/step-discovery.ts": {
 		"writes a term more than once in place of a constant": 1
