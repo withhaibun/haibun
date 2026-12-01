@@ -184,6 +184,16 @@ export const features: TKirejiExport = {
 		views.dimsRowsPastCursor(MONITOR),
 		views.dimsRowsPastCursor(DOCUMENT),
 
+		scenario({ scenario: "The column names and current state follow their declared state" }),
+		"Each column exposes its label as its accessible name. Selecting another column updates both current states.",
+		...[MONITOR, DOCUMENT].map((pane) => `until variable ${pane}.attribute.${SHU_ATTR.ARIA_LABEL} is ${pane}.attribute.label within ${SETTLES_WITHIN}`),
+		views.activateColumn(`"${SHU_TAG.DOCUMENT_COLUMN}"`),
+		stateIs(DOCUMENT, SHU_ATTR.ARIA_CURRENT, "true"),
+		stateIs(MONITOR, SHU_ATTR.ARIA_CURRENT, "false"),
+		views.activateColumn(`"${SHU_TAG.MONITOR_COLUMN}"`),
+		stateIs(MONITOR, SHU_ATTR.ARIA_CURRENT, "true"),
+		stateIs(DOCUMENT, SHU_ATTR.ARIA_CURRENT, "false"),
+
 		scenario({ scenario: "Page settings open directly from their corner and close with Escape" }),
 		"The page settings control opens the shared drawer without selecting a tap action or a target.",
 		`click ${IDS.APP.PAGE_SETTINGS}`,

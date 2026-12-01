@@ -236,22 +236,33 @@ describe("ShuElement persistFields", () => {
  * an element parsed from markup.
  */
 describe("ShuElement attribute fields", () => {
-	const Schema = z.object({ open: z.boolean().default(true), marked: z.boolean().default(false), label: z.string().default("") });
+	const Schema = z.object({ open: z.boolean().default(true), marked: z.boolean().default(false), label: z.string().default(""), busy: z.boolean().nullish() });
 
 	class FieldProbe extends ShuElement<typeof Schema> {
 		summarizeForContext() {
 			return null;
 		}
 
-		static attributeFields = { "data-open": "open", "data-marked": "marked", "data-label": "label" };
+		static attributeFields = {
+			"data-open": "open",
+			"data-marked": "marked",
+			"data-label": "label",
+			[SHU_ATTR.ARIA_EXPANDED]: "open",
+			[SHU_ATTR.ARIA_PRESSED]: "marked",
+			[SHU_ATTR.ARIA_LABEL]: "label",
+			[SHU_ATTR.ARIA_BUSY]: "busy",
+		};
 		constructor() {
-			super(Schema, {});
+			super(Schema, { busy: true });
 		}
 		render(): TemplateResult {
 			return html`<span></span>`;
 		}
 		read(): z.infer<typeof Schema> {
 			return this.state;
+		}
+		write(partial: Partial<z.infer<typeof Schema>>): void {
+			this.setState(partial);
 		}
 
 		/** The reactions the browser holds for this element and has not delivered. */
@@ -308,6 +319,39 @@ describe("ShuElement attribute fields", () => {
 		declare(el, "data-marked", "false");
 		expect(el.read().marked).toBe(false);
 		expect(el.hasAttribute("data-marked")).toBe(false);
+	});
+
+	it("exposes initial accessible flags and reflects later state changes as Boolean ARIA values", async () => {
+		const el = document.body.appendChild(new FieldProbe());
+		try {
+			expect(el.getAttribute(SHU_ATTR.ARIA_EXPANDED)).toBe("true");
+			expect(el.getAttribute(SHU_ATTR.ARIA_PRESSED)).toBe("false");
+			el.write({ open: false, marked: true, label: "Options" });
+			expect(el.getAttribute(SHU_ATTR.ARIA_EXPANDED)).toBe("false");
+			expect(el.getAttribute(SHU_ATTR.ARIA_PRESSED)).toBe("true");
+			expect(el.getAttribute(SHU_ATTR.ARIA_LABEL)).toBe(el.read().label);
+			declare(el, SHU_ATTR.ARIA_EXPANDED, "true");
+			expect(el.read().open).toBe(true);
+			expect(el.getAttribute(SHU_ATTR.ARIA_EXPANDED)).toBe("true");
+			await el.updateComplete;
+		} finally {
+			el.remove();
+		}
+	});
+
+	it.each(["", "yes"])("rejects the invalid Boolean ARIA value %j without changing the state", (value) => {
+		const el = new FieldProbe();
+		expect(() => el.attributeChangedCallback(SHU_ATTR.ARIA_EXPANDED, null, value)).toThrow(/aria-expanded.*state.open/);
+		expect(el.read().open).toBe(true);
+	});
+
+	it.each([null, undefined])("removes an unset Boolean ARIA value %j without restoring its initial state", (value) => {
+		const el = new FieldProbe();
+		el.write({ busy: false });
+		expect(el.getAttribute(SHU_ATTR.ARIA_BUSY)).toBe("false");
+		el.write({ busy: value });
+		expect(el.read().busy).toBe(value);
+		expect(el.hasAttribute(SHU_ATTR.ARIA_BUSY)).toBe(false);
 	});
 });
 

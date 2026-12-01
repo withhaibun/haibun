@@ -113,7 +113,7 @@ describe("shu-column-strip activation invariant", () => {
 		activePane.set("B");
 		await Promise.all([a.updateComplete, b.updateComplete]);
 		expect(strip.getAttribute(SHU_ATTR.ACTIVE_PANE)).toBe("B");
-		expect([a, b].map((pane) => pane.getAttribute(SHU_ATTR.ARIA_CURRENT))).toEqual([null, "true"]);
+		expect([a, b].map((pane) => pane.getAttribute(SHU_ATTR.ARIA_CURRENT))).toEqual(["false", "true"]);
 	});
 
 	it("leaves an existing activation alone when another pane is added", () => {

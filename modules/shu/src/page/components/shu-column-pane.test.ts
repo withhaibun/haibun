@@ -146,6 +146,16 @@ describe("shu-column-pane tap actions", () => {
 		await nextFrame(pane);
 	};
 
+	it("keeps its accessible name and current state synchronized before the next render", async () => {
+		pane.setAttribute("label", "Reading");
+		expect(pane.getAttribute(SHU_ATTR.ARIA_LABEL)).toBe(pane.state.label);
+		pane.setAttribute("active", "");
+		expect(pane.getAttribute(SHU_ATTR.ARIA_CURRENT)).toBe("true");
+		pane.removeAttribute("active");
+		expect(pane.getAttribute(SHU_ATTR.ARIA_CURRENT)).toBe("false");
+		await nextFrame(pane);
+	});
+
 	it("minimize toggles collapsed + data-minimized host attributes", async () => {
 		expect(pane.hasAttribute("collapsed")).toBe(false);
 		await tap("minimize");

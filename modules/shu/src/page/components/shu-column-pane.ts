@@ -25,7 +25,7 @@
  * either way, so its view isn't disconnected. `PaneDock` holds what docking adds.
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
-import { ariaFlag, ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
+import { ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
 import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, TAP_ACTIONS_DRAWER_ICON, TapActionSchema } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
@@ -42,6 +42,7 @@ import { domainRef, originLink, sourceRef } from "./shu-ref.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle" } as const;
 const TEST_ID = { SPINE: SHU_TEST_IDS.COLUMN_PANE.SPINE, BROWSER_COLUMN: SHU_TEST_IDS.COLUMN_BROWSER.COLUMN } as const;
+const FIELD = ColumnPaneSchema.keyof().enum;
 
 const MIN_RESIZED_WIDTH = 120;
 
@@ -188,8 +189,10 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	}
 
 	static attributeFields = {
-		label: "label",
-		active: "active",
+		label: FIELD.label,
+		active: FIELD.active,
+		[SHU_ATTR.ARIA_LABEL]: FIELD.label,
+		[SHU_ATTR.ARIA_CURRENT]: FIELD.active,
 		closable: "closable",
 		pinned: "pinned",
 		"column-type": "columnType",
@@ -567,8 +570,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		// Its test id names it by its address id, which is a view pane's tag and is unique among the panes, and the index pane, which
 		// the address leaves out, by its type.
 		this.setAttribute("role", "region");
-		this.setAttribute("aria-label", label);
-		ariaFlag(this, SHU_ATTR.ARIA_CURRENT, this.state.active);
 		this.setAttribute("data-testid", paneTestId(this.dataset.columnKey ?? columnType));
 		const controlsActive = !!this.columnView?.hasAttribute?.(SHU_ATTR.SHOW_CONTROLS);
 		this.toggleAttribute(SHU_ATTR.DATA_CONTROLS_ON, controlsActive);

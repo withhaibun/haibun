@@ -59,7 +59,7 @@ export type { TLinkedData };
 /** Sets the WAI-ARIA flag `attribute` on `element` to "true" where `on` holds, and removes it otherwise, since an empty value
  *  reads as false. */
 export function ariaFlag(element: Element, attribute: string, on: boolean): void {
-	if (on) element.setAttribute(attribute, "true");
+	if (on) element.setAttribute(attribute, BOOLEAN_TEXT.TRUE);
 	else element.removeAttribute(attribute);
 }
 /** A tap action an element takes: whether it stands applied, and the change that applies it or reverses it. */
@@ -67,15 +67,16 @@ export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; a
 import { PreferencesController } from "../controllers/preferences-controller.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 
+const ARIA_ATTRIBUTE_PREFIX = "aria-";
+const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
+
 export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(LitElement) {
 	/** Extra HTML attributes a subclass declares as observed, beyond lit's reactive-property attributes. Declare this static array instead of overriding `observedAttributes` directly: lit computes `elementStyles` lazily inside its `observedAttributes` getter, so a raw override that skips `super` never triggers `finalize()` and the component silently inherits the base's empty styles: every `static styles` rule is dropped from the shadow root. */
 	static observedHtmlAttributes: string[] = [];
 
-	/** Map of observed HTML attribute → state field. The base reflects each into `state` through the Zod schema:
-	 * coerced by the field's type (string / boolean-by-presence / number / enum), validated by setState: an invalid
-	 * value throws, it never silently defaults. Declare this instead of a hand-written attributeChangedCallback
-	 * if-chain. The attribute stays the source of truth; state mirrors it one-way (state doesn't reflect, so updates don't loop; CSS
-	 * `:host([attr])` keeps working). Use onAttributeChanged only for side effects beyond state (e.g. syncing a child DOM node). */
+	/** Map of observed attribute → state field. An attribute change updates the field through its schema, and setState reflects it.
+	 * HTML Boolean attributes retain presence semantics; Boolean ARIA attributes use "true" or "false". Declared ARIA attributes
+	 * initialize when the element connects. Use onAttributeChanged for effects beyond state. */
 	static attributeFields: Record<string, string> = {};
 
 	static get observedAttributes(): string[] {
@@ -334,6 +335,10 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	// can never be silently skipped. A subclass that overrides any of these throws at construction (see #assertSealed).
 	connectedCallback(): void {
 		super.connectedCallback();
+		const ariaFields = Object.entries((this.constructor as typeof ShuElement).attributeFields)
+			.filter(([attr]) => attr.startsWith(ARIA_ATTRIBUTE_PREFIX))
+			.map(([, field]) => field);
+		this.#reflectFieldsToAttributes(ariaFields);
 		this.#installColumnDisplay();
 		this.#installTapAction();
 		this.onConnected();
@@ -357,14 +362,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		if (!field) return;
 		const fieldSchema = this._schema.shape[field];
 		if (!fieldSchema) throw new Error(`<${this.localName}>: attributeFields maps "${name}" → state field "${field}", which is absent from the schema`);
-		// An absent attribute reads as the field's initial state (CA4D7): the inverse write removes an attribute that holds
-		// the initial state, so reading the removal back as another value would reject state the element holds.
-		const value = val === null ? (this.#initial as Record<string, unknown>)[field] : coerceAttribute(fieldSchema, val);
-		// The state already holds what the attribute holds, so this change reports the element's own write and the element
-		// doesn't have a value to write. The element compares the value rather than timing its own writes, since the browser delivers
-		// the reactions it holds for other attributes whenever the element writes one.
-		if (this.#fields[field] === value) return;
 		try {
+			// Removing a reflected unset value retains that value; other removals restore the initial state.
+			if (val === null && (this.#fields[field] === null || this.#fields[field] === undefined)) return;
+			const value = val === null ? (this.#initial as Record<string, unknown>)[field] : coerceAttribute(name, fieldSchema, val);
+			// A reflected write already holds its value, including when the browser delivers another attribute's reaction during it.
+			if (this.#fields[field] === value) return;
 			this.setState({ [field]: value } as Partial<z.infer<T>>);
 		} catch (error) {
 			// Name the attribute that drove the write: setState reports the state it rejected, not the origin of that state.
@@ -569,34 +572,38 @@ function describeStateWrite(partial: object): string {
 	return `{ ${fields.join(", ")} }`;
 }
 
-/** Coerce an HTML attribute string into the value its state field's Zod type expects: presence-based boolean,
- * numeric parse, else the raw string. A removed attribute (null) yields undefined so setState applies the schema default. */
-function coerceAttribute(fieldSchema: z.ZodTypeAny, val: string): unknown {
+/** Coerce an attribute to its schema's type: explicit ARIA Boolean text, presence-based HTML Boolean, number or string. */
+function coerceAttribute(attribute: string, fieldSchema: z.ZodTypeAny, val: string): unknown {
 	const { inner } = unwrapWrappers(fieldSchema);
-	if (inner instanceof z.ZodBoolean) return val !== "false";
+	if (inner instanceof z.ZodBoolean) {
+		if (attribute.startsWith(ARIA_ATTRIBUTE_PREFIX) && val !== BOOLEAN_TEXT.TRUE && val !== BOOLEAN_TEXT.FALSE)
+			throw new Error(`the Boolean ARIA attribute ${attribute} is ${JSON.stringify(val)}. Set it to "${BOOLEAN_TEXT.TRUE}" or "${BOOLEAN_TEXT.FALSE}".`);
+		return val !== BOOLEAN_TEXT.FALSE;
+	}
 	if (inner instanceof z.ZodNumber) return Number(val);
 	return val;
 }
 
 /** Serialize a state value onto its bound attribute: the inverse of coerceAttribute, so the attribute reads as the value
  * written. A boolean at its initial state removes the attribute, which reads as that state; otherwise it is present for
- * true and "false" for false. An initially false boolean stays presence-based for CSS, and an initially true boolean
- * set false holds "false". An undefined, null or empty value removes the attribute, so the attribute doesn't hold a value
+ * true and "false" for false. Boolean ARIA attributes retain explicit "true" and "false" values.
+ * An undefined, null or empty value removes the attribute, so the attribute doesn't hold a value
  * the state doesn't hold; anything else writes its string form. An attribute that already holds the value is not written
  * again, since a write reports a change. */
 function reflectAttributeValue(el: HTMLElement, attr: string, fieldSchema: z.ZodTypeAny | undefined, value: unknown, initial: unknown): void {
-	const serialized = attributeValueOf(fieldSchema, value, initial);
+	const serialized = attributeValueOf(attr, fieldSchema, value, initial);
 	if (el.getAttribute(attr) === serialized) return;
 	if (serialized === null) el.removeAttribute(attr);
 	else el.setAttribute(attr, serialized);
 }
 
 /** The attribute value a state value serializes to, or null where the attribute is absent. */
-function attributeValueOf(fieldSchema: z.ZodTypeAny | undefined, value: unknown, initial: unknown): string | null {
+function attributeValueOf(attribute: string, fieldSchema: z.ZodTypeAny | undefined, value: unknown, initial: unknown): string | null {
 	const inner = fieldSchema ? unwrapWrappers(fieldSchema).inner : undefined;
 	if (fieldSchema && inner instanceof z.ZodBoolean) {
+		if (attribute.startsWith(ARIA_ATTRIBUTE_PREFIX)) return value === undefined || value === null ? null : String(value);
 		if (value === initial) return null;
-		return value === true ? "" : "false";
+		return value === true ? "" : BOOLEAN_TEXT.FALSE;
 	}
 	return value === undefined || value === null || value === "" ? null : String(value);
 }
