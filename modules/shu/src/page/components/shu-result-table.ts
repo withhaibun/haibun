@@ -15,6 +15,7 @@
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { join } from "lit/directives/join.js";
+import { recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { MAX_PAGE_ROWS, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
@@ -304,7 +305,11 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			return { text: items.map((item) => item.text).join(CELL_SEPARATOR), content: html`${content}` };
 		}
 		const reference = referenceOf(value);
-		if (reference) return { text: reference["@id"], content: recordRef({ persistedAs: reference["@type"], id: reference["@id"] }) };
+		if (reference) {
+			const named = recordOfIri(reference["@id"]);
+			const id = named === undefined ? reference["@id"] : named.id;
+			return { text: reference["@id"], content: recordRef({ persistedAs: reference["@type"], id }) };
+		}
 		const text = value !== null && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
 		if (typeof value === "string" && label !== "") {
 			const content = fieldRef(label, field, value);

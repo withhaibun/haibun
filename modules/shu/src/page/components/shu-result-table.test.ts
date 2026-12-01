@@ -204,7 +204,7 @@ describe("shu-result-table", () => {
 	it("links every record in a reference list and a scalar whose field declares an edge", async () => {
 		declareSpec({ types: ["Email", "SeqPath"], edgeRanges: { Email: { wasGeneratedBy: ["SeqPath"] } } });
 		const el = await mount();
-		const reference = (id: string) => ({ "@id": id, "@type": "Email" });
+		const reference = (id: string) => ({ "@id": recordIri(RECORD_PREFIX, "Email", id), "@type": "Email" });
 		el.setResults([
 			{ "@id": recordIri(RECORD_PREFIX, "Email", "m1"), "@type": "Email", inReplyTo: reference("m0"), references: [reference("m0"), reference("m2")], wasGeneratedBy: "0.1.2" },
 		]);
