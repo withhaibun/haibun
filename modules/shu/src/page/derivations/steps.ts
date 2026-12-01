@@ -33,12 +33,15 @@ function stepsByName(list: TStepList): Map<string, TStepDefinition> {
 /** Returns the step `name` names, by its friendly name or its method, or undefined where `list` doesn't hold one. */
 export const stepNamed = (list: TStepList, name: string): TStepDefinition | undefined => stepsByName(list).get(name);
 
-/** Returns the method of the step `name` names. Throws where `list` doesn't hold one. */
-export function methodOf(list: TStepList, name: string): string {
+/** Returns the definition of the step `name` names. Throws where `list` doesn't hold one. */
+export function definitionOf(list: TStepList, name: string): TStepDefinition {
 	const step = stepNamed(list, name);
 	if (step === undefined) throw new Error(`actuality's steps don't hold a step named "${name}"`);
-	return step.method;
+	return step;
 }
+
+/** Returns the method of the step `name` names. Throws where `list` doesn't hold one. */
+export const methodOf = (list: TStepList, name: string): string => definitionOf(list, name).method;
 
 /** Returns a link to the step `method` names: a read where the step declares itself a read, and an act otherwise, as for a
  *  method the steps don't hold. */

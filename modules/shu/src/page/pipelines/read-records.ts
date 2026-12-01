@@ -114,11 +114,15 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 	);
 }
 
-/** Returns a record with its edges. */
+/** Returns a record with its edges. The call states the requested access level where the selected step declares that argument. */
 export const readIndividual = (scope: TReadScope, label: string, id: string, accessLevel: string): Promise<TIndividualWithEdges> =>
 	askElseHeld(
 		scope,
-		(list) => scope.conduit().follow(reads(Steps.methodOf(list, "getIndividualWithEdges"), { label, id, accessLevel }), `read ${label}:${id}`, PRODUCTS_OF.individual),
+		(list) => {
+			const step = Steps.definitionOf(list, "getIndividualWithEdges");
+			const params = { label, id, ...(step.paramDomains.accessLevel === undefined ? {} : { accessLevel }) };
+			return scope.conduit().follow(reads(step.method, params), `read ${label}:${id}`, PRODUCTS_OF.individual);
+		},
 		() => recordWithEdges(scope.held(), label, id),
 	);
 

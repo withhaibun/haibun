@@ -260,5 +260,13 @@ export const features: TKirejiExport = {
 		"Prime close and press the document: its pane leaves the strip.",
 		...tapPane(IDS.TAP_ACTIONS.CLOSE, DOCUMENT),
 		`wait until ${DOCUMENT} is gone`,
+
+		scenario({ scenario: "The framework's graph source opens the record selected in the index" }),
+		"The index opens a step recorded by this actuality through the record read that this instance declares. The framework's read doesn't declare an access-level argument.",
+		...chooseGraphLabel(SEQ_PATH_LABEL),
+		views.activateColumn('"query"'),
+		views.scrollToStart(IDS.QUERY.TABLE),
+		`in ${IDS.QUERY.TABLE}, click ${IDS.QUERY.FIRST_ROW}`,
+		`in ${IDS.STEP_DETAIL}, wait for "Step:"`,
 	],
 };

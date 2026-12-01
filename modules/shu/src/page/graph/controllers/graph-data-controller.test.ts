@@ -16,7 +16,7 @@ import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
 import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { requiredActionOf } from "../../controllers/registry-controller.js";
-import { serveThePage, setupShuTest, stepsShown, newPage } from "../../../test/setup.js";
+import { serveThePage, setupShuTest, stepsShown, newPage, type TDispatch } from "../../../test/setup.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots, pinSubjects, setActiveViewId, subscribeSnapshot, viewContext } from "./graph-data-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
@@ -309,16 +309,28 @@ describe("an individual the page holds a copy of", () => {
 		readsAt: Access.public,
 	};
 	const NOT_HELD = "Email a isn't held here";
-	const pageHolding = async (answer: () => unknown) => {
+	const pageHolding = async (answer: TDispatch, read: Parameters<typeof stepsShown>[0][number] = READ) => {
 		setupShuTest({ dispatch: answer });
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
 		await store.merge({ "@type": "Email", id: "a", folder: "INBOX" });
 		installGraph(store);
-		declareRegistry(stepsShown([READ], {}, catalogOf({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } })));
+		declareRegistry(stepsShown([read], {}, catalogOf({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } })));
 	};
 	beforeEach(() => {
 		newPage();
 		serveThePage();
+	});
+
+	it.each([false, true])("includes the requested access level only when the selected step declares it (scoped: %s)", async (scoped) => {
+		const params = { label: "Email", id: "a", ...(scoped ? { accessLevel: Access.private } : {}) };
+		const read = { ...READ, paramDomains: { label: "persisted-type", id: "record-id", ...(scoped ? { accessLevel: "access-query-level" } : {}) } };
+		const vertex = { "@id": heldRecordIri("Email", "a"), "@type": "Email", folder: "Sent" };
+		await pageHolding((method, stated) => {
+			expect(method).toBe(read.method);
+			expect(stated).toEqual(params);
+			return { vertex, edges: [], incomingCount: { total: 0, saturated: false } };
+		}, read);
+		expect((await readIndividual("Email", "a", Access.private)).vertex).toEqual(vertex);
 	});
 
 	it("is the site's response where the site responds, a record it doesn't hold among them, since the copy may be of records it no longer holds", async () => {
