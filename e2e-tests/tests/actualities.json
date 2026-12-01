@@ -1067,13 +1067,13 @@
 			"actuality": {
 				"text": "e2e-tests/tests, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 18500,
+				"tookMs": 20300,
 				"digest": {
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"e2e-tests/tests": "8c60b156ba11f9011a93ecc03701dc7dde82ae690de1b73d8e83a3efcee2f7d4",
 					"modules/cli/src": "8f752923ff9328e5e791a6e36b6c3e4f03dcb3d447706f8fac0936f41df4e5b9",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "0b5fb408f06215ff336a58b2fc8414aa338480e18ba994e1fcb575b61330bb21",
+					"modules/core/src": "241d41fe6669d7dd4dd87384577e7078510c1b9aa94cacc7dc514a0cd53eb18b",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
@@ -1095,7 +1095,7 @@
 				"/features/a11y-fail.feature": {
 					"text": "/features/a11y-fail",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 1000,
 					"steps": 13
 				},
 				"/features/a11y-pass.feature": {
@@ -1113,7 +1113,7 @@
 				"/features/auth-basic.feature": {
 					"text": "/features/auth-basic",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 600,
 					"steps": 63
 				},
 				"/features/auth-bearer.feature": {
@@ -1125,7 +1125,7 @@
 				"/features/auth-form.feature": {
 					"text": "/features/auth-form",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 900,
 					"steps": 30
 				},
 				"/features/claims.feature": {
@@ -1137,7 +1137,7 @@
 				"/features/counter.feature": {
 					"text": "/features/counter",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 2200,
 					"steps": 23
 				},
 				"/features/counter.feature.ts": {
@@ -1155,7 +1155,7 @@
 				"/features/elements.feature": {
 					"text": "/features/elements",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 700,
 					"steps": 15
 				},
 				"/features/executor-rpc.feature.ts": {
@@ -1167,7 +1167,7 @@
 				"/features/feature-variables.feature": {
 					"text": "/features/feature-variables",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"steps": 19
 				},
 				"/features/if-set.feature": {
@@ -1185,25 +1185,25 @@
 				"/features/once.feature.ts": {
 					"text": "A group of features runs once per state of what it depends on",
 					"status": "passed",
-					"tookMs": 1500,
+					"tookMs": 1400,
 					"steps": 20
 				},
 				"/features/page-visits.feature.ts": {
 					"text": "Visit pages",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1200,
 					"steps": 65
 				},
 				"/features/popup.feature": {
 					"text": "/features/popup",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 600,
 					"steps": 16
 				},
 				"/features/qrcode.feature": {
 					"text": "/features/qrcode",
 					"status": "passed",
-					"tookMs": 2500,
+					"tookMs": 2600,
 					"steps": 22
 				},
 				"/features/recurse.feature": {
@@ -1215,7 +1215,7 @@
 				"/features/run-policy-refusals.feature.ts": {
 					"text": "A run refuses a run policy its config doesn't allow",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 1300,
 					"steps": 16
 				},
 				"/features/trauma_center.feature": {
@@ -1227,13 +1227,13 @@
 				"/features/upload-verify.feature": {
 					"text": "/features/upload-verify",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 500,
 					"steps": 23
 				},
 				"/features/visited-pages.feature": {
 					"text": "/features/visited-pages",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 1000,
 					"steps": 42
 				},
 				"/features/workflow.feature.ts": {

@@ -641,13 +641,13 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 35900,
+				"tookMs": 35300,
 				"digest": {
 					"e2e-tests/requirements": "9879e4f210cd0887af9477b20f499ee65539ed8c8fab45b6915ec1291184b00b",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"modules/cli/src": "8f752923ff9328e5e791a6e36b6c3e4f03dcb3d447706f8fac0936f41df4e5b9",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "0b5fb408f06215ff336a58b2fc8414aa338480e18ba994e1fcb575b61330bb21",
+					"modules/core/src": "241d41fe6669d7dd4dd87384577e7078510c1b9aa94cacc7dc514a0cd53eb18b",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
@@ -705,7 +705,7 @@
 				"/features/07-records.feature.ts": {
 					"text": "Records, events and actualities",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1200,
 					"steps": 33
 				},
 				"/features/08-timing.feature.ts": {
@@ -759,7 +759,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 29000,
+					"tookMs": 28600,
 					"steps": 93
 				}
 			}

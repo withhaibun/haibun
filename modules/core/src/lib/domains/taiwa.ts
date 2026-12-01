@@ -16,8 +16,9 @@ const AskOptionsSchema = z.object({
 	system: z.string().optional(),
 	limit: z.number().optional(),
 	timeoutMs: z.number().optional(),
-	/** The per-call maximum of chained tool dispatches a router provider may run. Router providers apply it, and other providers ignore it. Range 0-99. */
-	maxToolCalls: z.number().int().min(0).max(99).optional(),
+	/** The per-call maximum of chained tool dispatches a router provider may run, within the most the provider's server allows. Router providers apply it, and
+	 *  other providers ignore it. */
+	maxToolCalls: z.number().int().min(0).optional(),
 });
 export type TAskOptions = z.infer<typeof AskOptionsSchema> & { signal?: AbortSignal };
 
