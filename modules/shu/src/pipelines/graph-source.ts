@@ -148,7 +148,13 @@ export async function graphAxiomsOf(world: TWorld, view: TGraphView): Promise<TV
 	const hiddenGraphs = effectiveHiddenTypes(types, view.overrides, new Set([...types].filter((type) => rels.instrumentation(type))));
 	const shown = timeCursor === undefined ? quads : quads.filter((quad) => quad.timestamp <= timeCursor);
 	const model = visibleGraphModel({ quads: shown, clusters, hiddenGraphs, hiddenPredicates: view.hiddenPredicates, prune: view.prune, roleRels: [] });
-	return { ...graphAxioms(model, ontologyStatements(world), edgeRelOf(world)), graphView: view };
+	const axioms = graphAxioms(model, ontologyStatements(world), edgeRelOf(world));
+	const omitted = clusters.filter(({ omittedCount }) => omittedCount > 0).map(({ type, omittedCount }) => `${type}: ${omittedCount}`);
+	return {
+		...axioms,
+		text: omitted.length === 0 ? axioms.text : `# Sample omits records (${omitted.join("; ")}). Universal claims aren't proved by these frames.\n${axioms.text}`,
+		graphView: view,
+	};
 }
 
 /** The statements of the ontology that axioms read: the declared types' and the shared vocabularies'. */

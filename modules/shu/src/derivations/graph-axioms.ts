@@ -3,7 +3,8 @@
  * each literal property and each edge to another record as a fact; a class frame for each type it shows, with its superclasses;
  * and a property frame for each property it shows and each Property record, with the union of its domain and of its range. A frame names the record that
  * asserted it and states the record's line where the record is a step's. A node that stands for the records a sample leaves out
- * isn't a record, so it and its edges don't state a frame.
+ * isn't a record, so it and its edges don't state a frame. These frames describe the supplied records. A sampled model doesn't
+ * prove universal claims over omitted records.
  */
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { ONTOLOGY_FIELD } from "@haibun/core/lib/records/domains/ontology.js";

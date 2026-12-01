@@ -23,6 +23,7 @@ import GraphSourceStepper from "./graph-source-stepper.js";
 import { RecordsAxiomsProductsSchema, ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "./domains/graph-view.js";
 import { augmentViewHypermedia } from "@haibun/core/lib/steps/derivations/step-hypermedia.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import { graphAxiomsOf } from "./pipelines/graph-source.js";
 
 function mockQuadStore(overrides: Partial<IQuadStore> = {}): IQuadStore {
 	return {
@@ -214,6 +215,24 @@ describe("the axioms of what a graph view shows", () => {
 		return ViewAxiomsProductsSchema.parse(answered.products);
 	};
 	const named = async (view: Pick<TGraphView, "overrides"> & Partial<TGraphView>): Promise<string[]> => (await axiomsFor(view)).frames.map(({ name }) => name);
+
+	it.each([
+		{ perTypeLimit: 1, omitted: 2 },
+		{ perTypeLimit: 4, omitted: 0 },
+	])("states the sample's omitted records when its per-type limit is $perTypeLimit", async ({ perTypeLimit, omitted }) => {
+		const world = getDefaultWorld();
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE]) };
+		const store = storeOfDomains([EMAIL_TYPE], TEST_LEVELS);
+		await inTestStep("0.1", async () => {
+			for (const id of [A, B, C]) await store.create({ "@type": EMAIL, id, subject: id, generatedAtTime: "2026-01-01T00:00:00Z" });
+		});
+		world.shared.getStore = () => store;
+		const axioms = await graphAxiomsOf(world, { perTypeLimit, accessLevel: Access.private, overrides: {}, hiddenPredicates: [], prune: false });
+		expect(axioms.summary.individuals).toBe(3 - omitted);
+		const [firstLine] = axioms.text.split("\n");
+		if (omitted > 0) expect(firstLine).toBe(`# Sample omits records (${EMAIL}: ${omitted}). Universal claims aren't proved by these frames.`);
+		else expect(firstLine).toBe(`Class: ${EMAIL}`);
+	});
 
 	it("states the axioms of a graph that shows the schema: a record's edge to its Class is its class assertion, and the Class record is in its class's frame", async () => {
 		const { frames } = await axiomsFor({ overrides: { [CLASS_LABEL]: true, [PROPERTY_LABEL]: true } });
