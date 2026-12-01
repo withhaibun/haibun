@@ -215,12 +215,11 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Reload while the affordances pane is open: it must restore, with its domain chain" }),
 
-		"Reloading the page restores the affordances panel from the URL hash. The panel reads the applicable steps when it mounts without a product, so its chain section draws the chain after the reload. The feature waits for the panel's root after the reload, opens the chain section and waits for the chain.",
+		"Reloading the page restores the affordances panel from the URL hash. The panel reads the applicable steps when it mounts without a product. Its domain chain disclosure remains open, and the graph mounts from that restored state without another press.",
 		reloadPage({}),
 		"The app restores the panes from the URL hash. The reloaded URL still holds the affordances pane in its hash.",
 		'matches BrowserPage:0.uri with "*shu-affordances-panel*"',
 		waitId(IDS.AFFORDANCES.ROOT),
-		click({ target: IDS.AFFORDANCES.CHAIN }),
 		waitId(IDS.DOMAIN_CHAIN.ROOT),
 		"The hash restore also restores the monitor and the graph view. The monitor shows its rail with the cursor's mark.",
 		waitId(IDS.MONITOR.LOG_STREAM),
