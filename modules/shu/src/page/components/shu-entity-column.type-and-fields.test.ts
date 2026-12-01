@@ -11,6 +11,7 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { refHref } from "./ref-navigation.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { RECORD_JSON } from "./json-disclosure.js";
+import { disclosure } from "./styles.js";
 import { persistedTypeDefinition } from "../../test/setup.js";
 import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import type { ShuRefusal } from "./shu-refusal.js";
@@ -100,16 +101,19 @@ describe("shu-entity-column type and fields", () => {
 		const targets = ["a", "b", "c", "d", "e", "f"];
 		const folded = (shown: readonly string[]): HTMLElement => {
 			const into = document.createElement("div");
-			renderInto(foldedTargets(shown), into);
+			renderInto(
+				foldedTargets(shown, (content, count) => disclosure("more-targets", "More references", content, false, { count })),
+				into,
+			);
 			return into;
 		};
 		const many = folded(targets);
-		expect(many.querySelector(".ref-more-count")?.textContent, "the summary names how many targets it holds").toBe("2 more");
-		expect(many.querySelector(".ref-more")?.textContent).toBe("2 moree, f");
-		expect(many.textContent).toBe("a, b, c, d2 moree, f");
+		expect(many.querySelector(".shu-disclosure > summary")?.textContent?.trim(), "the summary names how many targets it holds").toBe("More references (2)");
+		expect(many.querySelector("details")?.textContent).toContain("e, f");
+		expect(many.textContent).toContain("a, b, c, d");
 		const few = folded(targets.slice(0, 4));
 		expect(few.textContent, "a group within the threshold is listed whole").toBe("a, b, c, d");
-		expect(few.querySelector(".ref-more")).toBeNull();
+		expect(few.querySelector("details")).toBeNull();
 	});
 
 	it("marks field provenance from the served @context: the genuine vocabulary, not a rel guess", async () => {

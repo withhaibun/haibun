@@ -141,6 +141,7 @@ export const SHU_TEST_IDS = {
 		/** One button per reading of a record's content; the one shown is pressed. */
 		BODY_READING: "body-reading-switch",
 		REF_SECTION: "ref-section",
+		REF_MORE: "entity-more-references",
 		/** The links the store adds to every record, such as its provenance, which the record's details hold. */
 		PROVENANCE: "entity-provenance",
 		/** What a record states beyond its reading, shown while its pane shows its details. */
@@ -236,6 +237,7 @@ export const SHU_TEST_IDS = {
 	CLAIMS: {
 		LIST: "entity-claims",
 		CLAIM: "entity-claim",
+		PROOF: "entity-claim-proof",
 		STATUS: "entity-claim-status",
 		FIELD_STATUS: "entity-field-status",
 		EVIDENCE: "entity-field-evidence",

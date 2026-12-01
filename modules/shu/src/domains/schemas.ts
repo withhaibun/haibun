@@ -103,6 +103,7 @@ export const EntityColumnSchema = z.object({
 	/** Enter the inline annotated view to author the first annotation on a body that doesn't have one yet (transient). */
 	annotateMode: z.boolean(),
 	showControls: z.boolean(),
+	openDisclosures: z.array(z.string()),
 });
 
 export const AnnotatedBodySchema = z.object({ hiddenKinds: z.array(z.string()) });

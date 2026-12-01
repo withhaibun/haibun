@@ -4,7 +4,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { STATEMENT_STATUS, STATUS_MARK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
-import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
+import { clearStoredFields, setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
+import { pagePreferences } from "../root.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
@@ -38,6 +40,7 @@ describe("shu-entity-column claims", () => {
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		handle = setupShuTest({ dispatch: taskDispatch(CLAIMS) });
+		clearStoredFields(SHU_TAG.ENTITY_COLUMN);
 	});
 	afterEach(() => handle.teardown());
 
@@ -77,6 +80,29 @@ describe("shu-entity-column claims", () => {
 			steps.map((step) => step.closest("li")?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.CLAIMS.CLAIM}"]`).length),
 			"each step's claims",
 		).toEqual([3, 1]);
+	});
+
+	it("retains an open proof per record and declaring step after remounting", async () => {
+		const open = async (): Promise<ShuEntityColumn> => {
+			const view = document.body.appendChild(new ShuEntityColumn());
+			await view.open("t1", "Task");
+			await vi.waitFor(() => expect(view.shadowRoot?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.CLAIMS.PROOF}"]`)).toHaveLength(CLAIMS.length));
+			return view;
+		};
+		const proofs = (view: ShuEntityColumn): HTMLDetailsElement[] => [
+			...(view.shadowRoot?.querySelectorAll<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.CLAIMS.PROOF}"]`) ?? []),
+		];
+		const view = await open();
+		const proof = proofs(view)[2];
+		if (!proof) throw new Error("the record doesn't have its consistency proof");
+		proof.open = true;
+		proof.dispatchEvent(new Event("toggle"));
+		await view.updateComplete;
+		expect(proofs(view).map((held) => held.open)).toEqual([false, false, true, false]);
+		pagePreferences().flush();
+		view.remove();
+		const reopened = await open();
+		expect(proofs(reopened).map((held) => held.open)).toEqual([false, false, true, false]);
 	});
 
 	it("shows a field's status beside its value, described by the claim's sentence", async () => {

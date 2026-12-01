@@ -5,7 +5,7 @@
  */
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { jsonTpl, literalWithJson, recordJson } from "./json-disclosure.js";
+import { jsonTpl, literalWithJson, RECORD_JSON } from "./json-disclosure.js";
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
 import { disclosure, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
@@ -114,10 +114,10 @@ const REASON_DETAIL = /\s\(|[.:;]\s/;
 const TARGETS_FOLD_AT = 4;
 
 /** A reference group's rendered targets: the first `TARGETS_FOLD_AT`, and the rest behind a disclosure naming how many. */
-export function foldedTargets(targets: readonly TShown[]): TemplateResult {
+export function foldedTargets(targets: readonly TShown[], more: (content: TemplateResult, count: number) => TemplateResult): TemplateResult {
 	if (targets.length <= TARGETS_FOLD_AT) return html`${listed(targets, LIST_SEPARATOR)}`;
 	const rest = targets.slice(TARGETS_FOLD_AT);
-	return html`${listed(targets.slice(0, TARGETS_FOLD_AT), LIST_SEPARATOR)}<details class="ref-more"><summary class="ref-more-count">${rest.length} more</summary>${listed(rest, LIST_SEPARATOR)}</details>`;
+	return html`${listed(targets.slice(0, TARGETS_FOLD_AT), LIST_SEPARATOR)}${more(html`${listed(rest, LIST_SEPARATOR)}`, rest.length)}`;
 }
 
 export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
@@ -179,7 +179,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.detail-table { width: 100%; border-collapse: collapse; }
 		.detail-table td { padding: var(--shu-space-1) var(--shu-space-2); vertical-align: top; overflow-wrap: anywhere; }
 		.fields-table { margin: var(--shu-space-1) 0 var(--shu-space-2); }
-		.ref-more > summary { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); cursor: pointer; }
 		.field-json { margin: 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
 		.literal-body { margin: var(--shu-space-2) 0 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
 		.field-name { white-space: nowrap; color: var(--shu-fg-faded); width: calc(5 * var(--shu-space-6)); font-size: var(--shu-font-sm); }
@@ -193,8 +192,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.loading, .empty { color: var(--shu-fg-faded); padding: var(--shu-space-4); }
 		`,
 	];
-	/** The showAnnotations toggle is kept per column across reloads, like every persisted view option. */
-	static persistFields = ["showAnnotations", "showControls"] as const;
+	static persistFields = ["showAnnotations", "showControls", "openDisclosures"] as const;
+
+	protected override get persistKey(): string | null {
+		const { persistedAs, individualId } = this.state;
+		return persistedAs === "" || individualId === "" ? null : JSON.stringify([persistedAs, individualId]);
+	}
 
 	private vertex: VertexData | null = null;
 	/** The body text the column shows, which a copy of the body takes. */
@@ -254,7 +257,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private readonly entity = new EntityController(this, (view) => this.applyView(view));
 
 	constructor() {
-		super(EntityColumnSchema, { individualId: "", persistedAs: "", loading: false, showAnnotations: true, annotateMode: false, showControls: false });
+		super(EntityColumnSchema, { individualId: "", persistedAs: "", loading: false, showAnnotations: true, annotateMode: false, showControls: false, openDisclosures: [] });
 	}
 
 	/** Whether the record's valid time is after the instant this column shows, so it renders dimmed (CA4D11). A record
@@ -494,7 +497,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// What the record states beyond its reading, which the pane shows while it shows its details, below the pane's own,
 		// which link the record's type. A Class or Property record states its frame first.
 		const details = this.detailsShown
-			? html`<section class="record-details" aria-label="Record details" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.RECORD_DETAILS}>${frameTpl(this.#frame)}${stated}${this.renderLinks(false)}${governance}${recordJson(this.vertex, false)}</section>`
+			? html`<section class="record-details" aria-label="Record details" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.RECORD_DETAILS}>${frameTpl(this.#frame)}${stated}${this.renderLinks(false)}${governance}${this.recordDisclosure(RECORD_JSON, RECORD_JSON, "Data", jsonTpl(this.vertex))}</section>`
 			: nothing;
 		const recordStepsBar =
 			persistedAs && individualId && persistedAs !== PRODUCTS_LABEL
@@ -696,7 +699,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			grouped.set(e.type, group);
 		}
 		const groups = Array.from(grouped.entries()).map(
-			([type, items]) => html`<div class="ref-group"><span class="ref-type">${type}</span>${foldedTargets(items.map((i) => this.renderEdgeTarget(i.target, i.edgeType)))}</div>`,
+			([type, items]) =>
+				html`<div class="ref-group"><span class="ref-type">${type}</span>${foldedTargets(
+					items.map((i) => this.renderEdgeTarget(i.target, i.edgeType)),
+					(content, count) =>
+						this.recordDisclosure(JSON.stringify([SHU_TEST_IDS.COLUMN_BROWSER.REF_MORE, type]), SHU_TEST_IDS.COLUMN_BROWSER.REF_MORE, "More references", content, count),
+				)}</div>`,
 		);
 		if (!declared) return html`<div class="references" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.PROVENANCE}>${groups}</div>`;
 
@@ -758,7 +766,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.#copiedBody = raw;
 		const body = html`<div class="body-container" data-copy=${BODY_COPY_KEY}>${toolbar}${iframe}${refsTpl}</div>`;
 		// A JSON body is a document's data, as a signed capability is, so it starts closed as the record's Data does.
-		return isJsonMedia(active.media) ? disclosure(SHU_TEST_IDS.COLUMN_BROWSER.BODY_DOCUMENT, "Document", body, false) : body;
+		return isJsonMedia(active.media) ? this.recordDisclosure(SHU_TEST_IDS.COLUMN_BROWSER.BODY_DOCUMENT, SHU_TEST_IDS.COLUMN_BROWSER.BODY_DOCUMENT, "Document", body) : body;
 	}
 
 	/** The reading the reader is shown, and the one whose body's text is to read: the one the reader switched to, where this
@@ -937,6 +945,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return this.#evidence.filter(({ quote }) => values.has(quote.exact)).map((evidence) => html` ${passageTpl(evidence, `the ${field}`, ids, "col-link evidence")}`);
 	}
 
+	private recordDisclosure(key: string, testId: string, name: string, content: TemplateResult, count?: number): TemplateResult {
+		return disclosure(testId, name, content, this.state.openDisclosures.includes(key), {
+			count,
+			onToggle: (open) => this.setState({ openDisclosures: open ? [...this.state.openDisclosures, key] : this.state.openDisclosures.filter((held) => held !== key) }),
+		});
+	}
+
 	/** The claims the reasoner made about the record, each with its status, its sentence and its proof, under a link to the step that
 	 *  made it, so the claims of each step that wrote the record read apart: a claim of a field the record doesn't hold, such as an
 	 *  Email's missing subject, reads here as unknown, since the open world doesn't read it as false. */
@@ -944,8 +959,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (this.#claimsRefusal !== undefined)
 			return html`<section class="claims" data-testid=${SHU_TEST_IDS.CLAIMS.LIST}><h3>Claims</h3><p>the claims about the record weren't read: ${this.#claimsRefusal.error}</p></section>`;
 		if (this.#claims.length === 0) return nothing;
-		const claimTpl = ({ test, verdict, proof }: TRecordClaim): TemplateResult =>
-			html`<li data-testid=${SHU_TEST_IDS.CLAIMS.CLAIM}>${verdictStatusTpl(SHU_TEST_IDS.CLAIMS.STATUS, test, verdict)} ${test}<details><summary>proof</summary>${proof}</details></li>`;
+		const claimTpl = ({ test, verdict, proof, madeBy }: TRecordClaim): TemplateResult =>
+			html`<li data-testid=${SHU_TEST_IDS.CLAIMS.CLAIM}>${verdictStatusTpl(SHU_TEST_IDS.CLAIMS.STATUS, test, verdict)} ${test}${this.recordDisclosure(
+				JSON.stringify([SHU_TEST_IDS.CLAIMS.PROOF, madeBy.label, madeBy.id, test]),
+				SHU_TEST_IDS.CLAIMS.PROOF,
+				"Proof",
+				html`${proof}`,
+			)}</li>`;
 		const stepOf = ({ madeBy }: TRecordClaim): string => `${madeBy.label}:${madeBy.id}`;
 		const steps = new Map(this.#claims.map((claim) => [stepOf(claim), claim.madeBy]));
 		const bySteps = [...steps].map(([key, madeBy]) => {
