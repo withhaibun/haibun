@@ -56,14 +56,17 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		shuBaseStyles,
 		virtualColumnCss,
 		// Columns keep a readable width instead of being squeezed to fit: past the column's width the table scrolls sideways,
-		// header and rows together, since both take the grid's natural width.
+		// header and rows together, since both take the sum of the columns' floors as their width. The virtualizer places its rows
+		// absolutely, so the rows' width is stated rather than read from them. The area scrolls only sideways; the rows scroll
+		// on the column's own rail.
 		// Header and every row share one grid template (one track per visible column) so columns line up; the header reserves the
 		// scrollbar's width on the right so its tracks match the virtualized rows' width.
 		css`
 			:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
 			.results-wrapper { display: flex; flex: 1; min-height: 0; }
-			.results-area { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow-x: auto; }
-			.grid-header, shu-virtual-column { min-width: max-content; }
+			.results-area { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow: auto hidden; }
+			.grid-header { min-width: var(--result-min); }
+			shu-virtual-column { min-width: calc(var(--result-min) + var(--shu-scrollbar-w)); }
 			.grid-header, .clickable-row { display: grid; grid-template-columns: var(--result-cols, 1fr); align-items: center; }
 			.grid-header { margin-right: var(--shu-scrollbar-w); background: var(--shu-bg-soft); flex-shrink: 0; }
 			.grid-header > .th {
@@ -235,9 +238,10 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		const stated = statedCountOf(this.#source);
 		// A readable floor per column; more columns than fit make the table scroll rather than shrink each to zero width.
 		const cols = props.length > 0 ? `repeat(${props.length}, minmax(${MIN_COLUMN}, 1fr))` : "1fr";
+		const width = `calc(${props.length} * ${MIN_COLUMN})`;
 		return html`
 			<div class="results-wrapper" data-testid="query-results">
-				<div class="results-area" data-testid="query-table" style=${`--result-cols:${cols}`} @click=${this.#onAreaClick}>
+				<div class="results-area" data-testid="query-table" style=${`--result-cols:${cols};--result-min:${width}`} @click=${this.#onAreaClick}>
 					<div class="grid-header">
 						${props.map((p) => {
 							const sortable = this.sortableFields.has(p);
