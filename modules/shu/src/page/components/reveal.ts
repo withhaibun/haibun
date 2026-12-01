@@ -2,6 +2,7 @@
  * Scroll an element into view within shu's own document. `scrollIntoView` scrolls the pages that embed shu too, which moves
  * what is under the person's pointer there: a click aimed at a control of the embedding page lands in shu's frame.
  */
+import { REDUCED_MOTION_QUERY } from "./styles.js";
 
 type TReveal = { block: ScrollLogicalPosition; inline: ScrollLogicalPosition; behavior: ScrollBehavior };
 
@@ -26,6 +27,7 @@ const scrolls = (element: Element): boolean => {
 /** Scroll each of `element`'s scrolling ancestors, from the nearest out to its document's scroller, to place it as
  *  `scrollIntoView` places it. Each ancestor's scroll is measured before any scrolls, so a smooth scroll places it too. */
 export function revealInDocument(element: Element, { block, inline, behavior }: TReveal): void {
+	const scrolling = window.matchMedia(REDUCED_MOTION_QUERY).matches ? "instant" : behavior;
 	const root = element.ownerDocument.scrollingElement;
 	let { top, bottom, left, right } = element.getBoundingClientRect();
 	for (let scroller = flatParent(element); scroller; scroller = scroller === root ? null : flatParent(scroller)) {
@@ -38,7 +40,7 @@ export function revealInDocument(element: Element, { block, inline, behavior }: 
 			top: clampedScroll(scroller.scrollTop, down, scroller.scrollHeight - scroller.clientHeight),
 			left: clampedScroll(scroller.scrollLeft, across, scroller.scrollWidth - scroller.clientWidth),
 		};
-		scroller.scrollBy({ top: scrolled.top, left: scrolled.left, behavior });
+		scroller.scrollBy({ top: scrolled.top, left: scrolled.left, behavior: scrolling });
 		top -= scrolled.top;
 		bottom -= scrolled.top;
 		left -= scrolled.left;

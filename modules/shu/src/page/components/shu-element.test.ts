@@ -18,9 +18,9 @@ import { applyTapTarget, findTapTarget, SHOW_CONTROLS_FIELD, ShowControlsSchema,
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import type { TPaneOpen } from "../derivations/pane-kinds.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { clearStoredFields, installTestMediaQueries, reportedErrors, storeFields } from "../../test/setup.js";
+import { clearStoredFields, reportedErrors, storeFields } from "../../test/setup.js";
 import { pagePreferences } from "../root.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
+import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
 import { shuBaseStyles } from "./styles.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 

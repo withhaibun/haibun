@@ -11,8 +11,8 @@ import { ShuIndexSummary } from "./shu-index-summary.js";
 import { SHU_EVENT, SPINE_SLOT } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { installTestMediaQueries, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
+import { setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
 import { counted, countedTo, statedTotal } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** A count stops at this ceiling and reports a floor. */

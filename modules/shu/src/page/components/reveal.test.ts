@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { alignedBy } from "./reveal.js";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { alignedBy, revealInDocument } from "./reveal.js";
 
 /** A view from 100 to 200, as a scroller shows it. */
 const VIEW = [100, 200] as const;
@@ -9,6 +10,29 @@ describe("alignedBy", () => {
 		expect(alignedBy(250, 270, ...VIEW, "start")).toBe(150);
 		expect(alignedBy(250, 270, ...VIEW, "end")).toBe(70);
 		expect(alignedBy(250, 270, ...VIEW, "center")).toBe(110);
+	});
+
+	describe("revealInDocument", () => {
+		afterEach(() => vi.unstubAllGlobals());
+
+		it("retains the scroll destination and applies a changed reduced-motion preference", () => {
+			let reduced = false;
+			vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
+			const scrollBy = vi.fn();
+			const scroller = Object.assign(document.createElement("div"), { scrollBy });
+			scroller.style.overflowX = "auto";
+			scroller.style.overflowY = "auto";
+			Object.defineProperties(scroller, { clientWidth: { value: 100 }, clientHeight: { value: 100 }, scrollWidth: { value: 300 }, scrollHeight: { value: 300 } });
+			scroller.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+			const element = scroller.appendChild(document.createElement("div"));
+			element.getBoundingClientRect = () => new DOMRect(200, 200, 20, 20);
+			const options = { behavior: "smooth", block: "nearest", inline: "nearest" } as const;
+			revealInDocument(element, options);
+			expect(scrollBy).toHaveBeenLastCalledWith({ top: 120, left: 120, behavior: "smooth" });
+			reduced = true;
+			revealInDocument(element, options);
+			expect(scrollBy).toHaveBeenLastCalledWith({ top: 120, left: 120, behavior: "instant" });
+		});
 	});
 
 	it("scrolls the least that shows a span, as nearest does", () => {

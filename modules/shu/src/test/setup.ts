@@ -29,6 +29,7 @@ import { readHydration } from "../page/pipelines/hydrate.js";
 import type { TConduit, TEvent, TClientLogLevel, TClock } from "../page/ports.js";
 import type { TLink, TStreamChunk } from "../page/domains/links.js";
 import { parsedAnswer } from "@haibun/core/lib/rpc-wire.js";
+import { installTestMediaQueries } from "./jsdom-layout.js";
 
 // ─── The conduit a test installs ─────────────────────────────────────────────
 
@@ -368,25 +369,6 @@ export function reportingTo(reported: TReportedToRun[]): TDispatch {
 		reported.push(params.event as TReportedToRun);
 		return {};
 	};
-}
-
-/** jsdom doesn't implement media queries, so a component that queries the viewport (the strip queries whether it is
- *  narrow or portrait before it lays panes out) throws only there. Install the query API the browser always has, where
- *  every query fails to match: a jsdom window doesn't have an orientation or a width on which a query matches.
- *  `setupShuTest` calls this; a DOM test that doesn't install services calls it directly. */
-export function installTestMediaQueries(): void {
-	const w = globalThis as { matchMedia?: (q: string) => unknown };
-	if (w.matchMedia) return;
-	w.matchMedia = (media: string) => ({
-		media,
-		matches: false,
-		onchange: null,
-		addEventListener: () => undefined,
-		removeEventListener: () => undefined,
-		addListener: () => undefined,
-		removeListener: () => undefined,
-		dispatchEvent: () => false,
-	});
 }
 
 /** The actuality a test page carries. */
