@@ -19,7 +19,7 @@ import { recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js"
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { MAX_PAGE_ROWS, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { curieOf, referencedName, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import * as z from "zod";
@@ -44,11 +44,15 @@ const MIN_COLUMN = "12ch";
 
 type VertexRow = Record<string, unknown>;
 
-/** A value that names another individual, in JSON-LD's own form (`@id` + `@type`), or undefined when the value is plain data. */
-function referenceOf(value: unknown): { "@id": string; "@type": string } | undefined {
+/** Returns the record a typed reference or JSON-LD node names, or undefined for a literal. */
+function referenceOf(value: unknown): { name: TRecordName; text: string } | undefined {
+	const reference = referencedName(value);
+	if (reference !== undefined) return { name: reference, text: curieOf(reference) };
 	if (!value || typeof value !== "object" || Array.isArray(value) || !("@id" in value) || !("@type" in value)) return undefined;
 	const { "@id": id, "@type": type } = value;
-	return typeof id === "string" && id.length > 0 && typeof type === "string" && type.length > 0 ? { "@id": id, "@type": type } : undefined;
+	if (typeof id !== "string" || id.length === 0 || typeof type !== "string" || type.length === 0) return undefined;
+	const named = recordOfIri(id);
+	return { name: { label: type, id: named === undefined ? id : named.id }, text: id };
 }
 
 /** A cell's text cap: past it the value is ellipsized, and the row stays one line. The full value is in the record the row opens. */
@@ -305,11 +309,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			return { text: items.map((item) => item.text).join(CELL_SEPARATOR), content: html`${content}` };
 		}
 		const reference = referenceOf(value);
-		if (reference) {
-			const named = recordOfIri(reference["@id"]);
-			const id = named === undefined ? reference["@id"] : named.id;
-			return { text: reference["@id"], content: recordRef({ persistedAs: reference["@type"], id }) };
-		}
+		if (reference) return { text: reference.text, content: recordRef({ persistedAs: reference.name.label, id: reference.name.id }) };
 		const text = value !== null && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
 		if (typeof value === "string" && label !== "") {
 			const content = fieldRef(label, field, value);

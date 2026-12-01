@@ -6,6 +6,7 @@
  * (thumb, marker jump, O(viewport) window) needs real layout and is covered by shu-scrollbar's tests and the browser e2e.
  */
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { beforeEach, describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import "./shu-result-table.js"; // side-effect import runs the module so customElements.define registers the element
@@ -201,10 +202,12 @@ describe("shu-result-table", () => {
 		expect(q(el, ".td").some((cell) => cell.textContent?.includes("passed"))).toBe(true);
 	});
 
-	it("links every record in a reference list and a scalar whose field declares an edge", async () => {
+	it.each([
+		{ form: "typed record IRIs", reference: (id: string) => ({ "@id": recordIri(RECORD_PREFIX, "Email", id), "@type": "Email" }) },
+		{ form: "typed CURIE references", reference: (id: string) => referenceTo("Email", id) },
+	])("links every record in a reference list and a scalar whose field declares an edge ($form)", async ({ reference }) => {
 		declareSpec({ types: ["Email", "SeqPath"], edgeRanges: { Email: { wasGeneratedBy: ["SeqPath"] } } });
 		const el = await mount();
-		const reference = (id: string) => ({ "@id": recordIri(RECORD_PREFIX, "Email", id), "@type": "Email" });
 		el.setResults([
 			{ "@id": recordIri(RECORD_PREFIX, "Email", "m1"), "@type": "Email", inReplyTo: reference("m0"), references: [reference("m0"), reference("m2")], wasGeneratedBy: "0.1.2" },
 		]);
