@@ -225,6 +225,22 @@ describe("how two branches' actualities files merge", () => {
 		expect(mergeActualities(base, file({ b: entry(100, "b0") }), file({ a: entry(100, "a0"), b: entry(100, "b0") }))).toEqual(file({ b: entry(100, "b0") }));
 	});
 
+	it("refuses a file whose level states a status outside the status words, or a digest that isn't a digest by name", () => {
+		const dir = testTempDir("haibun-refused-");
+		const [base, current, other] = [path.join(dir, "base"), path.join(dir, "current"), path.join(dir, "other")];
+		nodeFS.writeFileSync(base, "");
+		nodeFS.writeFileSync(other, JSON.stringify(file({ a: entry(100, "a") })));
+		const valid = entry(100, "a");
+		const refused: [Record<string, unknown>, RegExp][] = [
+			[{ ...valid.actuality, status: "maybe" }, /status/],
+			[{ ...valid.actuality, digest: { tests: 7 } }, /digest/],
+		];
+		for (const [actuality, field] of refused) {
+			nodeFS.writeFileSync(current, JSON.stringify({ m: { a: { ...valid, actuality } } }));
+			expect(() => mergeActualityFiles(base, current, other)).toThrow(field);
+		}
+	});
+
 	it("writes the merge over the current branch's file in the file's sorted form, and reads an empty base as git passes a file both branches added", () => {
 		const dir = testTempDir("haibun-merge-");
 		const [base, current, other] = [path.join(dir, "base"), path.join(dir, "current"), path.join(dir, "other")];

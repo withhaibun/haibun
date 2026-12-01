@@ -2,6 +2,7 @@
  * Each reading the logic engine holds, with each verdict a line can end with: a table of lines and whether their feature
  * passes, and the path of each record a proof writes.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { failWithDefaults, getDefaultWorld, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
@@ -191,6 +192,16 @@ describe("the readings of the logic engine", () => {
 		const result = await testWithWorld(world, `until variable ready is "never" within ${withinMs}ms`, STEPPERS);
 		expect(result.failure?.error.message).toContain(`didn't hold within ${withinMs}ms`);
 		expect(result.failure?.error.message, "and why the last attempt didn't hold").toContain('the last time since `variable ready is "never"` is refuted:');
+	});
+
+	it("records an ensure with the waypoint it names, its verdict and why the proof didn't hold, so a level reads the waypoint's evidence", async () => {
+		const feature = `${FEATURE_HEADING.wayfare}: Unset\nset left to "no"\nwaypoint It is set with variable left is "yes"\nset outcome from maybe ensure It is set`;
+		const result = await passWithDefaults(feature, STEPPERS);
+		expect(result.ok).toBe(true);
+		const records = await readUpTo(result.world.shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const ensured = records.find((record) => record[SEQ_PATH_FIELD.stepText] === "ensure It is set");
+		expect(ensured?.[SEQ_PATH_FIELD.verdict], "the waypoint's verdict").toBe(VERDICT.unknown);
+		expect(String(ensured?.[SEQ_PATH_FIELD.error]), "why its proof didn't hold").toContain('variable left is "yes"');
 	});
 
 	it("proves a statement under a line, each part of the proof at its position", async () => {

@@ -214,6 +214,14 @@ export const PROV_WAS_ENDED_BY = "prov:wasEndedBy" as const;
 export const PROV_WAS_GENERATED_BY = "prov:wasGeneratedBy" as const;
 export const PROV_WAS_INFORMED_BY = "prov:wasInformedBy" as const;
 export const PROV_WAS_STARTED_BY = "prov:wasStartedBy" as const;
+
+/**
+ * The terms by which a feature relates to the waypoints it reaches, and a waypoint states its evidence (the waypoint roadmap's L0,
+ * where a feature runs as its waypoints' proofs allow): a feature uses a waypoint whose proof it reads, which is PROV's `used`; it defines a waypoint it states, and
+ * establishes one its wayfare makes hold; a waypoint's verdict is what its proof gave, and its read digest is the digest of the facts
+ * its proof read. haibun names the terms PROV doesn't.
+ */
+export const WAYPOINT_TERMS = { uses: PROV_USED, defines: "hbn:defines", establishes: "hbn:establishes", verdict: "hbn:verdict", readDigest: "hbn:readDigest" } as const;
 export const RDF_VALUE = "rdf:value" as const;
 export const RDFS_COMMENT = "rdfs:comment" as const;
 export const RDFS_IS_DEFINED_BY = "rdfs:isDefinedBy" as const;
