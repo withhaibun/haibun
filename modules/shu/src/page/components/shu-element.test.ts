@@ -140,6 +140,39 @@ describe("ShuElement persistFields", () => {
 		expect(attach("two").current.size).toBe(2);
 	});
 
+	it("restores after a connected view receives its identity and follows only that identity's changes", async () => {
+		storeFields("shu-persist-probe", "one", { size: 42, tone: "warm" });
+		const el = attach(null);
+		el.key = "one";
+		el.requestUpdate();
+		await el.updateComplete;
+		expect(el.current.size).toBe(42);
+		el.key = "two";
+		el.requestUpdate();
+		await el.updateComplete;
+		expect(el.current.size).toBe(10);
+		expect(el.current.tone).toBe("plain");
+		const oldKey = attach("one");
+		oldKey.set({ size: 99 });
+		expect(el.current.size).toBe(10);
+		el.set({ size: 7 });
+		pagePreferences().flush();
+		expect(attach("two").current.size).toBe(7);
+		expect(attach("one").current.size).toBe(99);
+	});
+
+	it("keeps explicitly changed fields when a connected view changes its identity before rendering", async () => {
+		storeFields("shu-persist-probe", "two", { size: 42, tone: "warm" });
+		const el = attach("one");
+		el.key = "two";
+		el.set({ size: 7 });
+		await el.updateComplete;
+		expect(el.current.size).toBe(7);
+		expect(el.current.tone).toBe("warm");
+		pagePreferences().flush();
+		expect(attach("two").current.size).toBe(7);
+	});
+
 	it("a null persistKey doesn't persist or restore", () => {
 		storeFields("shu-persist-probe", "", { size: 99 });
 		const el = attach(null);
