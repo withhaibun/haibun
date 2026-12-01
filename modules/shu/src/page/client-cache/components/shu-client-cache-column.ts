@@ -10,12 +10,13 @@
  * source of a feature's cache facts. It also reports the origin of the server's registry the page runs on: the server,
  * or the device's copy when the server did not respond.
  */
-import { SHU_TAG } from "../../../domains/elements.js";
+import { CLIENT_CACHE_SECTION, SHU_TAG, type TClientCacheSection } from "../../../domains/elements.js";
+import { ClientCacheColumnSchema } from "../../../domains/schemas.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
-import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
-import { shuBaseStyles } from "../../components/styles.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
+import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
+import { disclosure, shuBaseStyles } from "../../components/styles.js";
+import { cacheSectionTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { rowAtCursor, timedRows, type Range } from "../../derivations/rail.js";
 import { EventLevelSchema, HAIBUN_LOG_LEVELS, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
@@ -76,7 +77,9 @@ const stateOf = (source: ActualitySource): string =>
 const spans = (ranges: Range[]): string => (ranges.length === 0 ? "none" : ranges.map((r) => `${r.from}..${r.to - 1}`).join(", "));
 const cachedRows = (ranges: Range[]): number => ranges.reduce((n, r) => n + (r.to - r.from), 0);
 
-export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
+export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSchema> {
+	static override persistFields = ["openSections"];
+
 	/** The instant this view shows, which is the page's time cursor or the moment `data-snapshot-time` states. */
 	readonly #timeline = new TimelineViewController(this);
 	#unsubscribes = new Map<ActualitySource, () => void>();
@@ -103,10 +106,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 				font-size: var(--shu-font-md);
 				padding: var(--shu-space-3);
 			}
-			h4 {
-				margin: var(--shu-space-3) 0 var(--shu-space-2);
-				font-size: var(--shu-font-md);
-			}
+			.status { display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-4); margin: 0 0 var(--shu-space-3); font-size: var(--shu-font-sm); }
 			table {
 				border-collapse: collapse;
 				width: 100%;
@@ -116,8 +116,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 			th,
 			td {
 				text-align: left;
-				padding: 2px var(--shu-space-2);
-				border-bottom: var(--shu-border-w) solid var(--shu-border);
+				padding: var(--shu-space-1) var(--shu-space-2);
 				vertical-align: top;
 				white-space: nowrap;
 			}
@@ -153,7 +152,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 	];
 
 	constructor() {
-		super(EmptyStateSchema);
+		super(ClientCacheColumnSchema, { openSections: [] });
 	}
 
 	summarizeForContext(): TLinkedData | null {
@@ -298,6 +297,13 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 		)}</td>`;
 	}
 
+	#section(section: TClientCacheSection, name: string, content: TemplateResult, count?: number): TemplateResult {
+		return disclosure(cacheSectionTestId(section), name, content, this.state.openSections.includes(section), {
+			count,
+			onToggle: (open) => this.setState({ openSections: open ? [...this.state.openSections, section] : this.state.openSections.filter((held) => held !== section) }),
+		});
+	}
+
 	render(): TemplateResult {
 		const sources = actualitySources();
 		const cursor = this.#timeline.cursor;
@@ -323,22 +329,39 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 		};
 		const cell = (id: string, value: unknown): TemplateResult => html`<td data-testid=${id}>${value}</td>`;
 		return html`<div data-testid=${IDS.ROOT}>
-			<h4>Registry</h4>
-			<div data-testid=${IDS.REGISTRY}>${
-				registry === undefined
-					? "pending"
-					: registry.from === "site"
-						? `from the server${cached ? `, cached on the device at ${at(cached.savedAt)}` : ""}`
-						: `from the device, cached at ${at(registry.savedAt)} (the server did not respond)`
-			}</div>
-			<h4>Server</h4>
-			<div data-testid=${IDS.SERVER}>${respondedAt === undefined ? "has not responded to this page" : `last responded at ${at(respondedAt)}`}</div>
-			<h4>Cursor</h4>
-			<div data-testid=${IDS.CURSOR}>
+			<p class="status" data-testid=${IDS.STATUS}>
+				<span>Server ${respondedAt === undefined ? "has not responded" : `last responded at ${at(respondedAt)}`}</span>
+				<span>${this.#deviceRead ? `${this.#held.length} actualities held` : "Reading device"}</span>
+				<span>Cursor ${cursor === null ? "live edge" : at(cursor)}</span>
+			</p>
+			${this.#section(
+				CLIENT_CACHE_SECTION.registry,
+				"Registry",
+				html`<div data-testid=${IDS.REGISTRY}>${
+					registry === undefined
+						? "pending"
+						: registry.from === "site"
+							? `from the server${cached ? `, cached on the device at ${at(cached.savedAt)}` : ""}`
+							: `from the device, cached at ${at(registry.savedAt)} (the server did not respond)`
+				}</div>`,
+			)}
+			${this.#section(
+				CLIENT_CACHE_SECTION.server,
+				"Server",
+				html`<div data-testid=${IDS.SERVER}>${respondedAt === undefined ? "has not responded to this page" : `last responded at ${at(respondedAt)}`}</div>`,
+			)}
+			${this.#section(
+				CLIENT_CACHE_SECTION.cursor,
+				"Cursor",
+				html`<div data-testid=${IDS.CURSOR}>
 				${cursor === null ? "live edge" : html`${at(cursor)} <button class="link" title="back to the live edge" @click=${() => this.#timeline.movePage(null)}>to the live edge</button>`}
 			</div>
-			<div data-testid=${IDS.READING_AT}>${readingMoment === undefined ? "following the newest records" : `actuality is read around ${at(readingMoment)}`}</div>
-			<h4>Live stream since this view opened (device time ${at(this.#openedAt)})</h4>
+			<div data-testid=${IDS.READING_AT}>${readingMoment === undefined ? "following the newest records" : `actuality is read around ${at(readingMoment)}`}</div>`,
+			)}
+			${this.#section(
+				CLIENT_CACHE_SECTION.live,
+				"Live stream",
+				html`<p class="note">Since this view opened (device time ${at(this.#openedAt)})</p>
 			${
 				this.#liveByLevel.size === 0
 					? emptyState({ message: "An event hasn't arrived since this view opened.", next: actualityStepsNext() })
@@ -356,8 +379,13 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 							</tr>`;
 							})}
 						</table>`
-			}
-			<h4>Actuality sources</h4>
+			}`,
+				[...this.#liveByLevel.values()].reduce((total, seen) => total + seen.count, 0),
+			)}
+			${this.#section(
+				CLIENT_CACHE_SECTION.sources,
+				"Actuality sources",
+				html`
 			${
 				sources.length === 0
 					? emptyState({ message: "A view hasn't read actuality yet.", next: actualityStepsNext() })
@@ -385,8 +413,13 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 							</tr>`;
 							})}
 						</table>`
-			}
-			<h4>Actualities this device holds <small>(by their features, from the newest ${FEATURES_READ} declared)</small></h4>
+			}`,
+				sources.length,
+			)}
+			${this.#section(
+				CLIENT_CACHE_SECTION.held,
+				"Actualities held",
+				html`<p class="note">By their features, from the newest ${FEATURES_READ} declared.</p>
 			<div>
 				reading
 				<span data-testid=${IDS.READING}>${named(reading) === "" ? "not reading an actuality yet" : named(reading)}</span>
@@ -420,7 +453,13 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 						</table>`
 			}
 			${this.#deleted === undefined ? "" : html`<div data-testid=${IDS.DELETED}>actuality ${this.#deleted.actuality} and its ${this.#deleted.records} records are deleted</div>`}
-			<h4>IndexedDB <small>(this build reads ${CACHE_SHAPE}; a cache written to another rule is cleared on open)</small></h4>
+			`,
+				this.#deviceRead ? this.#held.length : undefined,
+			)}
+			${this.#section(
+				CLIENT_CACHE_SECTION.indexedDb,
+				"IndexedDB",
+				html`<p class="note">This build reads ${CACHE_SHAPE}; a cache written to another rule is cleared on open.</p>
 			${
 				this.#databases.length === 0
 					? emptyOrLoading(this.#deviceRead, { message: "This origin doesn't hold an IndexedDB database.", next: actualityStepsNext() })
@@ -443,8 +482,13 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 								),
 							)}
 						</table>`
-			}
-			<h4>Graph <small>(each database holds its graph within a bound, and drops its oldest quads past it)</small></h4>
+			}`,
+				this.#deviceRead ? this.#databases.length : undefined,
+			)}
+			${this.#section(
+				CLIENT_CACHE_SECTION.graph,
+				"Graph",
+				html`<p class="note">Each database holds its graph within a bound, and drops its oldest quads past it.</p>
 			${
 				this.#graphs.length === 0
 					? emptyOrLoading(this.#deviceRead, { message: "This device doesn't hold a graph.", next: actualityStepsNext() })
@@ -463,7 +507,9 @@ export class ShuClientCacheColumn extends ShuElement<typeof EmptyStateSchema> {
 								</tr>`,
 							)}
 						</table>`
-			}
+			}`,
+				this.#deviceRead ? this.#graphs.length : undefined,
+			)}
 		</div>`;
 	}
 }

@@ -210,13 +210,13 @@ export const disclosure = (
 	name: string | TemplateResult,
 	inner: TemplateResult,
 	open: boolean,
-	options: { count?: number; onToggle?: (open: boolean) => void } = {},
+	options?: { count?: number; onToggle?: (open: boolean) => void },
 ): TemplateResult =>
 	html`<details class="shu-disclosure" ?open=${open} data-testid=${testId} @toggle=${(event: Event) => {
 		const next = (event.currentTarget as HTMLDetailsElement).open;
-		if (next !== open) options.onToggle?.(next);
+		if (next !== open) options?.onToggle?.(next);
 	}}>
-		<summary>${name}${options.count === undefined ? nothing : ` (${options.count})`}</summary>${inner}
+		<summary>${name}${options?.count === undefined ? nothing : ` (${options.count})`}</summary>${inner}
 	</details>`;
 
 export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";

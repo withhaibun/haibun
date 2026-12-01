@@ -4,12 +4,12 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
-import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { CALL_OUTCOME, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
+import { cacheSectionTestId, SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
+import { CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
 import { configuredServiceHost, createStepUI, normalizeStepKey, registerTestIds, stateIs, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES, STEP_FORM } from "@haibun/shu/domains/test-ids.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { DOMAIN_PAGE_TEST_ID, TARGET_MATCHING } from "@haibun/web-playwright/domains.js";
+import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID, TARGET_MATCHING } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -237,6 +237,17 @@ export const features: TKirejiExport = {
 		"A feature reads every cache value from the client cache view. The view lists each run source read so far with its extent and its cached spans. It lists the live stream by level and what the device's store caches. Each value has its own test id. The document reads actuality at log level, so the view lists the log-level run source. The press on the document's top glyph paged in the start of actuality, so that source's cached spans begin at row 0. Its extent counts the events so far.",
 		"show client cache",
 		waitId(IDS.CLIENT_CACHE.ROOT),
+		"The cache view starts with a compact status line. The reader opens the server, registry and source sections for the diagnostics below.",
+		...[CLIENT_CACHE_SECTION.server, CLIENT_CACHE_SECTION.registry, CLIENT_CACHE_SECTION.sources].flatMap((section) => [
+			setAs({ what: "cache section", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`[data-testid="${cacheSectionTestId(section)}"] > summary`) }),
+			click({ target: "cache section" }),
+		]),
+		setAs({
+			what: "open cache sources",
+			domain: DOMAIN_PAGE_LOCATOR,
+			value: JSON.stringify(`[data-testid="${cacheSectionTestId(CLIENT_CACHE_SECTION.sources)}"][open] > summary`),
+		}),
+		"wait for open cache sources",
 		setAs({ what: CACHE_LOG_CACHED, domain: "page-test-id", value: `"${CACHE_LOG_CACHED}"` }),
 		setAs({ what: CACHE_LOG_EVENTS, domain: "page-test-id", value: `"${CACHE_LOG_EVENTS}"` }),
 		waitId(CACHE_LOG_CACHED),
@@ -301,6 +312,8 @@ export const features: TKirejiExport = {
 		`requests matching "${STREAM_GLOB}" are "blocked"`,
 		reloadPage({}),
 		waitId(IDS.CLIENT_CACHE.ROOT),
+		"The cache source section remains open after reloading.",
+		"wait for open cache sources",
 		setAs({ what: CACHE_LOG_LOADED, domain: "page-test-id", value: `"${CACHE_LOG_LOADED}"` }),
 		...textIs(IDS.CLIENT_CACHE.SERVER, "has not responded to this page"),
 		...textMatches(IDS.CLIENT_CACHE.REGISTRY, "from the device*"),

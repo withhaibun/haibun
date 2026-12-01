@@ -1,4 +1,4 @@
-import { SHU_TAG } from "./elements.js";
+import { SHU_TAG, type TClientCacheSection } from "./elements.js";
 /**
  * Test IDs for Playwright targeting of components defined in @haibun/shu.
  * The components that declare external-component test ids (domains via getConcerns()) hold
@@ -277,6 +277,7 @@ export const SHU_TEST_IDS = {
 	 *  `${STORE}${level}-stored` / `-extent`; an IndexedDB store's records `${IDB}${database}-${store}`. */
 	CLIENT_CACHE: {
 		ROOT: "client-cache-view",
+		STATUS: "client-cache-status",
 		CURSOR: "client-cache-cursor",
 		/** The moment actuality is read around, or that its newest records are being followed. */
 		READING_AT: "client-cache-reading-at",
@@ -409,6 +410,8 @@ export const SHU_TEST_IDS = {
 
 /** The test id of the pane whose address id is `paneId`, such as a view's tag, which a feature names as a container. */
 export const paneTestId = (paneId: string): string => `${SHU_TEST_IDS.COLUMN_PANE.PANE}${paneId}`;
+
+export const cacheSectionTestId = (section: TClientCacheSection): string => `${SHU_TEST_IDS.CLIENT_CACHE.ROOT}-${section}`;
 
 /** The page's panes as containers a step names, `in ${PANES.GRAPH}, …`: each pane's test id, which a feature registers with
  *  `registerTestIds(PANES)`. */

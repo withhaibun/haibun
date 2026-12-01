@@ -7,6 +7,7 @@ import { AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { ContextQuerySchema } from "@haibun/core/lib/conversation/domains/context-patterns.js";
+import { CLIENT_CACHE_SECTION } from "./elements.js";
 
 // --- Combobox ---
 
@@ -126,6 +127,7 @@ export const PermissionsSchema = z.object({ principalsOpen: z.boolean(), actions
 
 export const DomainChainViewSchema = z.object({ explanationOpen: z.boolean(), findingsOpen: z.boolean() });
 export const ChatMessageViewSchema = z.object({ contextOpen: z.boolean(), callsOpen: z.boolean() });
+export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(CLIENT_CACHE_SECTION)) });
 export const AffordancesPanelSchema = z.object({
 	openGoal: z.string().optional(),
 	openWaypoint: z.string().optional(),

@@ -10,6 +10,19 @@ export type TChatRole = z.infer<typeof ChatRoleSchema>;
 export const NOTHING_SELECTED_LABEL = "All";
 
 export const VIEW_READING_LABEL = "How to read this";
+export const PASSAGE_REVEAL = { block: "center", inline: "nearest", behavior: "smooth" } as const;
+
+export const CLIENT_CACHE_SECTION = {
+	server: "server",
+	registry: "registry",
+	cursor: "cursor",
+	live: "live",
+	sources: "sources",
+	held: "held",
+	indexedDb: "indexedDb",
+	graph: "graph",
+} as const;
+export type TClientCacheSection = (typeof CLIENT_CACHE_SECTION)[keyof typeof CLIENT_CACHE_SECTION];
 
 /** How many occurrences the browser holds between batches, and so the most a batch of them holds. The size is fixed, so
  *  the buffer doesn't grow while a batch is in flight. */

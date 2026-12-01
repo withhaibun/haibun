@@ -19,7 +19,7 @@
  */
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { PASSAGE_REVEAL, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, nothing, type TemplateResult, type PropertyValues } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
@@ -614,11 +614,11 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			const selection = document.getSelection();
 			selection?.removeAllRanges();
 			selection?.addRange(range);
-			if (range.startContainer.parentElement !== null) revealInDocument(range.startContainer.parentElement, { block: "center", inline: "nearest", behavior: "smooth" });
+			if (range.startContainer.parentElement !== null) revealInDocument(range.startContainer.parentElement, PASSAGE_REVEAL);
 			return;
 		}
 		this.#selected = mark;
-		revealInDocument(mark, { block: "center", inline: "nearest", behavior: "smooth" });
+		revealInDocument(mark, PASSAGE_REVEAL);
 		mark.focus({ preventScroll: true });
 	}
 

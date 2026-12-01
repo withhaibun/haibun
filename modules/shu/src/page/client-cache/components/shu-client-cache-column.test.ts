@@ -13,8 +13,10 @@ import { actualityOf } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { ShuClientCacheColumn } from "./shu-client-cache-column.js";
 import "../../components/shu-monitor-column.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
-import { setupShuTest, stepsShown, type TShuTestHandle } from "../../../test/setup.js";
+import { cacheSectionTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
+import { CLIENT_CACHE_SECTION, SHU_TAG } from "../../../domains/elements.js";
+import { clearStoredFields, setupShuTest, stepsShown, type TShuTestHandle } from "../../../test/setup.js";
+import { pagePreferences } from "../../root.js";
 import { ACTUALITY_DOMAIN_DEFINITIONS, ACTUALITY_RELS, actualityStore } from "../actuality-store.test-fake.js";
 import { timeCursor } from "../../controllers/page-cell-controller.js";
 import { currentActualityFeature, deviceGraph, installGraph } from "../controllers/device-controller.js";
@@ -53,6 +55,7 @@ describe("the client cache view", () => {
 				throw new ServerUnreachable("/rpc", new Error("the views read actuality's records"));
 			},
 		});
+		clearStoredFields(SHU_TAG.CLIENT_CACHE_COLUMN);
 		// The actuality feature being recorded, and an earlier actuality's this device still holds, each named by the feature it ran.
 		const store = actualityStore();
 		await store.merge({ "@type": SEQ_PATH_LABEL, ...step(EARLIER, 0, { stepText: "An earlier actuality", actualityLevel: EVENT_TYPE.feature, generatedAtTime: iso(500) }) });
@@ -81,6 +84,26 @@ describe("the client cache view", () => {
 	};
 	const value = (view: ShuClientCacheColumn, id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(`[data-testid="${id}"]`)?.textContent?.trim();
 	const text = (view: ShuClientCacheColumn): string => view.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+
+	it("starts with compact diagnostics and restores only the sections the reader opened", async () => {
+		const view = document.body.appendChild(new ShuClientCacheColumn());
+		await view.updateComplete;
+		const sections = [...(view.shadowRoot?.querySelectorAll<HTMLDetailsElement>("details.shu-disclosure") ?? [])];
+		expect(sections).toHaveLength(8);
+		expect(sections.every((section) => !section.open)).toBe(true);
+		expect(value(view, IDS.STATUS)).toContain("Cursor live edge");
+		const sources = view.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${cacheSectionTestId(CLIENT_CACHE_SECTION.sources)}"]`);
+		if (!sources) throw new Error("the cache view doesn't have its source section");
+		sources.open = true;
+		sources.dispatchEvent(new Event("toggle"));
+		await view.updateComplete;
+		pagePreferences().flush();
+		view.remove();
+		const reopened = document.body.appendChild(new ShuClientCacheColumn());
+		await reopened.updateComplete;
+		expect(reopened.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${cacheSectionTestId(CLIENT_CACHE_SECTION.sources)}"]`)?.open).toBe(true);
+		expect(reopened.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${cacheSectionTestId(CLIENT_CACHE_SECTION.graph)}"]`)?.open).toBe(false);
+	});
 
 	it("reports what it hasn't read as pending, never as absent", async () => {
 		installGraph(actualityStore());
@@ -115,9 +138,7 @@ describe("the client cache view", () => {
 	it("shows every change at once: a source made after it opened, the cursor's row in it, and the live stream by level", async () => {
 		const view = await open();
 		expect(text(view)).toContain("An event hasn't arrived since this view opened");
-		expect(text(view), "what the live counts are measured from: the device's time when the view opened").toMatch(
-			/Live stream since this view opened \(device time \d\d:\d\d:\d\d\.\d\d\d\)/,
-		);
+		expect(text(view), "what the live counts are measured from: the device's time when the view opened").toMatch(/Since this view opened \(device time \d\d:\d\d:\d\d\.\d\d\d\)/);
 		await readingTheActuality(); // a source made after this view opened
 		expect(value(view, `${IDS.SOURCE}info-events`), "listed from the moment it exists").toBe(String(STEPS));
 		timeCursor.set(1010);
