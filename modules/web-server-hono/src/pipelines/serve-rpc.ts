@@ -14,6 +14,7 @@ import type { AStepper } from "@haibun/core/lib/astepper.js";
 import {
 	ACTION_BEGIN,
 	ANSWERED_WITHOUT_PRODUCTS,
+	OF_FEATURE_ACTION,
 	parseRpcRequest,
 	authorityRefusal,
 	callFailed,
@@ -90,6 +91,9 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 			}
 		}
 
+		// A call logs its step as a step of the caller's feature only where the capability it holds allows that (W15). A request invokes
+		// one action, its step's, so the statement is checked against what the caller's chain holds.
+		if (msg.ofFeature === true && !mayCall(caller.held, { capability: OF_FEATURE_ACTION })) return refusal(method, OF_FEATURE_ACTION, caller.delegate);
 		try {
 			const called = calledStep(within, { method, params, asks: msg.asks, under: msg.under }, caller);
 			if ("refused" in called) return await recordedRefusal(within, caller, called);

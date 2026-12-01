@@ -12,6 +12,7 @@ import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/resources.js";
 import { VERDICT } from "../../domains/protocol.js";
+import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
@@ -33,6 +34,10 @@ export const ACTUALITY_HEADER = "actuality-id";
 /** The handshake method. The host's response holds its hostId and site, and the actualityId that every other call states. */
 export const ACTION_BEGIN = "action.begin";
 
+/** The action a call holds to state `ofFeature`, which logs its step as a step of the caller's feature: an instance's `on host` calls
+ *  hold it through the authority that lets them call, and a page's key, delegated what its reader may do, doesn't. */
+export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureStep");
+
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
@@ -51,7 +56,8 @@ export const RpcEnvelopeSchema = z.object({
 	 *  path of its own where the call doesn't state one. A caller doesn't state the path of the step itself. */
 	under: z.array(z.number()).min(1).optional(),
 	/** The call runs a step of the caller's feature, as `on host {hostId}, <step>` does. The server logs that step at the level of a
-	 *  feature's own step. It logs the step of every other call, such as a page's polling, at trace. */
+	 *  feature's own step. It logs the step of every other call, such as a page's polling, at trace. A call states it only where its
+	 *  capability allows OF_FEATURE_ACTION. */
 	ofFeature: z.literal(true).optional(),
 	/** The access level at which the caller reads. A server bounds the call to the narrower of this level and its own ceiling.
 	 *  A caller can read at a narrower level than it holds and can't read at a wider one. */
