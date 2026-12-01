@@ -26,6 +26,8 @@ import {
 	unboundedReadFindings,
 	untypedStepsFindings,
 	UNTYPED_STEPS,
+	UNRESOLVED_LINK,
+	unresolvedLinkFindings,
 } from "./surface-rules.js";
 
 const repository = mkdtempSync(join(tmpdir(), "haibun-surface-"));
@@ -87,6 +89,20 @@ describe("the rules over a repository's text", () => {
 			"1 states a safety check as an absence of a class expression's members",
 			"2 states a safety check as a negated membership",
 		]);
+	});
+
+	it("finds a relative link whose path is missing from the repository, and leaves a link that resolves, a URL, a fragment and a link quoted as code", () => {
+		mkdirSync(join(repository, "docs"), { recursive: true });
+		const document = [
+			"[here](a.md) [there](missing.md) [a part](a.md#part) [elsewhere](https://example.com/x.md) [above](#top)",
+			"`[quoted](gone.md)` and a span `[that](crosses",
+			"a line.md)` ```",
+			"[fenced](gone.md)",
+			"```",
+			"[moved](../features/gone.feature)",
+		].join("\n");
+		writeFileSync(join(repository, "docs", "a.md"), document);
+		expect(unresolvedLinkFindings(repository, ["docs"], []).map(({ line, finding }) => `${line} ${finding}`)).toEqual([`1 ${UNRESOLVED_LINK}`, `6 ${UNRESOLVED_LINK}`]);
 	});
 
 	it("finds a downstream name apart from the file that states the names", () => {

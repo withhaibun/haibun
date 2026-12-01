@@ -7,8 +7,8 @@
  * arguments from its pattern (typed steps).
  */
 import { CALL_PRIMITIVES, type TCallPrimitive } from "../domains/capability-context.js";
-import { readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
 import { filesUnder } from "./prose-rules.js";
@@ -171,6 +171,34 @@ function wordFindings(
 				.split("\n")
 				.flatMap((line, at) => words.flatMap(({ pattern, finding }) => [...line.matchAll(pattern)].map(() => ({ file, finding, line: at + 1 })))),
 		);
+}
+
+export const UNRESOLVED_LINK = "links a relative path that doesn't resolve";
+/** A Markdown link's target: `[text](target)`, with an optional fragment after `#`. */
+const MARKDOWN_LINK = /\]\(([^)\s]+)\)/g;
+/** A target that isn't a path in the repository: a URL with a scheme, or a fragment of the document itself. */
+const NOT_A_PATH = /^([a-z][a-z0-9+.-]*:|#)/i;
+/** Code a document quotes, where a link is an example rather than a link: a fenced block, or a span between backticks, which crosses
+ *  a line break within its paragraph (CommonMark §6.1). */
+const QUOTED_CODE = /```[\s\S]*?```|`(?:[^`\n]|\n(?!\n))*`/g;
+
+/** Each relative link of a Markdown document under the roots whose path, read from the document's directory, is missing from the
+ *  repository, by its line. A link to a fragment of another document is checked for the document alone. */
+export function unresolvedLinkFindings(repository: string, roots: readonly string[], exclude: readonly RegExp[]): TFound[] {
+	const files = roots.flatMap((root) => filesUnder(repository, join(repository, root))).map((file) => relative(repository, file).split(sep).join("/"));
+	return [...new Set(files)]
+		.filter((file) => file.endsWith(".md") && !exclude.some((pattern) => pattern.test(file)))
+		.flatMap((file) => {
+			// Quoted code keeps its line breaks, so a finding's line is the document's.
+			const text = readFileSync(join(repository, file), "utf8").replace(QUOTED_CODE, (code) => code.replace(/[^\n]/g, " "));
+			return text.split("\n").flatMap((line, at) =>
+				[...line.matchAll(MARKDOWN_LINK)].flatMap(([, target = ""]) => {
+					const path = target.split("#")[0] ?? "";
+					if (path === "" || NOT_A_PATH.test(target)) return [];
+					return existsSync(join(repository, dirname(file), decodeURI(path))) ? [] : [{ file, finding: UNRESOLVED_LINK, line: at + 1 }];
+				}),
+			);
+		});
 }
 
 /** Each use of a removed synonym as a whole word in the files under the roots, apart from the vocabulary table itself. */

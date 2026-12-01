@@ -48,6 +48,7 @@ import {
 } from "./step-rules.js";
 import {
 	absenceCheckFindings,
+	unresolvedLinkFindings,
 	downstreamNameFindings,
 	oneReadFindings,
 	onePathFindings,
@@ -436,6 +437,12 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const found = proseFindings(repository, { ...rules.prose, roots: proseRoots, allowedFile: join(rules.baselines, "prose.allowed.json") });
 				const fix = "rewrite the prose, or allow its text in prose.allowed.json with the reason it doesn't break the rule";
 				await expectWithinBaseline({ baselineFile: baseline("prose"), found, testFile, fix, ...scopedOpt });
+			});
+
+			it("links each relative path a document names to a file that holds it, apart from what links.baseline.json records (D4)", async () => {
+				const found = unresolvedLinkFindings(repository, proseRoots, rules.prose.exclude);
+				const fix = "correct the link's path, or remove the link where its file was removed";
+				await expectWithinBaseline({ baselineFile: baseline("links"), found, testFile, fix, ...scopedOpt });
 			});
 		},
 		REPOSITORY_SCAN_MS,
