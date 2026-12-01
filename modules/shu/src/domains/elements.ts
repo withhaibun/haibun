@@ -272,6 +272,7 @@ export const SHU_ATTR = {
 	ARIA_CURRENT: "aria-current",
 	/** The WAI-ARIA state of a toggle that is pressed, such as a count that states the reader's own reaction. */
 	ARIA_PRESSED: "aria-pressed",
+	TAB_INDEX: "tabindex",
 	TAP_ACTION: "data-tap-action",
 	TAP_TARGET: "data-tap-target",
 	TAP_ACTIVE: "data-tap-active",

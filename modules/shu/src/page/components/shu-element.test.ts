@@ -573,7 +573,7 @@ describe("findTapTarget", () => {
 		expect(enter.defaultPrevented).toBe(true);
 		expect(view.isTapActionApplied("settings")).toBe(true);
 		expect(getPageTapAction().state.get().primed).toBeNull();
-		expect(view.hasAttribute("tabindex")).toBe(false);
+		expect(view.hasAttribute(SHU_ATTR.TAB_INDEX)).toBe(false);
 	});
 
 	it("retains explicit tab order and Shift repetition without applying a held Enter twice", () => {
@@ -590,7 +590,7 @@ describe("findTapTarget", () => {
 		press(false);
 		expect(view.isTapActionApplied("settings")).toBe(false);
 		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.RELEASE_SHIFT });
-		expect(view.getAttribute("tabindex")).toBe("-1");
+		expect(view.getAttribute(SHU_ATTR.TAB_INDEX)).toBe("-1");
 	});
 
 	it("preserves nested input keys and shortcuts and removes its temporary tab stop on disconnection", () => {
@@ -606,10 +606,10 @@ describe("findTapTarget", () => {
 		expect(view.isTapActionApplied("settings")).toBe(false);
 		expect(getPageTapAction().state.get().primed).toBe("settings");
 		view.remove();
-		expect(view.hasAttribute("tabindex")).toBe(false);
+		expect(view.hasAttribute(SHU_ATTR.TAB_INDEX)).toBe(false);
 		const ordered = document.body.appendChild(new SettingsProbe());
 		ordered.tabIndex = -1;
 		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
-		expect(ordered.getAttribute("tabindex")).toBe("-1");
+		expect(ordered.getAttribute(SHU_ATTR.TAB_INDEX)).toBe("-1");
 	});
 });
