@@ -10,6 +10,7 @@
 	"BlipsStepper.stopWatchingBlips": "BlipsStepper:stopWatchingBlips",
 	"BlipsStepper.watchBlips": "BlipsStepper:watchBlips",
 	"ClientCacheStepper.showClientCache": "ClientCacheStepper:showClientCache",
+	"ContainerStepper.engineResponds": "Read:private",
 	"ContainerStepper.runInContainer": "Container:run",
 	"ContainerStepper.startContainer": "Container:start",
 	"DebuggerStepper.continue": "DebuggerStepper:continue",

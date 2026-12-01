@@ -1281,11 +1281,11 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 35700,
+				"tookMs": 34600,
 				"digest": {
 					"e2e-tests/requirements": "01d129da591b2acb56758c0ed58e6f2a7a455bab11d4da22117b08a07572f61c",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
-					"modules/cli/src": "4ed3abc8602a1f68b1fdddf2d147c587470fae4fc8114b392f91ffb70d204268",
+					"modules/cli/src": "998d750852cf77200f42a9dc10cbc007d637ed4511e6dabafcf83d00b7562c9e",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
 					"modules/core/src": "99096e6f9dd504be73213992eb706d94d9c8f70262333c5d4e8981d5f0c7f603",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
@@ -1363,7 +1363,7 @@
 				"/features/10-cli.feature.ts": {
 					"text": "The command line",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 700,
 					"steps": 11
 				},
 				"/features/11-performance.feature.ts": {
@@ -1399,7 +1399,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 28900,
+					"tookMs": 28000,
 					"steps": 93
 				}
 			}

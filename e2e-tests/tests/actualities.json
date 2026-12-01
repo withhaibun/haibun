@@ -1067,11 +1067,11 @@
 			"actuality": {
 				"text": "e2e-tests/tests, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 17300,
+				"tookMs": 19300,
 				"digest": {
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"e2e-tests/tests": "8c60b156ba11f9011a93ecc03701dc7dde82ae690de1b73d8e83a3efcee2f7d4",
-					"modules/cli/src": "4ed3abc8602a1f68b1fdddf2d147c587470fae4fc8114b392f91ffb70d204268",
+					"modules/cli/src": "998d750852cf77200f42a9dc10cbc007d637ed4511e6dabafcf83d00b7562c9e",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
 					"modules/core/src": "99096e6f9dd504be73213992eb706d94d9c8f70262333c5d4e8981d5f0c7f603",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
@@ -1095,7 +1095,7 @@
 				"/features/a11y-fail.feature": {
 					"text": "/features/a11y-fail",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 1000,
 					"steps": 13
 				},
 				"/features/a11y-pass.feature": {
@@ -1125,7 +1125,7 @@
 				"/features/auth-form.feature": {
 					"text": "/features/auth-form",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 1000,
 					"steps": 30
 				},
 				"/features/claims.feature": {
@@ -1137,13 +1137,13 @@
 				"/features/counter.feature": {
 					"text": "/features/counter",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 1700,
 					"steps": 23
 				},
 				"/features/counter.feature.ts": {
 					"text": "Counts feature",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 1200,
 					"steps": 23
 				},
 				"/features/counts.feature.ts": {
@@ -1179,7 +1179,7 @@
 				"/features/not.feature": {
 					"text": "/features/not",
 					"status": "passed",
-					"tookMs": 300,
+					"tookMs": 400,
 					"steps": 14
 				},
 				"/features/once.feature.ts": {
@@ -1197,13 +1197,13 @@
 				"/features/popup.feature": {
 					"text": "/features/popup",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 700,
 					"steps": 16
 				},
 				"/features/qrcode.feature": {
 					"text": "/features/qrcode",
 					"status": "passed",
-					"tookMs": 2500,
+					"tookMs": 2600,
 					"steps": 22
 				},
 				"/features/recurse.feature": {
@@ -1233,7 +1233,7 @@
 				"/features/visited-pages.feature": {
 					"text": "/features/visited-pages",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 1100,
 					"steps": 42
 				},
 				"/features/workflow.feature.ts": {

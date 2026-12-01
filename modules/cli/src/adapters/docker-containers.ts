@@ -15,6 +15,8 @@ const DOCKER = "docker";
 const DOCKER_TIMEOUT_MS = 120_000;
 /** How long a pull of an image waits before it is killed. A large image over a slow link takes longer than another command. */
 const DOCKER_PULL_TIMEOUT_MS = 900_000;
+/** How long a read of the engine's version waits before it is killed: an engine that responds states it at once. */
+const DOCKER_VERSION_TIMEOUT_MS = 10_000;
 /** The command that reads an object, and its option that states what it writes. */
 const [INSPECT, FORMAT] = ["inspect", "--format"];
 /** The labels `docker inspect` states of a container. */
@@ -69,6 +71,7 @@ export const dockerContainers: TContainers = {
 		);
 	},
 	exec: (name, command) => docker(["exec", name, ...command], DOCKER_TIMEOUT_MS),
+	engineVersion: async () => (await docker(["version", FORMAT, "{{.Server.Version}}"], DOCKER_VERSION_TIMEOUT_MS)).stdout.trim(),
 	remove: async (name) => void (await docker(["rm", "--force", "--volumes", name], DOCKER_TIMEOUT_MS)),
 	labelsOf: async (name) => {
 		const inspected = await docker([INSPECT, FORMAT, "{{json .Config.Labels}}", name], DOCKER_TIMEOUT_MS).catch(orMissing(undefined));

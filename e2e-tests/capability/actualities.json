@@ -9,7 +9,7 @@
 				"digest": {
 					"e2e-tests/capability": "90b028e8316a07a94873f440c490e4ef4c1d4b06a4ced1a18d91959c981554f8",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
-					"modules/cli/src": "4ed3abc8602a1f68b1fdddf2d147c587470fae4fc8114b392f91ffb70d204268",
+					"modules/cli/src": "998d750852cf77200f42a9dc10cbc007d637ed4511e6dabafcf83d00b7562c9e",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
 					"modules/core/src": "99096e6f9dd504be73213992eb706d94d9c8f70262333c5d4e8981d5f0c7f603",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
