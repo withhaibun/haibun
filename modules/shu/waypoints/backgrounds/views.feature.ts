@@ -56,6 +56,7 @@ const settingsGroup = (group: (typeof SETTINGS_GROUP)[keyof typeof SETTINGS_GROU
 
 /** The heads of shu's view waypoints, which a feature states and each waypoint below declares. */
 export const views = {
+	focusWithTab: (view: string) => `element ${view} holds keyboard focus`,
 	showsRowFirst: (view: string, row: string) => `view ${view} shows row ${row} first`,
 	showsLaterRowFirst: (view: string, row: string) => `view ${view} doesn't show row ${row} first`,
 	showsRowContaining: (view: string, text: string) => `view ${view} shows a row containing ${text}`,
@@ -207,6 +208,7 @@ const runLastStepForm = (outcome: string): string[] => [
 
 export const backgrounds: TKirejiExport = {
 	"Shu views": [
+		...proved("Move keyboard focus with Tab", [`set ${SHU_VIEW} as page-test-id to "${VIEW}"`, 'press "Tab"', `variable ${SHU_VIEW}.focused is "true"`], views.focusWithTab(VIEW)),
 		"The actions bar's step input takes a whole statement, such as set greeting to hello. It opens the form of the step the statement names, with the statement's values in its inputs, and the form runs that step.",
 		...proved(
 			"Enter a statement in the step input",

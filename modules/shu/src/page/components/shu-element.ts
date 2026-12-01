@@ -437,7 +437,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		let addedTabStop = false;
 		const restoreTabStop = (): void => {
 			if (addedTabStop) {
-				this.removeAttribute("tabindex");
+				if (this.getAttribute("tabindex") === "0") this.removeAttribute("tabindex");
 				addedTabStop = false;
 			}
 		};

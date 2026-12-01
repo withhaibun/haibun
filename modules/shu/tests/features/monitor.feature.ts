@@ -5,7 +5,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { carries, createStepUI, holdsText, lacks, registerTestIds, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
+import { carries, createStepUI, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES } from "@haibun/shu/domains/test-ids.js";
 import { SHU_ATTR, SHU_TAG, tapUndoLabel, type TTapAction } from "@haibun/shu/domains/elements.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -34,6 +34,8 @@ const CLAIMED_LINE = "set claimed line to 5";
 const testIdSetup = registerTestIds(IDS, PANES);
 /** States that the toolbar's notice reads `text`. */
 const notice = (text: string): string => holdsText(IDS.TAP_ACTIONS.NOTICE, text);
+const keyboardTap = (action: string, pane: string): string[] =>
+	[IDS.TAP_ACTIONS.DRAWER, action, pane].flatMap((target) => [`until ${views.focusWithTab(target)} within ${SETTLES_WITHIN}`, 'press "Enter"']);
 /** Waits for the monitor's pane to carry `attribute`, and presses the undo control the pane's header shows for the action
  *  `undo`, which removes the attribute again. */
 const undone = (attribute: string, undo: TTapAction): string[] => [carries(MONITOR, attribute), `in ${MONITOR}, click "${tapUndoLabel(undo)}" by title`, lacks(MONITOR, attribute)];
@@ -190,6 +192,14 @@ export const features: TKirejiExport = {
 		notice("Settings"),
 		`click ${MONITOR}`,
 		...undone(SHU_ATTR.DATA_CONTROLS_ON, "settings"),
+
+		scenario({ scenario: "The keyboard selects a tap action and its target" }),
+		"Tab reaches the drawer, its Settings action and the monitor pane. Enter applies the action once, and the same keyboard sequence reverses it.",
+		...keyboardTap(IDS.TAP_ACTIONS.SETTINGS, MONITOR),
+		carries(MONITOR, SHU_ATTR.DATA_CONTROLS_ON),
+		`wait until ${IDS.TAP_ACTIONS.CANCEL} is gone`,
+		...keyboardTap(IDS.TAP_ACTIONS.SETTINGS, MONITOR),
+		lacks(MONITOR, SHU_ATTR.DATA_CONTROLS_ON),
 
 		scenario({ scenario: "Minimize, maximize, pin and position each apply and undo" }),
 		"Minimize collapses the pane, maximize fills the strip with it, pin keeps it through a prune, and position docks it along the bottom of the page. The undo control each one shows in the pane's header reverses it.",

@@ -607,5 +607,9 @@ describe("findTapTarget", () => {
 		expect(getPageTapAction().state.get().primed).toBe("settings");
 		view.remove();
 		expect(view.hasAttribute("tabindex")).toBe(false);
+		const ordered = document.body.appendChild(new SettingsProbe());
+		ordered.tabIndex = -1;
+		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
+		expect(ordered.getAttribute("tabindex")).toBe("-1");
 	});
 });
