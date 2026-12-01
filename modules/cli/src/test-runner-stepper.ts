@@ -100,7 +100,7 @@ export function stepAtRun(atRun: TStepDescriptor[], host: number, method: string
  *  does. LISTS_WHAT_IT_HOLDS selects those steps from the test run's own step declarations, so this process doesn't
  *  define what another process offers. */
 function recipeAtRun(atRun: TStepDescriptor[]): string {
-	const listing = atRun.filter((step) => LISTS_WHAT_IT_HOLDS.test(`${step.pattern} ${step.description ?? ""}`)).map((step) => bareMethodName(step.method));
+	const listing = atRun.filter((step) => LISTS_WHAT_IT_HOLDS.test(`${step.pattern} ${step.description}`)).map((step) => bareMethodName(step.method));
 	return listing.length > 0 ? `To count or list the test run's records of a type, call ${listing.slice(0, 3).join(" or ")}. ` : "";
 }
 

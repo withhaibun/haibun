@@ -63,8 +63,8 @@ const varsSummary = (p: Record<string, unknown>) => {
 };
 
 const varSummary = (p: Record<string, unknown>) => {
-	const term = String(p.term ?? "");
-	const display = p.secret ? OBSCURED_VALUE : typeof p.value === "object" ? JSON.stringify(p.value) : String(p.value);
+	const { term, secret, value } = VarSnapshotSchema.parse(p);
+	const display = secret ? OBSCURED_VALUE : typeof value === "object" ? JSON.stringify(value) : String(value);
 	return `${term} = ${display}`;
 };
 
@@ -515,8 +515,8 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				const normalized = normalizeDomainKey(name);
 				return registeredDomain(this.getWorld().domains, normalized, `the set of ${domainKey}`);
 			});
-			const enumSources = superdomainDefs.filter((entry) => Array.isArray(entry.values) && entry.values.length);
-			const uniqueValues = Array.from(new Set(enumSources.flatMap((entry) => entry.values ?? [])));
+			const enumSources = superdomainDefs.filter((entry): entry is TRegisteredDomain & { values: string[] } => Array.isArray(entry.values) && entry.values.length > 0);
+			const uniqueValues = Array.from(new Set(enumSources.flatMap((entry) => entry.values)));
 			const description = `Values inherited from ${uniqueNames.join(", ")}`;
 			if (enumSources.length === superdomainDefs.length && uniqueValues.length) {
 				const definition = createEnumDomainDefinition({ name: domainKey, values: uniqueValues, description });
@@ -653,7 +653,7 @@ const extractValuesFromFragments = (valueFragments?: TFeatureStep[], fallback?: 
 	if (valueFragments?.length) {
 		const innerChunks = valueFragments
 			.map((fragment) => {
-				const raw = fragment.in ?? fragment.action?.stepValuesMap?.items?.term ?? "";
+				const raw = fragment.in;
 				const trimmed = raw.trim();
 				if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
 					return trimmed.slice(1, -1).trim();

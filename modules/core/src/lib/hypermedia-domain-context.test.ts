@@ -52,4 +52,14 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 		expect(schema.safeParse({ id: "a", qty: "three" }).success).toBe(false);
 		expect(topology.sortColumns?.qty).toBe("BIGINT");
 	});
+
+	it("refuses an @type it doesn't store, which would otherwise store as text", () => {
+		const context = { id: "@id", qty: { "@id": iri(LinkRelations.NAME.rel), "@type": "xsd:integr" } };
+		expect(() => hypermediaDomainFromContext("Item", { "@context": context, "@accessLevel": Access.private }, "a feature")).toThrow(/@type xsd:integr isn't one of the XSD types/);
+	});
+
+	it("refuses an @queryable field its @context doesn't declare", () => {
+		const declaration = { "@context": { id: "@id", name: iri(LinkRelations.NAME.rel) }, "@queryable": ["title"], "@accessLevel": Access.private };
+		expect(() => hypermediaDomainFromContext("Item", declaration, "a feature")).toThrow(/@queryable names title, which its @context doesn't declare/);
+	});
 });
