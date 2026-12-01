@@ -64,14 +64,14 @@
 				"status": "passed",
 				"tookMs": 2000,
 				"digest": {
-					"modules/core/src": "2b3c7d0d339d7849fbfb061d7d8ce3d68b6beb383e749908e7d0187cc6faa252",
+					"modules/core/src": "c8d9497f75fd2fd8cf0eb9df78f074ca62ac43564ef036656b911742e328d1ac",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "43df08a84c2495fe45421cb7ccb8e0793f24f03854bff996ba526db43c3590ff",
+					"modules/logic/src": "fad91a7e575da525325149bcecb7a4d2577c1038831365502c725e74f6315ad5",
 					"modules/shu/src": "283ba971ecdc3f6bbab01fc3e022b7f7aa06e8e459ca09066f5c2f3f827a729b",
 					"modules/shu/tests-basic-auth": "9a82974b79b8be8391b046d495a505e24923cc2b2ce5b6b63ddcfd18e9f2c7f5",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "143cb1b9a65d0c6a03f0c0c5e28d1934296d5f48bd796988067ed84696f62dc6",
+					"modules/web-playwright/src": "1907b3682b1e57514aabd866a1a79f0055cc4617933838b2e40509d58389b137",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
 					"modules/web-server-hono/src": "edfffc6e87b9b3415553f09e0628d4982cc36f3537f291254ec80edc3820263b"
 				}

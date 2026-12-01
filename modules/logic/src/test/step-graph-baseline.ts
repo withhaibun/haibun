@@ -13,17 +13,9 @@ import { DEF_PROTO_OPTIONS, getTestWorldWithOptions } from "@haibun/core/lib/tes
 import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { addStepperConcerns } from "@haibun/core/lib/actuality/pipelines/executor.js";
-import { LINT_FINDING, lintFindingLine, type TLintFinding } from "@haibun/core/lib/domains/goal-resolution.js";
+import { LINT_FINDING_FIX, lintFindingLine, type TLintFinding } from "@haibun/core/lib/domains/goal-resolution.js";
 import { lintFindings } from "../pipelines/goals.js";
 import { reasoner } from "../root.js";
-
-/** What fixes each kind of finding. */
-const FIX: Record<TLintFinding["kind"], string> = {
-	[LINT_FINDING.UNSUPPLIED_STEP]: "declare the step that produces the domain",
-	[LINT_FINDING.UNREACHABLE_DOMAIN]: "declare a step that consumes or produces the domain, or remove it",
-	[LINT_FINDING.UNPRODUCED_DOMAIN]: "declare the step that produces the domain",
-	[LINT_FINDING.IMPURE_PROOF]: "rewrite the proof to read, and move what the line changes into the waypoint's wayfare",
-};
 
 type TStepGraphBaseline = {
 	/** The steppers whose findings the file records. They and `unloaded` list every stepper class the source declares. */
@@ -75,7 +67,7 @@ export async function expectStepGraphAsRecorded(baseline: TStepGraphBaseline): P
 	throw new Error(
 		[
 			...(added.length > 0
-				? [`The typed step graph has findings ${baseline.baselineFile} doesn't record. Fix each:`, ...added.map((line) => `  + ${line}: ${FIX[kindOf(line)]}`)]
+				? [`The typed step graph has findings ${baseline.baselineFile} doesn't record. Fix each:`, ...added.map((line) => `  + ${line}: ${LINT_FINDING_FIX[kindOf(line)]}`)]
 				: []),
 			...(gone.length > 0
 				? [

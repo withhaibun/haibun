@@ -152,6 +152,14 @@ export const LintFindingSchema = z.discriminatedUnion("kind", [
 export type TLintFinding = z.infer<typeof LintFindingSchema>;
 
 /** A finding as one line: its kind, then the step or domain it names. */
+/** What fixes each kind of finding. */
+export const LINT_FINDING_FIX: Record<TLintFinding["kind"], string> = {
+	[LINT_FINDING.UNSUPPLIED_STEP]: "declare the step that produces the domain",
+	[LINT_FINDING.UNREACHABLE_DOMAIN]: "declare a step that consumes or produces the domain, or remove it",
+	[LINT_FINDING.UNPRODUCED_DOMAIN]: "declare the step that produces the domain",
+	[LINT_FINDING.IMPURE_PROOF]: "rewrite the proof to read, and move what the line changes into the waypoint's wayfare",
+};
+
 export function lintFindingLine(finding: TLintFinding): string {
 	if (finding.kind === LINT_FINDING.UNSUPPLIED_STEP) return `${finding.kind} ${finding.stepperName}.${finding.stepName} consumes ${finding.inputDomain}`;
 	if (finding.kind === LINT_FINDING.IMPURE_PROOF) return `${finding.kind} ${finding.waypoint} runs ${finding.line}`;
