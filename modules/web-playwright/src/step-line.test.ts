@@ -8,7 +8,7 @@ import { Resolver } from "@haibun/core/phases/Resolver.js";
 import { createSteppers } from "@haibun/core/lib/domains/util.js";
 import { literalTerm, namedInterpolation, renderStepLine } from "@haibun/core/lib/namedVars.js";
 import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STATEMENT, domainParts } from "@haibun/core/lib/domains/domains.js";
-import type { AStepper } from "@haibun/core/lib/astepper.js";
+import { declaredDomains, type AStepper } from "@haibun/core/lib/astepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
@@ -31,13 +31,24 @@ const paramsOf = (gwta: string): Array<[string, string | undefined]> =>
 /** The line of a step that doesn't take a parameter, which a statement parameter is given. */
 const STATEMENT = "page has settled";
 
+/** The first value of each domain that lists its values and refuses a term outside them, so a line that writes text there falls to another step. */
+const firstValues = new Map(
+	(steppers as AStepper[]).flatMap((stepper) =>
+		declaredDomains(stepper).flatMap(({ selectors, values, refuses }) =>
+			refuses === undefined || values?.[0] === undefined ? [] : selectors.map((selector) => [selector, values[0]] as const),
+		),
+	),
+);
+
 /** A literal term for a parameter of `domain`: a number or a composite where the domain takes one, a statement line, a
- *  registered domain's key for a domain goal, else text. */
+ *  registered domain's key for a domain goal, the first value of a domain that refuses others, else text. */
 const termFor = (name: string, domain: string | undefined): string => {
 	if (domain && domainParts(domain).includes(DOMAIN_NUMBER)) return literalTerm(7, domain);
 	if (domain === DOMAIN_JSON) return literalTerm({ [name]: 7 }, domain);
 	if (domain === DOMAIN_STATEMENT) return literalTerm(STATEMENT, domain);
 	if (domain === DOMAIN_DOMAIN_GOAL) return literalTerm(DOMAIN_STATEMENT, domain);
+	const value = domain === undefined ? undefined : firstValues.get(domain);
+	if (value !== undefined) return literalTerm(value, domain);
 	return literalTerm(`a ${name}`, domain);
 };
 

@@ -4,7 +4,7 @@ import { fromJsonText } from "./json-text.js";
 import { itemAt } from "./item-at.js";
 import type { TSpecl } from "../actuality/domains/actuality.js";
 import type { TWorld, TRuntime, TModuleOptions } from "../actuality/domains/world.js";
-import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, VERDICT } from "./protocol.js";
+import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, VERDICT, type TVerdict } from "./protocol.js";
 import { IHasOptions, AStepper, CStepper, TFeatureStep } from "../steps/domains/stepper.js";
 import { TArtifactEvent, type TContractRefusal, type TJsonArtifact, type TStatedRefusal } from "./protocol.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
@@ -24,7 +24,7 @@ export const basesFrom = (s: string | undefined): string[] => (s === undefined ?
 
 export function actionNotOK(
 	errorMessage: string,
-	w?: { artifact?: TArtifactEvent; controlSignal?: TDebugSignal; remedy?: TRemedy; contract?: TContractRefusal; stated?: TStatedRefusal },
+	w?: { artifact?: TArtifactEvent; controlSignal?: TDebugSignal; remedy?: TRemedy; contract?: TContractRefusal; stated?: TStatedRefusal; verdict?: TVerdict },
 ): TActionResult {
 	const remedy = w?.remedy;
 	const contract = w?.contract;
@@ -42,6 +42,8 @@ export function actionNotOK(
 		...(remedy === undefined ? {} : { remedy }),
 		...(contract === undefined ? {} : { contract }),
 		...(stated === undefined ? {} : { stated }),
+		// A step that couldn't read what it reads, such as a request to an endpoint that doesn't respond, states unknown, which isn't a refutation.
+		...(w?.verdict === undefined ? {} : { verdict: w.verdict }),
 	};
 }
 

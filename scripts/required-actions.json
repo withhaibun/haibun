@@ -186,6 +186,7 @@
 	"WebPlaywright.pageHasSettled": "WebPlaywright:read",
 	"WebPlaywright.press": "WebPlaywright:act",
 	"WebPlaywright.readBrowserTab": "WebPlaywright:readTab",
+	"WebPlaywright.readEndpoint": "WebPlaywright:fetch",
 	"WebPlaywright.receiveDownload": "WebPlaywright:act",
 	"WebPlaywright.reloadPage": "WebPlaywright:act",
 	"WebPlaywright.requestsMatching": "WebPlaywright:read",

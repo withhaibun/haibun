@@ -1,6 +1,7 @@
 /** An HTTP request made with `fetch`, and its response as the endpoint returned it: text and JSON where the body is text, or the response's bytes and media type where the body is binary. */
 import { JsonResponseSchema, type TCapturedResponse, type TJsonResponse } from "../domains/web-playwright.js";
 import type { TPageFetch } from "../ports.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
 
 /** Whether a response's media type names text or JSON, rather than binary bytes. */
 function isTextMediaType(mediaType: string): boolean {
@@ -67,6 +68,6 @@ export const fetchInPage: TPageFetch = async (request) => {
 		};
 		return { captured };
 	} catch (e) {
-		throw new Error(`the fetch of ${method} ${endpoint} failed: ${e instanceof Error ? e.message : String(e)}`);
+		throw new Error(`the fetch of ${method} ${endpoint} failed: ${errorDetail(e)}`);
 	}
 };
