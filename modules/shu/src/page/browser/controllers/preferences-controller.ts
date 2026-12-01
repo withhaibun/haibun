@@ -94,9 +94,10 @@ export class PreferencesController implements ReactiveController {
 	}
 
 	#write(key: string): void {
+		const fields = this.stored.fields();
 		this.#writing = true;
 		try {
-			pagePreferences().write(this.stored.tag, key, () => this.stored.fields());
+			pagePreferences().write(this.stored.tag, key, () => fields);
 		} finally {
 			this.#writing = false;
 		}

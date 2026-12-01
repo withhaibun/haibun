@@ -173,6 +173,20 @@ describe("ShuElement persistFields", () => {
 		expect(attach("two").current.size).toBe(7);
 	});
 
+	it("keeps a pending write under its original identity when the view changes records", async () => {
+		const el = attach("one");
+		el.set({ size: 7, tone: "warm" });
+		el.key = "two";
+		el.requestUpdate();
+		await el.updateComplete;
+		el.set({ size: 9 });
+		pagePreferences().flush();
+		expect(attach("one").current.size).toBe(7);
+		expect(attach("one").current.tone).toBe("warm");
+		expect(attach("two").current.size).toBe(9);
+		expect(attach("two").current.tone).toBe("plain");
+	});
+
 	it("a null persistKey doesn't persist or restore", () => {
 		storeFields("shu-persist-probe", "", { size: 99 });
 		const el = attach(null);
