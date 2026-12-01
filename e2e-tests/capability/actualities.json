@@ -5,7 +5,7 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 500,
+				"tookMs": 600,
 				"digest": {
 					"e2e-tests/capability": "90b028e8316a07a94873f440c490e4ef4c1d4b06a4ced1a18d91959c981554f8",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
@@ -18,7 +18,7 @@
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
 					"modules/recorder/src": "3e8da166177b6ddfc78ca035e362db49f3ff50424de066bf22bd42f2b8717605",
-					"modules/shu/src": "bef9cfa40db871e86e4a9e5b046e87e4658372c6129376cb9e5ebbffb78ff486",
+					"modules/shu/src": "eaabed5c74cfdaea7fbffd97c01e4761205ef2fc4dddaaa714b532233965f126",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
