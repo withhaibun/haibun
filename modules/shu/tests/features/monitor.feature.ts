@@ -7,7 +7,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { carries, createStepUI, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES } from "@haibun/shu/domains/test-ids.js";
-import { SHU_ATTR, SHU_TAG, tapUndoLabel, type TTapAction } from "@haibun/shu/domains/elements.js";
+import { SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 import { ontology } from "@haibun/shu/waypoints/backgrounds/ontology.feature.ts";
@@ -36,9 +36,7 @@ const testIdSetup = registerTestIds(IDS, PANES);
 const notice = (text: string): string => holdsText(IDS.TAP_ACTIONS.NOTICE, text);
 const keyboardTap = (action: string, pane: string): string[] =>
 	[IDS.TAP_ACTIONS.DRAWER, action, pane].flatMap((target) => [`until ${views.focusWithTab(target)} within ${SETTLES_WITHIN}`, 'press "Enter"']);
-/** Waits for the monitor's pane to carry `attribute`, and presses the undo control the pane's header shows for the action
- *  `undo`, which removes the attribute again. */
-const undone = (attribute: string, undo: TTapAction): string[] => [carries(MONITOR, attribute), `in ${MONITOR}, click "${tapUndoLabel(undo)}" by title`, lacks(MONITOR, attribute)];
+const undone = (attribute: string, action: string): string[] => [carries(MONITOR, attribute), ...tapPane(action, MONITOR), lacks(MONITOR, attribute)];
 /** Event count larger than any viewport capacity to verify virtualized monitor window rendering. */
 const BULK_EVENTS = 200;
 const bulkEvents = Array.from({ length: BULK_EVENTS }, (_, i) => setAs({ what: `windowEvent${i}`, domain: "page-test-id", value: `"v${i}"` }));
@@ -187,11 +185,20 @@ export const features: TKirejiExport = {
 		views.dimsRowsPastCursor(DOCUMENT),
 
 		scenario({ scenario: "A tap action primed on the toolbar applies to the pane pressed next" }),
-		"Each tap action is primed on the strip's toolbar and applies to the pane a reader presses next. The toolbar's notice states the primed action. Settings show the monitor's own settings, and its undo control in the pane's header hides them again.",
+		"Each tap action is selected in the strip's drawer and applies to the pane pressed next. Settings opens the monitor's settings, and applying Settings again closes them.",
 		...tapAction(IDS.TAP_ACTIONS.SETTINGS),
 		notice("Settings"),
 		`click ${MONITOR}`,
-		...undone(SHU_ATTR.DATA_CONTROLS_ON, "settings"),
+		...undone(SHU_ATTR.DATA_CONTROLS_ON, IDS.TAP_ACTIONS.SETTINGS),
+
+		scenario({ scenario: "The active column's drawer applies and reverses an action without another target" }),
+		"The monitor's Column actions control opens the shared drawer. Pin applies directly, and Undo Pin reverses it without selecting the pane again.",
+		`in ${MONITOR}, click ${IDS.COLUMN_PANE.ACTIONS}`,
+		`click ${IDS.TAP_ACTIONS.PIN}`,
+		carries(MONITOR, SHU_ATTR.PINNED),
+		`click ${IDS.TAP_ACTIONS.PIN}`,
+		lacks(MONITOR, SHU_ATTR.PINNED),
+		'press "Escape"',
 
 		scenario({ scenario: "The keyboard selects a tap action and its target" }),
 		"Tab reaches the drawer, its Settings action and the monitor pane. Enter applies the action once, and the same keyboard sequence reverses it.",
@@ -202,15 +209,15 @@ export const features: TKirejiExport = {
 		lacks(MONITOR, SHU_ATTR.DATA_CONTROLS_ON),
 
 		scenario({ scenario: "Minimize, maximize, pin and position each apply and undo" }),
-		"Minimize collapses the pane, maximize fills the strip with it, pin keeps it through a prune, and position docks it along the bottom of the page. The undo control each one shows in the pane's header reverses it.",
+		"Minimize collapses the pane, maximize fills the strip with it, pin retains it through a prune, and position docks it along the bottom of the page. Applying each action again reverses it.",
 		...tapPane(IDS.TAP_ACTIONS.MINIMIZE, MONITOR),
-		...undone(SHU_ATTR.COLLAPSED, "minimize"),
+		...undone(SHU_ATTR.COLLAPSED, IDS.TAP_ACTIONS.MINIMIZE),
 		...tapPane(IDS.TAP_ACTIONS.MAXIMIZE, MONITOR),
-		...undone(SHU_ATTR.DATA_MAXIMIZED, "maximize"),
+		...undone(SHU_ATTR.DATA_MAXIMIZED, IDS.TAP_ACTIONS.MAXIMIZE),
 		...tapPane(IDS.TAP_ACTIONS.PIN, MONITOR),
-		...undone(SHU_ATTR.PINNED, "pin"),
+		...undone(SHU_ATTR.PINNED, IDS.TAP_ACTIONS.PIN),
 		...tapPane(IDS.TAP_ACTIONS.POSITION, MONITOR),
-		...undone(SHU_ATTR.DOCKED, "position"),
+		...undone(SHU_ATTR.DOCKED, IDS.TAP_ACTIONS.POSITION),
 
 		scenario({ scenario: "Copy takes the pressed view's text, and the notice states it" }),
 		"Prime copy and press the monitor: the page's clipboard takes the monitor's text, and the toolbar's notice states the copy.",

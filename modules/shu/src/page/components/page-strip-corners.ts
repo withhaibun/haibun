@@ -20,6 +20,11 @@ import { requestPane, showsPane } from "../controllers/pane-controller.js";
 import { SHU_EVENT, SHU_TAP_ACTION_ICONS, TAP_ACTIONS_DRAWER_ICON, type TTapAction } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { getPageTapAction, TAP_ACTION_EVENT, type TCopyResult } from "../controllers/tap-action-controller.js";
+import { pageDrawer } from "../controllers/page-cell-controller.js";
+import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
+import { applyTapTarget, findTapTarget, ShuElement } from "./shu-element.js";
+import { iconToggle } from "./styles.js";
+import type { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-theme-switch.js";
 import "./shu-playback.js";
 
@@ -49,9 +54,8 @@ const TAP_ACTION_EFFECT_EVENT: Readonly<Record<TTapAction, string>> = {
 /** What the toolbar's notice states after a copy. */
 const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", empty: "The view didn't hold text to copy", refused: "The clipboard didn't take the text" };
 
-const CORNER = { SETTINGS: "settings", PLAYBACK: "playback", ACCESS: "access", STATUS: "status", TAP_ACTIONS: "tapActions" } as const;
-export const CORNERS = Object.values(CORNER);
-type TCorner = (typeof CORNER)[keyof typeof CORNER];
+export const CORNERS = Object.values(CORNER).filter((corner) => corner !== CORNER.COLUMN_ACTIONS);
+type TCorner = TPageDrawer;
 const CLICK_AWAY = "click-away";
 const TAP_ACTIONS_LABEL = "Tap actions";
 const POPOVER_GAP = 4;
@@ -65,6 +69,7 @@ const CORNER_DISMISS: Record<TCorner, typeof CLICK_AWAY | "panel"> = {
 	[CORNER.PLAYBACK]: "panel",
 	[CORNER.STATUS]: CLICK_AWAY,
 	[CORNER.TAP_ACTIONS]: CLICK_AWAY,
+	[CORNER.COLUMN_ACTIONS]: CLICK_AWAY,
 };
 
 /** What an extension in the permissions area reports awaits the reader's decision: how many, and the reference that leads
@@ -116,7 +121,7 @@ type TPageStripCornersDeps = {
 	readLevel: () => string;
 	setReadLevel: (level: AccessQueryLevel) => void;
 	/** The active pane, whose state names each tap action. */
-	activePane: () => { isTapActionApplied(action: TTapAction): boolean } | null;
+	activePane: () => ShuColumnPane | null;
 };
 
 export class PageStripCorners implements ReactiveController {
@@ -124,12 +129,18 @@ export class PageStripCorners implements ReactiveController {
 	readonly #deps: TPageStripCornersDeps;
 	/** What this reader holds and how many principals this deployment holds: the access indicator shows both beside the level. */
 	readonly #authority: AuthorityController;
-	#open: TCorner | null = null;
+	get #open(): TCorner | null {
+		return pageDrawer.get();
+	}
+	set #open(corner: TCorner | null) {
+		pageDrawer.set(corner);
+	}
 	#status = "";
 	#summary: TPermissionsSummary = { holds: 0, principals: 0 };
 	#awaiting: TAwaiting = { count: 0, ref: null };
 	#timeOffset = "now";
 	#unsubTapAction?: () => void;
+	#unsubDrawer?: () => void;
 	#trigger: HTMLElement | null = null;
 
 	constructor(host: TControllerHost, deps: TPageStripCornersDeps) {
@@ -141,8 +152,13 @@ export class PageStripCorners implements ReactiveController {
 
 	hostConnected(): void {
 		this.#unsubTapAction = getPageTapAction().state.subscribe(() => this.#host.requestUpdate());
+		this.#unsubDrawer = pageDrawer.subscribe(() => {
+			if (this.#open === null) this.#hidePopover();
+			this.#host.requestUpdate();
+		});
 		document.addEventListener("pointerdown", this.#onDocumentPress, true);
 		document.addEventListener("keydown", this.#onDocumentKey);
+		document.addEventListener(SHU_EVENT.STATE_CHANGE, this.#onColumnState);
 		// An extension in the permissions area reports what awaits from anywhere in the page, so the mark shows before the
 		// popover has been opened.
 		document.addEventListener(AWAITING_DECISION, this.#onAwaiting);
@@ -157,14 +173,28 @@ export class PageStripCorners implements ReactiveController {
 
 	hostDisconnected(): void {
 		this.#unsubTapAction?.();
+		this.#unsubDrawer?.();
 		document.removeEventListener("pointerdown", this.#onDocumentPress, true);
 		document.removeEventListener("keydown", this.#onDocumentKey);
+		document.removeEventListener(SHU_EVENT.STATE_CHANGE, this.#onColumnState);
 		document.removeEventListener(AWAITING_DECISION, this.#onAwaiting);
 		this.#host.removeEventListener(PERMISSIONS_SUMMARY, this.#onSummary);
 	}
 
 	get openCorner(): TCorner | null {
 		return this.#open;
+	}
+
+	hostUpdated(): void {
+		if (this.#open !== CORNER.COLUMN_ACTIONS) return;
+		const pane = this.#deps.activePane();
+		if (pane === null) return this.close();
+		void pane.updateComplete.then(() => {
+			if (!this.#host.isConnected || this.#open !== CORNER.COLUMN_ACTIONS || this.#deps.activePane() !== pane) return;
+			const control = pane.renderRoot.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`);
+			if (control === null) throw new Error("Column actions require the active pane's opening control");
+			this.#show(control);
+		});
 	}
 
 	/** Display something on the strip, in full in the status popover. */
@@ -190,15 +220,20 @@ export class PageStripCorners implements ReactiveController {
 			this.#open = corner;
 			const control = e.currentTarget as HTMLElement;
 			this.#host.requestUpdate();
-			void this.#host.updateComplete.then(() => this.#show(control));
+			void this.#host.updateComplete.then(() => {
+				if (this.#host.isConnected && this.#open === corner) this.#show(control);
+			});
 		};
 	}
 
 	close(): void {
+		this.#open = null;
+	}
+
+	#hidePopover(): void {
 		const popover = this.#popover();
 		const returnFocus = popover?.contains(this.#host.renderRoot.querySelector(":focus"));
 		if (popover?.matches(":popover-open")) popover.hidePopover();
-		this.#open = null;
 		if (returnFocus) this.#trigger?.focus();
 		this.#trigger = null;
 		this.#host.requestUpdate();
@@ -225,9 +260,11 @@ export class PageStripCorners implements ReactiveController {
 					: this.#open === CORNER.STATUS
 						? html`<p class="status-full" data-copy=${this.#status}>${this.#status}</p>`
 						: this.#open === CORNER.TAP_ACTIONS
-							? this.#tapActionsTemplate()
-							: this.#open === CORNER.ACCESS
-								? html`<shu-permissions
+							? this.#tapActionsTemplate(false)
+							: this.#open === CORNER.COLUMN_ACTIONS
+								? this.#tapActionsTemplate(true)
+								: this.#open === CORNER.ACCESS
+									? html`<shu-permissions
 								data-testid=${`${prefix}permissions`}
 								.level=${this.#deps.readLevel()}
 								.levels=${AccessQueryLevelSchema.options}
@@ -235,7 +272,7 @@ export class PageStripCorners implements ReactiveController {
 								.awaitingRef=${this.#awaiting.ref}
 								.onLevelChange=${(level: string) => this.#deps.setReadLevel(AccessQueryLevelSchema.parse(level))}
 							></shu-permissions>`
-								: nothing;
+									: nothing;
 		const extensions = unsafeHTML(
 			getUiExtensionTags(PERMISSIONS_SLOT)
 				.map((tag) => `<${tag}></${tag}>`)
@@ -290,14 +327,17 @@ export class PageStripCorners implements ReactiveController {
 		</span>`;
 	}
 
-	/** The drawer's tap actions, each named for whether the active pane holds it applied. Choosing one primes it and closes
-	 *  the drawer, so the next press lands on its target. */
-	#tapActionsTemplate(): TemplateResult {
+	/** Column actions apply to the active pane. Global tap actions remain selected until a target is pressed. */
+	#tapActionsTemplate(column: boolean): TemplateResult {
 		const { primed } = getPageTapAction().state.get();
 		const active = this.#deps.activePane();
-		return html`<span class="tap-actions-toolbar" role="toolbar" aria-label=${TAP_ACTIONS_LABEL} data-tap-toolbar>
+		return html`<span class="tap-actions-toolbar" role="toolbar" aria-label=${column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL} data-tap-toolbar>
 			${TAP_ACTION_BUTTONS.map(({ action, label, testId }) => {
-				const named = active?.isTapActionApplied(action) ? `Undo ${label}` : label;
+				const columnTarget = column ? this.#columnTarget(action) : null;
+				if (column && columnTarget === null) return nothing;
+				const applied = columnTarget?.target instanceof ShuElement ? columnTarget.target.isTapActionApplied(action) : active?.isTapActionApplied(action);
+				const named = applied ? `Undo ${label}` : label;
+				if (column) return iconToggle({ id: testId, glyph: SHU_TAP_ACTION_ICONS[action], title: named, on: applied === true, press: () => this.#applyColumnAction(action) });
 				return html`<button class="pane-icon tap-action-btn" aria-label=${named} title=${`${named} (${TAP_ACTION_EVENT.TOGGLE} → ${TAP_ACTION_EFFECT_EVENT[action]})`} aria-pressed=${primed === action} data-testid=${testId}
 					@click=${(e: Event) => {
 						e.stopPropagation();
@@ -308,11 +348,29 @@ export class PageStripCorners implements ReactiveController {
 		</span>`;
 	}
 
+	#columnTarget(action: TTapAction): { path: EventTarget[]; target: HTMLElement } | null {
+		const pane = this.#deps.activePane();
+		if (pane === null) return null;
+		const view = pane.columnView;
+		const path = action === "copy" && view !== undefined ? [view, pane] : [pane];
+		const target = findTapTarget(path, action);
+		return target === null ? null : { path, target };
+	}
+
+	#applyColumnAction(action: TTapAction): void {
+		const current = this.#columnTarget(action);
+		if (current === null) throw new Error(`The active column no longer accepts ${action}; select its available action`);
+		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
+		applyTapTarget(current.path, current.target, action);
+		this.#host.requestUpdate();
+	}
+
 	openSettings(): void {
 		if (this.#open === CORNER.SETTINGS) return;
 		this.#open = CORNER.SETTINGS;
 		this.#host.requestUpdate();
 		void this.#host.updateComplete.then(() => {
+			if (!this.#host.isConnected || this.#open !== CORNER.SETTINGS) return;
 			const btn = this.#host.renderRoot.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}"]`);
 			if (btn) this.#show(btn);
 		});
@@ -342,7 +400,13 @@ export class PageStripCorners implements ReactiveController {
 	/** A press outside the strip closes an open picker, and leaves a panel open. A tap action takes the click of a press on a
 	 *  pane, so the press closes the picker. */
 	#onDocumentPress = (e: Event): void => {
-		if (this.#open && CORNER_DISMISS[this.#open] === CLICK_AWAY && !e.composedPath().includes(this.#host)) this.close();
+		const path = e.composedPath();
+		if (this.#open === CORNER.COLUMN_ACTIONS && path.some((node) => node instanceof Element && node.localName === SHU_TAG.COLUMN_PANE)) return;
+		if (this.#open && CORNER_DISMISS[this.#open] === CLICK_AWAY && !path.includes(this.#host) && (this.#trigger === null || !path.includes(this.#trigger))) this.close();
+	};
+
+	#onColumnState = (e: Event): void => {
+		if (this.#open === CORNER.COLUMN_ACTIONS && e.target instanceof Node && this.#deps.activePane()?.contains(e.target)) this.#host.requestUpdate();
 	};
 
 	/** Escape closes an open picker, as a press away does. */
@@ -361,7 +425,8 @@ export class PageStripCorners implements ReactiveController {
 		popover.style.bottom = `${window.innerHeight - available}px`;
 		popover.style.maxHeight = `${available}px`;
 		popover.style.left = "auto";
-		popover.style.right = `${Math.max(POPOVER_GAP, window.innerWidth - control.getBoundingClientRect().right)}px`;
-		popover.showPopover();
+		if (!popover.matches(":popover-open")) popover.showPopover();
+		const maxRight = window.innerWidth - popover.getBoundingClientRect().width - POPOVER_GAP;
+		popover.style.right = `${Math.max(POPOVER_GAP, Math.min(maxRight, window.innerWidth - control.getBoundingClientRect().right))}px`;
 	}
 }

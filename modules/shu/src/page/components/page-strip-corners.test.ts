@@ -4,9 +4,9 @@
  * the access indicator reports a reader holds and what awaits them, and the status on the strip. jsdom doesn't have a top layer, so
  * the popover's show and hide are stated by each case.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
-import { AWAITING_DECISION, SHU_EVENT } from "../../domains/elements.js";
+import { AWAITING_DECISION, SHU_ATTR, SHU_EVENT } from "../../domains/elements.js";
 import { PageStripCorners, CORNERS, awaitingOf, timeOffsetLabel } from "./page-strip-corners.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { aControllerHost, type ControllerHostFake } from "./controller-host.test-fake.js";
@@ -14,6 +14,12 @@ import { PERMISSIONS_SUMMARY } from "./shu-permissions.js";
 import { pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { pageDrawer } from "../controllers/page-cell-controller.js";
+import { PAGE_DRAWER } from "../domains/settings.js";
+import { ShuColumnPane } from "./shu-column-pane.js";
+import { provideLayout } from "../../test/jsdom-layout.js";
+import { ShuEntityColumn } from "./shu-entity-column.js";
+import { pageClipboard } from "../browser/root.js";
 
 // The drawer renders in the popover beside the permissions extensions, which the catalog names once actuality's steps are read.
 vi.mock("../controllers/catalog-controller.js", async (original) => ({ ...(await original<object>()), getUiExtensionTags: () => [] }));
@@ -25,10 +31,20 @@ const PREFIX = "app-";
 /** The corner used beside the view, which only its own control closes; every other corner is a picker. */
 const PANEL = "playback";
 
-type TCornersPage = { host: ControllerHostFake; corners: PageStripCorners; popover: HTMLElement & { shown: boolean } };
+type TCornersPage = { host: ControllerHostFake; corners: PageStripCorners; popover: HTMLElement & { shown: boolean }; active: { pane: ShuColumnPane | null } };
+const connected: PageStripCorners[] = [];
+
+afterEach(() => {
+	for (const corners of connected.splice(0)) corners.hostDisconnected();
+	pageDrawer.set(null);
+	document.body.innerHTML = "";
+	getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
+	vi.restoreAllMocks();
+});
 
 function aCornersPage(): TCornersPage {
 	pageHolding();
+	const active: TCornersPage["active"] = { pane: null };
 	const host = aControllerHost();
 	const popover = Object.assign(document.createElement("div"), { className: "corner-popover", shown: false });
 	host.append(popover);
@@ -43,11 +59,12 @@ function aCornersPage(): TCornersPage {
 		testIdPrefix: () => PREFIX,
 		anchorTop: () => host.getBoundingClientRect().top,
 		readLevel: () => "all",
-		activePane: () => null,
+		activePane: () => active.pane,
 		setReadLevel: () => undefined,
 	});
 	corners.hostConnected();
-	return { host, corners, popover };
+	connected.push(corners);
+	return { host, corners, popover, active };
 }
 
 /** Render the strip's corner controls and status into the host, as the strip composes them. */
@@ -77,6 +94,90 @@ function pressCorner({ host, corners }: TCornersPage, corner: (typeof CORNERS)[n
 }
 
 describe("the page strip's corners", () => {
+	it("doesn't open a drawer after it was closed before rendering finished", async () => {
+		const page = aCornersPage();
+		openTapActions(page);
+		page.corners.close();
+		await settled();
+		expect(page.popover.showPopover).not.toHaveBeenCalled();
+		expect(page.corners.openCorner).toBeNull();
+	});
+
+	it("applies column actions directly to the active pane and keeps the shared drawer current", async () => {
+		provideLayout();
+		const page = aCornersPage();
+		const first = document.body.appendChild(new ShuColumnPane());
+		first.setActive(true);
+		const second = document.body.appendChild(new ShuColumnPane());
+		await Promise.all([first.updateComplete, second.updateComplete]);
+		page.active.pane = first;
+		first.renderRoot.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`)?.click();
+		page.corners.hostUpdated();
+		await first.updateComplete;
+		expect(page.corners.openCorner).toBe(PAGE_DRAWER.COLUMN_ACTIONS);
+		const drawer = document.createElement("div");
+		render(page.corners.popoverTemplate(), drawer);
+		const pin = () => drawer.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.PIN}"]`);
+		expect(drawer.querySelector(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.SETTINGS}"]`)).toBeNull();
+		pin()?.click();
+		expect(first.state.pinned).toBe(true);
+		expect(second.state.pinned).toBe(false);
+		expect(getPageTapAction().state.get().primed).toBeNull();
+		render(page.corners.popoverTemplate(), drawer);
+		expect(pin()?.getAttribute("aria-label")).toBe("Undo Pin");
+		expect(pin()?.getAttribute("aria-pressed")).toBe("true");
+		pin()?.click();
+		expect(first.state.pinned).toBe(false);
+		second.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
+		expect(page.corners.openCorner).toBe(PAGE_DRAWER.COLUMN_ACTIONS);
+		first.setActive(false);
+		second.setActive(true);
+		await Promise.all([first.updateComplete, second.updateComplete]);
+		page.active.pane = second;
+		page.corners.hostUpdated();
+		await second.updateComplete;
+		render(page.corners.popoverTemplate(), drawer);
+		expect(page.corners.openCorner).toBe(PAGE_DRAWER.COLUMN_ACTIONS);
+		expect(pin()?.getAttribute("aria-pressed")).toBe("false");
+		pin()?.click();
+		expect(second.state.pinned).toBe(true);
+		const trigger = second.renderRoot.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`);
+		trigger?.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
+		expect(page.corners.openCorner).toBe(PAGE_DRAWER.COLUMN_ACTIONS);
+		trigger?.click();
+		expect(page.corners.openCorner).toBeNull();
+		expect(page.popover.hidePopover).toHaveBeenCalledOnce();
+	});
+
+	it("delegates column settings to its view and copies the view instead of the container", async () => {
+		provideLayout();
+		const page = aCornersPage();
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const view = pane.appendChild(new ShuEntityColumn());
+		view.setAttribute(SHU_ATTR.DATA_COPY, "subject");
+		const text = vi.spyOn(view, "copyOf").mockReturnValue("active column text");
+		pane.setActive(true);
+		await Promise.all([pane.updateComplete, view.updateComplete]);
+		page.active.pane = pane;
+		pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
+		const drawer = document.createElement("div");
+		render(page.corners.popoverTemplate(), drawer);
+		drawer.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.SETTINGS}"]`)?.click();
+		expect(view.isTapActionApplied("settings")).toBe(true);
+		render(page.corners.popoverTemplate(), drawer);
+		expect(drawer.querySelector(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.SETTINGS}"]`)?.getAttribute("aria-label")).toBe("Undo Settings");
+		const update = vi.spyOn(page.host, "requestUpdate");
+		view.applyTapAction("settings");
+		expect(update).toHaveBeenCalled();
+		const copy = vi.spyOn(pageClipboard(), "copy").mockResolvedValue(true);
+		drawer.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.COPY}"]`)?.click();
+		expect(text).toHaveBeenCalledWith("subject");
+		expect(copy).toHaveBeenCalledWith("active column text");
+		expect(pane.acceptsTapAction("copy")).toBe(false);
+		expect(getPageTapAction().state.get().primed).toBeNull();
+		await vi.waitFor(() => expect(getPageTapAction().state.get().copied).toBe("copied"));
+	});
+
 	it("open one popover at a time above the strip, and close the corner open when its control is pressed again", async () => {
 		const page = aCornersPage();
 		renderControls(page);
@@ -197,19 +298,25 @@ describe("the page strip's corners", () => {
 		expect(document.activeElement).toBe(elsewhere);
 	});
 
-	it("fits the available height above the dock and keeps its right edge inside the viewport", async () => {
+	it("fits the available height above the dock and keeps both horizontal edges inside the viewport", async () => {
 		const page = aCornersPage();
 		vi.spyOn(page.host, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 40, 100, 24));
 		renderControls(page);
 		const trigger = page.host.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}"]`);
 		expect(trigger).not.toBeNull();
 		if (trigger === null) throw new Error("the page strip didn't render its tap-actions control");
-		vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(window.innerWidth - 24, 40, 24, 24));
+		const bounds = vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(window.innerWidth - 24, 40, 24, 24));
 		trigger.click();
 		await settled();
 		expect(page.popover.style.maxHeight).toBe("36px");
 		expect(page.popover.style.bottom).toBe(`${window.innerHeight - 36}px`);
 		expect(page.popover.style.right).toBe("4px");
+		page.corners.close();
+		bounds.mockReturnValue(new DOMRect(-24, 40, 24, 24));
+		vi.spyOn(page.popover, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 24));
+		trigger.click();
+		await settled();
+		expect(page.popover.style.right).toBe(`${window.innerWidth - 200 - 4}px`);
 	});
 });
 

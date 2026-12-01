@@ -8,6 +8,7 @@ import { INITIAL_TAP_ACTION, tapActionTransition, type TTapActionEvent, type TTa
 import type { TDockedPane, TPageTypes, TStripPane } from "../domains/page-state.js";
 import type { TPageContext } from "../../domains/schemas.js";
 import type { TEmbeddedPageView } from "../../domains/embedding.js";
+import type { TPageDrawer } from "../domains/settings.js";
 import { NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 
 const TAP_ACTION_KEY = "__SHU_TAP_ACTION__";
@@ -24,6 +25,7 @@ declare global {
 		timeCursor: number | null;
 		activePane: string | null;
 		pageContext: TPageContext | null;
+		pageDrawer: TPageDrawer | null;
 		dockedPane: TDockedPane | null;
 		pageTypes: TPageTypes;
 		pageTrail: string;
@@ -46,6 +48,9 @@ export const activePane = new SharedCell("activePane", null);
 
 /** What the active view presents, or null until a view states its context. */
 export const pageContext = new SharedCell("pageContext", null);
+
+/** The content of the one top-layer drawer, shared by its opening controls. */
+export const pageDrawer = new SharedCell("pageDrawer", null);
 
 /** The pane docked along the bottom of the page, or null while the dock is empty. */
 export const dockedPane = new SharedCell("dockedPane", null);

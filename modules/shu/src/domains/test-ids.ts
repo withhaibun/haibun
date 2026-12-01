@@ -258,6 +258,7 @@ export const SHU_TEST_IDS = {
 		SPINE: "pane-spine",
 		/** The column's label in its header. A press on it activates the column. */
 		LABEL: "pane-label",
+		ACTIONS: "pane-actions",
 		/** What the pane shows of its declaration while the details tap action stands applied. */
 		DECLARATION: "pane-declaration",
 		TAG: "pane-declaration-tag",

@@ -14,6 +14,7 @@ export {
 	timeCursor,
 	activePane,
 	pageContext,
+	pageDrawer,
 	dockedPane,
 	pageTypes,
 	pageTrail,

@@ -20,6 +20,8 @@ import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT } from "../../domains/elements
 import { pagePreferences } from "../root.js";
 import { clearStoredFields, storeFields } from "../../test/setup.js";
 import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
+import { pageDrawer } from "../controllers/page-cell-controller.js";
+import { PAGE_DRAWER } from "../domains/settings.js";
 import { declareCatalog } from "../../test/catalog-fixture.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
@@ -182,28 +184,23 @@ describe("shu-column-pane tap actions", () => {
 		expect(pane.hasAttribute("pinned")).toBe(false); // unpin removes it
 	});
 
-	it("renders highlighted undo icon when an action is applied and clicking it undoes the action", async () => {
+	it("shows one actions control only while active instead of repeating applied actions in its header", async () => {
+		pageDrawer.set(null);
 		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
-
 		await tap("pin");
-		const pinUndo = pane.renderRoot.querySelector('button[data-tap-undo="pin"]') as HTMLButtonElement;
-		expect(pinUndo).not.toBeNull();
-		expect(pinUndo.getAttribute("aria-pressed")).toBe("true");
-
-		pinUndo.click();
+		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
+		pane.setActive(true);
 		await nextFrame(pane);
-		expect(pane.state.pinned).toBe(false);
-		expect(pane.renderRoot.querySelector('button[data-tap-undo="pin"]')).toBeNull();
-
-		await tap("minimize");
-		const minUndo = pane.renderRoot.querySelector('button[data-tap-undo="minimize"]') as HTMLButtonElement;
-		expect(minUndo).not.toBeNull();
-		expect(minUndo.getAttribute("aria-pressed")).toBe("true");
-
-		minUndo.click();
+		const actionControl = pane.renderRoot.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`);
+		expect(actionControl).not.toBeNull();
+		actionControl?.click();
 		await nextFrame(pane);
-		expect(pane.hasAttribute("collapsed")).toBe(false);
-		expect(pane.renderRoot.querySelector('button[data-tap-undo="minimize"]')).toBeNull();
+		expect(pageDrawer.get()).toBe(PAGE_DRAWER.COLUMN_ACTIONS);
+		expect(actionControl?.getAttribute("aria-expanded")).toBe("true");
+		pane.setActive(false);
+		await nextFrame(pane);
+		expect(pane.renderRoot.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`)).toBeNull();
+		pageDrawer.set(null);
 	});
 
 	it("close dispatches column-close (it doesn't remove the DOM node on its own, the pane machine owns that)", async () => {
@@ -645,13 +642,14 @@ describe("a docked pane", () => {
 		expect(asked).toHaveLength(1);
 	});
 
-	it("states its view's settings, and the control that hides them, once the view's settings change", async () => {
+	it("states its view's settings and reverses them through the pane's delegated action", async () => {
 		view.applyTapAction("settings");
 		await nextFrame(pane);
 		expect(pane.hasAttribute(SHU_ATTR.DATA_CONTROLS_ON), "the pane states the view's settings").toBe(true);
-		inShadow(`[${SHU_ATTR.TAP_UNDO}="settings"]`)?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+		expect(pane.isTapActionApplied("settings")).toBe(true);
+		pane.applyTapAction("settings");
 		await nextFrame(pane);
-		expect(view.hasAttribute(SHU_ATTR.SHOW_CONTROLS), "the header's control hides them").toBe(false);
+		expect(view.hasAttribute(SHU_ATTR.SHOW_CONTROLS), "the pane's action hides the settings").toBe(false);
 	});
 
 	it("closes from its minimize tap action to its strip without minimizing the column", async () => {

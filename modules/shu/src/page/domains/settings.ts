@@ -5,6 +5,11 @@
  */
 import * as z from "zod";
 
+export const PAGE_DRAWER = { SETTINGS: "settings", PLAYBACK: "playback", ACCESS: "access", STATUS: "status", TAP_ACTIONS: "tapActions", COLUMN_ACTIONS: "columnActions" } as const;
+export const PageDrawerSchema = z.enum(PAGE_DRAWER);
+export type TPageDrawer = z.infer<typeof PageDrawerSchema>;
+export const COLUMN_ACTIONS_LABEL = "Column actions";
+
 /** The themes a reader chooses. `auto` follows the operating system's preference. */
 export const THEMES = [
 	{ value: "auto", label: "Auto" },

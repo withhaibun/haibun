@@ -26,12 +26,14 @@
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ariaFlag, ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
-import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, TapActionSchema } from "../../domains/elements.js";
+import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, TAP_ACTIONS_DRAWER_ICON, TapActionSchema } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { INDEX_PANE_KEY } from "../../domains/elements.js";
-import { SHU_METADATA_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { pageDrawer } from "../controllers/page-cell-controller.js";
+import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER } from "../domains/settings.js";
 import { startPointerDrag } from "./pointer-drag.js";
 import { PaneDock } from "./pane-dock.js";
 import { getUiDeclarationOfComponent, hasCatalog } from "../controllers/catalog-controller.js";
@@ -113,7 +115,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		.pane-declaration dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-3); margin: 0; }
 		.pane-declaration dt { color: var(--shu-fg-muted); }
 		.pane-declaration dd { margin: 0; overflow-wrap: anywhere; }
-		:host([collapsed]) .tap-undo-group { writing-mode: horizontal-tb; flex-direction: column; margin-left: 0; margin-top: var(--shu-space-3); }
 		:host([docked]) {
 			position: absolute; left: 0; right: 0; bottom: var(${unsafeCSS(PAGE_STRIP_FOOTPRINT)}, 0px); z-index: 20;
 			flex: none; min-width: 0; max-width: none;
@@ -130,7 +131,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		:host([docked][collapsed]) .pane-header { display: contents; writing-mode: horizontal-tb; }
 		:host([docked][collapsed]) .pane-label { flex: 0 1 auto; }
 		:host([docked][collapsed]) .pane-spine { order: 1; flex: 1; min-width: 0; align-self: stretch; justify-content: flex-start; }
-		:host([docked][collapsed]) .tap-undo-group { order: 2; flex-direction: row; margin: 0; }
+		:host([docked][collapsed]) .column-actions { order: 2; margin-left: auto; padding: 0; }
 		:host([docked]) .resize-handle { top: 0; left: 0; right: 0; width: auto; height: var(--shu-resize-w); cursor: row-resize; }
 		:host([docked]) .resize-handle::after { top: 0; left: 0; right: 0; bottom: auto; width: auto; height: 2px; }
 		:host([docked]) .resize-handle:hover::after, :host([docked]) .resize-handle.dragging::after { width: auto; height: 4px; }
@@ -154,6 +155,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			flex: 1; min-width: 0;
 		}
 		.pane-content { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+		.column-actions { display: flex; justify-content: flex-end; flex: none; padding: 0 var(--shu-space-3); }
 		.pane-content ::slotted(*) { flex: 1; min-height: 0; overflow: auto; }
 		.pane-spine ::slotted(*) { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 		.pane-spine slot[name="spine"]::slotted(*) { flex: 0 1 auto; }
@@ -270,7 +272,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		this.#reflectLayout(); // persisted width/minimized restored just before this, reflect synchronously so the strip's addPane sees the attributes
 		this.addEventListener("pointerdown", this.onPaneActivate, { capture: true });
 		this.autoListen(this, "click", this.onPaneClick);
-		// The header states the view's settings and its undo control, so a change of the view's state draws the pane again.
+		this.watchSignal(pageDrawer, () => this.requestUpdate());
 		this.autoListen(this, SHU_EVENT.STATE_CHANGE, (e) => e.target === this.columnView && this.requestUpdate());
 	}
 
@@ -576,9 +578,19 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		return html`
 			<div class=${CLASS.HEADER} data-testid=${columnType !== "query" ? TEST_ID.BROWSER_COLUMN : ""}>
 				<span class=${CLASS.LABEL} data-testid=${SHU_TEST_IDS.COLUMN_PANE.LABEL} title=${label}>${label}</span>
-				${this.renderTapUndoButtons()}
 			</div>
 			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}
+			${
+				this.state.active
+					? html`<div class="column-actions" data-tap-toolbar>${iconToggle({
+							id: SHU_TEST_IDS.COLUMN_PANE.ACTIONS,
+							glyph: TAP_ACTIONS_DRAWER_ICON,
+							title: COLUMN_ACTIONS_LABEL,
+							expanded: pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS,
+							press: () => pageDrawer.set(pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS ? null : PAGE_DRAWER.COLUMN_ACTIONS),
+						})}</div>`
+					: nothing
+			}
 			<div class=${CLASS.RESIZE} @pointerdown=${this.onResizeDown}></div>
 		`;
 	}
