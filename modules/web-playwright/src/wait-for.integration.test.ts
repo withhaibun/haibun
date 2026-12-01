@@ -87,6 +87,7 @@ describe("wait for", () => {
 			`set ${target} as ${DOMAIN_PAGE_ROLE} to "button named exactly Open record"`,
 			`set focus as ${DOMAIN_PAGE_TEST_ID} to "focus"`,
 			`set disabled as ${DOMAIN_PAGE_TEST_ID} to "disabled"`,
+			`until variable focus.focused is "true" within "${TIMEOUT_MS}ms"`,
 			`click ${target} using ${CLICK_MODE.accessibility}`,
 			`variable ${target}.attribute.data-opened is "true"`,
 			'variable focus.focused is "true"',
