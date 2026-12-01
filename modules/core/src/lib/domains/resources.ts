@@ -1335,6 +1335,9 @@ export const NoteSchema = PersistedVertexSchema.extend({
 	endedAtTime: z.string().optional(),
 	seqPath: z.string().optional(),
 	body: z.string().optional(),
+	/** The lines a conversation's turn stated about the context it sent its model, one to a line: what the response was made from,
+	 *  which a reader reads beside it. A response a turn wrote states them, and another note leaves them out. */
+	sentContext: z.string().optional(),
 	/** When the note's text was last edited, which a store stamps on an edit. Absent means the note holds its first text. */
 	updated: z.string().optional(),
 	/** A short display name: the note's own text, truncated. The body is partitioned into a Body sub-resource, so a
@@ -1404,6 +1407,7 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
 		seqPath: LinkRelations.SEQ_PATH.rel,
 		body: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.markdown },
+		sentContext: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.plain },
 		updated: LinkRelations.UPDATED.rel,
 		unverified: LinkRelations.TAG.rel,
 		// The Note another server sent that this note copies, by its ActivityPub id, which a read of a group's Notes compares.

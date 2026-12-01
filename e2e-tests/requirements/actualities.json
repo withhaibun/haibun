@@ -1281,13 +1281,13 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 38200,
+				"tookMs": 36100,
 				"digest": {
 					"e2e-tests/requirements": "01d129da591b2acb56758c0ed58e6f2a7a455bab11d4da22117b08a07572f61c",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"modules/cli/src": "f1b8b6c0ecd0295b773d8be062c6ec28045cc6f53989b204407f9271c4ddf845",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "d556041f984586c1ba1cd90dae00a21944854b7e0be3828c4bad812076b3d5ed",
+					"modules/core/src": "c65f7899afb435d9df3d704050470adccbc2a8a55cdbd97c1bc9abb514835e76",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
@@ -1296,7 +1296,7 @@
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
 					"modules/recorder/src": "3e8da166177b6ddfc78ca035e362db49f3ff50424de066bf22bd42f2b8717605",
-					"modules/shu/src": "c31bc81dda87221308ccce88f1ccb9a22782e9369372093642e99bc148d005da",
+					"modules/shu/src": "86863f32e018a725c377f36bdd0255325ea039d1efa0ccb892d43e71fd0312e6",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
@@ -1321,19 +1321,19 @@
 				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 300,
 					"steps": 69
 				},
 				"/features/04-combinators.feature.ts": {
 					"text": "Combinators and quantifiers",
 					"status": "passed",
-					"tookMs": 300,
+					"tookMs": 200,
 					"steps": 65
 				},
 				"/features/05-goals.feature.ts": {
 					"text": "Goals over producer rules",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 1200,
 					"steps": 41
 				},
 				"/features/06-world-and-products.feature.ts": {
@@ -1345,7 +1345,7 @@
 				"/features/07-records.feature.ts": {
 					"text": "Records, events and actualities",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 1300,
 					"steps": 33
 				},
 				"/features/08-timing.feature.ts": {
@@ -1363,7 +1363,7 @@
 				"/features/10-cli.feature.ts": {
 					"text": "The command line",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 800,
 					"steps": 11
 				},
 				"/features/11-performance.feature.ts": {
@@ -1375,13 +1375,13 @@
 				"/features/12-conversations.feature.ts": {
 					"text": "Conversations as features",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"steps": 6
 				},
 				"/features/13-conjunctions.feature.ts": {
 					"text": "Conjunctions",
 					"status": "passed",
-					"tookMs": 200,
+					"tookMs": 100,
 					"steps": 18
 				},
 				"/features/14-model-loop.feature.ts": {
@@ -1393,13 +1393,13 @@
 				"/features/15-combined-statements.feature.ts": {
 					"text": "Combined statements",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 300,
 					"steps": 44
 				},
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 30000,
+					"tookMs": 29300,
 					"steps": 93
 				}
 			}

@@ -171,15 +171,15 @@
 				"status": "passed",
 				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "386b69e4699271e8c4390836383d0429314812c2f523a9651adf13464a989a02",
+					"modules/core/src": "c65f7899afb435d9df3d704050470adccbc2a8a55cdbd97c1bc9abb514835e76",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
-					"modules/shu/src": "2568fdbd6e69b079ece4b854b9e2bd6f1d5ef84155adf7587c4de6be2d23e2a3",
+					"modules/shu/src": "cef3dab425a22d7fa9abeeecb20395f9de7660b6494a466a7d0cfa24d1abd384",
 					"modules/shu/tests/federate-peer": "8a07c8cef89922cca093cbb48b3e132e89dbaa77bcca6a6d94929c7757efd163",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "82e01857417480660a206ed4ccc7ea39b9839bc12a15df4f7bcddde341ba87fb",
-					"modules/web-server-hono/src": "97653a6bd446090d34a27489493c30ab88955ce86444afbcb8e93c69de8649c9"
+					"modules/web-playwright/src": "143cb1b9a65d0c6a03f0c0c5e28d1934296d5f48bd796988067ed84696f62dc6",
+					"modules/web-server-hono/src": "edfffc6e87b9b3415553f09e0628d4982cc36f3537f291254ec80edc3820263b"
 				}
 			},
 			"features": {
@@ -304,7 +304,18 @@
 			"actuality": {
 				"text": "modules/shu/tests/federate-peer",
 				"status": "passed",
-				"tookMs": 200
+				"tookMs": 100,
+				"digest": {
+					"modules/core/src": "c65f7899afb435d9df3d704050470adccbc2a8a55cdbd97c1bc9abb514835e76",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
+					"modules/shu/src": "cef3dab425a22d7fa9abeeecb20395f9de7660b6494a466a7d0cfa24d1abd384",
+					"modules/shu/tests/federate-peer": "8a07c8cef89922cca093cbb48b3e132e89dbaa77bcca6a6d94929c7757efd163",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "143cb1b9a65d0c6a03f0c0c5e28d1934296d5f48bd796988067ed84696f62dc6",
+					"modules/web-server-hono/src": "edfffc6e87b9b3415553f09e0628d4982cc36f3537f291254ec80edc3820263b"
+				}
 			},
 			"features": {
 				"/features/serve.feature": {
