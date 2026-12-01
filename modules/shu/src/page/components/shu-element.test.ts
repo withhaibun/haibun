@@ -11,7 +11,7 @@
  * tests stayed green while the live UI was unstyled. This test pins the mechanism that
  * jsdom *can* see: declaring `observedHtmlAttributes` must still finalize styles.
  */
-import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { css, html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { applyTapTarget, findTapTarget, SHOW_CONTROLS_FIELD, ShowControlsSchema, ShuElement, type TLinkedData } from "./shu-element.js";
@@ -22,6 +22,7 @@ import { clearStoredFields, installTestMediaQueries, reportedErrors, storeFields
 import { pagePreferences } from "../root.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { shuBaseStyles } from "./styles.js";
+import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 
 const S = z.object({ x: z.string().default("") });
 
@@ -479,6 +480,16 @@ describe("reading whether the hosting column is collapsed", () => {
 });
 
 describe("findTapTarget", () => {
+	beforeEach(() => {
+		document.body.replaceChildren();
+		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
+	});
+
+	afterEach(() => {
+		document.body.replaceChildren();
+		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
+	});
+
 	class SettingsProbe extends ShuElement<typeof ShowControlsSchema> {
 		static attributeFields = SHOW_CONTROLS_FIELD;
 		summarizeForContext() {
@@ -549,5 +560,52 @@ describe("findTapTarget", () => {
 		presenting.addEventListener(SHU_EVENT.PANE_OPEN, (e) => opened.push((e as CustomEvent<TPaneOpen>).detail));
 		applyTapTarget([presenting], presenting, "explain");
 		expect(opened).toEqual([{ pane: { paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: "explain", data: { records } }, addToSelection: false }]);
+	});
+
+	it("makes an accepting view focusable while an action is primed and applies it with Enter", () => {
+		const view = document.body.appendChild(new SettingsProbe());
+		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.TOGGLE, action: "settings" });
+		expect(view.tabIndex).toBe(0);
+		view.focus();
+		expect(document.activeElement).toBe(view);
+		const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true, cancelable: true });
+		view.dispatchEvent(enter);
+		expect(enter.defaultPrevented).toBe(true);
+		expect(view.isTapActionApplied("settings")).toBe(true);
+		expect(getPageTapAction().state.get().primed).toBeNull();
+		expect(view.hasAttribute("tabindex")).toBe(false);
+	});
+
+	it("retains explicit tab order and Shift repetition without applying a held Enter twice", () => {
+		const view = new SettingsProbe();
+		view.tabIndex = -1;
+		document.body.appendChild(view);
+		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.TOGGLE, action: "settings" });
+		view.focus();
+		const press = (repeat: boolean) => view.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, repeat, bubbles: true, cancelable: true }));
+		press(false);
+		press(true);
+		expect(view.isTapActionApplied("settings")).toBe(true);
+		expect(getPageTapAction().state.get().primed).toBe("settings");
+		press(false);
+		expect(view.isTapActionApplied("settings")).toBe(false);
+		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.RELEASE_SHIFT });
+		expect(view.getAttribute("tabindex")).toBe("-1");
+	});
+
+	it("preserves nested input keys and shortcuts and removes its temporary tab stop on disconnection", () => {
+		const view = document.body.appendChild(new SettingsProbe());
+		const input = view.appendChild(document.createElement("input"));
+		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.TOGGLE, action: "settings" });
+		const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+		input.dispatchEvent(enter);
+		const shortcut = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
+		view.dispatchEvent(shortcut);
+		expect(enter.defaultPrevented).toBe(false);
+		expect(shortcut.defaultPrevented).toBe(false);
+		expect(view.isTapActionApplied("settings")).toBe(false);
+		expect(getPageTapAction().state.get().primed).toBe("settings");
+		view.remove();
+		expect(view.hasAttribute("tabindex")).toBe(false);
 	});
 });

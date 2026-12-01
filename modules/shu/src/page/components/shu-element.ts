@@ -39,7 +39,7 @@ import { property } from "lit/decorators.js";
 import { SignalWatcher } from "@lit-labs/signals";
 import * as z from "zod";
 import { SHU_TAG, SHU_ATTR, SHU_EVENT, SPINE_SLOT, SHU_TAP_ACTIONS, SHU_TAP_ACTION_ICONS, TapActionSchema, tapUndoLabel, type TTapAction } from "../../domains/elements.js";
-import { copyToClipboard, getPageTapAction, type TTapActionState } from "../controllers/tap-action-controller.js";
+import { copyToClipboard, getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -434,13 +434,38 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	}
 
 	#installTapAction(): void {
+		let addedTabStop = false;
+		const restoreTabStop = (): void => {
+			if (addedTabStop) {
+				this.removeAttribute("tabindex");
+				addedTabStop = false;
+			}
+		};
 		const update = ({ primed }: TTapActionState): void => {
-			this.toggleAttribute(SHU_ATTR.TAP_TARGET, primed !== null && this.acceptsTapAction(primed));
+			const target = primed !== null && this.acceptsTapAction(primed);
+			this.toggleAttribute(SHU_ATTR.TAP_TARGET, target);
+			if (target && !this.hasAttribute("tabindex")) {
+				this.tabIndex = 0;
+				addedTabStop = true;
+			} else if (!target) restoreTabStop();
 			if (primed === null) this.removeAttribute(SHU_ATTR.TAP_ACTION);
 			else this.setAttribute(SHU_ATTR.TAP_ACTION, primed);
 		};
 		update(getPageTapAction().state.get());
 		this.watchSignal(getPageTapAction().state, update);
+		this.autoTeardown(restoreTabStop);
+		this.autoListen(this, "keydown", (event) => {
+			if (!(event instanceof KeyboardEvent) || event.key !== "Enter" || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+			const path = event.composedPath();
+			if (path[0] !== this || withinTapToolbar(path)) return;
+			const { primed } = getPageTapAction().state.get();
+			if (primed === null || !this.acceptsTapAction(primed)) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (event.repeat) return;
+			getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.APPLY, shiftKey: event.shiftKey });
+			applyTapTarget(path, this, primed);
+		});
 	}
 
 	/** The tap actions this element takes, each with whether it stands applied and the change that applies or reverses it. A

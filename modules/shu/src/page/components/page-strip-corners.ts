@@ -285,7 +285,7 @@ export class PageStripCorners implements ReactiveController {
 								getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
 							}}>cancel</button>`
 				}
-				<span class="tap-notice" role="status" aria-live="polite" data-testid=${SHU_TEST_IDS.TAP_ACTIONS.NOTICE}>${primed === null ? (copied === null ? "" : COPY_NOTICE[copied]) : `${primedLabel}: press what it acts on (hold Shift to repeat)`}</span>
+				<span class="tap-notice" role="status" aria-live="polite" data-testid=${SHU_TEST_IDS.TAP_ACTIONS.NOTICE}>${primed === null ? (copied === null ? "" : COPY_NOTICE[copied]) : `${primedLabel}: press a target or focus it and press Enter (Shift repeats)`}</span>
 			</span>
 		</span>`;
 	}
