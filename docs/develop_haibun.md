@@ -50,7 +50,7 @@ the same host, such as `HAIBUN_PORT_OFFSET=4000 npm run test:e2e -- --once`. A f
 since an instance it launches opens the port its launcher states. The offset doesn't change a run's key in `actualities.json`, so a run
 with it and one without it share their records.
 
-`npm install` points git at the hooks of `@haibun/tooling` (`modules/tooling/hooks`), whose pre-commit hook runs lint and the unit tests and whose `commit-msg` hook rejects attribution lines, so each commit passes them.
+`npm install` points git at the hooks of `@haibun/tooling` (`modules/tooling/hooks`), whose pre-commit hook lints the staged files and runs the unit tests they reach and whose `commit-msg` hook rejects attribution lines, so each commit passes them.
 
 Each group's `actualities.json` is committed with the code it measures, and each run of the group rewrites its entry for the machine
 and the conditions it ran under. `.gitattributes` names the merge driver `haibun-actualities` for the file, and `npm install` registers

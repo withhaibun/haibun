@@ -38,7 +38,8 @@
 		"build": "tsc -b && npm run bundle --workspaces --if-present",
 		"build:watch": "concurrently \"tsc -b --watch --preserveWatchOutput\" \"npm run bundle -w @haibun/shu -- --watch\"",
 		"format": "biome format --write .",
-		"lint": "biome check . && tsc -b && eslint .",
+		"compile": "tsc -b",
+		"lint": "biome check . && npm run compile && eslint .",
 		"depcruise": "depcruise -c .dependency-cruiser.cjs -T dot modules | dot -T svg | depcruise-wrap-stream-in-html > dependency-graph.html",
 		"prepare": "haibun-install-hooks"
 	},

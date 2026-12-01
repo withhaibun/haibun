@@ -3,7 +3,9 @@
 # A commit that changes only markdown files runs the linter and the rules suite scoped to those files, without compilation or other unit tests.
 # Any other commit runs the unit tests whose files import a staged file, through vitest's module graph, with the suites under
 # scripts/. When no baseline, allowance, config or rule file is staged, per-file rule checks scope to the staged files via RULE_FILES.
-# A staged package manifest, lockfile, vitest config or tsconfig changes how each test runs, so it runs every unit test.
+# A staged package manifest, lockfile, vitest config or tsconfig changes how each test runs, so it runs every unit test and the whole lint.
+# Any other commit lints the staged files alone: Biome and ESLint read them, and `npm run compile` checks the types of each project,
+# which its build info keeps to the projects the staged files change. CI lints every file.
 set -e
 
 staged=$(git diff --cached --name-only --diff-filter=d)
@@ -24,7 +26,12 @@ elif [ -n "$everything" ]; then
 	npm run lint
 	npx vitest run --project unit
 else
-	npm run lint
+	code=$(printf '%s\n' "$non_docs" | grep -E '\.(ts|tsx|mts|js|mjs)$' || true)
+	# shellcheck disable=SC2086
+	npx biome check --no-errors-on-unmatched --files-ignore-unknown=true $non_docs
+	npm run compile
+	# shellcheck disable=SC2086
+	if [ -n "$code" ]; then npx eslint --no-warn-ignored $code; fi
 	# One run reads the module graph once: the staged files and the suites under scripts/, which a run of related runs as tests.
 	# shellcheck disable=SC2086
 	npx vitest related --run --project unit --passWithNoTests $non_docs scripts/*.test.ts
