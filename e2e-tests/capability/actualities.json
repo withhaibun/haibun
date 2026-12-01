@@ -5,11 +5,11 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 600,
+				"tookMs": 500,
 				"digest": {
 					"e2e-tests/capability": "90b028e8316a07a94873f440c490e4ef4c1d4b06a4ced1a18d91959c981554f8",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
-					"modules/cli/src": "b455a26c0db088ef8deafe48cd734af4f601a4157c9489b7a5c0c3216ea91e94",
+					"modules/cli/src": "f1b8b6c0ecd0295b773d8be062c6ec28045cc6f53989b204407f9271c4ddf845",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
 					"modules/core/src": "c578483e28b58f704592e5770340a246eb952e9371fd1e34e62c6919b14d48e7",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",

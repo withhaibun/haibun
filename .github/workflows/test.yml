@@ -23,18 +23,31 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v4
 
-      - name: Use Node.js 24
+      - name: Use Node.js 24, with the npm cache of the lock file
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          # Optional: Caching npm dependencies can speed up your builds
           cache: 'npm'
 
       - name: Install main deps
         run: npm ci
 
+      # The browsers are cached by the lock file, which pins Playwright's version and so the browsers'. The system packages they need
+      # aren't cached, so the job installs them either way.
+      - name: Read Playwright's browsers from their cache
+        id: browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install Playwright browsers and dependencies
+        if: steps.browsers.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps
+
+      - name: Install the browsers' system packages
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps
 
       - name: build
         run: npm run build

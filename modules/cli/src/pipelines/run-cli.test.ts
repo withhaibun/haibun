@@ -31,6 +31,17 @@ const s = (s: string) => s.split(" ");
 /** The CLI's ports in a process that holds its run's permissions, so a test runs the command line in this process. */
 const heldPorts = () => ({ ...cliPorts(), permission: { ...cliPorts().permission, held: () => true } });
 
+describe("envExample", () => {
+	it("states each variable that sets an option of the config, commented, with what it holds above it and without a value", async () => {
+		const loaded = () => Promise.resolve([TestStepsWithOptions]);
+		const written = await lib.envExample({ ...getDefaultOptions(), steppers: [] }, loaded);
+		expect(written).toContain(`# option exists\n# ${HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS}=\n`);
+		expect(written).toContain("# HAIBUN_STAY=");
+		const uncommented = written.split("\n").filter((line) => line !== "" && !line.startsWith("#"));
+		expect(uncommented, "every line is a comment").toEqual([]);
+	});
+});
+
 describe("usageStatus", () => {
 	it("exits with success code 0", async () => {
 		await expect(lib.usageStatus({ ...getDefaultOptions(), steppers: [] }, cliPorts().steppers)).resolves.toBe(0);
