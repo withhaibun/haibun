@@ -60,11 +60,11 @@ import { fieldOfRel, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { verdictStatusTpl } from "./verdict-status.js";
 import { utf8ToBase64, refsInContent } from "../derivations/markdown.js";
-import { refTpl } from "./shu-ref.js";
+import { recordRef, refTpl } from "./shu-ref.js";
 import { accessLevelTpl } from "./shu-access-level.js";
 import { buildBodyIframeDoc } from "../derivations/body-frame.js";
 import { idOf, instanceLabel, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields, recordTime } from "../controllers/record-controller.js";
-import { isReferenceEdge } from "../derivations/record-fields.js";
+import { isReferenceEdge, isReferenceList, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -102,7 +102,10 @@ const listed = (items: readonly TShown[], separator: string): TemplateResult[] =
 /** Returns the text a field's value copies as: a list's items joined, else the value as text. */
 /** The `data-copy` key of the record's body. A field's key is its name. */
 const BODY_COPY_KEY = "@body";
-const copyTextOf = (v: unknown): string => (Array.isArray(v) ? v.join(", ") : v === null || v === undefined ? "" : String(v));
+const copyTextOf = (value: unknown): string => {
+	if (Array.isArray(value)) return value.map(copyTextOf).join(LIST_SEPARATOR);
+	return referenceOf(value)?.text ?? (value === null || value === undefined ? "" : String(value));
+};
 
 /** What a record's header names the time it was published. */
 const PUBLISHED_LABEL = "Date";
@@ -470,7 +473,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 				.map(([k, v]) => {
 					if (this.isTypeField(k)) return this.typeRow(k, v);
 					const value = listed(
-						[v].flat().map((item) => this.formatFieldValue(item, k)),
+						[v].flat().map((item) => this.fieldValueTpl(item, k)),
 						LIST_SEPARATOR,
 					);
 					return html`<tr><td class="field-name">${this.predicateLink(k)}${this.vocabBadge(k)}</td><td data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${value}${this.fieldEvidence(k, v)}${this.fieldStatus(k, v)}</td></tr>`;
@@ -588,7 +591,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const { persistedAs } = this.state;
 		return Object.entries(this.vertex).flatMap(([k, v]) => {
 			// An edge field's targets are its links, which the header, roles and references show.
-			if (!isVisibleKey(k, persistedAs) || getEdgeTargetLabels(k, persistedAs) || !Array.isArray(v) || v.length === 0 || typeof v[0] !== "object") return [];
+			if (!isVisibleKey(k, persistedAs) || getEdgeTargetLabels(k, persistedAs) || !Array.isArray(v) || v.length === 0 || typeof v[0] !== "object" || isReferenceList(v)) return [];
 			const items = RecordsSchema.parse(v);
 			// Inner table: items don't have a per-row label, fall back to projection-only filter.
 			const keys = Object.keys(itemAt(items, 0)).filter((key) => isVisibleKey(key));
@@ -872,19 +875,16 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		);
 	}
 
-	/** A field's value formatted for the visible field table: an object or array is shown as disclosures a reader opens;
-	 *  everything else falls through to fieldValueTpl, with its link. */
-	private formatFieldValue(value: string, propertyName: string): TShown {
-		const trimmed = value.trim();
-		// A value that isn't JSON renders as an ordinary scalar.
-		const carried = (trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]")) ? jsonCarried(trimmed) : undefined;
-		if (carried !== undefined) return html`<div class="field-json" data-testid=${`field-json-${propertyName}`}>${jsonTpl(carried)}</div>`;
-		return this.fieldValueTpl(value, propertyName);
-	}
-
-	/** A field's value with the link it takes: the idField links to this individual (the idField is never a query
-	 *  filter), an edge-valued or queryable field links through valueLink, and anything else is text. */
+	/** A field's resource value links to its record. Structured literals render as JSON, and scalar values retain their field links. */
 	private fieldValueTpl(value: string, propertyName: string): TShown {
+		const trimmed = value.trim();
+		const carried = (trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]")) ? jsonCarried(trimmed) : undefined;
+		if (carried !== undefined) {
+			const reference = referenceOf(carried);
+			return reference === undefined
+				? html`<div class="field-json" data-testid=${`field-json-${propertyName}`}>${jsonTpl(carried)}</div>`
+				: recordRef({ persistedAs: reference.name.label, id: reference.name.id });
+		}
 		const label = this.state.persistedAs;
 		const level = (getFieldRel(label, propertyName) ?? propertyName) === LinkRelations.ACCESS_LEVEL.rel ? accessLevelTpl(value) : undefined;
 		if (level !== undefined) return level;

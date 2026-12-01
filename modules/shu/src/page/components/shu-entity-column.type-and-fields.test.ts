@@ -6,7 +6,7 @@ import { render as renderInto } from "lit";
 import { ShuEntityColumn, foldedTargets } from "./shu-entity-column.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { refHref } from "./ref-navigation.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
@@ -15,9 +15,12 @@ import { disclosure } from "./styles.js";
 import { persistedTypeDefinition } from "../../test/setup.js";
 import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import type { ShuRefusal } from "./shu-refusal.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 /** The href of a link to a type's view, as the column's markup serializes it. */
 const typeHref = (domain: string) => `href="${refHref({ kind: REF_DENOTES.type, target: { domain } })}"`;
+const GENERATING_STEP = { local: "actuality.0.1.2", external: "urn:uuid:step" } as const;
 
 /** A record's view of `products`, showing its details where its pane would. */
 const open = async (products: Record<string, unknown>, details = false): Promise<ShuEntityColumn> => {
@@ -79,6 +82,30 @@ describe("shu-entity-column type and fields", () => {
 		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-note"]`)?.textContent, "the value isn't cut").toContain(error);
 		const record = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.RECORD_DETAILS}"] > [data-testid="${RECORD_JSON}"]:last-child`);
 		expect(record?.querySelector(".json-disclosure")?.textContent, "the record is last, as JSON").toContain(`"${error}"`);
+	});
+
+	it.each([
+		{ reference: referenceTo(SEQ_PATH_LABEL, GENERATING_STEP.local), id: GENERATING_STEP.local },
+		{ reference: { "@id": recordIri("record", SEQ_PATH_LABEL, GENERATING_STEP.local), "@type": SEQ_PATH_LABEL }, id: GENERATING_STEP.local },
+		{ reference: { "@id": GENERATING_STEP.external, "@type": SEQ_PATH_LABEL }, id: GENERATING_STEP.external },
+	])("links a resource-valued field to its record: $id", async ({ reference, id }) => {
+		const el = await open({ _type: "Widget", id: "x1", name: "Example", provenance: reference });
+		const field = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-provenance"]`);
+		expect(field?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: SEQ_PATH_LABEL, id }));
+		expect(field?.querySelector(".field-json")).toBeNull();
+		expect(el.copyOf("provenance")).toBe(reference["@id"]);
+	});
+
+	it("lists reference-only arrays as resource links and retains literal objects in the items table", async () => {
+		const el = await open({ _type: "Widget", id: "x1", name: "Example", peers: [referenceTo("Widget", "x2"), referenceTo("Widget", "x3")], items: [{ note: "literal item" }] });
+		const field = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-peers"]`);
+		expect([...(field?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
+			{ persistedAs: "Widget", id: "x2" },
+			{ persistedAs: "Widget", id: "x3" },
+		]);
+		expect(el.shadowRoot?.querySelectorAll(".items-table")).toHaveLength(1);
+		expect(el.shadowRoot?.querySelector(".items-table")?.textContent).toContain("literal item");
+		expect(el.copyOf("peers")).toBe("Widget:x2, Widget:x3");
 	});
 
 	it("heads a record with its name as its title and when it was published, and leaves both out of its fields", async () => {

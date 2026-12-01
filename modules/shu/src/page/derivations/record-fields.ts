@@ -7,6 +7,7 @@ import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
 import { TITLE_RELS, composeDisplayLabel, parseTimestampValue, type TDeclaredTitle, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import { getRelPresentation, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { STORED_TYPE_PROP } from "../../domains/elements.js";
+import { curieOf, referencedName, type TRecordName, type TReference } from "@haibun/core/lib/records/domains/unit.js";
 
 /** A type's fields by the relation each declares. */
 export type TFieldRels = Readonly<Record<string, string>>;
@@ -19,6 +20,20 @@ export const SPA_PROPS = new Set([STORED_TYPE_PROP]);
 /** Returns a record's persisted type, its JSON-LD `@type`, or undefined for a row that doesn't carry one, as an ad-hoc
  *  result's rows don't. */
 export const persistedTypeOf = (v: Record<string, unknown>): string | undefined => (typeof v["@type"] === "string" && v["@type"] !== "" ? v["@type"] : undefined);
+
+/** Returns the record a typed reference or JSON-LD node names, or undefined for a literal. */
+export function referenceOf(value: unknown): { name: TRecordName; text: string } | undefined {
+	const reference = referencedName(value);
+	if (reference !== undefined) return { name: reference, text: curieOf(reference) };
+	if (!value || typeof value !== "object" || Array.isArray(value) || !("@id" in value) || !("@type" in value)) return undefined;
+	const { "@id": id, "@type": type } = value;
+	if (typeof id !== "string" || id.length === 0 || typeof type !== "string" || type.length === 0) return undefined;
+	const named = recordOfIri(id);
+	return { name: { label: type, id: named === undefined ? id : named.id }, text: id };
+}
+
+/** Whether every item is a reference that states only a typed CURIE, rather than a record with its fields. */
+export const isReferenceList = (value: unknown): value is TReference[] => Array.isArray(value) && value.every((item) => referencedName(item) !== undefined);
 
 /** Returns the handle of a graph object from its type and id. The column pane's id, a test id, the graph view's node and a
  *  test address an object by it; the store's vertex id stays the object's own id. */
@@ -87,6 +102,10 @@ export function extractFieldEntries(vertex: Record<string, unknown>, rels: TFiel
 	const fields: Record<string, string | string[]> = {};
 	for (const [k, v] of Object.entries(vertex)) {
 		if (!isVisibleKey(k, rels)) continue;
+		if (isReferenceList(v)) {
+			fields[k] = v.map((item) => JSON.stringify(item));
+			continue;
+		}
 		if (Array.isArray(v) && v.length > 0 && typeof v[0] === "object") continue;
 		fields[k] = Array.isArray(v) ? (v as unknown[]).map((x) => String(x)) : v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
 	}
