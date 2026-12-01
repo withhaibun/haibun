@@ -45,7 +45,9 @@ export function endFieldOf(topology: THypermediaTopology): string {
 
 /** Schema field kinds that are queryable by their nature, bounded values a store can index and compare.
  *  A string is queryable only as a CONTEXT facet, never from its type. */
-const BOUNDED_PRIMITIVE_KINDS = new Set(["number", "int", "boolean", "date", "enum", "literal"] as const);
+/** The kind of a field its schema types as a date. */
+const DATE_KIND = "date";
+const BOUNDED_PRIMITIVE_KINDS = new Set(["number", "int", "boolean", DATE_KIND, "enum", "literal"] as const);
 export type TBoundedPrimitiveKind = typeof BOUNDED_PRIMITIVE_KINDS extends Set<infer K> ? K : never;
 
 /** THE classification of a schema field's queryable kind (wrapper-unwrapped; a safe-int number reports "int").
@@ -76,6 +78,21 @@ export function queryableFields(domain: { schema: z.ZodType | undefined; topolog
 	for (const [field, zodField] of Object.entries(schemaShape(domain.schema))) if (boundedPrimitiveKind(zodField) !== undefined) out.add(field);
 	out.delete(topology.id);
 	return [...out].sort();
+}
+
+/** The directions in which a read orders its records. */
+export const SORT_ORDER = { asc: "asc", desc: "desc" } as const;
+/** The direction a read of one type orders its records in where the read doesn't state one: descending, the latest first. */
+export const DEFAULT_SORT_ORDER = SORT_ORDER.desc;
+
+/** The fields a read of a persisted type may order its records by, which each store accepts and refuses another: its declared
+ *  `sortColumns`, each field its schema types as a date, which places a record in time, the field it orders by where a read doesn't
+ *  state one, and `generatedAtTime`, which every record states. A number or a flag that a filter compares is outside the set
+ *  unless the type declares a sort column for it. */
+export function sortableFields({ schema, topology }: { schema: z.ZodType | undefined; topology: THypermediaTopology }): string[] {
+	const dated = Object.entries(schemaShape(schema)).flatMap(([field, zodField]) => (boundedPrimitiveKind(zodField) === DATE_KIND ? [field] : []));
+	const declared = Object.keys(topology.sortColumns === undefined ? {} : topology.sortColumns);
+	return [...new Set([...declared, ...dated, sortFieldOf(topology), LinkRelations.GENERATED_AT_TIME.rel])].sort();
 }
 
 /** The fields a store indexes for a persisted type: the id that names a record and its sort columns. A read that filters or orders
@@ -329,6 +346,10 @@ const HypermediaConcernSchema = z.object({
 	edges: z.record(z.string(), EdgeConcernSchema).default({}),
 	/** Fields the server will accept as query filters (the topology's sortColumns). */
 	queryable: z.array(z.string()).default([]),
+	/** The fields a read may order the type's records by (`sortableFields`), which a store accepts and refuses another. */
+	sortable: z.array(z.string()),
+	/** The order of a read that doesn't state one: the type's default sort field, descending. */
+	defaultOrder: z.object({ field: z.string(), order: z.enum(SORT_ORDER) }).strict(),
 	/** The field carrying the type's VALID time, when the thing happened in the world (an email's received time, a
 	 *  file's own date; the declared defaultSort), as distinct from generatedAtTime, its INDEXED time. Every time-aware
 	 *  consumer reads this one derivation, so an individual places by its own time unless a reader requests indexed time. */
@@ -556,6 +577,8 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>):
 			edges,
 			...displayLabelOf(topology),
 			queryable: queryableFields({ schema: domain.schema, topology }),
+			sortable: sortableFields({ schema: domain.schema, topology }),
+			defaultOrder: { field: sortFieldOf(topology), order: DEFAULT_SORT_ORDER },
 			validTimeField: sortFieldOf(topology),
 			declared: !!domain.ui?.declared,
 			instrumentation: topology.instrumentation === true,

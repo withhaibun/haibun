@@ -202,6 +202,45 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 	});
 });
 
+describe("the sort contract: the catalog states the fields a read orders a type by and its default order", () => {
+	it("offers the declared sort columns, the dated fields, the default sort field and generatedAtTime, and not a number or a flag a filter compares", () => {
+		const schema = z.object({
+			id: z.string(),
+			receivedAt: z.coerce.date(),
+			sentAt: z.coerce.date(),
+			size: z.number(),
+			weight: z.number(),
+			urgent: z.boolean(),
+			generatedAtTime: z.coerce.date().default(() => new Date()),
+		});
+		const message: TDomainDefinition = {
+			selectors: ["message"],
+			schema,
+			description: "Message",
+			topology: {
+				persistedAs: "Message",
+				accessLevel: Access.private,
+				id: "id",
+				properties: {
+					id: LinkRelations.IDENTIFIER.rel,
+					receivedAt: LinkRelations.PUBLISHED.rel,
+					sentAt: LinkRelations.PUBLISHED.rel,
+					size: LinkRelations.TAG.rel,
+					weight: LinkRelations.TAG.rel,
+					urgent: LinkRelations.TAG.rel,
+					generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+				},
+				defaultSort: "receivedAt",
+				sortColumns: { size: "INTEGER" },
+			},
+		};
+		const concern = buildConcernCatalog(mapDefinitionsToDomains([message])).persisted.Message;
+		expect(concern?.queryable, "a filter compares weight and urgent").toEqual(expect.arrayContaining(["weight", "urgent"]));
+		expect(concern?.sortable).toEqual([LinkRelations.GENERATED_AT_TIME.rel, "receivedAt", "sentAt", "size"]);
+		expect(concern?.defaultOrder).toEqual({ field: "receivedAt", order: "desc" });
+	});
+});
+
 /**
  * A type's vocabulary prefix is a declaration and not prose, so it must resolve. The server returns the records of a type
  * with an unbound prefix without an error, and a reader's JSON-LD processor doesn't expand the term to an IRI.

@@ -12,6 +12,7 @@ import {
 	pointsThrough,
 	querySurface,
 	reachedBy,
+	sortableFields,
 	THREAD_ORDER,
 	threadEdgesOf,
 	titledByOf,
@@ -80,6 +81,8 @@ export type TReadDeclaration = {
 	id: string;
 	surface: TQuerySurface;
 	defaultSort: string;
+	/** The fields a read may order the type's records by (`sortableFields`). */
+	sortable: readonly string[];
 	heldBy?: THeldBy;
 	title?: TTitledBy;
 	schema?: z.ZodType;
@@ -159,6 +162,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 			id,
 			surface: querySurface(domain),
 			defaultSort: sortFieldOf(domain.topology),
+			sortable: sortableFields(domain),
 			schema: domain.schema,
 			edges: edgeDeclarationsOf(topologyEdges(domain.topology)),
 			threadEdges: threadEdgesOf({
@@ -216,7 +220,14 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 					Object.entries(concern.edges).map(([relation, { targets, owns, reference, functional }]) => [relation, { range: targets, owns, reference, functional }]),
 				),
 			);
-			return { id: concern.idField, surface: { label, properties, references }, defaultSort: concern.validTimeField, edges, threadEdges: threadEdgesOf(concern) };
+			return {
+				id: concern.idField,
+				surface: { label, properties, references },
+				defaultSort: concern.defaultOrder.field,
+				sortable: concern.sortable,
+				edges,
+				threadEdges: threadEdgesOf(concern),
+			};
 		},
 	};
 }
@@ -249,10 +260,18 @@ export const skippedCount = (returned: number, page: TReadPage): TCounted => cou
 /** Returns the text that refuses a filter or a sort on fields a type doesn't compare. It names the compared fields, and the
  *  named fields a search reads. */
 export function undeclaredRefusal(read: string, label: string, undeclared: readonly string[], compared: readonly string[], searched: readonly string[]): string {
-	const bySearch = undeclared.filter((field) => searched.includes(field));
-	const searchNote = bySearch.length > 0 ? ` ${bySearch.join(", ")} ${bySearch.length === 1 ? "is" : "are"} indexed for text search: use a textQuery with the words you need.` : "";
-	return `${read}(${label}) doesn't compare ${undeclared.join(", ")}. It compares ${compared.join(", ")}.${searchNote}`;
+	return `${read}(${label}) doesn't compare ${undeclared.join(", ")}. It compares ${compared.join(", ")}.${searchNoteOf(undeclared, searched)}`;
 }
+
+/** The note of a refusal whose fields a text search reads, which names the search as the route that reaches them. */
+function searchNoteOf(fields: readonly string[], searched: readonly string[]): string {
+	const bySearch = fields.filter((field) => searched.includes(field));
+	return bySearch.length > 0 ? ` ${bySearch.join(", ")} ${bySearch.length === 1 ? "is" : "are"} indexed for text search: use a textQuery with the words you need.` : "";
+}
+
+/** Why a read is refused for ordering by a field outside its type's sortable fields, naming the fields that order its records. */
+export const unsortedRefusal = (label: string, sortBy: string, sortable: readonly string[], searched: readonly string[]): string =>
+	`${READ_RECORDS}(${label}) doesn't order by ${sortBy}, which isn't one of its type's sort fields. It orders by ${sortable.join(", ")}.${searchNoteOf([sortBy], searched)}`;
 
 /** Returns the routes that reach a type's records without a search: its compared fields, its relations and its id field. */
 function routesOf(surface: TQuerySurface, id: string): string {
@@ -359,7 +378,7 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	if (undeclared.length > 0) return undeclaredRefusal(READ_RECORDS, label, undeclared, filterable, searched);
 	if (sortBy === THREAD_ORDER) {
 		if (declared.threadEdges.length === 0) return unthreadedRefusal(label);
-	} else if (sortBy !== undefined && !compared.includes(sortBy)) return undeclaredRefusal(READ_RECORDS, label, [sortBy], compared, searched);
+	} else if (sortBy !== undefined && !declared.sortable.includes(sortBy)) return unsortedRefusal(label, sortBy, declared.sortable, searched);
 	const comparedRelation = filters.find(({ predicate, operator }) => relations.includes(predicate) && operator !== "eq" && operator !== "in");
 	if (comparedRelation) return relationOperatorRefusal(label, comparedRelation.predicate, comparedRelation.operator);
 	if (textQuery === undefined) return undefined;

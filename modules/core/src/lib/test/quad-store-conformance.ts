@@ -20,6 +20,7 @@ import { ChangedSinceRead, NotUnique, referenceTo } from "../records/domains/uni
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain } from "../domains/declared-at.js";
+import { unsortedRefusal } from "../records/derivations/read-records.js";
 
 /** The types the suite declares. */
 export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue" } as const;
@@ -387,14 +388,14 @@ export function describeQuadStore(
 				await expect(store.readRecords(query({ label: "Unheld" }))).rejects.toThrow("readRecords reads a type this store holds, and Unheld isn't one of them");
 			});
 
-			it("refuses a filter and a sort on a field the type doesn't compare, and names the fields it compares", async () => {
+			it("refuses a filter on a field the type doesn't compare, and a sort on a field it doesn't declare a sort for, naming what it reads by", async () => {
 				const compared = `It compares accessLevel, generatedAtTime, status, ${ABOUT}, ${MENTIONS}.`;
 				await expect(store.readRecords(query({ label: MEMO, filters: [{ predicate: "author", operator: "eq", value: "a" }] }))).rejects.toThrow(
 					`readRecords(${MEMO}) doesn't compare author. ${compared}`,
 				);
-				await expect(store.readRecords(query({ label: MEMO, sortBy: "author" }))).rejects.toThrow(
-					`readRecords(${MEMO}) doesn't compare author. It compares accessLevel, generatedAtTime, status.`,
-				);
+				// A filter compares status, and the type doesn't declare a sort for it, so a read doesn't order by it.
+				for (const field of ["author", "status"])
+					await expect(store.readRecords(query({ label: MEMO, sortBy: field }))).rejects.toThrow(unsortedRefusal(MEMO, field, ["generatedAtTime"], []));
 			});
 
 			it("refuses a relation compared by an operator other than eq or in, and a relation the store doesn't hold", async () => {

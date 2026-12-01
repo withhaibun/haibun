@@ -123,7 +123,7 @@
 		"writes a term more than once in place of a constant": 7
 	},
 	"modules/core/src/lib/steps/domains/quad-types.ts": {
-		"writes a term more than once in place of a constant": 6
+		"writes a term more than once in place of a constant": 4
 	},
 	"modules/core/src/lib/steps/domains/step-discovery.ts": {
 		"writes a term more than once in place of a constant": 1
