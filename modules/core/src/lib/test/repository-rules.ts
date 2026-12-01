@@ -28,7 +28,7 @@ import { declaredComponents, declaredDomains, declaredTickers } from "../steps/d
 import { componentPath } from "../domains/authority-types.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
-import { refusalFindings } from "./refusal-rules.js";
+import { refusalFindings, thrownMessageFindings } from "./refusal-rules.js";
 import { parsedSources, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages } from "./repository-files.js";
 import {
 	declaredSteps,
@@ -249,6 +249,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("states each refusal's cause and carries a remedy a caller can act on, apart from what refusals.baseline.json records (CR5)", async () => {
 				const fix = "state what failed and why in the refusal's own words, and carry the remedy a caller can act on as data";
 				await expectWithinBaseline({ baselineFile: baseline("refusals"), found: refusalFindings(sources), testFile, fix, ...scopedOpt });
+			});
+
+			it("states the cause of each error a runtime path throws, apart from what thrown-messages.baseline.json records (D19)", async () => {
+				const fix = "state what failed and why, and what a reader does next, in the error's own words";
+				await expectWithinBaseline({ baselineFile: baseline("thrown-messages"), found: thrownMessageFindings(sources), testFile, fix, ...scopedOpt });
 			});
 
 			it("doesn't state a default value, apart from what defaults.baseline.json records (CR8)", async () => {
