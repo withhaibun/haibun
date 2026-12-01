@@ -5,12 +5,12 @@
 import { firstDeclaredType, getConcernCatalog, getTypes } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
-import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG, SHU_TAP_ACTION_ICONS, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
 import { titlePane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
-import { ShuElement, type TLinkedData } from "./shu-element.js";
+import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { CountedSchema, MAX_PAGE_ROWS, THREAD_ORDER, cardReadsOf, counted, viewCollection, type TCounted, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { QueryViewSchema } from "../../domains/schemas.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -24,8 +24,7 @@ import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
-import { shuSegmentedStyles } from "./segmented-styles.js";
+import { SHU_VIEWPORT_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
 import "./shu-refusal.js";
@@ -40,6 +39,8 @@ import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-
 import { ClockController } from "../controllers/clock-controller.js";
 import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
+import { ViewDrawerController } from "../controllers/view-drawer-controller.js";
+import "./shu-field.js";
 
 /** The name of the delay before the query reads again after arrivals. */
 const ARRIVAL = "arrival";
@@ -61,19 +62,26 @@ const ARRIVAL_DEBOUNCE_MS = 400;
 export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static styles = [
 		shuBaseStyles,
-		shuSegmentedStyles,
+		shuIconButtonStyles,
 		css`
 		:host { height: 100%; overflow: hidden; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
 		.remedies { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-2) var(--shu-space-4); }
-		.index-toolbar { display: flex; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); }
+		.index-toolbar { display: flex; justify-content: flex-end; align-items: center; padding: var(--shu-space-1) var(--shu-space-2); }
 	`,
 	];
 
 	static schema = QueryViewSchema;
 	static domainSelector = SHU_TAG.GRAPH_QUERY;
+	static attributeFields = SHOW_CONTROLS_FIELD;
 
 	#query = new QueryController(this);
+	readonly #settings = new ViewDrawerController(this, {
+		testId: () => SHU_TEST_IDS.QUERY.SETTINGS,
+		shown: () => this.state.showControls,
+		setShown: (showControls) => this.setState({ showControls }),
+		content: () => this.#settingsTemplate(),
+	});
 	private results: VertexRow[] = [];
 	private sortableFields: string[] = [];
 	private labels: string[] = [];
@@ -151,7 +159,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static observedHtmlAttributes = ["label", "sort-by", "sort-order"];
 
 	constructor() {
-		super(QueryViewSchema, { sortOrder: "desc" as const });
+		super(QueryViewSchema, { sortOrder: "desc" as const, showControls: false });
 	}
 
 	protected override onAttributeChanged(_name: string, _old: string | null, _val: string | null): void {
@@ -502,7 +510,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const refusal = this.#refusal;
 		if (refusal !== undefined) {
 			const links = this.#remedies.map(({ label, href, testid }) => html`<a href=${href} data-testid=${testid}>${label}</a>`);
-			return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}><shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal>${links.length === 0 ? nothing : html`<nav class="remedies">${links}</nav>`}</div>`;
+			return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}>${this.#indexHead()}<shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal>${links.length === 0 ? nothing : html`<nav class="remedies">${links}</nav>`}</div>`;
 		}
 		// A stream shows one type's records, so a text query across every type shows the table.
 		const streamed = this.#layout !== INDEX_LAYOUT.table && this.indexedType !== undefined;
@@ -511,7 +519,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const shown = streamed
 			? html`<shu-record-stream ${ref(this.#stream)} .layout=${this.#layout as TStreamLayout} @row-click=${this.onRowClick}></shu-record-stream>`
 			: html`<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table>`;
-		return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}>${this.layoutToolbar()}${shown}</div>`;
+		return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}>${this.#indexHead()}${shown}</div>`;
 	}
 
 	/** Shows the index in `layout`. The address takes the layout without a hashchange, as each control's write does, so the index
@@ -521,20 +529,22 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		void this.executeQuery();
 	}
 
-	/** The control that shows the index in each layout the type has, where it has more than one. */
-	private layoutToolbar(): TemplateResult | typeof nothing {
+	#indexHead(): TemplateResult {
+		return html`<div class="index-toolbar">${iconToggle({ id: SHU_TEST_IDS.QUERY.SETTINGS, glyph: SHU_TAP_ACTION_ICONS.settings, title: "Index settings", expanded: this.state.showControls, press: this.#settings.toggle })}</div>`;
+	}
+
+	#settingsTemplate(): TemplateResult {
 		const layouts = availableLayouts(this.indexedType);
-		if (layouts.length < 2) return nothing;
 		const shown = resolveLayout(viewQuery.signals.layout.get(), this.indexedType);
 		const pressed = shown.ok ? shown.layout : undefined;
-		return html`<div class="index-toolbar">
+		return html`<shu-field label="Layout">
 			<div class="group" role="group" aria-label="Layout">
 				${layouts.map(
 					(layout) =>
 						html`<button type="button" aria-pressed=${String(layout === pressed)} title=${layout === INDEX_LAYOUT.thread ? THREAD_ORDER_STATED : nothing} data-testid=${`${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`} @click=${() => this.#showAs(layout)}>${layout}</button>`,
 				)}
 			</div>
-		</div>`;
+		</shu-field>`;
 	}
 }
 

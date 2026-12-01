@@ -3,6 +3,7 @@
  */
 import { css, unsafeCSS, type CSSResultGroup } from "lit";
 import { SHU_METADATA_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { shuSegmentedStyles } from "./segmented-styles.js";
 
 // The page's chrome along the bottom, in the app's flow below the columns. A docked pane stands above it.
 // One line in the strip, since the strip is one line, and a control, because a message a reader cannot read in full is a
@@ -58,4 +59,4 @@ const STYLES = css`
 	.access-indicator .awaiting-count { margin-left: var(--shu-space-1); padding: 0 var(--shu-space-1); border-radius: 999px; background: var(--shu-accent); color: var(--shu-bg); font-weight: 700; }
 `;
 
-export const PAGE_STRIP_STYLES: CSSResultGroup = [shuBaseStyles, shuIconButtonStyles, STYLES];
+export const PAGE_STRIP_STYLES: CSSResultGroup = [shuBaseStyles, shuIconButtonStyles, shuSegmentedStyles, STYLES];

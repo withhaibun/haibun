@@ -6,13 +6,18 @@
  * browser (a fail-fast schema throw inside viewQuery.set), where the e2e can't see the console; here the
  * throw is a visible test failure.
  */
-import { newPage } from "../../test/setup.js";
+import { declaringSteps, newPage, persistedTypeDefinition, setupShuTest, stepsShown } from "../../test/setup.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import { QueryController } from "../controllers/query-controller.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { ShuGraphQuery } from "./shu-graph-query.js";
+import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_TAG } from "../../domains/elements.js";
+import { captureViewDrawer } from "../ask/components/chat-pane.test-fake.js";
 
 const make = () => new ShuGraphQuery();
 
@@ -72,5 +77,42 @@ describe("shu-graph-query → viewQuery", () => {
 		const el = make();
 		el.restoreSearch(ViewQuerySchema.parse({ q: "INBOX", label: "Email" }));
 		expect([viewQuery.current.q, viewQuery.current.label]).toEqual(["INBOX", "Email"]);
+	});
+
+	it("keeps layout controls in the shared drawer and retains its control when a query is refused", async () => {
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")]));
+		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
+		const settings = captureViewDrawer();
+		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue({ vertices: [], total: 0, saturated: false });
+		viewQuery.set({ label: "Memo" });
+		const el = document.body.appendChild(make());
+		try {
+			await el.loadMetadata();
+			await el.executeQuery();
+			await el.updateComplete;
+			const control = () => el.shadowRoot?.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.QUERY.SETTINGS}"]`);
+			expect(control()?.getAttribute("aria-expanded")).toBe("false");
+			expect(el.shadowRoot?.querySelector(`[data-testid^="${SHU_TEST_IDS.QUERY.LAYOUT}-"]`)).toBeNull();
+			control()?.click();
+			await el.updateComplete;
+			expect(control()?.getAttribute("aria-expanded")).toBe("true");
+			settings.root.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.QUERY.LAYOUT}-cards"]`)?.click();
+			await el.executeQuery();
+			await vi.waitFor(() => expect(customElements.get(SHU_TAG.RECORD_STREAM)).toBeDefined());
+			await el.updateComplete;
+			expect(viewQuery.current.layout).toBe("cards");
+			expect(settings.root.querySelector(`[data-testid="${SHU_TEST_IDS.QUERY.LAYOUT}-cards"]`)?.getAttribute("aria-pressed")).toBe("true");
+			read.mockRejectedValueOnce(new Error("the query was refused"));
+			settings.root.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.QUERY.LAYOUT}-table"]`)?.click();
+			await el.executeQuery();
+			await el.updateComplete;
+			await vi.waitFor(() => expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL)?.shadowRoot?.textContent).toContain("the query was refused"));
+			expect(control()?.getAttribute("aria-expanded")).toBe("true");
+			expect(settings.root.querySelector(`[data-testid="${SHU_TEST_IDS.QUERY.LAYOUT}-table"]`)?.getAttribute("aria-pressed")).toBe("true");
+		} finally {
+			el.remove();
+			settings.dispose();
+			services.teardown();
+		}
 	});
 });

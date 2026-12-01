@@ -62,7 +62,13 @@ export const ComboboxSchema = z.object({
 
 // --- Query view schema (for shu-graph-query component state) ---
 
-export const QueryViewSchema = z.object({ label: z.string().optional(), textQuery: z.string().optional(), sortBy: z.string().optional(), sortOrder: SortOrderSchema });
+export const QueryViewSchema = z.object({
+	label: z.string().optional(),
+	textQuery: z.string().optional(),
+	sortBy: z.string().optional(),
+	sortOrder: SortOrderSchema,
+	showControls: z.boolean(),
+});
 
 // --- Context patterns (for LLM / actions bar) ---
 

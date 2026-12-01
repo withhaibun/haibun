@@ -97,6 +97,7 @@ export const SHU_TEST_IDS = {
 	 *  `query-layout-{layout}`. */
 	QUERY: {
 		ROOT: "shu-query",
+		SETTINGS: "index-settings",
 		TABLE: "query-table",
 		FIRST_ROW: "query-row-first",
 		ROW: "query-row",
