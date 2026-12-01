@@ -9,10 +9,12 @@ import { ShuEntityColumn } from "./shu-entity-column.js";
 import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
 import { endPage } from "../adapters/page-held.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
 const observation = (subject: string, predicate: string, object: string): Record<string, unknown> =>
 	quadObservation(`${subject}.q`, 1, [{ subject, predicate, object, namedGraph: "Task", timestamp: 1 }]);
+const titleOf = (el: ShuEntityColumn): string | null | undefined => el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-title"]`)?.textContent;
 
 describe("shu-entity-column live refresh", () => {
 	let handle: TShuTestHandle;
@@ -35,16 +37,16 @@ describe("shu-entity-column live refresh", () => {
 
 	it("re-renders from the merged copy when an observation arrives for its open subject", async () => {
 		const el = await openSeeded();
-		expect(el.shadowRoot?.textContent).toContain("before");
+		expect(titleOf(el)).toBe("before");
 		handle.emit(observation("t1", "title", "after"));
 		await flush();
-		expect(el.shadowRoot?.textContent).toContain("after");
+		expect(titleOf(el)).toBe("after");
 	});
 
 	it("ignores observations for a different subject", async () => {
 		const el = await openSeeded();
 		handle.emit(observation("other", "title", "after"));
 		await flush();
-		expect(el.shadowRoot?.textContent).not.toContain("after");
+		expect(titleOf(el)).toBe("before");
 	});
 });

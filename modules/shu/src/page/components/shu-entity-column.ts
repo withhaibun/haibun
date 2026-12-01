@@ -186,7 +186,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.vocab-standard { color: var(--shu-accent); background: var(--shu-accent-soft); }
 		.vocab-haibun { color: var(--shu-fg-faded); }
 		.body-container { display: flex; flex-direction: column; flex: 1; min-height: var(--shu-body-min-h); }
-		.body-iframe { width: 100%; height: 100%; min-height: var(--shu-body-min-h); border: none; background: var(--shu-document-bg); }
+		.body-iframe { flex: 1; width: 100%; min-height: 0; border: none; background: var(--shu-document-bg); }
 		.body-refs { padding: var(--shu-space-2) 0; font-size: var(--shu-font-sm); }
 		.body-iframe.invertible { filter: invert(var(--shu-invert)) hue-rotate(calc(var(--shu-invert) * 180deg)); }
 		`,
