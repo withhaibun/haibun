@@ -375,6 +375,194 @@
 				}
 			}
 		},
+		"132017be7302d0cc": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/tests, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
+				"status": "passed",
+				"tookMs": 23500,
+				"digest": {
+					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
+					"e2e-tests/tests": "8c60b156ba11f9011a93ecc03701dc7dde82ae690de1b73d8e83a3efcee2f7d4",
+					"modules/cli/src": "29e4bd739341823ac0943d18b4a2811a392b8804946d952b8041b6e58d2e74f2",
+					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
+					"modules/core/src": "3231f6c7a53549a8f57de5b5e8b2dbe8ca027c6c164c4ed42ad36d9eda29eb65",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "072f9744236da0a21a3391fc93560fe4733d4d7d9188c933a08008a08c532492",
+					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
+					"modules/recorder/src": "3e8da166177b6ddfc78ca035e362db49f3ff50424de066bf22bd42f2b8717605",
+					"modules/shu/src": "4a808c4efef9287f2e5f710c82ec4da9ffdead2c167c6e7185c92e346393f708",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
+					"modules/web-accessibility-axe/src": "805d229d3d2411996fb72b1bb93fe142ce84cdf6670a17ad999c27a6fafe5126",
+					"modules/web-playwright/src": "798fafa21a2784079a646aaf7b481fa825c4a476ee6f2f48b842db975e188069",
+					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-server-hono/src": "edfffc6e87b9b3415553f09e0628d4982cc36f3537f291254ec80edc3820263b",
+					"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4"
+				}
+			},
+			"features": {
+				"/features/a11y-fail.feature": {
+					"text": "/features/a11y-fail",
+					"status": "passed",
+					"tookMs": 1200,
+					"steps": 13
+				},
+				"/features/a11y-pass.feature": {
+					"text": "/features/a11y-pass",
+					"status": "passed",
+					"tookMs": 600,
+					"steps": 13
+				},
+				"/features/after-every.feature": {
+					"text": "/features/after-every",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 8
+				},
+				"/features/auth-basic.feature": {
+					"text": "/features/auth-basic",
+					"status": "passed",
+					"tookMs": 800,
+					"steps": 63
+				},
+				"/features/auth-bearer.feature": {
+					"text": "/features/auth-bearer",
+					"status": "passed",
+					"tookMs": 600,
+					"steps": 91
+				},
+				"/features/auth-form.feature": {
+					"text": "/features/auth-form",
+					"status": "passed",
+					"tookMs": 1000,
+					"steps": 30
+				},
+				"/features/claims.feature": {
+					"text": "/features/claims",
+					"status": "passed",
+					"tookMs": 500,
+					"steps": 4
+				},
+				"/features/counter.feature": {
+					"text": "/features/counter",
+					"status": "passed",
+					"tookMs": 1700,
+					"steps": 23
+				},
+				"/features/counter.feature.ts": {
+					"text": "Counts feature",
+					"status": "passed",
+					"tookMs": 1200,
+					"steps": 23
+				},
+				"/features/counts.feature.ts": {
+					"text": "Counts feature",
+					"status": "passed",
+					"tookMs": 600,
+					"steps": 22
+				},
+				"/features/elements.feature": {
+					"text": "/features/elements",
+					"status": "passed",
+					"tookMs": 700,
+					"steps": 15
+				},
+				"/features/executor-rpc.feature.ts": {
+					"text": "Executor RPC dispatch",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 8
+				},
+				"/features/feature-variables.feature": {
+					"text": "/features/feature-variables",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 19
+				},
+				"/features/if-set.feature": {
+					"text": "/features/if-set",
+					"status": "passed",
+					"tookMs": 100,
+					"steps": 13
+				},
+				"/features/not.feature": {
+					"text": "/features/not",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 14
+				},
+				"/features/once.feature.ts": {
+					"text": "A group of features runs once per state of what it depends on",
+					"status": "passed",
+					"tookMs": 2300,
+					"steps": 20
+				},
+				"/features/page-visits.feature.ts": {
+					"text": "Visit pages",
+					"status": "passed",
+					"tookMs": 1600,
+					"steps": 75
+				},
+				"/features/popup.feature": {
+					"text": "/features/popup",
+					"status": "passed",
+					"tookMs": 700,
+					"steps": 16
+				},
+				"/features/qrcode.feature": {
+					"text": "/features/qrcode",
+					"status": "passed",
+					"tookMs": 2600,
+					"steps": 22
+				},
+				"/features/recurse.feature": {
+					"text": "/features/recurse",
+					"status": "passed",
+					"tookMs": 0,
+					"steps": 6
+				},
+				"/features/run-policy-refusals.feature.ts": {
+					"text": "A run refuses a run policy its config doesn't allow",
+					"status": "passed",
+					"tookMs": 2200,
+					"steps": 16
+				},
+				"/features/trauma_center.feature": {
+					"text": "/features/trauma_center",
+					"status": "passed",
+					"tookMs": 900,
+					"steps": 93
+				},
+				"/features/upload-verify.feature": {
+					"text": "/features/upload-verify",
+					"status": "passed",
+					"tookMs": 500,
+					"steps": 23
+				},
+				"/features/visited-pages.feature": {
+					"text": "/features/visited-pages",
+					"status": "passed",
+					"tookMs": 1100,
+					"steps": 42
+				},
+				"/features/workflow.feature.ts": {
+					"text": "workflow",
+					"status": "passed",
+					"tookMs": 400,
+					"steps": 64
+				},
+				"/features/xss.feature": {
+					"text": "/features/xss",
+					"status": "passed",
+					"tookMs": 500,
+					"steps": 13
+				}
+			}
+		},
 		"1dfe9fa07d60bd59": {
 			"filter": "",
 			"actuality": {

@@ -55,7 +55,7 @@
 			"actuality": {
 				"text": "e2e-tests/once",
 				"status": "passed",
-				"tookMs": 0
+				"tookMs": 100
 			},
 			"features": {
 				"/features/once.feature": {
@@ -93,7 +93,7 @@
 				"/features/once.feature": {
 					"text": "/features/once",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"steps": 1
 				}
 			}
