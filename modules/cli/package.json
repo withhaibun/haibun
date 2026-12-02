@@ -8,7 +8,7 @@
 		"haibun-merge-actualities": "bin/haibun-merge-actualities.js"
 	},
 	"main": "build/cli.js",
-	"files": ["bin/**", "build/**", "config.base.json", "waypoints/**"],
+	"files": ["bin/**", "build/**", "config.base.json", "*.schema.json", "waypoints/**"],
 	"exports": {
 		".": "./build/cli.js",
 		"./config.base.json": "./config.base.json",

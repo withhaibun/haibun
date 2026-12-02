@@ -9,6 +9,7 @@ import {
 	NO_ALLOWANCE,
 	PROSE_RULE_IDS,
 	PROSE_RULES,
+	ProseAllowanceSchema,
 	proseOf,
 	proseViolations,
 	type TAllowance,
@@ -573,7 +574,8 @@ describe("allowance", () => {
 
 	it("checks an allowance for entries, each with a file, a rule, the text and a reason, and for persons, each a name", () => {
 		const entry = { file: "a.md", rule: EM_DASH, text: "x", reason: "y" };
-		expect(allowanceFrom({ entries: [entry], persons: ["Wren"] }, "allowed.json")).toEqual({ entries: [entry], persons: ["Wren"] });
+		expect(allowanceFrom({ $schema: "./schema.json", entries: [entry], persons: ["Wren"] }, "allowed.json")).toEqual({ entries: [entry], persons: ["Wren"] });
+		expect(() => allowanceFrom({ $schema: 7, entries: [], persons: [] }, "allowed.json")).toThrow(/schema path/);
 		expect(() => allowanceFrom({ entries: [{ ...entry, rule: "other" }], persons: [] }, "allowed.json")).toThrow(/entry 0/);
 		expect(() => allowanceFrom({ entries: [{ ...entry, text: "" }], persons: [] }, "allowed.json")).toThrow(/entry 0/);
 		expect(() => allowanceFrom({ entries: [{ ...entry, extra: 1 }], persons: [] }, "allowed.json")).toThrow(/entry 0/);
@@ -626,5 +628,10 @@ describe("proseViolations", () => {
 		const allowance = (text: string): TAllowance => ({ ...NO_ALLOWANCE, entries: [{ file: "docs/a.md", rule: EM_DASH, text, reason: "The sample shows an allowed dash." }] });
 		expect(proseViolations([root], { allowance: allowance(DASH_SAMPLE) })).toEqual([]);
 		expect(() => proseViolations([root], { allowance: allowance("c—d") })).toThrow(/doesn't match a violation/);
+	});
+
+	it("matches haibun-core-prose-allowed.schema.json, so an editor checks a prose allowance file as allowanceFrom reads it", async () => {
+		const schema = `${JSON.stringify(ProseAllowanceSchema.toJSONSchema({ target: "draft-2020-12" }), null, 2)}\n`;
+		await expect(schema).toMatchFileSnapshot("../../../haibun-core-prose-allowed.schema.json");
 	});
 });

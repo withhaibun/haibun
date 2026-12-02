@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it, vitest } from "vitest";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { fileSystem } from "../adapters/processes.js";
+import { SuiteSchema } from "../domains/suite.js";
 import type { TSuite } from "../ports.js";
 import { runSuite, suiteConfigFiles, suiteConfigs } from "./suite.js";
 
@@ -178,5 +179,10 @@ describe("a suite", () => {
 		expect(info).toHaveBeenCalledWith('["tests","profile/config-reopened.json"]');
 		expect(ran).toEqual([]);
 		info.mockRestore();
+	});
+
+	it("matches haibun-cli-suite.schema.json, so an editor checks a suite file as suiteConfigs reads it", async () => {
+		const schema = `${JSON.stringify(SuiteSchema.toJSONSchema({ target: "draft-2020-12" }), null, 2)}\n`;
+		await expect(schema).toMatchFileSnapshot("../../haibun-cli-suite.schema.json");
 	});
 });

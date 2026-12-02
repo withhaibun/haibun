@@ -13,6 +13,7 @@ export type TStepperEntry = z.infer<typeof StepperEntrySchema>;
 
 export const SpeclSchema = zr.looseObject({
 	$schema: zr.string().optional(),
+	description: zr.string().optional(),
 	/** The config this config extends, by its path from this config or by a package's export, such as
 	 *  `@haibun/cli/config.base.json`: it adds its steppers, options, module options, parameters and `dependsOn` paths to the
 	 *  base's. A stepper the base lists isn't listed again here, and a key this config states replaces the base's. */

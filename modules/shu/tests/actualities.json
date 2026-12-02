@@ -1,4 +1,5 @@
 {
+	"$schema": "../../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
 	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
 		"0f4abb40d6b8cdd0": {
 			"filter": "monitor",

@@ -1,4 +1,5 @@
 {
+	"$schema": "../node_modules/@haibun/core/haibun-core-specl.schema.json",
 	"description": "The steps of a deployment served over MCP. A run of it runs the feature that responds to an MCP client; config-serving.json serves them and stays.",
 	"filter": ["mcp-client"],
 	"steppers": [

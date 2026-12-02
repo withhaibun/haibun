@@ -76,7 +76,7 @@
 	"bin": {
 		"haibun-commit-summary": "bin/commit-summary.js"
 	},
-	"files": ["bin/**", "build/**", "haibun-core-specl.schema.json", "waypoints/**"],
+	"files": ["bin/**", "build/**", "*.schema.json", "waypoints/**"],
 	"scripts": {
 		"test": "vitest run",
 		"coverage": "vitest --coverage",

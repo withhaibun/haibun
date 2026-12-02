@@ -6,11 +6,16 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { expect } from "vitest";
+import * as z from "zod";
+import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../adapters/schema-href.js";
 
 /** Findings by the file that holds them, each finding with its count. */
 export type TFindings = Record<string, Record<string, number>>;
 /** One finding in a file, at the line it starts on where it has one. */
 export type TFound = { file: string; finding: string; line?: number };
+
+/** The JSON schema of a baseline file: an optional `$schema` string beside each file's positive integer finding counts. */
+export const BaselineFileSchema = z.object({ [SCHEMA_KEY]: z.string().optional() }).catchall(z.record(z.string(), z.number().int().positive()));
 
 /** How long a rule test that reads every source of the repository may take: a read of thousands of files, longer under a
  *  parallel run than a unit test's default. */
@@ -65,22 +70,19 @@ function sorted(findings: TFindings): TFindings {
 	);
 }
 
-function isFindings(value: unknown): value is TFindings {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-	return Object.values(value).every(
-		(counts) =>
-			typeof counts === "object" &&
-			counts !== null &&
-			!Array.isArray(counts) &&
-			Object.values(counts).every((count) => typeof count === "number" && Number.isInteger(count) && count > 0),
+function readBaselineRecord(baselineFile: string): { findings: TFindings; schema?: string } {
+	const parsed = BaselineFileSchema.safeParse(JSON.parse(readFileSync(baselineFile, "utf-8")));
+	if (!parsed.success) throw new Error(`${baselineFile} doesn't hold findings by file, each finding with a positive whole count`);
+	const schema = typeof parsed.data.$schema === "string" ? parsed.data.$schema : undefined;
+	const entries = Object.entries(parsed.data).filter(
+		(entry): entry is [string, Record<string, number>] => entry[0] !== SCHEMA_KEY && typeof entry[1] === "object" && entry[1] !== null && !Array.isArray(entry[1]),
 	);
+	return { findings: Object.fromEntries(entries), schema };
 }
 
 /** The findings a baseline file records. */
 export function readBaseline(baselineFile: string): TFindings {
-	const recorded: unknown = JSON.parse(readFileSync(baselineFile, "utf-8"));
-	if (!isFindings(recorded)) throw new Error(`${baselineFile} doesn't hold findings by file, each finding with a positive whole count`);
-	return recorded;
+	return readBaselineRecord(baselineFile).findings;
 }
 
 /** Fails where a count exceeds its record in the baseline file, and otherwise holds the file as a file snapshot of the counts: a lower
@@ -89,14 +91,16 @@ export async function expectWithinBaseline(check: TBaselineCheck): Promise<void>
 	const { baselineFile, testFile, fix, scopedFiles } = check;
 	const sites = "found" in check ? check.found : [];
 	const findings = "found" in check ? countFindings(check.found) : check.findings;
-	const exceeding = existsSync(baselineFile) ? differences(findings, readBaseline(baselineFile), "exceeds") : [];
+	const previous = existsSync(baselineFile) ? readBaselineRecord(baselineFile) : undefined;
+	const exceeding = previous === undefined ? [] : differences(findings, previous.findings, "exceeds");
 	if (exceeding.length > 0)
 		throw new Error([`These counts exceed what ${baselineFile} records. Fix each: ${fix}.`, ...exceeding.flatMap((over) => exceedingLines(over, sites))].join("\n"));
 	if (scopedFiles !== undefined) return;
-	await expect(
-		`${JSON.stringify(sorted(findings), null, "\t")}\n`,
-		`the counts are lower than ${baselineFile} records: write them with ${lowerCommand(testFile)}`,
-	).toMatchFileSnapshot(baselineFile);
+	const schema = schemaHrefFor(baselineFile, SCHEMA_PACKAGES.core, CORE_SCHEMAS.baseline) ?? previous?.schema;
+	const written = schema === undefined ? sorted(findings) : { [SCHEMA_KEY]: schema, ...sorted(findings) };
+	await expect(`${JSON.stringify(written, null, "\t")}\n`, `the counts are lower than ${baselineFile} records: write them with ${lowerCommand(testFile)}`).toMatchFileSnapshot(
+		baselineFile,
+	);
 }
 
 /** Findings counted by file, from each finding's file and name. */

@@ -4,12 +4,20 @@
  */
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import * as z from "zod";
 import { listedFiles } from "../adapters/listed-files.js";
+import { SCHEMA_KEY } from "../adapters/schema-href.js";
 import { isProseFile, proseBlocks, type TProseBlock, type TProseKind } from "./prose-sources.js";
 
 export type { TProseKind } from "./prose-sources.js";
 export const PROSE_RULE_IDS = ["anthropomorphic", "relation-verb", "the-run", "banned-word", "em-dash", "first-person", "negated-noun", "terminal-preposition"] as const;
 export type TProseRuleId = (typeof PROSE_RULE_IDS)[number];
+/** The JSON schema of a `prose.allowed.json` allowance file. */
+export const ProseAllowanceSchema = z.object({
+	[SCHEMA_KEY]: z.string().optional(),
+	persons: z.array(z.string().min(1)),
+	entries: z.array(z.object({ file: z.string().min(1), rule: z.enum(PROSE_RULE_IDS), text: z.string().min(1), reason: z.string().min(1) })),
+});
 /** A line of prose, with the number of the source line where it starts. */
 export type TProseSegment = { line: number; text: string; kind: TProseKind };
 /** A violation a file holds on purpose: the file by its path from the repository root, the rule, text of the segment that contains the match, and why. */
@@ -928,7 +936,7 @@ export function violationsIn(path: string, text: string, allowance: TAllowance =
 }
 
 const ALLOWED_KEYS = ["file", "rule", "text", "reason"];
-const ALLOWANCE_KEYS = ["entries", "persons"];
+const ALLOWANCE_KEYS = [SCHEMA_KEY, "entries", "persons"];
 
 function isAllowed(entry: unknown): entry is TAllowed {
 	if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return false;
@@ -951,8 +959,10 @@ export function allowanceFrom(value: unknown, source: string): TAllowance {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`${source} isn't an object holding "entries" and "persons"`);
 	const fields: Record<string, unknown> = { ...value };
 	const { entries, persons } = fields;
+	const schema = fields[SCHEMA_KEY];
 	const unknownKeys = Object.keys(fields).filter((key) => !ALLOWANCE_KEYS.includes(key));
 	if (unknownKeys.length > 0) throw new Error(`${source} holds ${unknownKeys.join(", ")}, which isn't one of ${ALLOWANCE_KEYS.join(", ")}`);
+	if (schema !== undefined && typeof schema !== "string") throw new Error(`${source} "${SCHEMA_KEY}" isn't a schema path string`);
 	if (!Array.isArray(entries)) throw new Error(`${source} "entries" isn't an array of allowed entries`);
 	if (!Array.isArray(persons) || !persons.every((person): person is string => typeof person === "string" && person !== ""))
 		throw new Error(`${source} "persons" isn't an array of names`);

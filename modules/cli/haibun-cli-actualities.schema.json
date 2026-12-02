@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": {
+    "type": "object",
+    "propertyNames": {
+      "type": "string"
+    },
+    "additionalProperties": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "string"
+        },
+        "actuality": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "called": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "running",
+                "passed",
+                "failed",
+                "stopped",
+                "interrupted",
+                "untested"
+              ]
+            },
+            "error": {
+              "type": "string"
+            },
+            "tookMs": {
+              "type": "number"
+            },
+            "dispatch": {
+              "type": "object",
+              "properties": {
+                "via": {
+                  "type": "string",
+                  "enum": [
+                    "local",
+                    "remote"
+                  ]
+                },
+                "on": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "via"
+              ],
+              "additionalProperties": false
+            },
+            "action": {
+              "type": "object",
+              "properties": {
+                "presented": {
+                  "type": "string",
+                  "pattern": "^(\\*|[A-Za-z][\\w.-]*(:[\\w.-]*)?\\*?)$"
+                },
+                "allowed": {
+                  "type": "string",
+                  "pattern": "^(\\*|[A-Za-z][\\w.-]*(:[\\w.-]*)?\\*?)$"
+                },
+                "holder": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            "contract": {
+              "type": "string",
+              "enum": [
+                "holds",
+                "refused"
+              ]
+            },
+            "digest": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "text",
+            "status",
+            "tookMs"
+          ],
+          "additionalProperties": false
+        },
+        "features": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "called": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "passed",
+                  "failed",
+                  "stopped",
+                  "interrupted",
+                  "untested"
+                ]
+              },
+              "error": {
+                "type": "string"
+              },
+              "tookMs": {
+                "type": "number"
+              },
+              "dispatch": {
+                "type": "object",
+                "properties": {
+                  "via": {
+                    "type": "string",
+                    "enum": [
+                      "local",
+                      "remote"
+                    ]
+                  },
+                  "on": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "via"
+                ],
+                "additionalProperties": false
+              },
+              "action": {
+                "type": "object",
+                "properties": {
+                  "presented": {
+                    "type": "string",
+                    "pattern": "^(\\*|[A-Za-z][\\w.-]*(:[\\w.-]*)?\\*?)$"
+                  },
+                  "allowed": {
+                    "type": "string",
+                    "pattern": "^(\\*|[A-Za-z][\\w.-]*(:[\\w.-]*)?\\*?)$"
+                  },
+                  "holder": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "contract": {
+                "type": "string",
+                "enum": [
+                  "holds",
+                  "refused"
+                ]
+              },
+              "digest": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "steps": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "text",
+              "status",
+              "tookMs",
+              "steps"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "filter",
+        "actuality",
+        "features"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -5,6 +5,9 @@
     "$schema": {
       "type": "string"
     },
+    "description": {
+      "type": "string"
+    },
     "extends": {
       "type": "string"
     },

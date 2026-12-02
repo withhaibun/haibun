@@ -1,7 +1,10 @@
 {
+	"$schema": "./node_modules/@haibun/core/haibun-core-specl.schema.json",
 	"extends": "@haibun/cli/config.base.json",
 	"description": "The steppers of the examples in the repository's AGENTS.md, which runs as a feature, and the variable its examples read from the environment.",
 	"bases": ["AGENTS.md"],
-	"options": { "ENV": "fromenv=envvalue" },
+	"options": {
+		"ENV": "fromenv=envvalue"
+	},
 	"steppers": ["wayfare-stepper", "@haibun/web-playwright/web-playwright", "@haibun/storage-fs/storage-fs", "console-monitor-stepper"]
 }

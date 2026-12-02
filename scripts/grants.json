@@ -1,1 +1,3 @@
-{}
+{
+	"$schema": "../node_modules/@haibun/core/haibun-core-grants.schema.json"
+}

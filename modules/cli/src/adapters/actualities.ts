@@ -25,6 +25,7 @@ import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-p
 import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { DigestSchema, DigestTextSchema, FEATURE_SOURCE, sha256, type TDigest } from "@haibun/core/lib/domains/digest.js";
+import { CLI_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "@haibun/core/lib/adapters/schema-href.js";
 import type { TEvidence, TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { shouldProcess } from "@haibun/core/lib/actuality/adapters/feature-files.js";
 
@@ -44,6 +45,8 @@ type TActualityEntry = z.infer<typeof ActualityEntrySchema>;
  *  hardware takes other durations, and a comparison across machines reports a difference a change didn't cause. */
 const ActualityFileSchema = z.record(z.string(), z.record(z.string(), ActualityEntrySchema));
 type TActualityFile = z.infer<typeof ActualityFileSchema>;
+/** The JSON schema of a committed `actualities.json` file, holding an optional `$schema` beside each machine's entries. */
+export const ActualityFileWithSchema = z.object({ [SCHEMA_KEY]: z.string().optional() }).catchall(z.record(z.string(), ActualityEntrySchema));
 
 /** Returns a key for the class of this machine: its platform, its architecture, its core count and its processor model.
  *  The key describes the hardware and doesn't name the host or the user. */
@@ -122,24 +125,32 @@ export async function verificationOf(c: TActualityConditions): Promise<TVerifica
 	return { file, machine, conditions, filter, digest, bases, sources: sources.digests };
 }
 
+function readActualitiesRecord(file: string): { actualities: TActualityFile; schema?: string } {
+	if (!nodeFS.existsSync(file) || nodeFS.statSync(file).size === 0) return { actualities: {} };
+	const parsed = ActualityFileWithSchema.safeParse(JSON.parse(nodeFS.readFileSync(file, "utf-8")));
+	if (!parsed.success) throw new Error(`${file} doesn't hold actualities by machine and conditions: ${z.prettifyError(parsed.error)}. Restore it from git or remove it.`);
+	const schema = typeof parsed.data.$schema === "string" ? parsed.data.$schema : undefined;
+	const machines = Object.entries(parsed.data).filter(
+		(entry): entry is [string, TActualityFile[string]] => entry[0] !== SCHEMA_KEY && typeof entry[1] === "object" && entry[1] !== null && !Array.isArray(entry[1]),
+	);
+	return { actualities: Object.fromEntries(machines), schema };
+}
+
 /** Reads the actualities file, or an empty record where the file doesn't exist or is empty, as git states the base of a file
  *  both sides added. Throws where it doesn't parse, since replacing it would lose the actualities of every machine it records. */
-function readActualities(file: string): TActualityFile {
-	if (!nodeFS.existsSync(file) || nodeFS.statSync(file).size === 0) return {};
-	const parsed = ActualityFileSchema.safeParse(JSON.parse(nodeFS.readFileSync(file, "utf-8")));
-	if (!parsed.success) throw new Error(`${file} doesn't hold actualities by machine and conditions: ${z.prettifyError(parsed.error)}. Restore it from git or remove it.`);
-	return parsed.data;
-}
+const readActualities = (file: string): TActualityFile => readActualitiesRecord(file).actualities;
 
 /** Writes the actualities file with its machines and conditions in sorted order, so the file changes only when an entry
  *  changes. It writes the file beside itself and renames it over the file, so a run that reads it while another run of the
  *  group writes it reads the whole file, as it was before or after, and a write that stops partway leaves it as it was. */
-function writeActualities(file: string, actualities: TActualityFile): void {
+function writeActualities(file: string, actualities: TActualityFile, schema: string | undefined): void {
 	const sorted = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 	// The file is parsed as it is written, as it is when it is read, so it holds only what its schema states.
 	const written = ActualityFileSchema.parse(actualities);
+	const machines = Object.fromEntries(Object.entries(written).map(([machine, entries]) => [machine, sorted(entries)]));
+	const payload = schema === undefined ? sorted(machines) : { [SCHEMA_KEY]: schema, ...sorted(machines) };
 	const beside = `${file}.${process.pid}`;
-	nodeFS.writeFileSync(beside, `${JSON.stringify(sorted(Object.fromEntries(Object.entries(written).map(([machine, entries]) => [machine, sorted(entries)]))), null, "\t")}\n`);
+	nodeFS.writeFileSync(beside, `${JSON.stringify(payload, null, "\t")}\n`);
 	nodeFS.renameSync(beside, file);
 }
 
@@ -218,7 +229,11 @@ export function recordActuality(v: TVerification, result: TExecutorResult, level
 	const entry = entryOf(v, result, levels);
 	const last = actualities[v.machine]?.[v.conditions]?.features;
 	const features = last === undefined ? entry.features : withLeft(last, entry.features, left);
-	writeActualities(v.file, { ...actualities, [v.machine]: { ...actualities[v.machine], [v.conditions]: { ...entry, features } } });
+	writeActualities(
+		v.file,
+		{ ...actualities, [v.machine]: { ...actualities[v.machine], [v.conditions]: { ...entry, features } } },
+		schemaHrefFor(v.file, SCHEMA_PACKAGES.cli, CLI_SCHEMAS.actualities),
+	);
 }
 
 /** The lines of the features an actuality ran, with the last line of each feature in `left`, in the order `last` held them and then the
@@ -249,9 +264,12 @@ export function mergeActualities(base: TActualityFile, current: TActualityFile, 
 }
 
 /** Merges the three actualities files git passes a merge driver: the base, the current branch's and the other branch's. Writes the
- *  merge over the current branch's file, which git reads as the result. */
+ *  merge over the current branch's file, which git reads as the result, preserving the `$schema` the merged files already state
+ *  because git passes temporary paths rather than the file's real path in the repository. */
 export function mergeActualityFiles(base: string, current: string, other: string): void {
-	writeActualities(current, mergeActualities(readActualities(base), readActualities(current), readActualities(other)));
+	const [held, kept, taken] = [readActualitiesRecord(base), readActualitiesRecord(current), readActualitiesRecord(other)];
+	const schema = kept.schema ?? taken.schema ?? held.schema;
+	writeActualities(current, mergeActualities(held.actualities, kept.actualities, taken.actualities), schema);
 }
 
 /** Clears the digests of each actuality that `held` selects, so it isn't evidence about a state, and keeps its durations. */
@@ -259,7 +277,7 @@ function forgetWhere(file: string, held: (machine: string, conditions: string, e
 	const actualities = readActualities(file);
 	for (const [machine, entries] of Object.entries(actualities))
 		for (const [conditions, entry] of Object.entries(entries)) if (held(machine, conditions, entry)) delete entry.actuality.digest;
-	if (Object.keys(actualities).length > 0) writeActualities(file, actualities);
+	if (Object.keys(actualities).length > 0) writeActualities(file, actualities, schemaHrefFor(file, SCHEMA_PACKAGES.cli, CLI_SCHEMAS.actualities));
 }
 
 /** Clears the digests of an actuality under these conditions on this machine. An actuality that didn't reach its features

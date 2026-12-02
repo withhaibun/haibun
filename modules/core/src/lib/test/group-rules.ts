@@ -8,13 +8,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import ts from "typescript";
-import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import * as z from "zod";
 import { itemAt } from "../domains/item-at.js";
 import type { TFound } from "./baseline.js";
 import { namesWorkspacePackage, resolvedSource, TEST_MODULE, type TPackages } from "./repository-files.js";
 import { ACTUALITIES_FILE, ACTUALITIES_MERGE_DRIVER } from "../adapters/dependency-state.js";
 import { gitEnv } from "../adapters/listed-files.js";
+import { CLI_SCHEMAS, CORE_SCHEMAS, LOGIC_SCHEMAS, SCHEMA_KEY } from "../adapters/schema-href.js";
 
 /** An option of haibun that a script assigns before a command, which a config states instead. */
 const OPTION_ASSIGNMENT = /\bHAIBUN_[A-Z0-9_]+(?==)/g;
@@ -77,9 +78,9 @@ export function linksAndParentPaths(repository: string): TFound[] {
 		.filter((line) => line.startsWith(`${LINK_MODE} `))
 		.map((line) => ({ file: itemAt(line.split("\t"), 1), finding: "is a symbolic link, which a checkout elsewhere doesn't resolve" }));
 	const configs = trackedFiles(repository, ":(glob)**/config*.json").flatMap((file) => {
-		const text = readFileSync(join(repository, file), "utf-8");
-		if (!ConfigSchema.safeParse(JSON.parse(text)).success) return [];
-		return [...text.matchAll(PARENT_PATH)].map((m) => ({ file, finding: `names ${itemAt(m, 1)}, a parent path` }));
+		const parsed: unknown = JSON.parse(readFileSync(join(repository, file), "utf-8"));
+		if (!ConfigSchema.safeParse(parsed).success) return [];
+		return [...JSON.stringify(withoutTopSchema(parsed)).matchAll(PARENT_PATH)].map((m) => ({ file, finding: `names ${itemAt(m, 1)}, a parent path` }));
 	});
 	const scripts = trackedFiles(repository, "*package.json").flatMap((file) =>
 		Object.entries(PackageScriptsSchema.parse(JSON.parse(readFileSync(join(repository, file), "utf-8"))).scripts ?? {}).flatMap(([name, script]) => [
@@ -118,6 +119,12 @@ const throughLink = (repository: string, at: string): boolean =>
 		return existsSync(prefix) && lstatSync(prefix).isSymbolicLink();
 	});
 
+/** Returns `value` without a top-level `$schema` key, so relative `$schema` references aren't read as runtime paths. */
+function withoutTopSchema(value: unknown): unknown {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+	return Object.fromEntries(Object.entries(value).filter(([key]) => key !== SCHEMA_KEY));
+}
+
 /** Each string of a JSON value, however deeply it nests. */
 const stringsOf = (value: unknown): string[] => (typeof value === "string" ? [value] : typeof value === "object" && value !== null ? Object.values(value).flatMap(stringsOf) : []);
 
@@ -138,7 +145,7 @@ function pathsOutOfRepository(repository: string): TFound[] {
 		...CODE_FILES.flatMap((pattern) => trackedFiles(repository, pattern)).flatMap((file) =>
 			[...readFileSync(join(repository, file), "utf-8").matchAll(IMPORT_SPECIFIER)].map((m) => ({ file, path: itemAt(m, 1), verb: "imports" })),
 		),
-		...trackedFiles(repository, JSON_FILE).flatMap((file) => stringsOf(jsonOf(repository, file)).map((path) => ({ file, path, verb: "names" }))),
+		...trackedFiles(repository, JSON_FILE).flatMap((file) => stringsOf(withoutTopSchema(jsonOf(repository, file))).map((path) => ({ file, path, verb: "names" }))),
 	]
 		.filter(({ path }) => RELATIVE_PATH.test(path))
 		.map((found) => ({ ...found, at: relative(repository, resolve(repository, dirname(found.file), found.path.replace(WILDCARD, ""))) }));
@@ -238,4 +245,51 @@ export function brokenPaths(repository: string, documents: readonly string[], pa
 			.map((specifier) => ({ file: document, finding: `imports ${specifier}, which its package doesn't export` }));
 		return [...absent, ...unexported];
 	});
+}
+
+const SUITE_FILE = "e2e.json";
+const SUITE_CONFIGS_KEY = "configs";
+const LOCAL_SCHEMA_DIR = "schemas/";
+const STEP_GRAPH_BASELINE = /(?:^|\/)(?:core-)?step-graph\.baseline\.json$/;
+const GOVERNANCE_SCHEMAS: readonly [string, string][] = [
+	["scripts/required-actions.json", CORE_SCHEMAS.requiredActions],
+	["scripts/grants.json", CORE_SCHEMAS.grants],
+	["scripts/prose.allowed.json", CORE_SCHEMAS.proseAllowed],
+];
+
+/** Checks that every tracked haibun JSON file in `repository` states a `$schema` resolving to its generated JSON schema. */
+export function jsonSchemaFindings(repository: string): TFound[] {
+	const tracked = new Set(trackedFiles(repository, "."));
+	const pairs: { file: string; expected: string; allowLocalSchema?: boolean }[] = [];
+	for (const file of trackedFiles(repository, ":(glob)**/config*.json")) {
+		if (ConfigSchema.safeParse(jsonOf(repository, file)).success) pairs.push({ file, expected: CORE_SCHEMAS.specl, allowLocalSchema: true });
+	}
+	for (const file of trackedFiles(repository, JSON_FILE)) {
+		if (file === SUITE_FILE || (!file.endsWith(".schema.json") && hasArrayField(jsonOf(repository, file), SUITE_CONFIGS_KEY))) {
+			pairs.push({ file, expected: CLI_SCHEMAS.suite });
+		}
+	}
+	for (const file of new Set([...trackedFiles(repository, ACTUALITIES_FILE), ...trackedFiles(repository, `:(glob)**/${ACTUALITIES_FILE}`)])) {
+		pairs.push({ file, expected: CLI_SCHEMAS.actualities });
+	}
+	for (const file of trackedFiles(repository, BASELINE)) {
+		pairs.push({ file, expected: STEP_GRAPH_BASELINE.test(file) ? LOGIC_SCHEMAS.stepGraphBaseline : CORE_SCHEMAS.baseline });
+	}
+	for (const [file, expected] of GOVERNANCE_SCHEMAS) {
+		if (tracked.has(file)) pairs.push({ file, expected });
+	}
+	return pairs.flatMap(({ file, expected, allowLocalSchema }): TFound[] => {
+		const parsed = jsonOf(repository, file);
+		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return [{ file, finding: `lacks ${SCHEMA_KEY} pointing to ${expected}` }];
+		const schema = Reflect.get(parsed, SCHEMA_KEY);
+		if (typeof schema !== "string" || schema === "") return [{ file, finding: `lacks ${SCHEMA_KEY} pointing to ${expected}` }];
+		const resolved = resolve(repository, dirname(file), schema);
+		if (!existsSync(resolved)) return [{ file, finding: `names ${SCHEMA_KEY} ${schema}, which doesn't exist on disk` }];
+		const local = allowLocalSchema === true && schema.startsWith(LOCAL_SCHEMA_DIR);
+		return local || basename(resolved) === expected ? [] : [{ file, finding: `names ${SCHEMA_KEY} ${schema} instead of ${expected}` }];
+	});
+}
+
+function hasArrayField(value: unknown, field: string): boolean {
+	return typeof value === "object" && value !== null && !Array.isArray(value) && Array.isArray(Reflect.get(value, field));
 }

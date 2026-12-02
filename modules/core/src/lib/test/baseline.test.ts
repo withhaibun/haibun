@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { countFindings, expectWithinBaseline, type TFound } from "./baseline.js";
+import { BaselineFileSchema, countFindings, expectWithinBaseline, type TFound } from "./baseline.js";
 
 const TEST_FILE = "scripts/rule.test.ts";
 const FIX = "fix the finding";
@@ -51,5 +51,17 @@ describe("findings held to a baseline", () => {
 	it("reject a baseline that doesn't hold positive whole counts by file", async () => {
 		record({ "a.ts": { [UNPOSITIONED]: 0 } });
 		await expect(check(FOUND)).rejects.toThrow(/doesn't hold findings by file/);
+	});
+
+	it("accept a top-level $schema string and reject a $schema that isn't a string", async () => {
+		record({ $schema: "./haibun-core-baseline.schema.json", ...RECORDED });
+		await expect(check(FOUND)).resolves.toBeUndefined();
+		record({ $schema: 7, ...RECORDED });
+		await expect(check(FOUND)).rejects.toThrow(/doesn't hold findings by file/);
+	});
+
+	it("matches haibun-core-baseline.schema.json, so an editor checks a baseline file as readBaseline reads it", async () => {
+		const schema = `${JSON.stringify(BaselineFileSchema.toJSONSchema({ target: "draft-2020-12" }), null, 2)}\n`;
+		await expect(schema).toMatchFileSnapshot("../../../haibun-core-baseline.schema.json");
 	});
 });

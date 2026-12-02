@@ -1,31 +1,32 @@
 {
+	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
 		"0bb2985c1ccf702e": {
 			"filter": "",
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 500,
+				"tookMs": 700,
 				"digest": {
-					"e2e-tests/capability": "d9f5ce18c4ad5566f82115d371c6d197006fbcdbc1b3dae6e27a850ae97c4af7",
+					"e2e-tests/capability": "99716ec7274e70cc355857d9840770386ba172817a788b1d2e7af6641901abe5",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
-					"modules/cli/src": "5f79b7774660f7021ef33247e00c0d52f2976ba1d41a124525bedc8189d82834",
+					"modules/cli/src": "dfc8ab6708205d120a4baa3da0d8599b88b230e5eb54fb391edf5389fd445320",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "8779c20548fd20330ddf72d985eb7f8d9f9e35b3167eddc58819c86590b15fd4",
+					"modules/core/src": "f650cbd7ec1a774e038bd20bd76a93c8f6cacfc4c1e9e046709c2e2d33b952b5",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "072f9744236da0a21a3391fc93560fe4733d4d7d9188c933a08008a08c532492",
-					"modules/monitor-otel/src": "f89deaa23c9661eecbdcf5b20e5ecfa2728559ba6dcf9d862fd0c908e75b7b46",
+					"modules/logic/src": "1af3a7d7a281922a327fe292043f3e8ab83d2baa461406cb09ff2e22407681c6",
+					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/out-junit/src": "9da006ef45f24c87e9a9be65535eb5b0d07a5b8e7bcd6fe0d00d0aea5d18efc7",
-					"modules/recorder/src": "3e8da166177b6ddfc78ca035e362db49f3ff50424de066bf22bd42f2b8717605",
-					"modules/shu/src": "1c32d7849c02c41bde6effa645d024c7cad2e8fdc48ea764da5280a61e839329",
-					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
-					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/out-junit/src": "8ac17fc424c995caf827fee4b361c406e51a9c3c593400660fe79c6d40e5012f",
+					"modules/recorder/src": "6373a381a97eb743ca4acb53f7bb9d6e2a0c826384c1df518f327923378a9b96",
+					"modules/shu/src": "eb406d5021ad234d32ceffe91c7744a1c8a6813aae23632526cd6a3e9a9316df",
+					"modules/storage-fs/src": "d5cdb1653b70b1fcba824197c44b426eceba7e1c50e7ba80b062d7723631754a",
+					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
-					"modules/web-accessibility-axe/src": "805d229d3d2411996fb72b1bb93fe142ce84cdf6670a17ad999c27a6fafe5126",
-					"modules/web-playwright/src": "798fafa21a2784079a646aaf7b481fa825c4a476ee6f2f48b842db975e188069",
+					"modules/web-accessibility-axe/src": "82d3181a68f6fe105c8d0ce105d43e021b953ebc83bacc0e8b50dd19d93e47a5",
+					"modules/web-playwright/src": "f931cbea5dc01470a807c93592173b4ae27b96e91049ec63c5ffa4f33977e22c",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "9e766b4e334d028b87d59a2c6ff4d44c7e4fb006f2144980789bcbdd480f9584",
+					"modules/web-server-hono/src": "4b9dd1000430039551cb40cfcd984098f8008ef92ab8d6c43126572a625f6e3f",
 					"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4"
 				}
 			},
@@ -33,7 +34,7 @@
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 600,
 					"digest": {
 						"source": "de913d189b580b9a9372b45b0bfc3c85ceeff034"
 					},

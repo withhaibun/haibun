@@ -1,4 +1,5 @@
 {
+	"$schema": "../../../node_modules/@haibun/core/haibun-core-specl.schema.json",
 	"extends": "./config.json",
 	"description": "The reader's second actuality, on the profile the first left, which it doesn't clear.",
 	"filter": ["b-reading-a-cached-actuality", "c-reading-a-report", "d-two-origins", "e-deleting-an-actuality"],

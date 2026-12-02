@@ -1,4 +1,5 @@
 {
+	"$schema": "../../../node_modules/@haibun/core/haibun-core-specl.schema.json",
 	"bases": [".", "@haibun/web-playwright/waypoints"],
 	"extends": "@haibun/cli/config.base.json",
 	"steppers": [

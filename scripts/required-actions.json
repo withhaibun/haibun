@@ -1,4 +1,5 @@
 {
+	"$schema": "../node_modules/@haibun/core/haibun-core-required-actions.schema.json",
 	"A11yStepper.checkA11yRuntime": "A11yStepper:checkA11yRuntime",
 	"AuthorityStepper.delegationsTo": "Authority:readOwnDelegations",
 	"AuthorityStepper.holdingCapability": "AuthorityStepper:holdingCapability",

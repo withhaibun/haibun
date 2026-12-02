@@ -8,15 +8,17 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import * as z from "zod";
 import { configCredentials } from "./config-credentials.js";
 import { describe, expect, it } from "vitest";
+import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../adapters/schema-href.js";
 import { expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testCastFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { defaultFindings } from "./default-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
-import { brokenPaths, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
+import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
 import { declaredSources } from "../../steps/root.js";
 import type { TStepDescriptor } from "../steps/domains/step-discovery.js";
@@ -28,6 +30,21 @@ import { declaredComponents, declaredDomains, declaredTickers } from "../steps/d
 import { componentPath } from "../domains/authority-types.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
+
+/** The JSON schema of `scripts/required-actions.json`. */
+export const RequiredActionsFileSchema = z.object({ [SCHEMA_KEY]: z.string().optional() }).catchall(z.string());
+
+/** The JSON schema of `scripts/grants.json`. */
+export const GrantsFileSchema = z
+	.object({ [SCHEMA_KEY]: z.string().optional() })
+	.catchall(
+		z.union([
+			z.object({ admitsOwnRoot: z.string() }),
+			z.object({
+				component: z.object({ target: z.string(), allows: z.union([z.object({ actions: z.array(z.string()) }), z.object({ steps: z.array(z.string()) })]), because: z.string() }),
+			}),
+		]),
+	);
 import { refusalFindings, thrownMessageFindings } from "./refusal-rules.js";
 import { parsedSources, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages } from "./repository-files.js";
 import {
@@ -354,8 +371,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const steps = (await steppersUnder(repository, rules.stepperRoots)).flatMap(({ stepper }) =>
 					Object.entries(stepper.steps).map(([key, step]) => [`${constructorName(stepper)}.${key}`, requiredAction(constructorName(stepper), key, step)] as const),
 				);
-				const required = Object.fromEntries(steps.sort(([a], [b]) => a.localeCompare(b)));
-				await expect(`${JSON.stringify(required, null, "\t")}\n`).toMatchFileSnapshot(join(rules.baselines, "required-actions.json"));
+				const targetFile = join(rules.baselines, "required-actions.json");
+				const schema = schemaHrefFor(targetFile, SCHEMA_PACKAGES.core, CORE_SCHEMAS.requiredActions);
+				const sorted = Object.fromEntries(steps.sort(([a], [b]) => a.localeCompare(b)));
+				const required = schema === undefined ? sorted : { [SCHEMA_KEY]: schema, ...sorted };
+				await expect(`${JSON.stringify(required, null, "\t")}\n`).toMatchFileSnapshot(targetFile);
 			});
 
 			it("records each root beyond the instance's that a step admits, and each component's delegation, with its reason, as grants.json records it", async () => {
@@ -371,8 +391,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 						({ component, allows, because }) => [`${constructorName(stepper)}.${component}`, { component: { target: componentPath(component), allows, because } }] as const,
 					),
 				);
-				const grants = Object.fromEntries([...admitting, ...delegated].sort(([a], [b]) => a.localeCompare(b)));
-				await expect(`${JSON.stringify(grants, null, "\t")}\n`).toMatchFileSnapshot(join(rules.baselines, "grants.json"));
+				const targetFile = join(rules.baselines, "grants.json");
+				const schema = schemaHrefFor(targetFile, SCHEMA_PACKAGES.core, CORE_SCHEMAS.grants);
+				const sorted = Object.fromEntries([...admitting, ...delegated].sort(([a], [b]) => a.localeCompare(b)));
+				const grants = schema === undefined ? sorted : { [SCHEMA_KEY]: schema, ...sorted };
+				await expect(`${JSON.stringify(grants, null, "\t")}\n`).toMatchFileSnapshot(targetFile);
 			});
 
 			it("links the source that declares each step its steppers declare (X1)", async () => {
@@ -489,6 +512,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 
 		it("names only paths that the repository holds (TX13)", () => {
 			expect(described(brokenPaths(repository, rules.firstRead, rules.packages)), "correct each path or remove it").toEqual([]);
+		});
+
+		it("states a resolving $schema on every haibun JSON file", () => {
+			expect(described(jsonSchemaFindings(repository)), "add the file's $schema pointing to its generated schema in node_modules/@haibun").toEqual([]);
 		});
 	});
 }

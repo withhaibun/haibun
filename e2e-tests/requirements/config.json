@@ -1,4 +1,5 @@
 {
+	"$schema": "../../node_modules/@haibun/core/haibun-core-specl.schema.json",
 	"bases": [".", "@haibun/cli/waypoints", "@haibun/logic/waypoints", "@haibun/core/waypoints"],
 	"extends": "@haibun/cli/config.base.json",
 	"writes": ["@haibun/e2e-tests/once"],

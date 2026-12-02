@@ -62,7 +62,8 @@ function readSpecl(file: string, fs: TConfigFiles, passed: readonly string[]): T
 	if (passed.includes(at)) throw new Error(`the configuration ${file} extends itself through ${[...passed, at].join(" -> ")}. Remove one extends from the chain.`);
 	let own: TSpecl;
 	try {
-		own = SpeclSchema.parse(JSON.parse(fs.readFileSync(file, "utf-8")));
+		const { $schema: _schema, ...rest } = SpeclSchema.parse(JSON.parse(fs.readFileSync(file, "utf-8")));
+		own = rest;
 	} catch (e: unknown) {
 		throw new Error(`the configuration ${file} doesn't read or parse: ${errorDetail(e)}`);
 	}

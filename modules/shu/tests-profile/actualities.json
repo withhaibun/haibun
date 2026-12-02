@@ -1,4 +1,5 @@
 {
+	"$schema": "../../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
 	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
 		"7b3d831e9bb16a71": {
 			"filter": "features/[b-e]-",
@@ -404,27 +405,27 @@
 			"actuality": {
 				"text": "modules/shu/tests-profile, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 10900,
+				"tookMs": 15300,
 				"digest": {
-					"modules/core/src": "24c56025d451c02a81fe6c34f94dc215496eb3d6503da4f325f4cd1e68494265",
+					"modules/core/src": "ebb2da7e6b6266f3c3e2ecc4576b82899bc6f2230617922ed87fc55ef7cf1a10",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "072f9744236da0a21a3391fc93560fe4733d4d7d9188c933a08008a08c532492",
+					"modules/logic/src": "1af3a7d7a281922a327fe292043f3e8ab83d2baa461406cb09ff2e22407681c6",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/shu/src": "21c86513bb8de2dc2ed49070eac9c2ad128ef25426879ea5ae17d5f652293459",
-					"modules/shu/tests-profile": "1c8fc1fb1da08fd8f9e825f000b18501e08be8b5a1b5183d48530430fbbc3b3b",
+					"modules/shu/tests-profile": "93b631f74cca54ffddb5819e3ce892842c13894eebf50862b72d8515d9bf1ff1",
 					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
-					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
-					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "798fafa21a2784079a646aaf7b481fa825c4a476ee6f2f48b842db975e188069",
+					"modules/storage-fs/src": "d5cdb1653b70b1fcba824197c44b426eceba7e1c50e7ba80b062d7723631754a",
+					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
+					"modules/web-playwright/src": "f931cbea5dc01470a807c93592173b4ae27b96e91049ec63c5ffa4f33977e22c",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "9e766b4e334d028b87d59a2c6ff4d44c7e4fb006f2144980789bcbdd480f9584"
+					"modules/web-server-hono/src": "4b9dd1000430039551cb40cfcd984098f8008ef92ab8d6c43126572a625f6e3f"
 				}
 			},
 			"features": {
 				"/features/b-reading-a-cached-actuality.feature.ts": {
 					"text": "Reading an actuality this device holds",
 					"status": "passed",
-					"tookMs": 2600,
+					"tookMs": 3800,
 					"digest": {
 						"source": "4ac6e32b3d4dbc78accf50f8897a649b04d8181e"
 					},
@@ -433,7 +434,7 @@
 				"/features/c-reading-a-report.feature.ts": {
 					"text": "Reading a report of this actuality",
 					"status": "passed",
-					"tookMs": 1600,
+					"tookMs": 2100,
 					"digest": {
 						"source": "cc4b6cef7d60768afe1b79684b37f14a6246e6d2"
 					},
@@ -442,7 +443,7 @@
 				"/features/d-two-origins.feature.ts": {
 					"text": "What a reader holds is held per address",
 					"status": "passed",
-					"tookMs": 1900,
+					"tookMs": 3100,
 					"digest": {
 						"source": "d51f8ccde26aea4d9654ee17a5e12824bbc9c88b"
 					},
@@ -451,7 +452,7 @@
 				"/features/e-deleting-an-actuality.feature.ts": {
 					"text": "Deleting an actuality this device holds",
 					"status": "passed",
-					"tookMs": 3100,
+					"tookMs": 4100,
 					"digest": {
 						"source": "dc75c564ad9618ccaadf00361510776d2880970d"
 					},
@@ -542,27 +543,27 @@
 			"actuality": {
 				"text": "modules/shu/tests-profile, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 2500,
+				"tookMs": 3300,
 				"digest": {
-					"modules/core/src": "24c56025d451c02a81fe6c34f94dc215496eb3d6503da4f325f4cd1e68494265",
+					"modules/core/src": "ebb2da7e6b6266f3c3e2ecc4576b82899bc6f2230617922ed87fc55ef7cf1a10",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "072f9744236da0a21a3391fc93560fe4733d4d7d9188c933a08008a08c532492",
+					"modules/logic/src": "1af3a7d7a281922a327fe292043f3e8ab83d2baa461406cb09ff2e22407681c6",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/shu/src": "21c86513bb8de2dc2ed49070eac9c2ad128ef25426879ea5ae17d5f652293459",
-					"modules/shu/tests-profile": "1c8fc1fb1da08fd8f9e825f000b18501e08be8b5a1b5183d48530430fbbc3b3b",
+					"modules/shu/tests-profile": "93b631f74cca54ffddb5819e3ce892842c13894eebf50862b72d8515d9bf1ff1",
 					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
-					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
-					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "798fafa21a2784079a646aaf7b481fa825c4a476ee6f2f48b842db975e188069",
+					"modules/storage-fs/src": "d5cdb1653b70b1fcba824197c44b426eceba7e1c50e7ba80b062d7723631754a",
+					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
+					"modules/web-playwright/src": "f931cbea5dc01470a807c93592173b4ae27b96e91049ec63c5ffa4f33977e22c",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "9e766b4e334d028b87d59a2c6ff4d44c7e4fb006f2144980789bcbdd480f9584"
+					"modules/web-server-hono/src": "4b9dd1000430039551cb40cfcd984098f8008ef92ab8d6c43126572a625f6e3f"
 				}
 			},
 			"features": {
 				"/features/a-an-actuality-to-come-back-to.feature.ts": {
 					"text": "An actuality to come back to",
 					"status": "passed",
-					"tookMs": 1800,
+					"tookMs": 2400,
 					"digest": {
 						"source": "9bf2fe422be985aef8ef46200d7858f5de731d17"
 					},

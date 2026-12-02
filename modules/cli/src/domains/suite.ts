@@ -11,7 +11,7 @@ export const OPTION_LIST = "--list";
 /** The key whose presence makes a JSON file a suite. Any other JSON file a command line names first is a config. */
 export const SUITE_KEY = "configs";
 
-export const SuiteSchema = z.object({ [SUITE_KEY]: z.array(z.string()).min(1) });
+export const SuiteSchema = z.object({ $schema: z.string().optional(), description: z.string().optional(), [SUITE_KEY]: z.array(z.string()).min(1) });
 
 /** The configs of a suite that run one after another, in the order the suite lists them, and the ports they open. A suite runs
  *  its lanes at once. The configs of one directory share their actualities file and their captures, and a later one can read what an

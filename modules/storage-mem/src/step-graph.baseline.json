@@ -1,1 +1,4 @@
-[]
+{
+	"$schema": "../../../node_modules/@haibun/logic/haibun-logic-step-graph-baseline.schema.json",
+	"findings": []
+}

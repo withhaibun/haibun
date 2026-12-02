@@ -1,4 +1,5 @@
 {
+	"$schema": "../node_modules/@haibun/core/haibun-core-specl.schema.json",
 	"extends": "./config.json",
 	"description": "The MCP server as npm run start:mcp serves it: it stays after its feature ends.",
 	"steppers": [],

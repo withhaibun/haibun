@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": {
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "admitsOwnRoot": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "admitsOwnRoot"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "component": {
+            "type": "object",
+            "properties": {
+              "target": {
+                "type": "string"
+              },
+              "allows": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "actions": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "actions"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "steps": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "steps"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "because": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "target",
+              "allows",
+              "because"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "component"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

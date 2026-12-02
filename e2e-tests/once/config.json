@@ -1,3 +1,4 @@
 {
+	"$schema": "../../node_modules/@haibun/core/haibun-core-specl.schema.json",
 	"steppers": ["@haibun/logic/logic-stepper", "haibun-stepper"]
 }

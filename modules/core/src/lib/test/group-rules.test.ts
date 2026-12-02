@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { gitEnv } from "../adapters/listed-files.js";
-import { brokenPaths, linksAndParentPaths, optionAssignments, recordsMergedByLine, untrackedRecords } from "./group-rules.js";
+import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, untrackedRecords } from "./group-rules.js";
 
 describe("the parent paths and tracking files of a repository's groups", () => {
 	let repository = "";
@@ -122,6 +122,25 @@ describe("the parent paths and tracking files of a repository's groups", () => {
 		expect(linksAndParentPaths(repository)).toEqual([
 			{ file: "package.json", finding: "script start names other/config.json, a path in another package" },
 			{ file: "package.json", finding: "script start names other, a path in another package" },
+		]);
+	});
+
+	it("allows top-level $schema paths into node_modules while checking that every haibun JSON file states a resolving $schema", () => {
+		committed({
+			".gitignore": "node_modules\n",
+			"node_modules/@haibun/core/haibun-core-specl.schema.json": "{}\n",
+			"node_modules/@haibun/cli/haibun-cli-suite.schema.json": "{}\n",
+			"e2e.json": JSON.stringify({ $schema: "./node_modules/@haibun/cli/haibun-cli-suite.schema.json", configs: ["a"] }),
+			"a/config.json": JSON.stringify({ $schema: "../node_modules/@haibun/core/haibun-core-specl.schema.json", steppers: [] }),
+			"b/config.json": JSON.stringify({ steppers: [] }),
+			"c/config.json": JSON.stringify({ $schema: "../node_modules/@haibun/core/missing.schema.json", steppers: [] }),
+			"scripts/steps.baseline.json": JSON.stringify({ $schema: "../node_modules/@haibun/core/haibun-core-specl.schema.json" }),
+		});
+		expect(linksAndParentPaths(repository)).toEqual([]);
+		expect(jsonSchemaFindings(repository)).toEqual([
+			{ file: "b/config.json", finding: "lacks $schema pointing to haibun-core-specl.schema.json" },
+			{ file: "c/config.json", finding: "names $schema ../node_modules/@haibun/core/missing.schema.json, which doesn't exist on disk" },
+			{ file: "scripts/steps.baseline.json", finding: "names $schema ../node_modules/@haibun/core/haibun-core-specl.schema.json instead of haibun-core-baseline.schema.json" },
 		]);
 	});
 });

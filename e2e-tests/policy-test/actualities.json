@@ -1,4 +1,5 @@
 {
+	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
 	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
 		"3ee7e6c72e2003cb": {
 			"filter": "",
@@ -301,6 +302,39 @@
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
 					"steps": 11
+				}
+			}
+		},
+		"1b91d4d345abaaaa": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
+					"modules/core/src": "0e522426b5b7f33483b37aa96549d55f38759f1da1468082a2d96d23fcc24887",
+					"modules/logic/src": "1af3a7d7a281922a327fe292043f3e8ab83d2baa461406cb09ff2e22407681c6"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 12
 				}
 			}
 		},
@@ -686,6 +720,75 @@
 				}
 			}
 		},
+		"7b278c8499e5fc88": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 200,
+				"digest": {
+					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
+					"modules/core/src": "433aeb0e3f2dcbc643aff68c144a4dbd0a0edc47650313e3f52206205fbc89fa",
+					"modules/logic/src": "1af3a7d7a281922a327fe292043f3e8ab83d2baa461406cb09ff2e22407681c6"
+				}
+			},
+			"features": {
+				"/features/api/a_profile.feature": {
+					"text": "/features/api/a_profile",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "6e4afc98af763227daad96e9ac262b03c2541087"
+					},
+					"steps": 2
+				},
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/api/w_create.feature": {
+					"text": "/features/api/w_create",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "0135a242ff1668d4f32e5ebb1aaa5d7dfb7748c3"
+					},
+					"steps": 2
+				},
+				"/features/smoke/a_auth_check.feature": {
+					"text": "/features/smoke/a_auth_check",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "371b42ab3011491c83be78a41f7275383cc7406e"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 11
+				},
+				"/features/smoke/w_write_check.feature": {
+					"text": "/features/smoke/w_write_check",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "cbe632ce9ae2f9b9b411937edb41f19704c337b1"
+					},
+					"steps": 2
+				}
+			}
+		},
 		"998ef314bc362478": {
 			"filter": "",
 			"actuality": {
@@ -925,6 +1028,39 @@
 					"text": "/features/smoke/r_health",
 					"status": "passed",
 					"tookMs": 0,
+					"steps": 11
+				}
+			}
+		},
+		"cd5868b169dc9eb2": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
+					"modules/core/src": "433aeb0e3f2dcbc643aff68c144a4dbd0a0edc47650313e3f52206205fbc89fa",
+					"modules/logic/src": "1af3a7d7a281922a327fe292043f3e8ab83d2baa461406cb09ff2e22407681c6"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
 					"steps": 11
 				}
 			}

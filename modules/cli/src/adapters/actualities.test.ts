@@ -22,6 +22,7 @@ import {
 	recordActuality,
 	actualityConditions,
 	verificationOf,
+	ActualityFileWithSchema,
 } from "./actualities.js";
 
 /** Creates a group of features and a library in its own git repository. The group doesn't load steppers, so its only
@@ -316,5 +317,28 @@ describe("how two branches' actualities files merge", () => {
 		nodeFS.writeFileSync(other, JSON.stringify(file({ a: entry(100, "a") })));
 		mergeActualityFiles(base, current, other);
 		expect(Object.keys(JSON.parse(nodeFS.readFileSync(current, "utf-8")).m), "the entries are in sorted order").toEqual(["a", "b"]);
+	});
+
+	it("strips a top-level $schema on read, preserves existing $schema through git's temp-file merge, and matches haibun-cli-actualities.schema.json", async () => {
+		const dir = testTempDir("haibun-schema-actualities-");
+		nodeFS.mkdirSync(path.join(dir, "node_modules/@haibun/cli"), { recursive: true });
+		nodeFS.writeFileSync(path.join(dir, "node_modules/@haibun/cli/haibun-cli-actualities.schema.json"), "{}\n");
+		const [base, current, other] = [path.join(dir, "base"), path.join(dir, "current"), path.join(dir, "other")];
+		const subdirSchema = "../node_modules/@haibun/cli/haibun-cli-actualities.schema.json";
+		nodeFS.writeFileSync(base, "");
+		nodeFS.writeFileSync(current, JSON.stringify({ $schema: subdirSchema, m: { b: entry(100, "b") } }));
+		nodeFS.writeFileSync(other, JSON.stringify({ $schema: "./other-schema.json", m: { a: entry(100, "a") } }));
+		mergeActualityFiles(base, current, other);
+		const mergedFromCurrent = JSON.parse(nodeFS.readFileSync(current, "utf-8"));
+		expect(mergedFromCurrent.$schema).toBe(subdirSchema);
+		expect(Object.keys(mergedFromCurrent.m)).toEqual(["a", "b"]);
+
+		nodeFS.writeFileSync(current, JSON.stringify({ m: { b: entry(100, "b") } }));
+		nodeFS.writeFileSync(other, JSON.stringify({ $schema: subdirSchema, m: { a: entry(100, "a") } }));
+		mergeActualityFiles(base, current, other);
+		expect(JSON.parse(nodeFS.readFileSync(current, "utf-8")).$schema).toBe(subdirSchema);
+
+		const schema = `${JSON.stringify(ActualityFileWithSchema.toJSONSchema({ target: "draft-2020-12" }), null, 2)}\n`;
+		await expect(schema).toMatchFileSnapshot("../../haibun-cli-actualities.schema.json");
 	});
 });

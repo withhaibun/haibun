@@ -14,8 +14,13 @@ import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/dom
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { addStepperConcerns } from "@haibun/core/lib/actuality/pipelines/executor.js";
 import { LINT_FINDING_FIX, lintFindingLine, type TLintFinding } from "@haibun/core/lib/domains/goal-resolution.js";
+import * as z from "zod";
+import { LOGIC_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "@haibun/core/lib/adapters/schema-href.js";
 import { lintFindings } from "../pipelines/goals.js";
 import { reasoner } from "../root.js";
+
+/** JSON structure of a step-graph baseline file: recorded chain-lint findings under an optional `$schema`. */
+export const StepGraphBaselineFileSchema = z.object({ [SCHEMA_KEY]: z.string().optional(), findings: z.array(z.string()) });
 
 type TStepGraphBaseline = {
 	/** The steppers whose findings the file records. They and `unloaded` list every stepper class the source declares. */
@@ -55,11 +60,11 @@ export async function expectStepGraphAsRecorded(baseline: TStepGraphBaseline): P
 	if (unheld.length > 0) throw new Error(`${baseline.sourceDir} holds steppers the test of ${baseline.baselineFile} doesn't list: add ${unheld.join(", ")} to owned or unloaded`);
 	const findings = await stepGraphFindings(baseline);
 	if (!existsSync(baseline.baselineFile)) {
-		throw new Error(
-			`${baseline.baselineFile} doesn't exist. Create it with the step graph's current findings as a JSON array of finding lines:\n${JSON.stringify(findings, null, "\t")}`,
-		);
+		const schema = schemaHrefFor(baseline.baselineFile, SCHEMA_PACKAGES.logic, LOGIC_SCHEMAS.stepGraphBaseline);
+		const written = schema === undefined ? { findings } : { [SCHEMA_KEY]: schema, findings };
+		throw new Error(`${baseline.baselineFile} doesn't exist. Create it with the step graph's current findings:\n${JSON.stringify(written, null, "\t")}`);
 	}
-	const recorded = JSON.parse(readFileSync(baseline.baselineFile, "utf-8")) as string[];
+	const { findings: recorded } = StepGraphBaselineFileSchema.parse(JSON.parse(readFileSync(baseline.baselineFile, "utf-8")));
 	const added = findings.filter((line) => !recorded.includes(line));
 	const gone = recorded.filter((line) => !findings.includes(line));
 	if (added.length === 0 && gone.length === 0) return;
