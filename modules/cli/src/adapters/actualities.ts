@@ -13,6 +13,7 @@
  * An actuality of statements or a rehearsal doesn't verify the group against a state, and doesn't read or write the file.
  */
 import nodeFS from "node:fs";
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -107,7 +108,33 @@ export function actualityConditions(c: TActualityConditions): string {
 /** An actuality's place in the actualities file: the file, the machine, the conditions, the filter comma-joined, the digest of the
  *  present content of each dependency, the bases relative to the repository's top, comma-joined, which the actuality's line states,
  *  and each feature file's digest by its path. `digest` leaves the feature files out, so a change to one feature is a change to it alone. */
-type TVerification = { file: string; machine: string; conditions: string; filter: string; digest: TDigest; bases: string; sources: Record<string, string> };
+/** The encoding of an actualities file and of a verification handed over. */
+const TEXT_ENCODING = "utf-8";
+
+const VerificationSchema = z.object({
+	file: z.string(),
+	machine: z.string(),
+	conditions: z.string(),
+	filter: z.string(),
+	digest: DigestSchema,
+	bases: z.string(),
+	sources: z.record(z.string(), z.string()),
+});
+type TVerification = z.infer<typeof VerificationSchema>;
+
+/** Writes a verification to a file of its own in `dir`, for the process a launcher starts, and returns the file's path. */
+export function handOver(v: TVerification, dir: string): string {
+	const file = path.join(dir, `haibun-verification-${process.pid}-${randomUUID()}.json`);
+	nodeFS.writeFileSync(file, JSON.stringify(v));
+	return file;
+}
+
+/** Reads the verification a launcher handed over in `file`, and removes the file, which this process alone reads. */
+export function handedOver(file: string): TVerification {
+	const v = VerificationSchema.parse(JSON.parse(nodeFS.readFileSync(file, TEXT_ENCODING)));
+	nodeFS.rmSync(file);
+	return v;
+}
 
 /** Returns the present state of a group's dependencies with an actuality's place in the actualities file. Returns undefined where the
  *  state can't be read. A caller then runs the group without consulting the file and doesn't record it. Every path the
@@ -127,7 +154,7 @@ export async function verificationOf(c: TActualityConditions): Promise<TVerifica
 
 function readActualitiesRecord(file: string): { actualities: TActualityFile; schema?: string } {
 	if (!nodeFS.existsSync(file) || nodeFS.statSync(file).size === 0) return { actualities: {} };
-	const parsed = ActualityFileWithSchema.safeParse(JSON.parse(nodeFS.readFileSync(file, "utf-8")));
+	const parsed = ActualityFileWithSchema.safeParse(JSON.parse(nodeFS.readFileSync(file, TEXT_ENCODING)));
 	if (!parsed.success) throw new Error(`${file} doesn't hold actualities by machine and conditions: ${z.prettifyError(parsed.error)}. Restore it from git or remove it.`);
 	const schema = typeof parsed.data.$schema === "string" ? parsed.data.$schema : undefined;
 	const machines = Object.entries(parsed.data).filter(

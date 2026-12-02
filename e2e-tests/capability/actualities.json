@@ -6,11 +6,11 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 1100,
+				"tookMs": 1000,
 				"digest": {
 					"e2e-tests/capability": "99716ec7274e70cc355857d9840770386ba172817a788b1d2e7af6641901abe5",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
-					"modules/cli/src": "2074e0af458297b7fb31b7eb1b71ab0e411ba28789cd63157940a55168835b94",
+					"modules/cli/src": "8126e6d773b1d9b1dd32a56d3d7f57f734586100993d5695e7bdb105496245ee",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
 					"modules/core/src": "c34b0b2bf52c9e9879f5e1d13c7a84bea7b0faa2c6514925a14f618188d3d23a",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
@@ -34,7 +34,7 @@
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 900,
 					"digest": {
 						"source": "de913d189b580b9a9372b45b0bfc3c85ceeff034"
 					},

@@ -720,7 +720,7 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 300
+				"tookMs": 200
 			},
 			"features": {
 				"/features/api/a_profile.feature": {
@@ -762,7 +762,7 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
@@ -1042,7 +1042,7 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 0,
+					"tookMs": 100,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},

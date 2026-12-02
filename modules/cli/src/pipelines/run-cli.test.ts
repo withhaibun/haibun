@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path, { join } from "node:path";
 import { vitest, describe, it, expect } from "vitest";
 
-import { CONTINUE_AFTER_ERROR, DEFAULT_DEST, MODULE_OPTION_PREFIX, STAY, STAY_ALWAYS, STAY_FAILURE, STEP_DELAY } from "@haibun/core/lib/domains/protocol.js";
+import { CONTINUE_AFTER_ERROR, DEFAULT_DEST, MODULE_OPTION_PREFIX, RECORDED_STATUS, STAY, STAY_ALWAYS, STAY_FAILURE, STEP_DELAY } from "@haibun/core/lib/domains/protocol.js";
 
 const OTHER_OPTION = `${MODULE_OPTION_PREFIX}TESTSTEPSWITHOPTIONS_OTHER`;
 import { HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS, passWithDefaults } from "@haibun/core/lib/test/lib.js";
@@ -18,10 +18,12 @@ import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibu
 import * as lib from "./run-cli.js";
 import { getConfigFromBase, readsDotenv } from "./specl.js";
 import { processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
+import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { cliPorts } from "../root.js";
 import { fileSystem } from "../adapters/processes.js";
 import { OPTION_LIST } from "../domains/suite.js";
 import type { TGrants } from "../domains/permission.js";
+import type { TEvidence } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 
 // Mocks loadAndValidateRunPolicy so a test does not read test-policy.json.
 vitest.mock("@haibun/core/run-policy/pipelines/policy-file.js", () => ({ loadAndValidateRunPolicy: vitest.fn() }));
@@ -250,7 +252,7 @@ describe("resolveRunPolicy", () => {
 		const specl = { steppers: [], runPolicy: "test-policy.json", appParameters: { prod: { API_KEY: "secret-123", TIMEOUT: "5000" } } } as TSpecl;
 		const policyConfig = { place: "prod", dirFilters: [] } as TRunPolicyConfig;
 
-		lib.resolveRunPolicy(policyConfig, protoOptions, specl, fileSystem);
+		lib.resolveRunPolicy(policyConfig, protoOptions, specl, fileSystem, process.cwd());
 
 		expect(protoOptions.options.envVariables?.API_KEY).toBe("secret-123");
 		expect(protoOptions.options.envVariables?.TIMEOUT).toBe("5000");
@@ -258,8 +260,8 @@ describe("resolveRunPolicy", () => {
 });
 
 describe("runBases", () => {
-	it("names a base by its path, or by a package's export, which it finds from the working directory", () => {
-		expect(lib.runBases("tests,@haibun/shu/waypoints/", fileSystem)).toEqual(["tests", join(process.cwd(), "node_modules/@haibun/shu/waypoints")]);
+	it("names a base by its path, or by a package's export, which it finds from the directory its features run in", () => {
+		expect(lib.runBases("tests,@haibun/shu/waypoints/", fileSystem, process.cwd())).toEqual(["tests", join(process.cwd(), "node_modules/@haibun/shu/waypoints")]);
 	});
 });
 
@@ -381,6 +383,78 @@ describe("a direct run of a config", () => {
 	it("refuses a run that holds its permissions and starts outside its config's directory, since a run keeps its process's directory", async () => {
 		const dir = aConfig({});
 		expect((await ran([dir, OPTION_DRY_RUN], 1, process.cwd())).printed).toContain(`a run that holds Node's permissions starts from its directory, ${dir}`);
+	});
+});
+
+describe("the dependencies a launcher reads for the process it starts", () => {
+	const VERIFIED = { file: "/actualities.json", machine: "m", conditions: "c", filter: "", digest: { ".": "d1" }, bases: ".", sources: {} };
+	const CURRENT: TEvidence = { listed: [], traces: [], present: { sources: {}, fingerprints: {}, held: new Set<string>() }, outcome: RECORDED_STATUS.completed, untested: false };
+	const STALE = { ...CURRENT, listed: ["/features/a.feature"] };
+
+	/** Launches a config named directly with `args`, from ports whose actualities read `evidence` and whose dependencies read `digests` in
+	 *  turn, and returns its status with the environments of the processes started, and the records removed. */
+	async function launch(args: string[], evidence: TEvidence, digests: string[]) {
+		const dir = testTempDir("launched-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [] }));
+		const started: NodeJS.ProcessEnv[] = [];
+		const forgot: unknown[] = [];
+		const reads = [...digests];
+		const ports = {
+			...cliPorts(),
+			actualities: {
+				...cliPorts().actualities,
+				verificationOf: () => Promise.resolve({ ...VERIFIED, digest: { ".": reads.shift() ?? "unread" } }),
+				evidenceAgainst: () => evidence,
+				lastResultsAgainst: () => [],
+				handOver: () => "/scratch/handed.json",
+				forgetOutcome: (v: unknown) => forgot.push(v),
+			},
+			permission: {
+				...cliPorts().permission,
+				held: () => false,
+				run: (_args: readonly string[], _grants: TGrants, _cwd: string, env: NodeJS.ProcessEnv) => {
+					started.push(env);
+					return Promise.resolve(0);
+				},
+			},
+		};
+		const status = await lib.runCli([path.relative(process.cwd(), dir), ...args], {}, ports);
+		return { status, started, forgot };
+	}
+
+	it("hands its process the verification it read, so that process reads its dependencies without git", async () => {
+		const { status, started, forgot } = await launch([], STALE, ["d1", "d1"]);
+		expect(status).toBe(0);
+		expect(started.map((env) => env[lib.VERIFICATION_HANDOFF])).toEqual(["/scratch/handed.json"]);
+		expect(forgot, "a run whose dependencies held keeps its record").toEqual([]);
+	});
+
+	it("starts its process given --once only where a feature runs again", async () => {
+		const { status, started } = await launch(["--once"], CURRENT, ["d1"]);
+		expect(status).toBe(0);
+		expect(started, "each feature current").toEqual([]);
+		expect((await launch(["--once"], STALE, ["d1", "d1"])).started, "a feature runs again").toHaveLength(1);
+	});
+
+	it("removes the record of its process where a dependency changed while that process ran", async () => {
+		const { forgot } = await launch([], STALE, ["d1", "d2"]);
+		expect(forgot).toHaveLength(1);
+	});
+
+	it("takes the handoff out of the shell environment its process's own children inherit", async () => {
+		const dir = testTempDir("handed-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [] }));
+		mkdirSync(join(dir, "features"));
+		writeFileSync(join(dir, "features/a.feature"), "a feature\n");
+		const ports = { ...heldPorts(), actualities: { ...cliPorts().actualities, handedOver: () => VERIFIED } };
+		const previous = process.cwd();
+		process.chdir(dir);
+		try {
+			await expect(lib.runCli([".", OPTION_DRY_RUN], { [lib.VERIFICATION_HANDOFF]: "/scratch/handed.json" }, ports)).resolves.toBe(0);
+		} finally {
+			process.chdir(previous);
+		}
+		expect(shellEnvironment()[lib.VERIFICATION_HANDOFF]).toBeUndefined();
 	});
 });
 

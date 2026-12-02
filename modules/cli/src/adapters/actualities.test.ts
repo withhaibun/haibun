@@ -23,6 +23,8 @@ import {
 	actualityConditions,
 	verificationOf,
 	ActualityFileWithSchema,
+	handOver,
+	handedOver,
 } from "./actualities.js";
 
 /** Creates a group of features and a library in its own git repository. The group doesn't load steppers, so its only
@@ -340,5 +342,15 @@ describe("how two branches' actualities files merge", () => {
 
 		const schema = `${JSON.stringify(ActualityFileWithSchema.toJSONSchema({ target: "draft-2020-12" }), null, 2)}\n`;
 		await expect(schema).toMatchFileSnapshot("../../haibun-cli-actualities.schema.json");
+	});
+});
+
+describe("a verification a launcher hands over", () => {
+	it("reads back as it was written, and its file is removed once read", () => {
+		const dir = testTempDir("haibun-handoff-");
+		const v = { file: "/a/actualities.json", machine: "m", conditions: "c", filter: "", digest: { ".": "d" }, bases: ".", sources: { "/features/a.feature": "s" } };
+		const file = handOver(v, dir);
+		expect(handedOver(file)).toEqual(v);
+		expect(nodeFS.existsSync(file)).toBe(false);
 	});
 });

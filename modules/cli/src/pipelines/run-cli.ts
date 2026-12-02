@@ -55,11 +55,22 @@ const OPTION_STATEMENT = "--statement";
  *  of features records its outcome with those digests whether or not this option is given. The CLI reads that record when
  *  this option or HAIBUN_ONCE is given. */
 const OPTION_ONCE = "--once";
+/** The variable by which a launcher names the file of the verification it hands its permitted process. That process takes it out of its
+ *  shell's environment before it reads its options, so an instance it launches doesn't read it. */
+export const VERIFICATION_HANDOFF = "HAIBUN_VERIFICATION_HANDOFF";
+/** What a run states where a dependency changed while its features ran, so its outcome isn't evidence about them. */
+const DEPENDENCIES_CHANGED = "dependencies changed while the group ran, so actualities.json doesn't record its outcome";
+
+/** A command line as the cli reads it, with the config it names and the directory where its features run. */
+type TParsed = ReturnType<typeof processArgs>;
+type TRunCommand = { parsed: TParsed; specl: TSpecl; configBases: string[]; direct: string | undefined; first: string | undefined; runDir: string };
 
 /** Runs the command line `args`. Its first word names a suite, whose configs run at once where their ports differ by more than the derived span; a config, which runs from its
  *  own directory with the bases, filter and clears it states; or, after `--config`, the bases a run reads with that config. */
-export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TCliPorts): Promise<number> {
+export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TCliPorts): Promise<number> {
 	const started = process.cwd();
+	// A launcher hands this process alone its verification, so an instance this process launches doesn't read it.
+	const { [VERIFICATION_HANDOFF]: handoff, ...shell } = given;
 	holdShellEnvironment(shell);
 	const parsed = processArgs([...args]);
 	const first = parsed.params[0]?.replace(/\/$/, "");
@@ -84,6 +95,7 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 	const configBases = direct !== undefined ? [path.resolve(direct)] : (parsed.configLoc ? [parsed.configLoc] : basesFrom(first)).map((base) => inRunDir(base, runDir, ports.fs));
 	const specl = await speclOf(configBases, ports);
 	if (typeof specl === "number") return specl;
+	const command: TRunCommand = { parsed, specl, configBases, direct, first, runDir };
 	// A run holds the permissions its config grants it under Node's permission model: this process, which holds every permission, starts
 	// the same command line under them, and returns its status (review C1).
 	if (!ports.permission.held()) {
@@ -94,21 +106,19 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
 		});
-		return await ports.permission.run(fromRunDir(args, parsed, direct, runDir), grants, runDir, shell);
+		const launch = await launched(command, shell, ports);
+		if ("status" in launch) return launch.status;
+		const status = await ports.permission.run(fromRunDir(args, parsed, direct, runDir), grants, runDir, launch.env);
+		if (launch.verification !== undefined && !(await heldThroughout(launch.verification, launch.verificationInput, ports))) {
+			ports.actualities.forgetOutcome(launch.verification);
+			console.warn(DEPENDENCIES_CHANGED);
+		}
+		return status;
 	}
 	if (process.cwd() !== runDir) {
 		console.error(`\n${CHECK_NO} a run that holds Node's permissions starts from its directory, ${runDir}; start it there, or without --permission`);
 		return 1;
 	}
-	// A direct run reads its bases and filter from its config, and a filter the command line states replaces the config's.
-	const bases = direct === undefined ? runBases(first, ports.fs) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs, runDir);
-	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
-	// This process's environment is a copy of the shell's, with the config's .env and env applied where the shell doesn't state a variable.
-	// process.env stays as the shell gave it, so a subprocess this process starts doesn't receive what the config states.
-	const env: NodeJS.ProcessEnv = { ...shell };
-	if (readsDotenv(specl) && ports.fs.existsSync(DOTENV)) for (const [name, value] of Object.entries(parseEnv(String(ports.fs.readFileSync(DOTENV))))) env[name] ??= value;
-	if (specl.env !== undefined) for (const [name, value] of Object.entries(specl.env)) env[name] ??= value;
-
 	if (parsed.showHelp) return await usageStatus(specl, ports.steppers);
 	if (parsed.showSteppers) return await showSteppers(specl, ports.steppers);
 	if (parsed.envExample) {
@@ -124,7 +134,9 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 	try {
 		if (direct !== undefined && specl.clears !== undefined) clear(specl.clears, ports.fs);
 		const pr = new PhaseRunner();
-		const stated = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => processBaseEnvToOptionsAndErrors(env, specl));
+		// A direct run reads its bases and filter from its config, and a filter the command line states replaces the config's.
+		const start = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => runStartOf(command, shell, ports));
+		const { bases, featureFilter, env, stated, policyConfig, verificationInput } = start;
 		const offset = stated.options[PORT_OFFSET];
 		// A feature reads its ports from the held module options, so the offset moves them before they are held.
 		protoOptions =
@@ -149,35 +161,17 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 				`the event loop was held for ${heldMs} ms, past ${LOOP_BLOCK_WARN_MS} ms, ${work.length === 0 ? "outside every phase, cycle, step and statement" : `while ${work.join("; ")} ran`}, so the process didn't respond meanwhile: a synchronous path ran on it`,
 			),
 		);
-		const policyConfig = resolveRunPolicy(parsed.policyConfig, protoOptions, specl, ports.fs);
-		const featureFilter = filter ? filter.split(",") : undefined;
-
-		// Holds the record file, the conditions key and the present digest of each dependency of a run of features, which the
-		// actuality's record states. It is undefined for a run of statements, a rehearsal, or a run whose dependencies can't be read.
-		const verificationInput =
-			parsed.statements.length === 0 && !parsed.dryRun
-				? {
-						configPath: configFileFrom(configBases, ports.fs),
-						specl,
-						bases,
-						cwd: process.cwd(),
-						filter: featureFilter === undefined ? [] : featureFilter,
-						options: stated.options,
-						// The ports a run opens don't change what it runs or reports, so its record is the one a run without the offset reads.
-						moduleOptions: stated.moduleOptions,
-						policy: policyConfig,
-						withSteppers: parsed.withSteppers,
-					}
-				: undefined;
-		verification = verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput);
+		// The record file, the conditions key and the present digest of each dependency of a run of features, which the actuality's record
+		// states: the launcher's where it handed them over, since reading them takes git. It is undefined for a run of statements, a
+		// rehearsal, or a run whose dependencies can't be read.
+		verification =
+			handoff !== undefined ? ports.actualities.handedOver(handoff) : verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput);
 		if (verification) world.runtime.digest = verification.digest;
-		const regardless = runsOnce(parsed, protoOptions.options) ? runsRegardless(parsed, protoOptions.options, verification !== undefined) : undefined;
+		// The plan of a run given --once: each feature whose source and whose reads hold as they were runs again only where a feature that
+		// runs again needs it, so a group whose features all hold exits as passed without running. A feature that failed runs again, so a
+		// person can retry a failure whose cause is outside the sources without changing anything.
+		const { evidence, regardless, planning } = onceOf(parsed, start, verification, ports);
 		if (regardless) console.info(`${OPTION_ONCE}: ${regardless}, so it runs`);
-		// The verification a run given --once plans from: each feature whose source and whose reads hold as they were runs again only where
-		// a feature that runs again needs it, so a group whose features all hold exits as passed without running. A feature that failed
-		// runs again, so a person can retry a failure whose cause is outside the sources without changing anything.
-		const planning = runsOnce(parsed, protoOptions.options) && regardless === undefined ? verification : undefined;
-		const evidence = planning === undefined ? undefined : ports.actualities.evidenceAgainst(planning);
 		if (planning !== undefined && evidence !== undefined && planOf(evidence).length === 0) return verified(bases, ports.actualities.lastResultsAgainst(planning));
 
 		const featuresBackgrounds = await pr.tryPhase("Collector", () => collect(ports, bases, featureFilter, parsed.statements, policyConfig));
@@ -205,13 +199,10 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 		// holds the file, so its history holds the durations at each commit.
 		if (verification && result.featureResults.length === 0) ports.actualities.forgetOutcome(verification);
 		else if (verification) {
-			const after = verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput);
-			const unchanged =
-				after !== undefined &&
-				Object.keys(verification.digest).length === Object.keys(after.digest).length &&
-				Object.entries(verification.digest).every(([key, value]) => after.digest[key] === value);
-			if (unchanged) ports.actualities.recordActuality(verification, result, world.runtime.levels, left);
-			else world.eventLogger.warn("dependencies changed while the group ran; actualities.json wasn't updated");
+			// A launcher that handed the verification over reads the dependencies again once this process ends, and removes the record where one changed.
+			const held = handoff !== undefined || (verificationInput !== undefined && (await heldThroughout(verification, verificationInput, ports)));
+			if (held) ports.actualities.recordActuality(verification, result, world.runtime.levels, left);
+			else world.eventLogger.warn(DEPENDENCIES_CHANGED);
 		}
 
 		return await reported(result, world, protoOptions, ports, loop);
@@ -262,7 +253,13 @@ async function showSteppers(specl: TSpecl, steppers: TCliPorts["steppers"]): Pro
 /** Returns the policy a run takes, from --run-policy or the RUN_POLICY option, and gives the features the parameters its config
  *  states for the policy's place. The config's `runPolicy` names the policy's schema by its path or by a package's export. Throws where
  *  a run has a policy and its config doesn't name a schema, or where the policy doesn't satisfy the schema. */
-export function resolveRunPolicy(cliPolicyConfig: TRunPolicyConfig | undefined, protoOptions: TProtoOptions, specl: TSpecl, fs: TConfigFiles): TRunPolicyConfig | undefined {
+export function resolveRunPolicy(
+	cliPolicyConfig: TRunPolicyConfig | undefined,
+	protoOptions: TProtoOptions,
+	specl: TSpecl,
+	fs: TConfigFiles,
+	runDir: string,
+): TRunPolicyConfig | undefined {
 	let policyConfig = cliPolicyConfig;
 	const stated = protoOptions.options.RUN_POLICY;
 	if (!policyConfig && stated !== undefined) policyConfig = parseRunPolicyOption(stated);
@@ -278,9 +275,89 @@ export function resolveRunPolicy(cliPolicyConfig: TRunPolicyConfig | undefined, 
 			};
 		}
 
-		loadAndValidateRunPolicy(policyConfig, namesPackage(specl.runPolicy) ? fs.packageLocation(specl.runPolicy, process.cwd()) : specl.runPolicy, fs);
+		loadAndValidateRunPolicy(policyConfig, namesPackage(specl.runPolicy) ? fs.packageLocation(specl.runPolicy, runDir) : path.resolve(runDir, specl.runPolicy), fs);
 	}
 	return policyConfig;
+}
+
+/** What a run reads before its features run, from its directory `runDir`: its bases and filter, its environment (the shell's, with the
+ *  config's .env and env where the shell leaves a variable unstated), its options, its run policy, and the input of its verification,
+ *  which a run of statements and a rehearsal leave undefined, as `runsRegardless` states. The launcher and the process it starts read it
+ *  alike. Throws where an option or its run policy doesn't read. */
+function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts) {
+	const { parsed, specl, configBases, direct, first, runDir } = r;
+	const bases = direct === undefined ? runBases(first, ports.fs, runDir) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs, runDir);
+	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
+	// The environment is a copy of the shell's, so a subprocess doesn't receive what the config states.
+	const env: NodeJS.ProcessEnv = { ...shell };
+	const dotenv = path.join(runDir, DOTENV);
+	if (readsDotenv(specl) && ports.fs.existsSync(dotenv)) for (const [name, value] of Object.entries(parseEnv(String(ports.fs.readFileSync(dotenv))))) env[name] ??= value;
+	if (specl.env !== undefined) for (const [name, value] of Object.entries(specl.env)) env[name] ??= value;
+	const stated = processBaseEnvToOptionsAndErrors(env, specl);
+	const policyConfig = resolveRunPolicy(parsed.policyConfig, stated, specl, ports.fs, runDir);
+	const featureFilter = filter ? filter.split(",") : undefined;
+	const verificationInput =
+		parsed.statements.length === 0 && !parsed.dryRun
+			? {
+					configPath: configFileFrom(configBases, ports.fs),
+					specl,
+					bases,
+					cwd: runDir,
+					filter: featureFilter === undefined ? [] : featureFilter,
+					options: stated.options,
+					// The ports a run opens don't change what it runs or reports, so its record is the one a run without the offset reads.
+					moduleOptions: stated.moduleOptions,
+					policy: policyConfig,
+					withSteppers: parsed.withSteppers,
+				}
+			: undefined;
+	return { bases, featureFilter, env, stated, policyConfig, verificationInput };
+}
+type TRunStart = ReturnType<typeof runStartOf>;
+type TVerificationInput = NonNullable<TRunStart["verificationInput"]>;
+type TVerified = Awaited<ReturnType<TCliPorts["actualities"]["verificationOf"]>>;
+
+/** The plan of a run given --once: its verification's evidence where it reads its record, with why it runs regardless otherwise. */
+function onceOf(parsed: TParsed, start: TRunStart, verification: TVerified, ports: TCliPorts) {
+	if (!runsOnce(parsed, start.stated.options)) return { evidence: undefined, regardless: undefined, planning: undefined };
+	const regardless = runsRegardless(parsed, start.stated.options, verification !== undefined);
+	const planning = regardless === undefined ? verification : undefined;
+	return { evidence: planning === undefined ? undefined : ports.actualities.evidenceAgainst(planning), regardless, planning };
+}
+
+/** Returns whether each dependency of a run holds the digest `before` read, so the outcome it recorded is evidence about them. */
+async function heldThroughout(before: NonNullable<TVerified>, input: TVerificationInput, ports: TCliPorts): Promise<boolean> {
+	const after = await ports.actualities.verificationOf(input);
+	return (
+		after !== undefined &&
+		Object.keys(before.digest).length === Object.keys(after.digest).length &&
+		Object.entries(before.digest).every(([key, value]) => after.digest[key] === value)
+	);
+}
+
+/** The launcher's part of a run under its permissions: it reads the dependencies, which takes git and so a child process, and the
+ *  permitted process reads them from the file the handoff variable names. It returns the exit status where --once finds each feature
+ *  current, so that process doesn't start, and otherwise the environment it starts with and the verification handed over. Where an
+ *  option doesn't read, that process starts without a handoff and reports it. */
+type TLaunch =
+	| { status: number }
+	| { env: NodeJS.ProcessEnv; verification?: undefined }
+	| { env: NodeJS.ProcessEnv; verification: NonNullable<TVerified>; verificationInput: TVerificationInput };
+async function launched(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts): Promise<TLaunch> {
+	if (r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return { env: shell };
+	let start: TRunStart;
+	try {
+		start = runStartOf(r, shell, ports);
+	} catch {
+		return { env: shell };
+	}
+	const { verificationInput } = start;
+	const verification = verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput);
+	const { evidence, planning } = onceOf(r.parsed, start, verification, ports);
+	if (planning !== undefined && evidence !== undefined && planOf(evidence).length === 0) return { status: verified(start.bases, ports.actualities.lastResultsAgainst(planning)) };
+	if (verification === undefined || verificationInput === undefined) return { env: shell };
+	const handoff = ports.actualities.handOver(verification, itemAt(ports.permission.scratch(shell), 0));
+	return { env: { ...shell, [VERIFICATION_HANDOFF]: handoff }, verification, verificationInput };
 }
 
 /** Reports the recorded pass with each feature's last result and returns the exit status 0, for a group whose dependencies haven't
@@ -506,7 +583,7 @@ export async function collect(
 
 /** Returns the bases a command line names, comma-separated: each a directory by its path, or by a package's export, such as
  *  `@haibun/shu/waypoints`, which is found from the working directory as Node finds a package. */
-export const runBases = (named: string | undefined, fs: TConfigFiles): TBase => locatedBases(basesFrom(named?.replace(/\/$/, "")), fs, process.cwd());
+export const runBases = (named: string | undefined, fs: TConfigFiles, from: string): TBase => locatedBases(basesFrom(named?.replace(/\/$/, "")), fs, from);
 
 /** Returns each base by its path, with a base a package's export names found from `from` as Node finds a package. */
 const locatedBases = (bases: readonly string[], fs: TConfigFiles, from: string): TBase => bases.map((base) => (namesPackage(base) ? fs.packageLocation(base, from) : base));
