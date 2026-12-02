@@ -135,10 +135,10 @@
 			"actuality": {
 				"text": "mcp-server",
 				"status": "passed",
-				"tookMs": 900,
+				"tookMs": 700,
 				"digest": {
-					"mcp-server": "60c19d8afa921fd393a2294b2ac09203be816e7cf4a8a5e2f6e4bf78a85e1e24",
-					"modules/core/src": "117e423a599c80677c2bdb89c092cca033e7983b3c4d1c8ed5c3eced0f417d60",
+					"mcp-server": "fc18d34ac4ab2ea6865f041db42b21dc671b2f528fb32b084b1b1cfc507ac107",
+					"modules/core/src": "f858a5411eff5faae0c75e3bfe1fdd02c112a85f56af64d06882c55e06c574bd",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "072f9744236da0a21a3391fc93560fe4733d4d7d9188c933a08008a08c532492",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
@@ -151,7 +151,10 @@
 				"/features/mcp-client.feature": {
 					"text": "/features/mcp-client",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 700,
+					"digest": {
+						"source": "272b546be88624091c3cae9955d5a7a479e0ae94"
+					},
 					"steps": 10
 				}
 			}
