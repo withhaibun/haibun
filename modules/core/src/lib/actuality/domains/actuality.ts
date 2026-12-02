@@ -49,11 +49,6 @@ export const SpeclSchema = zr.looseObject({
 	 *  their steppers name: an application's own sources, fixtures a feature reads. A pass is recorded against their content, so
 	 *  a change to any of them runs the features again and a change elsewhere does not. */
 	dependsOn: zr.array(zr.string()).optional(),
-	/** That the features share state only through waypoints: a feature that reads what another wrote ensures a waypoint the other
-	 *  establishes. A run given --once then runs the features whose source changed or whose last result wasn't a pass, with the
-	 *  features that establish the waypoints they use, and leaves the rest as their last actuality recorded them. A config that
-	 *  clears paths runs whole, since a clear removes what a feature left unrun wrote. */
-	sharesThroughWaypoints: zr.literal(true).optional(),
 });
 
 /** The directory of a base that holds its features. */

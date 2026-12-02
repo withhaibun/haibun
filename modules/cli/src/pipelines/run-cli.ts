@@ -10,19 +10,8 @@ import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resources.js";
 import { namesPackage, type TSpecl, type TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import type { TBase, TBaseOptions, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
-import {
-	BASE_PREFIX,
-	CHECK_NO,
-	CHECK_YES,
-	INHERITED_OPTIONS,
-	NDJSON,
-	PORT_OFFSET,
-	RECORDED_STATUS,
-	STAY,
-	STAY_ALWAYS,
-	Timer,
-	TExecutorResult,
-} from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, CHECK_NO, CHECK_YES, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, STAY_ALWAYS, Timer, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import { planOf } from "./plan-features.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { IHasOptions } from "@haibun/core/lib/astepper.js";
@@ -182,20 +171,21 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 				: undefined;
 		verification = verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput);
 		if (verification) world.runtime.digest = verification.digest;
-		if (runsOnce(parsed, protoOptions.options)) {
-			const regardless = runsRegardless(parsed, protoOptions.options, verification !== undefined);
-			if (regardless) console.info(`${OPTION_ONCE}: ${regardless}, so it runs`);
-			// A group whose last run passed where every dependency holds the digest it held then would pass again, so it exits as
-			// passed without running. A group whose last run failed runs again, so a person can retry a failure whose cause is
-			// outside the sources without changing anything.
-			else if (verification && ports.actualities.outcomeAgainst(verification) === RECORDED_STATUS.completed)
-				return verified(bases, ports.actualities.lastResultsAgainst(verification));
-			// A config whose features share state only through waypoints leaves each current feature unrun, unless a feature that runs
-			// uses a waypoint it establishes. A config that clears paths runs whole, since the clear removes what a current feature wrote.
-			else if (verification?.sources !== undefined && specl.clears === undefined) world.runtime.currentFeatures = ports.actualities.currentFeaturesAgainst(verification);
-		}
+		const regardless = runsOnce(parsed, protoOptions.options) ? runsRegardless(parsed, protoOptions.options, verification !== undefined) : undefined;
+		if (regardless) console.info(`${OPTION_ONCE}: ${regardless}, so it runs`);
+		// The verification a run given --once plans from: each feature whose source and whose reads hold as they were runs again only where
+		// a feature that runs again needs it, so a group whose features all hold exits as passed without running. A feature that failed
+		// runs again, so a person can retry a failure whose cause is outside the sources without changing anything.
+		const planning = runsOnce(parsed, protoOptions.options) && regardless === undefined ? verification : undefined;
+		const evidence = planning === undefined ? undefined : ports.actualities.evidenceAgainst(planning);
+		if (planning !== undefined && evidence !== undefined && planOf(evidence).length === 0) return verified(bases, ports.actualities.lastResultsAgainst(planning));
 
 		const featuresBackgrounds = await pr.tryPhase("Collector", () => collect(ports, bases, featureFilter, parsed.statements, policyConfig));
+		// The plan reads the features in the order the collector lists them, since an actuality whose reads are unrecorded relies on that order.
+		const collected = [...new Set(featuresBackgrounds.features.map(({ path: at }) => at))];
+		const planned = evidence === undefined ? undefined : planOf(evidence, collected).map(({ path: at }) => at);
+		if (planned !== undefined) world.runtime.featuresToRun = planned;
+		const left = planned === undefined ? [] : collected.filter((at) => !planned.includes(at));
 
 		if (parsed.dryRun) return dryRun(featuresBackgrounds, policyConfig, featureFilter);
 
@@ -220,7 +210,7 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 				after !== undefined &&
 				Object.keys(verification.digest).length === Object.keys(after.digest).length &&
 				Object.entries(verification.digest).every(([key, value]) => after.digest[key] === value);
-			if (unchanged) ports.actualities.recordActuality(verification, result, world.runtime.levels);
+			if (unchanged) ports.actualities.recordActuality(verification, result, world.runtime.levels, left);
 			else world.eventLogger.warn("dependencies changed while the group ran; actualities.json wasn't updated");
 		}
 
@@ -423,7 +413,7 @@ const RUN_OPTIONS_HELP: readonly THelpEntry[] = [
 	{ name: OPTION_DRY_RUN, does: "lists the features a run policy and a filter select, without running them" },
 	{
 		name: OPTION_ONCE,
-		does: "skips a group whose last run passed against unchanged dependencies, and runs only the stale features of a config that shares state through waypoints",
+		does: "runs each feature whose source or whose reads changed since its last run, with the features it reads from, and skips a group whose features all hold",
 	},
 	{ name: OPTION_LIST, does: "prints the configs a suite lists as a JSON array, in place of running them" },
 ];

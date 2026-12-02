@@ -19,12 +19,14 @@ import { isDeepStrictEqual } from "node:util";
 import * as z from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
-import { PORT_OFFSET, RECORDED_STATUS, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import { EVENT_TYPE, PORT_OFFSET, RECORDED_STATUS, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { ACTUALITIES_FILE, dependencyRoots, dependencyState, featureSources, reachedSourceFiles, repositoryTop } from "@haibun/core/lib/adapters/dependency-state.js";
 import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-path.js";
 import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { DigestSchema, DigestTextSchema, FEATURE_FILES, FEATURE_SOURCE, sha256, type TDigest } from "@haibun/core/lib/domains/digest.js";
+import { DigestSchema, DigestTextSchema, FEATURE_SOURCE, sha256, type TDigest } from "@haibun/core/lib/domains/digest.js";
+import type { TEvidence, TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { shouldProcess } from "@haibun/core/lib/actuality/adapters/feature-files.js";
 
 /** How a group ran, as the file stores it: every feature passed, or one didn't. */
 export type TGroupEnded = typeof RECORDED_STATUS.completed | typeof RECORDED_STATUS.failed;
@@ -100,10 +102,9 @@ export function actualityConditions(c: TActualityConditions): string {
 }
 
 /** An actuality's place in the actualities file: the file, the machine, the conditions, the filter comma-joined, the digest of the
- *  present content of each dependency, and the bases relative to the repository's top, comma-joined, which the
- *  actuality's line states. Where the config shares state only through waypoints, `sources` holds each feature file's digest by
- *  its path, and `digest` leaves those files out, so a change to one feature leaves the others current. */
-type TVerification = { file: string; machine: string; conditions: string; filter: string; digest: TDigest; bases: string; sources?: Record<string, string> };
+ *  present content of each dependency, the bases relative to the repository's top, comma-joined, which the actuality's line states,
+ *  and each feature file's digest by its path. `digest` leaves the feature files out, so a change to one feature is a change to it alone. */
+type TVerification = { file: string; machine: string; conditions: string; filter: string; digest: TDigest; bases: string; sources: Record<string, string> };
 
 /** Returns the present state of a group's dependencies with an actuality's place in the actualities file. Returns undefined where the
  *  state can't be read. A caller then runs the group without consulting the file and doesn't record it. Every path the
@@ -112,21 +113,13 @@ export async function verificationOf(c: TActualityConditions): Promise<TVerifica
 	const configDir = path.dirname(path.resolve(c.configPath));
 	const top = await repositoryTop(configDir);
 	const roots = dependencyRoots(c.specl, c.bases, configDir, c.cwd);
-	const sources = c.specl.sharesThroughWaypoints === true ? await featureSources(c.bases, c.cwd) : undefined;
-	const digest = await dependencyState(roots, reachedSourceFiles(c.specl, c.bases, configDir, c.cwd), sources?.dirs);
-	if (top === undefined || digest === undefined || (c.specl.sharesThroughWaypoints === true && sources === undefined)) return undefined;
+	const sources = await featureSources(c.bases, c.cwd);
+	const digest = sources === undefined ? undefined : await dependencyState(roots, reachedSourceFiles(c.specl, c.bases, configDir, c.cwd), sources.dirs);
+	if (top === undefined || sources === undefined || digest === undefined) return undefined;
 	const fromTop = (at: string) => path.join(".", path.relative(top, path.resolve(c.cwd, at)));
 	const conditions = actualityConditions({ ...c, configPath: fromTop(c.configPath) });
-	const verification = {
-		file: path.join(configDir, ACTUALITIES_FILE),
-		machine: machineKey(),
-		conditions,
-		filter: c.filter.join(","),
-		digest,
-		bases: c.bases.map(fromTop).join(", "),
-	};
-	if (sources === undefined) return verification;
-	return { ...verification, digest: { ...digest, [FEATURE_FILES]: sha256(Object.keys(sources.digests).sort().join("\n")) }, sources: sources.digests };
+	const [file, machine, filter, bases] = [path.join(configDir, ACTUALITIES_FILE), machineKey(), c.filter.join(","), c.bases.map(fromTop).join(", ")];
+	return { file, machine, conditions, filter, digest, bases, sources: sources.digests };
 }
 
 /** Reads the actualities file, or an empty record where the file doesn't exist or is empty, as git states the base of a file
@@ -150,50 +143,46 @@ function writeActualities(file: string, actualities: TActualityFile): void {
 	nodeFS.renameSync(beside, file);
 }
 
-/** Returns each dependency whose digest differs between two states, or that one of them doesn't hold, in sorted order. */
-const changedDependencies = (held: TDigest, now: TDigest): string[] => [...new Set([...Object.keys(held), ...Object.keys(now)])].filter((at) => held[at] !== now[at]).sort();
-
-/** Returns the last actuality of the group under these conditions on this machine, where every dependency holds the digest it
- *  held then, or undefined where the file doesn't hold that actuality. */
-function lastActualityAgainst(v: TVerification): TActualityEntry | undefined {
+/** Returns the last actuality of the group under these conditions on this machine, with the digests it read, or undefined where the
+ *  file doesn't hold that actuality or its digests were cleared. */
+function lastEntry(v: TVerification): (TActualityEntry & { read: TDigest }) | undefined {
 	const entry = readActualities(v.file)[v.machine]?.[v.conditions];
-	const held = entry?.actuality.digest;
-	return held !== undefined && changedDependencies(held, v.digest).length === 0 ? entry : undefined;
+	const read = entry?.actuality.digest;
+	return entry === undefined || read === undefined ? undefined : { ...entry, read };
 }
 
-/** Returns the outcome of the group's last actuality under these conditions on this machine, where every dependency holds the
- *  digest it held then, or undefined where the file doesn't hold that actuality. An actuality that left a feature untested
- *  didn't check it, so it isn't a pass that a later --once skips on: its outcome is undefined, and so is the outcome where a feature's
- *  file changed since its line was written. */
-export function outcomeAgainst(v: TVerification): TGroupEnded | undefined {
-	const last = lastActualityAgainst(v);
-	if (last === undefined || Object.values(last.features).some(({ status }) => status === RECORDED_STATUS.untested)) return undefined;
-	if (v.sources !== undefined && currentIn(v, last.features).size < Object.keys(last.features).length) return undefined;
-	const { status } = last.actuality;
-	return status === RECORDED_STATUS.completed || status === RECORDED_STATUS.failed ? status : undefined;
-}
+/** Each feature's trace in an actuality's entry. Until steps record what they read and write, a feature's trace holds the dependencies'
+ *  digests its actuality read, and states its reads as unrecorded, so a feature may have read what each feature listed before it wrote. */
+const tracesOf = ({ features, read }: TActualityEntry & { read: TDigest }): TFeatureTrace[] =>
+	Object.entries(features).map(([at, { status, digest }]) => ({
+		path: at,
+		passed: status === RECORDED_STATUS.completed,
+		source: digest?.[FEATURE_SOURCE],
+		used: read,
+		generated: [],
+		recorded: false,
+	}));
 
-/** Returns the path of each feature of that last actuality that passed against the digest its file holds now, where the config shares
- *  state only through waypoints, so a run given --once leaves it unrun. */
-export function currentFeaturesAgainst(v: TVerification): ReadonlySet<string> {
-	const last = lastActualityAgainst(v);
-	return last === undefined ? new Set() : currentIn(v, last.features);
+/** Returns the group's last actuality under these conditions on this machine as evidence for a plan, or undefined where the file doesn't
+ *  hold that actuality: the features it ran, then each feature file it didn't that the filter selects; each feature's trace; what holds
+ *  now, the store's contents unread; the outcome it recorded; and whether it left a feature untested. A feature whose file is gone stays
+ *  listed, its source changed, so the features after it run again. */
+export function evidenceAgainst(v: TVerification): TEvidence | undefined {
+	const last = lastEntry(v);
+	if (last === undefined) return undefined;
+	const ran = Object.keys(last.features);
+	const filter = v.filter === "" ? undefined : v.filter.split(",");
+	const listed = [...ran, ...Object.keys(v.sources).filter((at) => !ran.includes(at) && shouldProcess(at, EVENT_TYPE.feature, filter))];
+	const untested = Object.values(last.features).some(({ status }) => status === RECORDED_STATUS.untested);
+	return { listed, traces: tracesOf(last), present: { sources: v.sources, fingerprints: v.digest, held: new Set() }, outcome: last.actuality.status, untested };
 }
-
-/** The paths of `features` whose line states a pass against the digest each file holds now. */
-const currentIn = (v: TVerification, features: TActualityEntry["features"]): ReadonlySet<string> =>
-	new Set(
-		Object.entries(features)
-			.filter(([at, { status, digest }]) => status === RECORDED_STATUS.completed && v.sources?.[at] !== undefined && digest?.[FEATURE_SOURCE] === v.sources[at])
-			.map(([at]) => at),
-	);
 
 /** Returns each feature of that last actuality as the file holds it: its path, its status, its step count and its duration in
  *  milliseconds, so a run that skips the group can state the results that justify the skip. */
 export function lastResultsAgainst(v: TVerification): { path: string; status: string; steps: number; tookMs: number }[] {
-	const features = lastActualityAgainst(v)?.features;
-	if (!features) return [];
-	return Object.entries(features).map(([featurePath, { status, steps, tookMs }]) => ({ path: featurePath, status, steps, tookMs }));
+	const last = lastEntry(v);
+	if (last === undefined) return [];
+	return Object.entries(last.features).map(([featurePath, { status, steps, tookMs }]) => ({ path: featurePath, status, steps, tookMs }));
 }
 
 /** Returns a level record's line as the file holds it. Throws for a level that didn't end, since an actuality's levels have
@@ -212,30 +201,30 @@ function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecord
 	const [own, ...others] = records.filter((record) => record[SEQ_PATH_FIELD.actualityLevel] === "actuality");
 	if (own === undefined || others.length > 0) throw new Error(`an actuality records one record of its own, and its levels hold ${others.length + (own ? 1 : 0)}`);
 	const features = records.flatMap((record) => {
-		if (record[SEQ_PATH_FIELD.actualityLevel] !== "feature") return [];
+		if (record[SEQ_PATH_FIELD.actualityLevel] !== EVENT_TYPE.feature) return [];
 		const ran = result.featureResults.find((feature) => feature.path === record[SEQ_PATH_FIELD.path]);
 		if (ran === undefined) throw new Error(`the feature record ${String(record[SEQ_PATH_FIELD.id])} names ${String(record[SEQ_PATH_FIELD.path])}, which the results don't hold`);
 		const line = levelLine(record);
-		const source = v.sources?.[ran.path];
+		const source = v.sources[ran.path];
 		return [[ran.path, { ...line, digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source }, steps: ran.steps.count }]];
 	});
 	return { filter: v.filter, actuality: { ...levelLine(own), text: v.bases }, features: Object.fromEntries(features) };
 }
 
-/** Writes an actuality under its conditions on this machine, in place of the entry it held. A current feature the actuality left
- *  unrun keeps the line its last actuality wrote, in the order that entry held. */
-export function recordActuality(v: TVerification, result: TExecutorResult, levels: TLevelRecords): void {
+/** Writes an actuality under its conditions on this machine, in place of the entry it held. Each feature in `left`, which its plan left
+ *  unrun, keeps the line its last actuality wrote, in the order that entry held. */
+export function recordActuality(v: TVerification, result: TExecutorResult, levels: TLevelRecords, left: readonly string[]): void {
 	const actualities = readActualities(v.file);
 	const entry = entryOf(v, result, levels);
-	const last = lastActualityAgainst(v);
-	const features = last === undefined ? entry.features : withCurrent(last.features, entry.features, currentIn(v, last.features));
+	const last = actualities[v.machine]?.[v.conditions]?.features;
+	const features = last === undefined ? entry.features : withLeft(last, entry.features, left);
 	writeActualities(v.file, { ...actualities, [v.machine]: { ...actualities[v.machine], [v.conditions]: { ...entry, features } } });
 }
 
-/** The lines of the features an actuality ran, with the last line of each `current` feature it left unrun, in the order `last` held
- *  them and then the order they ran. */
-function withCurrent(last: TActualityEntry["features"], ran: TActualityEntry["features"], current: ReadonlySet<string>): TActualityEntry["features"] {
-	const kept = { ...Object.fromEntries(Object.entries(last).filter(([at]) => current.has(at))), ...ran };
+/** The lines of the features an actuality ran, with the last line of each feature in `left`, in the order `last` held them and then the
+ *  order they ran. */
+function withLeft(last: TActualityEntry["features"], ran: TActualityEntry["features"], left: readonly string[]): TActualityEntry["features"] {
+	const kept = { ...Object.fromEntries(Object.entries(last).filter(([at]) => left.includes(at))), ...ran };
 	return Object.fromEntries([...new Set([...Object.keys(last), ...Object.keys(ran)])].flatMap((at) => (kept[at] === undefined ? [] : [[at, kept[at]]])));
 }
 

@@ -8,16 +8,17 @@ import path from "node:path";
 import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
-import { digestFields } from "@haibun/core/lib/domains/digest.js";
+import { FEATURE_SOURCE, digestFields } from "@haibun/core/lib/domains/digest.js";
+import { RERUN } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { outcomeOf, planOf } from "../pipelines/plan-features.js";
 import {
-	currentFeaturesAgainst,
 	forgetOutcome,
 	forgetOutcomes,
 	lastResultsAgainst,
 	machineKey,
 	mergeActualities,
 	mergeActualityFiles,
-	outcomeAgainst,
+	evidenceAgainst,
 	recordActuality,
 	actualityConditions,
 	verificationOf,
@@ -64,14 +65,23 @@ const level = (actualityLevel: string, id: string, stepText: string, status: str
 	...stated,
 });
 /** Records an actuality of features, each by its path and how long it took, whose own record states the digests `v` read. */
-function recordFeatures(v: Awaited<ReturnType<typeof verified>>, status: string, features: Record<string, number>, featureStatus = status) {
+function recordFeatures(v: Awaited<ReturnType<typeof verified>>, status: string, features: Record<string, number>, featureStatus = status, left: string[] = []) {
 	const levels = new Map<string, Record<string, unknown>>([["actuality", level("actuality", "1-0", "tests", status, 9000, digestFields(v.digest))]]);
 	const featureResults = Object.entries(features).map(([featurePath, ms], at) => {
 		levels.set(`feat-${at + 1}`, level("feature", `1-${at + 1}.0.${at + 1}.0`, featurePath, featureStatus, ms, { path: featurePath }));
 		return { path: featurePath, ok: true, steps: { count: 2 }, stepResults: [], pending: [] };
 	});
-	return recordActuality(v, { ok: status === RECORDED_STATUS.completed, featureResults } as never, levels);
+	return recordActuality(v, { ok: status === RECORDED_STATUS.completed, featureResults } as never, levels, left);
 }
+/** The outcome a later run reads from the group's last actuality, and the features a run given --once runs again, as the cli reads them. */
+const outcomeAgainst = (v: Awaited<ReturnType<typeof verified>>) => {
+	const evidence = evidenceAgainst(v);
+	return evidence === undefined ? undefined : outcomeOf(evidence);
+};
+const planAgainst = (v: Awaited<ReturnType<typeof verified>>) => {
+	const evidence = evidenceAgainst(v);
+	return evidence === undefined ? undefined : planOf(evidence);
+};
 const actualitiesIn = (dir: string) => JSON.parse(nodeFS.readFileSync(path.join(dir, ACTUALITIES_FILE), "utf-8"));
 
 describe("how a group last ran against its state", () => {
@@ -103,34 +113,46 @@ describe("how a group last ran against its state", () => {
 		expect(outcomeAgainst(await verified(dir, config))).toBeUndefined();
 	});
 
-	it("holds each feature's source apart where the config shares state through waypoints, so a change to one feature leaves the others current", async () => {
+	it("plans from each feature's source and the dependencies it read, while reads are unrecorded, so one change runs each feature in order", async () => {
 		const { dir, config } = aGroup();
 		nodeFS.writeFileSync(path.join(dir, "features/b.feature"), "Feature: b\n");
-		const shares = { specl: { steppers: [], sharesThroughWaypoints: true as const } };
-		const [a, b] = ["/features/a.feature", "/features/b.feature"];
-		recordFeatures(await verified(dir, config, shares), RECORDED_STATUS.completed, { [a]: 1000, [b]: 2000 });
-		const unchanged = await verified(dir, config, shares);
+		const [a, b, c] = ["/features/a.feature", "/features/b.feature", "/features/c.feature"];
+		const first = await verified(dir, config);
+		expect(planAgainst(first), "an actuality yet to be recorded leaves the plan unset, so every feature runs").toBeUndefined();
+		recordFeatures(first, RECORDED_STATUS.completed, { [a]: 1000, [b]: 2000 });
+		const unchanged = await verified(dir, config);
+		expect(planAgainst(unchanged)).toEqual([]);
 		expect(outcomeAgainst(unchanged)).toBe(RECORDED_STATUS.completed);
-		expect([...currentFeaturesAgainst(unchanged)].sort()).toEqual([a, b]);
 		nodeFS.appendFileSync(path.join(dir, "features/b.feature"), "# changed\n");
-		const changed = await verified(dir, config, shares);
+		const changed = await verified(dir, config);
 		expect(changed.digest, "the state of the bases leaves the feature files out").toEqual(unchanged.digest);
-		expect(outcomeAgainst(changed), "a changed feature reruns").toBeUndefined();
-		expect([...currentFeaturesAgainst(changed)]).toEqual([a]);
-		recordFeatures(changed, RECORDED_STATUS.completed, { [b]: 3000 });
-		const features: Record<string, { tookMs: number }> = actualitiesIn(dir)[machineKey()][changed.conditions].features;
+		expect(planAgainst(changed), "a feature before the changed one may have written what it reads, and the store may have lost it").toEqual([
+			{ path: a, why: RERUN.provides, of: b },
+			{ path: b, why: RERUN.source },
+		]);
+		expect(outcomeAgainst(changed), "InstanceStepper reads a change as a reason to run").toBeUndefined();
+		nodeFS.writeFileSync(path.join(dir, "features/c.feature"), "Feature: c\n");
 		expect(
-			Object.entries(features).map(([at, { tookMs }]) => [at, tookMs]),
-			"the current feature keeps its line, in its place",
-		).toEqual([
+			(planAgainst(await verified(dir, config)) ?? []).map(({ path: at }) => at),
+			"a feature added runs after the features it may read from",
+		).toEqual([a, b, c]);
+		expect(planAgainst(await verified(dir, config, { filter: ["a"] })), "a filter keeps the plan to its own actuality").toBeUndefined();
+	});
+
+	it("keeps the line of each feature a plan left unrun, in its place, and writes the rest", async () => {
+		const { dir, config } = aGroup();
+		nodeFS.writeFileSync(path.join(dir, "features/b.feature"), "Feature: b\n");
+		const [a, b] = ["/features/a.feature", "/features/b.feature"];
+		recordFeatures(await verified(dir, config), RECORDED_STATUS.completed, { [a]: 1000, [b]: 2000 });
+		const v = await verified(dir, config);
+		recordFeatures(v, RECORDED_STATUS.completed, { [b]: 3000 }, RECORDED_STATUS.completed, [a]);
+		const features: Record<string, { tookMs: number }> = actualitiesIn(dir)[machineKey()][v.conditions].features;
+		expect(Object.entries(features).map(([at, { tookMs }]) => [at, tookMs])).toEqual([
 			[a, 1000],
 			[b, 3000],
 		]);
-		expect(outcomeAgainst(await verified(dir, config, shares))).toBe(RECORDED_STATUS.completed);
-		nodeFS.writeFileSync(path.join(dir, "features/c.feature"), "Feature: c\n");
-		const added = await verified(dir, config, shares);
-		expect(added.digest, "a feature added changes the state, so the config runs whole").not.toEqual(changed.digest);
-		expect(currentFeaturesAgainst(added).size).toBe(0);
+		recordFeatures(v, RECORDED_STATUS.completed, { [b]: 4000 });
+		expect(Object.keys(actualitiesIn(dir)[machineKey()][v.conditions].features), "a feature the plan didn't leave, and that didn't run, drops out").toEqual([b]);
 	});
 
 	it("keeps a separate actuality for each way of running the group: other module options, another filter, a policy or added steppers each key a separate actuality", async () => {
@@ -176,14 +198,22 @@ describe("how a group last ran against its state", () => {
 });
 
 describe("how long a group's features took", () => {
-	it("holds the lines of an actuality's own record with its digests and of its features with their steps under this machine, each duration in tenths of a second", async () => {
+	it("holds the lines of an actuality's own record with its digests and of its features with their steps and sources under this machine, each duration in tenths of a second", async () => {
 		const { dir, config } = aGroup();
 		const v = await verified(dir, config);
 		recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1234 });
 		expect(actualitiesIn(dir)[machineKey()][v.conditions]).toEqual({
 			filter: "",
 			actuality: { text: ".", status: RECORDED_STATUS.completed, tookMs: 9000, digest: v.digest },
-			features: { "/features/a.feature": { text: "/features/a.feature", status: RECORDED_STATUS.completed, tookMs: 1200, steps: 2 } },
+			features: {
+				"/features/a.feature": {
+					text: "/features/a.feature",
+					status: RECORDED_STATUS.completed,
+					tookMs: 1200,
+					steps: 2,
+					digest: { [FEATURE_SOURCE]: v.sources["/features/a.feature"] },
+				},
+			},
 		});
 	});
 

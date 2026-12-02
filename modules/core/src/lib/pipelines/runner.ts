@@ -43,7 +43,7 @@ export class Runner {
 			const resolver = new Resolver(this.steppers, featuresBackgrounds.backgrounds);
 			const resolvedFeatures = await phaseRunner.tryPhase("Resolve", () => resolver.resolveStepsFromFeatures(expandedFeatures));
 
-			const selected = await phaseRunner.tryPhase(SELECT_PHASE, () => selectedFeatures(resolvedFeatures, this.steppers, this.world));
+			const selected = await phaseRunner.tryPhase(SELECT_PHASE, () => selectedFeatures(resolvedFeatures, this.world));
 
 			return await phaseRunner.tryPhase(EXECUTE_PHASE, () => Executor.executeFeatures(this.steppers, this.world, selected));
 		} catch (error) {

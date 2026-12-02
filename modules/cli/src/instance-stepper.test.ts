@@ -40,27 +40,33 @@ import type { ChildProcess } from "child_process";
 import { EventEmitter } from "node:events";
 import { newActualityId, RPC_PROTOCOL, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
-/** Records an actuality of a group that ended as `status`, with the digests `v` read, as an actuality records itself in the actualities file. */
+/** The feature each group of these tests holds. */
+const FEATURE = "/features/a.feature";
+
+/** A level's record as an actuality writes it, ended as `status`. */
+const levelRecord = (actualityLevel: string, id: string, status: string, stated: Record<string, unknown>) => ({
+	id,
+	stepText: "a run",
+	actionStatus: status,
+	accessLevel: "private",
+	level: "info",
+	actualityLevel,
+	generatedAtTime: new Date(0).toISOString(),
+	endedAtTime: new Date(1).toISOString(),
+	...stated,
+});
+
+/** Records an actuality of a group whose one feature ended as `status`, with the digests `v` read, as an actuality records itself in the
+ *  actualities file. */
 const recordOutcome = (v: Parameters<typeof recordActuality>[0], status: string) =>
 	recordActuality(
 		v,
-		{ ok: true, featureResults: [] } as never,
+		{ ok: true, featureResults: [{ path: FEATURE, ok: status === RECORDED_STATUS.completed, steps: { count: 1 }, stepResults: [], pending: [] }] } as never,
 		new Map([
-			[
-				"actuality",
-				{
-					id: "1-0",
-					stepText: "a run",
-					actionStatus: status,
-					accessLevel: "private",
-					level: "info",
-					actualityLevel: "actuality",
-					generatedAtTime: new Date(0).toISOString(),
-					endedAtTime: new Date(1).toISOString(),
-					...digestFields(v.digest),
-				},
-			],
+			["actuality", levelRecord("actuality", "1-0", status, digestFields(v.digest) ?? {})],
+			["feature", levelRecord("feature", "1-1.0.1.0", status, { path: FEATURE })],
 		]),
+		[],
 	);
 
 /** The names of a held run's records: its key and its host. */
@@ -250,7 +256,7 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 		const config = path.join(dir, "config.json");
 		nodeFS.writeFileSync(config, JSON.stringify({ steppers: [] }));
 		nodeFS.mkdirSync(path.join(dir, "features"));
-		nodeFS.writeFileSync(path.join(dir, "features/a.feature"), "Feature: a\n");
+		nodeFS.writeFileSync(path.join(dir, `.${FEATURE}`), "Feature: a\n");
 		return { dir, config };
 	};
 
@@ -267,7 +273,7 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 		recordOutcome(await v(), "passed");
 		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env), "verifiedRun returns the recorded pass for the same features, state and conditions").toBe("passed");
 		expect(await verifiedRun(supervisorPorts, config, [dir], "a", dir, env), "a run narrowed to some of the features is a different run").toBeUndefined();
-		nodeFS.writeFileSync(path.join(dir, "features/a.feature"), "Feature: a, changed\n");
+		nodeFS.writeFileSync(path.join(dir, `.${FEATURE}`), "Feature: a, changed\n");
 		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env), "a changed dependency makes a new state that doesn't have a recorded outcome").toBeUndefined();
 	});
 

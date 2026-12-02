@@ -120,7 +120,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 
 	/** Removes the backgrounds' rules, so a background's current text states them again. */
 	forgetBackgroundRules(): void {
-		this.rules = this.rules.filter(({ scope, saved, shared }) => scope !== undefined || saved === true || shared === true);
+		this.rules = this.rules.filter(({ scope, saved }) => scope !== undefined || saved === true);
 	}
 
 	readonly steps = declareSteps({
@@ -152,7 +152,6 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			description: "Marks a wayfare heading. Its lines define the steps of each waypoint it states, and don't run where the feature reaches the heading.",
 			contract: { changes: [] },
 			action: () => OK,
-			statesRules: true,
 			// A wayfare's lines are the wayfare of each waypoint it states, and don't run where the feature reaches them.
 			resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, allLines?: string[], lineIndex?: number, actualSourcePath?: string) => {
 				if (allLines === undefined || lineIndex === undefined) return false;
@@ -180,7 +179,6 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			description: "States the rule H ← B, for every {x: D} where B, H: a line that unifies with the head H proves the body B, with x a member of D.",
 			contract: { changes: [] },
 			reading: READING.waypoint,
-			statesRules: true,
 			// A universal states the rule of the waypoint line it reads as, its head's variable ranging over the domain.
 			resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, _allLines?: string[], at?: number, actualSourcePath?: string) => {
 				const rule = line.replace(
@@ -253,7 +251,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				verdict,
 				...(why === undefined ? {} : { error: why }),
 				source,
-				isBackground: rule.scope === undefined && rule.shared !== true,
+				isBackground: rule.scope === undefined,
 			});
 		}
 		return waypoints;
@@ -285,7 +283,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 
 	/** The rule a waypoint line of a wayfare states: its head, its proof, the wayfare's lines before it that don't state a
 	 *  waypoint, and its description, the wayfare's title, or `stating`, the line of a universal rule. A background's rule
-	 *  applies in every feature, a feature's in that feature, and a feature's without a wayfare is shared. Throws where the wayfare's title is empty. */
+	 *  applies in every feature, and a feature's in that feature. Throws where the wayfare's title is empty. */
 	private ruleOf(line: string, path: string, lines: readonly string[], start: number, at: number, actualSourcePath: string | undefined, stating?: string): TWaypointRule {
 		const stated = WAYPOINT_LINE.exec(line);
 		const declared = stated?.[1];
@@ -303,10 +301,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			const statement = getActionable(raw);
 			return statement === "" || WAYPOINT_LINE.test(statement) ? [] : [{ in: statement, source: { lineNumber: start + offset + 2, path: source } }];
 		});
-		// A background's rule is the library's whose package holds it, or its file's where a package doesn't hold it. A feature's waypoint
-		// without a wayfare is shared: the feature's own lines establish what its proof reads, so it applies in each feature resolved after.
-		const shared = stating === undefined && wayfare.length === 0;
-		const where = path.includes(BACKGROUNDS) ? { library: packageOf(source) ?? source } : shared ? { library: path, shared } : { library: path, scope: path };
+		// A background's rule is the library's whose package holds it, or its file's where a package doesn't hold it.
+		const where = path.includes(BACKGROUNDS) ? { library: packageOf(source) ?? source } : { library: path, scope: path };
 		return {
 			...headOf(written),
 			description: titled,

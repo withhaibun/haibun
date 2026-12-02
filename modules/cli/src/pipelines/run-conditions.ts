@@ -11,6 +11,7 @@ import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TGroupEnded } from "../adapters/actualities.js";
 import type { TSupervisorPorts } from "../ports.js";
 import { DOTENV, getConfigFromBase, readsDotenv } from "./specl.js";
+import { outcomeOf } from "./plan-features.js";
 
 /** Returns the environment of a run of `specl` started in `cwd`. A variable in `env` takes precedence over the same name in the
  *  .env file in `cwd`, which is read only where `specl` states `dotenv`. A run reads its own .env file the same way. */
@@ -28,7 +29,8 @@ export async function verifiedRun(ports: TSupervisorPorts, config: string, bases
 	const specl = getConfigFromBase(bases, ports.fs);
 	const { options, moduleOptions } = processBaseEnvToOptionsAndErrors(environmentIn(ports, cwd, env, specl), specl);
 	const v = await ports.actualities.verificationOf({ configPath: config, specl, bases, cwd, filter: filter ? filter.split(",") : [], options, moduleOptions });
-	return v === undefined ? undefined : ports.actualities.outcomeAgainst(v);
+	const evidence = v === undefined ? undefined : ports.actualities.evidenceAgainst(v);
+	return evidence === undefined ? undefined : outcomeOf(evidence);
 }
 
 /** Returns the first user that the BASIC_AUTH option lists for the web server of a run of `bases`, or undefined when the option is unset.

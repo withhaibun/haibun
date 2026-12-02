@@ -11,11 +11,8 @@ export const DECLARED_LINES = "lines";
 /** The part of a scenario's digest that holds the verdicts of the waypoints it reached, so a level whose waypoints now hold
  *  otherwise reads as changed though its lines didn't. */
 export const WAYPOINT_VERDICTS = "waypoints";
-/** The part of a feature's digest that holds the content digest of its file, where its config shares state only through waypoints. */
+/** The part of a feature's digest that holds the content digest of its file. */
 export const FEATURE_SOURCE = "source";
-/** The part of an actuality's digest that holds the paths of its feature files, where its config shares state only through waypoints, so
- *  a feature added or removed runs the config whole. */
-export const FEATURE_FILES = "feature files";
 
 /** A waypoint a level reached: its key, the line that names its head, and the verdict its proof gave. */
 export type TReachedWaypoint = { key: string; verdict: string };
