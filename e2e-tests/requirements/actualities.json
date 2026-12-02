@@ -1458,16 +1458,16 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 45600,
+				"tookMs": 59500,
 				"digest": {
 					"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
-					"modules/cli/src": "dfc8ab6708205d120a4baa3da0d8599b88b230e5eb54fb391edf5389fd445320",
+					"modules/cli/src": "2074e0af458297b7fb31b7eb1b71ab0e411ba28789cd63157940a55168835b94",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "f650cbd7ec1a774e038bd20bd76a93c8f6cacfc4c1e9e046709c2e2d33b952b5",
+					"modules/core/src": "05a5e6407670b7451990dd3f2bd22ff6135d57da49ae0661776a376361fde472",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "1af3a7d7a281922a327fe292043f3e8ab83d2baa461406cb09ff2e22407681c6",
+					"modules/logic/src": "946c85435ea0229f4c0b3c47328c4b2cf53fbaca7f4288bdc7120276366c3bc4",
 					"modules/logic/waypoints": "a1be893537a9375430db811ea1015ffa83d7129e9fa199578c715086f521ba9a",
 					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
@@ -1478,15 +1478,15 @@
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
 					"modules/web-accessibility-axe/src": "82d3181a68f6fe105c8d0ce105d43e021b953ebc83bacc0e8b50dd19d93e47a5",
-					"modules/web-playwright/src": "f931cbea5dc01470a807c93592173b4ae27b96e91049ec63c5ffa4f33977e22c",
-					"modules/web-server-hono/src": "4b9dd1000430039551cb40cfcd984098f8008ef92ab8d6c43126572a625f6e3f"
+					"modules/web-playwright/src": "8adc92deb95149fd2fcf058bcf0830f7b066ea40bc3c5ed38e90ea83fd75987a",
+					"modules/web-server-hono/src": "fca39c4dfb3be5021720f7fee32e9a5bd7997f33b8dac320921a3a5939adc306"
 				}
 			},
 			"features": {
 				"/features/01-prose-and-steps.feature.ts": {
 					"text": "Prose and steps",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 900,
 					"digest": {
 						"source": "7963cde199f9903ec4b8588dae63c07746763a02"
 					},
@@ -1495,7 +1495,7 @@
 				"/features/02-authority.feature.ts": {
 					"text": "Capabilities authorize every call",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 1100,
 					"digest": {
 						"source": "847379f1478d777177e6405432dde689df78913c"
 					},
@@ -1504,7 +1504,7 @@
 				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 1000,
 					"digest": {
 						"source": "13324851629380d219f39a9a70f3577fe851957c"
 					},
@@ -1513,7 +1513,7 @@
 				"/features/04-combinators.feature.ts": {
 					"text": "Combinators and quantifiers",
 					"status": "passed",
-					"tookMs": 300,
+					"tookMs": 600,
 					"digest": {
 						"source": "0c678cbda02a1848e8ce214fafb71ad7ebd2b30b"
 					},
@@ -1522,7 +1522,7 @@
 				"/features/05-goals.feature.ts": {
 					"text": "Goals over producer rules",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 2900,
 					"digest": {
 						"source": "6804097ea458970a732d73364339c5eab6b3dbd3"
 					},
@@ -1531,7 +1531,7 @@
 				"/features/06-world-and-products.feature.ts": {
 					"text": "The world's data and a step's products",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 1000,
 					"digest": {
 						"source": "85c2d61042572a375a75e13fca5ac44ee5c10ff9"
 					},
@@ -1540,7 +1540,7 @@
 				"/features/07-records.feature.ts": {
 					"text": "Records, events and actualities",
 					"status": "passed",
-					"tookMs": 1500,
+					"tookMs": 2800,
 					"digest": {
 						"source": "a431db2810e70871f06c73fdf2f06e12b62c4701"
 					},
@@ -1549,7 +1549,7 @@
 				"/features/08-timing.feature.ts": {
 					"text": "Time and concurrent callers",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 600,
 					"digest": {
 						"source": "ea51a2de554fc87fcfc4b5afcf8d1da21103f603"
 					},
@@ -1558,7 +1558,7 @@
 				"/features/09-surfaces.feature.ts": {
 					"text": "One path for every surface",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 1600,
 					"digest": {
 						"source": "1d8a5bb570334df85961519fb58fffde8ca36754"
 					},
@@ -1567,7 +1567,7 @@
 				"/features/10-cli.feature.ts": {
 					"text": "The command line",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 2700,
 					"digest": {
 						"source": "5fab07d6058dec61abe1b53d7974f67978dd705c"
 					},
@@ -1594,7 +1594,7 @@
 				"/features/13-conjunctions.feature.ts": {
 					"text": "Conjunctions",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 300,
 					"digest": {
 						"source": "c675445c1638f94fe86b7b42f3d0c99f285da10e"
 					},
@@ -1603,7 +1603,7 @@
 				"/features/14-model-loop.feature.ts": {
 					"text": "A model proposes lines and the engine proves them",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 200,
 					"digest": {
 						"source": "0d63ff71d214e1763a3f6c8a2a4d89cb8ee60ed5"
 					},
@@ -1612,7 +1612,7 @@
 				"/features/15-combined-statements.feature.ts": {
 					"text": "Combined statements",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 700,
 					"digest": {
 						"source": "5069cddba97a9a364a11bcc99de737b038322b7b"
 					},
@@ -1621,7 +1621,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 36300,
+					"tookMs": 41800,
 					"digest": {
 						"source": "6ff91da407d06f60eabd5018eccfe0ec6876c2e6"
 					},

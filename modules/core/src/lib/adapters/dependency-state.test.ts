@@ -230,4 +230,63 @@ describe("the dependency roots of a group", () => {
 		nodeFS.writeFileSync(path.join(repo, "src/helper.ts"), "export const helper = 2;\n");
 		expect(await state(), "a transitively imported file changes the group's state").not.toEqual(before);
 	});
+
+	/** A module at `app` of a new repository whose stepper imports a helper, with `tsconfigs` as its tsconfig files, built. */
+	function aBuiltModule(tsconfigs: Record<string, object>): string {
+		const repo = aRepository({
+			"app/package.json": JSON.stringify({ name: "app" }),
+			...Object.fromEntries(Object.entries(tsconfigs).map(([name, content]) => [`app/${name}`, JSON.stringify(content)])),
+			"app/src/x-stepper.ts": 'import { helper } from "./helper.js";\nexport const x = helper;\n',
+			"app/src/helper.ts": "export const helper = 1;\n",
+			"app/src/unrelated.ts": "export const unrelated = 2;\n",
+			"app/src/rules.n3": "{ ?a ?b ?c } => { ?a ?b ?c } .\n",
+			"app/docs/readme.md": "",
+			"tests/config.json": "{}",
+			".gitignore": "build\nnode_modules\n",
+		});
+		nodeFS.mkdirSync(path.join(repo, "app/build"));
+		nodeFS.writeFileSync(path.join(repo, "app/build/x-stepper.js"), "");
+		return repo;
+	}
+	const DIRS = { compilerOptions: { rootDir: "src", outDir: "build" } };
+
+	/** How a change to each file of `aBuiltModule`'s module changes the state of a config that names its stepper as `stepper`. */
+	async function changesOf(repo: string, stepper: string) {
+		const configDir = path.join(repo, "tests");
+		const specl = { steppers: [stepper] };
+		const state = () => dependencyState(dependencyRoots(specl, [configDir], configDir, configDir), reachedSourceFiles(specl, [configDir], configDir, configDir));
+		const changes = async (file: string) => {
+			const before = await state();
+			nodeFS.appendFileSync(path.join(repo, file), "\n");
+			return JSON.stringify(await state()) !== JSON.stringify(before);
+		};
+		return {
+			unimported: await changes("app/src/unrelated.ts"),
+			document: await changes("app/docs/readme.md"),
+			rules: await changes("app/src/rules.n3"),
+			imported: await changes("app/src/helper.ts"),
+		};
+	}
+	/** A source the stepper doesn't import and a document outside the sources leave the state as it was; a file that isn't a source, such as
+	 *  a rule file a module reads as it runs, and an imported source change it. */
+	const NARROWED = { unimported: false, document: false, rules: true, imported: true };
+
+	it("narrows a module whose stepper a config names through a link under node_modules, as an application names a framework's", async () => {
+		const repo = aBuiltModule({ "tsconfig.json": DIRS });
+		nodeFS.mkdirSync(path.join(repo, "tests/node_modules"), { recursive: true });
+		nodeFS.symlinkSync(path.join(repo, "app"), path.join(repo, "tests/node_modules/app"));
+		expect(await changesOf(repo, "./node_modules/app/build/x-stepper")).toEqual(NARROWED);
+	});
+
+	it("reads a module that builds browser bundles whole, since a page reads its sources through a bundle that an import doesn't name", async () => {
+		const repo = aBuiltModule({ "tsconfig.json": DIRS });
+		nodeFS.mkdirSync(path.join(repo, "app/scripts"));
+		nodeFS.writeFileSync(path.join(repo, "app/scripts/bundles.ts"), "");
+		expect(await changesOf(repo, "../app/build/x-stepper")).toEqual({ ...NARROWED, unimported: true });
+	});
+
+	it("reads a module's directories from its build's tsconfig where tsconfig.json states only the options its builds share", async () => {
+		const repo = aBuiltModule({ "tsconfig.json": { compilerOptions: {} }, "tsconfig.build.json": DIRS });
+		expect(await changesOf(repo, "../app/build/x-stepper")).toEqual(NARROWED);
+	});
 });

@@ -67,6 +67,16 @@ function whereItIs(location: string): string {
 	return nodeFS.realpathSync(at);
 }
 
+/** Returns the real path of a location whose last segments may be absent: the real path of its nearest existing ancestor, with the
+ *  absent segments after it. A stepper named through a linked package resolves under node_modules, and its source is found from its
+ *  module's real directory. */
+function realLocation(location: string): string {
+	const held = whereItIs(location);
+	let existing = location;
+	while (!nodeFS.existsSync(existing) && path.dirname(existing) !== existing) existing = path.dirname(existing);
+	return path.join(held, path.relative(existing, location));
+}
+
 /** Returns the real directory of each package in the `dependencies` of a module's package.json that is linked rather than installed: a
  *  workspace or a `file:` dependency, whose real directory is outside every node_modules. A change in one of those directories changes
  *  what the module runs, and an installed package's content isn't part of a repository's state. Node's own lookup paths from the module
@@ -86,18 +96,29 @@ function dependedModules(moduleDir: string): string[] {
 	});
 }
 
-/** Returns the real path of the `compilerOptions.rootDir` and optional `outDir` that a module's tsconfig.json declares. */
-export function moduleDirsOf(moduleDir: string): { rootDir: string; outDir?: string } {
-	const tsconfig = path.join(moduleDir, "tsconfig.json");
-	if (!nodeFS.existsSync(tsconfig)) return { rootDir: moduleDir };
-	let declared: z.output<typeof TsConfigSchema>;
+/** The files that state a module's source and output directories, in the order read: its tsconfig.json, and the build's own where
+ *  tsconfig.json holds only the options every build of the module shares. */
+const MODULE_TSCONFIGS = ["tsconfig.json", "tsconfig.build.json"] as const;
+
+/** Returns the compiler options a tsconfig file of a module states, where it states them. Throws where the file isn't JSON. */
+function compilerOptionsOf(tsconfig: string, moduleDir: string): z.output<typeof TsConfigSchema>["compilerOptions"] {
 	try {
-		declared = TsConfigSchema.parse(JSON.parse(nodeFS.readFileSync(tsconfig, UTF8)));
+		return TsConfigSchema.parse(JSON.parse(nodeFS.readFileSync(tsconfig, UTF8))).compilerOptions;
 	} catch (err: unknown) {
 		throw new Error(`${tsconfig} could not be read as JSON, so the source directory of ${moduleDir} can't be determined. Correct the file: ${errorDetail(err)}`);
 	}
-	const rootDir = declared.compilerOptions?.rootDir;
-	const outDir = declared.compilerOptions?.outDir;
+}
+
+/** Returns the real path of the `compilerOptions.rootDir` and optional `outDir` that a module declares, in the first of
+ *  `MODULE_TSCONFIGS` that states either, and the module's own directory where each file leaves both unstated. */
+export function moduleDirsOf(moduleDir: string): { rootDir: string; outDir?: string } {
+	const stated = MODULE_TSCONFIGS.map((name) => path.join(moduleDir, name))
+		.filter((file) => nodeFS.existsSync(file))
+		.map((file) => ({ tsconfig: file, options: compilerOptionsOf(file, moduleDir) }))
+		.find(({ options }) => options?.rootDir !== undefined || options?.outDir !== undefined);
+	if (stated?.options === undefined) return { rootDir: moduleDir };
+	const { tsconfig, options } = stated;
+	const { rootDir, outDir } = options;
 	let resolvedRoot = moduleDir;
 	if (rootDir) {
 		const sources = path.resolve(moduleDir, rootDir);
@@ -114,6 +135,11 @@ function sourcesOf(moduleDir: string): string {
 }
 
 const TS_EXTENSIONS = [".ts", ".tsx", ".mts"] as const;
+/** The script, from a module's directory, that builds the bundles a browser loads. */
+const BUNDLE_SCRIPT = path.join("scripts", "bundles.ts");
+/** Whether a file is a source an import reaches. Any other file under a root, such as a rule file a module reads as it runs, is part
+ *  of the root's state whether or not a source names it. */
+const isSource = (file: string): boolean => TS_EXTENSIONS.some((ext) => file.endsWith(ext));
 const JS_EXTENSION = /\.(?:m|c)?js$/;
 const STATIC_IMPORT_SPECIFIER = /(?:from\s+|^\s*import\s+)["']([^"']+)["']/gm;
 const DYNAMIC_IMPORT_SPECIFIER = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
@@ -129,9 +155,10 @@ function existingSourceFile(candidate: string): string | undefined {
 }
 
 /** Maps a compiled or source file path inside `moduleDir` to its `.ts` source file under `rootDir`, where one exists. */
-function toSourceFile(filePath: string, moduleDir: string): string | undefined {
+function toSourceFile(location: string, moduleDir: string): string | undefined {
+	const filePath = realLocation(location);
 	const direct = existingSourceFile(filePath);
-	if (direct !== undefined && TS_EXTENSIONS.some((ext) => direct.endsWith(ext))) return direct;
+	if (direct !== undefined && isSource(direct)) return direct;
 	const { rootDir, outDir } = moduleDirsOf(moduleDir);
 	const base = outDir !== undefined && (filePath === outDir || filePath.startsWith(`${outDir}${path.sep}`)) ? outDir : moduleDir;
 	const rel = path.relative(base, filePath);
@@ -169,7 +196,8 @@ function tsFilesUnder(at: string): string[] {
 /**
  * Walks static imports from each stepper in `specl` and each TypeScript file under `bases`, returning the reached real
  * file paths grouped by their module's `rootDir`. A module whose stepper didn't map to a TypeScript source file is omitted
- * so `dependencyState` hashes its full `rootDir`.
+ * so `dependencyState` hashes its full `rootDir`, and so is a module that builds browser bundles (`BUNDLE_SCRIPT`): a page reads its
+ * sources through a bundle, which an import from a stepper doesn't name.
  */
 export function reachedSourceFiles(specl: TSpecl, bases: readonly string[], _configDir: string, cwd: string): Map<string, Set<string>> {
 	const queue: string[] = [];
@@ -191,6 +219,7 @@ export function reachedSourceFiles(specl: TSpecl, bases: readonly string[], _con
 		const moduleDir = moduleRootOf(file);
 		if (moduleDir === undefined) return;
 		const rootDir = sourcesOf(moduleDir);
+		if (nodeFS.existsSync(path.join(moduleDir, BUNDLE_SCRIPT))) unmappedRoots.add(rootDir);
 		if (file !== rootDir && !file.startsWith(`${rootDir}${path.sep}`)) return;
 		let set = byRoot.get(rootDir);
 		if (set === undefined) {
@@ -204,7 +233,7 @@ export function reachedSourceFiles(specl: TSpecl, bases: readonly string[], _con
 		if (current === undefined || visited.has(current)) continue;
 		visited.add(current);
 		record(current);
-		if (!TS_EXTENSIONS.some((ext) => current.endsWith(ext))) continue;
+		if (!isSource(current)) continue;
 		const text = nodeFS.readFileSync(current, UTF8);
 		const fromDir = path.dirname(current);
 		for (const specifier of importSpecifiersOf(text)) {
@@ -313,7 +342,7 @@ async function repositoryFiles(
 		if (listed.length === 0 || path.basename(listed) === ACTUALITIES_FILE) continue;
 		const file = path.join(path.relative(top, dir), listed);
 		const abs = path.join(top, file);
-		if ((reached !== undefined && !reached.has(abs)) || excluded?.some((dir) => abs.startsWith(`${dir}${path.sep}`)) === true) continue;
+		if ((reached !== undefined && isSource(abs) && !reached.has(abs)) || excluded?.some((dir) => abs.startsWith(`${dir}${path.sep}`)) === true) continue;
 		let stat: nodeFS.Stats;
 		try {
 			stat = nodeFS.lstatSync(abs);
@@ -332,7 +361,7 @@ async function repositoryFiles(
 
 /**
  * Returns the digest of each root by its path relative to its repository's top: the SHA-256 of the path and the content
- * digest of each file at or under it (narrowed to `reachedByRoot` where provided), other than a file under an `excluded` directory, whose digest a
+ * digest of each file at or under it (its sources narrowed to `reachedByRoot` where provided, and every other file whole), other than a file under an `excluded` directory, whose digest a
  * caller holds apart. A checkout at another directory gives the same digests. Throws where git fails in a root
  * for a reason other than a missing repository, and where two roots have one path in their repositories.
  *
