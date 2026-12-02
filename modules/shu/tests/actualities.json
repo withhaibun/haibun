@@ -196,59 +196,77 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 27500,
+				"tookMs": 77300,
 				"digest": {
-					"modules/cli/src": "f1b8b6c0ecd0295b773d8be062c6ec28045cc6f53989b204407f9271c4ddf845",
-					"modules/core/src": "c578483e28b58f704592e5770340a246eb952e9371fd1e34e62c6919b14d48e7",
+					"modules/cli/src": "5f79b7774660f7021ef33247e00c0d52f2976ba1d41a124525bedc8189d82834",
+					"modules/core/src": "8779c20548fd20330ddf72d985eb7f8d9f9e35b3167eddc58819c86590b15fd4",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
+					"modules/logic/src": "072f9744236da0a21a3391fc93560fe4733d4d7d9188c933a08008a08c532492",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "48ffe7a0f1ed27e821827fcdd69c50c3bd479e36af72863fdac15fdf479f0628",
-					"modules/shu/tests": "d01fcd187b1977389ee296cce39259ca151f287997ac15f9406b3c34efc58ded",
-					"modules/shu/waypoints": "43c5ebc49c376d438f97abdfaf8d04fe41499471f5a953347c95c67db300a5d4",
+					"modules/shu/src": "e782a9773bd384b281192d09ebca4388245f0530b157138d20098708a535c230",
+					"modules/shu/tests": "f5f4118f9f84886b7d32e714aba51938f75434f5a0c85acd9e295b4515941ae8",
+					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "82e01857417480660a206ed4ccc7ea39b9839bc12a15df4f7bcddde341ba87fb",
+					"modules/web-playwright/src": "798fafa21a2784079a646aaf7b481fa825c4a476ee6f2f48b842db975e188069",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "edfffc6e87b9b3415553f09e0628d4982cc36f3537f291254ec80edc3820263b"
+					"modules/web-server-hono/src": "9e766b4e334d028b87d59a2c6ff4d44c7e4fb006f2144980789bcbdd480f9584"
 				}
 			},
 			"features": {
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 1200,
-					"steps": 253
+					"tookMs": 1300,
+					"digest": {
+						"source": "0470d206c28cc56e810f9f41594b38d262f5773a"
+					},
+					"steps": 285
 				},
 				"/features/federate.feature.ts": {
 					"text": "Federated graph reads from a sibling instance",
 					"status": "passed",
 					"tookMs": 1000,
+					"digest": {
+						"source": "184e53fb0ceed046dd83dc1b32c757ebdd59a3df"
+					},
 					"steps": 6
 				},
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 700,
-					"steps": 244
+					"tookMs": 800,
+					"digest": {
+						"source": "1185c5e182e47ce5775782a6d2d44d822e1b0971"
+					},
+					"steps": 276
 				},
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 20300,
-					"steps": 874
+					"tookMs": 69000,
+					"digest": {
+						"source": "66d6043695156ee2e4b0f430a5369f606dca6dd6"
+					},
+					"steps": 2074
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
 					"status": "passed",
 					"tookMs": 1000,
+					"digest": {
+						"source": "9b6ad73f1c04bc4c1a15d23e45634a484daee56f"
+					},
 					"steps": 8
 				},
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 1200,
-					"steps": 261
+					"tookMs": 1500,
+					"digest": {
+						"source": "dd7e58c2955511a0ec710b6952096f4b506fca95"
+					},
+					"steps": 294
 				}
 			}
 		},

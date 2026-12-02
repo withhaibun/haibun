@@ -55,13 +55,13 @@
 			"actuality": {
 				"text": "e2e-tests/once",
 				"status": "passed",
-				"tookMs": 200
+				"tookMs": 0
 			},
 			"features": {
 				"/features/once.feature": {
 					"text": "/features/once",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "b69edad64446259116afe9faed1a7739b05007dd"
 					},

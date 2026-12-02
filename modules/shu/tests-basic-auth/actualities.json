@@ -62,26 +62,29 @@
 			"actuality": {
 				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
 				"status": "passed",
-				"tookMs": 2000,
+				"tookMs": 2200,
 				"digest": {
-					"modules/core/src": "9f8fc0fee5fffcc991570e8ff3fa02235f84594b53ebd7b36b6879f0a8fe4c1c",
+					"modules/core/src": "0fe43def9ac9602f1e1c232541399ffdc6daecd75d2b2de5b5ff2a2363ac5149",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "072f9744236da0a21a3391fc93560fe4733d4d7d9188c933a08008a08c532492",
-					"modules/shu/src": "2a158a3c32bd00f7784cfc29d991000514b9faf85e532f5b6514336ac7d77ec8",
-					"modules/shu/tests-basic-auth": "9a82974b79b8be8391b046d495a505e24923cc2b2ce5b6b63ddcfd18e9f2c7f5",
+					"modules/shu/src": "be1bda4179ca4e1d13c004e7f8abc6e72f5fe9c796710dde09efb46a4a2ed151",
+					"modules/shu/tests-basic-auth": "882c9ebb0ae574a60f9285cc8b0bcc0ab6b6a163495bb1647fa0f5b854c63b07",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
 					"modules/web-playwright/src": "798fafa21a2784079a646aaf7b481fa825c4a476ee6f2f48b842db975e188069",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "edfffc6e87b9b3415553f09e0628d4982cc36f3537f291254ec80edc3820263b"
+					"modules/web-server-hono/src": "9e766b4e334d028b87d59a2c6ff4d44c7e4fb006f2144980789bcbdd480f9584"
 				}
 			},
 			"features": {
 				"/features/behind-basic-auth.feature.ts": {
 					"text": "A page behind basic auth",
 					"status": "passed",
-					"tookMs": 1300,
-					"steps": 296
+					"tookMs": 1500,
+					"digest": {
+						"source": "4a8db24058b08777fddf1cec87d6eb4f1dc4b004"
+					},
+					"steps": 300
 				}
 			}
 		},
