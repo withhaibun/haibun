@@ -88,6 +88,8 @@ export function isHandedOutEvent(event: { id?: string }): boolean {
  *  step that dispatched it. */
 export const ownFailure = (step: { isSubStep?: boolean; seqPath?: readonly number[] }): boolean => step.isSubStep !== true && !step.seqPath?.some((n) => n < 0);
 export const ICON_STEP_COMPLETED = CHECK_YES;
+/** The mark of a prose step. Prose states what a reader reads and doesn't state an outcome, so its mark isn't a verdict. */
+export const ICON_STEP_PROSE = "¶";
 
 // Log levels: info lines are frequent, so the info mark is a thin glyph. Warning and error lines are exceptional, so their
 // marks have emoji weight. The error mark differs from the failure verdict, so an error log line doesn't show a second
@@ -266,7 +268,7 @@ export class EventFormatter {
 	}
 
 	static getStatusIcon(event: THaibunEvent & { kind: typeof EVENT_KIND.lifecycle }): string {
-		if (event.status === STATUS.completed) return ICON_STEP_COMPLETED;
+		if (event.status === STATUS.completed) return event.type === EVENT_TYPE.step && isProseStep(event) ? ICON_STEP_PROSE : ICON_STEP_COMPLETED;
 		if (event.status === STATUS.failed) return isNestedEvent(event) ? ` ${MAYBE_CHECK_NO}` : isHandedOutEvent(event) ? RETURNED_TO_CALLER : ICON_STEP_FAILED;
 		if (event.status === STATUS.running) return ICON_STEP_RUNNING;
 		if (event.status === STATUS.stopped) return ICON_STEP_STOPPED;

@@ -5,7 +5,16 @@
  * for a call it handed out and a statement it merely tried.
  */
 import { describe, expect, it } from "vitest";
-import { CHECK_NO, ICON_STEP_COMPLETED, ICON_STEP_INTERRUPTED, MAYBE_CHECK_NO, RECORDED_STATUS, RETURNED_TO_CALLER, SUBSTEP_LEVEL } from "@haibun/core/lib/domains/protocol.js";
+import {
+	CHECK_NO,
+	ICON_STEP_COMPLETED,
+	ICON_STEP_PROSE,
+	ICON_STEP_INTERRUPTED,
+	MAYBE_CHECK_NO,
+	RECORDED_STATUS,
+	RETURNED_TO_CALLER,
+	SUBSTEP_LEVEL,
+} from "@haibun/core/lib/domains/protocol.js";
 import { bucketMarkerStyle, eventMarkerStyle } from "./event-marker.js";
 import { MARK_COLOUR } from "./status-mark.js";
 
@@ -39,6 +48,13 @@ describe("what a mark shows about a step", () => {
 	it("marks a step that passed as passed, nested or not", () => {
 		expect(eventMarkerStyle(step({ status: "passed" })).icon, "the outcome a step's record states").toBe(ICON_STEP_COMPLETED);
 		expect(eventMarkerStyle(step({ status: "passed", level: SUBSTEP_LEVEL })).icon).toBe(ICON_STEP_COMPLETED);
+		expect(eventMarkerStyle(step({ status: "passed", in: "set x to 1", actionName: "set" })).icon).toBe(ICON_STEP_COMPLETED);
+	});
+
+	it("marks a prose step that ended as prose, in a colour that isn't a pass", () => {
+		const mark = eventMarkerStyle(step({ status: "passed", in: "A sentence a reader reads.", actionName: "prose" }));
+		expect(mark.icon).toBe(ICON_STEP_PROSE);
+		expect(mark.color).toBe(MARK_COLOUR.undecided);
 	});
 });
 

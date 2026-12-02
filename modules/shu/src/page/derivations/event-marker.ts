@@ -8,6 +8,7 @@
 import {
 	ICON_FEATURE,
 	ICON_SCENARIO,
+	ICON_STEP_PROSE,
 	ICON_LOG_INFO,
 	ICON_LOG_WARN,
 	ICON_LOG_ERROR,
@@ -25,7 +26,7 @@ import {
 } from "@haibun/core/lib/domains/protocol.js";
 import { MARK_COLOUR, STATUS_MARKS, type TEventMarkerStyle } from "./status-mark.js";
 
-type TPartialEvent = { kind?: string; type?: string; status?: string; level?: string; stage?: string; id?: string };
+type TPartialEvent = { kind?: string; type?: string; status?: string; level?: string; stage?: string; id?: string; in?: string; actionName?: string };
 
 export function eventMarkerStyle(event: unknown): TEventMarkerStyle {
 	const e = event as TPartialEvent;
@@ -38,6 +39,9 @@ export function eventMarkerStyle(event: unknown): TEventMarkerStyle {
 			// doesn't show a failure where the log doesn't.
 			if (e.status === RECORDED_STATUS.failed && isNestedEvent(e)) return { color: MARK_COLOUR.undecided, icon: MAYBE_CHECK_NO };
 			if (e.status === RECORDED_STATUS.failed && isHandedOutEvent(e)) return { color: MARK_COLOUR.undecided, icon: RETURNED_TO_CALLER };
+			// Prose doesn't state an outcome, so a prose step that ended isn't marked with a verdict. A caller that marks a status
+			// alone doesn't pass a line.
+			if (e.status === RECORDED_STATUS.completed && e.in !== undefined && isProseStep(e)) return { color: MARK_COLOUR.undecided, icon: ICON_STEP_PROSE };
 			const marked = STATUS_MARKS.get(e.status);
 			return marked === undefined ? { color: MARK_COLOUR.undecided, icon: ICON_DEFAULT } : marked;
 		}
@@ -69,7 +73,7 @@ export function markFor(event: unknown): TEventMarkerStyle | undefined {
  * other events don't get a mark, so the slider's marks stay distinct.
  */
 function shouldMarkEvent(event: unknown): boolean {
-	const e = event as TPartialEvent & { in?: string };
+	const e = event as TPartialEvent;
 	if (e.kind === "artifact" || (e.kind === EVENT_KIND.log && (e.level === "error" || e.level === "warn"))) return true;
 	if (e.kind !== EVENT_KIND.lifecycle) return false;
 	if (e.status === RECORDED_STATUS.failed) return true;

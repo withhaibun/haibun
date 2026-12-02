@@ -9,11 +9,13 @@ import { describe, expect, it } from "vitest";
 import {
 	CHECK_NO,
 	CHECK_YES,
+	ICON_STEP_PROSE,
 	EventFormatter,
 	ICON_LOG_ERROR,
 	ICON_LOG_INFO,
 	MAYBE_CHECK_NO,
 	RETURNED_TO_CALLER,
+	STATUS,
 	SUBSTEP_LEVEL,
 	type THaibunEvent,
 } from "../lib/domains/protocol.js";
@@ -27,6 +29,10 @@ describe("what a mark indicates", () => {
 	it("marks actuality's own outcome with a verdict", () => {
 		expect(EventFormatter.getStatusIcon(step({ status: "completed" }))).toContain(CHECK_YES);
 		expect(EventFormatter.getStatusIcon(step({ status: "failed" }))).toContain(CHECK_NO);
+	});
+
+	it("marks a prose step that ended as prose, not with a verdict", () => {
+		expect(EventFormatter.getStatusIcon(step({ status: STATUS.completed, in: "A sentence a reader reads.", actionName: "prose" }))).toBe(ICON_STEP_PROSE);
 	});
 
 	it("marks a nested call's failure with the diamond, not a verdict", () => {
