@@ -222,6 +222,21 @@ describe("<shu-record-steps>", () => {
 		expect(followed, "the step ran once").toHaveLength(1);
 	});
 
+	it("states why it can't offer a record's steps: a record without its type and id", () => {
+		const el = new ShuRecordSteps();
+		expect(() => el.offers()).toThrow("lacks its type");
+	});
+
+	it("offers a link to a step the page's list lacks as a step whose press makes the call, for the site to refuse it where the caller lacks the authority", async () => {
+		const { el, followed } = await mountWith({ gone: { method: "Permits-gonePermit", params: { permit: { id: "permit-100" } } } }, false);
+		const gone = el.offers().find((a) => a.label === "Permits-gonePermit");
+		if (gone === undefined) throw new Error("the record isn't offered the unlisted step");
+		expect(gone.asks).toBe("act");
+		gone.press();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(followed).toEqual([{ method: "Permits-gonePermit", params: { permit: { id: "permit-100" } }, asks: "act" }]);
+	});
+
 	it("opens a step the page lacks the authority for as any other, for the site to state what it needs", async () => {
 		const { el, followed } = await mountWith({}, false);
 		const inspect = el.offers().find((a) => a.testId.toLowerCase().includes("inspect"));

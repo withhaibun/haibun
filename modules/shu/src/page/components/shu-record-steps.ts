@@ -114,11 +114,12 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return null;
 	}
 
-	/** The steps the record offers, empty until the record is named. */
+	/** The steps the record offers. */
 	#steps(): TRecordStep[] {
 		const label = this.getAttribute("label") || this.state.label;
 		const id = this.getAttribute("record-id") || this.state.recordId;
-		return label && id ? recordSteps(label, id, this.#links) : [];
+		if (!label || !id) throw new Error(`the steps of a record are offered by its type and id, and this one lacks its ${label ? "id" : "type"}`);
+		return recordSteps(label, id, this.#links);
 	}
 
 	/** The record's steps as its column offers them: each by the link it follows where it follows one, else by its step. */
