@@ -15,7 +15,7 @@ import { ClientCacheColumnSchema } from "../../../domains/schemas.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { disclosure, shuBaseStyles } from "../../components/styles.js";
+import { disclosure, listWith, shuBaseStyles } from "../../components/styles.js";
 import { cacheSectionTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { rowAtCursor, timedRows, type Range } from "../../derivations/rail.js";
@@ -300,7 +300,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	#section(section: TClientCacheSection, name: string, content: TemplateResult, count?: number): TemplateResult {
 		return disclosure(cacheSectionTestId(section), name, content, this.state.openSections.includes(section), {
 			count,
-			onToggle: (open) => this.setState({ openSections: open ? [...this.state.openSections, section] : this.state.openSections.filter((held) => held !== section) }),
+			onToggle: (open) => this.setState({ openSections: listWith(this.state.openSections, section, open) }),
 		});
 	}
 

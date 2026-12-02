@@ -3,6 +3,7 @@
  * the record's own `_links` offer, then its other acts and reads.
  */
 import { invokeOf, STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
+import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import type { TStepList } from "../machines/registry.js";
 import { stepNamed } from "./steps.js";
 import { isRead } from "@haibun/core/lib/domains/actions.js";
@@ -71,6 +72,25 @@ function stepLink(step: TStepList["steps"][number], bound: Record<string, unknow
 	};
 }
 
+/** Returns the step a record's link names where the page's list doesn't hold it, which lists only the steps the caller may call. It is
+ *  offered locked, by the authority its method names, and a press makes the call as the link states it, for the site to state its
+ *  refusal. */
+function unlistedStep(link: TCallLink & { method: string }, rel: string): TRecordStep {
+	const summary = link.summary ?? link.method;
+	return {
+		method: link.method,
+		params: link.params === undefined ? {} : link.params,
+		verb: summary,
+		summary,
+		asks: STEP_ASKS.act,
+		capability: link.method,
+		unboundCount: 0,
+		invoke: CALL_INVOKE.direct,
+		rel,
+		...(link.primary === undefined ? {} : { primary: link.primary }),
+	};
+}
+
 /**
  * Returns the links to the steps a record takes, as a viewport shows them: the record type's kaname steps first, then the
  * steps the record's own `_links` offer, then its other acts and reads. Each states its verb phrase, full description, required capability, and
@@ -85,7 +105,11 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 			if (rel === "self" || rel === "collection" || rel === "describes") continue;
 			if (!link.method) continue;
 			const step = stepNamed(list, link.method);
-			if (!step) continue;
+			if (!step) {
+				seenMethods.add(link.method);
+				result.push(unlistedStep(link, rel));
+				continue;
+			}
 			seenMethods.add(step.method);
 			const bound = link.params === undefined ? {} : link.params;
 			result.push({

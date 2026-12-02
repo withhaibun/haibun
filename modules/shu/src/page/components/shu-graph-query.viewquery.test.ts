@@ -17,7 +17,6 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { captureViewDrawer } from "../ask/components/chat-pane.test-fake.js";
 
 const make = () => new ShuGraphQuery();
 
@@ -79,39 +78,34 @@ describe("shu-graph-query → viewQuery", () => {
 		expect([viewQuery.current.q, viewQuery.current.label]).toEqual(["INBOX", "Email"]);
 	});
 
-	it("keeps layout controls in the shared drawer and retains its control when a query is refused", async () => {
+	it("keeps layout controls in its column's settings, which stay shown when a query is refused", async () => {
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")]));
 		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
-		const settings = captureViewDrawer();
 		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue({ vertices: [], total: 0, saturated: false });
 		viewQuery.set({ label: "Memo" });
 		const el = document.body.appendChild(make());
+		const layout = (shown: string) => el.shadowRoot?.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.QUERY.LAYOUT}-${shown}"]`) ?? undefined;
 		try {
 			await el.loadMetadata();
 			await el.executeQuery();
 			await el.updateComplete;
-			const control = () => el.shadowRoot?.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.QUERY.SETTINGS}"]`);
-			expect(control()?.getAttribute("aria-expanded")).toBe("false");
-			expect(el.shadowRoot?.querySelector(`[data-testid^="${SHU_TEST_IDS.QUERY.LAYOUT}-"]`)).toBeNull();
-			control()?.click();
+			expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.QUERY.SETTINGS}"]`)).toBeNull();
+			el.applyTapAction("settings");
 			await el.updateComplete;
-			expect(control()?.getAttribute("aria-expanded")).toBe("true");
-			settings.root.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.QUERY.LAYOUT}-cards"]`)?.click();
+			layout("cards")?.click();
 			await el.executeQuery();
 			await vi.waitFor(() => expect(customElements.get(SHU_TAG.RECORD_STREAM)).toBeDefined());
 			await el.updateComplete;
 			expect(viewQuery.current.layout).toBe("cards");
-			expect(settings.root.querySelector(`[data-testid="${SHU_TEST_IDS.QUERY.LAYOUT}-cards"]`)?.getAttribute("aria-pressed")).toBe("true");
+			expect(layout("cards")?.getAttribute("aria-pressed")).toBe("true");
 			read.mockRejectedValueOnce(new Error("the query was refused"));
-			settings.root.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.QUERY.LAYOUT}-table"]`)?.click();
+			layout("table")?.click();
 			await el.executeQuery();
 			await el.updateComplete;
 			await vi.waitFor(() => expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL)?.shadowRoot?.textContent).toContain("the query was refused"));
-			expect(control()?.getAttribute("aria-expanded")).toBe("true");
-			expect(settings.root.querySelector(`[data-testid="${SHU_TEST_IDS.QUERY.LAYOUT}-table"]`)?.getAttribute("aria-pressed")).toBe("true");
+			expect(layout("table")?.getAttribute("aria-pressed")).toBe("true");
 		} finally {
 			el.remove();
-			settings.dispose();
 			services.teardown();
 		}
 	});

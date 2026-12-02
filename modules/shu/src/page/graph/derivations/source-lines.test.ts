@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { graphAxioms } from "../../../derivations/graph-axioms.js";
-import { frameOfNode, lineAfterKey, linesOf, provenanceOf, statusOf, summaryOf } from "./source-lines.js";
+import { frameOfNode, lineAfterKey, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "./source-lines.js";
 
 /** Two emails, the second a reply to the first, whose id holds quotes. */
 const [QUOTED, PLAIN] = ['say "hi"', "m2"];
@@ -67,5 +67,19 @@ describe("the line that states a record itself", () => {
 		expect(frameOfNode(axioms, QUOTED)).toBe(QUOTED_LINE);
 		expect(frameOfNode(axioms, "Email")).toBe(CLASS);
 		expect(frameOfNode(axioms, "absent")).toBeUndefined();
+	});
+});
+
+describe("lineParts", () => {
+	const factsOf = (stepText: string) => `Individual: s1\n    Facts: level "info", stepText ${JSON.stringify(stepText)}, verdict "proved"`;
+	const stepText = `create "Email" ${JSON.stringify({ subject: "Roadmap", body: "x".repeat(LITERAL_SHOWN_MAX) })}`;
+
+	it("keeps a line whose literals are short as written", () => {
+		const line = factsOf("x".repeat(LITERAL_SHOWN_MAX));
+		expect(lineParts(line)).toEqual([line]);
+	});
+
+	it("parts a longer literal from the line as its property and its value, unescaped", () => {
+		expect(lineParts(factsOf(stepText))).toEqual(['Individual: s1\n    Facts: level "info", ', { property: "stepText", value: stepText }, ', verdict "proved"']);
 	});
 });

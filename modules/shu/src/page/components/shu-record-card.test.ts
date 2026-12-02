@@ -161,7 +161,7 @@ describe("a selected card's counts", () => {
 		document.body.replaceChildren();
 		may = (action) => action !== ACTION.react;
 		const locked = likes(await mount(modelOf(undefined), true));
-		expect((locked as HTMLButtonElement | null | undefined)?.disabled).toBe(true);
+		expect((locked as HTMLButtonElement | null | undefined)?.disabled).toBe(false);
 		expect(locked?.textContent).toContain("🔒");
 	});
 

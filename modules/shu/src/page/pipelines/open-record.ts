@@ -6,7 +6,7 @@
  */
 import * as z from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { bodiesOfRecord } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TIndividualWithEdges, TQuad } from "@haibun/core/lib/quad-types.js";
 import { unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
@@ -69,16 +69,19 @@ function notify(scope: TOpenScope, subject: string): void {
 
 /** Applies observed quads. A field quad updates the held copy in place, without a read. An edge quad of a record the page
  *  holds or reads changes what the record links, as its bodies, so the record is read again: a read that started before the
- *  edge was written doesn't hold it. An `oa:hasSource` quad whose object is a Body of a held record reads that record's notes again. */
+ *  edge was written doesn't hold it. An `oa:hasSource` quad whose object is a Body of a held record, and an edge to a passage
+ *  a held record's notes are anchored in, which another record now links, read that record's notes again. */
 function onQuads(scope: TOpenScope, quads: TQuad[]): void {
 	const touched = new Set<string>();
 	const restructured = new Set<TEntry>();
 	const reanchored = new Set<string>();
+	const linkedPassages = new Set<string>();
 	for (const q of quads) {
 		if (q.predicate === LinkRelations.HAS_SOURCE.rel && typeof q.object === "string") {
 			reanchored.add(q.object);
 			continue;
 		}
+		if (q.objectType === SPECIFIC_RESOURCE_LABEL) linkedPassages.add(String(q.object));
 		const entry = scope.store.entries.get(keyOf(q.namedGraph, q.subject));
 		if (q.objectType) {
 			if (entry) restructured.add(entry);
@@ -90,8 +93,11 @@ function onQuads(scope: TOpenScope, quads: TQuad[]): void {
 	}
 	for (const subject of touched) notify(scope, subject);
 	for (const entry of restructured) void readRecordInto(scope, entry);
-	if (reanchored.size === 0) return;
-	for (const entry of scope.store.entries.values()) if ([...anchorSourcesOf(entry)].some((source) => reanchored.has(source))) void refreshAnnotations(scope, entry.label, entry.id);
+	if (reanchored.size === 0 && linkedPassages.size === 0) return;
+	for (const entry of scope.store.entries.values()) {
+		const anchored = [...anchorSourcesOf(entry)].some((source) => reanchored.has(source));
+		if (anchored || entry.view.annotations.some(({ specificResourceId }) => linkedPassages.has(specificResourceId))) void refreshAnnotations(scope, entry.label, entry.id);
+	}
 }
 
 /**

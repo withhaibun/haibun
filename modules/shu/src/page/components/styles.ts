@@ -221,6 +221,9 @@ export const disclosure = (
 		<summary>${name}${options?.count === undefined ? nothing : ` (${options.count})`}</summary>${inner}
 	</details>`;
 
+/** `list` holding `member` where `holds`, else without it, as a disclosure's owner keeps the keys of its open disclosures. */
+export const listWith = <T>(list: readonly T[], member: T, holds: boolean): T[] => [...list.filter((held) => held !== member), ...(holds ? [member] : [])];
+
 export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";
 export const SHU_ACCENT_CONTROL_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu-accent);`;
 export const SHU_SOFT_SELECTION_CSS = "background: var(--shu-accent-soft); border-color: var(--shu-accent);";

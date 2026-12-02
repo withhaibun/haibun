@@ -14,6 +14,8 @@ import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { isDev, PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { namedOrigin } from "@haibun/core/lib/request-context.js";
 import { withSelfPorts } from "@haibun/core/lib/domains/self-port.js";
+import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
+import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
@@ -28,6 +30,10 @@ export const WEB_SERVER_PORT_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPP
 export const WEB_SERVER_ORIGINS_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_ORIGINS`;
 /** The environment variable that names the actions a caller takes without a delegation, which a deployed service doesn't set. */
 export const WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_ALLOW_WITHOUT_DELEGATION`;
+
+/** The origin of the web server at the port the group's config states, on loopback, so a feature's browser reaches the server the
+ *  feature serves and a proxy that fronts a deployment on the same host isn't involved. Read as a feature loads; throws where the config doesn't state one. */
+export const configuredServiceHost = (): string => localOrigin(Number(requiredModuleOption(WEB_SERVER_PORT_OPTION)));
 
 /** What the ORIGINS option holds, and an example, which each refusal of its value states. */
 const ORIGINS_HOLD = `${WEB_SERVER_ORIGINS_OPTION} holds each address the server is reached at with its scheme, comma-separated, such as https://example.org or http://localhost:8123`;

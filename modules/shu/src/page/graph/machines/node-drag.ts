@@ -5,8 +5,7 @@
 // the threshold pins the whole layout and drags a node; release leaves that node pinned while freeing the rest.
 import { isPlaced, type XYZ } from "../domains/graph-types.js";
 import type { FGNode } from "../domains/graph-types.js";
-
-export const DRAG_THRESHOLD_PX = 5; // a press that moves less than this is a click, not a drag
+import { DRAG_THRESHOLD_PX } from "../../../domains/elements.js";
 
 /** The interfaces the drag needs from its host: the pick + projection (THREE-backed in the component, stubbed in tests), the
  *  node set, the engine hold/freeze, the camera-controls toggle, and the gantt reschedule hooks. A `plane` is opaque here:

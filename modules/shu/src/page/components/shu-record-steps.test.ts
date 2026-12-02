@@ -87,8 +87,9 @@ describe("<shu-record-steps>", () => {
 		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalog, predicates: [] });
 	});
 
-	it("renders up to 3 primary controls and groups the rest in more disclosure", async () => {
+	it("renders up to 3 primary controls in a compact view and groups the rest in more disclosure", async () => {
 		const el = new ShuRecordSteps();
+		el.setAttribute("compact", "");
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
 		document.body.appendChild(el);
@@ -108,12 +109,13 @@ describe("<shu-record-steps>", () => {
 		expect(moreButtons?.length, "the steps past the first 3, the note among them").toBe(3);
 
 		const inspectBtn = more?.querySelector<HTMLButtonElement>('button[data-testid*="inspect"]');
-		expect(inspectBtn?.disabled).toBe(true);
+		expect(inspectBtn?.title).toContain("requires");
 		expect(inspectBtn?.textContent).toContain("🔒");
 	});
 
 	it("expands shu-step-caller inline when a step requiring inputs is clicked", async () => {
 		const el = new ShuRecordSteps();
+		el.setAttribute("compact", "");
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
 		document.body.appendChild(el);
@@ -142,8 +144,9 @@ describe("<shu-record-steps>", () => {
 		expect(outcome?.textContent).not.toContain(legacyFinished);
 	});
 
-	/** Mounts the steps of a permit whose record offers `links`, with a conduit that holds each call it follows. */
-	async function mountWith(links: Record<string, { method: string; params: Record<string, unknown>; invoke?: "direct" | "inline" }>) {
+	/** Mounts the steps of a permit whose record offers `links`, compact where `compact` holds, with a conduit that holds each
+	 *  call it follows. */
+	async function mountWith(links: Record<string, { method: string; params: Record<string, unknown>; invoke?: "direct" | "inline" }>, compact: boolean) {
 		const followed: Array<{ method: string; params: Record<string, unknown>; asks?: string }> = [];
 		installConduit(
 			new TestConduit((method, params, link) => {
@@ -152,6 +155,7 @@ describe("<shu-record-steps>", () => {
 			}),
 		);
 		const el = new ShuRecordSteps();
+		el.toggleAttribute("compact", compact);
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
 		el.links = links;
@@ -161,7 +165,7 @@ describe("<shu-record-steps>", () => {
 	}
 
 	it("runs an act a record offers at once on a press, where the act states it, without its form", async () => {
-		const { el, followed } = await mountWith({ suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } });
+		const { el, followed } = await mountWith({ suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } }, true);
 		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-testid*="suspend"]')?.click();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await el.updateComplete;
@@ -171,7 +175,7 @@ describe("<shu-record-steps>", () => {
 	});
 
 	it("fills an act's one open input in place, as a text field for text, and sends it with the record's", async () => {
-		const { el, followed } = await mountWith({ note: { method: "Permits-notePermit", params: { permit: { id: "permit-100" } }, invoke: "inline" } });
+		const { el, followed } = await mountWith({ note: { method: "Permits-notePermit", params: { permit: { id: "permit-100" } }, invoke: "inline" } }, true);
 		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-testid*="note"]')?.click();
 		await el.updateComplete;
 		const field = el.shadowRoot?.querySelector<HTMLTextAreaElement>(`textarea[data-testid="${SHU_TEST_IDS.RECORD_STEPS.INLINE_FIELD}"]`);
@@ -183,8 +187,63 @@ describe("<shu-record-steps>", () => {
 	});
 
 	it("refuses a call that states it runs at once while an input remains open", async () => {
-		await expect(mountWith({ renew: { method: "Permits-renewPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } })).rejects.toThrow(
+		await expect(mountWith({ renew: { method: "Permits-renewPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } }, true)).rejects.toThrow(
 			"states it runs at once, and 1 of its inputs remain",
 		);
+	});
+
+	it("offers its steps to its column rather than rendering them, each link by its rel, and runs one pressed in place", async () => {
+		const { el, followed } = await mountWith({ suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } }, false);
+		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.ROOT}"]`), "the bar a compact view renders").toBeNull();
+		const offers = el.offers();
+		const suspend = offers.find((a) => a.testId === `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-suspend`);
+		if (suspend === undefined) throw new Error(`the column isn't offered the suspend link among ${offers.map((a) => a.testId).join(", ")}`);
+		expect(suspend).toMatchObject({ asks: "act", locked: false });
+		expect(
+			offers.find((a) => a.testId.toLowerCase().includes("inspect")),
+			"a read the page lacks the authority for",
+		).toMatchObject({ asks: "read", locked: true });
+		suspend.press();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await el.updateComplete;
+		expect(followed).toEqual([{ method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, asks: "act" }]);
+		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.OUTCOME}"]`)?.textContent).toContain("✅");
+	});
+
+	it("refuses a second press of a step while its first runs, and shows why as any refusal", async () => {
+		const { el, followed } = await mountWith({ suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } }, false);
+		const suspend = el.offers().find((a) => a.testId === `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-suspend`);
+		if (suspend === undefined) throw new Error("the record isn't offered the suspend link");
+		suspend.press();
+		suspend.press();
+		await el.updateComplete;
+		expect(el.shadowRoot?.querySelector("shu-refusal"), "the second press's refusal").not.toBeNull();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(followed, "the step ran once").toHaveLength(1);
+	});
+
+	it("states why it can't offer a record's steps: a record without its type and id", () => {
+		const el = new ShuRecordSteps();
+		expect(() => el.offers()).toThrow("lacks its type");
+	});
+
+	it("offers a link to a step the page's list lacks as a step whose press makes the call, for the site to refuse it where the caller lacks the authority", async () => {
+		const { el, followed } = await mountWith({ gone: { method: "Permits-gonePermit", params: { permit: { id: "permit-100" } } } }, false);
+		const gone = el.offers().find((a) => a.label === "Permits-gonePermit");
+		if (gone === undefined) throw new Error("the record isn't offered the unlisted step");
+		expect(gone.asks).toBe("act");
+		gone.press();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(followed).toEqual([{ method: "Permits-gonePermit", params: { permit: { id: "permit-100" } }, asks: "act" }]);
+	});
+
+	it("opens a step the page lacks the authority for as any other, for the site to state what it needs", async () => {
+		const { el, followed } = await mountWith({}, false);
+		const inspect = el.offers().find((a) => a.testId.toLowerCase().includes("inspect"));
+		if (inspect === undefined) throw new Error("the record isn't offered the inspect step");
+		expect(inspect.locked).toBe(true);
+		inspect.press();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(followed.map((call) => call.method)).toEqual(["Permits-inspectPermit"]);
 	});
 });

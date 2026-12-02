@@ -105,7 +105,11 @@ export const SHU_TAP_ACTION_ICONS: Readonly<Record<TTapAction, string>> = {
 	details: "ⓘ",
 };
 /** The control on the page strip that opens the drawer of tap actions. */
-export const TAP_ACTIONS_DRAWER_ICON = "☰";
+export const TAP_ACTIONS_DRAWER_ICON = "🎛️";
+/** The active column's title-bar control for its available actions. */
+export const COLUMN_ACTIONS_ICON = "☰";
+/** A press that moves less than this is a click, not a drag. */
+export const DRAG_THRESHOLD_PX = 5;
 
 export const SHU_EVENT = {
 	/** A view in the graph bundle opens a pane (a `TPaneOpen` detail): that bundle's panes aren't the page's. */

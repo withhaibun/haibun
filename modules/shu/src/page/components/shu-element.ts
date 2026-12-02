@@ -39,9 +39,10 @@ import { property } from "lit/decorators.js";
 import { SignalWatcher } from "@lit-labs/signals";
 import * as z from "zod";
 import { SHU_TAG, SHU_ATTR, SHU_EVENT, SPINE_SLOT, SHU_TAP_ACTIONS, SHU_TAP_ACTION_ICONS, TapActionSchema, tapUndoLabel, type TTapAction } from "../../domains/elements.js";
+import { tapUndoTestId } from "../../domains/test-ids.js";
 import { copyToClipboard, getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
-import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TLinkedData, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { openAxiomsPane } from "./axioms-pane.js";
 import { unwrap as unwrapWrappers } from "@haibun/core/lib/domains/zod-unwrap.js";
@@ -64,6 +65,10 @@ export function ariaFlag(element: Element, attribute: string, on: boolean): void
 }
 /** A tap action an element takes: whether it stands applied, and the change that applies it or reverses it. */
 export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; apply: () => void }>>;
+/** A step a view offers on what it shows, which the column actions drawer lists beside the tap actions: its control's test id,
+ *  verb and title, whether it acts or reads, whether the page lacks the authority it requires, whether it can't be pressed now,
+ *  and its press. */
+export type TColumnAction = { testId: string; label: string; title: string; asks: TRecordStep["asks"]; locked: boolean; press: () => void };
 import { PreferencesController } from "../controllers/preferences-controller.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 
@@ -132,6 +137,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	readonly #preferences = new PreferencesController(this, this.#storedFields());
 
 	#collapsedColumn = false;
+	#activeColumn = true;
 
 	/**
 	 * Whether the column hosting this view is collapsed to its strip, rather than open.
@@ -146,6 +152,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	 */
 	protected get columnCollapsed(): boolean {
 		return this.#collapsedColumn;
+	}
+
+	/** Whether this view shows its own controls, such as its settings: where the pane hosting it, at any depth, is the active pane,
+	 *  where that pane never takes activation, as the actions bar's doesn't, or where a pane doesn't host it. */
+	protected get columnActive(): boolean {
+		return this.#activeColumn;
 	}
 
 	/** The column-pane hosting this view, across shadow boundaries, `closest` stops at the first shadow root, and most
@@ -165,12 +177,17 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return null;
 	}
 
-	/** Follow the hosting column's collapsed state. Watched on the pane's own attribute, which is the pane's single
-	 *  writer of it, so a copy doesn't need to be kept in step, and an event doesn't route down through the views between. */
+	/** Follow the hosting column's collapsed and active states. Watched on the pane's own attributes, which the pane alone
+	 *  writes, so a copy doesn't need to be kept in step, and an event doesn't route down through the views between. */
 	#installColumnDisplay(): void {
 		const pane = this.#hostingColumn();
 		if (!pane) return;
 		const read = (): void => {
+			const active = (pane as HTMLElement & { activates?: boolean }).activates === false || pane.hasAttribute(SHU_ATTR.ACTIVE);
+			if (active !== this.#activeColumn) {
+				this.#activeColumn = active;
+				this.requestUpdate();
+			}
 			const collapsed = pane.hasAttribute(SHU_ATTR.COLLAPSED);
 			if (collapsed !== this.#collapsedColumn) {
 				this.#collapsedColumn = collapsed;
@@ -182,7 +199,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		};
 		read();
 		const observer = new MutationObserver(read);
-		observer.observe(pane, { attributes: true, attributeFilter: [SHU_ATTR.COLLAPSED] });
+		observer.observe(pane, { attributes: true, attributeFilter: [SHU_ATTR.COLLAPSED, SHU_ATTR.ACTIVE] });
 		this.#teardowns.push(() => observer.disconnect());
 	}
 
@@ -472,6 +489,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		});
 	}
 
+	/** The steps this view offers on what it shows, which the column actions drawer lists while its column is active. A view
+	 *  that shows a record offers that record's steps. */
+	columnActions(): TColumnAction[] {
+		return [];
+	}
+
 	/** The tap actions this element takes, each with whether it stands applied and the change that applies or reverses it. A
 	 *  view whose schema holds `showControls` takes settings, a copyable view takes copy, and a view that presents records takes
 	 *  explain. A view declares its others. */
@@ -534,7 +557,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		const actions = SHU_TAP_ACTIONS.filter((action) => this.isTapActionApplied(action));
 		if (actions.length === 0) return nothing;
 		return html`<span class="tap-undo-group">${actions.map(
-			(action) => html`<button class="pane-icon tap-undo" type="button" aria-pressed="true" data-tap-undo=${action}
+			(action) => html`<button class="pane-icon tap-undo" type="button" aria-pressed="true" data-tap-undo=${action} data-testid=${tapUndoTestId(action)}
 				title=${tapUndoLabel(action)} aria-label=${tapUndoLabel(action)} @click=${(e: Event) => {
 					e.stopPropagation();
 					this.applyTapAction(action);

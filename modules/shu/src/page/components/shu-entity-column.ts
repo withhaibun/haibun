@@ -7,12 +7,21 @@ import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { jsonTpl, literalWithJson, RECORD_JSON } from "./json-disclosure.js";
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
-import { disclosure, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "./styles.js";
-import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
-import { BODY_FRAME_TITLE, SHU_EVENT, ANNOTATION_GLYPH, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
+import { disclosure, listWith, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "./styles.js";
+import { SHOW_CONTROLS_FIELD, ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
+import { BODY_FRAME_TITLE, SHU_EVENT, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { MarkdownRendererController } from "../controllers/markdown-renderer-controller.js";
-import { LinkRelations, isReplyEdge, type TAnchorSource, type TAnnotationView, type TPart, type TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
+import {
+	AnnotationListSchema,
+	DOMAIN_ANNOTATIONS,
+	LinkRelations,
+	isReplyEdge,
+	type TAnchorSource,
+	type TAnnotationView,
+	type TPart,
+	type TQuoteAnchor,
+} from "@haibun/core/lib/domains/resources.js";
 import { EntityColumnSchema } from "../../domains/schemas.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { EntityController } from "../controllers/entity-controller.js";
@@ -71,9 +80,9 @@ import type { TPageRefusal } from "../domains/refusal.js";
 import { refusalTpl } from "./load-renders.js";
 import "./shu-refusal.js";
 import "./shu-spinner.js";
-import { ObserverController } from "../controllers/observer-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
 import { normalizeStepKey } from "../derivations/steps.js";
+import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 
@@ -134,9 +143,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// A statement about where the view came from, not a control: it doesn't have a border, background or radius, which read as
 		// a button.
 		// The view-settings surface shows only while the view's `showControls` holds, as the document column's does.
-		// The annotate toggle is a pane-icon (min/max/pin/settings look; aria-pressed = the accent-fill highlight the pane toggles
-		// use). The pencil glyph reads greyscale until the record carries annotations, then colour, so annotation presence is
-		// visible independently of whether the gutter is currently open.
 		// A record's header reads as a message's: its title, then a grid of who it is from and to and when.
 		// A reference group collapsed the same way: the first few targets stay visible, and the rest open on demand.
 		// Provenance mark (from the served @context): a standard/consumer vocabulary shows its prefix; haibun's own reads faint.
@@ -171,9 +177,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.entity-controls { padding: var(--shu-space-1) 0 var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); margin-bottom: var(--shu-space-2); }
 		:host(:not([data-show-controls])) .entity-controls { display: none; }
 		.annotation-toggle { display: flex; gap: var(--shu-space-2); align-items: center; ${unsafeCSS(SHU_METADATA_CSS)} cursor: pointer; }
-		.annotate-enter .anno-glyph { display: inline-flex; font-variant-emoji: text; color: var(--shu-fg-muted); opacity: 0.75; transition: color 0.15s, opacity 0.15s; }
-		.annotate-enter.has-annotations .anno-glyph { color: var(--shu-accent); opacity: 1; }
-		.annotate-enter[aria-pressed="true"] .anno-glyph { color: inherit; }
 		.content-toolbar { display: flex; gap: var(--shu-space-2); padding: var(--shu-space-1) 0; align-items: center; }
 		.content-switcher { display: flex; gap: var(--shu-space-2); }
 		.content-switch-btn { ${unsafeCSS(SHU_METADATA_CSS)} padding: var(--shu-space-1) var(--shu-space-3); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius); cursor: pointer; background: var(--shu-bg-elevated); }
@@ -212,9 +215,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private edges: EdgeData[] = [];
 	private incomingCount: TCounted = counted(0);
 	private predicateLinkCount = 0;
-	/** Whether the enclosing column pane is the active column. A column outside a pane, as a unit test's, stays active. */
-	#paneActive = true;
-	readonly #observers = new ObserverController(this);
 	/** Annotations anchored in the open individual's body, projected from the entity view; empty until resolved. */
 	private annotationsList: TAnnotationView[] = [];
 	/** A passage to reveal once the body renders, set by a Text Fragment reference into this individual. */
@@ -415,18 +415,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return this.state.individualId ? [anIndividual(this.state.persistedAs, this.state.individualId)] : null;
 	}
 
-	/** The record's steps are offered on the active column. The enclosing pane reflects its active state to the `active` attribute,
-	 *  and a change re-renders this column. */
-	protected override onConnected(): void {
-		const pane = this.closest(SHU_TAG.COLUMN_PANE) as HTMLElement | null;
-		if (pane === null) return;
-		this.#paneActive = pane.hasAttribute("active");
-		this.#observers.attributes(pane, ["active"], false, () => {
-			const active = pane.hasAttribute("active");
-			if (active === this.#paneActive) return;
-			this.#paneActive = active;
-			this.requestUpdate();
-		});
+	/** The record's steps, which the column actions drawer lists while this column is active. */
+	override columnActions(): TColumnAction[] {
+		const steps = this.renderRoot.querySelector<ShuRecordSteps>(SHU_TAG.RECORD_STEPS);
+		return steps === null ? [] : steps.offers();
 	}
 
 	render(): TemplateResult {
@@ -503,7 +495,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			: nothing;
 		const recordStepsBar =
 			persistedAs && individualId && persistedAs !== PRODUCTS_LABEL
-				? html`<shu-record-steps ?active=${this.#paneActive} label=${persistedAs} record-id=${individualId} .links=${this.vertex?._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#onStepSuccess}></shu-record-steps>`
+				? html`<shu-record-steps label=${persistedAs} record-id=${individualId} .links=${this.vertex?._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#onStepSuccess}></shu-record-steps>`
 				: nothing;
 
 		return html`${unsafeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_DETAILS}>${this.renderFromStore()}${details}${reading}${recordStepsBar}${this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`}${this.renderBodyArea(contentIframe)}${this.renderLinks(true)}</div>`;
@@ -739,15 +731,15 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 		const switcher =
 			available.length > 1
-				? html`<div class="content-switcher">${available.map(
+				? html`<div class="content-toolbar"><div class="content-switcher">${available.map(
 						(b) =>
 							html`<button class="content-switch-btn" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.BODY_READING} aria-pressed=${String(b.key === active.key)} data-reading=${b.key} @click=${() => this.switchBody(b.key)}>${b.media}</button>`,
-					)}</div>`
+					)}</div></div>`
 				: nothing;
 		// Text this view was HANDED (a step's products carry their own body) doesn't need a request; otherwise it is the text
 		// read on request, and until that lands the body area shows it is reading rather than showing an empty frame.
 		const raw = active.text;
-		const reading = html`<div class="body-container"><div class="content-toolbar">${switcher}</div><div class="body-reading" data-testid="body-reading">Reading ${active.media}…</div></div>`;
+		const reading = html`<div class="body-container">${switcher}<div class="body-reading" data-testid="body-reading">Reading ${active.media}…</div></div>`;
 		if (raw === undefined) return reading;
 		if (raw === "") return undefined; // an empty body leaves the body area out, rather than showing an empty frame
 		const renderer = this.#markdown.renderer;
@@ -756,7 +748,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const encoded = utf8ToBase64(buildBodyIframeDoc(content, active.media, pageAddress()));
 		const iframe = html`<iframe title=${BODY_FRAME_TITLE} class=${active.media === MEDIA_TYPE.html ? "body-iframe" : "body-iframe invertible"} data-reading=${active.key} sandbox="allow-same-origin allow-top-navigation-by-user-activation" src=${`data:text/html;base64,${encoded}`} data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.BODY_IFRAME}></iframe>`;
 
-		const toolbar = html`<div class="content-toolbar">${switcher}${this.annotatableBody() ? this.annotateButton(false) : nothing}</div>`;
 		// References don't work inside the sandbox, so the ones the body makes are listed beside it.
 		const refs = refsInContent(content, refContext);
 		const refsTpl = refs.length
@@ -766,7 +757,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 				)}</div>`
 			: nothing;
 		this.#copiedBody = raw;
-		const body = html`<div class="body-container" data-copy=${BODY_COPY_KEY}>${toolbar}${iframe}${refsTpl}</div>`;
+		const body = html`<div class="body-container" data-copy=${BODY_COPY_KEY}>${switcher}${iframe}${refsTpl}</div>`;
 		// A JSON body is a document's data, as a signed capability is, so it starts closed as the record's Data does.
 		return isJsonMedia(active.media) ? this.recordDisclosure(SHU_TEST_IDS.COLUMN_BROWSER.BODY_DOCUMENT, SHU_TEST_IDS.COLUMN_BROWSER.BODY_DOCUMENT, "Document", body) : body;
 	}
@@ -790,34 +781,31 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return text === undefined || digest === undefined ? null : { text, media: b.media, quoted: { id: b.body, digest } };
 	}
 
-	/** The annotation-gutter toggle for the body toolbar, identical markup in the iframe and inline paths so the two
-	 *  never drift. `active` is whether the gutter is currently open (drives the pane-icon aria-pressed highlight); the
-	 *  `has-annotations` class colours the pencil glyph, greyscale otherwise. */
-	private annotateButton(active: boolean): TemplateResult {
-		const has = this.annotationsList.length > 0;
-		const title = active ? "Hide annotations" : has ? "Show annotations" : "Add annotations";
-		return html`<button class=${has ? "pane-icon annotate-enter has-annotations" : "pane-icon annotate-enter"} data-testid="annotate-enter" type="button" aria-pressed=${String(active)} title=${title} @click=${() => this.toggleAnnotationGutter(!this.state.showAnnotations)}><span class="anno-glyph">${ANNOTATION_GLYPH}</span></button>`;
-	}
-
 	/** Show or hide the annotation gutter. On without annotations yet enters authoring (the inline view needs a note or
 	 *  a draft to show); off also drops any pending passage reveal, since the reveal renders in the gutter. */
-	private toggleAnnotationGutter(show: boolean): void {
+	private toggleAnnotationGutter(show: boolean, held: number): void {
 		if (!show) this.revealTarget = null;
-		this.setState({ showAnnotations: show, annotateMode: show && this.annotationsList.length === 0 });
+		this.setState({ showAnnotations: show, annotateMode: show && held === 0 });
+	}
+
+	/** Presents products about the open record: the record's annotations show in its body, which enters authoring where
+	 *  its annotations are empty. */
+	presentAbout(products: Record<string, unknown>): void {
+		if (products[HYPERMEDIA.TYPE] !== DOMAIN_ANNOTATIONS) throw new Error(`<shu-entity-column> doesn't present ${String(products[HYPERMEDIA.TYPE])} about its record`);
+		this.toggleAnnotationGutter(true, AnnotationListSchema.parse(productData(products)).annotations.length);
 	}
 
 	/** The body area. A text body (markdown / plain) that carries annotations, with the gutter on (the default when any
 	 *  exist), renders inline via shu-annotated-body: the passages highlighted and the notes shown in a margin rail
-	 *  beside them, the toolbar's pencil toggling back to the plain iframe. Any other case (without annotations, gutter off, or a
-	 *  non-text body such as an original HTML email) keeps the sandboxed body iframe, whose pencil turns the gutter on. */
+	 *  beside them. Any other case (without annotations, gutter off, or a non-text body such as an original HTML email) keeps
+	 *  the sandboxed body iframe. The column's settings and the record's annotations step turn the gutter on. */
 	private renderBodyArea(contentIframe: TemplateResult | undefined): TemplateResult | typeof nothing {
 		if (contentIframe === undefined) return nothing;
 		const annBody = this.annotatableBody();
 		const showInline = annBody && this.state.showAnnotations && (this.annotationsList.length > 0 || this.state.annotateMode || this.revealTarget !== null);
 		if (showInline && annBody) {
 			void annotatedBody();
-			return html`<div class="content-toolbar">${this.annotateButton(true)}</div>
-				<shu-annotated-body
+			return html`<shu-annotated-body
 					data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATED_BODY}
 					.content=${annBody.text}
 					.mediaType=${annBody.media}
@@ -849,7 +837,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	private onToggleAnnotations(e: Event): void {
-		this.setState({ showAnnotations: (e.target as HTMLInputElement).checked });
+		this.toggleAnnotationGutter((e.target as HTMLInputElement).checked, this.annotationsList.length);
 	}
 
 	/** The record's governance fields: who may see it, what it allows, whether it is revoked. The field table drops them
@@ -947,7 +935,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private recordDisclosure(key: string, testId: string, name: string, content: TemplateResult, count?: number): TemplateResult {
 		return disclosure(testId, name, content, this.state.openDisclosures.includes(key), {
 			count,
-			onToggle: (open) => this.setState({ openDisclosures: open ? [...this.state.openDisclosures, key] : this.state.openDisclosures.filter((held) => held !== key) }),
+			onToggle: (open) => this.setState({ openDisclosures: listWith(this.state.openDisclosures, key, open) }),
 		});
 	}
 

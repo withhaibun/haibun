@@ -132,6 +132,21 @@ describe("the notes of an open record", () => {
 		expect(recordView("Email", "e1").annotations.map((a) => a.body)).toEqual(["written elsewhere"]);
 	});
 
+	it("reads a held record's notes again when another record links to a passage its notes are anchored in", async () => {
+		let round = 0;
+		const citing = { ...note("c1", "a citation"), type: "Person", id: "carol@acme.com", rel: LinkRelations.CITES_AS_EVIDENCE.rel };
+		const { dispatch } = stubDispatch({ annotations: () => annotationListOf(++round === 1 ? [note("c1", "first note")] : [note("c1", "first note"), citing]) });
+		handle = setupShuTest({ dispatch });
+		await openRecord("Email", "e1", "private");
+		handle.emit(quadEvent("Person", "carol@acme.com", LinkRelations.CITES_AS_EVIDENCE.rel, "sr-unrelated", SPECIFIC_RESOURCE_LABEL));
+		await flush();
+		expect(round, "a link to a passage the record's notes aren't anchored in doesn't read them again").toBe(1);
+
+		handle.emit(quadEvent("Person", "carol@acme.com", LinkRelations.CITES_AS_EVIDENCE.rel, "sr-c1", SPECIFIC_RESOURCE_LABEL));
+		await flush();
+		expect(recordView("Email", "e1").annotations.map((a) => `${a.type} ${a.rel}`)).toEqual([`Note ${LinkRelations.TARGET.rel}`, `Person ${LinkRelations.CITES_AS_EVIDENCE.rel}`]);
+	});
+
 	it("keeps the annotations it holds when a re-resolve fails rather than reporting an empty list", async () => {
 		let round = 0;
 		const { dispatch } = stubDispatch({

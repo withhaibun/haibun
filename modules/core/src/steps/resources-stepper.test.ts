@@ -9,6 +9,7 @@ import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 import { setPrincipal } from "../lib/pipelines/principal.js";
 import { type TWorld } from "../lib/actuality/domains/world.js";
 import { itemAt } from "../lib/domains/item-at.js";
+import { HYPERMEDIA } from "../lib/domains/protocol.js";
 import { registerDomains } from "../lib/domains/domains.js";
 
 describe("ResourcesStepper note (reply-threaded)", () => {
@@ -122,7 +123,9 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 		];
 		const ran = await testWithWorld(world, feature.join("\n"), [Haibun, ResourcesStepper, LogicStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
-		const read = AnnotationListSchema.parse(itemAt(ran.featureResults, 0).stepResults.at(-1)?.products);
+		const products = itemAt(ran.featureResults, 0).stepResults.at(-1)?.products;
+		expect(products?.[HYPERMEDIA.ABOUT], "the record the annotations are about, whose view presents them").toEqual({ persistedAs: BODY_LABEL, id: "practice" });
+		const read = AnnotationListSchema.parse(products);
 		const targeting = read.annotations.filter(({ rel }) => rel === LinkRelations.TARGET.rel);
 		expect(targeting.map(({ body }) => body).sort()).toEqual(["A craft.", "Dated.", "The same passage."]);
 		expect(targeting.find(({ body }) => body === "The same passage.")?.links, "the linking note links the other passage").toHaveLength(1);

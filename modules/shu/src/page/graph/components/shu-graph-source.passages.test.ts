@@ -6,8 +6,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
 import { EVIDENCE_EDGE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../../test/setup.js";
 import { catalogOf } from "../../../test/catalog-fixture.js";
+import { LITERAL_SHOWN_MAX } from "../derivations/source-lines.js";
 import { EXTRACTING_STEP, QUOTE, QUOTED_TASK_SPEC, quotedTaskEntity } from "../../../test/quoted-task.js";
 import { endPage } from "../../adapters/page-held.js";
 import { getPropertyDefinition, relationOfPredicate } from "../../controllers/catalog-controller.js";
@@ -39,12 +41,16 @@ const DERIVATION = {
 	],
 };
 
+/** Why the assumption's claim doesn't hold, as \`maybe\` states it. */
+const REFUSAL = "t1 isn't a member of Task";
+
 describe("shu-graph-source passages", () => {
 	let handle: TShuTestHandle;
+	const concerns = catalogOf({ ...QUOTED_TASK_SPEC, rels: { Task: { [EVIDENCE_EDGE.rel]: EVIDENCE_EDGE.rel } }, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
+	const maybe = () => ({ verdict: VERDICT.refuted, refusal: REFUSAL });
 	beforeEach(() => {
 		endPage();
-		const concerns = catalogOf({ ...QUOTED_TASK_SPEC, rels: { Task: { [EVIDENCE_EDGE.rel]: EVIDENCE_EDGE.rel } }, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
-		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, concerns }) });
+		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, maybe, concerns }) });
 	});
 	afterEach(() => handle.teardown());
 
@@ -81,6 +87,58 @@ describe("shu-graph-source passages", () => {
 		});
 		expect(declaration.querySelector(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_RELATION}"]`)?.getAttribute("href")).toBe(definition.iri);
 		expect(JSON.parse(declaration.querySelector(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_TYPE}"]`)?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: "Task" });
+		pane.remove();
+	});
+
+	it("keeps a refuted claim's reason open through evaluating it again", async () => {
+		await getAvailableSteps();
+		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
+		pane.products = DERIVATION;
+		const find = (id: string) => pane.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${id}"]`) ?? undefined;
+		const shown = (id: string) =>
+			vi.waitFor(() => {
+				const found = find(id);
+				if (found === undefined) throw new Error(`${id} isn't shown yet`);
+				return found;
+			});
+		(await shown(SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE)).click();
+		const reason = (await shown(SHU_TEST_IDS.GRAPH_SOURCE.REASON)) as HTMLDetailsElement;
+		expect(reason.open, "the reason starts closed").toBe(false);
+		reason.querySelector("summary")?.click();
+		await vi.waitFor(() => expect(find(SHU_TEST_IDS.GRAPH_SOURCE.REASON)?.hasAttribute("open")).toBe(true));
+		// The same axioms given again clear each verdict, and evaluating the claim again shows its reason as the reader left it.
+		pane.products = DERIVATION;
+		(await shown(SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE)).click();
+		expect(((await shown(SHU_TEST_IDS.GRAPH_SOURCE.REASON)) as HTMLDetailsElement).open).toBe(true);
+		pane.remove();
+	});
+
+	it("offers evaluate only where actuality holds the steps that evaluate a claim", async () => {
+		handle.teardown();
+		endPage();
+		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, concerns }) });
+		await getAvailableSteps();
+		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
+		pane.products = DERIVATION;
+		await vi.waitFor(() => expect(pane.shadowRoot?.querySelector(`[data-testid="${graphSourceLineTestId(ASSUMPTION)}"]`)).not.toBeNull());
+		expect(pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE}"]`)).toBeNull();
+		pane.remove();
+	});
+
+	it("states a literal longer than a line shows as a reference to the record that holds it", async () => {
+		await getAvailableSteps();
+		const long = "x".repeat(LITERAL_SHOWN_MAX + 1);
+		const [frame] = DERIVATION.frames;
+		if (frame === undefined) throw new Error("the derivation holds a frame");
+		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
+		pane.products = { ...DERIVATION, frames: [{ ...frame, manchester: `${frame.manchester}, stepText ${JSON.stringify(long)}` }] };
+		const ref = await vi.waitFor(() => {
+			const found = pane.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.LONG_LITERAL}"]`);
+			if (found === null || found === undefined) throw new Error("the long literal isn't shown yet");
+			return found;
+		});
+		expect(JSON.parse(ref.getAttribute("linkTarget") ?? "{}")).toEqual(frame.assertedBy);
+		expect(ref.getAttribute("text")).toBe(`${long.slice(0, LITERAL_SHOWN_MAX)}…`);
 		pane.remove();
 	});
 });

@@ -90,13 +90,14 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
 		if (direction === 0) return;
 		const columns = this.columns.filter((pane) => pane.activates && !pane.isCollapsed && !pane.hidden && pane.style.display !== HIDDEN_DISPLAY);
-		const index = columns.findIndex((pane) => event.composedPath()[0] === pane);
+		const pressed = event.composedPath()[0];
+		const index = columns.findIndex((pane) => pane.titleControl === pressed);
 		if (index < 0) return;
 		const target = columns[index + direction];
 		if (target === undefined) return;
 		event.preventDefault();
 		activePane.set(paneKeyOf(target));
-		target.focus();
+		target.titleControl?.focus();
 		revealInDocument(target, { behavior: SCROLL_BEHAVIOR, block: NEAREST, inline: NEAREST });
 	};
 

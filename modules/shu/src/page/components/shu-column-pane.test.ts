@@ -13,22 +13,33 @@
  *   - collapsed, a pane renders its spine slot and not its default one, so a column's main view is not rendered
  *     while it is collapsed and its spine view is not rendered while it is not
  */
-import { describe, it, expect, afterEach, beforeEach, beforeAll } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, beforeAll, vi } from "vitest";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuColumnStrip } from "./shu-column-strip.js";
-import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT, COLUMN_ACTIONS_ICON } from "../../domains/elements.js";
 import { pagePreferences } from "../root.js";
 import { clearStoredFields, storeFields } from "../../test/setup.js";
 import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { declareCatalog } from "../../test/catalog-fixture.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_TEST_IDS, tapUndoTestId } from "../../domains/test-ids.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
+
+/** A view that states whether it shows its own controls, which a view reads of itself. */
+class ShuControlledView extends ShuEntityColumn {
+	get showsControls(): boolean {
+		return this.columnActive;
+	}
+}
+customElements.define("shu-controlled-view-test", ShuControlledView);
 import { ShuTypeColumn } from "./shu-type-column.js";
 import type { EntityColumnSchema } from "../../domains/schemas.js";
 import type { ShuElement } from "./shu-element.js";
 import { endPage } from "../adapters/page-held.js";
+import { ShuScrollbar } from "./shu-scrollbar.js";
+import { html } from "lit";
+import { ViewDrawerController, type TViewDrawerUpdate } from "../controllers/view-drawer-controller.js";
 
 /** Flush any pending debounced persistence and clear the pane prefs cookie so tests are isolated. */
 function resetPanePrefs(): void {
@@ -194,15 +205,22 @@ describe("shu-column-pane tap actions", () => {
 		expect(pane.hasAttribute("pinned")).toBe(false); // unpin removes it
 	});
 
-	it("shows one actions control only while active instead of repeating applied actions in its header", async () => {
+	it("shows its actions control and applied actions in its header only while active", async () => {
 		pageDrawer.set(null);
-		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
 		await tap("pin");
 		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
 		pane.setActive(true);
 		await nextFrame(pane);
+		const undo = pane.renderRoot.querySelector<HTMLButtonElement>(".pane-header .tap-undo-group button[data-tap-undo='pin']");
+		expect(undo).not.toBeNull();
+		undo?.click();
+		await nextFrame(pane);
+		expect(pane.hasAttribute("pinned")).toBe(false);
+		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
 		const actionControl = pane.renderRoot.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`);
 		expect(actionControl).not.toBeNull();
+		expect(actionControl?.textContent?.trim()).toBe(COLUMN_ACTIONS_ICON);
+		expect(actionControl?.closest(".pane-header")).not.toBeNull();
 		actionControl?.click();
 		await nextFrame(pane);
 		expect(pageDrawer.get()).toBe(PAGE_DRAWER.COLUMN_ACTIONS);
@@ -211,6 +229,109 @@ describe("shu-column-pane tap actions", () => {
 		await nextFrame(pane);
 		expect(pane.renderRoot.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`)).toBeNull();
 		pageDrawer.set(null);
+	});
+
+	it("shows a view's controls only while its pane is active, at any depth, and closes its settings as the pane stops being active", async () => {
+		const view = pane.appendChild(new ShuControlledView());
+		const host = view.renderRoot.appendChild(document.createElement("div"));
+		const nested = host.appendChild(new ShuControlledView());
+		const shows = (element: ShuControlledView): boolean => element.showsControls;
+		const isApplied = vi.spyOn(view, "isTapActionApplied").mockReturnValue(true);
+		const apply = vi.spyOn(view, "applyTapAction");
+		pane.setActive(true);
+		await nextFrame(pane);
+		expect([shows(view), shows(nested)]).toEqual([true, true]);
+		pane.setActive(false);
+		expect(apply).toHaveBeenCalledWith("settings");
+		await nextFrame(pane);
+		expect([shows(view), shows(nested)]).toEqual([false, false]);
+		isApplied.mockRestore();
+	});
+
+	it("holds one settings control in its title bar, Undo Settings, while its view's settings show, which opens their drawer and closes them", async () => {
+		class ShuSettingsView extends ShuEntityColumn {
+			readonly settings = new ViewDrawerController(this, {
+				testId: () => "view-settings",
+				title: "View settings",
+				shown: () => this.state.showControls,
+				setShown: (showControls) => this.setState({ showControls }),
+				content: () => html`settings`,
+			});
+		}
+		customElements.define("shu-settings-view-test", ShuSettingsView);
+		const view = pane.appendChild(new ShuSettingsView());
+		const settingsControls = () => pane.renderRoot.querySelectorAll<HTMLButtonElement>('.pane-header [data-testid*="settings"]');
+		const opened = new Promise<HTMLElement>((resolve) =>
+			view.addEventListener(SHU_EVENT.VIEW_DRAWER, (e) => {
+				const drawer = (e as CustomEvent<TViewDrawerUpdate>).detail;
+				if (drawer.shown) resolve(drawer.control);
+			}),
+		);
+		pane.setActive(true);
+		await nextFrame(pane);
+		expect(settingsControls()).toHaveLength(0);
+		pane.applyTapAction("settings");
+		await nextFrame(pane);
+		await nextFrame(view);
+		const [undo] = settingsControls();
+		expect(settingsControls()).toHaveLength(1);
+		expect(undo?.dataset.testid).toBe(tapUndoTestId("settings"));
+		expect(await opened).toBe(undo);
+		undo?.click();
+		await nextFrame(pane);
+		expect(view.state.showControls).toBe(false);
+		expect(settingsControls()).toHaveLength(0);
+	});
+
+	it("shows the controls of a view whose pane never takes activation, as the actions bar's", async () => {
+		class ShuActingView extends ShuControlledView {
+			static override activates = false;
+		}
+		customElements.define("shu-acting-view-test", ShuActingView);
+		const view = pane.appendChild(new ShuActingView());
+		await nextFrame(pane);
+		expect(pane.state.active).toBe(false);
+		expect(view.showsControls).toBe(true);
+	});
+
+	it("uses the virtual rail and the same edge for vertical scrolling and horizontal resizing", async () => {
+		const strip = document.createElement("div");
+		const sibling = makePane("Sibling");
+		const rail = new ShuScrollbar();
+		stripWidth(strip, 500);
+		Object.defineProperty(pane, "offsetWidth", { value: 200, configurable: true });
+		Object.defineProperty(sibling, "offsetWidth", { value: 100, configurable: true });
+		strip.append(pane, sibling);
+		pane.append(rail);
+		document.body.append(strip);
+		await nextFrame(pane);
+		const seek = vi.spyOn(rail, "seekAt");
+		const handle = pane.renderRoot.querySelector<HTMLElement>(".resize-handle");
+		if (!handle) throw new Error("the pane didn't render its resize edge");
+		const down = (x: number, y: number) => handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerId: 1, clientX: x, clientY: y }));
+		const move = (x: number, y: number) => document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: x, clientY: y }));
+		const up = (x: number, y: number) => document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: x, clientY: y }));
+
+		pane.setMaximized(true);
+		down(300, 100);
+		move(301, 130);
+		expect(seek).toHaveBeenCalledWith(130);
+		expect(pane.state.width).toBeUndefined();
+		expect(pane.state.maximized).toBe(true);
+		up(301, 130);
+
+		down(300, 100);
+		move(320, 101);
+		expect(pane.state.width).toBeCloseTo(0.44);
+		expect(pane.state.maximized).toBe(false);
+		up(320, 101);
+
+		pane.setWidth(undefined);
+		Object.defineProperty(pane, "offsetWidth", { value: 200, configurable: true });
+		down(300, 100);
+		move(260, 101);
+		expect(pane.state.width).toBeCloseTo(0.32);
+		up(260, 101);
 	});
 
 	it("close dispatches column-close (it doesn't remove the DOM node on its own, the pane machine owns that)", async () => {

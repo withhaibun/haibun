@@ -9,6 +9,7 @@
  * passage still resolves, and reads the statements made with a predicate.
  */
 import { RDF_STATEMENT } from "../lib/domains/vocabularies.js";
+import { HYPERMEDIA } from "../lib/domains/protocol.js";
 import { listOf } from "../lib/domains/lists.js";
 import { CountedFields, counted, MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import * as z from "zod";
@@ -30,6 +31,7 @@ import {
 	assertNoteGrounded,
 	TextQuoteSelectorSchema,
 	AnnotationListSchema,
+	DOMAIN_ANNOTATIONS,
 	type TQuoteAnchor,
 	Access,
 	BODY_LABEL,
@@ -100,7 +102,6 @@ const DOMAIN_CITATIONS_CHECKED = "citations-checked";
 const DOMAIN_STATEMENTS = "statements";
 const DOMAIN_NOTE_CREATED = "note-created";
 const DOMAIN_ANNOTATION_CREATED = "annotation-created";
-const DOMAIN_ANNOTATIONS = "annotations";
 const CitationsCheckedSchema = z.object({ checked: z.number() });
 const NoteCreatedSchema = z.object({ noteId: z.string(), contextRoot: z.string() });
 const AnnotationCreatedSchema = z.object({
@@ -296,7 +297,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			contract: { read: true, products: DOMAIN_ANNOTATIONS },
 			action: async ({ label, id }) => {
 				const { annotations, kinds } = await readAnnotations(this.getWorld().shared.getStore(), label, id);
-				return actionOKWithProducts({ annotations, kinds, ...counted(annotations.length) });
+				return actionOKWithProducts({ annotations, kinds, ...counted(annotations.length), [HYPERMEDIA.ABOUT]: { persistedAs: label, id } });
 			},
 		},
 	});

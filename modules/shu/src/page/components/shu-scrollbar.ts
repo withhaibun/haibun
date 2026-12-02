@@ -215,6 +215,11 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 		return pressTarget(at, this.#marks(rect.height), this.total, rect.height);
 	}
 
+	/** Seek to the row at the vertical pointer position `clientY`, as a press on the rail or on its column's edge does. */
+	seekAt(clientY: number): void {
+		this.#emit(this.#pointerToIndex(clientY, true), "press");
+	}
+
 	/** The marks as drawn, held so a render and a press cannot cluster the same marks twice: the clustering maps and
 	 *  sorts every marker, a long run supplies thousands, and the rail re-renders whenever the cursor moves. Keyed on the
 	 *  marker array ITSELF, not its length: a host that re-derives its marks hands over a new array, while a filter that
@@ -235,7 +240,7 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 
 	#onRailDown = (e: PointerEvent): void => {
 		if (this.#dragId !== null) return; // a thumb drag is in flight
-		this.#emit(this.#pointerToIndex(e.clientY, true), "press");
+		this.seekAt(e.clientY);
 	};
 
 	#onThumbDown = (e: PointerEvent): void => {

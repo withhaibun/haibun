@@ -1,3 +1,4 @@
+import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
@@ -14,7 +15,7 @@ const { gotoPage, click } = withAction(wp);
 const { setAs } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 
-const host = "http://localhost:8237";
+const host = configuredServiceHost();
 const NOT_HELD = "Nonesuch";
 /** The link to the query of the step records, which the refusal offers. */
 const HELD_STEPS = `${SHU_TEST_IDS.QUERY.HELD_TYPE}-${SEQ_PATH_LABEL}`;

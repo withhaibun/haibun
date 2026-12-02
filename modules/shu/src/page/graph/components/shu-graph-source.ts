@@ -25,19 +25,20 @@ import { saveFile } from "../../controllers/file-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { getPropertyDefinition, relationOfPredicate, typeShownIn } from "../../controllers/catalog-controller.js";
 import { callStep, recordEvidenceRead, recordRead } from "../../controllers/read-controller.js";
+import { findStep } from "../../controllers/registry-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles, SHU_ACCENT_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
+import { disclosure, listWith, shuBaseStyles, SHU_ACCENT_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { revealInDocument } from "../../components/reveal.js";
 import { paneHref } from "../../components/ref-navigation.js";
-import { domainRef, relationRef } from "../../components/shu-ref.js";
+import { domainRef, recordRef, relationRef } from "../../components/shu-ref.js";
 import { passageTpl } from "../../components/passage-link.js";
 import type { TEvidence } from "../../domains/claims.js";
 import "../../components/shu-refusal.js";
 import { SOURCE_FORMATS, SOURCE_FORMAT_IDS, sourceFormat, type TSourceFormat } from "../domains/sources.js";
-import { frameOfNode, lineAfterKey, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
+import { frameOfNode, LITERAL_SHOWN_MAX, lineAfterKey, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
 import { verdictStatusTpl } from "../../components/verdict-status.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -59,7 +60,8 @@ const GivenAxiomsSchema = PaneAxiomsSchema.extend({
 const GraphSourcePaneSchema = z.union([GivenAxiomsSchema, z.object({ step: z.string() }), PresentedRecordsSchema.pick({ records: true })]);
 export type TGraphSourcePane = z.input<typeof GraphSourcePaneSchema>;
 
-const GraphSourceStateSchema = z.object({ format: z.enum(SOURCE_FORMAT_IDS) });
+/** The source format a reader chose, and the frames whose reason a claim didn't hold they keep open. */
+const GraphSourceStateSchema = z.object({ format: z.enum(SOURCE_FORMAT_IDS), openReasons: z.array(z.string()) });
 
 /** What `maybe` returns of a claim it proved: the verdict, and why the claim didn't hold, naming its witness, where it didn't. */
 const EvaluatedSchema = z.object({ verdict: z.enum(VERDICT), refusal: z.string().optional() });
@@ -78,6 +80,18 @@ function termRef({ kind, assertedBy, name }: TFrame): TemplateResult | typeof no
 	return kind === FRAME_KIND.class ? html`<a href=${paneHref({ paneType: "type", persistedAs: type })} title=${`open the type ${type}`}>↗</a>` : nothing;
 }
 
+/** A frame's Manchester text, where each literal longer than a line shows is a reference to the record whose field holds it, named
+ *  by the literal's start, as written. Copy reads the axioms' text, which states each literal whole. */
+function lineTpl({ manchester, assertedBy }: TFrame): (TemplateResult | string)[] {
+	return lineParts(manchester).map((part) => {
+		if (typeof part === "string") return part;
+		const shown = `${part.value.slice(0, LITERAL_SHOWN_MAX)}…`;
+		return assertedBy === undefined
+			? `${part.property} ${JSON.stringify(part.value)}`
+			: html`${part.property} ${recordRef(assertedBy, shown, SHU_TEST_IDS.GRAPH_SOURCE.LONG_LITERAL)}`;
+	});
+}
+
 /** The record whose fact a frame states. */
 type TFactRecord = NonNullable<TFrame["fact"]>["of"];
 
@@ -88,7 +102,7 @@ async function passagesOf({ persistedAs, id }: TFactRecord): Promise<TCallOutcom
 }
 
 class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
-	static persistFields = ["format"] as const;
+	static persistFields = ["format", "openReasons"] as const;
 
 	/** The axioms a reader reads, as the pane holds them now. */
 	summarizeForContext(): TLinkedData | null {
@@ -143,7 +157,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	readonly #subject = new SubjectController(this, (record) => this.follow(record === null ? undefined : record.id, this.#axioms.page));
 
 	constructor() {
-		super(GraphSourceStateSchema, { format: SOURCE_FORMATS[0].id });
+		super(GraphSourceStateSchema, { format: SOURCE_FORMATS[0].id, openReasons: [] });
 	}
 
 	override copyText(): string | null {
@@ -275,7 +289,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			>
 				${axioms.frames.map(
 					(frame) =>
-						html`<li role="option" id=${lineId(frame.name)} data-testid=${graphSourceLineTestId(frame.name)} data-name=${frame.name} aria-selected=${frame.name === line} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${frame.manchester} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
+						html`<li role="option" id=${lineId(frame.name)} data-testid=${graphSourceLineTestId(frame.name)} data-name=${frame.name} aria-selected=${frame.name === line} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
 				)}
 			</ol>`;
 	}
@@ -286,10 +300,11 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		return html`Selected edge: ${relationRef(relation, SHU_TEST_IDS.GRAPH_SOURCE.EDGE_RELATION)} declared by ${domainRef(DomainKeySchema.parse(declaredBy), SHU_TEST_IDS.GRAPH_SOURCE.EDGE_TYPE)}`;
 	}
 
-	/** A line's evaluate control where its frame carries a claim, and the claim's verdict once the reader evaluated it. */
+	/** A line's evaluate control where its frame carries a claim that actuality holds the steps to evaluate, and the claim's verdict
+	 *  once the reader evaluated it. */
 	private renderEvaluation(frame: TFrame): TemplateResult | typeof nothing {
 		const claim = frameClaim(frame);
-		if (claim === undefined) return nothing;
+		if (claim === undefined || findStep(RPC_METHOD.MAYBE) === undefined || findStep(claim.method) === undefined) return nothing;
 		const evaluated = this.#evaluated.get(frame.name);
 		const evaluate = () => void this.evaluate(frame.name, claim);
 		if (evaluated === undefined)
@@ -298,7 +313,9 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal} .readAgain=${evaluate}></shu-refusal>`;
 		const { verdict, refusal } = evaluated.value;
 		if (refusal === undefined) return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, `the claim of ${frame.name} holds`, verdict)}`;
-		return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, refusal, verdict)}<details><summary>why</summary>${refusal}</details>`;
+		const open = this.state.openReasons.includes(frame.name);
+		const onToggle = (next: boolean) => this.setState({ openReasons: listWith(this.state.openReasons, frame.name, next) });
+		return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, refusal, verdict)}${disclosure(SHU_TEST_IDS.GRAPH_SOURCE.REASON, "Why", html`${refusal}`, open, { onToggle })}`;
 	}
 
 	/** Evaluates the claim of the frame `name` through `maybe`, which proves it under the reader's authority and holds whatever its

@@ -8,6 +8,7 @@ import { TestConduit, newPage } from "../../test/setup.js";
 import { activePane } from "../root.js";
 import { IMPORTED_VIEWS } from "../../test/pane-requests.js";
 import { openStrip, shownPanes, showsPane } from "./pane-controller.js";
+import { declareSpec } from "../../test/catalog-fixture.js";
 
 describe("dispatchAffordanceFromResponse", () => {
 	beforeEach(() => {
@@ -109,6 +110,26 @@ describe("dispatchAffordanceFromResponse", () => {
 		expect(showsPane("shu-monitor-column")).toBe(true);
 		const pane = document.querySelector("shu-column-pane") as HTMLElement | null;
 		expect(pane?.dataset.columnKey).toBe("shu-monitor-column");
+	});
+
+	it("opens the pane of the record products are about, whose view presents them", async () => {
+		const presented: Array<Record<string, unknown>> = [];
+		if (!customElements.get("shu-entity-column"))
+			customElements.define(
+				"shu-entity-column",
+				class extends HTMLElement {
+					presentAbout(products: Record<string, unknown>) {
+						presented.push(products);
+					}
+				},
+			);
+		declareSpec({ types: ["Email"] });
+		const response = { annotations: [], kinds: [], total: 0, [HYPERMEDIA.TYPE]: "annotations", [HYPERMEDIA.ABOUT]: { persistedAs: "Email", id: "e1" } };
+		const action = dispatchAffordanceFromResponse(response);
+		expect(action.kind).toBe("present-about");
+		await flush();
+		expect(document.querySelector<HTMLElement>("shu-column-pane")?.dataset.columnKey).toBe("e:Email:e1");
+		expect(presented).toEqual([response]);
 	});
 
 	it("returns kind:none for an empty product (without markers) and doesn't open a pane", async () => {

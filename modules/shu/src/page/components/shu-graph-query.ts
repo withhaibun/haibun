@@ -5,7 +5,7 @@
 import { firstDeclaredType, getConcernCatalog, getTypes } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
-import { SHU_EVENT, SHU_TAG, SHU_TAP_ACTION_ICONS, THREAD_ORDER_STATED } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
 import { titlePane } from "../derivations/pane-kinds.js";
@@ -24,7 +24,7 @@ import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import { SHU_VIEWPORT_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { SHU_VIEWPORT_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
 import "./shu-refusal.js";
@@ -39,7 +39,6 @@ import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-
 import { ClockController } from "../controllers/clock-controller.js";
 import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
-import { ViewDrawerController } from "../controllers/view-drawer-controller.js";
 import "./shu-field.js";
 
 /** The name of the delay before the query reads again after arrivals. */
@@ -67,7 +66,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		:host { height: 100%; overflow: hidden; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
 		.remedies { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-2) var(--shu-space-4); }
-		.index-toolbar { display: flex; justify-content: flex-end; align-items: center; padding: var(--shu-space-1) var(--shu-space-2); }
+		.index-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-2); }
 	`,
 	];
 
@@ -76,12 +75,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 
 	#query = new QueryController(this);
-	readonly #settings = new ViewDrawerController(this, {
-		testId: () => SHU_TEST_IDS.QUERY.SETTINGS,
-		shown: () => this.state.showControls,
-		setShown: (showControls) => this.setState({ showControls }),
-		content: () => this.#settingsTemplate(),
-	});
 	private results: VertexRow[] = [];
 	private sortableFields: string[] = [];
 	private labels: string[] = [];
@@ -529,22 +522,20 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		void this.executeQuery();
 	}
 
-	#indexHead(): TemplateResult {
-		return html`<div class="index-toolbar">${iconToggle({ id: SHU_TEST_IDS.QUERY.SETTINGS, glyph: SHU_TAP_ACTION_ICONS.settings, title: "Index settings", expanded: this.state.showControls, press: this.#settings.toggle })}</div>`;
-	}
-
-	#settingsTemplate(): TemplateResult {
+	/** The index's settings, in its column while the settings tap action shows them. */
+	#indexHead(): TemplateResult | typeof nothing {
+		if (!this.showControls) return nothing;
 		const layouts = availableLayouts(this.indexedType);
 		const shown = resolveLayout(viewQuery.signals.layout.get(), this.indexedType);
 		const pressed = shown.ok ? shown.layout : undefined;
-		return html`<shu-field label="Layout">
+		return html`<div class="index-settings" data-testid=${SHU_TEST_IDS.QUERY.SETTINGS}><shu-field label="Layout">
 			<div class="group" role="group" aria-label="Layout">
 				${layouts.map(
 					(layout) =>
 						html`<button type="button" aria-pressed=${String(layout === pressed)} title=${layout === INDEX_LAYOUT.thread ? THREAD_ORDER_STATED : nothing} data-testid=${`${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`} @click=${() => this.#showAs(layout)}>${layout}</button>`,
 				)}
 			</div>
-		</shu-field>`;
+		</shu-field></div>`;
 	}
 }
 

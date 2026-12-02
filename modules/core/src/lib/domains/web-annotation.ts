@@ -95,6 +95,8 @@ export const annotationAuthor = ({ record }: Pick<TAnnotationView, "record">): s
  *  which a view offers as the kinds it shows. */
 const AnnotationKindSchema = z.object({ type: z.string(), rel: z.string(), total: z.number().int().nonnegative() });
 
+/** The domain of the annotations anchored in a record, which the record's view presents with the record. */
+export const DOMAIN_ANNOTATIONS = "annotations";
 /** The records that link to the passages of a record, how many there are, and each kind among them. */
 export const AnnotationListSchema = z.object({ annotations: z.array(AnnotationViewSchema), total: z.number(), kinds: z.array(AnnotationKindSchema) });
 export type TAnnotationList = z.infer<typeof AnnotationListSchema>;

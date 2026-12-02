@@ -104,9 +104,9 @@ export function transition(conversation: TConversationState, event: TConversatio
 			if (conversation.status === "closed" || conversation.session !== event.session) return conversation;
 			const held = new Map(conversation.turns.map((turn) => [turn.askId, turn]));
 			const turns = event.turns.map((turn) => {
-				// The context lines a turn sent aren't records, so the page holds them only for the turns it sent.
-				const stated = held.get(turn.askId);
-				const { context } = stated === undefined ? NOTHING_STATED : stated;
+				// The response records the context lines its turn sent, so a turn whose response isn't written yet keeps the lines the page held.
+				const pageTurn = held.get(turn.askId);
+				const context = turn.context.length === 0 && pageTurn !== undefined ? pageTurn.context : turn.context;
 				return { ...turn, progress: "", context };
 			});
 			const read = { ...conversation, status: "open" as const, turns };

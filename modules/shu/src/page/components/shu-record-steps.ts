@@ -1,14 +1,16 @@
 /**
- * <shu-record-steps>: renders the steps offered on a record: its kaname steps as primary controls, and a "more"
- * disclosure grouping remaining acts and reads. Steps that require authority the page doesn't hold are disabled with a
- * lock mark. Reads whose inputs are all bound run immediately in place; any act or step with remaining inputs expands
- * into <shu-step-caller> in place. Outcomes remain beside the record until dismissed or replaced.
+ * <shu-record-steps>: the steps offered on a record. A compact view, such as a record's card or row, renders them: its kaname
+ * steps as primary controls, and a "more" disclosure grouping remaining acts and reads. A record's column offers them through
+ * `offers()`, which the column actions drawer lists. Steps that require authority the page doesn't hold carry a lock mark and
+ * the authority they require; pressing one runs it, and the site's refusal shows what it needs. Reads whose inputs are all bound run immediately in place, and the pane their products name presents them; any
+ * act or step with remaining inputs expands into <shu-step-caller> in place. Outcomes remain beside the record until
+ * dismissed or replaced.
  */
 import * as z from "zod";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
-import { ShuElement, type TLinkedData } from "./shu-element.js";
+import { ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
 import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
@@ -29,6 +31,7 @@ import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
 import { saveFile, showFile } from "../controllers/file-controller.js";
 import { STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { onStepsChanged } from "../controllers/registry-controller.js";
+import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
 import "./shu-step-caller.js";
 import "./shu-refusal.js";
 
@@ -40,7 +43,7 @@ const seqPathOf = (res: unknown): number[] | undefined =>
 export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	static domainSelector = SHU_TAG.RECORD_STEPS;
 	static schema = RecordStepsStateSchema;
-	static attributeFields = { label: "label", "record-id": "recordId", compact: "compact", active: "active" };
+	static attributeFields = { label: "label", "record-id": "recordId", compact: "compact" };
 	static override persistFields = ["moreOpen"];
 
 	protected override get persistKey(): string | null {
@@ -57,8 +60,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				background: var(--shu-bg-input); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border-strong);
 				border-radius: var(--shu-radius); cursor: pointer; text-decoration: none; user-select: none;
 			}
-			.record-step-btn:hover:not(:disabled) { background: var(--shu-bg-hover); }
-			.record-step-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+			.record-step-btn:hover { background: var(--shu-bg-hover); }
 			.record-step-btn.act { border-color: var(--shu-accent); font-weight: 500; }
 			.record-step-btn.active { ${unsafeCSS(SHU_SOFT_SELECTION_CSS)} }
 			.lock-mark { font-size: var(--shu-font-xs); }
@@ -96,7 +98,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	}
 
 	constructor() {
-		super(RecordStepsStateSchema, { label: "", recordId: "", compact: false, active: false, moreOpen: false });
+		super(RecordStepsStateSchema, { label: "", recordId: "", compact: false, moreOpen: false });
 	}
 
 	protected override onConnected(): void {
@@ -112,13 +114,27 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return null;
 	}
 
-	render(): TemplateResult {
+	/** The steps the record offers. */
+	#steps(): TRecordStep[] {
 		const label = this.getAttribute("label") || this.state.label;
 		const id = this.getAttribute("record-id") || this.state.recordId;
-		if (!label || !id) return html``;
+		if (!label || !id) throw new Error(`the steps of a record are offered by its type and id, and this one lacks its ${label ? "id" : "type"}`);
+		return recordSteps(label, id, this.#links);
+	}
 
-		const steps = recordSteps(label, id, this.#links);
+	/** The record's steps as its column offers them: each by the link it follows where it follows one, else by its step. */
+	offers(): TColumnAction[] {
+		return this.#steps().map((step) => {
+			const allowed = pageMay(step.capability);
+			const testId = step.rel === undefined ? `${SHU_TEST_IDS.RECORD_STEPS.STEP}-${normalizeStepKey(step.method)}` : `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-${step.rel}`;
+			return { testId, label: this.#verbOf(step), title: this.#titleOf(step, allowed), asks: step.asks, locked: !allowed, press: () => void this.#choose(step) };
+		});
+	}
+
+	render(): TemplateResult {
+		const steps = this.#steps();
 		if (steps.length === 0) return html``;
+		if (!this.state.compact) return html`${this.#renderCaller(steps)}${this.#renderOutcome()}`;
 
 		const primary = steps.slice(0, MAX_PRIMARY);
 		const more = steps.slice(MAX_PRIMARY);
@@ -135,21 +151,27 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		`;
 	}
 
+	/** A step's verb, and where it opens a file at a part the record names, that part. */
+	#verbOf(step: TRecordStep): string {
+		return step.rel !== undefined && this.fragment !== null ? `${step.verb} at ${this.fragment.value}` : step.verb;
+	}
+
+	#titleOf(step: TRecordStep, allowed: boolean): string {
+		return allowed ? step.summary : `${step.summary} (requires ${step.capability})`;
+	}
+
 	#renderStepButton(step: TRecordStep): TemplateResult {
 		const allowed = pageMay(step.capability);
 		const active = this.state.activeMethod === step.method;
-		const tooltip = allowed ? step.summary : `${step.summary} (requires ${step.capability})`;
+		const tooltip = this.#titleOf(step, allowed);
 		const normalized = normalizeStepKey(step.method);
-		const isOffer = !this.state.compact && this.state.active && step.rel;
-		const testId = isOffer ? `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-${step.rel}` : `${SHU_TEST_IDS.RECORD_STEPS.STEP}-${normalized}`;
 
 		return html`
 			<button
 				type="button"
-				class="record-step-btn entity-step entity-offer ${step.asks} ${active ? "active" : ""}"
-				data-testid=${testId}
+				class="record-step-btn entity-step ${step.asks} ${active ? "active" : ""}"
+				data-testid=${`${SHU_TEST_IDS.RECORD_STEPS.STEP}-${normalized}`}
 				data-step=${normalized}
-				?disabled=${!allowed || this.#running.has(step.method)}
 				aria-busy=${String(this.#running.has(step.method))}
 				title=${tooltip}
 				aria-label=${step.verb}
@@ -157,7 +179,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				@click=${() => this.#choose(step)}
 			>
 				${allowed ? nothing : html`<span class="lock-mark" aria-hidden="true">🔒</span>`}
-				<span class="btn-text">${step.verb}${step.rel !== undefined && this.fragment !== null ? ` at ${this.fragment.value}` : ""}</span>
+				<span class="btn-text">${this.#verbOf(step)}</span>
 			</button>
 		`;
 	}
@@ -189,11 +211,14 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		);
 	}
 
-	/** The steps in flight, whose controls are busy until each ends, so a second press doesn't run a step twice. */
+	/** The steps in flight, whose controls are busy until each ends, so a second press is refused where it would run a step twice. */
 	readonly #running = new Set<string>();
 
 	async #choose(step: TRecordStep): Promise<void> {
-		if (!pageMay(step.capability) || this.#running.has(step.method)) return;
+		if (this.#running.has(step.method)) {
+			this.setState({ outcome: { method: step.method, summary: `${step.verb} refused`, refusal: { error: `${step.verb} is still running` } } });
+			return;
+		}
 
 		// A step that runs at once on a press: a read the record fills, or a call that states it runs at once.
 		if (step.invoke === CALL_INVOKE.direct) {
@@ -243,8 +268,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			}
 		}
 
-		// A read isn't recorded in actuality, so its outcome doesn't name a step.
+		// A read isn't recorded in actuality, so its outcome doesn't name a step. The pane its products name presents them.
 		this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: step.verb } });
+		dispatchAffordanceFromResponse(result);
 	}
 
 	#renderCaller(steps: TRecordStep[]): TemplateResult | typeof nothing {

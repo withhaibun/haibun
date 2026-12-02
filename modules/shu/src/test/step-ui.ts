@@ -4,20 +4,14 @@ import type WebPlaywright from "@haibun/web-playwright";
 import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, DOMAIN_PAGE_TEST_ID, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
 import { BASIC_AUTH_OPTION, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
-import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
-import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
-import { PANES, SHU_TEST_IDS, STEP_FORM, stepFormTestId } from "../domains/test-ids.js";
-import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG } from "../domains/elements.js";
+import { cacheSectionTestId, PANES, SHU_TEST_IDS, STEP_FORM, stepFormTestId, tapUndoTestId } from "../domains/test-ids.js";
+import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG, type TClientCacheSection, type TTapAction } from "../domains/elements.js";
 
 const { setAs } = withAction(new VariablesStepper());
 
-/** The web server's option that states its listening port. */
-const WEB_SERVER_PORT_OPTION = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_PORT`;
-
-/** The origin of the feature's own web server at the port its group's config states, on loopback, so a browser reaches the server the
- *  feature serves and a proxy that fronts a deployment on the same host isn't involved. Throws where the config doesn't state one. */
-export const configuredServiceHost = (): string => localOrigin(Number(requiredModuleOption(WEB_SERVER_PORT_OPTION)));
+/** The feature's own web server's origin, which the shu test library offers beside its other helpers. */
+export { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 
 /** `address` as a person who signed in reaches it: the first person the group's basic auth admits, in the address's user
  *  part. A browser keeps that sign-in for the site's other requests. Throws where the group's config doesn't state basic auth. */
@@ -73,10 +67,30 @@ export const inState = (target: string, state: TElementState, holds: boolean): s
 export const focusedOn = (target: string): string => inState(target, "focused", true);
 /** Waits until the element `target` names is shown, which a hidden element that is present isn't. */
 export const shown = (target: string): string => settles(`variable ${target}.visible is "true"`);
+/** Waits until the element `target` names is not shown, being hidden or absent. */
+export const hidden = (target: string): string => settles(`variable ${target}.visible is "false"`);
 
 /** Primes the tap action whose test id is `action`: the strip's drawer of tap actions, then the action's control in it, which
  *  closes the drawer. `where` qualifies both presses, such as `where has test id "x", `, or is empty. */
 export const tapAction = (action: string, where = ""): string[] => [`${where}click "${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}" by test id`, `${where}click "${action}" by test id`];
+
+/** Applies the tap action whose test id is `action` to the active `pane`, one of `PANES`: its title bar's Column actions, then the
+ *  action. */
+export const columnAction = (action: string, pane: string): TKirejiStep[] => [
+	...registerTestIds([pane, SHU_TEST_IDS.COLUMN_PANE.ACTIONS, action]),
+	`in ${pane}, click ${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}`,
+	`click ${action}`,
+];
+
+/** Opens the active column's Column actions, which its title bar alone holds, for a column the feature doesn't name, as a record's
+ *  column opened from a list is. */
+export const activeColumnActions = (): TKirejiStep[] => [...registerTestIds([SHU_TEST_IDS.COLUMN_PANE.ACTIONS]), `click ${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}`];
+
+/** Reverses the tap action `action` the active `pane` holds, by its title bar's Undo. */
+export const undoColumnAction = (action: TTapAction, pane: string): TKirejiStep[] => [
+	...registerTestIds([pane, tapUndoTestId(action)]),
+	`in ${pane}, click ${tapUndoTestId(action)}`,
+];
 
 /** Taps `pane`, one of `PANES`, with the tap action whose test id is `action`: primes the action, then presses the pane. */
 export const tapPane = (action: string, pane: string): string[] => [...tapAction(action), `click ${pane}`];
@@ -90,6 +104,28 @@ export const registerTestIds = (...idSets: Array<Record<string, unknown> | Reado
 export function registerTestIdStep(id: string): TKirejiStep {
 	return setAs({ what: id, domain: DOMAIN_PAGE_TEST_ID, value: `"${id}"` });
 }
+
+/** Makes `pane`, one of `PANES`, the active pane, whose view alone shows its controls: a press on its title, which leaves the pane as it stands. */
+export const activatePane = (pane: string): TKirejiStep[] => [...registerTestIds([pane, SHU_TEST_IDS.COLUMN_PANE.LABEL]), `in ${pane}, click ${SHU_TEST_IDS.COLUMN_PANE.LABEL}`];
+
+/** Names the summary of the client cache view's `section` as a variable, where `open` states whether it names that section only while it is open. */
+const cacheSectionSummary = (section: TClientCacheSection, open: boolean): { what: string; step: TKirejiStep } => {
+	const what = `cache-section-${section}-${open ? "open" : "closed"}`;
+	const selector = `[data-testid="${cacheSectionTestId(section)}"]${open ? "[open]" : ":not([open])"} > summary`;
+	return { what, step: setAs({ what, domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(selector) }) };
+};
+
+/** Waits until the client cache view's `section` is open, which it stays for the address it was opened at, across reloads and actualities. */
+export const cacheSectionOpen = (section: TClientCacheSection): TKirejiStep[] => {
+	const { what, step } = cacheSectionSummary(section, true);
+	return [step, `wait for ${what}`];
+};
+
+/** Opens the client cache view's `section` where it is closed, by its summary, and waits until it is open. */
+export const openCacheSection = (section: TClientCacheSection): TKirejiStep[] => {
+	const { what, step } = cacheSectionSummary(section, false);
+	return [step, `click ${what}`, ...cacheSectionOpen(section)];
+};
 
 const IDS = SHU_TEST_IDS;
 

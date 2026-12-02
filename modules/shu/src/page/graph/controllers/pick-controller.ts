@@ -4,7 +4,8 @@
  * same camera the other way, so a pick lands on the node a projection names. The drag machine holds a drag's states and
  * pins; this controller owns the pointer's events and the ray geometry it hands that machine (SH21, CA3D5).
  */
-import { NodeDrag, DRAG_THRESHOLD_PX, type NodeDragDeps } from "../machines/node-drag.js";
+import { NodeDrag, type NodeDragDeps } from "../machines/node-drag.js";
+import { DRAG_THRESHOLD_PX } from "../../../domains/elements.js";
 import { clientToNdc, ndcToClient, type TClientPoint } from "../derivations/project.js";
 import { isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";

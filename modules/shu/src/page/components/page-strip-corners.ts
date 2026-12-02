@@ -22,7 +22,8 @@ import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { getPageTapAction, TAP_ACTION_EVENT, type TCopyResult } from "../controllers/tap-action-controller.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
-import { applyTapTarget, findTapTarget, ShuElement } from "./shu-element.js";
+import { applyTapTarget, findTapTarget, ShuElement, type TColumnAction } from "./shu-element.js";
+import { STEP_ASKS } from "@haibun/core/lib/domains/hypermedia.js";
 import { iconToggle } from "./styles.js";
 import type { TViewDrawerUpdate } from "../controllers/view-drawer-controller.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
@@ -57,6 +58,11 @@ const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", e
 
 export const CORNERS = Object.values(CORNER).filter((corner) => corner !== CORNER.COLUMN_ACTIONS && corner !== CORNER.VIEW_SETTINGS);
 type TCorner = TPageDrawer;
+/** The groups the steps a column offers are listed in, acts before reads. */
+const COLUMN_ACTION_GROUPS = [
+	{ asks: STEP_ASKS.act, legend: "Acts" },
+	{ asks: STEP_ASKS.read, legend: "Reads" },
+] as const;
 const CLICK_AWAY = "click-away";
 const TAP_ACTIONS_LABEL = "Tap actions";
 const POPOVER_GAP = 4;
@@ -372,10 +378,13 @@ export class PageStripCorners implements ReactiveController {
 		</span>`;
 	}
 
-	/** Column actions apply to the active pane. Global tap actions remain selected until a target is pressed. */
+	/** Column actions apply to the active pane: its tap actions, then the steps its view offers on what it shows, as acts and
+	 *  reads. Global tap actions remain selected until a target is pressed. */
 	#tapActionsTemplate(column: boolean): TemplateResult {
 		const { primed } = getPageTapAction().state.get();
 		const active = this.#deps.activePane();
+		const view = column ? active?.columnView : undefined;
+		const offered = view instanceof ShuElement ? view.columnActions() : [];
 		return html`<span class="tap-actions-toolbar" role="toolbar" aria-label=${column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL} data-tap-toolbar>
 			${TAP_ACTION_BUTTONS.map(({ action, label, testId }) => {
 				const columnTarget = column ? this.#columnTarget(action) : null;
@@ -390,7 +399,24 @@ export class PageStripCorners implements ReactiveController {
 						this.close();
 					}}>${SHU_TAP_ACTION_ICONS[action]}</button>`;
 			})}
-		</span>`;
+		</span>${COLUMN_ACTION_GROUPS.map(({ asks, legend }) =>
+			this.#columnActionsGroup(
+				legend,
+				offered.filter((a) => a.asks === asks),
+			),
+		)}`;
+	}
+
+	/** One group of the steps the active column offers, as native buttons under its legend; a press closes the drawer first. */
+	#columnActionsGroup(legend: string, actions: TColumnAction[]): TemplateResult | typeof nothing {
+		if (actions.length === 0) return nothing;
+		return html`<fieldset><legend>${legend}</legend>${actions.map(
+			(a) =>
+				html`<button type="button" data-testid=${a.testId} title=${a.title} @click=${() => {
+					this.close();
+					a.press();
+				}}>${a.locked ? "🔒 " : ""}${a.label}</button>`,
+		)}</fieldset>`;
 	}
 
 	#columnTarget(action: TTapAction): { path: EventTarget[]; target: HTMLElement } | null {
@@ -406,8 +432,9 @@ export class PageStripCorners implements ReactiveController {
 		const current = this.#columnTarget(action);
 		if (current === null) throw new Error(`The active column no longer accepts ${action}; select its available action`);
 		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
+		// Closed before applying, so an action that opens its own drawer, as settings does, keeps it open.
+		this.close();
 		applyTapTarget(current.path, current.target, action);
-		this.#host.requestUpdate();
 	}
 
 	toggleSettings = (): void => {
@@ -454,19 +481,38 @@ export class PageStripCorners implements ReactiveController {
 		if (e.key === "Escape" && this.#open && CORNER_DISMISS[this.#open] === CLICK_AWAY) this.close();
 	};
 
-	/** Float the popover just above its anchor's top edge, its right edge over the control that opened it. */
+	/** Float a drawer beside its view control, or just above a page-strip control. */
 	#show(control: HTMLElement): void {
 		const popover = this.#popover();
 		if (!popover) throw new Error("page-strip: corner popover missing from the rendered template");
 		this.#trigger = control;
+		const rect = control.getBoundingClientRect();
+		if (this.#open === CORNER.COLUMN_ACTIONS || this.#open === CORNER.VIEW_SETTINGS) {
+			const below = Math.max(0, window.innerHeight - rect.bottom - POPOVER_GAP);
+			const above = Math.max(0, rect.top - POPOVER_GAP);
+			const opensBelow = below >= above;
+			const size = showUnplaced(popover, opensBelow ? below : above);
+			popover.style.top = `${opensBelow ? rect.bottom + POPOVER_GAP : rect.top - POPOVER_GAP - Math.min(size.height, above)}px`;
+			popover.style.left = `${withinWidth(rect.left, size.width)}px`;
+			return;
+		}
 		const available = Math.max(0, Math.min(window.innerHeight, this.#deps.anchorTop()) - POPOVER_GAP);
-		popover.style.margin = "0";
-		popover.style.inset = "auto";
+		const size = showUnplaced(popover, available);
 		popover.style.bottom = `${window.innerHeight - available}px`;
-		popover.style.maxHeight = `${available}px`;
-		popover.style.left = "auto";
-		if (!popover.matches(":popover-open")) popover.showPopover();
-		const maxRight = window.innerWidth - popover.getBoundingClientRect().width - POPOVER_GAP;
-		popover.style.right = `${Math.max(POPOVER_GAP, Math.min(maxRight, window.innerWidth - control.getBoundingClientRect().right))}px`;
+		popover.style.right = `${withinWidth(window.innerWidth - rect.right, size.width)}px`;
 	}
+}
+
+/** Show `popover` at most `maxHeight` tall with each edge left to the layout, and return its size, by which it is then placed. */
+function showUnplaced(popover: HTMLElement, maxHeight: number): DOMRect {
+	popover.style.margin = "0";
+	popover.style.inset = "auto";
+	popover.style.maxHeight = `${maxHeight}px`;
+	if (!popover.matches(":popover-open")) popover.showPopover();
+	return popover.getBoundingClientRect();
+}
+
+/** The horizontal offset `offset` of a popover `width` wide, kept inside the viewport. */
+function withinWidth(offset: number, width: number): number {
+	return Math.max(POPOVER_GAP, Math.min(window.innerWidth - width - POPOVER_GAP, offset));
 }

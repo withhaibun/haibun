@@ -9,6 +9,8 @@ import { ShuEntityColumn } from "./shu-entity-column.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { readingKey } from "@haibun/core/lib/records/derivations/bodies.js";
+import { DOMAIN_ANNOTATIONS, noteAnnotation, SOURCE_DIGEST } from "@haibun/core/lib/domains/resources.js";
+import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 
 type Body = { id: string; content: string; mediaType: string; representations?: Array<{ mediaType: string; content: string }> };
 
@@ -166,32 +168,37 @@ describe("the reading a record shows, chosen from a listing that doesn't carry t
 	});
 });
 
-// The annotate toggle uses the pane-icon toggle system (aria-pressed = active), and colours its glyph only when
-// annotations exist, so a reader tells at a glance whether a document carries notes, before opening the gutter.
-describe("annotate toggle button", () => {
+// A record's annotations show in its body when the reader asks for them: the column's settings, or the products of the
+// record's annotations step, which name their record.
+describe("annotations presented with the record", () => {
+	const NOTE = noteAnnotation("c1", { exact: "body", body: "a note", specificResourceId: "sr1", source: "fb", [SOURCE_DIGEST]: "digest-fb" });
 	const openWithAnnotatableBody = async (annotations: unknown[]): Promise<ShuEntityColumn> => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		el.openProducts({ _type: "File", _summary: "notes.md", id: "f1", hasBody: [{ id: "fb", content: "# Notes\n\nbody text", mediaType: "text/markdown", digest: "digest-fb" }] });
-		// Seed annotations directly, then force the plain-body (iframe) path so the assertion doesn't depend on the
-		// inline annotator mounting in jsdom. The button's colour reflects annotation COUNT regardless of the path.
 		(el as unknown as { annotationsList: unknown[] }).annotationsList = annotations;
 		(el as unknown as { setState(p: Record<string, unknown>): void }).setState({ showAnnotations: false });
 		await bodyRendered(el);
 		return el;
 	};
+	const annotated = (el: ShuEntityColumn) => el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATED_BODY}"]`);
 
-	const button = (el: ShuEntityColumn): HTMLElement | null => el.shadowRoot?.querySelector('[data-testid="annotate-enter"]') ?? null;
-
-	it("is a pane-icon toggle, greyscale (without has-annotations) and not pressed when the document doesn't have notes", async () => {
-		const btn = button(await openWithAnnotatableBody([]));
-		expect(btn).not.toBeNull();
-		expect(btn?.classList.contains("pane-icon")).toBe(true);
-		expect(btn?.classList.contains("has-annotations")).toBe(false);
-		expect(btn?.getAttribute("aria-pressed")).toBe("false");
+	it("shows the annotations the record's annotations step returned in its body", async () => {
+		const el = await openWithAnnotatableBody([NOTE]);
+		expect(annotated(el), "the plain body while annotations are hidden").toBeNull();
+		el.presentAbout({ [HYPERMEDIA.TYPE]: DOMAIN_ANNOTATIONS, annotations: [NOTE], kinds: [], total: 1 });
+		await el.updateComplete;
+		expect(annotated(el)).not.toBeNull();
 	});
 
-	it("gains has-annotations (colour) when the document carries notes", async () => {
-		const btn = button(await openWithAnnotatableBody([{ noteId: "c1", exact: "body", body: "a note", source: "fb", sourceDigest: "digest-fb" }]));
-		expect(btn?.classList.contains("has-annotations")).toBe(true);
+	it("enters authoring where the record holds an empty list of annotations", async () => {
+		const el = await openWithAnnotatableBody([]);
+		el.presentAbout({ [HYPERMEDIA.TYPE]: DOMAIN_ANNOTATIONS, annotations: [], kinds: [], total: 0 });
+		await el.updateComplete;
+		expect(annotated(el), "the annotated body, in which a reader writes the first note").not.toBeNull();
+	});
+
+	it("refuses products of a domain the column doesn't present about its record", async () => {
+		const el = await openWithAnnotatableBody([]);
+		expect(() => el.presentAbout({ [HYPERMEDIA.TYPE]: "claims" })).toThrow("doesn't present claims about its record");
 	});
 });

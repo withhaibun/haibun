@@ -267,7 +267,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				class=${countClass(mineId !== undefined)}
 				data-testid=${id}
 				aria-pressed=${String(mineId !== undefined)}
-				?disabled=${!allowed || this.#toggling}
+				aria-busy=${String(this.#toggling)}
 				title=${allowed ? (mineId === undefined ? count.label : `Undo ${count.label}`) : `requires ${toggle.capability}`}
 				@click=${() => void this.#toggle(toggle)}
 			>${allowed ? nothing : html`<span aria-hidden="true">🔒</span>`}${text}</button>`;
@@ -296,7 +296,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		return html`<footer class="card-footer">${counts}${deeper}${branch}${steps}${refused}</footer>`;
 	}
 
-	/** Whether a press on a count is in flight, so a second press doesn't make its call twice. */
+	/** Whether a press on a count is in flight, so a second press is refused rather than make its call twice. */
 	#toggling = false;
 
 	/** Why the last press on a count was refused, which the card shows until the next press. */
@@ -305,6 +305,11 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	/** Makes the call a press on a count makes, and states its success, after which the index reads its records again, or shows why
 	 *  the call was refused. */
 	async #toggle({ method, params }: TToggle): Promise<void> {
+		if (this.#toggling) {
+			this.#refusal = { error: `${method} is still running` };
+			this.requestUpdate();
+			return;
+		}
 		this.#toggling = true;
 		this.#refusal = undefined;
 		this.requestUpdate();
