@@ -283,7 +283,18 @@
 			"actuality": {
 				"text": "modules/shu/tests/federate-peer",
 				"status": "passed",
-				"tookMs": 100
+				"tookMs": 100,
+				"digest": {
+					"modules/core/src": "8779c20548fd20330ddf72d985eb7f8d9f9e35b3167eddc58819c86590b15fd4",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "072f9744236da0a21a3391fc93560fe4733d4d7d9188c933a08008a08c532492",
+					"modules/shu/src": "331fede3f33109276d77171adc009939c6d852c285c111c6079a61c8df814238",
+					"modules/shu/tests/federate-peer": "939a3af5fb4c7097919dde6def9616296e55c44fbb3884189b8c01e68c0b833f",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "798fafa21a2784079a646aaf7b481fa825c4a476ee6f2f48b842db975e188069",
+					"modules/web-server-hono/src": "9e766b4e334d028b87d59a2c6ff4d44c7e4fb006f2144980789bcbdd480f9584"
+				}
 			},
 			"features": {
 				"/features/serve.feature": {
@@ -410,7 +421,18 @@
 			"actuality": {
 				"text": "modules/shu/tests/federate-peer",
 				"status": "passed",
-				"tookMs": 100
+				"tookMs": 100,
+				"digest": {
+					"modules/core/src": "8779c20548fd20330ddf72d985eb7f8d9f9e35b3167eddc58819c86590b15fd4",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "072f9744236da0a21a3391fc93560fe4733d4d7d9188c933a08008a08c532492",
+					"modules/shu/src": "331fede3f33109276d77171adc009939c6d852c285c111c6079a61c8df814238",
+					"modules/shu/tests/federate-peer": "939a3af5fb4c7097919dde6def9616296e55c44fbb3884189b8c01e68c0b833f",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "798fafa21a2784079a646aaf7b481fa825c4a476ee6f2f48b842db975e188069",
+					"modules/web-server-hono/src": "9e766b4e334d028b87d59a2c6ff4d44c7e4fb006f2144980789bcbdd480f9584"
+				}
 			},
 			"features": {
 				"/features/serve.feature": {
