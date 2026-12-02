@@ -302,7 +302,12 @@ const WindowedReadSchema = z.object({ statement: z.object({ params: z.object({ s
 
 /** The step that reads the derivation actuality recorded for a step, which a site that serves a derivation holds. */
 const DERIVATION_STEP = { method: RPC_METHOD.RECORDED_DERIVATION, stepperName: "LogicStepper", stepName: "recordedDerivation", pattern: "show derivation of {step}" };
-const MAYBE_STEP = { method: RPC_METHOD.MAYBE, stepperName: "LogicStepper", stepName: "maybe", pattern: "maybe {statements}" };
+/** \`maybe\` and the claims it evaluates of an axiom's line. */
+const CLAIM_STEPS = [
+	{ method: RPC_METHOD.MAYBE, stepperName: "LogicStepper", stepName: "maybe", pattern: "maybe {statements}" },
+	{ method: RPC_METHOD.INDIVIDUAL_IS_A, stepperName: "LogicStepper", stepName: "individualIsA", pattern: "{address} is a {expression}" },
+	{ method: RPC_METHOD.EVERY_IS_A, stepperName: "LogicStepper", stepName: "everyIsA", pattern: "every {sub} is a {sup}" },
+];
 
 export function makeEntityDispatch(over: {
 	entity: (params: Record<string, unknown>) => unknown;
@@ -315,7 +320,7 @@ export function makeEntityDispatch(over: {
 	concerns?: TConcernCatalog;
 }): TDispatch {
 	const claimsOf = (subject: string) => (over.claims === undefined ? [] : over.claims(subject));
-	const steps = [...ENTITY_STEPS, ...(over.derivation === undefined ? [] : [DERIVATION_STEP]), ...(over.maybe === undefined ? [] : [MAYBE_STEP])];
+	const steps = [...ENTITY_STEPS, ...(over.derivation === undefined ? [] : [DERIVATION_STEP]), ...(over.maybe === undefined ? [] : CLAIM_STEPS)];
 	return (method, params) => {
 		if (method === SHOW_STEP_DEFINITIONS_METHOD)
 			return steps.length === ENTITY_STEPS.length && over.concerns === undefined ? ENTITY_STEP_LIST : stepsShown(steps, {}, over.concerns);

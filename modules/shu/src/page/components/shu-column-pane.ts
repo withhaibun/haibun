@@ -627,8 +627,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		this.setAttribute("data-testid", paneTestId(this.dataset.columnKey ?? columnType));
 		const controlsActive = !!this.columnView?.hasAttribute?.(SHU_ATTR.SHOW_CONTROLS);
 		this.toggleAttribute(SHU_ATTR.DATA_CONTROLS_ON, controlsActive);
-		// The active pane's title bar holds its view's settings toggle, so activating the pane doesn't move the view's content.
-		const settings = this.showsViewControls && view instanceof ShuElement ? view.settingsToggle() : undefined;
 		const spine = html`<div class=${CLASS.SPINE} data-testid=${TEST_ID.SPINE}>
 			<slot name=${ownSpine ? "" : SPINE_SLOT} @slotchange=${this.onSlotChange}></slot>
 		</div>`;
@@ -647,7 +645,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				}
 				<button type="button" class=${CLASS.LABEL} data-testid=${SHU_TEST_IDS.COLUMN_PANE.LABEL} title=${label} @click=${this.onTitlePress}>${label}</button>
 				${this.state.active ? this.renderTapUndoButtons() : nothing}
-				${settings === undefined ? nothing : iconToggle(settings)}
 			</div>
 			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}
 			<div class=${CLASS.RESIZE} @pointerdown=${this.onResizeDown}></div>

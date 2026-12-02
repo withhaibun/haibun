@@ -66,7 +66,6 @@ export function ariaFlag(element: Element, attribute: string, on: boolean): void
 /** A tap action an element takes: whether it stands applied, and the change that applies it or reverses it. */
 export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; apply: () => void }>>;
 import { PreferencesController } from "../controllers/preferences-controller.js";
-import type { TViewSettingsToggle } from "../controllers/view-drawer-controller.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
@@ -499,12 +498,6 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 			...(this.copyable && { copy: { applied: () => false, apply: () => copyToClipboard(this.copyText()) } }),
 			...(this.presents().length > 0 && { explain: { applied: () => false, apply: () => openAxiomsPane(this, "explain", { records: this.presents() }) } }),
 		};
-	}
-
-	/** The toggle of this view's settings drawer, which the title bar of the pane hosting it shows while the pane is active. A view
-	 *  that keeps its settings in a drawer states it. */
-	settingsToggle(): TViewSettingsToggle | undefined {
-		return undefined;
 	}
 
 	/** Whether a copy reads text from this element: a pane's view copies its summary. The text is computed only when the copy is

@@ -158,6 +158,39 @@
 				}
 			}
 		},
+		"0e34db8b1eac4fdd": {
+			"filter": "address",
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "failed",
+				"error": "0.1.2.2: go to the \"http://localhost:8237/spa#?label=Nonesuch\" webpage (Did not go to http://localhost:8237/spa#?label=Nonesuch: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:8237/spa#?label=Nonesuch\nCall log:\n\u001b[2m  - navigating to \"http://localhost:8237/spa#?label=Nonesuch\", waiting until \"domcontentloaded\"\u001b[22m\n)",
+				"tookMs": 1700,
+				"digest": {
+					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
+					"modules/core/src": "a3543d760ced7d32623407e8b6141bbdeb8cd059bceff936cb70088fa95a22bb",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "31fbd4f232f1c88e41cf1a1a123d1e000ff83342858c8dbfc42939bd8db3c70f",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/shu/src": "5059a1c9b3d232343e2792564bd2bcbd35f3429f50d44f0aa07fa776d6320631",
+					"modules/shu/tests": "4f2bdcf17de2f0a72198764352c9c153488d9dc6f70e6ec9583827183543807e",
+					"modules/shu/waypoints": "e2085401b4acafdce62e4e578f36c79e01e62802e741908b30783b00e91379fb",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "c743ea050957d639b49dd8a1aae040b788d4db4f2b22285d47e973ba155a0aaa",
+					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+				}
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "failed",
+					"error": "0.1.2.2: go to the \"http://localhost:8237/spa#?label=Nonesuch\" webpage (Did not go to http://localhost:8237/spa#?label=Nonesuch: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:8237/spa#?label=Nonesuch\nCall log:\n\u001b[2m  - navigating to \"http://localhost:8237/spa#?label=Nonesuch\", waiting until \"domcontentloaded\"\u001b[22m\n)",
+					"tookMs": 800,
+					"steps": 262
+				}
+			}
+		},
 		"1f2aa8d3a0251816": {
 			"filter": "",
 			"actuality": {
@@ -341,6 +374,37 @@
 				}
 			}
 		},
+		"47918339b39dbfef": {
+			"filter": "address",
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 2000,
+				"digest": {
+					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
+					"modules/core/src": "a3543d760ced7d32623407e8b6141bbdeb8cd059bceff936cb70088fa95a22bb",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "31fbd4f232f1c88e41cf1a1a123d1e000ff83342858c8dbfc42939bd8db3c70f",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/shu/src": "5059a1c9b3d232343e2792564bd2bcbd35f3429f50d44f0aa07fa776d6320631",
+					"modules/shu/tests": "4f2bdcf17de2f0a72198764352c9c153488d9dc6f70e6ec9583827183543807e",
+					"modules/shu/waypoints": "e2085401b4acafdce62e4e578f36c79e01e62802e741908b30783b00e91379fb",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "c743ea050957d639b49dd8a1aae040b788d4db4f2b22285d47e973ba155a0aaa",
+					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+				}
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "passed",
+					"tookMs": 1200,
+					"steps": 268
+				}
+			}
+		},
 		"5ace49d73c7fa09b": {
 			"filter": "",
 			"actuality": {
@@ -402,52 +466,89 @@
 				}
 			}
 		},
+		"602a1a9822174b3a": {
+			"filter": "monitor|views",
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 43800,
+				"digest": {
+					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
+					"modules/core/src": "a3543d760ced7d32623407e8b6141bbdeb8cd059bceff936cb70088fa95a22bb",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "31fbd4f232f1c88e41cf1a1a123d1e000ff83342858c8dbfc42939bd8db3c70f",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/shu/src": "eba8ab6338c4de3355c6b21092845ee30eea55edaebd2cca0bfa0247cd217e49",
+					"modules/shu/tests": "4f2bdcf17de2f0a72198764352c9c153488d9dc6f70e6ec9583827183543807e",
+					"modules/shu/waypoints": "e2085401b4acafdce62e4e578f36c79e01e62802e741908b30783b00e91379fb",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "c743ea050957d639b49dd8a1aae040b788d4db4f2b22285d47e973ba155a0aaa",
+					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+				}
+			},
+			"features": {
+				"/features/monitor-serves.feature.ts": {
+					"text": "The monitor serves shu on a port of its own",
+					"status": "passed",
+					"tookMs": 1800,
+					"steps": 259
+				},
+				"/features/monitor.feature.ts": {
+					"text": "Monitor view collects and displays actuality's events",
+					"status": "passed",
+					"tookMs": 40200,
+					"steps": 919
+				}
+			}
+		},
 		"8313f5582dea8f8e": {
 			"filter": "",
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 44200,
+				"tookMs": 75200,
 				"digest": {
-					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
-					"modules/core/src": "a09c8757c76173d790be7ad07580701cf1918b5b9dd196654d2b09a858be50a8",
+					"modules/cli/src": "998d750852cf77200f42a9dc10cbc007d637ed4511e6dabafcf83d00b7562c9e",
+					"modules/core/src": "99096e6f9dd504be73213992eb706d94d9c8f70262333c5d4e8981d5f0c7f603",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
+					"modules/logic/src": "fad91a7e575da525325149bcecb7a4d2577c1038831365502c725e74f6315ad5",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "43430fc9f46e7a59401acea89ec03e2224a645a2f0ef7c8a1b734485e4b3e2cc",
-					"modules/shu/tests": "4f2bdcf17de2f0a72198764352c9c153488d9dc6f70e6ec9583827183543807e",
-					"modules/shu/waypoints": "a096d3b784124806f296178f018d77a6f5a047d672ba81cbbf9689063c24e512",
+					"modules/shu/src": "5a9bd669be8e6a118ebe281fa78d25ccf8fd0c040dee36fb84c408fd8326e4e9",
+					"modules/shu/tests": "25b0b7142a9d99aa2b17a2f1b2c20c263edad93f247cfb6c35b0e3a9ccf01f05",
+					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "0c005b9ba12e3a39c8091d3399c6ea5c6f120d4551e8bec4d3bbb06ec4a80f09",
+					"modules/web-playwright/src": "1907b3682b1e57514aabd866a1a79f0055cc4617933838b2e40509d58389b137",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+					"modules/web-server-hono/src": "9e766b4e334d028b87d59a2c6ff4d44c7e4fb006f2144980789bcbdd480f9584"
 				}
 			},
 			"features": {
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 7000,
-					"steps": 268
+					"tookMs": 1100,
+					"steps": 285
 				},
 				"/features/federate.feature.ts": {
 					"text": "Federated graph reads from a sibling instance",
 					"status": "passed",
-					"tookMs": 3100,
+					"tookMs": 1000,
 					"steps": 6
 				},
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 2700,
-					"steps": 259
+					"tookMs": 700,
+					"steps": 276
 				},
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 22800,
-					"steps": 908
+					"tookMs": 67200,
+					"steps": 2073
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
@@ -458,8 +559,8 @@
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 1900,
-					"steps": 276
+					"tookMs": 1500,
+					"steps": 294
 				}
 			}
 		},
@@ -505,15 +606,15 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 72200,
+				"tookMs": 66100,
 				"digest": {
 					"modules/cli/src": "f1b8b6c0ecd0295b773d8be062c6ec28045cc6f53989b204407f9271c4ddf845",
 					"modules/core/src": "78d21cb6a6fed7fa7edbd2c55e86acd8d7c5616bb43b30566b48b92f4216f695",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "44b36cf871661a3608e59aa450e04b010f19058d93284a7f34b76a2a46187a60",
-					"modules/shu/tests": "1ac34bf3264bf829d4ea641149b11af58083201b065ea25d929ab3b0207a1ffe",
+					"modules/shu/src": "168fc3afb62208ce9c2462221086dca6b4a2f44325fb704f6ab62a4957ae4521",
+					"modules/shu/tests": "b66221219fd3b127891d3f997f9cb202d6d6c4de0c5366f485cd4abcc5a2f650",
 					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
@@ -527,13 +628,13 @@
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
 					"tookMs": 1400,
-					"steps": 273
+					"steps": 274
 				},
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 69900,
-					"steps": 2205
+					"tookMs": 63400,
+					"steps": 2137
 				}
 			}
 		},
@@ -542,35 +643,74 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 18600,
+				"tookMs": 20700,
 				"digest": {
-					"modules/cli/src": "79c3747b35b1f9beda2e49be481adb47779c3cee8ce5e9ce2dbbd1270e119c12",
-					"modules/core/src": "9a5936ae1112f0bbd7206f1031fd919ed5577af9f2c3adff3346f68577a8f43e",
-					"modules/domain-storage/src": "d21fde6c12a84c8fb246318488d49df330d1c5a5ca02818ce5bcc85d01c120ca",
-					"modules/logic/src": "4d8d5865cb2235e900df9a9bbde4e49b7507e2c5045aadc816050d1c7376b9b3",
+					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
+					"modules/core/src": "a3543d760ced7d32623407e8b6141bbdeb8cd059bceff936cb70088fa95a22bb",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "31fbd4f232f1c88e41cf1a1a123d1e000ff83342858c8dbfc42939bd8db3c70f",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "81f3a36a9141244061bd109b4da6d05073b85146560a833785bfd2ca652c3b70",
-					"modules/shu/tests": "c5f5b8fe9bb3a659134d9829d7d8b3d7a083e752a79ece7e641e79a268978fa0",
-					"modules/shu/waypoints": "bbfa19cecf71a72d05975b233971de10eb5dda5926ae809ab94072982ea585e7",
+					"modules/shu/src": "5059a1c9b3d232343e2792564bd2bcbd35f3429f50d44f0aa07fa776d6320631",
+					"modules/shu/tests": "4f2bdcf17de2f0a72198764352c9c153488d9dc6f70e6ec9583827183543807e",
+					"modules/shu/waypoints": "e2085401b4acafdce62e4e578f36c79e01e62802e741908b30783b00e91379fb",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "538ef18f97e384c5fa065b4e092ea2adc0584bd4a4438dd603dfe3389b2f69ab",
+					"modules/web-playwright/src": "c743ea050957d639b49dd8a1aae040b788d4db4f2b22285d47e973ba155a0aaa",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "cd731f6cf4f4d07804ce0649cfe7b26a3101819adf30023ee416f8f0ff427d93"
+					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
 				}
 			},
 			"features": {
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 900,
-					"steps": 238
+					"tookMs": 1300,
+					"steps": 259
 				},
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 16600,
-					"steps": 847
+					"tookMs": 18200,
+					"steps": 897
+				}
+			}
+		},
+		"dd7cc079b435aeb2": {
+			"filter": "monitor",
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "failed",
+				"error": "0.2.3.1: go to the \"http://localhost:8237/spa\" webpage (Did not go to http://localhost:8237/spa: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:8237/spa\nCall log:\n\u001b[2m  - navigating to \"http://localhost:8237/spa\", waiting until \"domcontentloaded\"\u001b[22m\n)",
+				"tookMs": 2700,
+				"digest": {
+					"modules/cli/src": "2b50e8917bcde86cf2b61d1ed17b9e969639f021d2c87d70ec6f839b9fb1cc02",
+					"modules/core/src": "a3543d760ced7d32623407e8b6141bbdeb8cd059bceff936cb70088fa95a22bb",
+					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
+					"modules/logic/src": "31fbd4f232f1c88e41cf1a1a123d1e000ff83342858c8dbfc42939bd8db3c70f",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/shu/src": "5059a1c9b3d232343e2792564bd2bcbd35f3429f50d44f0aa07fa776d6320631",
+					"modules/shu/tests": "4f2bdcf17de2f0a72198764352c9c153488d9dc6f70e6ec9583827183543807e",
+					"modules/shu/waypoints": "e2085401b4acafdce62e4e578f36c79e01e62802e741908b30783b00e91379fb",
+					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
+					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
+					"modules/web-playwright/src": "c743ea050957d639b49dd8a1aae040b788d4db4f2b22285d47e973ba155a0aaa",
+					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+				}
+			},
+			"features": {
+				"/features/monitor-serves.feature.ts": {
+					"text": "The monitor serves shu on a port of its own",
+					"status": "passed",
+					"tookMs": 1300,
+					"steps": 259
+				},
+				"/features/monitor.feature.ts": {
+					"text": "Monitor view collects and displays actuality's events",
+					"status": "failed",
+					"error": "0.2.3.1: go to the \"http://localhost:8237/spa\" webpage (Did not go to http://localhost:8237/spa: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:8237/spa\nCall log:\n\u001b[2m  - navigating to \"http://localhost:8237/spa\", waiting until \"domcontentloaded\"\u001b[22m\n)",
+					"tookMs": 400,
+					"steps": 466
 				}
 			}
 		},

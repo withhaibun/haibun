@@ -9,6 +9,7 @@ import { EVIDENCE_EDGE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resource
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../../test/setup.js";
 import { catalogOf } from "../../../test/catalog-fixture.js";
+import { LITERAL_SHOWN_MAX } from "../derivations/source-lines.js";
 import { EXTRACTING_STEP, QUOTE, QUOTED_TASK_SPEC, quotedTaskEntity } from "../../../test/quoted-task.js";
 import { endPage } from "../../adapters/page-held.js";
 import { getPropertyDefinition, relationOfPredicate } from "../../controllers/catalog-controller.js";
@@ -45,12 +46,11 @@ const REFUSAL = "t1 isn't a member of Task";
 
 describe("shu-graph-source passages", () => {
 	let handle: TShuTestHandle;
+	const concerns = catalogOf({ ...QUOTED_TASK_SPEC, rels: { Task: { [EVIDENCE_EDGE.rel]: EVIDENCE_EDGE.rel } }, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
+	const maybe = () => ({ verdict: VERDICT.refuted, refusal: REFUSAL });
 	beforeEach(() => {
 		endPage();
-		const concerns = catalogOf({ ...QUOTED_TASK_SPEC, rels: { Task: { [EVIDENCE_EDGE.rel]: EVIDENCE_EDGE.rel } }, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
-		handle = setupShuTest({
-			dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, maybe: () => ({ verdict: VERDICT.refuted, refusal: REFUSAL }), concerns }),
-		});
+		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, maybe, concerns }) });
 	});
 	afterEach(() => handle.teardown());
 
@@ -110,6 +110,35 @@ describe("shu-graph-source passages", () => {
 		pane.products = DERIVATION;
 		(await shown(SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE)).click();
 		expect(((await shown(SHU_TEST_IDS.GRAPH_SOURCE.REASON)) as HTMLDetailsElement).open).toBe(true);
+		pane.remove();
+	});
+
+	it("offers evaluate only where actuality holds the steps that evaluate a claim", async () => {
+		handle.teardown();
+		endPage();
+		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, concerns }) });
+		await getAvailableSteps();
+		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
+		pane.products = DERIVATION;
+		await vi.waitFor(() => expect(pane.shadowRoot?.querySelector(`[data-testid="${graphSourceLineTestId(ASSUMPTION)}"]`)).not.toBeNull());
+		expect(pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE}"]`)).toBeNull();
+		pane.remove();
+	});
+
+	it("states a literal longer than a line shows as a reference to the record that holds it", async () => {
+		await getAvailableSteps();
+		const long = "x".repeat(LITERAL_SHOWN_MAX + 1);
+		const [frame] = DERIVATION.frames;
+		if (frame === undefined) throw new Error("the derivation holds a frame");
+		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
+		pane.products = { ...DERIVATION, frames: [{ ...frame, manchester: `${frame.manchester}, stepText ${JSON.stringify(long)}` }] };
+		const ref = await vi.waitFor(() => {
+			const found = pane.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.LONG_LITERAL}"]`);
+			if (found === null || found === undefined) throw new Error("the long literal isn't shown yet");
+			return found;
+		});
+		expect(JSON.parse(ref.getAttribute("linkTarget") ?? "{}")).toEqual(frame.assertedBy);
+		expect(ref.getAttribute("text")).toBe(`${long.slice(0, LITERAL_SHOWN_MAX)}…`);
 		pane.remove();
 	});
 });

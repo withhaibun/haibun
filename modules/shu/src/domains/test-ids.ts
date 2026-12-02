@@ -393,6 +393,7 @@ export const SHU_TEST_IDS = {
 		LINES: "graph-source-lines",
 		LINE: "graph-source-line-",
 		PASSAGE: "graph-source-passage",
+		LONG_LITERAL: "graph-source-long-literal",
 		PASSAGE_STALE: "graph-source-passage-stale",
 		EDGE_DECLARATION: "graph-source-edge-declaration",
 		EDGE_RELATION: "graph-source-edge-relation",

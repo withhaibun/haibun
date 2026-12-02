@@ -52,3 +52,27 @@ export const linesOf = ({ frames }: TGraphAxioms, nodes: readonly string[]): str
 
 /** The line that states the record `id` itself, as `frameStating` finds it. */
 export const frameOfNode = (axioms: TGraphAxioms, id: string): string | undefined => frameStating(axioms, id)?.name;
+
+/** The longest literal a line shows as written; a longer one is a reference to the record's field that holds it. */
+export const LITERAL_SHOWN_MAX = 80;
+
+/** A part of a line: text as written, or a fact whose literal is longer than a line shows, by its property and its value. */
+export type TLinePart = string | { property: string; value: string };
+
+/** A property, then its literal as Manchester syntax quotes it. */
+const QUOTED_FACT = /([^\s,]+) ("(?:[^"\\]|\\.)*")/g;
+
+/** Returns `manchester` as its parts: the text as written, and each fact whose literal's value is longer than `LITERAL_SHOWN_MAX`. */
+export function lineParts(manchester: string): TLinePart[] {
+	const parts: TLinePart[] = [];
+	let from = 0;
+	for (const match of manchester.matchAll(QUOTED_FACT)) {
+		const [whole, property, quoted] = match;
+		if (property === undefined || quoted === undefined) continue;
+		const value: string = JSON.parse(quoted);
+		if (value.length <= LITERAL_SHOWN_MAX) continue;
+		parts.push(manchester.slice(from, match.index), { property, value });
+		from = match.index + whole.length;
+	}
+	return [...parts, manchester.slice(from)].filter((part) => part !== "");
+}

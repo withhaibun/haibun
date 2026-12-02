@@ -64,7 +64,7 @@ import { pageMay } from "../../controllers/authority-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
 import { CONTROL_LABEL, runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
-import { ViewDrawerController, type TViewSettingsToggle } from "../../controllers/view-drawer-controller.js";
+import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
@@ -198,10 +198,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		setShown: (showControls) => this.setState({ showControls }),
 		content: () => this.settingsTemplate(this.#conversation.state),
 	});
-
-	override settingsToggle(): TViewSettingsToggle {
-		return this.#settings.settingsToggle;
-	}
 
 	private settingsTestId(): string {
 		return `${this.testIdPrefix}${SHU_TEST_IDS.ASK.SETTINGS}`;

@@ -5,8 +5,8 @@ import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, DOMAIN_PAGE_TEST_ID, TARGET_ORDI
 import { BASIC_AUTH_OPTION, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
-import { cacheSectionTestId, PANES, SHU_TEST_IDS, STEP_FORM, stepFormTestId } from "../domains/test-ids.js";
-import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG, type TClientCacheSection } from "../domains/elements.js";
+import { cacheSectionTestId, PANES, SHU_TEST_IDS, STEP_FORM, stepFormTestId, tapUndoTestId } from "../domains/test-ids.js";
+import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG, type TClientCacheSection, type TTapAction } from "../domains/elements.js";
 
 const { setAs } = withAction(new VariablesStepper());
 
@@ -73,6 +73,20 @@ export const hidden = (target: string): string => settles(`variable ${target}.vi
 /** Primes the tap action whose test id is `action`: the strip's drawer of tap actions, then the action's control in it, which
  *  closes the drawer. `where` qualifies both presses, such as `where has test id "x", `, or is empty. */
 export const tapAction = (action: string, where = ""): string[] => [`${where}click "${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}" by test id`, `${where}click "${action}" by test id`];
+
+/** Applies the tap action whose test id is `action` to the active `pane`, one of `PANES`: its title bar's Column actions, then the
+ *  action. */
+export const columnAction = (action: string, pane: string): TKirejiStep[] => [
+	...registerTestIds([pane, SHU_TEST_IDS.COLUMN_PANE.ACTIONS, action]),
+	`in ${pane}, click ${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}`,
+	`click ${action}`,
+];
+
+/** Reverses the tap action `action` the active `pane` holds, by its title bar's Undo. */
+export const undoColumnAction = (action: TTapAction, pane: string): TKirejiStep[] => [
+	...registerTestIds([pane, tapUndoTestId(action)]),
+	`in ${pane}, click ${tapUndoTestId(action)}`,
+];
 
 /** Taps `pane`, one of `PANES`, with the tap action whose test id is `action`: primes the action, then presses the pane. */
 export const tapPane = (action: string, pane: string): string[] => [...tapAction(action), `click ${pane}`];

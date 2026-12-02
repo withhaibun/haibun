@@ -1,5 +1,6 @@
 import type { ReactiveController, TemplateResult } from "lit";
 import { SHU_EVENT, SHU_TAG, SHU_TAP_ACTION_ICONS } from "../../domains/elements.js";
+import { tapUndoTestId } from "../../domains/test-ids.js";
 import type { TControllerHost } from "../components/controller-host.js";
 import type { ShuColumnPane } from "../components/shu-column-pane.js";
 
@@ -7,12 +8,12 @@ export type TViewDrawerUpdate = { owner: HTMLElement; shown: false } | { owner: 
 
 type TViewDrawerOptions = { testId: () => string; title: string; shown: () => boolean; setShown: (shown: boolean) => void; content: () => TemplateResult };
 
-/** The toggle that opens a view's settings. */
+/** The toggle that opens a view's settings where a pane doesn't host the view. */
 export type TViewSettingsToggle = { id: string; glyph: string; title: string; expanded: boolean; press: () => void };
 
-/** Renders a view's settings in the page's shared drawer. The view retains its state and its control handlers. The toggle is in
- *  the title bar of the pane that hosts the view, so activating the pane doesn't move the view's content, or in the view's own
- *  content where a pane doesn't host it. */
+/** Renders a view's settings in the page's shared drawer. The view retains its state and its control handlers. In a pane, the
+ *  settings tap action shows them, and the drawer opens from the active title bar's Undo Settings, the one settings control there,
+ *  which closes them. Where a pane doesn't host the view, the view renders the toggle in its own content. */
 export class ViewDrawerController implements ReactiveController {
 	#host: TControllerHost;
 	#options: TViewDrawerOptions;
@@ -26,12 +27,12 @@ export class ViewDrawerController implements ReactiveController {
 
 	toggle = (): void => this.#options.setShown(!this.#options.shown());
 
-	/** The toggle, which the hosting pane's title bar or the view renders. */
+	/** The toggle, which the view renders where a pane doesn't host it. */
 	get settingsToggle(): TViewSettingsToggle {
 		return { id: this.#options.testId(), glyph: SHU_TAP_ACTION_ICONS.settings, title: this.#options.title, expanded: this.#options.shown(), press: this.toggle };
 	}
 
-	/** Whether a pane hosts the view, whose title bar then holds the toggle. */
+	/** Whether a pane hosts the view, whose settings tap action then shows the settings. */
 	get inPane(): boolean {
 		return this.#pane() !== undefined;
 	}
@@ -52,15 +53,16 @@ export class ViewDrawerController implements ReactiveController {
 		});
 	}
 
-	/** Reports the drawer shown from its toggle, where the toggle is rendered. */
+	/** Reports the drawer shown from its control, the pane's Undo Settings or the view's toggle, where it is rendered. */
 	#reportShown(pane: ShuColumnPane | undefined): boolean {
-		const control = (pane ?? this.#host).renderRoot.querySelector<HTMLElement>(`[data-testid="${this.#options.testId()}"]`);
+		const testId = pane === undefined ? this.#options.testId() : tapUndoTestId("settings");
+		const control = (pane ?? this.#host).renderRoot.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 		if (control !== null) this.#report({ owner: this.#host, shown: true, control, content: this.#options.content, close: this.#close });
 		return control !== null;
 	}
 
 	#controlMissing(): Error {
-		return new Error(`The settings drawer requires its opening control ${this.#options.testId()}; render it before opening the drawer`);
+		return new Error(`The settings drawer of ${this.#host.localName} requires its opening control; render it before opening the drawer`);
 	}
 
 	hostDisconnected(): void {

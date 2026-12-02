@@ -131,46 +131,46 @@
 			"actuality": {
 				"text": "modules/shu/tests-profile, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 32500,
+				"tookMs": 12100,
 				"digest": {
-					"modules/core/src": "dec6a8d3ad296f4c1dbd05fcfee2c2826b370c69f3d98ab42aa8d7b15b10112a",
+					"modules/core/src": "8ad54c6a1136d175b2e9a73bf5a8401ed169142f3d7c7021f2106497b6f85fa7",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
+					"modules/logic/src": "fad91a7e575da525325149bcecb7a4d2577c1038831365502c725e74f6315ad5",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "0ac2197f0979f3d31c26e4dc0100b99492da595dfb7aafaec0c4c3f3bb3a2477",
-					"modules/shu/tests-profile": "9571331ec57d1d4033aab57413709aafbc410afc3441184e8f260ff2cf89ca77",
-					"modules/shu/waypoints": "a096d3b784124806f296178f018d77a6f5a047d672ba81cbbf9689063c24e512",
+					"modules/shu/src": "3718a533cf51cc0850b521ee1ea68dacb506def219092e069ef4e85fa97819de",
+					"modules/shu/tests-profile": "89f404bf0db8de6187c41a30be3eb37e2ef6bb382e7e94be9d1d3d6c018b5379",
+					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "0c005b9ba12e3a39c8091d3399c6ea5c6f120d4551e8bec4d3bbb06ec4a80f09",
+					"modules/web-playwright/src": "1907b3682b1e57514aabd866a1a79f0055cc4617933838b2e40509d58389b137",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+					"modules/web-server-hono/src": "9e766b4e334d028b87d59a2c6ff4d44c7e4fb006f2144980789bcbdd480f9584"
 				}
 			},
 			"features": {
 				"/features/b-reading-a-cached-actuality.feature.ts": {
 					"text": "Reading an actuality this device holds",
 					"status": "passed",
-					"tookMs": 7900,
-					"steps": 282
+					"tookMs": 2600,
+					"steps": 302
 				},
 				"/features/c-reading-a-report.feature.ts": {
 					"text": "Reading a report of this actuality",
 					"status": "passed",
-					"tookMs": 5000,
-					"steps": 293
+					"tookMs": 1800,
+					"steps": 311
 				},
 				"/features/d-two-origins.feature.ts": {
 					"text": "What a reader holds is held per address",
 					"status": "passed",
-					"tookMs": 6400,
-					"steps": 277
+					"tookMs": 2500,
+					"steps": 301
 				},
 				"/features/e-deleting-an-actuality.feature.ts": {
 					"text": "Deleting an actuality this device holds",
 					"status": "passed",
-					"tookMs": 8900,
-					"steps": 273
+					"tookMs": 3200,
+					"steps": 292
 				}
 			}
 		},
@@ -364,28 +364,28 @@
 			"actuality": {
 				"text": "modules/shu/tests-profile, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 7400,
+				"tookMs": 2500,
 				"digest": {
-					"modules/core/src": "dec6a8d3ad296f4c1dbd05fcfee2c2826b370c69f3d98ab42aa8d7b15b10112a",
+					"modules/core/src": "8ad54c6a1136d175b2e9a73bf5a8401ed169142f3d7c7021f2106497b6f85fa7",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
-					"modules/logic/src": "9a8288eebf5a85f294b79867d3c7d03b9a32ee6141e0f109d01d0d560bdb109c",
+					"modules/logic/src": "fad91a7e575da525325149bcecb7a4d2577c1038831365502c725e74f6315ad5",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "0ac2197f0979f3d31c26e4dc0100b99492da595dfb7aafaec0c4c3f3bb3a2477",
-					"modules/shu/tests-profile": "9571331ec57d1d4033aab57413709aafbc410afc3441184e8f260ff2cf89ca77",
-					"modules/shu/waypoints": "a096d3b784124806f296178f018d77a6f5a047d672ba81cbbf9689063c24e512",
+					"modules/shu/src": "3718a533cf51cc0850b521ee1ea68dacb506def219092e069ef4e85fa97819de",
+					"modules/shu/tests-profile": "89f404bf0db8de6187c41a30be3eb37e2ef6bb382e7e94be9d1d3d6c018b5379",
+					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
 					"modules/storage-fs/src": "7ed87200a71a3650dbd3388c5c437c82cbab5140f6d940a8222275943e00ae49",
 					"modules/storage-mem/src": "2cf235f8aef1f1e405a81ecb956b8bd129d661f00492bb55dff85870a7851ed2",
-					"modules/web-playwright/src": "0c005b9ba12e3a39c8091d3399c6ea5c6f120d4551e8bec4d3bbb06ec4a80f09",
+					"modules/web-playwright/src": "1907b3682b1e57514aabd866a1a79f0055cc4617933838b2e40509d58389b137",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "36a108f95f5dd25c9634e622a8534d9644819a2a3e7045e51c8f91e13dee4816"
+					"modules/web-server-hono/src": "9e766b4e334d028b87d59a2c6ff4d44c7e4fb006f2144980789bcbdd480f9584"
 				}
 			},
 			"features": {
 				"/features/a-an-actuality-to-come-back-to.feature.ts": {
 					"text": "An actuality to come back to",
 					"status": "passed",
-					"tookMs": 4800,
-					"steps": 272
+					"tookMs": 1800,
+					"steps": 294
 				}
 			}
 		},

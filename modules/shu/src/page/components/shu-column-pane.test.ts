@@ -23,7 +23,7 @@ import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { declareCatalog } from "../../test/catalog-fixture.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_TEST_IDS, tapUndoTestId } from "../../domains/test-ids.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 
 /** A view that states whether it shows its own controls, which a view reads of itself. */
@@ -248,47 +248,39 @@ describe("shu-column-pane tap actions", () => {
 		isApplied.mockRestore();
 	});
 
-	it("shows its view's settings toggle in its title bar only while active, and opens the view's drawer from there", async () => {
+	it("holds one settings control in its title bar, Undo Settings, while its view's settings show, which opens their drawer and closes them", async () => {
 		class ShuSettingsView extends ShuEntityColumn {
-			shown = false;
 			readonly settings = new ViewDrawerController(this, {
 				testId: () => "view-settings",
 				title: "View settings",
-				shown: () => this.shown,
-				setShown: (shown) => {
-					this.shown = shown;
-					this.dispatchEvent(new CustomEvent(SHU_EVENT.STATE_CHANGE, { bubbles: true, composed: true }));
-					this.requestUpdate();
-				},
+				shown: () => this.state.showControls,
+				setShown: (showControls) => this.setState({ showControls }),
 				content: () => html`settings`,
 			});
-			override settingsToggle() {
-				return this.settings.settingsToggle;
-			}
 		}
 		customElements.define("shu-settings-view-test", ShuSettingsView);
 		const view = pane.appendChild(new ShuSettingsView());
-		const toggle = () => pane.renderRoot.querySelector<HTMLButtonElement>('[data-testid="view-settings"]');
+		const settingsControls = () => pane.renderRoot.querySelectorAll<HTMLButtonElement>('.pane-header [data-testid*="settings"]');
 		const opened = new Promise<HTMLElement>((resolve) =>
 			view.addEventListener(SHU_EVENT.VIEW_DRAWER, (e) => {
 				const drawer = (e as CustomEvent<TViewDrawerUpdate>).detail;
 				if (drawer.shown) resolve(drawer.control);
 			}),
 		);
-		await nextFrame(pane);
-		expect(toggle()).toBeNull();
-		const content = view.shadowRoot?.innerHTML;
 		pane.setActive(true);
 		await nextFrame(pane);
-		await nextFrame(view);
-		expect(toggle()?.closest(".pane-header")).not.toBeNull();
-		expect(view.shadowRoot?.innerHTML).toBe(content);
-		toggle()?.click();
-		expect(await opened).toBe(toggle());
-		expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
-		pane.setActive(false);
+		expect(settingsControls()).toHaveLength(0);
+		pane.applyTapAction("settings");
 		await nextFrame(pane);
-		expect(toggle()).toBeNull();
+		await nextFrame(view);
+		const [undo] = settingsControls();
+		expect(settingsControls()).toHaveLength(1);
+		expect(undo?.dataset.testid).toBe(tapUndoTestId("settings"));
+		expect(await opened).toBe(undo);
+		undo?.click();
+		await nextFrame(pane);
+		expect(view.state.showControls).toBe(false);
+		expect(settingsControls()).toHaveLength(0);
 	});
 
 	it("shows the controls of a view whose pane never takes activation, as the actions bar's", async () => {
