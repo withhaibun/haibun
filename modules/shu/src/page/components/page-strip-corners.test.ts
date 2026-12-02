@@ -227,15 +227,7 @@ describe("the page strip's corners", () => {
 		const pane = document.body.appendChild(new ShuColumnPane());
 		const view = pane.appendChild(new ShuEntityColumn());
 		const pressed: string[] = [];
-		const offer = (testId: string, asks: "act" | "read", locked: boolean) => ({
-			testId,
-			label: testId,
-			title: testId,
-			asks,
-			locked,
-			disabled: locked,
-			press: () => pressed.push(testId),
-		});
+		const offer = (testId: string, asks: "act" | "read", locked: boolean) => ({ testId, label: testId, title: testId, asks, locked, press: () => pressed.push(testId) });
 		vi.spyOn(view, "columnActions").mockReturnValue([offer("reply", "act", false), offer("audit", "read", true)]);
 		pane.setActive(true);
 		await pane.updateComplete;
@@ -251,7 +243,9 @@ describe("the page strip's corners", () => {
 			["Acts", ["reply"]],
 			["Reads", ["audit"]],
 		]);
-		expect(drawer.querySelector<HTMLButtonElement>('[data-testid="audit"]')?.disabled, "a read the page lacks the authority for").toBe(true);
+		const audit = drawer.querySelector<HTMLButtonElement>('[data-testid="audit"]');
+		expect(audit?.disabled, "a locked read stays pressable, for the site to state what it needs").toBe(false);
+		expect(audit?.textContent).toContain("🔒");
 		drawer.querySelector<HTMLButtonElement>('[data-testid="reply"]')?.click();
 		expect(page.corners.openCorner).toBeNull();
 		expect(pressed).toEqual(["reply"]);

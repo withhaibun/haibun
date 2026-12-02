@@ -109,7 +109,7 @@ describe("<shu-record-steps>", () => {
 		expect(moreButtons?.length, "the steps past the first 3, the note among them").toBe(3);
 
 		const inspectBtn = more?.querySelector<HTMLButtonElement>('button[data-testid*="inspect"]');
-		expect(inspectBtn?.disabled).toBe(true);
+		expect(inspectBtn?.title).toContain("requires");
 		expect(inspectBtn?.textContent).toContain("🔒");
 	});
 
@@ -198,15 +198,25 @@ describe("<shu-record-steps>", () => {
 		const offers = el.offers();
 		const suspend = offers.find((a) => a.testId === `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-suspend`);
 		if (suspend === undefined) throw new Error(`the column isn't offered the suspend link among ${offers.map((a) => a.testId).join(", ")}`);
-		expect(suspend).toMatchObject({ asks: "act", locked: false, disabled: false });
+		expect(suspend).toMatchObject({ asks: "act", locked: false });
 		expect(
 			offers.find((a) => a.testId.toLowerCase().includes("inspect")),
 			"a read the page lacks the authority for",
-		).toMatchObject({ asks: "read", locked: true, disabled: true });
+		).toMatchObject({ asks: "read", locked: true });
 		suspend.press();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await el.updateComplete;
 		expect(followed).toEqual([{ method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, asks: "act" }]);
 		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.OUTCOME}"]`)?.textContent).toContain("✅");
+	});
+
+	it("opens a step the page lacks the authority for as any other, for the site to state what it needs", async () => {
+		const { el, followed } = await mountWith({}, false);
+		const inspect = el.offers().find((a) => a.testId.toLowerCase().includes("inspect"));
+		if (inspect === undefined) throw new Error("the record isn't offered the inspect step");
+		expect(inspect.locked).toBe(true);
+		inspect.press();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(followed.map((call) => call.method)).toEqual(["Permits-inspectPermit"]);
 	});
 });

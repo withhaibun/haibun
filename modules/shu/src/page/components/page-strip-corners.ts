@@ -412,7 +412,7 @@ export class PageStripCorners implements ReactiveController {
 		if (actions.length === 0) return nothing;
 		return html`<fieldset><legend>${legend}</legend>${actions.map(
 			(a) =>
-				html`<button type="button" data-testid=${a.testId} title=${a.title} ?disabled=${a.disabled} @click=${() => {
+				html`<button type="button" data-testid=${a.testId} title=${a.title} @click=${() => {
 					this.close();
 					a.press();
 				}}>${a.locked ? "🔒 " : ""}${a.label}</button>`,

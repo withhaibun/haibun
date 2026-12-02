@@ -1,8 +1,8 @@
 /**
  * <shu-record-steps>: the steps offered on a record. A compact view, such as a record's card or row, renders them: its kaname
  * steps as primary controls, and a "more" disclosure grouping remaining acts and reads. A record's column offers them through
- * `offers()`, which the column actions drawer lists. Steps that require authority the page doesn't hold are disabled with a
- * lock mark. Reads whose inputs are all bound run immediately in place, and the pane their products name presents them; any
+ * `offers()`, which the column actions drawer lists. Steps that require authority the page doesn't hold carry a lock mark and
+ * the authority they require; pressing one runs it, and the site's refusal shows what it needs. Reads whose inputs are all bound run immediately in place, and the pane their products name presents them; any
  * act or step with remaining inputs expands into <shu-step-caller> in place. Outcomes remain beside the record until
  * dismissed or replaced.
  */
@@ -60,8 +60,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				background: var(--shu-bg-input); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border-strong);
 				border-radius: var(--shu-radius); cursor: pointer; text-decoration: none; user-select: none;
 			}
-			.record-step-btn:hover:not(:disabled) { background: var(--shu-bg-hover); }
-			.record-step-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+			.record-step-btn:hover { background: var(--shu-bg-hover); }
 			.record-step-btn.act { border-color: var(--shu-accent); font-weight: 500; }
 			.record-step-btn.active { ${unsafeCSS(SHU_SOFT_SELECTION_CSS)} }
 			.lock-mark { font-size: var(--shu-font-xs); }
@@ -127,15 +126,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return this.#steps().map((step) => {
 			const allowed = pageMay(step.capability);
 			const testId = step.rel === undefined ? `${SHU_TEST_IDS.RECORD_STEPS.STEP}-${normalizeStepKey(step.method)}` : `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-${step.rel}`;
-			return {
-				testId,
-				label: this.#verbOf(step),
-				title: this.#titleOf(step, allowed),
-				asks: step.asks,
-				locked: !allowed,
-				disabled: !allowed || this.#running.has(step.method),
-				press: () => void this.#choose(step),
-			};
+			return { testId, label: this.#verbOf(step), title: this.#titleOf(step, allowed), asks: step.asks, locked: !allowed, press: () => void this.#choose(step) };
 		});
 	}
 
@@ -180,7 +171,6 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				class="record-step-btn entity-step ${step.asks} ${active ? "active" : ""}"
 				data-testid=${`${SHU_TEST_IDS.RECORD_STEPS.STEP}-${normalized}`}
 				data-step=${normalized}
-				?disabled=${!allowed || this.#running.has(step.method)}
 				aria-busy=${String(this.#running.has(step.method))}
 				title=${tooltip}
 				aria-label=${step.verb}
@@ -224,7 +214,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	readonly #running = new Set<string>();
 
 	async #choose(step: TRecordStep): Promise<void> {
-		if (!pageMay(step.capability) || this.#running.has(step.method)) return;
+		if (this.#running.has(step.method)) return;
 
 		// A step that runs at once on a press: a read the record fills, or a call that states it runs at once.
 		if (step.invoke === CALL_INVOKE.direct) {
