@@ -16,7 +16,7 @@ import type { TStepFailure } from "../domains/step-failure.js";
 
 /** The statuses that end a level. */
 export type TLevelEnd = Exclude<TLevelStatus, typeof STATUS.pending | typeof STATUS.running>;
-const ENDS: ReadonlySet<string> = new Set<TLevelEnd>([LEVEL_STATUS.completed, LEVEL_STATUS.failed, LEVEL_STATUS.stopped]);
+const ENDS: ReadonlySet<string> = new Set<TLevelEnd>([LEVEL_STATUS.completed, LEVEL_STATUS.failed, LEVEL_STATUS.stopped, LEVEL_STATUS.untested]);
 
 /** Whether a status ends a level. */
 export const isLevelEnd = (status: string | undefined): status is TLevelEnd => status !== undefined && ENDS.has(status);

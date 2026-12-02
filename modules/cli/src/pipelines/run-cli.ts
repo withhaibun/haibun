@@ -325,11 +325,14 @@ async function reported(executorResult: TExecutorResult, world: TWorld, protoOpt
 	}
 
 	const failed = featureResults.filter(({ ok }) => !ok).length;
+	const untested = featureResults.filter((result) => result.untested !== undefined);
 	const pending = featureResults.flatMap((result) => result.pending).length;
-	const counted = `${featureResults.length - failed} features passed, ${failed} failed, and ${pending} scenarios are pending.`;
+	const counted = `${featureResults.length - failed - untested.length} features passed, ${untested.length} are untested, ${failed} failed, and ${pending} scenarios are pending.`;
+	// An untested feature names the line it stopped at and why, so a person reads which service didn't respond.
+	for (const { path: at, untested: stopped } of untested) if (stopped !== undefined) console.warn(`${at} is untested, stopped at \`${stopped.line}\`: ${stopped.why}`);
 	if (executorResult.ok) {
 		if (showSummary) {
-			console.info(`\n${CHECK_YES} ${pending === 0 ? `All ${featureResults.length} features passed.` : counted}`);
+			console.info(`\n${CHECK_YES} ${pending === 0 && untested.length === 0 ? `All ${featureResults.length} features passed.` : counted}`);
 		}
 	} else {
 		if (ranFeatures) console.error(`\n${counted}`);

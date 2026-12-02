@@ -4,8 +4,7 @@
  * shell, and removes each container it started as the feature closes, with its storage.
  */
 import { AStepper, type IHasCycles, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
-import { actionNotOK, actionOK, actionOKWithProducts, errorDetail } from "@haibun/core/lib/domains/util.js";
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { actionNotOK, actionOK, actionOKWithProducts, actionUnresponsive, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -53,7 +52,7 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 			action: () =>
 				this.ports.containers.engineVersion().then(
 					() => actionOK(),
-					(caught: unknown) => actionNotOK(errorDetail(caught), { verdict: VERDICT.unknown }),
+					(caught: unknown) => actionUnresponsive(errorDetail(caught)),
 				),
 		},
 		runInContainer: {

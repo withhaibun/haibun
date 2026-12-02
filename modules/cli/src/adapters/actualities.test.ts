@@ -63,10 +63,10 @@ const level = (actualityLevel: string, id: string, stepText: string, status: str
 	...stated,
 });
 /** Records an actuality of features, each by its path and how long it took, whose own record states the digests `v` read. */
-function recordFeatures(v: Awaited<ReturnType<typeof verified>>, status: string, features: Record<string, number>) {
+function recordFeatures(v: Awaited<ReturnType<typeof verified>>, status: string, features: Record<string, number>, featureStatus = status) {
 	const levels = new Map<string, Record<string, unknown>>([["actuality", level("actuality", "1-0", "tests", status, 9000, digestFields(v.digest))]]);
 	const featureResults = Object.entries(features).map(([featurePath, ms], at) => {
-		levels.set(`feat-${at + 1}`, level("feature", `1-${at + 1}.0.${at + 1}.0`, featurePath, status, ms, { path: featurePath }));
+		levels.set(`feat-${at + 1}`, level("feature", `1-${at + 1}.0.${at + 1}.0`, featurePath, featureStatus, ms, { path: featurePath }));
 		return { path: featurePath, ok: true, steps: { count: 2 }, stepResults: [], pending: [] };
 	});
 	return recordActuality(v, { ok: status === RECORDED_STATUS.completed, featureResults } as never, levels);
@@ -94,6 +94,12 @@ describe("how a group last ran against its state", () => {
 		const { dir, config } = aGroup();
 		recordFeatures(await verified(dir, config), RECORDED_STATUS.failed, { "/features/a.feature": 1000 });
 		expect(outcomeAgainst(await verified(dir, config))).toBe(RECORDED_STATUS.failed);
+	});
+
+	it("doesn't return a pass that left a feature untested, since that actuality didn't check the feature", async () => {
+		const { dir, config } = aGroup();
+		recordFeatures(await verified(dir, config), RECORDED_STATUS.completed, { "/features/a.feature": 1000 }, RECORDED_STATUS.untested);
+		expect(outcomeAgainst(await verified(dir, config))).toBeUndefined();
 	});
 
 	it("keeps a separate actuality for each way of running the group: other module options, another filter, a policy or added steppers each key a separate actuality", async () => {

@@ -10,6 +10,7 @@ import { RUN_AUTHORITY, runAuthorizedWith } from "../../domains/capability-conte
 import { proverOf, type TWorld } from "../domains/world.js";
 import { hasCycles, type AStepper, type TResolvedFeature, type TEndFeature, type TEndActuality } from "../../steps/domains/stepper.js";
 import { STAY, STEP_DELAY, CONTINUE_AFTER_ERROR, FEATURE_START, SCENARIO_START, STATUS, ResolvedFeaturesArtifact, isPendingScenario } from "../../domains/protocol.js";
+import type { TLevelEnd } from "../machines/actuality.js";
 import type { TExecutorResult, TFeatureResult, TStepResult, THaibunEvent } from "../../domains/protocol.js";
 import { setStepperWorldsAndDomains, constructorName } from "../../domains/util.js";
 import { proveStep } from "./step-dispatch.js";
@@ -20,7 +21,17 @@ import { FACT_LABEL, type TDomainDefinition } from "../../domains/resources.js";
 import { actorResolversOf, assertActorResolvers, augmentedDomains, type TStepperAugment, type TStepperResolvers } from "../../steps/derivations/augmented-domains.js";
 import { registerDomains, registerStepperNames } from "../../domains/domains.js";
 import { doStepperCycle, doStepperCycleSync } from "../../steps/pipelines/stepper-cycles.js";
-import { calculateShouldClose, actualityFailure, reachedWaypoints, scenarioDigest, scenarioEndDigest, staysAfterActuality } from "../derivations/actuality-end.js";
+import {
+	calculateShouldClose,
+	actualityFailure,
+	everyUntested,
+	featureEnd,
+	reachedWaypoints,
+	unresponsiveBeneath,
+	scenarioDigest,
+	scenarioEndDigest,
+	staysAfterActuality,
+} from "../derivations/actuality-end.js";
 import { actualityEvent, featureEvent, scenarioEvent } from "../derivations/lifecycle-events.js";
 import { moveActuality } from "./move-actuality.js";
 import { digestFields } from "../../domains/digest.js";
@@ -62,8 +73,9 @@ function attachTransportsToRegistry(steppers: AStepper[], registry: StepRegistry
 /** A feature's name: the per-feature key of a kireji split, or else its file's basename without its extensions. */
 const featureNameOf = (feature: TResolvedFeature): string => feature.name || basename(feature.path).replace(/\..*$/, "");
 
-/** How a level ends: completed where it passed, failed where it didn't. */
-const endOf = (ok: boolean) => ({ stage: "end", status: ok ? STATUS.completed : STATUS.failed }) as const;
+/** How a level ends: with `status`, or completed where it passed and failed where it didn't. */
+const endWith = (status: TLevelEnd) => ({ stage: "end", status }) as const;
+const endOf = (ok: boolean) => endWith(ok ? STATUS.completed : STATUS.failed);
 
 export class Executor {
 	/** Executes the features under RUN_AUTHORITY. Every line, cycle and finalizer executes as the instance and holds its authority.
@@ -132,7 +144,7 @@ export class Executor {
 				const failedStep = featureResult.steps.failed;
 				await doStepperCycle(steppers, "onFailure", { featureResult, failedStep });
 			}
-			await moveActuality(world, featureEvent(featureNum, { path: feature.path, name: featureName }, endOf(thisFeatureOK), world.clock.now()));
+			await moveActuality(world, featureEvent(featureNum, { path: feature.path, name: featureName }, endWith(featureEnd(featureResult)), world.clock.now()));
 			okSoFar = okSoFar && thisFeatureOK;
 			// The feature that finished keeps its payloads for the caller that receives this result. The previous feature's
 			// payloads don't have a reader, so releasePayloads clears its passing steps' payloads.
@@ -147,11 +159,13 @@ export class Executor {
 
 		// HAIBUN_STAY keeps the process serving requests after executeFeatures returns. An instance that stays after its features
 		// passed is marked serving before actuality's end is reported, so a caller that reads the end reads it as serving.
-		const stays = staysAfterActuality(world.options[STAY], okSoFar);
-		world.runtime[SERVING] = stays && okSoFar;
-		await moveActuality(world, actualityEvent(endOf(okSoFar), world.clock.now()));
-		const failure = okSoFar ? undefined : actualityFailure(featureResults);
-		const results: TExecutorResult = { ok: okSoFar, featureResults, actuality: world.runtime.actuality.state.get(), tag: world.tag, shared: world.shared, steppers, failure };
+		// An actuality whose every feature is untested didn't check its features, so it fails rather than passing silently.
+		const ok = okSoFar && !everyUntested(featureResults);
+		const stays = staysAfterActuality(world.options[STAY], ok);
+		world.runtime[SERVING] = stays && ok;
+		await moveActuality(world, actualityEvent(endOf(ok), world.clock.now()));
+		const failure = ok ? undefined : actualityFailure(featureResults);
+		const results: TExecutorResult = { ok, featureResults, actuality: world.runtime.actuality.state.get(), tag: world.tag, shared: world.shared, steppers, failure };
 
 		// Unsubscribing would stop routing events to consumers while the server emits them, so the handler stays subscribed while actuality stays.
 		await doStepperCycle(steppers, "endActuality", <TEndActuality>{ ...results, stays });
@@ -185,13 +199,14 @@ export class FeatureExecutor {
 		let ordinal = 0;
 		let baseVars = new FeatureVariables(world);
 		const pending: string[] = [];
-		/** Ends the running scenario: its event, then the cycle that closes what its steppers opened for it. */
-		const endScenario = async (scenarioOk: boolean): Promise<void> => {
+		let untested: TFeatureResult["untested"];
+		/** Ends the running scenario as `ended`: its event, then the cycle that closes what its steppers opened for it. */
+		const endScenario = async (ended: TLevelEnd): Promise<void> => {
 			if (running === undefined) throw new Error(`feature ${feature.path} ended a scenario that didn't start; a scenario heading starts one`);
 			// The scenario's level states the verdicts of the waypoints it reached beside its lines, so a later run reads it as changed where one differs.
 			const reached = reachedWaypoints(world.runtime.stepResults, [world.tag.hostId, featureNum, running.ordinal]);
-			const ended = scenarioEvent(featureNum, running.ordinal, running.name, endOf(scenarioOk), world.clock.now());
-			await moveActuality(world, ended, digestFields(scenarioEndDigest(feature.featureSteps, running.at, reached)));
+			const event = scenarioEvent(featureNum, running.ordinal, running.name, endWith(ended), world.clock.now());
+			await moveActuality(world, event, digestFields(scenarioEndDigest(feature.featureSteps, running.at, reached)));
 			running = undefined;
 			await doStepperCycle(this.steppers, "endScenario", undefined);
 		};
@@ -201,13 +216,13 @@ export class FeatureExecutor {
 			const pendingHeading = actionName === SCENARIO_START && isPendingScenario(step.in);
 			// A pending scenario doesn't start a level. Its heading ends the running scenario, takes the next ordinal and runs as a step.
 			if (pendingHeading) {
-				if (running) await endScenario(true);
+				if (running) await endScenario(STATUS.completed);
 				if (ordinal === 0) baseVars = await FeatureVariables.carrying(world, await world.shared.carried());
 				ordinal = ordinal + 1;
 				pending.push(step.in.replace(/^[\w ]+:\s*/, ""));
 			}
 			if ((actionName === SCENARIO_START && !pendingHeading) || (actionName === FEATURE_START && running)) {
-				if (running) await endScenario(true);
+				if (running) await endScenario(STATUS.completed);
 				// The steps before the first scenario end where it starts: every scenario, and the next feature, starts from
 				// what they left. Taken here once rather than after each of them, since a copy of the variables after every
 				// step grows with the steps a long background has run.
@@ -229,16 +244,26 @@ export class FeatureExecutor {
 			};
 
 			const result = await proveStep({ registry: this.registry, world, steppers: this.steppers }, augmentedStep);
-			ok = ok && result.ok;
-			if (!ok) break;
+			// A line that is unknown because a service outside the actuality doesn't respond leaves the feature open: it stops, untested. Any other
+			// unknown, such as an exception or a wayfare that failed, fails it.
+			if (!result.ok && unresponsiveBeneath(result, augmentedStep.seqPath, world.runtime.stepResults)) untested = { line: step.in, why: result.errorMessage };
+			ok = ok && (result.ok || untested !== undefined);
+			if (!result.ok) break;
 
 			const stepDelay = world.options[STEP_DELAY];
 			if (stepDelay) await world.clock.wait(stepDelay);
 		}
 
-		if (running) await endScenario(ok);
-
-		return { path: feature.path, ok, steps: world.runtime.steps, stepResults: world.runtime.stepResults, pending };
+		const result: TFeatureResult = {
+			path: feature.path,
+			ok,
+			steps: world.runtime.steps,
+			stepResults: world.runtime.stepResults,
+			pending,
+			...(untested === undefined ? {} : { untested }),
+		};
+		if (running) await endScenario(featureEnd(result));
+		return result;
 	}
 }
 

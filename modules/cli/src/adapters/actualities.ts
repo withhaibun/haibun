@@ -151,9 +151,12 @@ function lastActualityAgainst(v: TVerification): TActualityEntry | undefined {
 }
 
 /** Returns the outcome of the group's last actuality under these conditions on this machine, where every dependency holds the
- *  digest it held then, or undefined where the file doesn't hold that actuality. */
+ *  digest it held then, or undefined where the file doesn't hold that actuality. An actuality that left a feature untested
+ *  didn't check it, so it isn't a pass that a later --once skips on: its outcome is undefined. */
 export function outcomeAgainst(v: TVerification): TGroupEnded | undefined {
-	const status = lastActualityAgainst(v)?.actuality.status;
+	const last = lastActualityAgainst(v);
+	if (last === undefined || Object.values(last.features).some(({ status }) => status === RECORDED_STATUS.untested)) return undefined;
+	const { status } = last.actuality;
 	return status === RECORDED_STATUS.completed || status === RECORDED_STATUS.failed ? status : undefined;
 }
 

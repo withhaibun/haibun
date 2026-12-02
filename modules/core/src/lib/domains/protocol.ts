@@ -143,7 +143,8 @@ export const declaredName = (text: string, of: keyof typeof DECLARES): string =>
  *  `failed`, `stopped` and `interrupted` how it ended. `stopped` marks work whose caller aborted it; a stop isn't a fault, so it
  *  doesn't count as a failure or a pass. `interrupted` marks work whose process ended before the work did, by a crash, a kill
  *  or a restart. The process can't state it, so the next start of the store that holds the work's record states it, and it
- *  doesn't count as a failure or a pass either. `skipped` marks a step that isn't run. Every other status set is a subset of
+ *  doesn't count as a failure or a pass either. `skipped` marks a step that isn't run. `untested` marks a feature that stopped at a line
+ *  that is unknown because a service it reads doesn't respond (`earl:untested`). Every other status set is a subset of
  *  these words or a mapping of them. */
 export const STATUS = {
 	pending: "pending",
@@ -153,13 +154,14 @@ export const STATUS = {
 	stopped: "stopped",
 	interrupted: "interrupted",
 	skipped: "skipped",
+	untested: "untested",
 } as const;
 export type TStatus = (typeof STATUS)[keyof typeof STATUS];
 /** Whether a scenario's heading starts with the pending status, as the heading of a scenario that states a requirement the
  *  steppers don't provide yet does. Its lines don't resolve or run. */
 export const isPendingScenario = (heading: string): boolean => heading.trimStart().toLowerCase().startsWith(`${STATUS.pending} `);
 /** The statuses of a lifecycle event: every word but `pending`, since an event marks a lifecycle that started. */
-const LIFECYCLE_STATUS_SCHEMA = z.enum([STATUS.running, STATUS.completed, STATUS.failed, STATUS.stopped, STATUS.skipped]);
+const LIFECYCLE_STATUS_SCHEMA = z.enum([STATUS.running, STATUS.completed, STATUS.failed, STATUS.stopped, STATUS.skipped, STATUS.untested]);
 /** How a step ended. */
 export type TStepEnd = typeof STATUS.completed | typeof STATUS.failed | typeof STATUS.stopped;
 /** The word a persisted record or file stores for each status it holds: a step's SeqPath record, a test run's record and
@@ -171,6 +173,7 @@ export const RECORDED_STATUS = {
 	failed: STATUS.failed,
 	stopped: STATUS.stopped,
 	interrupted: STATUS.interrupted,
+	untested: STATUS.untested,
 } as const satisfies Partial<Record<TStatus, string>>;
 export type TRecordedStatus = (typeof RECORDED_STATUS)[keyof typeof RECORDED_STATUS];
 
@@ -267,6 +270,7 @@ export class EventFormatter {
 		if (event.status === STATUS.failed) return isNestedEvent(event) ? ` ${MAYBE_CHECK_NO}` : isHandedOutEvent(event) ? RETURNED_TO_CALLER : ICON_STEP_FAILED;
 		if (event.status === STATUS.running) return ICON_STEP_RUNNING;
 		if (event.status === STATUS.stopped) return ICON_STEP_STOPPED;
+		if (event.status === STATUS.untested) return ICON_STEP_UNTESTED;
 		return ` ${ICON_DEFAULT}`;
 	}
 
@@ -410,6 +414,8 @@ export const VERDICT = { proved: "proved", refuted: "refuted", unknown: "unknown
 export type TVerdict = (typeof VERDICT)[keyof typeof VERDICT];
 /** The mark a verdict shows beside its word, so colour isn't the only signal of a statement's status. */
 export const VERDICT_MARK = { proved: "✓", refuted: "✗", unknown: "?", contradiction: "⊥" } as const satisfies Record<TVerdict, string>;
+/** The mark of a feature that is untested, since a service it reads doesn't respond: the mark of its unknown line. */
+export const ICON_STEP_UNTESTED = VERDICT_MARK.unknown;
 /** A statement's status as a view shows it: a verdict, or assumed where the statement rests on input from outside actuality and
  *  a claim hasn't determined it. */
 export const STATEMENT_STATUS = { ...VERDICT, assumed: "assumed" } as const;
@@ -424,7 +430,8 @@ export const LOGIC_STEPPER = "@haibun/logic/logic-stepper";
  * The one result type of a step's action. Step actions, the logic engine's proofs, the feature loop and RPC transports use
  * it. A proof's result states the verdict of its goal.
  */
-type TActionResultCarries = { products?: THypermediaProducts; controlSignal?: TDebugSignal; artifact?: TArtifactEvent; verdict?: TVerdict };
+/** What a result carries beside its outcome. `unresponsive` marks a read whose service outside the actuality doesn't respond (`actionUnresponsive`). */
+type TActionResultCarries = { products?: THypermediaProducts; controlSignal?: TDebugSignal; artifact?: TArtifactEvent; verdict?: TVerdict; unresponsive?: true };
 /** The checks of a step's contract a call ran, as the N3 facts each check read, which the step's record holds and from which a
  *  why view requests the check's proof, and, for a step whose products are assumed, the claims about each record it wrote. */
 type TContractChecks = { checks: string; assumed?: readonly TAssumedClaim[] };
@@ -505,6 +512,9 @@ export type TFeatureResult = {
 	stepResults: TStepResult[];
 	/** The name of each pending scenario the feature states, in order. */
 	pending: string[];
+	/** Where the feature stopped at a line that is unknown because a service it reads doesn't respond: the line and why. The feature is
+	 *  untested rather than failed, so `ok` holds. */
+	untested?: { line: string; why: string };
 };
 
 export type TExecutorResult = {
