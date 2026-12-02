@@ -5,7 +5,7 @@
  */
 import nodeFS from "fs";
 import path from "path";
-import type { TFeature, TFeaturesBackgrounds } from "../domains/actuality.js";
+import { FEATURES_DIR, type TFeature, type TFeaturesBackgrounds } from "../domains/actuality.js";
 import type { TBase } from "../domains/world.js";
 import { BASE_WITHOUT_FEATURES, type TFeatureSource } from "../ports.js";
 import { withName } from "../../domains/features.js";
@@ -83,7 +83,7 @@ async function getFeaturesAndBackgrounds(
 		const ff: Record<string, string[] | undefined> = { feature: featureFilter, background: [] };
 
 		const rawFeaturesAndBackgrounds: TFeaturesBackgrounds = { features: [], backgrounds: [] };
-		const KIND_KEYS = [{ kind: "feature", plural: "features" }, BACKGROUND_KIND] as const;
+		const KIND_KEYS = [{ kind: "feature", plural: FEATURES_DIR }, BACKGROUND_KIND] as const;
 		for (const { kind, plural } of KIND_KEYS) {
 			const checkPath = `${abase}/${plural}`;
 			if (fs.existsSync(checkPath)) {

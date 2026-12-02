@@ -19,7 +19,7 @@ import nodeFS from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import * as z from "zod";
-import { namesPackage, type TSpecl } from "../actuality/domains/actuality.js";
+import { FEATURES_DIR, namesPackage, type TSpecl } from "../actuality/domains/actuality.js";
 import { gitEnv } from "./listed-files.js";
 import { errorDetail } from "../domains/util.js";
 import { getModuleLocation, packageLocation } from "./workspace-lib.js";
@@ -294,11 +294,15 @@ type TRepositoryFile = { file: string; digest: string };
  *  line and unquotes a line that begins with a quotation mark. */
 const unnameable = (file: string): boolean => file.includes("\n") || file.startsWith('"');
 
-/** Returns the root's path relative to its repository's top, and the path and the working-tree content digest of each file
- *  at or under the root, a file or a directory, that its repository tracks or would track. A symbolic link's digest is its target path. A listed directory is a nested repository or a submodule.
+/** Returns the root's repository's top, the root's path relative to it, and the path and the working-tree content digest of each file
+ *  at or under the root, a file or a directory, that its repository tracks or would track, other than a file under an `excluded` directory. A symbolic link's digest is its target path. A listed directory is a nested repository or a submodule.
  *  The result skips it, because that directory's own repository holds its content. The result excludes the files an actuality
  *  writes about itself. Returns undefined where the root isn't in a repository. */
-async function repositoryFiles(root: string, reached?: ReadonlySet<string>): Promise<{ rel: string; files: TRepositoryFile[] } | undefined> {
+async function repositoryFiles(
+	root: string,
+	reached?: ReadonlySet<string>,
+	excluded?: readonly string[],
+): Promise<{ top: string; rel: string; files: TRepositoryFile[] } | undefined> {
 	const dir = nodeFS.existsSync(root) && !nodeFS.statSync(root).isDirectory() ? path.dirname(root) : root;
 	const top = await repositoryTop(dir);
 	if (top === undefined) return undefined;
@@ -309,7 +313,7 @@ async function repositoryFiles(root: string, reached?: ReadonlySet<string>): Pro
 		if (listed.length === 0 || path.basename(listed) === ACTUALITIES_FILE) continue;
 		const file = path.join(path.relative(top, dir), listed);
 		const abs = path.join(top, file);
-		if (reached !== undefined && !reached.has(abs)) continue;
+		if ((reached !== undefined && !reached.has(abs)) || excluded?.some((dir) => abs.startsWith(`${dir}${path.sep}`)) === true) continue;
 		let stat: nodeFS.Stats;
 		try {
 			stat = nodeFS.lstatSync(abs);
@@ -323,12 +327,13 @@ async function repositoryFiles(root: string, reached?: ReadonlySet<string>): Pro
 	const digests = plain.length ? (await git(top, ["hash-object", "--stdin-paths"], `${plain.join("\n")}\n`)).trim().split("\n") : [];
 	const out = plain.map((file, i) => ({ file, digest: itemAt(digests, i) }));
 	for (const file of files.filter(unnameable)) out.push({ file, digest: sha256(nodeFS.readFileSync(path.join(top, file))) });
-	return { rel, files: [...out, ...links].sort((a, b) => (a.file < b.file ? -1 : 1)) };
+	return { top, rel, files: [...out, ...links].sort((a, b) => (a.file < b.file ? -1 : 1)) };
 }
 
 /**
  * Returns the digest of each root by its path relative to its repository's top: the SHA-256 of the path and the content
- * digest of each file at or under it (narrowed to `reachedByRoot` where provided). A checkout at another directory gives the same digests. Throws where git fails in a root
+ * digest of each file at or under it (narrowed to `reachedByRoot` where provided), other than a file under an `excluded` directory, whose digest a
+ * caller holds apart. A checkout at another directory gives the same digests. Throws where git fails in a root
  * for a reason other than a missing repository, and where two roots have one path in their repositories.
  *
  * Returns undefined where a root's state can't be read. Undefined is an unknown state and differs from an empty state.
@@ -336,9 +341,13 @@ async function repositoryFiles(root: string, reached?: ReadonlySet<string>): Pro
  * would track. An installed module that the repository ignores is such a root. A group that depends on such a root
  * runs every time, rather than never.
  */
-export async function dependencyState(roots: readonly string[], reachedByRoot?: ReadonlyMap<string, ReadonlySet<string>>): Promise<TDigest | undefined> {
+export async function dependencyState(
+	roots: readonly string[],
+	reachedByRoot?: ReadonlyMap<string, ReadonlySet<string>>,
+	excluded?: readonly string[],
+): Promise<TDigest | undefined> {
 	// Each root's files are read at once, and digested in the roots' order.
-	const read = await Promise.all(roots.map((root) => repositoryFiles(root, reachedByRoot?.get(root))));
+	const read = await Promise.all(roots.map((root) => repositoryFiles(root, reachedByRoot?.get(root), excluded)));
 	const digests: TDigest = {};
 	for (const held of read) {
 		if (held === undefined || held.files.length === 0) return undefined;
@@ -347,4 +356,23 @@ export async function dependencyState(roots: readonly string[], reachedByRoot?: 
 		digests[at] = sha256(held.files.map(({ file, digest }) => `${digest} ${file}\n`).join(""));
 	}
 	return digests;
+}
+
+/** Each base's features directory that exists, as a real path, and the content digest of each feature file under them by its path
+ *  from its base, as a feature's result states it, such as `/features/login.feature`. A feature's own source is then evidence about that
+ *  feature alone, and the state of the bases leaves these files out. Returns undefined where a directory's files can't be read, and
+ *  throws where two bases hold a feature at one path, since one digest would replace the other. */
+export async function featureSources(bases: readonly string[], cwd: string): Promise<{ dirs: string[]; digests: Record<string, string> } | undefined> {
+	const dirs = bases.map((base) => path.join(whereItIs(path.resolve(cwd, base)), FEATURES_DIR)).filter((dir) => nodeFS.existsSync(dir));
+	const read = await Promise.all(dirs.map(async (dir) => ({ dir, held: await repositoryFiles(dir) })));
+	const digests: Record<string, string> = {};
+	for (const { dir, held } of read) {
+		if (held === undefined) return undefined;
+		for (const { file, digest } of held.files) {
+			const at = `/${path.relative(path.dirname(dir), path.join(held.top, file))}`;
+			if (digests[at] !== undefined) throw new Error(`two bases hold the feature ${at}, and one digest would replace the other. Move one feature.`);
+			digests[at] = digest;
+		}
+	}
+	return { dirs, digests };
 }

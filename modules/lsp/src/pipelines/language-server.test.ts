@@ -138,7 +138,7 @@ describe("the language server's documents", () => {
 });
 
 describe("the language server's completion", () => {
-	it("completes the waypoint heads that the document, its backgrounds and the saved waypoints state, from the rules the resolver reads", async () => {
+	it("completes the waypoint heads that the document, its backgrounds, the shared rules and the saved waypoints state, from the rules the resolver reads", async () => {
 		const world = getDefaultWorld();
 		const stepper = new WayfareStepper();
 		const steppers = [stepper, new SampleStepper()];
@@ -148,7 +148,8 @@ describe("the language server's completion", () => {
 		world.runtime.steppers = steppers;
 		openRunRegistry(world, steppers);
 		await stepper.saveWaypoint("Knocked twice", ['set knocks to "2"'], "a saved waypoint");
-		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint {m:meal} is ready with set meal to m`);
+		const cook = `${FEATURE_HEADING.wayfare}: Cook\nset stove to "on"\nwaypoint {m:meal} is ready with set meal to m`;
+		const document = featureDocument("/tmp/features/dinner.feature", `${cook}\n${FEATURE_HEADING.wayfare}: Serve\nwaypoint Plates are warm with set plates to "warm"`);
 		const { server, registered } = serverOver(steppers, { open: [document], world });
 		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint Table is laid`));
 		await server.processDocument(document);
@@ -156,7 +157,8 @@ describe("the language server's completion", () => {
 		expect(labels).toEqual(expect.arrayContaining(["Knocked twice", "Table is laid", "{m:meal} is ready", "set {name} to {value}"]));
 		expect(labels).not.toContain("apply");
 		const elsewhere = registered[0]?.completion({ textDocument: { uri: "file:///tmp/features/other.feature" }, position: { line: 0, character: 0 } }).map(({ label }) => label);
-		expect(elsewhere).not.toContain("{m:meal} is ready");
+		expect(elsewhere, "a feature's waypoint with a wayfare applies in that feature alone").not.toContain("{m:meal} is ready");
+		expect(elsewhere, "a feature's waypoint without a wayfare is shared with the features after it").toContain("Plates are warm");
 	});
 });
 

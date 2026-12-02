@@ -10,6 +10,7 @@ import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { digestFields } from "@haibun/core/lib/domains/digest.js";
 import {
+	currentFeaturesAgainst,
 	forgetOutcome,
 	forgetOutcomes,
 	lastResultsAgainst,
@@ -100,6 +101,36 @@ describe("how a group last ran against its state", () => {
 		const { dir, config } = aGroup();
 		recordFeatures(await verified(dir, config), RECORDED_STATUS.completed, { "/features/a.feature": 1000 }, RECORDED_STATUS.untested);
 		expect(outcomeAgainst(await verified(dir, config))).toBeUndefined();
+	});
+
+	it("holds each feature's source apart where the config shares state through waypoints, so a change to one feature leaves the others current", async () => {
+		const { dir, config } = aGroup();
+		nodeFS.writeFileSync(path.join(dir, "features/b.feature"), "Feature: b\n");
+		const shares = { specl: { steppers: [], sharesThroughWaypoints: true as const } };
+		const [a, b] = ["/features/a.feature", "/features/b.feature"];
+		recordFeatures(await verified(dir, config, shares), RECORDED_STATUS.completed, { [a]: 1000, [b]: 2000 });
+		const unchanged = await verified(dir, config, shares);
+		expect(outcomeAgainst(unchanged)).toBe(RECORDED_STATUS.completed);
+		expect([...currentFeaturesAgainst(unchanged)].sort()).toEqual([a, b]);
+		nodeFS.appendFileSync(path.join(dir, "features/b.feature"), "# changed\n");
+		const changed = await verified(dir, config, shares);
+		expect(changed.digest, "the state of the bases leaves the feature files out").toEqual(unchanged.digest);
+		expect(outcomeAgainst(changed), "a changed feature reruns").toBeUndefined();
+		expect([...currentFeaturesAgainst(changed)]).toEqual([a]);
+		recordFeatures(changed, RECORDED_STATUS.completed, { [b]: 3000 });
+		const features: Record<string, { tookMs: number }> = actualitiesIn(dir)[machineKey()][changed.conditions].features;
+		expect(
+			Object.entries(features).map(([at, { tookMs }]) => [at, tookMs]),
+			"the current feature keeps its line, in its place",
+		).toEqual([
+			[a, 1000],
+			[b, 3000],
+		]);
+		expect(outcomeAgainst(await verified(dir, config, shares))).toBe(RECORDED_STATUS.completed);
+		nodeFS.writeFileSync(path.join(dir, "features/c.feature"), "Feature: c\n");
+		const added = await verified(dir, config, shares);
+		expect(added.digest, "a feature added changes the state, so the config runs whole").not.toEqual(changed.digest);
+		expect(currentFeaturesAgainst(added).size).toBe(0);
 	});
 
 	it("keeps a separate actuality for each way of running the group: other module options, another filter, a policy or added steppers each key a separate actuality", async () => {

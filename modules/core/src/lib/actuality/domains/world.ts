@@ -43,6 +43,9 @@ export type TRuntime = {
 	levels: TLevelRecords;
 	/** The digest of each dependency root of the features, which the actuality's record states, where the caller read them. */
 	digest?: TDigest;
+	/** The paths of the features whose last actuality passed against their present source, where a config that shares state only
+	 *  through waypoints runs given --once. Actuality leaves them unrun, except one that establishes a waypoint a feature it runs uses. */
+	currentFeatures?: ReadonlySet<string>;
 	/** The actor resolvers the steppers register, by name, which a card's tallies read. Actuality sets them as it registers its domains. */
 	actorResolvers?: Readonly<Record<string, TActorResolver>>;
 	/** The source that declares each step and each domain, which the Haibun stepper holds, and which their definitions link. */

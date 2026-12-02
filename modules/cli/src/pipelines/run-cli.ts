@@ -190,6 +190,9 @@ export async function runCli(args: string[], shell: NodeJS.ProcessEnv, ports: TC
 			// outside the sources without changing anything.
 			else if (verification && ports.actualities.outcomeAgainst(verification) === RECORDED_STATUS.completed)
 				return verified(bases, ports.actualities.lastResultsAgainst(verification));
+			// A config whose features share state only through waypoints leaves each current feature unrun, unless a feature that runs
+			// uses a waypoint it establishes. A config that clears paths runs whole, since the clear removes what a current feature wrote.
+			else if (verification?.sources !== undefined && specl.clears === undefined) world.runtime.currentFeatures = ports.actualities.currentFeaturesAgainst(verification);
 		}
 
 		const featuresBackgrounds = await pr.tryPhase("Collector", () => collect(ports, bases, featureFilter, parsed.statements, policyConfig));
@@ -418,7 +421,10 @@ const RUN_OPTIONS_HELP: readonly THelpEntry[] = [
 	{ name: `${OPTION_RUN_POLICY} place dir:access[,dir:access]`, does: "a run policy, which selects the features by their directories" },
 	{ name: `${OPTION_STATEMENT} "a statement"`, does: "a line that runs after the filtered features, or alone; repeatable" },
 	{ name: OPTION_DRY_RUN, does: "lists the features a run policy and a filter select, without running them" },
-	{ name: OPTION_ONCE, does: "skips a group whose last run passed against unchanged dependencies" },
+	{
+		name: OPTION_ONCE,
+		does: "skips a group whose last run passed against unchanged dependencies, and runs only the stale features of a config that shares state through waypoints",
+	},
 	{ name: OPTION_LIST, does: "prints the configs a suite lists as a JSON array, in place of running them" },
 ];
 

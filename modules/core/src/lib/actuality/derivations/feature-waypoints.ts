@@ -1,8 +1,8 @@
 /**
  * The waypoints a feature reaches, read from its resolved steps before it runs (the waypoint roadmap's L3). A feature `uses` a
  * waypoint its lines ensure or apply, and each waypoint their proofs name, so `uses` is closed over the proofs. A feature `defines` a
- * waypoint whose rule it states, and `establishes` one whose rule it states without a wayfare: its own lines produce the state the
- * proof reads, where a waypoint with a wayfare is produced by that wayfare. A waypoint is keyed by its line as written. An `ensure`
+ * waypoint whose rule it states, and `establishes` one whose rule it states without a wayfare, a shared rule: its own lines produce the
+ * state the proof reads, where a waypoint with a wayfare is produced by that wayfare. A waypoint is keyed by its line as written. An `ensure`
  * whose statement names its waypoint at run time, such as from a variable, can't be followed before the feature runs, and the extraction
  * states it as `unreached` instead of leaving it out.
  */
@@ -65,7 +65,7 @@ export function featureWaypoints(path: string, steps: readonly TFeatureStep[], r
 	return {
 		uses: [...uses],
 		defines: stated.map(({ head }) => head),
-		establishes: stated.filter(({ wayfare }) => wayfare.length === 0).map(({ head }) => head),
+		establishes: stated.filter(({ shared }) => shared === true).map(({ head }) => head),
 		unreached: [...unreached],
 	};
 }

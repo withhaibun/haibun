@@ -75,6 +75,19 @@ export class TermRefused extends Refused {
 	}
 }
 
+/** Each line of `lines` with its index, apart from a code block's fences and its lines. */
+function outsideCode(lines: readonly TExpandedLine[]): [number, TExpandedLine][] {
+	let inCodeBlock = false;
+	return [...lines.entries()].filter(([, { line }]) => {
+		const fence = line.trim().startsWith("```");
+		if (fence) inCodeBlock = !inCodeBlock;
+		return !fence && !inCodeBlock;
+	});
+}
+
+/** The path of the file a line comes from, its base and path, where the line names them, such as a background's line a feature expands. */
+const sourcePathOf = ({ feature }: TExpandedLine): string | undefined => (feature?.base && feature?.path ? feature.base + feature.path : undefined);
+
 export class Resolver {
 	public backgroundWarnings: { path: string; line: string; error: string }[] = [];
 
@@ -116,6 +129,8 @@ export class Resolver {
 	}
 
 	public async resolveStepsFromFeatures(features: TExpandedFeature[]) {
+		// Each feature's rules are stated before any feature resolves, so a feature applies a shared rule a feature listed after it states.
+		for (const feature of features) this.stateRules(feature);
 		const steps: TResolvedFeature[] = [];
 		for (const feature of features) {
 			// Steppers select what applies in each feature before it resolves.
@@ -127,8 +142,18 @@ export class Resolver {
 		return steps;
 	}
 
+	/** Calls each line hook that states rules alone on the lines of `feature` outside its code blocks, as that feature's resolution does. */
+	private stateRules(feature: TExpandedFeature): void {
+		this.startFeatureResolution(feature.path);
+		const hooks = this.resolvable(this.steppers).hooks.filter(({ step }) => step.statesRules === true);
+		const allLines = feature.expanded.map((fl) => fl.line);
+		for (const [i, featureLine] of outsideCode(feature.expanded))
+			for (const { stepper, step } of hooks)
+				step.resolveFeatureLine?.(getActionable(featureLine.line), feature.path, stepper, this.backgrounds, allLines, i, sourcePathOf(featureLine));
+	}
+
 	/** Calls each stepper's startFeatureResolution before a feature resolves, so a stepper selects what applies in that
-	 *  feature. A waypoint a feature states applies in that feature alone. */
+	 *  feature. A waypoint a feature states with a wayfare applies in that feature alone, and one without a wayfare is shared. */
 	private startFeatureResolution(path: string) {
 		for (const stepper of this.steppers) {
 			if (typeof stepper.startFeatureResolution === "function") {
@@ -156,21 +181,11 @@ export class Resolver {
 		const errors: { featureLine: TExpandedLine; error: Error }[] = [];
 		const allLines = feature.expanded.map((fl) => fl.line);
 		let seq = 0;
-		let inCodeBlock = false;
 		// A pending scenario's lines state steps the steppers don't provide yet, so they aren't resolved, up to the next heading.
 		let pending = false;
-		for (const [i, featureLine] of feature.expanded.entries()) {
-			const line = featureLine.line.trim();
-			if (line.startsWith("```")) {
-				inCodeBlock = !inCodeBlock;
-				continue;
-			}
-			if (inCodeBlock) {
-				continue;
-			}
-
+		for (const [i, featureLine] of outsideCode(feature.expanded)) {
 			const actionable = getActionable(featureLine.line);
-			const actualSourcePath = featureLine.feature?.base && featureLine.feature?.path ? featureLine.feature.base + featureLine.feature.path : undefined;
+			const actualSourcePath = sourcePathOf(featureLine);
 
 			if (this.callResolveFeatureLine(actionable, feature.path, allLines, i, actualSourcePath)) {
 				steps.push({

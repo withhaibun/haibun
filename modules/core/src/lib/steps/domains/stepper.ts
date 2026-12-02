@@ -217,6 +217,9 @@ type TStepperStepBase = TStepReads & {
 	 *  (Resolver.findSingleStepAction). */
 	prose?: boolean;
 	resolveFeatureLine?(line: string, path: string, stepper: AStepper, backgrounds: TFeatures, allLines?: string[], lineIndex?: number, actualSourcePath?: string): boolean | void;
+	/** That `resolveFeatureLine` only states rules, so the resolver calls it on every feature's lines before any feature resolves,
+	 *  and a feature applies a shared rule that a feature listed after it states. */
+	statesRules?: true;
 	/**
 	 * What a call of the step produces (`contract.ts`). A step that returns products declares their domain, the domain of each
 	 * product field, or the statement parameter whose products it returns. Dispatch asserts each product as a typed fact and
@@ -298,7 +301,8 @@ export const PREDICATE = { memberOf: "member_of", precedes: "precedes" } as cons
 
 /** A waypoint's rule: its head as written and as the pattern that parses a goal, the lines of its proof, the lines of its
  *  wayfare, the plan that makes the proof hold, and the line that states it. A feature's rule applies in that feature alone,
- *  its `scope`, and a background's or a saved rule applies in every feature. Its `library` names where it is stated: the
+ *  its `scope`, and a background's or a saved rule applies in every feature. A feature's rule without a wayfare is `shared`: the
+ *  feature's own lines establish what its proof reads, so it applies in each feature resolved after that feature, which uses it. Its `library` names where it is stated: the
  *  package whose background states it, the feature that states it, or `saved`. A rule over step records names the stepper
  *  whose steps it reads `after`: its proof is proved after each step of that stepper that a feature's line states. Its
  *  `description` states what it establishes: the title of the wayfare that states it, a saved waypoint's title, or the line
@@ -313,6 +317,7 @@ export type TWaypointRule = {
 	library: string;
 	scope?: string;
 	saved?: true;
+	shared?: true;
 	after?: string;
 };
 
