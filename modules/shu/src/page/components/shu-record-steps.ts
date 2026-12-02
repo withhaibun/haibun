@@ -210,11 +210,14 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		);
 	}
 
-	/** The steps in flight, whose controls are busy until each ends, so a second press doesn't run a step twice. */
+	/** The steps in flight, whose controls are busy until each ends, so a second press is refused where it would run a step twice. */
 	readonly #running = new Set<string>();
 
 	async #choose(step: TRecordStep): Promise<void> {
-		if (this.#running.has(step.method)) return;
+		if (this.#running.has(step.method)) {
+			this.setState({ outcome: { method: step.method, summary: `${step.verb} refused`, refusal: { error: `${step.verb} is still running` } } });
+			return;
+		}
 
 		// A step that runs at once on a press: a read the record fills, or a call that states it runs at once.
 		if (step.invoke === CALL_INVOKE.direct) {

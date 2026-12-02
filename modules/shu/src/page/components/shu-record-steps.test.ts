@@ -210,6 +210,18 @@ describe("<shu-record-steps>", () => {
 		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.OUTCOME}"]`)?.textContent).toContain("✅");
 	});
 
+	it("refuses a second press of a step while its first runs, and shows why as any refusal", async () => {
+		const { el, followed } = await mountWith({ suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } }, false);
+		const suspend = el.offers().find((a) => a.testId === `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-suspend`);
+		if (suspend === undefined) throw new Error("the record isn't offered the suspend link");
+		suspend.press();
+		suspend.press();
+		await el.updateComplete;
+		expect(el.shadowRoot?.querySelector("shu-refusal"), "the second press's refusal").not.toBeNull();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(followed, "the step ran once").toHaveLength(1);
+	});
+
 	it("opens a step the page lacks the authority for as any other, for the site to state what it needs", async () => {
 		const { el, followed } = await mountWith({}, false);
 		const inspect = el.offers().find((a) => a.testId.toLowerCase().includes("inspect"));
