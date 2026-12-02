@@ -171,7 +171,7 @@
 		"writes a term more than once in place of a constant": 1
 	},
 	"modules/core/src/steps/resources-stepper.ts": {
-		"writes a term more than once in place of a constant": 5
+		"writes a term more than once in place of a constant": 4
 	},
 	"modules/core/src/steps/variables-stepper.ts": {
 		"writes a term more than once in place of a constant": 5
@@ -363,7 +363,7 @@
 		"writes a term more than once in place of a constant": 5
 	},
 	"modules/shu/src/page/components/shu-entity-column.ts": {
-		"writes a term more than once in place of a constant": 4
+		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/components/shu-field.ts": {
 		"writes a term more than once in place of a constant": 1
@@ -378,7 +378,7 @@
 		"writes a term more than once in place of a constant": 5
 	},
 	"modules/shu/src/page/components/shu-record-steps.ts": {
-		"writes a term more than once in place of a constant": 3
+		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/components/shu-result-table.ts": {
 		"writes a term more than once in place of a constant": 4

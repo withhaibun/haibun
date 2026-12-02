@@ -1,29 +1,41 @@
 /**
  * The affordance a step's products state, and the pane operations a batch of step ends states. A product that names a
- * view or a component opens that view. Only a step a reader sees in
+ * view or a component opens that view, and a product that names the record it is about opens that record's pane, whose view
+ * presents it. Only a step a reader sees in
  * the log opens a view: a hidden substep, at the trace level the log hides, and a view's own read of its data can return
  * a product that names a view, and a reader didn't request either. A reader's own call of a step opens its view from the
  * response (`page/controllers/affordance-dispatch.ts`).
  */
 import * as z from "zod";
 import { HYPERMEDIA, SUBSTEP_LEVEL, type THaibunEvent, type THypermediaProducts, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import type { TEvent } from "../ports.js";
 
 /** The key of a `{ products }` envelope's products. */
 const PRODUCTS_KEY = "products";
 
-const ProductSchema = z.looseObject({ [HYPERMEDIA.COMPONENT]: z.string().optional(), [HYPERMEDIA.VIEW]: z.string().optional(), [HYPERMEDIA.SUMMARY]: z.string().optional() });
+const ProductSchema = z.looseObject({
+	[HYPERMEDIA.COMPONENT]: z.string().optional(),
+	[HYPERMEDIA.VIEW]: z.string().optional(),
+	[HYPERMEDIA.SUMMARY]: z.string().optional(),
+	[HYPERMEDIA.ABOUT]: IndividualAddressSchema.optional(),
+});
 
-type TAffordanceProductAction = { kind: "none" } | { kind: "open-component"; view: string; component: string; label: string; products: Record<string, unknown> };
+type TAffordanceProductAction =
+	| { kind: "none" }
+	| { kind: "open-component"; view: string; component: string; label: string; products: Record<string, unknown> }
+	| { kind: "present-about"; about: TIndividualAddress; products: Record<string, unknown> };
 
 /** True for a non-null object or array. The parser reads the fields of each one. */
 const isFields = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object";
 const asRecord = (value: unknown): Record<string, unknown> | undefined => (isFields(value) ? value : undefined);
 
-/** True where a product is an instruction to open a view: it has a string `_component` or `_view`. A `_type` states what a
+/** True where a product is an instruction to open a view: it has a string `_component` or `_view`, or the `_about` that names
+ *  the record whose view presents it. A `_type` states what a
  *  record is and isn't an instruction. Reading it as one would open a column for every step that returns a record,
  *  including each read a view makes to render itself. A reader then couldn't close a column that their own view reopens. */
-const hasAffordanceMarkers = (value: Record<string, unknown>): boolean => typeof value[HYPERMEDIA.COMPONENT] === "string" || typeof value[HYPERMEDIA.VIEW] === "string";
+const hasAffordanceMarkers = (value: Record<string, unknown>): boolean =>
+	typeof value[HYPERMEDIA.COMPONENT] === "string" || typeof value[HYPERMEDIA.VIEW] === "string" || isFields(value[HYPERMEDIA.ABOUT]);
 
 /** How deep in a product's nested objects the parser looks for an affordance. */
 const AFFORDANCE_DEPTH = 8;
@@ -41,13 +53,14 @@ const findAffordanceRecord = (value: unknown, depth: number): Record<string, unk
 	return undefined;
 };
 
-/** Parses a product, or a `{ products }` envelope, into its affordance action: `open-component` or `none`. Throws on a
- *  product that names its component or its pane without the other. */
+/** Parses a product, or a `{ products }` envelope, into its affordance action: `present-about`, `open-component` or `none`.
+ *  Throws on a product that names its component or its pane without the other. */
 export function parseAffordanceProduct(product: unknown): TAffordanceProductAction {
 	const enveloped = asRecord(product)?.[PRODUCTS_KEY];
 	const candidate = findAffordanceRecord(enveloped, 0) ?? findAffordanceRecord(product, 0);
 	if (!candidate) return { kind: "none" };
-	const { [HYPERMEDIA.COMPONENT]: component, [HYPERMEDIA.VIEW]: view, [HYPERMEDIA.SUMMARY]: summary } = ProductSchema.parse(candidate);
+	const { [HYPERMEDIA.COMPONENT]: component, [HYPERMEDIA.VIEW]: view, [HYPERMEDIA.SUMMARY]: summary, [HYPERMEDIA.ABOUT]: about } = ProductSchema.parse(candidate);
+	if (about !== undefined) return { kind: "present-about", about, products: candidate };
 	if (component === undefined || view === undefined)
 		throw new Error(
 			`an affordance product states both ${HYPERMEDIA.COMPONENT} and ${HYPERMEDIA.VIEW}, and this one states ${component === undefined ? HYPERMEDIA.VIEW : HYPERMEDIA.COMPONENT} alone`,

@@ -22,7 +22,8 @@ import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { getPageTapAction, TAP_ACTION_EVENT, type TCopyResult } from "../controllers/tap-action-controller.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
-import { applyTapTarget, findTapTarget, ShuElement } from "./shu-element.js";
+import { applyTapTarget, findTapTarget, ShuElement, type TColumnAction } from "./shu-element.js";
+import { STEP_ASKS } from "@haibun/core/lib/domains/hypermedia.js";
 import { iconToggle } from "./styles.js";
 import type { TViewDrawerUpdate } from "../controllers/view-drawer-controller.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
@@ -57,6 +58,11 @@ const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", e
 
 export const CORNERS = Object.values(CORNER).filter((corner) => corner !== CORNER.COLUMN_ACTIONS && corner !== CORNER.VIEW_SETTINGS);
 type TCorner = TPageDrawer;
+/** The groups the steps a column offers are listed in, acts before reads. */
+const COLUMN_ACTION_GROUPS = [
+	{ asks: STEP_ASKS.act, legend: "Acts" },
+	{ asks: STEP_ASKS.read, legend: "Reads" },
+] as const;
 const CLICK_AWAY = "click-away";
 const TAP_ACTIONS_LABEL = "Tap actions";
 const POPOVER_GAP = 4;
@@ -372,10 +378,13 @@ export class PageStripCorners implements ReactiveController {
 		</span>`;
 	}
 
-	/** Column actions apply to the active pane. Global tap actions remain selected until a target is pressed. */
+	/** Column actions apply to the active pane: its tap actions, then the steps its view offers on what it shows, as acts and
+	 *  reads. Global tap actions remain selected until a target is pressed. */
 	#tapActionsTemplate(column: boolean): TemplateResult {
 		const { primed } = getPageTapAction().state.get();
 		const active = this.#deps.activePane();
+		const view = column ? active?.columnView : undefined;
+		const offered = view instanceof ShuElement ? view.columnActions() : [];
 		return html`<span class="tap-actions-toolbar" role="toolbar" aria-label=${column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL} data-tap-toolbar>
 			${TAP_ACTION_BUTTONS.map(({ action, label, testId }) => {
 				const columnTarget = column ? this.#columnTarget(action) : null;
@@ -390,7 +399,24 @@ export class PageStripCorners implements ReactiveController {
 						this.close();
 					}}>${SHU_TAP_ACTION_ICONS[action]}</button>`;
 			})}
-		</span>`;
+		</span>${COLUMN_ACTION_GROUPS.map(({ asks, legend }) =>
+			this.#columnActionsGroup(
+				legend,
+				offered.filter((a) => a.asks === asks),
+			),
+		)}`;
+	}
+
+	/** One group of the steps the active column offers, as native buttons under its legend; a press closes the drawer first. */
+	#columnActionsGroup(legend: string, actions: TColumnAction[]): TemplateResult | typeof nothing {
+		if (actions.length === 0) return nothing;
+		return html`<fieldset><legend>${legend}</legend>${actions.map(
+			(a) =>
+				html`<button type="button" data-testid=${a.testId} title=${a.title} ?disabled=${a.disabled} @click=${() => {
+					this.close();
+					a.press();
+				}}>${a.locked ? "🔒 " : ""}${a.label}</button>`,
+		)}</fieldset>`;
 	}
 
 	#columnTarget(action: TTapAction): { path: EventTarget[]; target: HTMLElement } | null {

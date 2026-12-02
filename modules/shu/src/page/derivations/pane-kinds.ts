@@ -29,6 +29,8 @@ export const DesiredPaneSchema = z.discriminatedUnion("paneType", [
 		// A part of the record to show, a quoted passage or a fragment of its media. The pane is the record, so a second
 		// reference into the same record opens the same pane.
 		selector: PartSchema.optional(),
+		/** Products about the record, which its view presents with it, as the record's annotations are. */
+		data: z.record(z.string(), z.unknown()).optional(),
 		...PLACEMENT,
 	}),
 	z.object({ paneType: z.literal("type"), persistedAs: z.string(), ...PLACEMENT }),
@@ -59,8 +61,8 @@ export type TPaneContext = { recordComponent(type: string): string | undefined; 
 
 /** A view that shows a component pane's data. */
 type TProductsView = HTMLElement & { products?: Record<string, unknown> };
-/** A view that shows a part of the record it shows. */
-type TPartView = HTMLElement & { revealPart?: (part: TPart) => void };
+/** A view that shows a part of the record it shows, and presents products about that record. */
+type TRecordView = HTMLElement & { revealPart?: (part: TPart) => void; presentAbout?: (products: Record<string, unknown>) => void };
 
 /** A pane of one kind. */
 type TPaneOf<K extends DesiredPaneType> = Extract<DesiredPane, { paneType: K }>;
@@ -99,6 +101,13 @@ const byId = (_d: DesiredPane, id: string): string => id;
 const giveData = (d: TPaneOf<"component">, view: HTMLElement): void => {
 	if (d.data) (view as TProductsView).products = d.data;
 };
+/** Gives a record's view the products about the record its pane carries. */
+const presentAbout = (d: TPaneOf<"entity">, view: HTMLElement): void => {
+	if (d.data === undefined) return;
+	const { presentAbout } = view as TRecordView;
+	if (presentAbout === undefined) throw new Error(`<${view.localName}> shows ${d.persistedAs} ${d.id} and doesn't present products about it`);
+	presentAbout.call(view, d.data);
+};
 
 /** Each kind of pane. A component's entry is its tag, which doesn't have a prefix, so an entry that a prefix doesn't name is
  *  a component. */
@@ -121,9 +130,11 @@ export const PANE_KINDS = {
 			const split = atColon(base);
 			return split ? { persistedAs: split[0], id: split[1], ...(anchor ? { selector: anchor } : {}) } : null;
 		},
+		seed: presentAbout,
 		// An open record's view already shows the record, so a request with a part gives it the part to show.
 		update: (d, view) => {
-			if (d.selector) (view as TPartView).revealPart?.(d.selector);
+			if (d.selector) (view as TRecordView).revealPart?.(d.selector);
+			presentAbout(d, view);
 		},
 	},
 	type: {

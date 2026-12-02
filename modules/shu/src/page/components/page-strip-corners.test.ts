@@ -221,6 +221,42 @@ describe("the page strip's corners", () => {
 		expect(page.popover.matches(":popover-open")).toBe(false);
 	});
 
+	it("lists the steps the active column's view offers as acts and reads, and closes before a press runs one", async () => {
+		provideLayout();
+		const page = aCornersPage();
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const view = pane.appendChild(new ShuEntityColumn());
+		const pressed: string[] = [];
+		const offer = (testId: string, asks: "act" | "read", locked: boolean) => ({
+			testId,
+			label: testId,
+			title: testId,
+			asks,
+			locked,
+			disabled: locked,
+			press: () => pressed.push(testId),
+		});
+		vi.spyOn(view, "columnActions").mockReturnValue([offer("reply", "act", false), offer("audit", "read", true)]);
+		pane.setActive(true);
+		await pane.updateComplete;
+		page.active.pane = pane;
+		pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
+		const drawer = document.createElement("div");
+		render(page.corners.popoverTemplate(), drawer);
+		const groups = Array.from(drawer.querySelectorAll("fieldset"), (f) => [
+			f.querySelector("legend")?.textContent,
+			Array.from(f.querySelectorAll("button"), (b) => b.dataset.testid),
+		]);
+		expect(groups).toEqual([
+			["Acts", ["reply"]],
+			["Reads", ["audit"]],
+		]);
+		expect(drawer.querySelector<HTMLButtonElement>('[data-testid="audit"]')?.disabled, "a read the page lacks the authority for").toBe(true);
+		drawer.querySelector<HTMLButtonElement>('[data-testid="reply"]')?.click();
+		expect(page.corners.openCorner).toBeNull();
+		expect(pressed).toEqual(["reply"]);
+	});
+
 	it("shows the tap-action drawer with its control glyph", () => {
 		const page = aCornersPage();
 		renderControls(page);

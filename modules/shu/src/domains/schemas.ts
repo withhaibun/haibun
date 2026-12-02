@@ -211,7 +211,6 @@ export const RecordStepsStateSchema = z.object({
 	label: z.string(),
 	recordId: z.string(),
 	compact: z.boolean(),
-	active: z.boolean(),
 	moreOpen: z.boolean(),
 	activeMethod: z.string().optional(),
 	outcome: RecordStepOutcomeSchema.optional(),

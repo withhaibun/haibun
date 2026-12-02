@@ -75,9 +75,12 @@ const CONTEXT_CHARS = 32;
  *  selection's position (relative to the layout) so the Annotate affordance floats at the selection. */
 type DraftSelection = { exact: string; prefix: string; suffix: string; top: number; left: number };
 
-/** Rail geometry: the fixed margin-column width and the minimum gap kept between stacked cards. */
+/** Rail geometry: the fixed margin-column width, the minimum gap kept between stacked cards, and the narrowest text the rail
+ *  stands beside. A body narrower than that text and the rail together reads the notes after the text, in passage order. */
 const RAIL_WIDTH = 240;
 const CARD_GAP = 8;
+const READING_MIN_WIDTH = 320;
+const MARGIN_RAIL_MIN_WIDTH = READING_MIN_WIDTH + RAIL_WIDTH;
 /** Above this body size the inline render (markdown + sanitize + annotator) blocks the thread long enough to warrant
  *  painting a "preparing" indicator first, then rendering a frame later. A smaller body mounts inline without a flash. */
 const HEAVY_CONTENT_CHARS = 20000;
@@ -101,7 +104,9 @@ const MODIFIED_HIGHLIGHT: THighlightStyle = { fill: "transparent", underlineStyl
  *  - The annotation glyph rail is the body's only scroll control, a full-height strip beside the scroll region marking each
  *    note. It stretches to the body height (it is outside the scroll region, so it stays put as the content scrolls).
  *  - The authoring affordance floats over the content at the selection (top/left set inline), so it appears at the selection
- *    whether or not the document has annotations. */
+ *    whether or not the document has annotations.
+ *  - The scroll region is an inline-size container: where it can't hold the reading minimum beside the rail, the rail follows
+ *    the text and its cards stack in the flow, in passage order, so a narrow column keeps the text its width. */
 const ANNOTATED_BODY_STYLE = `
 .annotations-stale { padding: var(--shu-space-2) 0; ${SHU_METADATA_CSS} }
 .annotations-stale .anchor-stale, shu-annotated-body .annotation-card-modified .anchor-stale { font-weight: 600; color: var(--shu-warn); }
@@ -115,7 +120,7 @@ const ANNOTATED_BODY_STYLE = `
 	shu-annotated-body .annotation-kinds { display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-4); margin: 0; padding: 0; border: 0; ${SHU_METADATA_CSS} }
 	shu-annotated-body .annotation-kinds label { display: inline-flex; align-items: center; gap: var(--shu-space-1); min-height: var(--shu-control-target); }
 	shu-annotated-body .annotated-body-row { display: flex; flex: 1 1 auto; min-height: 0; gap: var(--shu-space-2); }
-	shu-annotated-body .annotated-scroll { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
+	shu-annotated-body .annotated-scroll { container-type: inline-size; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
 	shu-annotated-body .annotated-scroll::-webkit-scrollbar { width: 0; height: 0; }
 	shu-annotated-body .annotated-layout { display: flex; align-items: flex-start; gap: var(--shu-space-4); position: relative; }
 	shu-annotated-body .annotated-content { flex: 1 1 auto; min-width: 0; ${BODY_READING_STYLE} word-break: break-word; }
@@ -135,6 +140,11 @@ const ANNOTATED_BODY_STYLE = `
 	shu-annotated-body .annotation-glyph-rail { flex: 0 0 auto; align-self: stretch; }
 	shu-annotated-body .annotation-preparing { position: absolute; top: 0; left: 0; right: 0; padding: var(--shu-space-3); color: var(--shu-fg-muted); font-style: italic; text-align: center; z-index: 2; }
 	shu-annotated-body .annotation-add { position: absolute; margin-top: var(--shu-space-1); padding: var(--shu-space-1) var(--shu-space-2); min-height: var(--shu-control-target); font: inherit; font-size: var(--shu-font-sm); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); color: var(--shu-accent); cursor: pointer; z-index: 3; box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); white-space: nowrap; }
+	@container (width < ${MARGIN_RAIL_MIN_WIDTH}px) {
+		shu-annotated-body .annotated-layout { flex-direction: column; align-items: stretch; }
+		shu-annotated-body .annotation-rail { flex: 0 0 auto; width: auto; }
+		shu-annotated-body .annotation-card { position: static; margin-bottom: ${CARD_GAP}px; }
+	}
 	shu-annotated-body .annotation-compose { position: absolute; margin-top: var(--shu-space-1); z-index: 3; }
 	shu-annotated-body .annotation-compose input { width: 30ch; min-height: var(--shu-control-target); box-sizing: border-box; padding: var(--shu-space-1) var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-sm); background: var(--shu-bg-elevated); color: var(--shu-fg); box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); }
 `;

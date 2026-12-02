@@ -82,6 +82,10 @@ export const columnAction = (action: string, pane: string): TKirejiStep[] => [
 	`click ${action}`,
 ];
 
+/** Opens the active column's Column actions, which its title bar alone holds, for a column the feature doesn't name, as a record's
+ *  column opened from a list is. */
+export const activeColumnActions = (): TKirejiStep[] => [...registerTestIds([SHU_TEST_IDS.COLUMN_PANE.ACTIONS]), `click ${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}`];
+
 /** Reverses the tap action `action` the active `pane` holds, by its title bar's Undo. */
 export const undoColumnAction = (action: TTapAction, pane: string): TKirejiStep[] => [
 	...registerTestIds([pane, tapUndoTestId(action)]),
