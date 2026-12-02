@@ -55,7 +55,7 @@ describe("usageStatus", () => {
 
 describe("options", () => {
 	it("stepper options", async () => {
-		const feature = { path: "/features/test.feature", content: `When I have a stepper option` };
+		const feature = { path: "/features/test.feature", content: `have a stepper option` };
 		const protoConfig = { moduleOptions: { [HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS]: "true" }, options: { DEST: DEFAULT_DEST } };
 		const result = await passWithDefaults([feature], [TestStepsWithOptions, LogicStepper], protoConfig);
 		expect(result.ok).toBe(true);

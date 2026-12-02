@@ -16,6 +16,6 @@ export const features: TKirejiExport = {
 
 		"Pending scenario: A proof over a thousand facts takes under a millisecond",
 		"Essential.",
-		'the engine proves "variable fast is \\"yes\\"" over 1000 facts within 1 ms',
+		'engine proves "variable fast is \\"yes\\"" over 1000 facts within 1 ms',
 	],
 };

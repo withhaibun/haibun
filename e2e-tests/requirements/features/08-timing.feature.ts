@@ -24,6 +24,6 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A call its caller stops ends as stopped" }),
 		"Essential, for a page or a model that leaves a streamed call. The caller stopped the call, so it didn't fail. Source: step-dispatch.ts, the stopped status.",
-		'a call to ends with "not OK" that its caller stops ends as stopped',
+		'call to ends with "not OK" that its caller stops ends as stopped',
 	],
 };

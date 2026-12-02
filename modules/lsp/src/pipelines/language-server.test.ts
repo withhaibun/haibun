@@ -169,7 +169,7 @@ describe("the language server's hover", () => {
 		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint The table is laid`));
 		await server.processDocument(document);
 		const hover = registered[0]?.hover({ textDocument: { uri: document.uri }, position: { line: 0, character: 30 } });
-		expect(hover?.contents).toMatchObject({ value: expect.stringContaining("`table is laid`") });
+		expect(hover?.contents).toMatchObject({ value: expect.stringContaining("`The table is laid`") });
 	});
 
 	it("hovers over a feature's line that applies a waypoint with the waypoint's head, and paints that line as the call", async () => {

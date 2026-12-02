@@ -403,7 +403,7 @@ describe("allowed forms", () => {
 	});
 
 	it("doesn't read a test title its test passes as input", () => {
-		expect(violationsIn(TEST_SOURCE, 'it("Given I test", () => {\n\texpect(dePolite("Given I test")).toBe("test");\n});')).toEqual([]);
+		expect(violationsIn(TEST_SOURCE, 'it("Given I test", () => {\n\texpect(parse("Given I test")).toBe("test");\n});')).toEqual([]);
 	});
 
 	it("reads a template nested in a substitution as part of its sentence", () => {

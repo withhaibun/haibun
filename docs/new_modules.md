@@ -83,9 +83,7 @@ Prefer `gwta`.
 Only a `gwta` pattern declares placeholders.
 A placeholder takes a quoted literal, a variable or an environment variable.
 A number or JSON text doesn't need quotes.
-A feature line may start with Given, When, Then or And.
-The resolver removes those words from the start of the line before it matches the line to a `gwta` or `exact` pattern.
-It removes the leading words `should`, `the`, `it`, `I'm`, `I`, `am`, `an` and `a` too.
+The resolver matches a feature line as written to a `gwta` or `exact` pattern.
 
 ### Domain-driven placeholders
 

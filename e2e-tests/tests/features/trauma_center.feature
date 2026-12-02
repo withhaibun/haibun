@@ -2,9 +2,9 @@ Feature: Patient Rights and Hospital Journey
 
   This feature follows a patient through the hospital. The feature verifies that the patient's fundamental rights are upheld at each stage of care. It shows how a healthcare facility can verify and uphold patient rights.
 
-  A set of Departments is ["Emergency", "Surgery", "Recovery", "General Ward"]
-  A set of Care Team is ["Nurse Rached", "Dr. Kildare", "Patient Advocate"]
-  A set of Fundamental Rights is ["Privacy", "Informed Consent", "Dignity"]
+  set of Departments is ["Emergency", "Surgery", "Recovery", "General Ward"]
+  set of Care Team is ["Nurse Rached", "Dr. Kildare", "Patient Advocate"]
+  set of Fundamental Rights is ["Privacy", "Informed Consent", "Dignity"]
 
   Wayfare: Hospital Admission
   

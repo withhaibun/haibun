@@ -1,4 +1,4 @@
-import { describe, it, test, expect, vi } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import * as util from "../domains/util.js";
 import { checkModuleIsClass } from "../adapters/module-loader.js";
@@ -6,7 +6,7 @@ import { HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS, getCreateSteppers } from "../test
 import TestSteps from "../test/TestSteps.js";
 import TestStepsWithOptions from "../test/TestStepsWithOptions.js";
 import { OK } from "../domains/protocol.js";
-import { IHasOptions, StepperKinds, type TStepperSteps } from "../steps/domains/stepper.js";
+import { IHasOptions, StepperKinds } from "../steps/domains/stepper.js";
 import { AStepper } from "../steps/domains/stepper.js";
 import { constructorName } from "../domains/util.js";
 import { itemAt } from "../domains/item-at.js";
@@ -199,88 +199,6 @@ describe("asError", () => {
 	});
 	it("should pass undefined", () => {
 		expect(util.asError(undefined)).toEqual(new Error("undefined"));
-	});
-});
-
-describe("depolite", () => {
-	describe("conjunctions", () => {
-		test("Given", () => {
-			expect(util.dePolite("Given test")).toBe("test");
-		});
-		test("When", () => {
-			expect(util.dePolite("When test")).toBe("test");
-		});
-		test("Then", () => {
-			expect(util.dePolite("Then test")).toBe("test");
-		});
-		test("And", () => {
-			expect(util.dePolite("And test")).toBe("test");
-		});
-	});
-	describe("articles", () => {
-		test("The", () => {
-			expect(util.dePolite("The test")).toBe("test");
-		});
-		test("A", () => {
-			expect(util.dePolite("A test")).toBe("test");
-		});
-		test("An", () => {
-			expect(util.dePolite("An test")).toBe("test");
-		});
-	});
-	describe("pronouns", () => {
-		test("I", () => {
-			expect(util.dePolite("I test")).toBe("test");
-		});
-		test(`I'm`, () => {
-			expect(util.dePolite(`I'm test`)).toBe("test");
-		});
-	});
-	describe("combinations", () => {
-		test("Given I test", () => {
-			expect(util.dePolite("Given I test")).toBe("test");
-		});
-		test(`Given I am test`, () => {
-			expect(util.dePolite(`Given I am test`)).toBe("test");
-		});
-		test("Given am an test", () => {
-			expect(util.dePolite("Given am an test")).toBe("test");
-		});
-		test("And I should see", () => {
-			expect(util.dePolite("And I should see")).toBe("see");
-		});
-	});
-});
-
-describe("checkNoPoliteStepPrefixes", () => {
-	// A gwta/exact starting with a dePolite stopword can never match (the resolver dePolites the feature line but not the
-	// step pattern), so stepper creation must fail fast naming the dead step instead of a bare "doesn't match a step" at resolve.
-	const stepperWith = (steps: TStepperSteps) =>
-		new (class PoliteStepper extends AStepper {
-			description = "A stepper with the steps a test gives it.";
-			steps = steps;
-		})();
-	test("a gwta starting with a stopword throws at creation", () => {
-		expect(() => util.checkNoPoliteStepPrefixes(stepperWith({ bad: { description: TEST_STEP, gwta: "the document panel is scrolled", action: async () => OK } }))).toThrow(
-			/could never match/,
-		);
-	});
-	test("an exact starting with a stopword throws at creation", () => {
-		expect(() => util.checkNoPoliteStepPrefixes(stepperWith({ bad: { description: TEST_STEP, exact: "a fine mess", action: async () => OK } }))).toThrow(/could never match/);
-	});
-	test("a stopword-free pattern passes, mid-pattern articles included", () => {
-		expect(() =>
-			util.checkNoPoliteStepPrefixes(stepperWith({ ok: { description: TEST_STEP, gwta: "document panel is scrolled to the live edge", action: async () => OK } })),
-		).not.toThrow();
-	});
-	test("createSteppers runs the check on every configured stepper", () => {
-		const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-		const Bad = class BadStepper extends AStepper {
-			description = "A step whose phrase starts with a stopword.";
-			steps = declareSteps({ bad: { description: TEST_STEP, gwta: "and then some", action: async () => OK } });
-		};
-		expect(() => util.createSteppers([Bad])).toThrow(/could never match/);
-		spy.mockRestore();
 	});
 });
 

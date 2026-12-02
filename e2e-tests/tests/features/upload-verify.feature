@@ -19,5 +19,5 @@ Backgrounds: int/web-server, int/upload-form
     create directory at "tmp"
     list files from "tmp"
     receive download as "tmp/test-downloaded.jpg"
-    Then "files/picture.jpg" has the contents of "tmp/test-downloaded.jpg"
+    "files/picture.jpg" has the contents of "tmp/test-downloaded.jpg"
     at least 1, list files from "tmp"

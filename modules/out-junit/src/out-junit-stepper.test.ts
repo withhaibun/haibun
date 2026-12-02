@@ -9,7 +9,7 @@ import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 
 describe("AsXML transforms", () => {
 	it("transforms single pass result to junit", async () => {
-		const features = [{ path: "/features/fails.feature", content: `When I have a test\nThen passes` }];
+		const features = [{ path: "/features/fails.feature", content: `have a test\npasses` }];
 		const result = await passWithDefaults(features, [TestSteps, LogicStepper]);
 
 		expect(result.ok).toBe(true);
@@ -23,8 +23,8 @@ describe("AsXML transforms", () => {
 	});
 	it("transforms multi type result to junit", async () => {
 		const features = [
-			{ path: "/features/passes.feature", content: `When I have a test\nThen passes` },
-			{ path: "/features/fails.feature", content: `When I have a test\nThen fails` },
+			{ path: "/features/passes.feature", content: `have a test\npasses` },
+			{ path: "/features/fails.feature", content: `have a test\nfails` },
 		];
 		const result = await failWithDefaults(features, [TestSteps, LogicStepper]);
 

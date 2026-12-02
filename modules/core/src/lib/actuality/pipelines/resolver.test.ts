@@ -17,7 +17,7 @@ import { FEATURE_HEADING } from "../../domains/feature-headings.js";
 
 describe("resolve steps", () => {
 	it("resolves steps", async () => {
-		const features = asExpandedFeatures([{ path: "l1", content: "Then it passes" }]);
+		const features = asExpandedFeatures([{ path: "l1", content: "passes" }]);
 		const steppers = createSteppers([TestSteps]);
 		const resolver = new Resolver(steppers, []);
 		const steps = await resolver.resolveStepsFromFeatures(features);
@@ -51,7 +51,7 @@ describe("validate map steps", () => {
 	});
 	describe("gwta regex", () => {
 		test("gwta", async () => {
-			const features = asExpandedFeatures([{ path: "l1", content: `gwta2\nGiven I'm gwta3\nWhen I am gwta4\ngwta5\nThen the gwta6` }]);
+			const features = asExpandedFeatures([{ path: "l1", content: `gwta2\ngwta3\ngwta4\ngwta5\ngwta6` }]);
 			const res = await getResolvedSteps(features);
 			const { featureSteps } = itemAt(res, 0);
 			// gwta pattern using regex groups directly uses empty stepValuesMap
@@ -136,7 +136,7 @@ describe("prose", () => {
 	const PROSE = "Haibun.prose";
 	const ARTICLE_SENTENCE = "A type that names a component to show itself is a view.";
 
-	it("resolves a sentence to prose, where dePolite's removal of its leading article leaves a step's words", () => {
+	it("resolves a sentence to prose, where its words after its leading article are a step's words", () => {
 		expect(resolvedTo(ARTICLE_SENTENCE, LineStepper)).toBe(PROSE);
 		expect(resolvedTo("type that names a component", LineStepper)).toBe("LineStepper.type");
 	});

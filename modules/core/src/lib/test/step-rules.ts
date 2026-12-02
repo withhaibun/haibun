@@ -20,7 +20,7 @@ import * as z from "zod";
 import { AStepper, hasCycles } from "../steps/domains/stepper.js";
 import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";
-import { constructorName, dePolite } from "../domains/util.js";
+import { constructorName } from "../domains/util.js";
 import type { TFound } from "./baseline.js";
 import { sourceFiles, TEST_MODULE, unwrapped } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
@@ -244,8 +244,7 @@ function linesStating(steps: readonly TDeclaredStep[], lines: readonly string[])
 	}
 	const counts = new Map<TDeclaredStep, number>();
 	for (const line of lines)
-		for (const end of endsOf(line)) {
-			const stated = dePolite(end);
+		for (const stated of endsOf(line)) {
 			const word = FIRST_WORD.exec(stated)?.[0]?.toLowerCase() ?? "";
 			for (const { step, matches } of [...(byWord.get(word) ?? []), ...unworded]) if (matches(stated)) counts.set(step, (counts.get(step) ?? 0) + 1);
 		}

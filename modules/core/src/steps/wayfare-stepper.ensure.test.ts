@@ -37,7 +37,7 @@ describe("WayfareStepper runs the steps after an ensure", () => {
 		// held, so the body's `set ran_steps` step was not skipped.
 	});
 
-	it.each(["The table is laid", "A table is laid"])("ensures a waypoint whose name starts with a leading word dePolite removes: %s", async (name) => {
+	it.each(["The table is laid", "A table is laid"])("ensures a waypoint whose name starts with an article: %s", async (name) => {
 		const content = [wayfareHeading("Lay the table"), 'set laid to "yes"', `waypoint ${name} with variable laid is "yes"`, `ensure ${name}`].join("\n");
 		const result = await passWithDefaults([{ path: "/features/test.feature", content }], steppers);
 		expect(result.ok, result.failure?.error?.message).toBe(true);

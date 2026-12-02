@@ -31,13 +31,13 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A model's tool call and a line reach the same term" }),
 		`Essential, for a model and the page.
 		Done for the record: a call writes one SeqPath record, which holds the call's parameters and result, the model and the ask of its turn, its delegation and the read level it ran under (step-records.ts).`,
-		'the call "VariablesStepper-set" with {"what": "x", "value": "1"} is the line "set x to \\"1\\""',
+		'call "VariablesStepper-set" with {"what": "x", "value": "1"} is the line "set x to \\"1\\""',
 
 		scenario({ scenario: "The step definitions list the registry's predicates, and a domain's membership is member_of" }),
 		"Essential, for a model and a person writing a formula. Source: predicate-registry.ts and discover-steps.ts.",
 		"set shown from show step definitions",
 		'matches shown.predicates with "*\\"name\\":\\"member_of\\"*\\"method\\":\\"VariablesStepper-isIn\\"*"',
-		'set membership from the line "\\"soup\\" is in courses" renders from its term as written',
+		'set membership from line "\\"soup\\" is in courses" renders from its term as written',
 		"matches membership.term with \"'member_of'(*\"",
 
 		scenario({ scenario: "A list a read returns is narrowed, ordered, skipped, limited, counted and iterated by combinators that compose with the read" }),

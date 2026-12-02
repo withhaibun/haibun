@@ -52,7 +52,7 @@ class PersonsExtension extends AStepper {
 	steps = declareSteps({
 		attaches: {
 			description: TEST_STEP,
-			gwta: `person's extension attaches their tab at {base: ${DOMAIN_LINK}}, signed by {holder: ${DOMAIN_FAKE_HOLDER}}`,
+			gwta: `the person's extension attaches their tab at {base: ${DOMAIN_LINK}}, signed by {holder: ${DOMAIN_FAKE_HOLDER}}`,
 			action: async ({ base, holder }) => {
 				const channel = await openRelayChannel({ base: String(base), sign: signedAs(String(holder)) });
 				this.connection = new RelayConnection(channel, chrome, () => undefined);
@@ -66,7 +66,7 @@ class PersonsExtension extends AStepper {
 		},
 		refused: {
 			description: TEST_STEP,
-			gwta: `extension attaching at {base: ${DOMAIN_LINK}}, signed by {holder: ${DOMAIN_FAKE_HOLDER}}, is refused for {why: ${DOMAIN_TEXT}}`,
+			gwta: `an extension attaching at {base: ${DOMAIN_LINK}}, signed by {holder: ${DOMAIN_FAKE_HOLDER}}, is refused for {why: ${DOMAIN_TEXT}}`,
 			action: async ({ base, holder, why }) => {
 				try {
 					await openRelayChannel({ base: String(base), sign: signedAs(String(holder)) });
@@ -78,7 +78,7 @@ class PersonsExtension extends AStepper {
 		},
 		ends: {
 			description: TEST_STEP,
-			gwta: "person's extension ends its attachment",
+			gwta: "the person's extension ends its attachment",
 			action: () => {
 				this.connection?.close("the person detached");
 				return OK;
@@ -86,7 +86,7 @@ class PersonsExtension extends AStepper {
 		},
 		toldEnded: {
 			description: TEST_STEP,
-			gwta: `person's extension is told its attachment ended because {why: ${DOMAIN_TEXT}}`,
+			gwta: `the person's extension is told its attachment ended because {why: ${DOMAIN_TEXT}}`,
 			action: async ({ why }) => {
 				if (!this.ended) return actionNotOK("the extension didn't attach a tab");
 				const reason = await this.ended;

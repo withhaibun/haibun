@@ -80,7 +80,6 @@ export function createSteppers(steppers: CStepper[]): AStepper[] {
 	for (const S of steppers) {
 		try {
 			const stepper = new S();
-			checkNoPoliteStepPrefixes(stepper);
 			allSteppers.push(stepper);
 		} catch (e) {
 			console.error(`create ${S.name} failed`, e, S);
@@ -88,22 +87,6 @@ export function createSteppers(steppers: CStepper[]): AStepper[] {
 		}
 	}
 	return allSteppers;
-}
-
-/** Throws where a step's gwta or exact pattern starts with a prefix that dePolite removes. The resolver applies dePolite to each
- *  feature line and not to step patterns, so such a pattern doesn't match a feature line. The resolver then throws "doesn't match
- *  a step" and doesn't state the cause. The error at stepper creation names the step and the prefix to remove. */
-export function checkNoPoliteStepPrefixes(stepper: AStepper): void {
-	for (const [name, def] of Object.entries(stepper.steps)) {
-		const pattern = def.gwta ?? def.exact;
-		if (pattern === undefined) continue;
-		const curt = dePolite(pattern);
-		if (curt !== pattern) {
-			throw Error(
-				`${constructorName(stepper)}.${name}: step pattern "${pattern}" starts with the polite prefix "${pattern.slice(0, pattern.length - curt.length).trim()}". dePolite removes that prefix from each feature line, so the pattern could never match. Start the pattern at "${curt}".`,
-			);
-		}
-	}
 }
 
 export function getDefaultOptions(): TSpecl {
@@ -386,10 +369,6 @@ export function trying<TResult>(fun: () => void): Promise<Error | TResult> {
 
 export function asError(e: unknown): Error {
 	return typeof e === "object" && e !== null && "message" in e && typeof e.message === "string" ? (e as Error) : new Error(String(e));
-}
-
-export function dePolite(s: string) {
-	return s.replace(/^((given|when|then|and|should|the|it|I'm|I|am|an|a) )*/i, "");
 }
 
 const TRUNCATE_AT = 78;

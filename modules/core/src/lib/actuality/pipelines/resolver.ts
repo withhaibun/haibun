@@ -14,7 +14,7 @@ import {
 } from "../../steps/domains/stepper.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
 import { leadingLiteral, matchGwtaToAction } from "../../steps/derivations/named-vars.js";
-import { getActionable, dePolite, actionNotOK, asError, errorDetail, Refused } from "../../domains/util.js";
+import { getActionable, actionNotOK, asError, errorDetail, Refused } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
 import { heldPerEntries, heldPerSteps } from "../../steps/derivations/held-per-entries.js";
@@ -238,9 +238,8 @@ export class Resolver {
 	 * Returns the one step that a line matches. The form of a line determines whether it is prose. A sentence matches only a
 	 * step whose pattern starts with a capital letter. The sentence `Scenario: Sign in.` matches the `Scenario:` heading
 	 * step. A sentence that doesn't match such a step resolves to a prose step. A line that starts with a character other
-	 * than a letter resolves to a prose step when it doesn't match a step. A pattern matches a line after `dePolite`
-	 * removes the line's leading words such as `a`, `the` and `given`. The sentence "A type is a view." would match
-	 * `type {text}` if a sentence could match a pattern that starts with a lowercase letter.
+	 * than a letter resolves to a prose step when it doesn't match a step. A pattern matches a line as
+	 * written.
 	 */
 	findSingleStepAction(line: string): TStepAction {
 		return this.refusingWritten(line, statingDuration(line, this.parsedStepAction(line)));
@@ -348,22 +347,20 @@ export class Resolver {
 		}),
 	);
 
-	/** The offered steps a line after dePolite may match, in the order the steppers declare them. A step whose lines start with
+	/** The offered steps a line may match, in the order the steppers declare them. A step whose lines start with
 	 *  another character isn't tried. */
-	private candidatesFor(curt: string): TStepAction[] {
+	private candidatesFor(line: string): TStepAction[] {
 		const { byFirst, anyStart } = this.resolvable(this.steppers).offered;
-		const held = byFirst.get(curt.charAt(0).toLowerCase());
+		const held = byFirst.get(line.charAt(0).toLowerCase());
 		return held === undefined ? anyStart : held;
 	}
 
 	private matchesAStep(actionable: string): boolean {
-		const curt = dePolite(actionable);
-		return this.candidatesFor(curt).some(({ step, actionName, stepperName }) => this.stepApplies(step, curt, actionName, stepperName).length > 0);
+		return this.candidatesFor(actionable).some(({ step, actionName, stepperName }) => this.stepApplies(step, actionable, actionName, stepperName).length > 0);
 	}
 
 	private findActionableSteps(actionable: string): TStepAction[] {
-		const curt = dePolite(actionable);
-		return this.candidatesFor(curt).flatMap(({ step, actionName, stepperName }) => this.stepApplies(step, curt, actionName, stepperName));
+		return this.candidatesFor(actionable).flatMap(({ step, actionName, stepperName }) => this.stepApplies(step, actionable, actionName, stepperName));
 	}
 
 	/** Returns the steps that declare `prose` in place of a pattern. A prose line resolves to one of them. */
@@ -372,12 +369,12 @@ export class Resolver {
 	}
 
 	/** The step actions a line resolves to under a step: one where its pattern or its exact text matches, and one for each of
-	 *  its rules whose head the line unifies with, which holds that rule. `curt` is the line after dePolite. */
-	private stepApplies(step: TStepperStep, curt: string, actionName: string, stepperName: string): TStepAction[] {
+	 *  its rules whose head the line unifies with, which holds that rule. */
+	private stepApplies(step: TStepperStep, line: string, actionName: string, stepperName: string): TStepAction[] {
 		if (step.rules !== undefined && step.reading !== undefined)
-			return step.rules().flatMap((rule) => patternApplies(rule.pattern, curt, actionName, stepperName, { ...step, rule }));
-		if (step.gwta) return patternApplies(step.gwta, curt, actionName, stepperName, step);
-		return step.exact === curt ? [{ actionName, stepperName, step }] : [];
+			return step.rules().flatMap((rule) => patternApplies(rule.pattern, line, actionName, stepperName, { ...step, rule }));
+		if (step.gwta) return patternApplies(step.gwta, line, actionName, stepperName, step);
+		return step.exact === line ? [{ actionName, stepperName, step }] : [];
 	}
 }
 
@@ -390,11 +387,11 @@ function statingDuration(line: string, action: TStepAction): TStepAction {
 }
 
 /** The step action a line resolves to under a pattern, where the pattern matches it. A line that starts with an uppercase
- *  letter after dePolite matches only a pattern that starts with an uppercase letter or a placeholder. Prose starts with an
+ *  letter matches only a pattern that starts with an uppercase letter or a placeholder. Prose starts with an
  *  uppercase letter and a step starts with a lowercase letter, so this check separates them. */
-function patternApplies(pattern: string, curt: string, actionName: string, stepperName: string, step: TStepperStep): TStepAction[] {
-	if (/^[A-Z]/.test(curt) && !CAPITALIZED.test(pattern) && !pattern.startsWith("{")) return [];
-	const applied = matchGwtaToAction(pattern, curt, actionName, stepperName, step);
+function patternApplies(pattern: string, line: string, actionName: string, stepperName: string, step: TStepperStep): TStepAction[] {
+	if (/^[A-Z]/.test(line) && !CAPITALIZED.test(pattern) && !pattern.startsWith("{")) return [];
+	const applied = matchGwtaToAction(pattern, line, actionName, stepperName, step);
 	return applied === undefined ? [] : [applied];
 }
 

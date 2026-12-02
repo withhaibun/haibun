@@ -60,7 +60,8 @@
 		"has at most one call site: WayfareStepper.saveWaypoint": 1
 	},
 	"modules/logic/src/logic-stepper.ts": {
-		"has at most one call site: LogicStepper.advancePlan": 1
+		"has at most one call site: LogicStepper.advancePlan": 1,
+		"has at most one call site: LogicStepper.callIsLine": 1
 	},
 	"modules/recorder/src/recorder-stepper.ts": {
 		"has at most one call site: RecorderStepper.startRecording": 1,
@@ -78,7 +79,8 @@
 	},
 	"modules/storage-fs/src/storage-fs-stepper.ts": {
 		"has at most one call site: AStorage.createDirectory": 1,
-		"has at most one call site: AStorage.fileIsRecent": 1
+		"has at most one call site: AStorage.fileIsRecent": 1,
+		"has at most one call site: AStorage.isTheSame": 1
 	},
 	"modules/web-playwright/src/web-playwright-stepper.ts": {
 		"has at most one call site: WebPlaywright.captureDialog": 1,
@@ -102,6 +104,7 @@
 		"has at most one call site: WebPlaywright.showBrowserRelay": 1,
 		"has at most one call site: WebPlaywright.takeScreenshotOf": 1,
 		"has at most one call site: WebPlaywright.uploadFile": 1,
+		"has at most one call site: WebPlaywright.usingBrowserVar": 1,
 		"has at most one call site: WebPlaywright.usingTimeout": 1
 	},
 	"modules/web-server-hono/src/web-server-stepper.ts": {

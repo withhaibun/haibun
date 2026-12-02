@@ -111,8 +111,8 @@ describe("prose", () => {
 		const feature = {
 			path: "/features/test.feature",
 			content: `Haibun prose allows mixing text descriptions with a functional test.
-When I have a test
-Then it passes
+have a test
+passes
 Prose sections are indicated by the presence of punctuation at the end of paragraphs.`,
 		};
 		const result = await passWithDefaults([feature], [Haibun, TestSteps, LogicStepper]);

@@ -56,7 +56,7 @@ Types are defined with Haibun compound statements and sets in place of raw JSON.
 
 ### 4.1. Human-Readable Steps
 **Problem:** Compound statements need clearer connecting words. The change must keep the core parser working.
-**Solution:** Use `dePolite` stopwords and `aliases` so that steps read as natural language.
+**Solution:** Use `aliases` so that steps read as natural language.
 
 #### Examples of Improvements:
 

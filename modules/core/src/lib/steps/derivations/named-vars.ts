@@ -136,7 +136,7 @@ function compiledOf(gwta: string): TCompiled {
 	const held = compiled.get(gwta);
 	if (held !== undefined) return held;
 	const interpolation = interpolate(gwta);
-	// The pattern is anchored, so the whole line matches, and case-insensitive, as dePolite reads a line.
+	// The pattern is anchored, so the whole line matches, and case-insensitive.
 	const made = { ...interpolation, anchored: new RegExp(`^${interpolation.regexPattern}$`, "i"), leading: leadingLiteralOf(interpolation.regexPattern) };
 	compiled.set(gwta, made);
 	return made;

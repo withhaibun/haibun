@@ -1334,13 +1334,13 @@
 			"actuality": {
 				"text": "e2e-tests/tests, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 20500,
+				"tookMs": 19700,
 				"digest": {
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
-					"e2e-tests/tests": "8c8747fdc9fe4a82f11c28342760fc2cf698214e3cbec71aed3901e40d462d41",
+					"e2e-tests/tests": "7331ec40c24ab084be328de70b570063f1f572e61c4b8475a6ce0d183fd91841",
 					"modules/cli/src": "8126e6d773b1d9b1dd32a56d3d7f57f734586100993d5695e7bdb105496245ee",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "c34b0b2bf52c9e9879f5e1d13c7a84bea7b0faa2c6514925a14f618188d3d23a",
+					"modules/core/src": "d06ef4f33af651b19bc997f71e096ac1a02e5c55bbdbee48a3570cfc1588e203",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "946c85435ea0229f4c0b3c47328c4b2cf53fbaca7f4288bdc7120276366c3bc4",
 					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
@@ -1425,16 +1425,16 @@
 				"/features/counter.feature": {
 					"text": "/features/counter",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 1700,
 					"digest": {
-						"source": "995b5702529ebece0a610f7daf77abee70b6f913"
+						"source": "759fbc6459dc3c537c46c613d858a81087d2ef57"
 					},
 					"steps": 23
 				},
 				"/features/counter.feature.ts": {
 					"text": "Counts feature",
 					"status": "passed",
-					"tookMs": 1700,
+					"tookMs": 1300,
 					"digest": {
 						"source": "0f30e03946f562a68cd919baab646516f16ed0d4"
 					},
@@ -1443,7 +1443,7 @@
 				"/features/counts.feature.ts": {
 					"text": "Counts feature",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 500,
 					"digest": {
 						"source": "15bd53d25f0483e23c282f3206f637fec369ad7c"
 					},
@@ -1470,7 +1470,7 @@
 				"/features/feature-variables.feature": {
 					"text": "/features/feature-variables",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "3ec9d22c108e5d6cef921e67858b532489525725"
 					},
@@ -1497,7 +1497,7 @@
 				"/features/once.feature.ts": {
 					"text": "A group of features runs once per state of what it depends on",
 					"status": "passed",
-					"tookMs": 2500,
+					"tookMs": 1900,
 					"digest": {
 						"source": "8dece9992829828ee57f4afae1b838a12b6bc513"
 					},
@@ -1506,7 +1506,7 @@
 				"/features/page-visits.feature.ts": {
 					"text": "Visit pages",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 1300,
 					"digest": {
 						"source": "fd631ffc7bb246ff4377c70873983b5eeeb3d75a"
 					},
@@ -1542,7 +1542,7 @@
 				"/features/run-policy-refusals.feature.ts": {
 					"text": "A run refuses a run policy its config doesn't allow",
 					"status": "passed",
-					"tookMs": 1900,
+					"tookMs": 1600,
 					"digest": {
 						"source": "559fb4b6bcb2fd12c8dd3a87063f9e86753a35a4"
 					},
@@ -1553,23 +1553,23 @@
 					"status": "passed",
 					"tookMs": 600,
 					"digest": {
-						"source": "222fd63fe21316de640ca1378bb18f40407fb98e"
+						"source": "8e10379f4219930342b5b1617aa211b5209c016c"
 					},
 					"steps": 93
 				},
 				"/features/upload-verify.feature": {
 					"text": "/features/upload-verify",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 500,
 					"digest": {
-						"source": "14f072e4546e6119fe490ffc5e200c5432f670c1"
+						"source": "909b6b22f80ce0d06144f4e56032976833f82df1"
 					},
 					"steps": 23
 				},
 				"/features/visited-pages.feature": {
 					"text": "/features/visited-pages",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 900,
 					"digest": {
 						"source": "eeddec7e35db90a15b4b414fb4c9007f7543d427"
 					},

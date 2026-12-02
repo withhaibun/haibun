@@ -2,7 +2,7 @@ import { SAVED_WAYPOINT_DOMAIN, SAVED_WAYPOINT_LABEL, SavedWaypointSchema, saved
 import { AStepper, IHasCycles, TFeatureStep, IStepperCycles, CycleWhen, READING, ruleStatedAt, type TWaypointRule, declareSteps } from "../lib/steps/domains/stepper.js";
 import { runSteppers, type TWorld } from "../lib/actuality/domains/world.js";
 import { OK } from "../lib/domains/protocol.js";
-import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, dePolite, getStepTerm } from "../lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
 import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE, DOMAIN_UNIVERSAL, DOMAIN_WAYPOINT_ARGUMENT, UNIVERSAL } from "../lib/domains/domains.js";
 import { Resolver, findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
@@ -61,10 +61,9 @@ function wayfareBlocks(lines: readonly string[]): TWayfareBlock[] {
 	return blocks;
 }
 
-/** A waypoint's head as written after dePolite, as a line's words are matched, and its pattern, in which each placeholder that
+/** A waypoint's head as written, and its pattern, in which each placeholder that
  *  doesn't name a domain takes a waypoint argument. */
-function headOf(written: string): Pick<TWaypointRule, "head" | "pattern"> {
-	const head = dePolite(written);
+function headOf(head: string): Pick<TWaypointRule, "head" | "pattern"> {
 	return { head, pattern: head.replace(/\{([^}:]+)\}/g, (_, name: string) => `{${name}: ${DOMAIN_WAYPOINT_ARGUMENT}}`) };
 }
 
@@ -315,10 +314,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 
 	/**
 	 * Saves a waypoint whose wayfare is `lines`, which applies in every feature, and returns its record, which dispatch writes.
-	 * `source` is the source path the record holds. The head is `written` after dePolite, as a waypoint line's head is.
+	 * `source` is the source path the record holds. The head is `outcome` as written, as a waypoint line's head is.
 	 */
-	async saveWaypoint(written: string, lines: string[], source: string): Promise<TSavedWaypoint> {
-		const outcome = dePolite(written);
+	async saveWaypoint(outcome: string, lines: string[], source: string): Promise<TSavedWaypoint> {
 		const world = this.getWorld();
 		// The store holds a record for each saved waypoint. Saving a head again with the same lines returns the existing record.
 		// registerSavedWaypoints throws for every other head that is already a rule's, before the record is written.

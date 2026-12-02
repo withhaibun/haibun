@@ -32,10 +32,10 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A line and its term convert both ways through one registry" }),
 		"Essential, for proofs rendered as prose.",
-		'the line "set greeting to \\"hello\\"" renders from its term as written',
+		'line "set greeting to \\"hello\\"" renders from its term as written',
 
-		scenario({ scenario: "A waypoint whose name starts with a leading word resolves" }),
-		"Essential. dePolite removes the leading word of the ensured statement and of the waypoint's name, so the names match. Source: resolver.ts:255, wayfare-stepper.ts:731 and util.ts:336.",
+		scenario({ scenario: "A waypoint whose name starts with an article resolves" }),
+		"Essential. A waypoint's head is matched as written, so an ensured statement matches the name it states. Source: resolver.ts and wayfare-stepper.ts.",
 		wayfareHeading("Lay the table"),
 		'set laid to "yes"',
 		'waypoint The table is laid with variable laid is "yes"',

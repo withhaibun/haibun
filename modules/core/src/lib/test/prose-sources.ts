@@ -594,7 +594,7 @@ function describesCode(node: ts.Node): boolean {
 	return testTitled(node) !== undefined || (argument !== undefined && argument.index === 1 && isExpectCall(argument.call));
 }
 
-/** True where a test's title is the input its test passes, as a string literal of its own callback: `it("Given I test", () => dePolite("Given I test"))`. */
+/** True where a test's title is the input its test passes, as a string literal of its own callback: `it("Given I test", () => parse("Given I test"))`. */
 function titleQuotesInput(node: TStringNode): boolean {
 	const call = testTitled(node);
 	if (call === undefined || ts.isJsxText(node)) return false;
