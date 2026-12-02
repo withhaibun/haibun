@@ -30,6 +30,7 @@
 	"include": [
 		"e2e-tests/*/features/**/*.ts",
 		"e2e-tests/*/backgrounds/**/*.ts",
+		"mcp-server/features/**/*.ts",
 		"modules/*/tests*/**/*.ts",
 		"modules/*/waypoints/**/*.ts",
 		"modules/*/test/**/*.feature.ts",

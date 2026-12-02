@@ -1,5 +1,4 @@
-import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
-import { movedPort } from "@haibun/core/lib/held-module-options.js";
+import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
@@ -15,7 +14,7 @@ const { serveShuApp } = withAction(new ShuStepper());
 const { setAs } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 
-const host = localOrigin(movedPort(8241));
+const host = configuredServiceHost();
 const IDS = SHU_TEST_IDS;
 const testIdSetup = registerTestIds(IDS);
 const earlierEvents = Array.from({ length: 6 }, (_, i) => setAs({ what: `earlierEvent${i}`, domain: "page-test-id", value: `"e${i}"` }));

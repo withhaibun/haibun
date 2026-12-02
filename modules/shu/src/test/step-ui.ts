@@ -4,20 +4,14 @@ import type WebPlaywright from "@haibun/web-playwright";
 import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, DOMAIN_PAGE_TEST_ID, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
 import { BASIC_AUTH_OPTION, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
-import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
-import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { cacheSectionTestId, PANES, SHU_TEST_IDS, STEP_FORM, stepFormTestId } from "../domains/test-ids.js";
 import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG, type TClientCacheSection } from "../domains/elements.js";
 
 const { setAs } = withAction(new VariablesStepper());
 
-/** The web server's option that states its listening port. */
-const WEB_SERVER_PORT_OPTION = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_PORT`;
-
-/** The origin of the feature's own web server at the port its group's config states, on loopback, so a browser reaches the server the
- *  feature serves and a proxy that fronts a deployment on the same host isn't involved. Throws where the config doesn't state one. */
-export const configuredServiceHost = (): string => localOrigin(Number(requiredModuleOption(WEB_SERVER_PORT_OPTION)));
+/** The feature's own web server's origin, which the shu test library offers beside its other helpers. */
+export { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 
 /** `address` as a person who signed in reaches it: the first person the group's basic auth admits, in the address's user
  *  part. A browser keeps that sign-in for the site's other requests. Throws where the group's config doesn't state basic auth. */

@@ -1,3 +1,4 @@
+import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
@@ -15,7 +16,7 @@ const { setAs } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 const { enterStepMode } = createStepUI(wp);
 
-const host = "http://localhost:8237";
+const host = configuredServiceHost();
 const IDS = SHU_TEST_IDS;
 
 const testIdSetup = registerTestIds(IDS);

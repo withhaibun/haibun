@@ -7,7 +7,7 @@ import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { jsonTpl, literalWithJson, RECORD_JSON } from "./json-disclosure.js";
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
-import { disclosure, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "./styles.js";
+import { disclosure, listWith, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { BODY_FRAME_TITLE, SHU_EVENT, ANNOTATION_GLYPH, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
@@ -947,7 +947,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private recordDisclosure(key: string, testId: string, name: string, content: TemplateResult, count?: number): TemplateResult {
 		return disclosure(testId, name, content, this.state.openDisclosures.includes(key), {
 			count,
-			onToggle: (open) => this.setState({ openDisclosures: open ? [...this.state.openDisclosures, key] : this.state.openDisclosures.filter((held) => held !== key) }),
+			onToggle: (open) => this.setState({ openDisclosures: listWith(this.state.openDisclosures, key, open) }),
 		});
 	}
 

@@ -1,4 +1,4 @@
-import { movedPort } from "@haibun/core/lib/held-module-options.js";
+import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -12,9 +12,8 @@ const { gotoPage } = withAction(wp);
 const { serveShuApp } = withAction(new ShuStepper());
 const { feature, scenario } = withAction(new Haibun());
 
-const PORT = movedPort(8241);
-const firstAddress = `http://localhost:${PORT}`;
-const otherAddress = `http://127.0.0.1:${PORT}`;
+const firstAddress = configuredServiceHost();
+const otherAddress = Object.assign(new URL(firstAddress), { hostname: "127.0.0.1" }).origin;
 const IDS = SHU_TEST_IDS;
 const testIdSetup = registerTestIds(IDS);
 

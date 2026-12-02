@@ -399,6 +399,7 @@ export const SHU_TEST_IDS = {
 		EDGE_TYPE: "graph-source-edge-type",
 		EVALUATE: "graph-source-evaluate",
 		VERDICT: "graph-source-verdict",
+		REASON: "graph-source-reason",
 	},
 	AFFORDANCES: {
 		ROOT: "shu-affordances",
