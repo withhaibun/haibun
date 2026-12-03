@@ -70,9 +70,10 @@ export const callStep = <S extends z.ZodType>(
 /** Follows a call a record links, and returns what the call returned, parsed by `schema`. Throws the call's failure. */
 export const followCall = <S extends z.ZodType>(link: TCallLink, why: string, schema: S): Promise<z.output<S>> => CallStep.followCall(callScope(), link, why, schema);
 
-/** Follows `link` through the conduit, and returns what the step returned, parsed by `schema`, or the refusal. */
-export const followLink = <S extends z.ZodType>(link: TLink, why: string, schema: S): Promise<CallStep.TCallOutcome<z.output<S>>> =>
-	CallStep.outcomeOf(() => pageConduit().follow(link, why, schema));
+/** Follows `link` through the conduit, and returns what the step returned, parsed by `schema`, or the refusal. `signal` stops
+ *  the call. */
+export const followLink = <S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<S>>> =>
+	CallStep.outcomeOf(() => pageConduit().follow(link, why, schema, signal));
 
 /** Returns the applicable steps, as a read: at the moment `asOf` names, or now. `signal` stops the read. */
 export const applicableSteps = (asOf: string | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TApplicableSteps>> =>
