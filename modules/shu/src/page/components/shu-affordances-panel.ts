@@ -90,9 +90,9 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	static override persistFields = ["explanationOpen", "chainOpen", "closedBindings"];
 
 	/** The affordances the panel shows: read from actuality, or given as a step's products. */
-	readonly #affordances = new LoadController<TApplicableSteps>(this, async () => {
+	readonly #affordances = new LoadController<TApplicableSteps>(this, async (signal) => {
 		const asOf = this.getAttribute("as-of");
-		const read = await applicableSteps(asOf === null ? undefined : asOf);
+		const read = await applicableSteps(asOf === null ? undefined : asOf, signal);
 		return read.ok ? { ok: true, value: this.noted(read.value) } : read;
 	});
 

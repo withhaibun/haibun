@@ -1,9 +1,10 @@
 /**
  * A read a view shows, held in the load machine (`page/machines/load.ts`): a run starts the read, and its outcome completes
  * the machine with what it read, or fails it with the refusal. The view draws again at each move, and renders each status
- * through `render`.
+ * through `render`. The controller is the view's: a view that leaves the page stops the read under way, and a view that returns
+ * to it reads again where that read hadn't ended.
  */
-import type { ReactiveControllerHost } from "lit";
+import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import { INITIAL_LOAD, LOAD_EVENT, LOAD_STATUS, type TLoadEvent, type TLoadState } from "../domains/load.js";
 import { loadTransition } from "../machines/load.js";
@@ -13,15 +14,57 @@ import type { TCallOutcome } from "../pipelines/call-step.js";
 /** What a view renders for each status of a read. */
 type TLoadRenders<T, R> = { pending: () => R; running: () => R; completed: (page: T) => R; failed: (refusal: TPageRefusal) => R };
 
-export class LoadController<T> {
-	readonly #read: () => Promise<TCallOutcome<T>>;
+/** A read of what a view shows. `signal` stops it once the view no longer shows what it reads. */
+export type TLoadRead<T> = (signal: AbortSignal) => Promise<TCallOutcome<T>>;
+
+export class LoadController<T> implements ReactiveController {
+	readonly #read: TLoadRead<T>;
 	readonly #machine: Machine<TLoadState<T>, TLoadEvent<T>> = machine<TLoadState<T>, TLoadEvent<T>>(INITIAL_LOAD, loadTransition);
 	/** The count of reads started, so a read that a later read replaced doesn't end the later read. */
 	#started = 0;
+	/** What stops the read under way, undefined between reads. */
+	#reading: AbortController | undefined;
+	/** Whether the view left the page while a read was under way, so the read starts again as the view returns. */
+	#interrupted = false;
 
-	constructor(host: ReactiveControllerHost, read: () => Promise<TCallOutcome<T>>) {
+	constructor(host: ReactiveControllerHost, read: TLoadRead<T>) {
 		this.#read = read;
 		this.#machine.follow(() => host.requestUpdate());
+		host.addController(this);
+	}
+
+	hostConnected(): void {
+		if (!this.#interrupted) return;
+		this.#interrupted = false;
+		void this.run();
+	}
+
+	/** Stops the read under way, whose outcome the view no longer shows. */
+	hostDisconnected(): void {
+		if (this.#reading === undefined) return;
+		this.#interrupted = this.running;
+		this.#stop();
+	}
+
+	/** Stops the read under way, and returns the count and the signal of a read that replaces it. */
+	#begin(): { started: number; signal: AbortSignal } {
+		this.#stop();
+		this.#reading = new AbortController();
+		return { started: this.#started, signal: this.#reading.signal };
+	}
+
+	/** Stops the read under way, so its outcome doesn't move the machine. */
+	#stop(): void {
+		this.#started++;
+		this.#reading?.abort();
+		this.#reading = undefined;
+	}
+
+	/** Ends the read `started` counts where it is still the current read, and returns whether it is: a later read replaces it. */
+	#ended(started: number): boolean {
+		if (started !== this.#started) return false;
+		this.#reading = undefined;
+		return true;
 	}
 
 	/** The read's state. */
@@ -31,10 +74,10 @@ export class LoadController<T> {
 
 	/** Starts the read, and resolves once it ends. A read that a later run replaced doesn't move the machine. */
 	async run(): Promise<void> {
-		const started = ++this.#started;
+		const { started, signal } = this.#begin();
 		this.#machine.dispatch({ type: LOAD_EVENT.START });
-		const outcome = await this.#read();
-		if (started !== this.#started) return;
+		const outcome = await this.#read(signal);
+		if (!this.#ended(started)) return;
 		this.#machine.dispatch(outcome.ok ? { type: LOAD_EVENT.COMPLETE, page: outcome.value } : { type: LOAD_EVENT.FAIL, refusal: outcome.refusal });
 	}
 
@@ -42,14 +85,14 @@ export class LoadController<T> {
 	 *  as a live update of a view keeps what the view shows. A read that hasn't completed runs as `run` runs it. */
 	async refresh(): Promise<void> {
 		if (this.state.status !== LOAD_STATUS.COMPLETED) return this.run();
-		const started = ++this.#started;
-		const outcome = await this.#read();
-		if (started === this.#started && outcome.ok) this.hold(outcome.value);
+		const { started, signal } = this.#begin();
+		const outcome = await this.#read(signal);
+		if (this.#ended(started) && outcome.ok) this.hold(outcome.value);
 	}
 
-	/** Holds `page` as a completed read's, for a view given what it shows without a read. A read under way doesn't end it. */
+	/** Holds `page` as a completed read's, for a view given what it shows without a read. It stops a read under way. */
 	hold(page: T): void {
-		this.#started++;
+		this.#stop();
 		this.#machine.dispatch({ type: LOAD_EVENT.START });
 		this.#machine.dispatch({ type: LOAD_EVENT.COMPLETE, page });
 	}

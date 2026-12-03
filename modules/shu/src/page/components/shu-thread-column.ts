@@ -102,9 +102,9 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	];
 
 	/** The thread the column shows: the records related to the record it opened at, or the items it was given. */
-	readonly #thread = new LoadController<TThreadVertex[]>(this, async () => {
+	readonly #thread = new LoadController<TThreadVertex[]>(this, async (signal) => {
 		const { label, individualId, depth } = this.state;
-		const related = await relatedRecords(label, individualId, depth);
+		const related = await relatedRecords(label, individualId, depth, signal);
 		return related.ok ? { ok: true, value: related.value.items } : related;
 	});
 

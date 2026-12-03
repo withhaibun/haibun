@@ -22,6 +22,12 @@ beforeEach(() => {
 	newPage();
 });
 
+/** Returns a fetch that returns what `respond` returns for each call, given the call's address as text. */
+const fakeFetch =
+	(respond: (url: string, init: RequestInit | undefined) => Promise<Response>): typeof globalThis.fetch =>
+	(input, init) =>
+		respond(String(input), init);
+
 /** Sets the page's own hydration, as a deployment serves it. */
 function setHydration(payload: Record<string, unknown>): void {
 	document.head.innerHTML = "";
@@ -73,11 +79,11 @@ describe("the place a call acts under", () => {
 		serveThePage();
 		const GROUP_PLACE = [0, -1, 7];
 		const sent: Array<{ method: string; under?: number[]; seqPath?: unknown }> = [];
-		globalThis.fetch = ((_url: string, init: { body: string }) => {
-			const envelope = JSON.parse(init.body) as { method: string; under?: number[]; seqPath?: unknown };
+		globalThis.fetch = fakeFetch((_url, init) => {
+			const envelope = JSON.parse(String(init?.body)) as { method: string; under?: number[]; seqPath?: unknown };
 			sent.push(envelope);
 			return Promise.resolve(rpcAnswer(envelope.method === ACTION_BEGIN ? { seqPath: GROUP_PLACE } : { ok: true }, 200));
-		}) as unknown as typeof globalThis.fetch;
+		});
 		try {
 			const served = installServedConduit("", requiredActionOf);
 			await served.follow(acts(SHOW_STEPS_METHOD), "an act", z.unknown());
@@ -209,12 +215,12 @@ describe("a server that does not respond", () => {
 		setHydration({ settings: servedWith({ responseTimeoutMs: 40 }) });
 		hydrateFromDom();
 		let taken = 0;
-		globalThis.fetch = ((_url: string, init?: { signal?: AbortSignal }) => {
+		globalThis.fetch = fakeFetch((_url, init) => {
 			taken += 1;
 			// The fake accepts the call and doesn't respond, as a stopped site does. The promise settles only when the timeout
 			// aborts it.
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "TimeoutError")), { once: true }));
-		}) as unknown as typeof globalThis.fetch;
+		});
 		try {
 			const began = Date.now();
 			const err = await installServedConduit("", requiredActionOf)
@@ -232,18 +238,52 @@ describe("a server that does not respond", () => {
 		}
 	});
 
+	it("keeps the timeout on a call a reader's signal can stop, and states a stopped call as stopped, not as the site unreachable", async () => {
+		const fetchWas = globalThis.fetch;
+		setHydration({ settings: servedWith({ responseTimeoutMs: 40 }) });
+		hydrateFromDom();
+		// As fetch does, the fake refuses a call whose signal stopped before it, and a call whose signal stops while it waits.
+		globalThis.fetch = fakeFetch(
+			(_url, init) =>
+				new Promise((_resolve, reject) => {
+					if (init?.signal?.aborted) reject(init.signal.reason);
+					init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+				}),
+		);
+		const outcome = (signal: AbortSignal) =>
+			installServedConduit("", requiredActionOf)
+				.follow(reads(SHOW_STEPS_METHOD), "test", z.unknown(), signal)
+				.then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+		try {
+			expect(await outcome(new AbortController().signal), "a signal the reader doesn't use leaves the timeout").toBeInstanceOf(ServerUnreachable);
+			newPage();
+			setHydration({ settings: servedWith({ responseTimeoutMs: 60_000 }) });
+			hydrateFromDom();
+			const reader = new AbortController();
+			const stopped = outcome(reader.signal);
+			reader.abort();
+			expect(await stopped, "the reader stopped the call").not.toBeInstanceOf(ServerUnreachable);
+		} finally {
+			globalThis.fetch = fetchWas;
+			document.head.innerHTML = "";
+		}
+	});
+
 	it("reports a server whose response stalls after its headers as unreachable, since the timeout bounds the whole response", async () => {
 		// A timeout while the body arrives reports the server as not responding, as a timeout before the headers does. An
 		// aborted request would otherwise reach the page as a fault.
 		const fetchWas = globalThis.fetch;
 		setHydration({ settings: servedWith({ responseTimeoutMs: 40 }) });
 		hydrateFromDom();
-		globalThis.fetch = ((_url: string, init?: { signal?: AbortSignal }) => {
+		globalThis.fetch = fakeFetch((_url, init) => {
 			const stalled = new ReadableStream<Uint8Array>({
 				start: (controller) => init?.signal?.addEventListener("abort", () => controller.error(new DOMException("The user aborted a request.", "AbortError")), { once: true }),
 			});
 			return Promise.resolve(new Response(stalled, { status: 200, headers: { "content-type": "application/json" } }));
-		}) as unknown as typeof globalThis.fetch;
+		});
 		try {
 			const err = await installServedConduit("", requiredActionOf)
 				.follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())
@@ -263,10 +303,10 @@ describe("a server that does not respond", () => {
 		setHydration({ settings: servedWith({ responseTimeoutMs: 30 }) });
 		hydrateFromDom();
 		const bounds: Array<boolean> = [];
-		globalThis.fetch = ((url: string, init?: { signal?: AbortSignal; body?: string }) => {
+		globalThis.fetch = fakeFetch((url, init) => {
 			bounds.push(init?.signal !== undefined);
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError")), { once: true }));
-		}) as unknown as typeof globalThis.fetch;
+		});
 		try {
 			await expect(installServedConduit("", requiredActionOf).follow(acts(SHOW_STEPS_METHOD), "a read the page awaits", z.unknown())).rejects.toThrow();
 			expect(bounds.at(-1), "a read the page awaits carries a timeout").toBe(true);
@@ -293,10 +333,10 @@ describe("a server that does not respond", () => {
 		setHydration({ settings: servedWith({ responseTimeoutMs: 60 }) });
 		hydrateFromDom();
 		let made = 0;
-		globalThis.fetch = ((_url: string, init?: { signal?: AbortSignal }) => {
+		globalThis.fetch = fakeFetch((_url, init) => {
 			made += 1;
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError")), { once: true }));
-		}) as unknown as typeof globalThis.fetch;
+		});
 		try {
 			const conduit = installServedConduit("", requiredActionOf);
 			await expect(conduit.follow(reads(SHOW_STEPS_METHOD), "the first read", z.unknown())).rejects.toThrow();
@@ -319,10 +359,10 @@ describe("a server that does not respond", () => {
 		hydrateFromDom();
 		let made = 0;
 		// The fake accepts the call and doesn't respond, so the timeout marks the site unreachable.
-		globalThis.fetch = ((_url: string, init?: { signal?: AbortSignal }) => {
+		globalThis.fetch = fakeFetch((_url, init) => {
 			made += 1;
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError")), { once: true }));
-		}) as unknown as typeof globalThis.fetch;
+		});
 		try {
 			const conduit = installServedConduit("", requiredActionOf);
 			await expect(conduit.follow(reads(SHOW_STEPS_METHOD), "the first read", z.unknown())).rejects.toThrow();
@@ -349,10 +389,10 @@ describe("a server that does not respond", () => {
 		setHydration({ settings: servedWith({ responseTimeoutMs: 40 }) });
 		hydrateFromDom();
 		const asked: string[] = [];
-		globalThis.fetch = ((url: string, init?: { signal?: AbortSignal }) => {
+		globalThis.fetch = fakeFetch((url, init) => {
 			asked.push(new URL(String(url)).pathname);
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError")), { once: true }));
-		}) as unknown as typeof globalThis.fetch;
+		});
 		try {
 			const conduit = installServedConduit("", requiredActionOf);
 			await expect(conduit.follow(reads(SHOW_STEPS_METHOD), "a view reading", z.unknown())).rejects.toThrow();
@@ -369,10 +409,10 @@ describe("a server that does not respond", () => {
 	it("issues a request again immediately after one the network refused, since that failure doesn't need a wait", async () => {
 		const fetchWas = globalThis.fetch;
 		let made = 0;
-		globalThis.fetch = (() => {
+		globalThis.fetch = fakeFetch(() => {
 			made += 1;
 			return Promise.reject(new TypeError("Failed to fetch"));
-		}) as unknown as typeof globalThis.fetch;
+		});
 		try {
 			const conduit = installServedConduit("", requiredActionOf);
 			await expect(conduit.follow(acts(SHOW_STEPS_METHOD), "the first read", z.unknown())).rejects.toThrow();
@@ -388,11 +428,11 @@ describe("a server that does not respond", () => {
 		const fetchWas = globalThis.fetch;
 		setHydration({ settings: SERVED_SETTINGS });
 		hydrateFromDom();
-		globalThis.fetch = ((url: string, init?: { signal?: AbortSignal }) => {
+		globalThis.fetch = fakeFetch((url, init) => {
 			// The fake responds to the call that opens an action. It accepts the streamed read and doesn't respond, so only
 			// the reader's abort settles that read.
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError")), { once: true }));
-		}) as unknown as typeof globalThis.fetch;
+		});
 		try {
 			const stopping = new AbortController();
 			const following = installServedConduit("", requiredActionOf)

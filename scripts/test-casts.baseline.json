@@ -93,9 +93,6 @@
 	"modules/shu/src/page/adapters/live-conduit.conformance.test.ts": {
 		"casts a value past its type with as any or as unknown as": 1
 	},
-	"modules/shu/src/page/adapters/live-conduit.test.ts": {
-		"casts a value past its type with as any or as unknown as": 9
-	},
 	"modules/shu/src/page/adapters/prefs-cookie.test.ts": {
 		"casts a value past its type with as any or as unknown as": 1
 	},

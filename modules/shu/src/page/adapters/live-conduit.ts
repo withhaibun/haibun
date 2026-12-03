@@ -53,9 +53,9 @@ export class LiveConduit implements TConduit {
 		private readonly under: readonly number[] | undefined,
 	) {}
 
-	async follow<S extends z.ZodType>(link: TLink, why: string, schema: S): Promise<z.output<S>> {
+	async follow<S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<z.output<S>> {
 		const inReply = link.askedIn === undefined ? {} : { askedIn: link.askedIn };
-		const res = await this.post(link.method, { method: link.method, params: argumentsOf(link), under: this.underOf(link), asks: link.asks, ...inReply });
+		const res = await this.post(link.method, { method: link.method, params: argumentsOf(link), under: this.underOf(link), asks: link.asks, ...inReply }, signal);
 		return parsedAnswer(link.method, res.url, schema, await this.answerOf(link.method, res, why));
 	}
 
@@ -86,16 +86,17 @@ export class LiveConduit implements TConduit {
 		// and the host checks the absolute address it receives.
 		const base = new URL(`${this.basePath}/`, location.origin).href;
 		// A host that receives a request and doesn't respond looks the same as an unreachable host, so a request the page
-		// waits on carries a timeout. A request with the caller's own signal, and a stream, which stays open while actuality
-		// writes to it, don't carry the timeout.
-		const awaited = signal === undefined && envelope.stream !== true;
+		// waits on carries a timeout, beside the caller's own signal where it states one. A stream, which stays open while
+		// actuality writes to it, carries the caller's signal alone.
+		const awaited = envelope.stream !== true;
 		// Within the retry interval of a timed-out read, a read fails at once with that timeout. Each of a page's views would
 		// otherwise wait out the timeout separately. An act is sent regardless, since a reader requested it. The timer is
 		// allocated after this check, so a read that isn't sent doesn't allocate one.
 		if (awaited && envelope.asks !== "act" && Date.now() < this.held.unreachableUntil)
 			throw new ServerUnreachable(base, new Error("a read of this server timed out within the last interval"));
 		const call = await buildRpcCall(base, { ...envelope, id: this.nextRpcId(), actualityId: this.source.actualityId() }, this.source.prove(method));
-		const bounded = awaited ? AbortSignal.timeout(this.source.responseTimeoutMs()) : signal;
+		const timeout = awaited ? AbortSignal.timeout(this.source.responseTimeoutMs()) : undefined;
+		const bounded = timeout === undefined ? signal : signal === undefined ? timeout : AbortSignal.any([timeout, signal]);
 		try {
 			const res = await fetch(call.url, { ...call.init, signal: bounded });
 			// The timeout bounds the whole response, so an awaited request's body is read here, where a body still arriving at
@@ -109,7 +110,7 @@ export class LiveConduit implements TConduit {
 			if (signal?.aborted) throw err;
 			// Only a timeout withholds later reads. A request the network refuses fails at once, so the next read doesn't delay
 			// the page, and that read finds a host that recovered.
-			if (bounded?.aborted) this.held.unreachableUntil = Date.now() + UNREACHABLE_RETRY_AFTER_MS;
+			if (timeout?.aborted) this.held.unreachableUntil = Date.now() + UNREACHABLE_RETRY_AFTER_MS;
 			throw new ServerUnreachable(call.url, err);
 		}
 	}

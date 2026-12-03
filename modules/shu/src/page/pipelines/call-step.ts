@@ -27,13 +27,22 @@ export type TCallOutcome<T> = { ok: true; value: T } | { ok: false; refusal: TPa
 const CARRIED_RECORD = "the record of actuality this page carries";
 
 /** Calls the step `step` names with `params`, and returns what the step returned, parsed by `schema`, or the refusal. `why`
- *  states the call to the conduit's reports. A carried record's products are parsed by the same schema as a call's. */
-export const callStep = <S extends z.ZodType>(scope: TCallScope, step: string, params: Record<string, unknown>, why: string, schema: S): Promise<TCallOutcome<z.output<S>>> =>
+ *  states the call to the conduit's reports, and `signal` stops it. A carried record's products are parsed by the same schema as a call's. */
+export const callStep = <S extends z.ZodType>(
+	scope: TCallScope,
+	step: string,
+	params: Record<string, unknown>,
+	why: string,
+	schema: S,
+	signal?: AbortSignal,
+): Promise<TCallOutcome<z.output<S>>> =>
 	outcomeOf(async () => {
 		const list = await scope.steps();
 		const method = Steps.methodOf(list, step);
 		const carried = Object.keys(params).length === 0 ? scope.carried(method) : undefined;
-		return carried !== undefined ? parsedAnswer(method, CARRIED_RECORD, schema, carried) : await scope.conduit().follow(Steps.linkOf(list, method, params, undefined), why, schema);
+		return carried !== undefined
+			? parsedAnswer(method, CARRIED_RECORD, schema, carried)
+			: await scope.conduit().follow(Steps.linkOf(list, method, params, undefined), why, schema, signal);
 	});
 
 /** Follows a call a record links, as its link names it, and returns what the call returned, parsed by `schema`. Throws the call's

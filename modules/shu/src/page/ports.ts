@@ -223,8 +223,9 @@ export type TEventStream = {
 /** The page's calls of actuality's steps. A served page calls its site, and a test installs a conduit over a map of responses. */
 export type TConduit = {
 	/** Calls the step `link` names and returns its products, parsed by `schema`. `why` states the reader's intent. Throws where the
-	 *  site doesn't respond, refuses the call, or returns products `schema` doesn't parse, naming the method and each field. */
-	follow<S extends z.ZodType>(link: TLink, why: string, schema: S): Promise<z.output<S>>;
+	 *  site doesn't respond, refuses the call, or returns products `schema` doesn't parse, naming the method and each field. `signal`,
+	 *  where the reader states one, stops the call before its time limit, as a view that no longer shows the read stops it. */
+	follow<S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<z.output<S>>;
 	/** Calls the step `link` names and passes each chunk it streams to `onChunk`. `opts.onStart` is called as the stream starts,
 	 *  before the first chunk, and `opts.signal` stops the stream. */
 	followStream(link: TLink, onChunk: (chunk: TStreamChunk) => void, opts: { why: string; signal?: AbortSignal; onStart?: () => void }): Promise<void>;

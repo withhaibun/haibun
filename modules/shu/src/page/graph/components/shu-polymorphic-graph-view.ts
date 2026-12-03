@@ -181,8 +181,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The page's clock, which holds the coalesced read of the axioms and cancels it as the view leaves the page. */
 	readonly #clock = new ClockController(this);
 	/** The axioms of what the graph shows, which the DL view maps onto the scene and the ¶ control opens in a pane. */
-	readonly #axioms = new LoadController<TViewAxioms>(this, async () => {
-		return await callStep(AXIOMS_FORMAT.step, { view: this.shownView() }, `the graph as ${AXIOMS_FORMAT.label}`, ViewAxiomsProductsSchema);
+	readonly #axioms = new LoadController<TViewAxioms>(this, async (signal) => {
+		return await callStep(AXIOMS_FORMAT.step, { view: this.shownView() }, `the graph as ${AXIOMS_FORMAT.label}`, ViewAxiomsProductsSchema, signal);
 	});
 	/** The axioms the DL view maps onto the nodes and edges the scene draws; null outside the DL view. */
 	#overlay: TAxiomOverlay | null = null;

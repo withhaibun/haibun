@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * shu-step-detail reads one step's record and the variables whose records link it, through a @lit/task keyed on the
- * step, so switching steps cancels the stale read and the previous step's data never lingers. The record is read from
+ * shu-step-detail reads one step's record and the variables whose records link it, through a LoadController that a new
+ * step reads again, so switching steps stops the earlier read and shows the new step's data alone. The record is read from
  * the graph; the variables' quads come from a stubbed RPC behind LiveConduit.
  */
 import { declareGraphSpec } from "../../test/catalog-fixture.js";

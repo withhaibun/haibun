@@ -57,9 +57,15 @@ const scope = (): Reads.TReadScope => ({
 /** What a call reads: actuality's steps, the conduit, and what a carried record of actuality's step produced. */
 const callScope = (): CallStep.TCallScope => ({ steps: () => readSteps(registryScope()), conduit: pageConduit, carried: (method) => pageHydration().carriedProducts(method) });
 
-/** Calls the step `step` names with `params`, and returns what the step returned, parsed by `schema`, or the refusal. */
-export const callStep = <S extends z.ZodType>(step: string, params: Record<string, unknown>, why: string, schema: S): Promise<CallStep.TCallOutcome<z.output<S>>> =>
-	CallStep.callStep(callScope(), step, params, why, schema);
+/** Calls the step `step` names with `params`, and returns what the step returned, parsed by `schema`, or the refusal. `signal`
+ *  stops the call. */
+export const callStep = <S extends z.ZodType>(
+	step: string,
+	params: Record<string, unknown>,
+	why: string,
+	schema: S,
+	signal?: AbortSignal,
+): Promise<CallStep.TCallOutcome<z.output<S>>> => CallStep.callStep(callScope(), step, params, why, schema, signal);
 
 /** Follows a call a record links, and returns what the call returned, parsed by `schema`. Throws the call's failure. */
 export const followCall = <S extends z.ZodType>(link: TCallLink, why: string, schema: S): Promise<z.output<S>> => CallStep.followCall(callScope(), link, why, schema);
@@ -68,15 +74,21 @@ export const followCall = <S extends z.ZodType>(link: TCallLink, why: string, sc
 export const followLink = <S extends z.ZodType>(link: TLink, why: string, schema: S): Promise<CallStep.TCallOutcome<z.output<S>>> =>
 	CallStep.outcomeOf(() => pageConduit().follow(link, why, schema));
 
-/** Returns the applicable steps, as a read: at the moment `asOf` names, or now. */
-export const applicableSteps = (asOf: string | undefined): Promise<CallStep.TCallOutcome<TApplicableSteps>> =>
+/** Returns the applicable steps, as a read: at the moment `asOf` names, or now. `signal` stops the read. */
+export const applicableSteps = (asOf: string | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TApplicableSteps>> =>
 	asOf === undefined
-		? callStep(RPC_METHOD.APPLICABLE_STEPS, {}, "the applicable steps", ShownApplicableStepsSchema)
-		: callStep(RPC_METHOD.AS_OF, { asOf, statement: { method: RPC_METHOD.APPLICABLE_STEPS, params: {} } }, `the applicable steps as of ${asOf}`, ShownApplicableStepsSchema);
+		? callStep(RPC_METHOD.APPLICABLE_STEPS, {}, "the applicable steps", ShownApplicableStepsSchema, signal)
+		: callStep(
+				RPC_METHOD.AS_OF,
+				{ asOf, statement: { method: RPC_METHOD.APPLICABLE_STEPS, params: {} } },
+				`the applicable steps as of ${asOf}`,
+				ShownApplicableStepsSchema,
+				signal,
+			);
 
-/** Returns the records related to a record, `depth` edges away, and the root record of their thread. */
-export const relatedRecords = (label: string, id: string, depth: number): Promise<CallStep.TCallOutcome<z.output<typeof RelatedRecordsSchema>>> =>
-	callStep(RELATED_STEP, { label, id, depth }, `the records related to ${label}:${id}`, RelatedRecordsSchema);
+/** Returns the records related to a record, `depth` edges away, and the root record of their thread. `signal` stops the read. */
+export const relatedRecords = (label: string, id: string, depth: number, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<typeof RelatedRecordsSchema>>> =>
+	callStep(RELATED_STEP, { label, id, depth }, `the records related to ${label}:${id}`, RelatedRecordsSchema, signal);
 
 /** Returns a sample of the quads of each type, `perTypeLimit` of each, at the page's access level. */
 export const clusteredQuads = (perTypeLimit: number): Promise<CallStep.TCallOutcome<TClusteredQuads>> =>

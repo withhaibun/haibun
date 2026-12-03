@@ -114,7 +114,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 
 	/** The axioms shown: those the pane was given, the derivation of the step it was given, those of the records it was given, or
 	 *  those it read again in another format. */
-	readonly #axioms: LoadController<TPaneAxioms> = new LoadController<TPaneAxioms>(this, async (): Promise<TCallOutcome<TPaneAxioms>> => {
+	readonly #axioms: LoadController<TPaneAxioms> = new LoadController<TPaneAxioms>(this, async (signal): Promise<TCallOutcome<TPaneAxioms>> => {
 		const step = this.#step;
 		if (step !== undefined) {
 			const derived = await callStep(
@@ -122,6 +122,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 				{ step: { persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: step } },
 				`the derivation of ${step}`,
 				GivenAxiomsSchema,
+				signal,
 			);
 			if (!derived.ok) return derived;
 			const proof = this.opened(derived.value);
@@ -130,11 +131,11 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			return { ok: true, value: proof };
 		}
 		const presented = this.#presented;
-		if (presented !== undefined) return await callStep(RPC_METHOD.SHOW_AXIOMS, { view: presented }, "the axioms of the records a view presents", PaneAxiomsSchema);
+		if (presented !== undefined) return await callStep(RPC_METHOD.SHOW_AXIOMS, { view: presented }, "the axioms of the records a view presents", PaneAxiomsSchema, signal);
 		const view = this.#axioms.page?.graphView;
 		if (view === undefined) throw new Error("the axioms pane reads again the view or the records it was given, and wasn't given either");
 		const format = sourceFormat(this.state.format);
-		return await callStep(format.step, { view }, `the graph as ${format.label}`, ViewAxiomsProductsSchema);
+		return await callStep(format.step, { view }, `the graph as ${format.label}`, ViewAxiomsProductsSchema, signal);
 	});
 	/** The passages that quote the value each frame states of a record, by the frame's name. */
 	#passages: ReadonlyMap<string, readonly TEvidence[]> = new Map();
