@@ -46,6 +46,8 @@ import "./shu-combobox.js";
 import { whyOfPathTpl } from "./why.js";
 import "./shu-refusal.js";
 import "./shu-record-steps.js";
+import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
+import { oneOpenParam } from "../derivations/record-steps.js";
 
 type TInputProperty = {
 	type?: string;
@@ -133,6 +135,9 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			.inline-input, .inline-select { font: inherit; width: auto; }
 			.dismiss-btn { float: right; }
 			.entailment { ${unsafeCSS(SHU_METADATA_CSS)} }
+			form.inline { display: flex; flex-direction: column; gap: var(--shu-space-2); }
+			form.inline textarea, form.inline input { font: inherit; width: 100%; box-sizing: border-box; }
+			.inline-controls { display: flex; justify-content: flex-end; gap: var(--shu-space-2); }
 			.field-error { display: inline-block; color: var(--shu-error); font-size: var(--shu-font-sm); margin-left: var(--shu-space-1); }
 		`,
 	];
@@ -141,6 +146,11 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: "call-index" }) accessor callIndex = "0";
 	@property({ type: Boolean }) accessor auto = false;
 	@property() accessor params = "";
+	/** Whether the form is the step's one open input in place, sent by a control that names `verb`, as a record's step a reader fills
+	 *  where the record shows. */
+	@property({ type: Boolean }) accessor inline = false;
+	/** The step's verb, which names an inline form's input and its send control. */
+	@property() accessor verb = "";
 	/** The values its inputs start with, by parameter, each a term a statement gave it, which a reader changes before the call. */
 	@property({ attribute: false }) accessor values: Record<string, string> = {};
 	/** What the claim a reader typed checks, as the instance states it: its reasoning task, the entailment K ⊨ axiom, its
@@ -346,7 +356,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: returned.result }));
 		}
 		await this.updateComplete;
-		if (this.closest(SHU_TAG.ACTIVITY_HISTORY) === null) {
+		// A view that closes the form at the call's end, as a record's steps do, has removed it from the page, so it reveals itself only while connected.
+		if (this.isConnected && this.closest(SHU_TAG.ACTIVITY_HISTORY) === null) {
 			revealInDocument(this, { behavior: "smooth", block: "nearest", inline: "nearest" });
 		}
 	}
@@ -359,7 +370,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	/** The form's values, by input name: its inputs and selects, and each reference's id. */
 	#valuesOf(form: HTMLFormElement): Record<string, string> {
 		const values: Record<string, string> = {};
-		for (const input of form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input[name], select[name]")) if (input.value !== "") values[input.name] = input.value;
+		for (const input of form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input[name], select[name], textarea[name]"))
+			if (input.value !== "") values[input.name] = input.value;
 		for (const [param, id] of this.#referenceIds) if (id !== "") values[`${param}.id`] = id;
 		return values;
 	}
@@ -492,6 +504,40 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			<button type="submit" class=${executed ? "run-inline rerun" : "run-inline"} title=${runLabel} aria-label=${runLabel} data-testid=${this.#testId(STEP_FORM.RUN)}>${executed ? "⟳▶" : "▶"}</button></form>`;
 	}
 
+	/** The step's one open input in place, a text field for a text input and else a line, with its send control and its cancel. */
+	#renderInline(desc: TStepDefinition): TemplateResult {
+		const name = oneOpenParam(desc, this.#fixed, `the call ${this.step}, filled in place,`);
+		const field = this.#testId(STEP_FORM.INLINE_FIELD);
+		const busy = this.#call.calling;
+		return html`<form class="inline" @submit=${this.#onInlineSubmit} @keydown=${this.#onInlineKey}>
+			${desc.paramDomains[name] === DOMAIN_TEXT ? html`<textarea name=${name} data-testid=${field} aria-label=${this.verb} rows="3"></textarea>` : html`<input name=${name} data-testid=${field} aria-label=${this.verb} />`}
+			${this.#fieldError(name, name)}
+			<div class="inline-controls">
+				<button type="button" @click=${this.#cancel}>Cancel</button>
+				<button type="submit" data-testid=${this.#testId(STEP_FORM.INLINE_SEND)} ?disabled=${busy} aria-busy=${String(busy)}>${this.verb}</button>
+			</div>
+		</form>`;
+	}
+
+	/** Calls the step with what the reader typed in place; an input left blank doesn't call it. */
+	#onInlineSubmit = (e: Event): void => {
+		e.preventDefault();
+		const values = this.#valuesOf(e.target as HTMLFormElement);
+		if (Object.values(values).every((value) => value.trim() === "")) return;
+		void this.callStep(values);
+	};
+
+	/** Sends the inline form on Ctrl or Cmd with Enter, and closes it on Escape. */
+	#onInlineKey = (e: KeyboardEvent): void => {
+		if (e.key === "Escape") this.#cancel();
+		else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) (e.currentTarget as HTMLFormElement).requestSubmit();
+	};
+
+	/** Closes the form without a call, for the view that opened it. */
+	#cancel = (): void => {
+		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CANCEL, { bubbles: true, composed: true }));
+	};
+
 	/** What the call returned, by the step's output schema, or as JSON where the step doesn't declare one. */
 	#renderOutput(desc: TStepDefinition, result: unknown): TemplateResult {
 		const steps = recordStepsOf(result);
@@ -556,7 +602,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		else this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
 		return html`<div class="step-caller" data-testid=${`step-caller-${this.step}`}>
 			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} aria-label=${DISMISS_LABEL} @click=${() => this.remove()}>x</button>` : nothing}
-			${this.auto ? nothing : this.#renderForm(desc)}
+			${this.auto ? nothing : this.inline ? this.#renderInline(desc) : this.#renderForm(desc)}
 			${this.#entailmentTpl()}
 			${call.calling ? html`<div class="loading" data-testid=${this.#testId(STEP_FORM.LOADING)}>loading...</div>` : nothing}
 			${returned === undefined ? nothing : html`<div>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}

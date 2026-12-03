@@ -15,15 +15,13 @@ import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { findStep, recordSteps } from "../controllers/registry-controller.js";
+import { recordSteps } from "../controllers/registry-controller.js";
 import { pageMay } from "../controllers/authority-controller.js";
 import { conduit } from "../controllers/conduit-controller.js";
 import { acts, reads } from "../domains/links.js";
 import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
-import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
-import { oneOpenParam } from "../derivations/record-steps.js";
 import { refusalOf } from "../derivations/refusal.js";
 import { disclosure, SHU_SOFT_SELECTION_CSS, shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
@@ -281,54 +279,19 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		if (!step) return nothing;
 
 		const params = step.params === undefined ? {} : step.params;
-		if (step.invoke === CALL_INVOKE.inline) return this.#renderInline(step, params);
 		return html`
 			<div class="record-step-caller-box">
 				<shu-step-caller
 					step=${step.method}
 					params=${JSON.stringify(params)}
+					?inline=${step.invoke === CALL_INVOKE.inline}
+					verb=${step.verb}
 					@step-success=${(e: CustomEvent<unknown>) => this.#onStepSuccess(step, e.detail)}
 					@step-error=${(e: CustomEvent<string>) => this.#onStepError(step, e.detail)}
+					@step-cancel=${() => this.setState({ activeMethod: undefined })}
 				></shu-step-caller>
 			</div>
 		`;
-	}
-
-	/** The one field a reader fills in place, and its send control: a text field for a text input, else a line. */
-	#renderInline(step: TRecordStep, params: Record<string, unknown>): TemplateResult {
-		const definition = findStep(step.method);
-		if (definition === undefined) throw new Error(`the call ${step.method} is filled in place, and the page doesn't hold its step`);
-		const name = oneOpenParam(definition, params, `the call ${step.method}, filled in place,`);
-		const ids = SHU_TEST_IDS.RECORD_STEPS;
-		// A text input, such as a reply's words, is a text field; any other is a line.
-		const multiline = definition.paramDomains[name] === DOMAIN_TEXT;
-		const send = (e: Event) => {
-			e.preventDefault();
-			const field = (e.currentTarget as HTMLFormElement).elements.namedItem(name);
-			const value = field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement ? field.value : "";
-			if (value.trim().length === 0) return;
-			void this.#run(step, { ...params, [name]: value });
-		};
-		const busy = this.#running.has(step.method);
-		return html`
-			<form class="record-step-caller-box inline" @submit=${send} @keydown=${(e: KeyboardEvent) => this.#submitOnModEnter(e)}>
-				${
-					multiline
-						? html`<textarea name=${name} data-testid=${ids.INLINE_FIELD} aria-label=${step.verb} rows="3"></textarea>`
-						: html`<input name=${name} data-testid=${ids.INLINE_FIELD} aria-label=${step.verb} />`
-				}
-				<div class="inline-controls">
-					<button type="button" @click=${() => this.setState({ activeMethod: undefined })}>Cancel</button>
-					<button type="submit" data-testid=${ids.INLINE_SEND} ?disabled=${busy} aria-busy=${String(busy)}>${step.verb}</button>
-				</div>
-			</form>
-		`;
-	}
-
-	/** Sends the form a field is in on Ctrl or Cmd with Enter, and closes it on Escape. */
-	#submitOnModEnter(e: KeyboardEvent): void {
-		if (e.key === "Escape") this.setState({ activeMethod: undefined });
-		else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) (e.currentTarget as HTMLFormElement).requestSubmit();
 	}
 
 	#onStepSuccess(step: TRecordStep, result: unknown): void {

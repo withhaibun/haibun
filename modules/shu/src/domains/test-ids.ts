@@ -184,8 +184,6 @@ export const SHU_TEST_IDS = {
 		MORE: "record-steps-more",
 		OUTCOME: "record-step-outcome",
 		/** The one field a call a reader fills in place, and its send control. */
-		INLINE_FIELD: "record-step-inline-field",
-		INLINE_SEND: "record-step-inline-send",
 	},
 	MONITOR: {
 		/** What a step produced, shown on its own row: a screenshot taken during it. */
@@ -442,7 +440,16 @@ export const PANES = {
 /** The parts of a step's form, each found by its call's prefix (`<step key>-<call index>`) and the part's suffix: the form itself,
  *  its run control, each input by its parameter's test name after `INPUT`, the wait while the call runs, the success of a call
  *  without an output schema, and the entailment it states. */
-export const STEP_FORM = { CALL: "step-call", RUN: "step-run", INPUT: "step-input-", LOADING: "step-loading", SUCCESS: "step-success", ENTAILMENT: "step-entailment" } as const;
+export const STEP_FORM = {
+	CALL: "step-call",
+	RUN: "step-run",
+	INPUT: "step-input-",
+	LOADING: "step-loading",
+	SUCCESS: "step-success",
+	ENTAILMENT: "step-entailment",
+	INLINE_FIELD: "step-inline-field",
+	INLINE_SEND: "step-inline-send",
+} as const;
 
 /** The test id of the part `part` (one of `STEP_FORM`) of the `callIndex`th form of the step whose key is `stepKey`. */
 export const stepFormTestId = (stepKey: string, callIndex: number | string, part: string): string => `${stepKey}-${callIndex}-${part}`;

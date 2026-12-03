@@ -163,6 +163,8 @@ export const SHU_EVENT = {
 	/** A step caller ran its step, and the step succeeded or failed. Both events bubble out of the caller's view. The view expands in place. */
 	STEP_SUCCESS: "step-success",
 	STEP_ERROR: "step-error",
+	/** A reader closed a step's form without calling it. */
+	STEP_CANCEL: "step-cancel",
 } as const;
 
 /** The glyph that marks an annotation in the gutter toggle and the rail markers: the flipped pencil with the text

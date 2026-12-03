@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { ShuRecordSteps } from "./shu-record-steps.js";
 import { stepsShown, serveThePage, newPage } from "../../test/setup.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
@@ -8,7 +8,8 @@ import { declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit, installServedConduit } from "../root.js";
 import { TestConduit } from "../../test/setup.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_TEST_IDS, STEP_FORM, stepFormTestId } from "../../domains/test-ids.js";
+import { normalizeStepKey } from "../derivations/steps.js";
 
 const PERMIT = "Permit";
 
@@ -178,11 +179,19 @@ describe("<shu-record-steps>", () => {
 		const { el, followed } = await mountWith({ note: { method: "Permits-notePermit", params: { permit: { id: "permit-100" } }, invoke: "inline" } }, true);
 		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-testid*="note"]')?.click();
 		await el.updateComplete;
-		const field = el.shadowRoot?.querySelector<HTMLTextAreaElement>(`textarea[data-testid="${SHU_TEST_IDS.RECORD_STEPS.INLINE_FIELD}"]`);
-		if (field === null || field === undefined) throw new Error("the act's field isn't shown in place");
+		// The step's caller fills its one open input in place, once it reads the step it calls.
+		const inlineId = (part: string) => stepFormTestId(normalizeStepKey("Permits-notePermit"), 0, part);
+		const field = await vi.waitFor(() => {
+			const shown = el.shadowRoot?.querySelector("shu-step-caller")?.shadowRoot?.querySelector<HTMLTextAreaElement>(`textarea[data-testid="${inlineId(STEP_FORM.INLINE_FIELD)}"]`);
+			if (shown === null || shown === undefined) throw new Error("the act's field isn't shown in place");
+			return shown;
+		});
 		field.value = "renewed by hand";
-		el.shadowRoot?.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.INLINE_SEND}"]`)?.click();
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		field
+			.closest("form")
+			?.querySelector<HTMLButtonElement>(`[data-testid="${inlineId(STEP_FORM.INLINE_SEND)}"]`)
+			?.click();
+		await vi.waitFor(() => expect(followed).toHaveLength(1));
 		expect(followed).toEqual([{ method: "Permits-notePermit", params: { permit: { id: "permit-100" }, text: "renewed by hand" }, asks: "act" }]);
 	});
 
