@@ -13,7 +13,7 @@
 import { CLIENT_CACHE_SECTION, SHU_TAG, type TClientCacheSection } from "../../../domains/elements.js";
 import { ClientCacheColumnSchema } from "../../../domains/schemas.js";
 import { defineElement } from "../../controllers/element-controller.js";
-import { html, css, type TemplateResult } from "lit";
+import { html, css, nothing, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, listWith, shuBaseStyles } from "../../components/styles.js";
 import { cacheSectionTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
@@ -43,6 +43,9 @@ import { renderedAt } from "../derivations/rendered-rows.js";
 import { ClockController } from "../../controllers/clock-controller.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import { AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
+import { LoadController } from "../../controllers/load-controller.js";
+import { readOutcome } from "../../controllers/read-controller.js";
+import { refusalTpl } from "../../components/load-renders.js";
 
 /** The name of the delay before the column reads the device again. */
 const DEVICE_READ = "device-read";
@@ -77,23 +80,51 @@ const stateOf = (source: ActualitySource): string =>
 const spans = (ranges: Range[]): string => (ranges.length === 0 ? "none" : ranges.map((r) => `${r.from}..${r.to - 1}`).join(", "));
 const cachedRows = (ranges: Range[]): number => ranges.reduce((n, r) => n + (r.to - r.from), 0);
 
+/** A graph the device holds, by its database, with how much of each type it holds. */
+type TGraphHeld = { database: string; saturation: TGraphSaturation };
+/** What a read of the device returns: the actualities it holds, its databases, the site's registry as it was cached, and its graphs. */
+type TDeviceRead = { held: THeldActuality[]; databases: TIdbDatabaseSummary[]; registry: TStoredRegistry | undefined; graphs: TGraphHeld[] };
+/** The device before its first read completes. */
+const UNREAD_DEVICE: TDeviceRead = { held: [], databases: [], registry: undefined, graphs: [] };
+
 export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSchema> {
 	static override persistFields = ["openSections"];
 
 	/** The instant this view shows, which is the page's time cursor or the moment `data-snapshot-time` states. */
 	readonly #timeline = new TimelineViewController(this);
 	#unsubscribes = new Map<ActualitySource, () => void>();
-	#held: THeldActuality[] = [];
-	#registry: TStoredRegistry | undefined; // the site's registry as the device holds it, for when it was cached
-	#databases: TIdbDatabaseSummary[] = [];
-	#graphs: Array<{ database: string; saturation: TGraphSaturation }> = [];
-	#reading = false;
-	#readAgain = false;
-	#deviceRead = false; // the device has been read at least once: before that, what it caches is pending, not absent
+	/** What the device holds. A read that starts while one is under way replaces it, so what changed since is read, and the last
+	 *  read the view shows is the device's latest. */
+	readonly #device = new LoadController<TDeviceRead>(this, () =>
+		readOutcome(async () => {
+			const [held, databases, registry, graphs] = await Promise.all([actualitiesHeld(), deviceSummary(), pageDeviceStore().registry(), graphSaturations()]);
+			return { held, databases, registry, graphs };
+		}),
+	);
+	/** Whether the device has been read: before that, what it caches is pending, not absent. */
+	get #deviceRead(): boolean {
+		return this.#device.page !== undefined;
+	}
+	/** The device's read, empty before the first completes. */
+	get #read(): TDeviceRead {
+		const read = this.#device.page;
+		return read === undefined ? UNREAD_DEVICE : read;
+	}
+	get #held(): THeldActuality[] {
+		return this.#read.held;
+	}
+	get #databases(): TIdbDatabaseSummary[] {
+		return this.#read.databases;
+	}
+	get #registry(): TStoredRegistry | undefined {
+		return this.#read.registry;
+	}
+	get #graphs(): TGraphHeld[] {
+		return this.#read.graphs;
+	}
 	readonly #clock = new ClockController(this);
 	#liveByLevel = new Map<string, { count: number; newest?: number }>(); // what the live stream delivered since this view opened
 	#openedAt = 0; // the device's time when this view opened: what "since this view opened" is measured from
-	#deletions = 0; // how many actualities a reader has deleted here: a device read begun before a deletion still lists that actuality
 	#deleted: { actuality: string; records: number } | undefined; // what the last deletion removed
 
 	static styles = [
@@ -220,31 +251,9 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 		}
 	}
 
+	/** Reads the device again, keeping what it shows until the read completes. */
 	async #readDevice(): Promise<void> {
-		if (this.#reading) {
-			this.#readAgain = true; // a read is under way: what changed since is read as soon as it finishes
-			return;
-		}
-		this.#reading = true;
-		const began = this.#deletions;
-		try {
-			const [held, databases, registry, graphs] = await Promise.all([actualitiesHeld(), deviceSummary(), pageDeviceStore().registry(), graphSaturations()]);
-			// An actuality deleted while this read was running is still in what it read, so the read made after the deletion stands.
-			if (began === this.#deletions) {
-				this.#held = held;
-				this.#databases = databases;
-				this.#registry = registry;
-				this.#graphs = graphs;
-				this.#deviceRead = true;
-			}
-		} finally {
-			this.#reading = false;
-		}
-		this.requestUpdate();
-		if (this.#readAgain) {
-			this.#readAgain = false;
-			void this.#readDevice();
-		}
+		await this.#device.refresh();
 	}
 
 	/** Delete one actuality this device holds, and report what went. The actuality being read doesn't have a control for it:
@@ -253,8 +262,8 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	 *  device holds. */
 	async #delete(held: THeldActuality): Promise<void> {
 		const records = await deleteActuality(held);
-		this.#deletions += 1;
-		this.#held = await actualitiesHeld();
+		// The read after the deletion replaces a read begun before it, which still lists the actuality.
+		await this.#device.refresh();
 		this.#deleted = { actuality: held.actuality, records };
 		this.requestUpdate();
 	}
@@ -332,6 +341,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			<p class="status" data-testid=${IDS.STATUS}>
 				<span>Server ${respondedAt === undefined ? "has not responded" : `last responded at ${at(respondedAt)}`}</span>
 				<span>${this.#deviceRead ? `${this.#held.length} actualities held` : "Reading device"}</span>
+				${this.#device.render<TemplateResult | typeof nothing>({ pending: () => nothing, running: () => nothing, completed: () => nothing, failed: (refusal) => refusalTpl(refusal, this.#device) })}
 				<span>Cursor ${cursor === null ? "live edge" : at(cursor)}</span>
 			</p>
 			${this.#section(
