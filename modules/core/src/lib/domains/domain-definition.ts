@@ -31,6 +31,18 @@ const CUSTOM_ELEMENT_NAME = /^[a-z][a-z0-9._\u00b7\u00c0-\uffff]*-[a-z0-9._\u00b
 /** Whether `tag` is a valid custom element's name, which a domain's UI component and an extension's tag are. */
 export const isCustomElementName = (tag: string): boolean => CUSTOM_ELEMENT_NAME.test(tag);
 
+/** A concern as a CURIE: a prefix and a local name, as `shu:actions-bar` names the element `shu-actions-bar`. */
+const CONCERN_CURIE = /^[a-z][a-z0-9]*:[a-z][a-z0-9-]*$/;
+/** Whether `value` is a concern's CURIE, by which a page target names an element. */
+export const isConcernCurie = (value: string): boolean => CONCERN_CURIE.test(value);
+/** The concern a custom element's name states: the part before its first hyphen as the prefix, and the rest as the local name.
+ *  Throws for a name that isn't a custom element's. */
+export function concernOfElement(tag: string): string {
+	if (!isCustomElementName(tag)) throw new Error(`${tag} isn't a custom element's name, so it doesn't state a concern`);
+	const at = tag.indexOf("-");
+	return `${tag.slice(0, at)}:${tag.slice(at + 1)}`;
+}
+
 /** A property of a source domain that a statement reads or checks: a page's text, a file's text. `read` copies the value,
  *  within `maxBytes` bytes; the declarations check refuses a property that omits `maxBytes`. `evaluate` checks a
  *  comparison without copying; a comparison of an operator it doesn't state goes through `read`. */

@@ -3,7 +3,7 @@ import { DOMAIN_STRING, domainParts } from "@haibun/core/lib/domains/domains.js"
 import type { TStepValue } from "@haibun/core/lib/domains/protocol.js";
 import {
 	DOMAIN_PAGE_TARGET,
-	DOMAIN_PAGE_TEXT,
+	literalLocatorRow,
 	isDomainLocator,
 	PAGE_LOCATORS,
 	type TDomainLocator,
@@ -20,8 +20,12 @@ export function pickLocator(parts: string[]): TDomainLocator {
 	return row;
 }
 
-/** The row of `PAGE_LOCATORS` that locates a page target. A value of a string variable is page text, as a literal is. */
-export const locatorOf = (target: TStepValue): TDomainLocator => pickLocator(target.domain === DOMAIN_STRING ? [DOMAIN_PAGE_TEXT] : domainParts(target.domain));
+/** The row of `PAGE_LOCATORS` that locates a page target. A literal, or a value of a string variable, that is a concern's CURIE
+ *  (`shu:actions-bar`) names the element of that concern; any other is page text. */
+export function locatorOf(target: TStepValue): TDomainLocator {
+	const literal = target.domain === DOMAIN_STRING || target.domain === DOMAIN_PAGE_TARGET;
+	return literal ? literalLocatorRow(String(target.value)) : pickLocator(domainParts(target.domain));
+}
 
 /** The row of `PAGE_LOCATORS` a click by way names. */
 export function wayLocator(way: TFindWay): TWayLocator {

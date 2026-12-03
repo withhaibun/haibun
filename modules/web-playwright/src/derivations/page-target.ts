@@ -16,7 +16,7 @@ import {
 } from "../domains/web-playwright.js";
 
 /** The way a step locates a value, with the qualifiers its row takes. */
-export type TQualifiedMode = Pick<TLocatorMode, "method" | "prefix" | "exactly" | "matching">;
+export type TQualifiedMode = Pick<TLocatorMode, "method" | "prefix" | "suffix" | "exactly" | "matching">;
 
 /** How a target's text matches an element's text or name: holding its words, being it whole, or by a glob with `*` wildcards. */
 export const MATCH_BY = { words: "words", whole: "whole", glob: "glob" } as const;

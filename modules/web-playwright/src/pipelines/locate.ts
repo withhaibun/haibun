@@ -26,7 +26,7 @@ const argumentOf = ({ text, by }: TTargetMatch): { argument: string | RegExp; wh
 function locateMatch(scope: TPageScope, mode: TQualifiedMode, match: TTargetMatch): Locator {
 	const { argument, whole } = argumentOf(match);
 	const locate = scope[mode.method as TPageLocator["method"]].bind(scope) as (argument: string | RegExp, options?: { exact: boolean }) => Locator;
-	const target = typeof argument === "string" ? `${mode.prefix}${argument}` : argument;
+	const target = typeof argument === "string" ? `${mode.prefix}${argument}${mode.suffix}` : argument;
 	return whole ? locate(target, { exact: true }) : locate(target);
 }
 

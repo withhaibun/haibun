@@ -6,7 +6,7 @@ import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { locatorOf, pickLocator, wayLocator } from "./locators.js";
-import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TARGET, DOMAIN_PAGE_TEST_ID, DOMAIN_PAGE_TEXT, WebPlaywrightDomains } from "../domains/web-playwright.js";
+import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TARGET, DOMAIN_PAGE_TEST_ID, DOMAIN_PAGE_TEXT, WebPlaywrightDomains } from "../domains/web-playwright.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
@@ -36,9 +36,15 @@ describe("how a place on a page is found", () => {
 		expect(() => pickLocator(["number"])).toThrow(/doesn't contain a locator domain/);
 	});
 
-	it("names a Playwright method and prefix for each way a click finds, and only an accessibility snapshot's reference takes a prefix", () => {
-		expect(wayLocator("reference")).toMatchObject({ method: "locator", prefix: "aria-ref=" });
-		expect(wayLocator("test id")).toMatchObject({ domain: DOMAIN_PAGE_TEST_ID, method: "getByTestId", prefix: "" });
+	it("names a Playwright method, prefix and suffix for each way a click finds: a snapshot's reference and a concern take them", () => {
+		expect(wayLocator("reference")).toMatchObject({ method: "locator", prefix: "aria-ref=", suffix: "" });
+		expect(wayLocator("concern")).toMatchObject({ domain: DOMAIN_PAGE_CONCERN, method: "locator", prefix: '[data-concern="', suffix: '"]' });
+		expect(wayLocator("test id")).toMatchObject({ domain: DOMAIN_PAGE_TEST_ID, method: "getByTestId", prefix: "", suffix: "" });
+	});
+
+	it("locates a literal that is a concern's CURIE by its concern, and any other literal as page text", () => {
+		expect(locatorOf({ term: "shu:actions-bar", domain: DOMAIN_PAGE_TARGET, value: "shu:actions-bar", origin: "quoted" }).domain).toBe(DOMAIN_PAGE_CONCERN);
+		expect(locatorOf({ term: "Saved: 3", domain: DOMAIN_PAGE_TARGET, value: "Saved: 3", origin: "quoted" }).domain).toBe(DOMAIN_PAGE_TEXT);
 	});
 
 	it("passes a page target as a TStepValue with its locator domain, and refuses a value of another domain", async () => {

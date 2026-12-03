@@ -73,6 +73,7 @@ import { PreferencesController } from "../controllers/preferences-controller.js"
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { closestComposed } from "../domains/element-shapes.js";
+import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
 const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
@@ -343,6 +344,8 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	// can never be silently skipped. A subclass that overrides any of these throws at construction (see #assertSealed).
 	connectedCallback(): void {
 		super.connectedCallback();
+		// The element's concern, the CURIE its name states, by which a feature and an agent name it.
+		this.dataset.concern = concernOfElement(this.localName);
 		this.#preferences.connect();
 		const ariaFields = Object.entries((this.constructor as typeof ShuElement).attributeFields)
 			.filter(([attr]) => attr.startsWith(ARIA_ATTRIBUTE_PREFIX))

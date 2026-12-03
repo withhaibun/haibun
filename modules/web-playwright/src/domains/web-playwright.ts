@@ -40,6 +40,7 @@ import {
 	RelayAttachmentSchema,
 } from "./relay.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { isConcernCurie } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** Every tab open in the attached browser, as a counted list. */
 const BrowserTabsListSchema = BrowserTabsSchema.extend(CountedFields);
@@ -58,22 +59,27 @@ const DOMAIN_PAGE_TITLE = "page-title";
 const DOMAIN_PAGE_ALT_TEXT = "page-alt-text";
 /** Text a page shows, located by `getByText` with an exact match. */
 export const DOMAIN_PAGE_TEXT = "page-text";
+/** An element by the concern its custom element's name states, as a CURIE: `shu:actions-bar` is the element `shu-actions-bar`. */
+export const DOMAIN_PAGE_CONCERN = "page-concern";
 /** The ways a step locates an element on a page, in the order a union of locator domains selects one. Each row holds the
  *  locator domain whose values it locates, the way a click by way names it, the Playwright method that locates it, whether a
  *  value of its domain matches the element's whole text, whether a value may state `TARGET_EXACTLY` to match the whole text or
  *  name, whether it may state `TARGET_MATCHING` to match it by a glob (a role target states either before its name), and the
- *  prefix the method's argument takes. The row of a Playwright
+ *  prefix and suffix the method's argument takes. The row of a Playwright
  *  selector doesn't name a way, and the row of a reference an accessibility snapshot names doesn't name a domain. */
+/** The Playwright method that locates by a selector: a CSS or Playwright selector, a concern's attribute, or a snapshot's reference. */
+const LOCATOR_METHOD = "locator";
 export const PAGE_LOCATORS = [
-	{ domain: DOMAIN_PAGE_TEXT, way: "text", method: "getByText", exact: true, exactly: false, matching: false, prefix: "" },
-	{ domain: DOMAIN_PAGE_TEST_ID, way: "test id", method: "getByTestId", exact: false, exactly: false, matching: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_LABEL, way: "label", method: "getByLabel", exact: false, exactly: true, matching: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_PLACEHOLDER, way: "placeholder", method: "getByPlaceholder", exact: false, exactly: true, matching: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_ROLE, way: "role", method: "getByRole", exact: false, exactly: true, matching: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_TITLE, way: "title", method: "getByTitle", exact: false, exactly: true, matching: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_ALT_TEXT, way: "alt text", method: "getByAltText", exact: false, exactly: true, matching: true, prefix: "" },
-	{ domain: DOMAIN_PAGE_LOCATOR, way: undefined, method: "locator", exact: false, exactly: false, matching: false, prefix: "" },
-	{ domain: undefined, way: "reference", method: "locator", exact: false, exactly: false, matching: false, prefix: "aria-ref=" },
+	{ domain: DOMAIN_PAGE_TEXT, way: "text", method: "getByText", exact: true, exactly: false, matching: false, prefix: "", suffix: "" },
+	{ domain: DOMAIN_PAGE_TEST_ID, way: "test id", method: "getByTestId", exact: false, exactly: false, matching: true, prefix: "", suffix: "" },
+	{ domain: DOMAIN_PAGE_LABEL, way: "label", method: "getByLabel", exact: false, exactly: true, matching: true, prefix: "", suffix: "" },
+	{ domain: DOMAIN_PAGE_PLACEHOLDER, way: "placeholder", method: "getByPlaceholder", exact: false, exactly: true, matching: true, prefix: "", suffix: "" },
+	{ domain: DOMAIN_PAGE_ROLE, way: "role", method: "getByRole", exact: false, exactly: true, matching: true, prefix: "", suffix: "" },
+	{ domain: DOMAIN_PAGE_TITLE, way: "title", method: "getByTitle", exact: false, exactly: true, matching: true, prefix: "", suffix: "" },
+	{ domain: DOMAIN_PAGE_ALT_TEXT, way: "alt text", method: "getByAltText", exact: false, exactly: true, matching: true, prefix: "", suffix: "" },
+	{ domain: DOMAIN_PAGE_CONCERN, way: "concern", method: LOCATOR_METHOD, exact: false, exactly: false, matching: false, prefix: '[data-concern="', suffix: '"]' },
+	{ domain: DOMAIN_PAGE_LOCATOR, way: undefined, method: LOCATOR_METHOD, exact: false, exactly: false, matching: false, prefix: "", suffix: "" },
+	{ domain: undefined, way: "reference", method: LOCATOR_METHOD, exact: false, exactly: false, matching: false, prefix: "aria-ref=", suffix: "" },
 ] as const;
 export type TPageLocator = (typeof PAGE_LOCATORS)[number];
 /** A row of `PAGE_LOCATORS` that locates the values of a domain. */
@@ -90,6 +96,9 @@ export function locateRow(domain: string): TDomainLocator {
 	if (found === undefined) throw new Error(`web-playwright doesn't locate values of ${domain}: the rows of PAGE_LOCATORS don't name its domain`);
 	return found;
 }
+/** The row of `PAGE_LOCATORS` a literal target locates by: a concern's CURIE (`shu:actions-bar`) names the element of that
+ *  concern, and any other literal is text the page shows. */
+export const literalLocatorRow = (value: string): TDomainLocator => locateRow(isConcernCurie(value) ? DOMAIN_PAGE_CONCERN : DOMAIN_PAGE_TEXT);
 /** The ways to find what a click presses, each a way to read the page. */
 export const WAY_LOCATORS = PAGE_LOCATORS.filter(isWayLocator);
 /** An element on a page, identified by a value of any locator domain. A literal is page text. */
@@ -103,7 +112,7 @@ const TEXT_MAX_BYTES = 4 * 1024 * 1024;
 const ATTRIBUTE_MAX_BYTES = 4 * 1024;
 
 /** The way a row of `PAGE_LOCATORS` locates, held structurally so the property readers don't name Playwright to this module. */
-export type TLocatorMode = { method: string; prefix: string; exact: boolean; exactly: boolean; matching: boolean };
+export type TLocatorMode = { method: string; prefix: string; suffix: string; exact: boolean; exactly: boolean; matching: boolean };
 /** What a text comparison checked in the page returned: whether the expected value holds, and the text's length in bytes. Only these cross to Node. */
 export type TTextVerdict = { holds: boolean; byteLength: number };
 /** The browser actuality drives, as the property readers of the locator domains and of `browser-page` reach it: located by the
@@ -149,7 +158,7 @@ function webPagesOf(world: TWorld, subject: unknown): TBrowserPages {
 const tabOf = (subject: unknown): number => Number(subject);
 
 /** The way a property reads the elements of a row of `PAGE_LOCATORS`. */
-const modeOf = ({ method, prefix, exact, exactly, matching }: TDomainLocator): TLocatorMode => ({ method, prefix, exact, exactly, matching });
+const modeOf = ({ method, prefix, suffix, exact, exactly, matching }: TDomainLocator): TLocatorMode => ({ method, prefix, suffix, exact, exactly, matching });
 /** Returns `value` as a string, or an empty string when absent. */
 const emptyOr = (value: string | null | undefined): string => (value === undefined || value === null ? "" : value);
 
@@ -626,6 +635,12 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		description: "Playwright selector such as css= or text=",
 	}),
 	declareDomain({
+		selectors: [DOMAIN_PAGE_CONCERN],
+		schema: locatorSchema,
+		properties: locatorRowProperties(DOMAIN_PAGE_CONCERN),
+		description: "An element by its concern, a CURIE such as shu:actions-bar, which its custom element's name states; a literal target of that shape is one",
+	}),
+	declareDomain({
 		selectors: [DOMAIN_PAGE_TEXT],
 		schema: locatorSchema,
 		properties: locatorRowProperties(DOMAIN_PAGE_TEXT),
@@ -634,10 +649,11 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 	declareDomain({
 		selectors: [...PAGE_LOCATOR_DOMAINS],
 		schema: locatorSchema,
-		// A value of the union is a literal, which is text the page shows, as a step's literal target is; every other way is named
-		// by its own domain.
-		properties: locatorRowProperties(DOMAIN_PAGE_TEXT),
-		description: "An element on a page, identified by a value of any locator domain; a literal is text the page shows, and each other way is named by its own domain",
+		// A value of the union is a literal, as a step's literal target is: a concern's CURIE or text the page shows; every other way
+		// is named by its own domain.
+		properties: locatorProperties((subject) => modeOf(literalLocatorRow(String(subject)))),
+		description:
+			"An element on a page, identified by a value of any locator domain; a literal is a concern's CURIE or text the page shows, and each other way is named by its own domain",
 	}),
 	declareDomain({ selectors: [DOMAIN_KEYBOARD_KEY], schema: NameSchema, description: "A key as Playwright names it, such as Enter or Control+A" }),
 	declareDomain({ selectors: [DOMAIN_MEDIA_TYPE], schema: MediaTypeSchema, description: "A media type, such as application/json" }),
