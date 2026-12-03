@@ -2,6 +2,7 @@
 import { pageBlips } from "../root.js";
 import { recordClientBlip as recordIn, type TBlipChannel } from "../pipelines/client-blips.js";
 import { CLIENT_RING } from "../../domains/elements.js";
+import { shadowHostOf } from "../domains/element-shapes.js";
 
 /** Returns the page's blip channel, whose ring holds the latest `CLIENT_RING` blips. */
 export const pageBlipChannel = (): TBlipChannel => pageBlips(CLIENT_RING);
@@ -12,7 +13,6 @@ export const recordClientBlip = (name: string, value: number | undefined, attrib
 
 /** Records an occurrence attributed to the view's shadow host, or the element itself where it isn't in a shadow root. */
 export function recordViewBlip(element: Element, name: string, value?: number, attributes?: Record<string, unknown>): void {
-	const root = element.getRootNode();
-	const view = root instanceof ShadowRoot ? root.host.localName : element.localName;
+	const view = (shadowHostOf(element) ?? element).localName;
 	recordClientBlip(name, value, { view, ...attributes });
 }

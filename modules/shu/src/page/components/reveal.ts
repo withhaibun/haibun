@@ -3,6 +3,7 @@
  * what is under the person's pointer there: a click aimed at a control of the embedding page lands in shu's frame.
  */
 import { REDUCED_MOTION_QUERY } from "./styles.js";
+import { shadowHostOf } from "../domains/element-shapes.js";
 
 type TReveal = { block: ScrollLogicalPosition; inline: ScrollLogicalPosition; behavior: ScrollBehavior };
 
@@ -17,7 +18,7 @@ export function alignedBy(from: number, to: number, start: number, end: number, 
 }
 
 /** The element a node is laid out in, across shadow roots and slots. */
-const flatParent = (node: Element): Element | null => node.assignedSlot ?? node.parentElement ?? ((node.getRootNode() as Partial<ShadowRoot>).host || null);
+const flatParent = (node: Element): Element | null => node.assignedSlot ?? node.parentElement ?? shadowHostOf(node);
 
 const scrolls = (element: Element): boolean => {
 	const { overflowX, overflowY } = getComputedStyle(element);

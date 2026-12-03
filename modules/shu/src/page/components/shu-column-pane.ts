@@ -40,6 +40,7 @@ import type { ShuScrollbar } from "./shu-scrollbar.js";
 import { getUiDeclarationOfComponent, hasCatalog } from "../controllers/catalog-controller.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { domainRef, originLink, sourceRef } from "./shu-ref.js";
+import { queryComposed } from "../domains/element-shapes.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle", DRAGGING: "dragging" } as const;
 /** What a drag along the right edge of a pane whose view scrolls on a rail does, chosen by its first movement's axis. */
@@ -573,12 +574,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 
 	/** The rail of a virtualized view within this pane, through the shadow roots of the views that hold it. */
 	#findScrollbar(root: ParentNode): ShuScrollbar | null {
-		for (const element of root.querySelectorAll("*")) {
-			if (element.localName === SHU_TAG.SCROLLBAR) return element as ShuScrollbar;
-			const found = element.shadowRoot ? this.#findScrollbar(element.shadowRoot) : null;
-			if (found) return found;
-		}
-		return null;
+		return queryComposed(root, SHU_TAG.SCROLLBAR) as ShuScrollbar | null;
 	}
 
 	/** Whether acting in this pane makes it the active pane, as its view declares. */

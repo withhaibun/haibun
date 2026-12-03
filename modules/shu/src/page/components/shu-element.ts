@@ -72,6 +72,7 @@ export type TColumnAction = { testId: string; label: string; title: string; asks
 import { PreferencesController } from "../controllers/preferences-controller.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
+import { closestComposed } from "../domains/element-shapes.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
 const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
@@ -163,19 +164,8 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 
 	/** The column-pane hosting this view, across shadow boundaries, `closest` stops at the first shadow root, and most
 	 *  views are nested inside one. */
-	#hostingColumn(): HTMLElement | null {
-		let node: Element | null = this;
-		while (node) {
-			if (node.tagName.toLowerCase() === SHU_TAG.COLUMN_PANE) return node as HTMLElement;
-			const parent: Element | null = node.parentElement;
-			if (parent) {
-				node = parent;
-				continue;
-			}
-			const root = node.getRootNode();
-			node = root instanceof ShadowRoot ? (root.host as Element) : null;
-		}
-		return null;
+	#hostingColumn(): Element | null {
+		return closestComposed(this, SHU_TAG.COLUMN_PANE);
 	}
 
 	/** Follow the hosting column's collapsed and active states. Watched on the pane's own attributes, which the pane alone

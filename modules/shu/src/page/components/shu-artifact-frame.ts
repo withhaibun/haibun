@@ -10,6 +10,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { shownOrReported } from "../controllers/artifact-controller.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
 import { shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS } from "./styles.js";
+import { shadowHostOf } from "../domains/element-shapes.js";
 
 /**
  * The frame's styles. An expanded frame's content is pinned to the document column's box on screen, which pinToColumn reads,
@@ -110,8 +111,8 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The document column the frame shows in: the shadow host, which is the scroll container. */
 	private column(): HTMLElement | null {
-		const root = this.getRootNode();
-		return root instanceof ShadowRoot ? (root.host as HTMLElement) : null;
+		const host = shadowHostOf(this);
+		return host instanceof HTMLElement ? host : null;
 	}
 
 	/** Sizes and places the expanded frame to the document column's box on screen, so it expands within the column. Viewport

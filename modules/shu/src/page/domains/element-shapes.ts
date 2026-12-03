@@ -20,3 +20,29 @@ export const isGraphPresenter = (element: Element): element is TGraphPresenter =
 /** Whether an element is a pane: an element that states whether it is docked and offers each method the strip calls. */
 export const isPaneElement = (element: Element): element is TPaneElement =>
 	element instanceof HTMLElement && typeof Reflect.get(element, "docked") === "boolean" && holdsMethods(element, PANE_METHODS);
+
+/** Returns the host of the shadow root `node` is in, or null where it is in a document. */
+export const shadowHostOf = (node: Node): Element | null => {
+	const root = node.getRootNode();
+	return root instanceof ShadowRoot ? root.host : null;
+};
+
+/** Returns the nearest element that `selector` matches, from `element` out through each shadow root that holds it, where
+ *  `closest` stops at the first shadow root. */
+export function closestComposed(element: Element, selector: string): Element | null {
+	for (let at: Element | null = element; at !== null; at = shadowHostOf(at)) {
+		const found = at.closest(selector);
+		if (found !== null) return found;
+	}
+	return null;
+}
+
+/** Returns the first element that `selector` matches under `root`, in document order through each shadow root it holds. */
+export function queryComposed(root: ParentNode, selector: string): Element | null {
+	for (const element of root.querySelectorAll("*")) {
+		if (element.matches(selector)) return element;
+		const found = element.shadowRoot === null ? null : queryComposed(element.shadowRoot, selector);
+		if (found !== null) return found;
+	}
+	return null;
+}

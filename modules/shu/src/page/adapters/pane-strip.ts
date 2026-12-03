@@ -1,7 +1,7 @@
 /** The strip's pane elements: creates, updates and removes them, and follows the controls each pane carries. */
 import * as z from "zod";
 import type { TPaneControl, TPaneElement, TPaneMarks, TPaneSpec, TPaneStrip, TStripElement } from "../ports.js";
-import { isPaneElement } from "../domains/element-shapes.js";
+import { closestComposed, isPaneElement } from "../domains/element-shapes.js";
 
 /** The detail of a pane's control event: the state its control set. An expand doesn't state a detail. */
 const PaneControlDetailSchema = z
@@ -36,15 +36,7 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 	};
 	/** Returns the pane that holds `element`, through each shadow root between them: a link a column's view renders is in the view's
 	 *  shadow root, where `closest` stops, so a press on it finds its pane through the hosts that hold it. */
-	const paneAround = (element: Element): Element | null => {
-		for (let at: Element | null = element; at !== null; ) {
-			const pane = at.closest(marks.paneTag);
-			if (pane !== null) return pane;
-			const root = at.getRootNode();
-			at = root instanceof ShadowRoot ? root.host : null;
-		}
-		return null;
-	};
+	const paneAround = (element: Element): Element | null => closestComposed(element, marks.paneTag);
 	return {
 		ids: () =>
 			strip.panes.flatMap((pane) => {
