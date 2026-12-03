@@ -194,6 +194,3 @@ export const endpointDomainDefinition: TDomainDefinition = declareDomain({
 		sortColumns: { url: "TEXT" },
 	},
 });
-
-/** The interface a server listens on where its listener doesn't state one: this machine's loopback. */
-export const LOOPBACK_INTERFACE = "127.0.0.1";

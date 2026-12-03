@@ -24,6 +24,8 @@ import assert from "assert";
 import { createServer } from "node:net";
 import { EventLogger } from "../steps/pipelines/event-logger.js";
 import { eventSink } from "../steps/root.js";
+import { listenOn } from "../adapters/listen.js";
+import { LOOPBACK_INTERFACE } from "../domains/local-origin.js";
 
 const DEF_PROTO_DEFAULT_OPTIONS = { DEST: DEFAULT_DEST };
 export const DEF_PROTO_OPTIONS = { options: DEF_PROTO_DEFAULT_OPTIONS, moduleOptions: {} };
@@ -180,9 +182,5 @@ export function getDefaultWorld(env: NodeJS.ProcessEnv = process.env): TWorld {
 export const freePort = (): Promise<number> =>
 	new Promise((resolve, reject) => {
 		const probe = createServer();
-		probe.once("error", reject);
-		probe.listen(0, "127.0.0.1", () => {
-			const { port } = probe.address() as { port: number };
-			probe.close(() => resolve(port));
-		});
+		listenOn(probe, "a probe for a free port", 0, LOOPBACK_INTERFACE).then((port) => probe.close(() => resolve(port)), reject);
 	});

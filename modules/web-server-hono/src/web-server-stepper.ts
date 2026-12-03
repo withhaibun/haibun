@@ -10,7 +10,7 @@ import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/stor
 import { basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
-import { DEFAULT_PORT, endpointDomainDefinition, LOOPBACK_INTERFACE, originList, WEB_SERVER_CAPABILITIES } from "./domains/web-server.js";
+import { DEFAULT_PORT, endpointDomainDefinition, originList, WEB_SERVER_CAPABILITIES } from "./domains/web-server.js";
 import { FOLLOWER_WRITES_IN_FLIGHT } from "./machines/follower.js";
 import { capabilityVerifier } from "./pipelines/capability-verifier.js";
 import { SSETransport } from "./pipelines/event-stream.js";
@@ -21,6 +21,7 @@ import { heldServer, holdServer, listeningPorts, newServer, stopProcess, whyNotS
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
+import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 
 const cycles = (wss: WebServerStepper): IStepperCycles => ({
 	getConcerns: () => ({ domains: [endpointDomainDefinition] }),
@@ -220,7 +221,6 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	/** A server of this instance that lasts the whole of actuality, apart from each feature's: it serves RPC, carries its
 	 *  own event stream, serves what `mount` adds, and closes as actuality ends unless actuality stays. */
 	async serveForActuality(why: string, port: number, mount: (server: IWebServer) => void): Promise<ITransport> {
-		this.admitListen(why, port);
 		const server = this.newServer();
 		const transport = this.eventStream(server);
 		this.serveRpc(server, transport);
@@ -246,9 +246,9 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 
 	async listen(why: string) {
 		if (!this.webserver) throw new Error("WebServerStepper: the web server isn't made yet; its feature's start cycle makes it, so listen within a feature");
-		// A call for a listen its caveats don't admit is refused, whether or not the port already listens.
-		this.admitListen(why, this.port);
-		if (listeningPorts().has(this.port)) return;
+		// A port that already listens isn't bound again, and a call for a listen its caveats don't admit is still refused; any other listen
+		// is admitted where the server binds.
+		if (listeningPorts().has(this.port)) return this.admitListen(why, this.port);
 		// A held port fails the bind, naming what holds it: only whoever holds the authority to stop an instance may stop it.
 		await this.webserver.listen(why, this.port, this.hostname);
 	}

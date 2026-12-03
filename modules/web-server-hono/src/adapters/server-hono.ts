@@ -23,7 +23,9 @@ import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
 import { type TRouteTypes, ROUTE, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import type { Context, IWebServer, MiddlewareHandler, TRouteMap, TRoutePurpose, TRequestHandler } from "../ports.js";
-import { LOOPBACK_INTERFACE } from "../domains/web-server.js";
+import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
+import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
+import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 
 const EMPTY_MOUNTS = (): TRouteMap => ({ get: {}, post: {}, put: {}, delete: {}, head: {}, options: {} });
 
@@ -104,6 +106,8 @@ export class ServerHono implements IWebServer {
 			throw new Error(`ServerHono.listen takes a port above 0, and was given "${port}"; state the port as a whole number above 0`);
 		}
 		const host = hostname === undefined ? LOOPBACK_INTERFACE : hostname;
+		// The bind is the opening a call's caveats bound (review C2), checked before the port is taken, as listenOn checks a Node server's.
+		admitOpening({ action: CAVEATED_ACTION.listen, what: `the web server for ${why}`, host, port });
 		if (ServerHono.listeningPorts.has(port)) {
 			return Promise.reject(`ServerHono.listen for ${why}: port ${port} (${host}) already in use for ${ServerHono.listeningPorts.get(port)}`);
 		}

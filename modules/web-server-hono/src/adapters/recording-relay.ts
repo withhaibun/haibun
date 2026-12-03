@@ -5,11 +5,12 @@
  * it wouldn't read in the exchange.
  */
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
 import { egress } from "@haibun/core/lib/adapters/egress-gate.js";
 import { endpointAt } from "@haibun/core/lib/domains/egress.js";
 import { heldExchange, heldExchanges, RELAY_BODY_BYTES, type TRelayedExchange } from "../domains/relay.js";
+import { listenOn } from "@haibun/core/lib/adapters/listen.js";
+import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 
 /** The event a stream raises as it fails. */
 const ERROR_EVENT = "error";
@@ -95,13 +96,8 @@ export async function startRecordingRelay(port: number, target: string): Promise
 			outgoing.end(`the recording relay at ${origin} didn't relay the request: ${err instanceof Error ? err.message : String(err)}`);
 		});
 	});
-	await new Promise<void>((resolve, reject) => {
-		server.once(ERROR_EVENT, reject);
-		server.listen(port, "127.0.0.1", resolve);
-	});
-	const listening: AddressInfo | string | null = server.address();
-	if (listening === null || typeof listening === "string") throw new Error(`the recording relay on port ${port} doesn't listen on a TCP port`);
-	const origin = `http://127.0.0.1:${listening.port}`;
+	const listening = await listenOn(server, `the recording relay before ${target}`, port, LOOPBACK_INTERFACE);
+	const origin = `http://${LOOPBACK_INTERFACE}:${listening}`;
 	return {
 		origin,
 		get exchanges() {

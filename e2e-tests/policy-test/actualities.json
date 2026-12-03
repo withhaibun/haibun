@@ -10,8 +10,8 @@
 				"tookMs": 200,
 				"digest": {
 					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-					"modules/core/src": "7c4bd2f955a5cef65eb4025922b200f885a6eb876d239df903a0513d96ef679d",
-					"modules/logic/src": "863c05527e0e3d5822e7c3d931d2484d45cd03b546abf02591ac4b052f050ff0"
+					"modules/core/src": "667489cd91eaa4cfafbebafc3a258f8dae956dfbf21081ca344fb58d6f331934",
+					"modules/logic/src": "9cc5a4ab0b19a20107388a81a4f2b104ba85f59dd0921697df4954147d9a4f8a"
 				}
 			},
 			"features": {
@@ -46,11 +46,11 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 500,
+				"tookMs": 200,
 				"digest": {
 					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-					"modules/core/src": "2c59d1116b594953dc34cf8504428aaeb95c3d4024c099a1650f9147d7e2593f",
-					"modules/logic/src": "863c05527e0e3d5822e7c3d931d2484d45cd03b546abf02591ac4b052f050ff0"
+					"modules/core/src": "3e26a596b2fe9023f7ab2e487814302d8c6258e87716b2cf0cbd180703717257",
+					"modules/logic/src": "9cc5a4ab0b19a20107388a81a4f2b104ba85f59dd0921697df4954147d9a4f8a"
 				}
 			},
 			"features": {
@@ -133,11 +133,11 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 300,
+				"tookMs": 200,
 				"digest": {
 					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-					"modules/core/src": "2c59d1116b594953dc34cf8504428aaeb95c3d4024c099a1650f9147d7e2593f",
-					"modules/logic/src": "863c05527e0e3d5822e7c3d931d2484d45cd03b546abf02591ac4b052f050ff0"
+					"modules/core/src": "3e26a596b2fe9023f7ab2e487814302d8c6258e87716b2cf0cbd180703717257",
+					"modules/logic/src": "9cc5a4ab0b19a20107388a81a4f2b104ba85f59dd0921697df4954147d9a4f8a"
 				}
 			},
 			"features": {

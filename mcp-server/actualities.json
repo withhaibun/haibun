@@ -6,16 +6,16 @@
 			"actuality": {
 				"text": "mcp-server",
 				"status": "passed",
-				"tookMs": 1400,
+				"tookMs": 1300,
 				"digest": {
 					"mcp-server": "daf6e204f7b8ff4106d4ebb9f642c90c190a1fff0872c55a4a1cf67722333692",
-					"modules/core/src": "584363ea13d520f96fa9d85eff8f2e1c7f26b3fd24bb370fefc4bcb4d83bb413",
+					"modules/core/src": "0200f7449951ce44f6e0a6601af20eb907289eb931018512b12fd875646f936e",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "863c05527e0e3d5822e7c3d931d2484d45cd03b546abf02591ac4b052f050ff0",
+					"modules/logic/src": "9cc5a4ab0b19a20107388a81a4f2b104ba85f59dd0921697df4954147d9a4f8a",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/web-playwright/src": "4141443ccfe08d4acb891cf3aef160c81f687115a7c76b6519a705b4703f4bf0",
-					"modules/web-server-hono/src": "00e2f868bfc01040957687d5360f5c919bb77f935e89bda5a18e312a2d938660"
+					"modules/web-server-hono/src": "5dad0728b69d137594fdfcf35d3944fd346af4daf73110a15bb4a379e7055e0d"
 				}
 			},
 			"features": {

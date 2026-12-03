@@ -9,6 +9,8 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type Page } from "playwright";
 import { launchRendering } from "@haibun/web-playwright/adapters/rendering.js";
+import { listenOn } from "@haibun/core/lib/adapters/listen.js";
+import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 
 /** Builds the entry at `path` into one module, from the source of the modules it imports. */
 export async function builtEntry(path: string): Promise<string> {
@@ -38,7 +40,7 @@ export async function openTestPage(respond: TRespond, opts: { viewport: { width:
 	const server: Server = createServer((req, res) => {
 		if (req.url === undefined || !respond(req.url, res)) res.writeHead(404).end();
 	});
-	await new Promise<void>((res) => server.listen(0, "127.0.0.1", res));
+	await listenOn(server, "a test page", 0, LOOPBACK_INTERFACE);
 	const own = opts.args === undefined ? [] : opts.args;
 	const browser: Browser = await launchRendering(process.platform, (glArgs) => chromium.launch({ args: [...glArgs, ...own] }));
 	const page = await browser.newPage({ viewport: opts.viewport, deviceScaleFactor: opts.deviceScaleFactor });
@@ -55,7 +57,7 @@ export async function openTestPage(respond: TRespond, opts: { viewport: { width:
 	});
 	const listed = (held: string[]) => (held.length > 0 ? held.join(" | ") : "(empty)");
 	return {
-		url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+		url: `http://${LOOPBACK_INTERFACE}:${(server.address() as AddressInfo).port}/`,
 		page,
 		pageErrors,
 		failures: () => `Page errors: ${listed(pageErrors)}. Console errors: ${listed(consoleErrors)}. Failed requests: ${listed(failedRequests)}.`,

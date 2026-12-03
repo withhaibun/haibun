@@ -108,15 +108,15 @@ past_unknown(T, G, [X|Xs], P, B, A, D, U, V, Why) :-
     ( memberchk(V0, [refuted, contradiction]) -> V = V0, Why = C ; past_unknown(T, G, Xs, P, B, A, D, U, V, Why) ).
 past_unknown(_, _, _, _, _, _, _, U, unknown, U).
 
-reading(not, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, A, D, V0, Why), naf(V0, V).
-reading(where, _, [Cs, Xs], T, P, B, A, D, V, Why) :-
-    conj(T, condition(1), Cs, P, B, A, D, VC, WC),
-    ( VC == proved -> conj(T, action(1), Xs, P, B, A, D, V, Why) ; unheld(VC, WC, V, Why) ).
 % unheld(+ConditionVerdict, +ConditionWhy, -Verdict, -Why): the verdict of an implication or a repetition whose condition isn't
 % proved. It holds where the condition is refuted, and takes the condition's verdict where that is unknown or a contradiction.
 unheld(refuted, _, proved, none) :- !.
 unheld(VC, WC, VC, WC).
 
+reading(not, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, A, D, V0, Why), naf(V0, V).
+reading(where, _, [Cs, Xs], T, P, B, A, D, V, Why) :-
+    conj(T, condition(1), Cs, P, B, A, D, VC, WC),
+    ( VC == proved -> conj(T, action(1), Xs, P, B, A, D, V, Why) ; unheld(VC, WC, V, Why) ).
 reading(any_of, _, [Alternatives], T, P, B, A, D, V, Why) :- any(T, Alternatives, P, B, A, D, refuted, none, V, Why).
 reading(all_of, _, [Statements], T, P, B, A, D, V, Why) :- each(T, Statements, P, B, A, D, V, Why).
 reading(maybe, _, [Xs], T, P, B, A, D, proved, none) :- conj(T, all, Xs, P, B, A, D, _, _).
