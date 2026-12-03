@@ -68,9 +68,6 @@
 	"modules/shu/src/page/components/shu-step-caller.ts": {
 		"writes an accessible attribute by hand": 7
 	},
-	"modules/shu/src/page/components/styles.ts": {
-		"writes an accessible attribute by hand": 3
-	},
 	"modules/shu/src/page/components/verdict-status.ts": {
 		"writes an accessible attribute by hand": 2
 	},

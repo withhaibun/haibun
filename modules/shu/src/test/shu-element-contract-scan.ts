@@ -13,8 +13,9 @@ const HAND_WRITTEN_ACCESSIBILITY = /(?:\s|\.)(?:aria-[a-z]+|role)=|setAttribute\
 const PANE_BY_TAG = /closest\(\s*SHU_TAG\.COLUMN_PANE\s*\)|(?:localName|tagName\.toLowerCase\(\))\s*===\s*SHU_TAG\.COLUMN_PANE|querySelectorAll\(\s*SHU_TAG\.COLUMN_PANE/g;
 
 /** The modules that derive the accessible attributes for every view, from a field's schema or a label a view passes: the
- *  contract's own sources, where those attributes are written once. */
-const ATTRIBUTE_SOURCES = new Set(["segmented-group.ts"]);
+ *  contract's own sources, where those attributes are written once: the segmented group, a control's bound attributes, and the
+ *  icon toggle and the disclosure marker's styles. */
+const ATTRIBUTE_SOURCES = new Set(["segmented-group.ts", "accessible-attributes.ts", "styles.ts"]);
 /** The modules whose keys move among items apart from a view's: the column strip's, which move among every view's items, and the
  *  combobox's, which move among its own listbox's options inside one control, as ARIA's combobox pattern states. */
 const KEY_SOURCES = new Set(["shu-column-strip.ts", "item-steps.ts", "shu-combobox.ts"]);
