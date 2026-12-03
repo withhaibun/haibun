@@ -16,9 +16,8 @@ import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import type { TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
 import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } from "../adapters/force-graph.js";
 import { configureLabelFonts, makeTroikaChip, makeTroikaText, spriteVisual, type ChipThree } from "./troika-label.js";
-import { FULL_BURN, GLOW_RAMP, BREATH_MS } from "../derivations/highlight.js";
+import { FULL_BURN, BREATH_MS } from "../derivations/highlight.js";
 import { typeAvatar } from "../derivations/type-avatar.js";
-import { cameraBasis } from "../derivations/project.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { PAGE_TERMS, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
@@ -69,7 +68,7 @@ import { GRAPH_DRAWING_BLIP, GRAPH_FRAME_BLIP, GRAPH_REGULATION_BLIP, type TDraw
 import { actorBars, seqLabelOf, seqNodesOf, sequenceExtentOf, type SeqNode } from "../derivations/sequence-model.js";
 import { type FGNode, type FGLink, type XYZ, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TGraphEdgeChosen } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
-import { NODE_TEXT_COLOR, chipTextHeight } from "../derivations/layout-forces.js";
+import { chipTextHeight } from "../derivations/layout-forces.js";
 import { paintMarkScene, type ShapeThree } from "./node-shapes.js";
 import { PolymorphicFocus, NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
@@ -77,6 +76,8 @@ import { presentationForType } from "../derivations/type-presentation.js";
 import { EVERY_FRAME, type NodeMark } from "../domains/graph-scene.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { PaneOpenSchema, addsToSelection, type DesiredPane, type TPaneOpen } from "../../derivations/pane-kinds.js";
+import { drawCompass } from "./compass.js";
+import { INITIAL_PALETTE, scenePalette, type TScenePalette } from "./scene-theme.js";
 
 /**
  * shu-graph-scene: the A-Frame / ForceGraphVR rendering surface, extracted from shu-polymorphic-graph-view so the scene is
@@ -259,13 +260,6 @@ const DEFAULT_CONFIG: GraphSceneConfig = {
 	readAsDocument: false,
 };
 
-/** The compass's world axes, each with its label, and whether it is drawn in the accent colour: time lies along z. */
-const COMPASS_AXES = [
-	{ axis: "x", label: "x", accent: false },
-	{ axis: "y", label: "y", accent: false },
-	{ axis: "z", label: "t", accent: true },
-] as const;
-
 export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	readonly #observers = new ObserverController(this);
 	readonly #motion = window.matchMedia(REDUCED_MOTION_QUERY);
@@ -352,17 +346,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private groupingActive(): boolean {
 		return this.effective.grouped;
 	}
-	private edgeLabelColor = "#555555";
-	private edgeLineColor = "#888888";
+	/** The colours and the focus text size the scene draws with, as the live theme states them. */
+	private palette: TScenePalette = INITIAL_PALETTE;
 	/** The DL view's axioms on the nodes and edges the scene draws; null outside the DL view. */
 	private axioms: TAxiomOverlay | null = null;
-	private chipTextColor = NODE_TEXT_COLOR; // text ON a node chip (light type-colour bg), dark in both themes (--shu-fg-on-swatch)
-	private sceneTextColor = "#e6e6e6"; // text OFF a chip, on the scene bg (gantt bar labels), follows --shu-fg (white in dark)
-	private glowRamp: readonly string[] = GLOW_RAMP.dark; // which warm ramp the glow cycles through, chosen by theme
-	private focusEdgeColor = "#222222"; // full-contrast foreground: a focused node's edges + labels brighten to it
-	private disjointEdgeColor = "#c00000"; // a disjointness between two classes, from --shu-error
-	private particleColor = "#1a6b3c";
-	private focusTextPx = 13; // from --shu-font-md: the pop matches the app's own text size (follows --shu-scale)
 	// The single interface to the live render world, late-bound three.js leaf refs + the shared mutable graph-state
 	// collections, behind typed getters read at call time. The component still OWNS the refs/maps (DataPipeline mutates
 	// nodeMap); subsystems extracted next read this ONE injected context instead of scattered private-field touches.
@@ -462,13 +449,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		engineFrozen: () => this.#parts.engine.mode === "frozen",
 		pinNode: (n) => this.dataPinnedIds.push(n.id),
 		worldPerPxAt: (pos) => this.cameraCtl.camera.worldPerPxAt(pos),
-		focusEdgeColor: () => this.focusEdgeColor,
-		disjointEdgeColor: () => this.disjointEdgeColor,
-		edgeLineColor: () => this.edgeLineColor,
-		edgeLabelColor: () => this.edgeLabelColor,
+		focusEdgeColor: () => this.palette.focusEdge,
+		disjointEdgeColor: () => this.palette.disjointEdge,
+		edgeLineColor: () => this.palette.edgeLine,
+		edgeLabelColor: () => this.palette.edgeLabel,
 		edgeLabels: () => this.edgeLabels,
-		focusTextPx: () => this.focusTextPx,
-		glowRamp: () => this.glowRamp,
+		focusTextPx: () => this.palette.focusTextPx,
+		glowRamp: () => this.palette.glowRamp,
 		nodeTiers: NODE_TIERS,
 		lineTiers: LINE_TIERS,
 		edgeLabelTiers: EDGE_LABEL_TIERS,
@@ -484,7 +471,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		nodeMap: () => this.nodeMap,
 		groupBy: () => this.groupBy,
 		grouped: () => this.groupingActive(), // a lane/2D view (gantt/sequence) suppresses enclosures: its lanes/actors ARE the grouping
-		edgeLabelColor: () => this.edgeLabelColor,
+		edgeLabelColor: () => this.palette.edgeLabel,
 		enclosureParent: () => this.enclosureParent(),
 		applyEnclosureFocus: () => this.focusCtl.applyEnclosureFocus(),
 	});
@@ -516,9 +503,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Positions the user pinned by dragging, id → {x,y}. Applied by the data pipeline (userPinXY) so a dragged node returns
 	 *  to where it was left after a reload; the host persists these across reloads (a page-wide layout choice). */
 	private userPins = new Map<string, { x: number; y: number }>();
-	private compassFgColor = "#e0e0e0";
-	private compassAccentColor = "#4ac080";
-	private compassDimColor = "#666";
 	// The per-id node/link maps and parked positions are OWNED by the DataPipeline (its repaint-stable bookkeeping);
 	// these getters delegate so the rest of the component reads one source. The pipeline reassigns nodeMap/linkMap
 	// each toGraphData, so a getter (not a captured reference) is required.
@@ -700,7 +684,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.enclosureCtl.ensureUnitBox(T);
 			return this.enclosureCtl.unitEdges;
 		},
-		colors: () => ({ text: this.compassFgColor, accent: this.compassAccentColor }),
+		colors: () => ({ text: this.palette.compass.fg, accent: this.palette.compass.accent }),
 	});
 
 	// The virtual ego-neighborhood hover overlay in 3D (WebGL / WebXR).
@@ -710,7 +694,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		camera: () => this.fgCamera,
 		worldPerPxAt: (pos) => this.cameraCtl.camera.worldPerPxAt(pos),
 		shownChanged: () => this.#reading?.mark(),
-		colors: () => ({ text: this.chipTextColor, accent: this.compassAccentColor, highlight: this.activeHighlightColor, border: NODE_BORDER_COLOR }),
+		colors: () => ({ text: this.palette.chipText, accent: this.palette.compass.accent, highlight: this.activeHighlightColor, border: NODE_BORDER_COLOR }),
 		markFor: (n) => this.markFor(n),
 		chipLabelOf: (n, m) => this.chipLabelOf(n, m),
 		markDirty: (cause) => this.markDirty(cause),
@@ -975,7 +959,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				? makeTroikaChip(chipLabel, mark.color, three, {
 						fontSize: chipTextHeight(mark),
 						renderOrder: NODE_RENDER_ORDER,
-						textColor: this.chipTextColor,
+						textColor: this.palette.chipText,
 						borderColor: NODE_BORDER_COLOR,
 						highlightColor: this.activeHighlightColor,
 						avatar: typeAvatar(mark.type),
@@ -986,8 +970,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 						paintMarkScene(mark, {
 							three,
 							makeLabel: (text, h, color, anchor) => makeTroikaText(text, { fontSize: h, color, renderOrder: NODE_RENDER_ORDER, anchor, emphasis: false }),
-							textColor: this.chipTextColor, // on a chip: dark on the light type colour
-							sceneTextColor: this.sceneTextColor, // off a chip (box label): foreground on the scene bg
+							textColor: this.palette.chipText, // on a chip: dark on the light type colour
+							sceneTextColor: this.palette.sceneText, // off a chip (box label): foreground on the scene bg
 							borderColor: NODE_BORDER_COLOR,
 							renderOrder: NODE_RENDER_ORDER,
 							showLabel: this.nodeLabels,
@@ -1059,7 +1043,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			.linkWidth((l) => this.renderType.linkWidth(l))
 			.linkCurvature((l) => this.renderType.linkCurvature(l))
 			.linkDirectionalParticleWidth(1.8)
-			.linkDirectionalParticleColor(() => this.particleColor)
+			.linkDirectionalParticleColor(() => this.palette.particle)
 			// A persistent arrowhead marks each edge's direction; its colour comes from lineRgbaFor so it dims/highlights with
 			// the line under focus (re-pooled alongside linkColor in applyFocus).
 			.linkDirectionalArrowLength(ARROW_LENGTH)
@@ -1069,7 +1053,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			.linkThreeObject((l) => {
 				const label = makeTroikaText(this.edgeLabelOf(l), {
 					fontSize: EDGE_LABEL_TEXT_HEIGHT,
-					color: this.edgeLabelColor,
+					color: this.palette.edgeLabel,
 					renderOrder: EDGE_LABEL_RENDER_ORDER,
 					anchor: { x: "center", y: "middle" },
 					emphasis: false,
@@ -1311,113 +1295,21 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (this.pick.canvasResized()) this.markDirty("resize");
 	}
 
-	private themeColor(token: string, fallback: string): string {
-		const v = getComputedStyle(this).getPropertyValue(token).trim();
-		return v || fallback;
-	}
-
-	/** A theme length token in px. A custom property holds the token's text (`calc(13px * var(--shu-scale))`), which only a
-	 *  property that takes a length resolves, so a probe's computed font-size reads it as the page draws it. */
-	private themeLengthPx(token: string): number {
-		const probe = this.ownerDocument.createElement("span");
-		probe.style.fontSize = `var(${token})`;
-		this.append(probe);
-		const px = Number.parseFloat(getComputedStyle(probe).fontSize);
-		probe.remove();
-		if (Number.isNaN(px)) throw new Error(`theme token ${token} doesn't resolve to a length; the shu theme styles supply it`);
-		return px;
-	}
-
-	/**
-	 * Wire orbit compass: projects the three world axes (x, y, t=time/z) through the live camera orientation
-	 * and draws them on the small upper-left canvas. Back-facing axes render as faint dashes; front-facing as
-	 * solid lines with dots. matrixWorld columns (col-major): right=[0,1,2], up=[4,5,6], back=[8,9,10].
-	 * Screen: sx = dot(axis, right), sy = -dot(axis, up) [Y flipped]; depth = -dot(axis, back).
-	 */
+	/** Draws the orbit compass from the live camera's orientation, in the theme's colours. */
 	private drawCompass(): void {
-		const canvas = this.compassEl;
-		const m = this.ctx.camera?.matrixWorld?.elements;
-		if (!canvas || !m || canvas.width === 0) return;
-		const ctx = canvas.getContext("2d");
-		if (!ctx) return;
-		const dpr = window.devicePixelRatio;
-		const W = canvas.width / dpr;
-		const H = canvas.height / dpr;
-		ctx.save();
-		ctx.scale(dpr, dpr);
-		ctx.clearRect(0, 0, W, H);
-		const cx = W / 2;
-		const cy = H / 2;
-		const R = W * 0.28; // shorter axis length: room for labels within the canvas without a backdrop disc
-		const { compassFgColor: fgColor, compassAccentColor: accentColor, compassDimColor: dimColor } = this;
-		// Drop shadow makes lines and labels read on any scene colour without a filled background
-		ctx.shadowColor = "rgba(0,0,0,0.75)";
-		ctx.shadowBlur = 3;
-		// Each world axis points on screen along its component on the camera's right and up, and toward the camera along its
-		// component on the camera's back. The axes further back paint first, so the front ones read on top.
-		const { right, up, back } = cameraBasis(m);
-		const axes = COMPASS_AXES.map(({ axis, label, accent }) => ({ sx: right[axis], sy: -up[axis], depth: back[axis], label, color: accent ? accentColor : fgColor })).sort(
-			(a, b) => a.depth - b.depth,
-		);
-		for (const ax of axes) {
-			const toward = ax.depth > 0;
-			// Negative half: short dashed tick in the dim colour
-			ctx.globalAlpha = toward ? 0.3 : 0.6;
-			ctx.beginPath();
-			ctx.moveTo(cx, cy);
-			ctx.lineTo(cx - ax.sx * R * 0.55, cy - ax.sy * R * 0.55);
-			ctx.strokeStyle = dimColor;
-			ctx.lineWidth = 0.75;
-			ctx.setLineDash([2, 3]);
-			ctx.stroke();
-			ctx.setLineDash([]);
-			// Positive direction
-			ctx.globalAlpha = toward ? 1 : 0.4;
-			ctx.beginPath();
-			ctx.moveTo(cx, cy);
-			ctx.lineTo(cx + ax.sx * R, cy + ax.sy * R);
-			ctx.strokeStyle = ax.color;
-			ctx.lineWidth = toward ? 1.5 : 0.75;
-			ctx.stroke();
-			// Tip dot
-			ctx.beginPath();
-			ctx.arc(cx + ax.sx * R, cy + ax.sy * R, toward ? 2.5 : 1.5, 0, Math.PI * 2);
-			ctx.fillStyle = ax.color;
-			ctx.fill();
-			// Label just beyond the tip
-			ctx.globalAlpha = toward ? 1 : 0.3;
-			ctx.fillStyle = ax.color;
-			ctx.font = "bold 11px monospace";
-			ctx.textAlign = "center";
-			ctx.textBaseline = "middle";
-			ctx.fillText(ax.label, cx + ax.sx * (R + 11), cy + ax.sy * (R + 11));
-		}
-		ctx.restore();
+		drawCompass(this.compassEl, this.ctx.camera?.matrixWorld?.elements, this.palette.compass);
 	}
 
 	/** Pull the scene background + edge colours from the live theme tokens. */
 	private applyTheme(): void {
-		this.edgeLabelColor = this.themeColor("--shu-fg-muted", "#555555");
-		this.edgeLineColor = this.themeColor("--shu-fg-faded", "#888888");
-		this.chipTextColor = this.themeColor("--shu-fg-on-swatch", NODE_TEXT_COLOR); // dark on the light type-colour chips
-		this.sceneTextColor = this.themeColor("--shu-fg", "#e6e6e6"); // foreground on the scene bg (gantt bar text)
-		// A glow is light on a surface, so which ramp it burns through depends on the surface: --shu-invert is the theme's
-		// own dark signal (1 in dark), the same one the embedded-document inversion reads.
-		this.glowRamp = this.themeColor("--shu-invert", "0") === "1" ? GLOW_RAMP.dark : GLOW_RAMP.light;
-		this.focusEdgeColor = this.themeColor("--shu-fg", "#222222");
-		this.disjointEdgeColor = this.themeColor("--shu-error", "#c00000");
-		this.particleColor = this.themeColor("--shu-accent", "#1a6b3c");
-		this.focusTextPx = this.themeLengthPx("--shu-font-md");
-		this.compassFgColor = this.themeColor("--shu-fg", "#e0e0e0");
-		this.compassAccentColor = this.themeColor("--shu-accent", "#4ac080");
-		this.compassDimColor = this.themeColor("--shu-fg-faded", "#666");
-		this.graph?.backgroundColor(this.themeColor("--shu-bg", "#ffffff"));
+		this.palette = scenePalette(this);
+		this.graph?.backgroundColor(this.palette.background);
 		this.graph?.linkColor((l) => this.focusCtl.lineRgbaFor(l)); // re-pool line materials under the new theme colours
 		this.graph?.linkDirectionalArrowColor((l) => this.focusCtl.lineRgbaFor(l)); // arrows follow the same line rgba
 		// Labels keep their construction-time colour; recolour them in place: a graphData re-feed would
 		// reheat the layout (and the unchanged-model skip would suppress it anyway, leaving labels bg-on-bg).
-		for (const l of this.currentLinks) if (l.__label) l.__label.color = this.edgeLabelColor;
-		this.enclosureCtl.recolorLabels(this.edgeLabelColor);
+		for (const l of this.currentLinks) if (l.__label) l.__label.color = this.palette.edgeLabel;
+		this.enclosureCtl.recolorLabels(this.palette.edgeLabel);
 		if (this.focusId) this.applyFocus(); // re-assert focus colours under the new theme
 		this.egoOverlay.restyle();
 		this.markDirty("theme");
@@ -1790,7 +1682,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  the active node back. */
 	/** The colour a glow is built with, before the per-frame cycle reaches it: the middle of the active ramp. */
 	private get activeHighlightColor(): string {
-		return itemAt(this.glowRamp, Math.floor(this.glowRamp.length / 2));
+		return itemAt(this.palette.glowRamp, Math.floor(this.palette.glowRamp.length / 2));
 	}
 
 	private get activeSubject(): string | null {

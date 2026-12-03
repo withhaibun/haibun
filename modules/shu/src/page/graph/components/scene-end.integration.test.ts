@@ -148,7 +148,7 @@ test.each(Object.values(DETACHED))(
 							box.appendChild(view);
 							const themedOnceLoaded = () =>
 								loaded()
-									? done({ textPx: (view.scene as unknown as { focusTextPx: number }).focusTextPx, scenes: view.querySelectorAll("a-scene").length })
+									? done({ textPx: (view.scene as unknown as { palette: { focusTextPx: number } }).palette.focusTextPx, scenes: view.querySelectorAll("a-scene").length })
 									: requestAnimationFrame(themedOnceLoaded);
 							themedOnceLoaded();
 						});
