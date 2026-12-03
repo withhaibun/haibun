@@ -17,15 +17,39 @@ export const ARIA_PART = {
 export type TAriaPart = keyof typeof ARIA_PART;
 const AriaPartSchema = z.enum(Object.keys(ARIA_PART) as [TAriaPart, ...TAriaPart[]]);
 
-/** The metadata a field states its accessible part with: `z.boolean().meta(aria("expanded"))`. */
-export const aria = (part: TAriaPart): { aria: TAriaPart } => ({ aria: part });
+/** Where a field's accessible part stands: on the element itself, or on the control inside it that sets the field. */
+export const ARIA_TARGET = { host: "host", control: "control" } as const;
+export type TAriaTarget = (typeof ARIA_TARGET)[keyof typeof ARIA_TARGET];
 
-/** Returns the ARIA attribute each field of `shape` states, by the attribute, as `[attribute, field]` pairs. */
+/** The metadata a field states its accessible part on the element itself with: `z.boolean().meta(aria("expanded"))`. */
+export const aria = (part: TAriaPart): { aria: TAriaPart; target: TAriaTarget } => ({ aria: part, target: ARIA_TARGET.host });
+
+/** The metadata a field states its accessible part on the control that sets it with: `z.boolean().meta(ariaOnControl("pressed"))`,
+ *  which the element's `controlOf(field)` binds. */
+export const ariaOnControl = (part: TAriaPart): { aria: TAriaPart; target: TAriaTarget } => ({ aria: part, target: ARIA_TARGET.control });
+
+/** The accessible part `schema` states, and where it stands; undefined for a field that doesn't state one. */
+function ariaOf(schema: z.ZodType): { part: TAriaPart; target: TAriaTarget } | undefined {
+	const meta = schema.meta();
+	if (meta?.aria === undefined) return undefined;
+	return { part: AriaPartSchema.parse(meta.aria), target: meta.target === ARIA_TARGET.control ? ARIA_TARGET.control : ARIA_TARGET.host };
+}
+
+/** Returns the ARIA attribute each field of `shape` states on the element itself, by the attribute, as `[attribute, field]` pairs. */
 export function ariaBindings(shape: Readonly<Record<string, z.ZodType>>): [string, string][] {
 	return Object.entries(shape).flatMap(([field, schema]) => {
-		const part = schema.meta()?.aria;
-		return part === undefined ? [] : [[ARIA_PART[AriaPartSchema.parse(part)], field] as [string, string]];
+		const stated = ariaOf(schema);
+		return stated === undefined || stated.target !== ARIA_TARGET.host ? [] : [[ARIA_PART[stated.part], field] as [string, string]];
 	});
+}
+
+/** The accessible attributes of the control that sets the field `schema` states, at `value`: its label, the field's description,
+ *  and the field's part as `value` states it. */
+export function controlAria(schema: z.ZodType, value: unknown): Readonly<Record<string, string>> {
+	const stated = ariaOf(schema);
+	if (stated === undefined || stated.target !== ARIA_TARGET.control)
+		throw new Error(`a control binds a field that states its part on a control, and ${schema.description} doesn't`);
+	return { [ARIA_PART.label]: fieldLabel(schema), ...(stated.part === "label" ? {} : { [ARIA_PART[stated.part]]: String(value) }) };
 }
 
 /** The label of the control that sets the field `schema` states: the field's `.describe()` text. */

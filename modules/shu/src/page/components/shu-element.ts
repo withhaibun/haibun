@@ -75,7 +75,9 @@ import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { closestComposed } from "../domains/element-shapes.js";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
 import { consumeColumnPane, relabelColumnPane, type TColumnPane } from "../controllers/column-pane-context.js";
-import { ariaBindings, fieldLabel } from "../../domains/aria.js";
+import { ariaBindings, controlAria, fieldLabel } from "../../domains/aria.js";
+import { accessibleAttributes } from "./accessible-attributes.js";
+import type { DirectiveResult } from "lit/directive.js";
 import { indexAfterKey } from "../derivations/item-steps.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 
@@ -254,6 +256,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		const parsed = schema.safeParse(products);
 		if (parsed.success) return parsed.data;
 		throw new Error(`<${this.tagName.toLowerCase()}> refuses the products its host gave:\n${z.prettifyError(parsed.error)}`);
+	}
+
+	/** The accessible attributes of the control that sets the state field `field`, which its schema states on a control
+	 *  (`ariaOnControl(part)`): its label from the field's description and its state from the element's. */
+	protected controlOf<K extends keyof z.infer<T> & string>(field: K): DirectiveResult {
+		return accessibleAttributes(controlAria(this._schema.shape[field], this.state[field]));
 	}
 
 	/** The segmented choice of the state field `field` among `options`, labelled by the field's description in the element's schema,

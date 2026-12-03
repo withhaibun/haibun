@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { aria, ariaBindings, fieldLabel } from "./aria.js";
+import { aria, ariaBindings, ariaOnControl, controlAria, fieldLabel } from "./aria.js";
 
 describe("the accessible parts a state schema states", () => {
 	it("binds each field that states a part to its ARIA attribute, and leaves a field without one", () => {
@@ -18,5 +18,12 @@ describe("the accessible parts a state schema states", () => {
 	it("labels a field's control with the field's description, and refuses a field without one", () => {
 		expect(fieldLabel(z.enum(["a", "b"]).describe("Theme"))).toBe("Theme");
 		expect(() => fieldLabel(z.enum(["a", "b"]))).toThrow();
+	});
+
+	it("leaves a field that states its part on a control off the element, and gives the control its label and state", () => {
+		const solo = z.boolean().describe("Solo").meta(ariaOnControl("pressed"));
+		expect(ariaBindings(z.object({ solo }).shape)).toEqual([]);
+		expect(controlAria(solo, true)).toEqual({ "aria-label": "Solo", "aria-pressed": "true" });
+		expect(() => controlAria(z.boolean().describe("Open").meta(aria("expanded")), true), "a field stated on the element isn't a control's").toThrow();
 	});
 });

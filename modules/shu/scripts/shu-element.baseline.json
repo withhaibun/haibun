@@ -86,9 +86,6 @@
 	"modules/shu/src/page/graph/components/shu-chip-group.ts": {
 		"writes an accessible attribute by hand": 1
 	},
-	"modules/shu/src/page/graph/components/shu-graph-filter.ts": {
-		"writes an accessible attribute by hand": 1
-	},
 	"modules/shu/src/page/graph/components/shu-graph-source.ts": {
 		"writes an accessible attribute by hand": 3
 	}

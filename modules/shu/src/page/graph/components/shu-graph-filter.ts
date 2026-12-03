@@ -17,6 +17,7 @@
  */
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
+import { ariaOnControl } from "../../../domains/aria.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { consumeGraphScope, heldGraphScope } from "../controllers/graph-scope.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
@@ -64,6 +65,9 @@ const StateSchema = z.object({
 	recency: z.string(),
 	recencyScope: AccessScopeSchema,
 	showControls: z.boolean(),
+	// Transient UI for the 1️⃣ tool: while it waits, the next chip press, a type or a property, shows ONLY that one instead of
+	// toggling it. One press's state, not a durable choice, so it is kept off persistFields.
+	soloWaiting: z.boolean().describe("Solo: press this, then a type or property chip, to show only that one").meta(ariaOnControl("pressed")),
 });
 
 /** The filter's state before a reader chooses: every type and predicate follows its default, at the default sample limit (CA4D7). */
@@ -74,6 +78,7 @@ const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = {
 	recency: RECENCY_ALL,
 	recencyScope: ACCESS_SCOPE.both,
 	showControls: false,
+	soloWaiting: false,
 };
 
 export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
@@ -134,9 +139,6 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	private knownClusters = new Map<string, TCluster>();
 	private quads: TQuad[] = [];
 	private activeAccessKeys: ReadonlySet<string> | null = null;
-	// Transient UI for the 1️⃣ tool: while it waits, the next chip press, a type or a property, shows ONLY that one
-	// instead of toggling it. One press's state, not a durable choice, so it is kept off persistFields.
-	private soloWaiting = false;
 
 	constructor() {
 		// persistFields restores overrides/perTypeLimit on connect; the initial state holds until then.
@@ -221,7 +223,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	}
 
 	private onPredicateToggle = (predicate: string, checked: boolean): void => {
-		if (this.soloWaiting) {
+		if (this.state.soloWaiting) {
 			this.endSoloWait();
 			this.setVisiblePredicates([predicate]); // show only this predicate's edges: the same gesture a type takes
 			return;
@@ -231,9 +233,8 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 
 	/** The tool acts once: it stops waiting as it acts, so the next chip press is an ordinary tick. */
 	private endSoloWait(): void {
-		this.soloWaiting = false;
+		this.setState({ soloWaiting: false });
 		this.toggleAttribute("data-solo-waiting", false);
-		this.requestUpdate();
 	}
 
 	/** Show ONLY these predicates' edges: every other predicate in the data is hidden. The solo tool's action on a
@@ -296,10 +297,10 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 
 	/** The "solo" tool: press it, then a type or property chip, and only that one shows (the rest hide). */
 	private toggleSolo = (): void => {
-		this.soloWaiting = !this.soloWaiting;
+		const soloWaiting = !this.state.soloWaiting;
+		this.setState({ soloWaiting });
 		// The waiting cue covers every chip group in the row, so it rides the host rather than one group's row.
-		this.toggleAttribute("data-solo-waiting", this.soloWaiting);
-		this.requestUpdate();
+		this.toggleAttribute("data-solo-waiting", soloWaiting);
 	};
 
 	render(): TemplateResult {
@@ -339,7 +340,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		);
 		return this.rows([
 			html`<shu-chip-group name="types" .chips=${clusters.filter((c) => !isSchemaType(c.type)).map(typeChip)} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview}></shu-chip-group>
-				<button type="button" class="solo" data-testid=${FILTER_IDS.SOLO} aria-pressed=${this.soloWaiting} title="solo: press this, then a type or property chip, to show only that one" @click=${this.toggleSolo}>1️⃣</button>`,
+				<button type="button" class="solo" data-testid=${FILTER_IDS.SOLO} ${this.controlOf("soloWaiting")} @click=${this.toggleSolo}>1️⃣</button>`,
 			html`<shu-chip-group name="properties" .chips=${predicateChips} .onToggle=${this.onPredicateToggle}></shu-chip-group>`,
 			html`<shu-field label="classes &amp; predicates" trailing>
 					<input type="checkbox" data-testid=${FILTER_IDS.SCHEMA} .checked=${schemaShown} @change=${this.onSchemaToggle} />
@@ -377,7 +378,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	/** A type chip through the shared group element: the solo tool intercepts the toggle exactly as it intercepted a
 	 *  chip click, so the 1-tool works the same through the reusable chips. */
 	private onChipToggle = (type: string, checked: boolean): void => {
-		if (this.soloWaiting) {
+		if (this.state.soloWaiting) {
 			this.endSoloWait();
 			this.setVisibleTypes([type]); // show only this type, via the same change path a legend click takes
 			return;
