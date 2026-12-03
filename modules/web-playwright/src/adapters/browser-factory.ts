@@ -4,6 +4,8 @@
  * opened, and a connected browser's own context and the page tab 0 adopts from it stay its owner's.
  */
 import { chromium, devices, firefox, webkit, type Browser, type BrowserContext, type BrowserType, type LaunchOptions, type Page } from "playwright";
+import { egress } from "@haibun/core/lib/adapters/egress-gate.js";
+import { endpointAt } from "@haibun/core/lib/domains/egress.js";
 import type { TBrowserLog, TBrowserOptions, TBrowserPages, THolding, TPageObserver } from "../ports.js";
 import { observePage } from "./page-events.js";
 import { launchRendering, type TLaunched } from "./rendering.js";
@@ -22,6 +24,8 @@ const VIEWPORT = { width: 1280, height: 1024 };
 const ADOPTED_TAB = 0;
 
 /** A connected browser by name: the one at its endpoint, or the one attached through the relay. */
+/** Connects to the browser at a CDP endpoint, through the exit for that endpoint's host and port. */
+const overCdp = (endpoint: string): Promise<Browser> => egress(endpointAt(endpoint, "a browser's CDP endpoint"), () => chromium.connectOverCDP(endpoint));
 const cdpName = (cdp: NonNullable<TBrowserOptions["cdp"]>): string => (typeof cdp === "string" ? `the browser at ${cdp}` : "the attached browser");
 /** The name a browser is held by: the browser it connects to, or the type it launches. */
 /** The name a browser is held by: a connected browser's address, or a launched browser's type and its launch, so a factory with another
@@ -65,8 +69,9 @@ export class BrowserFactory implements TBrowserPages {
 			cdp === undefined
 				? await launched(this.#options.browserType, launch, (args) => BROWSERS[this.#options.browserType].launch({ ...launch, args }))
 				: typeof cdp === "string"
-					? await chromium.connectOverCDP(cdp)
-					: await chromium.connectOverCDP(cdp());
+					? await overCdp(cdp)
+					: // A transport the caller holds carries the protocol in this process, so it doesn't open a connection.
+						await chromium.connectOverCDP(cdp());
 		browser.on("disconnected", () => {
 			BrowserFactory.#browsers.delete(key);
 			this.#drop();

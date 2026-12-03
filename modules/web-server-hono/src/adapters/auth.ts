@@ -2,6 +2,7 @@
  * HTTP sign-in at a server: Hono's basic and bearer middleware, which other packages mount as
  * `@haibun/web-server-hono/auth.js`, and the check that an address refuses a visitor that doesn't sign in.
  */
+import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import type { TUnsignedRequest } from "../ports.js";
 
 export { basicAuth } from "hono/basic-auth";
@@ -11,7 +12,7 @@ export { bearerAuth } from "hono/bearer-auth";
 const ASKS_TO_SIGN_IN = 401;
 
 /** Sends a request without a sign-in, and doesn't follow a redirect, so the address's own response is read. */
-export const unsignedRequest: TUnsignedRequest = (address) => fetch(address, { redirect: "manual" });
+export const unsignedRequest: TUnsignedRequest = (address) => endpointFetch(address, "the address a sign-in check states")(address, { redirect: "manual" });
 
 /**
  * Why `address` doesn't require a visitor to sign in, or undefined where it does: a request without a sign-in

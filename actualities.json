@@ -266,15 +266,15 @@
 			"actuality": {
 				"text": "AGENTS.md",
 				"status": "passed",
-				"tookMs": 4100,
+				"tookMs": 3900,
 				"digest": {
 					"AGENTS.md": "b5ea151fbdeb70c3cfb9abd4fb4f42fd51f41ac9215dea9f728238ab8a021c33",
-					"modules/core/src": "4e1413aa7a74591bf17d95c244003f6250bcfdbe6a85ffce1ccf16c2ee43fb04",
+					"modules/core/src": "9121eddcbe9c59d1dbc2dfabf64d663589ba3f71ec2cf0a6ed9088ccc88b50d8",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "e04c74dfd58496d5d0561d7677a3637d3f61ab4d0df154d84364e841f8e54284",
+					"modules/web-playwright/src": "18dd7038e17c47594677b743f52ec4093f687f27c993c0afd2c46b08a826dfd4",
 					"modules/web-server-hono/src": "ba2703537d98a90dff4b4581c4252f13d5332d27c083c48721716e641f647363"
 				}
 			},
@@ -282,7 +282,7 @@
 				"/AGENTS.md": {
 					"text": "/AGENTS",
 					"status": "passed",
-					"tookMs": 4000,
+					"tookMs": 3800,
 					"steps": 392
 				}
 			}

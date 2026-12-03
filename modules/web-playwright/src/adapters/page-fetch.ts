@@ -2,6 +2,7 @@
 import { JsonResponseSchema, type TCapturedResponse, type TJsonResponse } from "../domains/web-playwright.js";
 import type { TPageFetch } from "../ports.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 
 /** Whether a response's media type names text or JSON, rather than binary bytes. */
 function isTextMediaType(mediaType: string): boolean {
@@ -27,7 +28,7 @@ export const fetchInPage: TPageFetch = async (request) => {
 	const { endpoint, method, headers, postData } = request;
 	const requestHeaders = hasAcceptHeader(headers) ? headers : { accept: "*/*", ...headers };
 	try {
-		const response = await fetch(endpoint, {
+		const response = await endpointFetch(endpoint, "the endpoint a request step states")(endpoint, {
 			method: method.toUpperCase(),
 			headers: requestHeaders,
 			...(postData === undefined ? {} : { body: postData }),

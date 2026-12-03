@@ -7,6 +7,8 @@
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
+import { egress } from "@haibun/core/lib/adapters/egress-gate.js";
+import { endpointAt } from "@haibun/core/lib/domains/egress.js";
 import { heldExchange, heldExchanges, RELAY_BODY_BYTES, type TRelayedExchange } from "../domains/relay.js";
 
 /** The event a stream raises as it fails. */
@@ -55,6 +57,7 @@ export function decodedBody(body: Buffer, headers: Record<string, string>): stri
 /** Starts a relay on `port` of the loopback address in front of `target`, an origin. */
 export async function startRecordingRelay(port: number, target: string): Promise<TRecordingRelay> {
 	const forward = new URL(target);
+	const forwardedTo = endpointAt(forward, "the origin a recording relay stands before");
 	let exchanges: TRelayedExchange[] = [];
 	let relayed = 0;
 	const server: Server = createServer((incoming, outgoing) => {
@@ -64,7 +67,7 @@ export async function startRecordingRelay(port: number, target: string): Promise
 			const { method, url: path } = incoming;
 			if (method === undefined || path === undefined) throw new Error("the request is refused: an HTTP request states its method and its path");
 			const answered = await new Promise<IncomingMessage>((resolve, reject) => {
-				const sent = request({ host: forward.hostname, port: forward.port, method, path, headers: incoming.headers }, resolve);
+				const sent = egress(forwardedTo, () => request({ host: forward.hostname, port: forward.port, method, path, headers: incoming.headers }, resolve));
 				sent.on(ERROR_EVENT, reject);
 				sent.end(requestBody);
 			});

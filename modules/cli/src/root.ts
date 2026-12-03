@@ -3,7 +3,7 @@
  * through and the hosts it calls, and the sign-ins this process holds for the sites of the instances it starts, which every call it makes to such a
  * site carries.
  */
-import { processFetch } from "@haibun/core/lib/transport/adapters/process-fetch.js";
+import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { holdSignIn, releaseSignIn } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
@@ -44,7 +44,13 @@ export const cliPorts = (): TCliPorts => ({
 
 /** One handshake attempt with an instance, and the steps of a host. */
 const hosts: THosts = {
-	begin: (origin) => new RpcClient({ baseUrl: origin, timeoutMs: BEGIN_TIMEOUT_MS, retry: { maxAttempts: 1 }, fetchImpl: processFetch }).handshake(),
+	begin: (origin) =>
+		new RpcClient({
+			baseUrl: origin,
+			timeoutMs: BEGIN_TIMEOUT_MS,
+			retry: { maxAttempts: 1 },
+			fetchImpl: endpointFetch(origin, "the port of an instance the supervisor launched"),
+		}).handshake(),
 	steps: remoteSteps,
 };
 

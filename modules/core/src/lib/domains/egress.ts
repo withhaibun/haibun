@@ -56,6 +56,8 @@ export const holdsItsContent = (address: string | URL): boolean => CONTENT_SCHEM
 export const partyAt = (address: string | URL): TDestination => ({ kind: DESTINATION_KIND.party, ...connectionOf(address) });
 /** The destination of an address the deployment's option `option` names. */
 export const endpointAt = (address: string | URL, option: string): TDestination => ({ kind: DESTINATION_KIND.endpoint, option, ...connectionOf(address) });
+/** The destination of a host and port the deployment's option `option` names, where a client connects by them in place of an address. */
+export const endpointOn = (connection: TConnection, option: string): TDestination => ({ kind: DESTINATION_KIND.endpoint, option, ...connection });
 /** The destination of the database connection a store's address names. */
 export const storeAt = (address: string | URL): TDestination => ({ kind: DESTINATION_KIND.store, ...connectionOf(address) });
 

@@ -6,6 +6,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as z from "zod";
+import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import type { TContainers } from "../ports.js";
 import { CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 
@@ -79,7 +80,7 @@ export const dockerContainers: TContainers = {
 	},
 	// A container refuses its address's connection until it serves, which is a GET that doesn't succeed yet.
 	succeeds: async (url) => {
-		const response = await fetch(url, { signal: AbortSignal.timeout(CONTAINER_READY.everyMs) }).catch(() => undefined);
+		const response = await endpointFetch(url, "a container's ready address")(url, { signal: AbortSignal.timeout(CONTAINER_READY.everyMs) }).catch(() => undefined);
 		await response?.body?.cancel();
 		return response?.ok === true;
 	},

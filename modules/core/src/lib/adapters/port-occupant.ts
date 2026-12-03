@@ -12,6 +12,7 @@
 import * as z from "zod";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 import { localOrigin } from "../domains/local-origin.js";
+import { endpointFetch } from "../transport/adapters/endpoint-fetch.js";
 import { ACTION_BEGIN, RPC_ROUTE, rpcEnvelope } from "../transport/domains/rpc-wire.js";
 
 const ProbeResponseSchema = z.object({ hostId: z.number().optional() });
@@ -22,7 +23,7 @@ export const PROBE_TIMEOUT_MS = 1_500;
 export async function describePortOccupant(port: number, timeoutMs: number): Promise<string | undefined> {
 	let res: Response;
 	try {
-		res = await fetch(`${localOrigin(port)}${RPC_ROUTE}${encodeURIComponent(ACTION_BEGIN)}`, {
+		res = await endpointFetch(localOrigin(port), "the port a probe checks")(`${localOrigin(port)}${RPC_ROUTE}${encodeURIComponent(ACTION_BEGIN)}`, {
 			method: "POST",
 			headers: { "Content-Type": MEDIA_TYPE.json },
 			body: rpcEnvelope({ id: "port-probe", method: ACTION_BEGIN, params: {} }),

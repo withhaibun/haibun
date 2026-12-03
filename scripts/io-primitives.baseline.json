@@ -1,7 +1,6 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	"modules/cli/src/adapters/docker-containers.ts": {
-		"uses fetch": 1,
 		"uses node:child_process": 1
 	},
 	"modules/cli/src/adapters/processes.ts": {
@@ -22,10 +21,7 @@
 	"modules/core/src/lib/adapters/listed-files.ts": {
 		"uses node:child_process": 1
 	},
-	"modules/core/src/lib/adapters/port-occupant.ts": {
-		"uses fetch": 1
-	},
-	"modules/core/src/lib/transport/adapters/process-fetch.ts": {
+	"modules/core/src/lib/transport/adapters/endpoint-fetch.ts": {
 		"uses fetch": 1
 	},
 	"modules/core/src/lib/transport/adapters/rpc-call.ts": {
@@ -58,13 +54,7 @@
 	"modules/utils/src/vcapture/adapters/vcapture.ts": {
 		"uses node:child_process": 1
 	},
-	"modules/web-playwright/src/adapters/page-fetch.ts": {
-		"uses fetch": 1
-	},
 	"modules/web-playwright/src/pipelines/rest.ts": {
-		"uses fetch": 1
-	},
-	"modules/web-server-hono/src/adapters/auth.ts": {
 		"uses fetch": 1
 	},
 	"modules/web-server-hono/src/adapters/recording-relay.ts": {
