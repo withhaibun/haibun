@@ -40,6 +40,8 @@ import { unavailableState } from "./empty-state.js";
 import { actualityUnavailable } from "./actuality-states.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
 
+/** The class of a row that shows a moment of actuality: an event with blocks, which is a column item. */
+const MOMENT_CLASS = "moment";
 const DocumentColumnSchema = z.object({ level: z.enum(HAIBUN_LOG_LEVELS), showControls: z.boolean() });
 
 /** The attribute that names an artifact's address, and the element of a JSON tree, which the page's code states. */
@@ -328,6 +330,18 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 		this.cursorToRow(rawTime);
 	}
 
+	/** Enter on a focused moment scrubs to it, as a press on it does. A key in a link the moment holds stays with the link. */
+	#onMomentKey(e: KeyboardEvent, rawTime: number): void {
+		if (e.key !== "Enter" || e.composedPath()[0] !== e.currentTarget) return;
+		e.preventDefault();
+		this.cursorToRow(rawTime);
+	}
+
+	/** The drawn moments, each a column item. */
+	override items(): readonly HTMLElement[] {
+		return [...this.renderRoot.querySelectorAll<HTMLElement>(`.${MOMENT_CLASS}`)];
+	}
+
 	/** Scroll to the heading a link names, and return whether the cached part of this document has one. The heading's own name is
 	 *  the handle, stamped on its block when the page was built (headingAnchor), so a feature can link to its own scenarios. */
 	#goToHeading(anchor: string): boolean {
@@ -431,9 +445,9 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 		if (r.blocks.length === 0) return html`<div class="doc-block doc-empty" data-id=${id}></div>`;
 		const ts = Number(r.event.timestamp) || 0;
 		const t = rowTimeClass(ts, i, this.#timeline.cursor, this.#currentIdx);
-		const cls = `doc-block${t === "future" ? ` ${TIME_SYNC_CLASS.FUTURE}` : t === "current" ? ` ${TIME_SYNC_CLASS.CURRENT}` : ""}`;
+		const cls = `doc-block ${MOMENT_CLASS}${t === "future" ? ` ${TIME_SYNC_CLASS.FUTURE}` : t === "current" ? ` ${TIME_SYNC_CLASS.CURRENT}` : ""}`;
 		const rawTime = ts - this.#first;
-		return html`<div class=${cls} data-id=${id} data-testid=${SHU_TEST_IDS.TIME_CURSOR.MOMENT} @click=${(e: Event) => this.onBlockClick(e, rawTime)}>
+		return html`<div class=${cls} data-id=${id} data-testid=${SHU_TEST_IDS.TIME_CURSOR.MOMENT} tabindex="-1" @click=${(e: Event) => this.onBlockClick(e, rawTime)} @keydown=${(e: KeyboardEvent) => this.#onMomentKey(e, rawTime)}>
 			${safeHTML(joinedHtml(r.blocks.map((b) => b.html)))}
 		</div>`;
 	};

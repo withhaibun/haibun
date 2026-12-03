@@ -211,6 +211,19 @@ describe("the views of a run, over the records it wrote", () => {
 		expect(timeCursor.get(), "an earlier row: its own instant").toBe(1);
 	});
 
+	it("declares its moments as column items, and scrubs to a focused moment by Enter as a press does", async () => {
+		const doc = await open(ShuDocumentColumn);
+		const moments = doc.items();
+		expect(moments.length).toBeGreaterThan(1);
+		expect(
+			moments.every((moment) => moment.tabIndex === -1),
+			"a moment is reached through the column's one tab stop",
+		).toBe(true);
+		timeCursor.set(123);
+		itemAt(moments, 0).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+		expect(timeCursor.get(), "Enter scrubs to the moment's instant").not.toBe(123);
+	});
+
 	it("titles a feature and a scenario by the step that declared them", async () => {
 		await anActuality([
 			stepRecord(1, { id: "0.1", stepText: "Feature: A run to read", called: "Haibun.feature" }),
