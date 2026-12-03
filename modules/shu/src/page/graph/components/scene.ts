@@ -7,7 +7,7 @@ import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
 import { SITE_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { omittedOf } from "../../../derivations/graph-model.js";
-import { latestStepLabel, readsEveryStatement, statedAboutFirst } from "../derivations/summary.js";
+import { latestStepLabel, readsEveryStatement, statedAboutFirst, visibleGraphLd, type TVisibleGraphLd } from "../derivations/summary.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE, entryOf } from "../../domains/current-subject.js";
@@ -1921,25 +1921,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.cameraCtl.rotateTo(aim);
 	}
 
-	/** The visible graph as one JSON-LD node: the single representation a copy and `summarizeForContext` both use, so what a person copies and what the model reads are the same data. The members are the system's own statement projection (the shape getClusteredQuads serves and chat batching consumes), not an invented nodes/edges dialect. */
-	graphJsonLd(): Record<string, unknown> {
+	/** The visible graph as one JSON-LD node, which a copy and `summarizeForContext` both read. */
+	graphJsonLd(): TVisibleGraphLd {
 		const { nodes, edges } = this.visibleModel();
-		const hidden = new Set(this.model.hiddenGraphs);
-		const quads = this.model.visibleQuads.filter((q) => !hidden.has(q.namedGraph));
-		// `nodeCount`/`edgeCount` describe the graph the statements project (the render's own node/edge set), so a reader: a
-		// model, the clipboard, or a driver asserting expected values, has the counts without re-deriving them from the
-		// statements. `totalItems` stays the view's own member count (the statements).
-		return {
-			"@id": "view:graph",
-			name: "visible graph",
-			nodeCount: nodes.length,
-			edgeCount: edges.length,
-			totalItems: quads.length,
-			// How many records the store holds of each type the graph read, and how many the view draws: a type drawn in
-			// part, or hidden, still has every record it holds.
-			typesHeld: this.model.clusters.map((c) => ({ type: c.type, held: c.totalCount, drawn: hidden.has(c.type) ? 0 : c.sampledCount })),
-			items: quads.map(({ subject, predicate, object, namedGraph }) => ({ subject, predicate, object, namedGraph })),
-		};
+		return visibleGraphLd({ nodes: nodes.length, edges: edges.length }, this.model);
 	}
 
 	/** The JSON-LD a model reads, pretty-printed, which a copy of the graph takes. */
@@ -1951,11 +1936,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  first, and the call that reads every one. What travels and what a window holds keep what arrives first. */
 	summarizeForContext(): TLinkedData | null {
 		const whole = this.graphJsonLd();
-		const stated = whole.items as Array<{ subject: string; object: unknown }>;
 		return {
 			...whole,
 			[PAGE_TERMS.next]: readsEveryStatement({ perTypeLimit: this.model.perTypeLimit, accessLevel: appAccessLevel() }),
-			items: statedAboutFirst(stated, this.activeSubject),
+			items: statedAboutFirst(whole.items, this.activeSubject),
 		};
 	}
 }

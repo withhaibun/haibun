@@ -39,3 +39,38 @@ export function latestStepLabel(clusters: readonly TCluster[], visibleQuads: rea
 	if (label === undefined) throw new Error(`the ${SEQ_PATH_LABEL} cluster lacks a label for the subject ${latest.subject} it samples`);
 	return label;
 }
+
+/** A statement the visible graph draws, as the system's own statement projection states it. */
+type TDrawnStatement = Pick<TQuad, "subject" | "predicate" | "object" | "namedGraph">;
+
+/** The visible graph as one JSON-LD node, which a copy and a summary for a model both read, so what a person copies and what the model
+ *  reads are the same data. Its members are the statement projection that getClusteredQuads serves and a chat's batching reads. */
+export type TVisibleGraphLd = {
+	"@id": string;
+	name: string;
+	nodeCount: number;
+	edgeCount: number;
+	totalItems: number;
+	typesHeld: { type: string; held: number; drawn: number }[];
+	items: TDrawnStatement[];
+};
+
+/** Returns the visible graph of `drawn` nodes and edges as JSON-LD: the statements of each graph the view doesn't hide, the counts
+ *  of the nodes and edges they project, so a reader has them without deriving them, and how many records the store holds of each
+ *  type the graph read beside how many the view draws, since a type drawn in part, or hidden, still has every record it holds. */
+export function visibleGraphLd(
+	drawn: { nodes: number; edges: number },
+	model: { visibleQuads: readonly TQuad[]; hiddenGraphs: readonly string[]; clusters: readonly TCluster[] },
+): TVisibleGraphLd {
+	const hidden = new Set(model.hiddenGraphs);
+	const quads = model.visibleQuads.filter((q) => !hidden.has(q.namedGraph));
+	return {
+		"@id": "view:graph",
+		name: "visible graph",
+		nodeCount: drawn.nodes,
+		edgeCount: drawn.edges,
+		totalItems: quads.length,
+		typesHeld: model.clusters.map((c) => ({ type: c.type, held: c.totalCount, drawn: hidden.has(c.type) ? 0 : c.sampledCount })),
+		items: quads.map(({ subject, predicate, object, namedGraph }) => ({ subject, predicate, object, namedGraph })),
+	};
+}

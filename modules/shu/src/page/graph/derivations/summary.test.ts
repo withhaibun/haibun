@@ -4,7 +4,8 @@
  * arrives first.
  */
 import { describe, expect, it } from "vitest";
-import { readsEveryStatement, statedAboutFirst } from "./summary.js";
+import { readsEveryStatement, statedAboutFirst, visibleGraphLd } from "./summary.js";
+import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { RPC_METHOD } from "../../../domains/elements.js";
 
 const subjectAt = (at: number) => `note-${at}@bakery.test`;
@@ -33,5 +34,28 @@ describe("the call that reads every statement", () => {
 			summary: "every statement this graph draws",
 			asks: "read",
 		});
+	});
+});
+
+describe("the visible graph as JSON-LD", () => {
+	it("states the statements of each graph the view shows, the counts drawn, and each type's held and drawn records", () => {
+		const cluster = (type: string, totalCount: number, sampledCount: number): TCluster => ({
+			type,
+			totalCount,
+			sampledCount,
+			omittedCount: totalCount - sampledCount,
+			sampledSubjects: [],
+			displayLabels: {},
+		});
+		const quad = (subject: string, namedGraph: string): TQuad => ({ subject, predicate: "name", object: subject, namedGraph, timestamp: 0 });
+		const ld = visibleGraphLd(
+			{ nodes: 2, edges: 1 },
+			{ visibleQuads: [quad("m-1", "Email"), quad("p-1", "Person")], hiddenGraphs: ["Person"], clusters: [cluster("Email", 5, 1), cluster("Person", 3, 1)] },
+		);
+		expect(ld).toMatchObject({ nodeCount: 2, edgeCount: 1, totalItems: 1, items: [{ subject: "m-1", namedGraph: "Email" }] });
+		expect(ld.typesHeld, "a hidden type still holds its records").toEqual([
+			{ type: "Email", held: 5, drawn: 1 },
+			{ type: "Person", held: 3, drawn: 0 },
+		]);
 	});
 });
