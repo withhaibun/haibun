@@ -1,0 +1,42 @@
+{
+	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
+	"e2e-tests/shu-self-test/features/shu-self-test.feature.ts": {
+		"registers a test id to name a target": 9
+	},
+	"modules/shu/tests-basic-auth/features/behind-basic-auth.feature.ts": {
+		"registers a test id to name a target": 1
+	},
+	"modules/shu/tests-profile/features/a-an-actuality-to-come-back-to.feature.ts": {
+		"registers a test id to name a target": 1
+	},
+	"modules/shu/tests-profile/features/b-reading-a-cached-actuality.feature.ts": {
+		"registers a test id to name a target": 1
+	},
+	"modules/shu/tests-profile/features/c-reading-a-report.feature.ts": {
+		"registers a test id to name a target": 1
+	},
+	"modules/shu/tests-profile/features/d-two-origins.feature.ts": {
+		"registers a test id to name a target": 1
+	},
+	"modules/shu/tests-profile/features/e-deleting-an-actuality.feature.ts": {
+		"registers a test id to name a target": 3
+	},
+	"modules/shu/tests/features/address.feature.ts": {
+		"registers a test id to name a target": 1
+	},
+	"modules/shu/tests/features/monitor-serves.feature.ts": {
+		"registers a test id to name a target": 1
+	},
+	"modules/shu/tests/features/monitor.feature.ts": {
+		"registers a test id to name a target": 1
+	},
+	"modules/shu/tests/features/voice-ui.feature.ts": {
+		"registers a test id to name a target": 1
+	},
+	"modules/shu/waypoints/backgrounds/views.feature.ts": {
+		"registers a test id to name a target": 11
+	},
+	"modules/web-playwright/waypoints/backgrounds/page.feature.ts": {
+		"registers a test id to name a target": 3
+	}
+}

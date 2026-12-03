@@ -3,6 +3,9 @@ import { TExpandedFeature, TExpandedLine, TFeature, TFeatures } from "../actuali
 import type { TResolvedFeature } from "../steps/domains/stepper.js";
 import { backgroundNamesSchema } from "./domains.js";
 
+/** The extension of a feature written in TypeScript as kireji steps. */
+export const KIREJI_FEATURE_EXTENSION = ".feature.ts";
+
 /** A resolved feature as data: each step's action names its stepper and step and holds its values, without the step's
  *  definition, which holds functions and schemas. A recursive schema a step has parsed with holds a reference cycle, so
  *  a feature written with its definitions fails to serialize once a run has used that schema. */
@@ -76,7 +79,7 @@ function doIncludes(input: string, backgrounds: TFeatures) {
 
 /** The features or backgrounds of `backgrounds` named `name`, in a .feature or a .feature.ts file. */
 export function findFeatures(name: string, backgrounds: TFeatures): TFeatures {
-	return backgrounds.filter((f) => f.path.endsWith(`/${name}.feature`) || f.path.endsWith(`/${name}.feature.ts`));
+	return backgrounds.filter((f) => f.path.endsWith(`/${name}.feature`) || f.path.endsWith(`/${name}${KIREJI_FEATURE_EXTENSION}`));
 }
 
 export const featureSplit = (content: string) => content.split("\n").map((a) => a.trim());

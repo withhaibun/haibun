@@ -29,6 +29,8 @@ import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { componentPath } from "../domains/authority-types.js";
 import { proseFindings } from "./prose-baseline.js";
+import { testIdRegistrationFindings } from "./feature-targets.js";
+import { KIREJI_FEATURE_EXTENSION } from "../domains/features.js";
 import { isProseFile } from "./prose-sources.js";
 
 /** The JSON schema of `scripts/required-actions.json`. */
@@ -256,6 +258,13 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const tests = typescriptFiles(repository, rules.codeRoots).filter((file) => TEST_MODULE.test(file) && (scoped === undefined || scoped.has(file)));
 				const fix = "wait on the state the code under test exposes, or, for a test of a timer or of something that doesn't happen, state why the span is the test";
 				await expectWithinBaseline({ baselineFile: baseline("test-timer-waits"), found: testTimerWaitFindings(parsedSources(repository, tests)), testFile, fix, ...scopedOpt });
+			});
+
+			it("names a feature's targets by their concerns, apart from the test-id registrations page-test-ids.baseline.json records", { timeout: REPOSITORY_SCAN_MS }, async () => {
+				const suiteDirectories = [...new Set(rules.suite().map((config) => dirname(config)))];
+				const features = typescriptFiles(repository, suiteDirectories).filter((file) => file.endsWith(KIREJI_FEATURE_EXTENSION) && (scoped === undefined || scoped.has(file)));
+				const fix = "name the element by its concern (`prefix:name`, which its custom element's name states) in place of registering a test id";
+				await expectWithinBaseline({ baselineFile: baseline("page-test-ids"), found: testIdRegistrationFindings(repository, features), testFile, fix, ...scopedOpt });
 			});
 
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`, apart from what adapter-assertions.baseline.json records", async () => {

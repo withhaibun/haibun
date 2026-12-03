@@ -8,7 +8,7 @@ import path from "path";
 import { FEATURES_DIR, type TFeature, type TFeaturesBackgrounds } from "../domains/actuality.js";
 import type { TBase } from "../domains/world.js";
 import { BASE_WITHOUT_FEATURES, type TFeatureSource } from "../ports.js";
-import { withName } from "../../domains/features.js";
+import { KIREJI_FEATURE_EXTENSION, withName } from "../../domains/features.js";
 import { Refused } from "../../domains/util.js";
 import type { TFileSystem } from "../../adapters/workspace-lib.js";
 import type { TActionExecutor } from "../../../kireji/derivations/withAction.js";
@@ -128,7 +128,7 @@ async function recurse(
 		if (fs.statSync(here).isDirectory()) {
 			all = all.concat(await recurse(base, at, type, featureFilter, policyConfig, fs));
 		} else if (shouldProcess(here, type, featureFilter, policyConfig?.dirFilters ? { dir, dirFilters: policyConfig.dirFilters } : undefined)) {
-			if (here.endsWith(".feature.ts")) {
+			if (here.endsWith(KIREJI_FEATURE_EXTENSION)) {
 				const module = await import(path.resolve(here));
 				type TKirejiContent = Parameters<typeof toBdd>[0];
 				let kirejiContent: TKirejiContent | undefined;
@@ -170,7 +170,7 @@ async function recurse(
 }
 
 export function shouldProcess(file: string, type: undefined | string, featureFilter: string[] | undefined, filtered?: { dir: string; dirFilters: TDirFilter[] }) {
-	const iskireji = file.endsWith(".feature.ts");
+	const iskireji = file.endsWith(KIREJI_FEATURE_EXTENSION);
 	// For kireji files, always process regardless of type
 	// For .feature files, check if type matches or is undefined
 	// Note: both 'feature' and 'background' types use .feature extension
