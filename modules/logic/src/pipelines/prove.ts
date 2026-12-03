@@ -13,6 +13,7 @@ import { ClaimWitnessSchema, DisjointnessWitnessSchema } from "@haibun/core/lib/
 import type { DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { dispatchStep, nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { resumingCall, runNested } from "@haibun/core/lib/domains/capability-context.js";
+import { isRead } from "@haibun/core/lib/domains/actions.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -33,6 +34,7 @@ import {
 	APPLY_MODE,
 	CALL_OUTCOME,
 	DIFFERENT_BUILDS,
+	CALL_TERM,
 	EFFECT,
 	type TProofState,
 	contextPaths,
@@ -151,7 +153,7 @@ class Proof {
 	async termOf(step: TFeatureStep): Promise<string> {
 		const declared = step.action.step;
 		const { reading } = declared;
-		if (reading === undefined) return `call(${this.add({ step })})`;
+		if (reading === undefined) return `${isRead(declared) ? CALL_TERM.read : CALL_TERM.call}(${this.add({ step })})`;
 		if (reading === READING.apply) {
 			const { rule } = declared;
 			if (rule === undefined) throw new Error(`\`${step.in}\` doesn't match a waypoint's head. State a line that matches one, or ensure the waypoint by its head.`);

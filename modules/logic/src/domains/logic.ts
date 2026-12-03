@@ -39,6 +39,9 @@ export const contextPaths = (bindings: readonly TBinding[]): number[][] => bindi
 
 /** The effects a proof requests, by kind. */
 export const EFFECT = { call: "call", open: "open", close: "close", members: "members", waypoint: "waypoint", wait: "wait" } as const;
+/** The functor of a term that calls a step: `read` where the step declares itself a read, which a conjunction still proves after a
+ *  statement that is unknown, and `call` otherwise. */
+export const CALL_TERM = { call: EFFECT.call, read: "read" } as const;
 /** The remedy where a proof reaches a request or a result the TypeScript prover doesn't hold, which a step program from another
  *  build of haibun makes. */
 export const DIFFERENT_BUILDS = "The step program and the TypeScript prover are from different builds; run `npm run build` in haibun.";

@@ -3,8 +3,70 @@
  * lines are held apart, so they interleave at each effect.
  */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import { CALL_OUTCOME, EFFECT } from "../domains/logic.js";
+import type { TLogicEngine } from "../ports.js";
 import { startSwipl } from "./swipl.js";
+
+const { passed, failed, refused } = CALL_OUTCOME;
+/** The outcome of each effect a case doesn't state by position. */
+const EFFECTS: Record<string, string> = { [EFFECT.open]: "opened", [EFFECT.close]: "closed", [EFFECT.members]: "rows([a, b])" };
+/** A waypoint effect's outcome with a verdict that only a waypoint's proof returns. */
+const CONTRADICTED = `proved(${VERDICT.contradiction}, [])`;
+
+/** Proves a term with the outcome each position states, and returns its verdict and the position of each call it performed. */
+function verdictOf(engine: TLogicEngine, term: string, outcomes: Record<string, string>): { verdict: TVerdict; called: string[] } {
+	const called: string[] = [];
+	let outcome = engine.prove("verdicts", term);
+	while ("need" in outcome) {
+		const at = outcome.path.join(".");
+		if (outcome.need === EFFECT.call) called.push(at);
+		const performed = outcome.need === EFFECT.call || outcome.need === EFFECT.waypoint ? outcomes[at] : EFFECTS[outcome.need];
+		if (performed === undefined) throw new Error(`the test doesn't state the outcome of ${outcome.need} at ${at}`);
+		outcome = engine.resume("verdicts", performed);
+	}
+	engine.forget("verdicts");
+	return { verdict: outcome.verdict, called };
+}
+
+/** A term, the outcome of each call or waypoint by position, the verdict of its proof, and the positions of the calls performed. */
+const VERDICTS: [string, string, Record<string, string>, TVerdict, string[]][] = [
+	["an implication whose condition is refuted holds", "where(n1, [call(n2)], [call(n3)])", { "1": failed }, VERDICT.proved, ["1"]],
+	["an implication whose condition is unknown is unknown", "where(n1, [call(n2)], [call(n3)])", { "1": refused }, VERDICT.unknown, ["1"]],
+	["an implication whose condition is a contradiction is one", "where(n1, [apply(n2)], [call(n3)])", { "1": CONTRADICTED }, VERDICT.contradiction, []],
+	["a repetition whose condition is refuted holds", "whenever(n1, [call(n2)], [call(n3)])", { "1": failed }, VERDICT.proved, ["1"]],
+	["a repetition whose condition is unknown is unknown", "whenever(n1, [call(n2)], [call(n3)])", { "1": refused }, VERDICT.unknown, ["1"]],
+	["a repetition whose condition is a contradiction is one", "whenever(n1, [apply(n2)], [call(n3)])", { "1": CONTRADICTED }, VERDICT.contradiction, []],
+	["a disjunction keeps unknown ahead of a later refuted", "any_of(n1, [[call(n2)], [call(n3)]])", { "1": refused, "2": failed }, VERDICT.unknown, ["1", "2"]],
+	["a disjunction keeps unknown ahead of an earlier refuted", "any_of(n1, [[call(n2)], [call(n3)]])", { "1": failed, "2": refused }, VERDICT.unknown, ["1", "2"]],
+	["a disjunction keeps a contradiction ahead of a later unknown", "any_of(n1, [[apply(n2)], [call(n3)]])", { "1": CONTRADICTED, "2": refused }, VERDICT.contradiction, ["2"]],
+	["a disjunction keeps a contradiction ahead of an earlier unknown", "any_of(n1, [[call(n2)], [apply(n3)]])", { "1": refused, "2": CONTRADICTED }, VERDICT.contradiction, ["1"]],
+	["a disjunction keeps a contradiction ahead of a later refuted", "any_of(n1, [[apply(n2)], [call(n3)]])", { "1": CONTRADICTED, "2": failed }, VERDICT.contradiction, ["2"]],
+	["a disjunction keeps a contradiction ahead of an earlier refuted", "any_of(n1, [[call(n2)], [apply(n3)]])", { "1": failed, "2": CONTRADICTED }, VERDICT.contradiction, ["1"]],
+	["a search keeps unknown ahead of a later refuted", "some(n1, [call(n2)])", { "1": refused, "2": failed }, VERDICT.unknown, ["1", "2"]],
+	["a search keeps a contradiction ahead of a later unknown", "some(n1, [apply(n2)])", { "1": CONTRADICTED, "2": `proved(${VERDICT.unknown}, [])` }, VERDICT.contradiction, []],
+	["a search keeps a contradiction ahead of an earlier refuted", "some(n1, [apply(n2)])", { "1": `proved(${VERDICT.refuted}, [])`, "2": CONTRADICTED }, VERDICT.contradiction, []],
+	["a conjunction proves a read after an unknown, and a refuted read refutes it", "all([call(n1), read(n2)])", { "1": refused, "2": failed }, VERDICT.refuted, ["1", "2"]],
+	["a conjunction stays unknown where each read after an unknown is proved", "all([call(n1), read(n2)])", { "1": refused, "2": passed }, VERDICT.unknown, ["1", "2"]],
+	["a conjunction doesn't run an action after an unknown", "all([call(n1), call(n2), read(n3)])", { "1": refused }, VERDICT.unknown, ["1"]],
+	["a conjunction ends at the first action after an unknown", "all([read(n1), read(n2), call(n3), read(n4)])", { "1": refused, "2": passed }, VERDICT.unknown, ["1", "2"]],
+	["a conjunction proves a reading over reads after an unknown", "all([call(n1), not(n2, [read(n3)])])", { "1": refused, "2.1": passed }, VERDICT.refuted, ["1", "2.1"]],
+	["a conjunction doesn't prove a reading over an action after an unknown", "all([call(n1), not(n2, [call(n3)])])", { "1": refused }, VERDICT.unknown, ["1"]],
+	["a conjunction doesn't wait after an unknown", "all([call(n1), until(n2, [read(n3)])])", { "1": refused }, VERDICT.unknown, ["1"]],
+	["a conjunction stops at its first refuted statement", "all([read(n1), read(n2)])", { "1": failed }, VERDICT.refuted, ["1"]],
+];
+
+describe("the engine's verdicts", () => {
+	let engine: TLogicEngine;
+	beforeAll(async () => {
+		engine = await startSwipl();
+	});
+
+	it.each(VERDICTS)("%s", (_, term, outcomes, verdict, called) => {
+		expect(verdictOf(engine, term, outcomes)).toEqual({ verdict, called });
+	});
+});
 
 describe("the engine's program", () => {
 	it("doesn't negate with a bare \\+, since negation reads only the results of its line through naf/2", () => {

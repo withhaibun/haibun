@@ -54,15 +54,25 @@ naf(refuted, proved).
 naf(unknown, unknown).
 naf(contradiction, contradiction).
 
-% worse(+Held, +Found, -Kept): a disjunction or a search without a proof is unknown where any part is unknown.
-worse(unknown, _, unknown) :- !.
-worse(_, unknown, unknown) :- !.
-worse(W, _, W).
+% worse(+Held, +HeldWhy, +Found, +FoundWhy, -Kept, -KeptWhy): the verdict of a disjunction or a search without a proof, and the
+% part that determined it. A contradiction is kept ahead of unknown, and unknown ahead of refuted, whatever their order; of two
+% parts with one verdict, the later is kept.
+alternative_rank(refuted, 1).
+alternative_rank(unknown, 2).
+alternative_rank(contradiction, 3).
+worse(H, HW, F, FW, K, KW) :- alternative_rank(H, RH), alternative_rank(F, RF), ( RF >= RH -> K = F, KW = FW ; K = H, KW = HW ).
+
+% reads(+Term): a term that only reads, which a conjunction still proves after a statement that is unknown: a call of a step that
+% declares itself a read, or a reading over such statements. until waits between its proofs, so it isn't one.
+reads(read(_)) :- !.
+reads(Xs) :- is_list(Xs), !, maplist(reads, Xs).
+reads(Term) :- Term =.. [F, _, X | Xs], F \== until, reads([X|Xs]).
 
 % ev(+Top, +Group, +Term, +Path, +Bindings, +Ancestors, +Depth, -Verdict): Group names the part of its parent's reading the
 % term is proved in, which the N3 export reads.
 % all(Xs): the statements a step states, proved in order under the step's own record, which is open while its action runs.
 ev(T, G, all(Xs), P, B, A, D, V) :- !, conj(T, G, Xs, P-c(0), B, A, D, V, _).
+ev(T, G, read(N), P, B, A, D, V) :- !, ev(T, G, call(N), P, B, A, D, V).
 ev(T, G, call(N), P, B, _, _, V) :- !, effect(call, P, call(N, B), O), outcome_verdict(O, V), assertz(part(T, P, G, call(V))).
 ev(T, G, apply(M), P, B, A, _, V) :- !, ( memberchk(proving, A) -> Mode = prove ; Mode = run ), waypoint(T, Mode, M, P, B, V), assertz(part(T, P, G, node(apply, V))).
 ev(T, G, Term, P, B, A, D, V) :-
@@ -79,17 +89,34 @@ ev(T, G, Term, P, B, A, D, V) :-
 % part that determined it or the reason the engine states.
 close(P, N, V, Why0) :- ( V == proved -> Why = none ; Why = Why0 ), effect(close, P, close(N, V, Why), _).
 
-% conj(+Top, +Group, +Statements, +Parent, +Bindings, +Ancestors, +Depth, -Verdict, -Why): Why is the position of the first
-% statement that isn't proved. A reading reads its node as Parent, Path-Counter.
+% conj(+Top, +Group, +Statements, +Parent, +Bindings, +Ancestors, +Depth, -Verdict, -Why): Why is the position of the
+% statement that determined a verdict other than proved. A reading reads its node as Parent, Path-Counter.
 conj(_, _, [], _, _, _, _, proved, none).
 conj(T, G, [X|Xs], P, B, A, D, V, Why) :-
     child(P, C), ev(T, G, X, C, B, A, D, V0),
-    ( V0 == proved -> conj(T, G, Xs, P, B, A, D, V, Why) ; V = V0, Why = C ).
+    (   V0 == proved -> conj(T, G, Xs, P, B, A, D, V, Why)
+    ;   V0 == unknown -> past_unknown(T, G, Xs, P, B, A, D, C, V, Why)
+    ;   V = V0, Why = C
+    ).
+
+% past_unknown(..., +Unknown, -Verdict, -Why): the statements after one that is unknown, at position Unknown. Each that only
+% reads is still proved, and the first that is refuted or a contradiction determines the verdict, since the conjunction doesn't
+% hold whatever the unknown statement's verdict. The first statement that isn't a read ends the proof, so no action runs after
+% an unknown, and the verdict stays unknown.
+past_unknown(T, G, [X|Xs], P, B, A, D, U, V, Why) :-
+    reads(X), !, child(P, C), ev(T, G, X, C, B, A, D, V0),
+    ( memberchk(V0, [refuted, contradiction]) -> V = V0, Why = C ; past_unknown(T, G, Xs, P, B, A, D, U, V, Why) ).
+past_unknown(_, _, _, _, _, _, _, U, unknown, U).
 
 reading(not, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, A, D, V0, Why), naf(V0, V).
 reading(where, _, [Cs, Xs], T, P, B, A, D, V, Why) :-
-    conj(T, condition(1), Cs, P, B, A, D, VC, _),
-    ( VC == proved -> conj(T, action(1), Xs, P, B, A, D, V, Why) ; V = proved ).
+    conj(T, condition(1), Cs, P, B, A, D, VC, WC),
+    ( VC == proved -> conj(T, action(1), Xs, P, B, A, D, V, Why) ; unheld(VC, WC, V, Why) ).
+% unheld(+ConditionVerdict, +ConditionWhy, -Verdict, -Why): the verdict of an implication or a repetition whose condition isn't
+% proved. It holds where the condition is refuted, and takes the condition's verdict where that is unknown or a contradiction.
+unheld(refuted, _, proved, none) :- !.
+unheld(VC, WC, VC, WC).
+
 reading(any_of, _, [Alternatives], T, P, B, A, D, V, Why) :- any(T, Alternatives, P, B, A, D, refuted, none, V, Why).
 reading(all_of, _, [Statements], T, P, B, A, D, V, Why) :- each(T, Statements, P, B, A, D, V, Why).
 reading(maybe, _, [Xs], T, P, B, A, D, proved, none) :- conj(T, all, Xs, P, B, A, D, _, _).
@@ -111,9 +138,9 @@ reading(ensure, _, [[apply(M)]], T, P, B, _, _, V, C) :- !, child(P, C), waypoin
 reading(ensure, _, [_], _, _, _, _, _, refuted, not_waypoint).
 
 any(_, [], _, _, _, _, W, Why, W, Why).
-any(T, [Xs|Rest], P, B, A, D, W, _, V, Why) :-
+any(T, [Xs|Rest], P, B, A, D, W, WW, V, Why) :-
     conj(T, all, Xs, P, B, A, D, V0, W0),
-    ( V0 == proved -> V = proved, Why = none ; worse(W, V0, W1), any(T, Rest, P, B, A, D, W1, W0, V, Why) ).
+    ( V0 == proved -> V = proved, Why = none ; worse(W, WW, V0, W0, W1, WW1), any(T, Rest, P, B, A, D, W1, WW1, V, Why) ).
 
 % each: the conjunction of `all of`, each statement proved in order; the first that isn't proved determines the verdict.
 each(_, [], _, _, _, _, proved, none).
@@ -125,23 +152,23 @@ each(T, [Xs|Rest], P, B, A, D, V, Why) :-
 members(N, P-_, B, Found) :- effect(members, P, members(N, B), Found).
 
 exists(_, _, [], _, _, _, _, _, W, Why, W, Why).
-exists(T, N, [M|Ms], Xs, P, B, A, D, W, _, V, Why) :-
+exists(T, N, [M|Ms], Xs, P, B, A, D, W, WW, V, Why) :-
     conj(T, all, Xs, P, [N-M|B], A, D, V0, W0),
-    ( V0 == proved -> V = proved, Why = none ; worse(W, V0, W1), exists(T, N, Ms, Xs, P, B, A, D, W1, W0, V, Why) ).
+    ( V0 == proved -> V = proved, Why = none ; worse(W, WW, V0, W0, W1, WW1), exists(T, N, Ms, Xs, P, B, A, D, W1, WW1, V, Why) ).
 
 for_all(_, _, [], _, _, _, _, _, proved, none).
 for_all(T, N, [M|Ms], Xs, P, B, A, D, V, Why) :-
     conj(T, all, Xs, P, [N-M|B], A, D, V0, W0),
     ( V0 == proved -> for_all(T, N, Ms, Xs, P, B, A, D, V, Why) ; V = V0, Why = W0 ).
 
-% whenever: repeat the action while the condition holds, within the bound.
+% whenever: repeat the action while the condition is proved, within the bound.
 repeat_while(_, _, _, _, _, _, _, K, unknown, depth(Max)) :- max_depth(Max), K > Max, !.
 repeat_while(T, Cs, Xs, P, B, A, D, K, V, Why) :-
-    conj(T, condition(K), Cs, P, B, A, D, VC, _),
+    conj(T, condition(K), Cs, P, B, A, D, VC, WC),
     (   VC == proved ->
         conj(T, action(K), Xs, P, B, A, D, VX, WX),
         ( VX == proved -> K1 is K + 1, repeat_while(T, Cs, Xs, P, B, A, D, K1, V, Why) ; V = VX, Why = WX )
-    ;   V = proved, Why = none
+    ;   unheld(VC, WC, V, Why)
     ).
 
 % until: prove the statements again after each wait, until they hold or the wait reports the deadline passed.
