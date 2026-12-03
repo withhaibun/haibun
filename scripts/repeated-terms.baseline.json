@@ -463,7 +463,7 @@
 		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/graph/components/scene.ts": {
-		"writes a term more than once in place of a constant": 18
+		"writes a term more than once in place of a constant": 17
 	},
 	"modules/shu/src/page/graph/components/shu-class-browser.ts": {
 		"writes a term more than once in place of a constant": 14

@@ -20,7 +20,6 @@ import { FULL_BURN, BREATH_MS } from "../derivations/highlight.js";
 import { typeAvatar } from "../derivations/type-avatar.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { PAGE_TERMS, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
-import { isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { type GroupKeyMode, groupKeyOf, groupTitles } from "../derivations/grouping.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
@@ -41,7 +40,7 @@ import { RenderContext } from "./render-context.js";
 import { SceneController } from "../controllers/scene-controller.js";
 import { type RenderType, type TViewForces, buildRenderTypeRegistry } from "./render-type.js";
 import { type ViewType, FRAME, VIEW, isLaneView, viewChangeRebuildsNodes } from "../domains/views.js";
-import { SCHEMA_TERM, holdsSchema, isSchemaType, schemaHoverText, schemaTermOf, schemaTypes } from "../../../derivations/ontology-projection.js";
+import { holdsSchema, isSchemaType, schemaHoverText, schemaTypes } from "../../../derivations/ontology-projection.js";
 import {
 	actorTypesFor,
 	fromActorEdgeLabels,
@@ -78,6 +77,7 @@ import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { PaneOpenSchema, addsToSelection, type DesiredPane, type TPaneOpen } from "../../derivations/pane-kinds.js";
 import { drawCompass } from "./compass.js";
 import { INITIAL_PALETTE, scenePalette, type TScenePalette } from "./scene-theme.js";
+import { nodeOpens } from "../derivations/node-pane.js";
 
 /**
  * shu-graph-scene: the A-Frame / ForceGraphVR rendering surface, extracted from shu-polymorphic-graph-view so the scene is
@@ -1782,42 +1782,33 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	private onNodeClick(n: FGNode, e?: MouseEvent): void {
-		if (n.isCluster) {
-			this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.CLUSTER_EXPAND, { detail: { type: n.type }, bubbles: true, composed: true }));
+		const opens = nodeOpens(n, this.model.quads);
+		if ("cluster" in opens) {
+			this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.CLUSTER_EXPAND, { detail: { type: opens.cluster }, bubbles: true, composed: true }));
 			return;
 		}
-		// In the ontology view a node IS a schema term, not an individual. A Class opens its own type column (its CLASS
-		// view: description, schema graph, individuals), the same navigation a #Type reference / a graph Class-click uses,
-		// so exploring the schema stays in the schema rather than dropping into a list of instances. A Property opens the
-		// windowed instances of a type that declares it, sorted by it (zero instances → a pane doesn't open).
-		const term = schemaTermOf(n.type);
-		if (term === SCHEMA_TERM.class) {
-			this.openPane({ paneType: "type", persistedAs: n.id }, e);
-			return;
+		if ("nothing" in opens) return;
+		if (opens.individual) {
+			// Opening a node hands the view to the user: from here the camera is theirs, exactly as after a zoom/pan/orbit.
+			// The load-time auto-fit ends so that selecting/focusing a node, which re-pools link colours and can nudge the
+			// layout: never re-frames under them ("the graph re-zoomed when I clicked a node"). A cluster-expand is excluded
+			// above: it streams in new nodes, which SHOULD still auto-frame.
+			this.cameraCtl.camera.takeControl();
+			// Pin the clicked node NOW, at its click-time position. Selection (and its pin) only comes back after the column's
+			// async load, if anything reheats the engine in that gap, an unpinned node would drift and then be pinned at the
+			// moved spot. Locking it here keeps the user's reference point exactly where they clicked. setSelectedSubject owns
+			// the release (it unpins the previous selection); a fresh feed/relayout clears all pins as before.
+			if (n.x !== undefined && n.y !== undefined) {
+				n.fx = n.x;
+				n.fy = n.y;
+				n.fz = n.z;
+			}
+			// Follow moves at CLICK time: the selection only returns after the column's async load, and does not re-fire for
+			// an already-selected subject: the camera must not wait on either. Choosing a node is the ONLY thing that moves
+			// a following camera, so a pan or orbit afterwards stands until the next node is chosen.
+			if (this.config.follow && n.id !== this.selectedSubject) this.cameraCtl.follow(n.id);
 		}
-		if (term === SCHEMA_TERM.property) {
-			this.openOntologyInstances(n, e);
-			return;
-		}
-		// Opening a node hands the view to the user: from here the camera is theirs, exactly as after a zoom/pan/orbit.
-		// The load-time auto-fit ends so that selecting/focusing a node, which re-pools link colours and can nudge the
-		// layout: never re-frames under them ("the graph re-zoomed when I clicked a node"). A cluster-expand is excluded
-		// above: it streams in new nodes, which SHOULD still auto-frame.
-		this.cameraCtl.camera.takeControl();
-		// Pin the clicked node NOW, at its click-time position. Selection (and its pin) only comes back after the column's
-		// async load, if anything reheats the engine in that gap, an unpinned node would drift and then be pinned at the
-		// moved spot. Locking it here keeps the user's reference point exactly where they clicked. setSelectedSubject owns
-		// the release (it unpins the previous selection); a fresh feed/relayout clears all pins as before.
-		if (n.x !== undefined && n.y !== undefined) {
-			n.fx = n.x;
-			n.fy = n.y;
-			n.fz = n.z;
-		}
-		// Follow moves at CLICK time: the selection only returns after the column's async load, and does not re-fire for
-		// an already-selected subject: the camera must not wait on either. Choosing a node is the ONLY thing that moves
-		// a following camera, so a pan or orbit afterwards stands until the next node is chosen.
-		if (this.config.follow && n.id !== this.selectedSubject) this.cameraCtl.follow(n.id);
-		this.openPane({ paneType: "entity", persistedAs: n.type, id: n.id }, e);
+		this.openPane(opens.pane, e);
 	}
 
 	/** Request that the page open a pane beside the one holding this graph. This bundle's panes aren't the page's, so the
@@ -1825,23 +1816,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private openPane(pane: DesiredPane, e?: MouseEvent): void {
 		const detail: TPaneOpen = PaneOpenSchema.parse({ pane, addToSelection: addsToSelection(e) });
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_OPEN, { detail, bubbles: true, composed: true }));
-	}
-
-	/** Open the windowed instances column for a clicked ontology Property: the instances of a declaring type, sorted by it
-	 *  (shu-filter-column → graphQuery). Zero instances to show (an abstract super-property, or a property the types
-	 *  don't declare) → a column doesn't open. */
-	private openOntologyInstances(n: FGNode, e?: MouseEvent): void {
-		const target = this.propertyInstancesTarget(n.id);
-		if (target) this.openPane({ paneType: "filter-prop", ...target }, e);
-	}
-
-	/** A Property's instances target: the first type whose data USES the rel, or any of its sub-properties, since
-	 *  an abstract super-property (inRoleOf) is never used directly, but its concrete descendants (issuer, fromActor) are.
-	 *  Opens that type's column keyed by the rel that's used. Undefined only when the data doesn't use the rel or a
-	 *  descendant: the actual uses, not the declared rdfs:domain, which a super-property or an undeclared rel wouldn't have. */
-	private propertyInstancesTarget(rel: string): { persistedAs: string; predicate: string } | undefined {
-		for (const q of this.model.quads) if (!isSchemaType(q.namedGraph) && isSubPropertyOf(q.predicate, rel)) return { persistedAs: q.namedGraph, predicate: q.predicate };
-		return undefined;
 	}
 
 	/** Open a node's column programmatically, exactly the path a click takes (onNodeClick → PANE_OPEN). The
