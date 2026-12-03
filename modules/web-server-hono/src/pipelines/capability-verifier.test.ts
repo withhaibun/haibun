@@ -12,7 +12,9 @@ import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-type
 import { REFUSED_INVOCATION, RELOAD } from "@haibun/core/lib/rpc-wire.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
-import { inCall, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { admitOpening, callerAt, inCall, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { CAVEAT_TYPE, CAVEATED_ACTION, type TCaveat } from "@haibun/core/lib/domains/caveats.js";
+import { boundaryCaller } from "./dispatch-call.js";
 import { currentPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
@@ -82,6 +84,26 @@ describe("what a request carries to a boundary", () => {
 		};
 		expect((await carriedBy(reaching(CIRCLE))).audience).toBe(CIRCLE);
 		expect(await carriedBy(reaching()), "a site's capability").not.toHaveProperty("audience");
+	});
+
+	it("carries a verdict's caveats to the call its steps run in, which refuses an opening a caveat doesn't admit (review C2)", async () => {
+		const LOOPBACK: TCaveat = { type: CAVEAT_TYPE.host, host: ["127.0.0.1"] };
+		const authority = new SessionAuthority(actualityClock());
+		authority.registerVerifier(
+			stubVerifier({
+				verify: async (evidence) => {
+					const verdict = await readerVerifier().verify(evidence);
+					return verdict.ok ? { ...verdict, caveats: [LOOPBACK] } : verdict;
+				},
+			}),
+		);
+		const carried = await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(authority), NOBODY);
+		expect(carried.caveats).toEqual([LOOPBACK]);
+		const caller = boundaryCaller({ delegateOf: () => READER }, carried, []);
+		if ("refused" in caller) throw new Error(caller.refused);
+		const opening = { action: CAVEATED_ACTION.listen, what: "the web server for a caller", host: "0.0.0.0", port: 8080 };
+		expect(() => runInCall(callerAt(caller), () => admitOpening(opening))).toThrow("is refused by the capability's HostCaveat");
+		expect(() => runInCall(callerAt(caller), () => admitOpening({ ...opening, host: "127.0.0.1" }))).not.toThrow();
 	});
 
 	it("grants what the deployment allows without a delegation beside what a proof invokes", async () => {

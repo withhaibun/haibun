@@ -246,8 +246,9 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 
 	async listen(why: string) {
 		if (!this.webserver) throw new Error("WebServerStepper: the web server isn't made yet; its feature's start cycle makes it, so listen within a feature");
-		if (listeningPorts().has(this.port)) return;
+		// A call for a listen its caveats don't admit is refused, whether or not the port already listens.
 		this.admitListen(why, this.port);
+		if (listeningPorts().has(this.port)) return;
 		// A held port fails the bind, naming what holds it: only whoever holds the authority to stop an instance may stop it.
 		await this.webserver.listen(why, this.port, this.hostname);
 	}

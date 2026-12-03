@@ -81,3 +81,6 @@ export function refusingCaveat(caveats: readonly TCaveat[], { action, host, port
 		return executable !== undefined && !caveat.executable.includes(executableName(executable));
 	});
 }
+
+/** The caveats of a delegation that doesn't narrow what its holder opens beyond its actions and target. */
+export const UNCAVEATED: readonly TCaveat[] = [];

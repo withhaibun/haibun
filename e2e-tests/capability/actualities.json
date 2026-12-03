@@ -6,13 +6,13 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 1300,
+				"tookMs": 1800,
 				"digest": {
 					"e2e-tests/capability": "99716ec7274e70cc355857d9840770386ba172817a788b1d2e7af6641901abe5",
 					"e2e-tests/src": "ce71621cebbf9224a50e97f16a27a7f57589fdfc5bffff41be14299cf7eb30cc",
 					"modules/cli/src": "8aa00e1727c8dce771477b8b39dd91f85658facb399217f023282780d3d5143d",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "693f294afbba61d814f86087cb9a3910731f8e46530a64917f256284cf73fe70",
+					"modules/core/src": "1c12fd9b6a1350c5fd4140433e7f44f60a1f2e155cd1e265386a2c64b6e0061e",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "863c05527e0e3d5822e7c3d931d2484d45cd03b546abf02591ac4b052f050ff0",
 					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
@@ -26,7 +26,7 @@
 					"modules/web-accessibility-axe/src": "077d806e7559d7f4783324bc31541d1d704b9af53c1304c7f0ebfd46343f33de",
 					"modules/web-playwright/src": "4141443ccfe08d4acb891cf3aef160c81f687115a7c76b6519a705b4703f4bf0",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "d284fdedc98c9b181ff5f368f9f4b8d0ac364e0951cd44a54f182b0a3ec2d1eb",
+					"modules/web-server-hono/src": "64e53f091b5fa294aaa6b6be3d925c1eb30846d2975da8e748681ab7ec26cad4",
 					"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4"
 				}
 			},
@@ -34,7 +34,7 @@
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1700,
 					"digest": {
 						"source": "de913d189b580b9a9372b45b0bfc3c85ceeff034"
 					},
@@ -43,12 +43,12 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796304763910-1.0.-1.10-default-application-json",
-						"Body:body-1796304763910-1.0.-1.10-result-text-plain",
-						"Body:body-1796304763910-1.0.-1.11-default-application-json",
-						"Body:body-1796304763910-1.0.-1.5-default-application-json",
-						"Body:body-1796304763910-1.0.-1.5-result-text-plain",
-						"Body:body-1796304763910-1.0.-1.7-default-application-json"
+						"Body:body-1796308694073-1.0.-1.10-default-application-json",
+						"Body:body-1796308694073-1.0.-1.10-result-text-plain",
+						"Body:body-1796308694073-1.0.-1.11-default-application-json",
+						"Body:body-1796308694073-1.0.-1.5-default-application-json",
+						"Body:body-1796308694073-1.0.-1.5-result-text-plain",
+						"Body:body-1796308694073-1.0.-1.7-default-application-json"
 					],
 					"recorded": false
 				}
