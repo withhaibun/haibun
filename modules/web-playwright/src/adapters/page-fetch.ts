@@ -3,6 +3,7 @@ import { JsonResponseSchema, type TCapturedResponse, type TJsonResponse } from "
 import type { TPageFetch } from "../ports.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
+import { limitedBody } from "@haibun/core/lib/adapters/limited-body.js";
 
 /** Whether a response's media type names text or JSON, rather than binary bytes. */
 function isTextMediaType(mediaType: string): boolean {
@@ -23,6 +24,8 @@ function isTextMediaType(mediaType: string): boolean {
 const hasAcceptHeader = (headers: Record<string, string>): boolean => Object.keys(headers).some((key) => key.toLowerCase() === "accept");
 
 const PAGE_FETCH_TIMEOUT_MS = 30_000;
+/** The most bytes a request step reads of a response's body (review S2): a body past it is refused, rather than held whole in memory. */
+export const PAGE_FETCH_BODY_BYTES = 64 * 1024 * 1024;
 
 export const fetchInPage: TPageFetch = async (request) => {
 	const { endpoint, method, headers, postData } = request;
@@ -39,8 +42,10 @@ export const fetchInPage: TPageFetch = async (request) => {
 		const contentType = rawContentType === null ? "" : rawContentType;
 		const firstPart = contentType.split(";")[0];
 		const mediaType = firstPart === undefined ? "" : firstPart.trim().toLowerCase();
+		const read = await limitedBody(response, PAGE_FETCH_BODY_BYTES);
+		if (read === undefined) throw new Error(`its response's body is past the ${PAGE_FETCH_BODY_BYTES} bytes a request step reads`);
 		if (!isTextMediaType(mediaType)) {
-			const bytes = Buffer.from(await response.arrayBuffer());
+			const bytes = Buffer.from(read);
 			const captured: TCapturedResponse = {
 				status: response.status,
 				statusText: response.statusText,
@@ -52,7 +57,7 @@ export const fetchInPage: TPageFetch = async (request) => {
 			return bytes.byteLength > 0 ? { captured, bytes, mediaType } : { captured };
 		}
 		// A text body is read once, as its text, and read again as JSON where it is JSON.
-		const text = await response.text();
+		const text = new TextDecoder().decode(read);
 		let json: TJsonResponse | undefined;
 		try {
 			json = JsonResponseSchema.parse(JSON.parse(text));

@@ -3,7 +3,7 @@
  * unserved extension is reported by itself, and the others load.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { resolveViewScript } from "../domains/view-script.js";
+import { viewScriptAt } from "../domains/view-script.js";
 import { slotExtensions } from "../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../controllers/registry-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
@@ -27,15 +27,16 @@ export async function loadSlotExtensions(source: string, slots: ReadonlyArray<st
 	const errors: string[] = [];
 	for (const [label, ui] of slotted) {
 		// The extension's script, imported as the concern names it: a path relative to the page's own bundle (which resolves under
-		// whatever prefix serves the page), or an absolute one where the concern declares one.
-		const jsUrl = resolveViewScript(String(ui.js));
+		// whatever prefix serves the page), or an absolute one where the concern declares one, on the page's own origin.
+		const js = String(ui.js);
 		try {
+			const jsUrl = viewScriptAt(js, location.href);
 			await import(jsUrl);
 			onLoaded();
 			report("debug", `loaded slot extension for ${label}`, { label, jsUrl });
 		} catch (e) {
-			const message = `Failed to load UI extension for ${label} from ${jsUrl}: ${errorDetail(e)}`;
-			report("error", message, { label, jsUrl, error: errorDetail(e) });
+			const message = `Failed to load UI extension for ${label} from ${js}: ${errorDetail(e)}`;
+			report("error", message, { label, js, error: errorDetail(e) });
 			errors.push(message);
 		}
 	}

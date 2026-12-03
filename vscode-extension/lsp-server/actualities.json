@@ -30,9 +30,9 @@
 			"actuality": {
 				"text": "vscode-extension/lsp-server",
 				"status": "passed",
-				"tookMs": 100,
+				"tookMs": 200,
 				"digest": {
-					"modules/core/src": "058ba8a58c6e566baf0e76f17c2c4ffeb576d5ab4fba13ea9a879978b59b8d27",
+					"modules/core/src": "d539aa692d3e3e406bf3d27cd3dbec56fc3d294f245a06f6382057bc5765e822",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/lsp/src": "2a3ae2ece12250c151515d97d3fe55c40bb5a98d3c4d7fdd912cc6862ff0c49a",
 					"vscode-extension/lsp-server": "523335e006b7991ac9cf74e0cfd8694ff4f68813d0bd841b383ebec4b1b2a187"
@@ -55,9 +55,9 @@
 			"actuality": {
 				"text": "vscode-extension/lsp-server",
 				"status": "passed",
-				"tookMs": 0,
+				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "400889caa5580d5fe7884fa79b20d955f9caa01bdc497ba5e13025891e56f3aa",
+					"modules/core/src": "d539aa692d3e3e406bf3d27cd3dbec56fc3d294f245a06f6382057bc5765e822",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/lsp/src": "2a3ae2ece12250c151515d97d3fe55c40bb5a98d3c4d7fdd912cc6862ff0c49a",
 					"vscode-extension/lsp-server": "523335e006b7991ac9cf74e0cfd8694ff4f68813d0bd841b383ebec4b1b2a187"

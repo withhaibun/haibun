@@ -1,13 +1,13 @@
 {
 	"$schema": "../../../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	"build/assets/page/shu-bundle.js": {
-		"KiB": 732
+		"KiB": 733
 	},
 	"build/assets/page/shu-polymorphic-graph-view.js": {
-		"KiB": 2131
+		"KiB": 2132
 	},
 	"build/assets/shu-polymorphic-graph-view.js": {
-		"KiB": 2052
+		"KiB": 2053
 	},
 	"build/assets/shu-report-bundle.js": {
 		"KiB": 1291
