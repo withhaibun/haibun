@@ -77,6 +77,8 @@ import "../../components/shu-combobox.js";
 import "../../components/shu-field.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
+import { AnnounceController } from "../../controllers/announce-controller.js";
+import { POLITENESS } from "../../../domains/announcement.js";
 
 const STANDING_TOOL_LIMIT = 5;
 const TOOL_LIMIT_MIN = 0;
@@ -221,6 +223,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Why the reader's last question was not sent. It shows beside the input until the turn or the conversation moves,
 	 *  so a refusal is never shown for a question the reader did not submit. */
 	#refusal: string | null = null;
+	/** Why the question wasn't sent, announced at once as the pane shows it. */
+	readonly #refused = new AnnounceController(this, POLITENESS.assertive);
 	/** The files the reader added to the question being written: the record actuality keeps each as, which the question
 	 *  names among the records it is about, and the page's own copy of an image, which it shows. */
 	#files: TAddedFile[] = [];
@@ -465,7 +469,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				${safeHTML(customElementsHtml(uiExtensionTags))}
 				<button type="button" class="send-btn" data-testid=${`${this.testIdPrefix}chat-submit`} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
 				<button type="button" class="stop-btn" data-testid=${`${this.testIdPrefix}chat-stop`} style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
-				${refusal ? html`<span class="refusal" role="status">${refusal}</span>` : nothing}
+				${refusal ? html`<span class="refusal">${this.#refused.holds(refusal)}</span>` : nothing}
 			</div>
 		`;
 	}

@@ -1,7 +1,7 @@
 {
 	"$schema": "../../../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	"modules/shu/src/page/ask/components/shu-ask.ts": {
-		"writes an accessible attribute by hand": 4
+		"writes an accessible attribute by hand": 3
 	},
 	"modules/shu/src/page/ask/components/shu-chat-message.ts": {
 		"writes an accessible attribute by hand": 2
@@ -11,7 +11,7 @@
 	},
 	"modules/shu/src/page/components/page-strip-corners.ts": {
 		"finds its pane by its tag": 1,
-		"writes an accessible attribute by hand": 15
+		"writes an accessible attribute by hand": 13
 	},
 	"modules/shu/src/page/components/passage-link.ts": {
 		"writes an accessible attribute by hand": 1
@@ -53,9 +53,6 @@
 		"finds its pane by its tag": 1,
 		"writes an accessible attribute by hand": 2
 	},
-	"modules/shu/src/page/components/shu-permissions.ts": {
-		"writes an accessible attribute by hand": 1
-	},
 	"modules/shu/src/page/components/shu-record-card.ts": {
 		"writes an accessible attribute by hand": 5
 	},
@@ -63,9 +60,6 @@
 		"writes an accessible attribute by hand": 4
 	},
 	"modules/shu/src/page/components/shu-ref-element.ts": {
-		"writes an accessible attribute by hand": 1
-	},
-	"modules/shu/src/page/components/shu-refusal.ts": {
 		"writes an accessible attribute by hand": 1
 	},
 	"modules/shu/src/page/components/shu-result-table.ts": {
@@ -105,6 +99,6 @@
 		"writes an accessible attribute by hand": 1
 	},
 	"modules/shu/src/page/graph/components/shu-graph-source.ts": {
-		"writes an accessible attribute by hand": 8
+		"writes an accessible attribute by hand": 6
 	}
 }

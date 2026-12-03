@@ -41,6 +41,7 @@ import "./shu-graph-query.js";
 import "./shu-index-summary.js";
 import "./shu-page-strip.js";
 import "./shu-refusal.js";
+import "./shu-live-region.js";
 
 /** The page's layout. The app container is the containing block for a docked pane, which overlays the columns above the page
  *  strip and doesn't take layout space. PaneDock sets the strip's footprint to the docked pane's closed height, so the columns
@@ -289,6 +290,11 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
+		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${this.#content()}`;
+	}
+
+	/** What the page shows: the key to give where the reader may not read, why the page didn't start, or the page's columns. */
+	#content(): TemplateResult {
 		const opening = this.#opening();
 		if (opening.status === "keyed")
 			return html`<div style="padding:20px;max-width:48rem">

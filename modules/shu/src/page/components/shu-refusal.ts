@@ -18,6 +18,8 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { refHref } from "./ref-navigation.js";
 import { whyTpl } from "./why.js";
 import { shuBaseStyles } from "./styles.js";
+import { AnnounceController } from "../controllers/announce-controller.js";
+import { POLITENESS } from "../../domains/announcement.js";
 
 /** The text for a request remedy: names the action the call needs and how to obtain authorization. */
 export const requestSaid = (action: string): string => `This call needs ${action}. Click to copy it, then request authorization from a key that delegates it.`;
@@ -43,6 +45,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: false }) accessor refusal: TPageRefusal | undefined = undefined;
 	/** Reads the refused read again, which a read-again remedy performs. */
 	@property({ attribute: false }) accessor readAgain: (() => void) | undefined = undefined;
+	/** A refusal is announced at once, as the page shows it. */
+	readonly #said = new AnnounceController(this, POLITENESS.assertive);
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -73,9 +77,9 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const { refusal } = this;
 		if (refusal === undefined) throw new Error("<shu-refusal> renders before it is given a refusal");
-		return html`<div class="refusal" role="alert" data-testid=${SHU_TEST_IDS.REFUSAL.ROOT}>
+		return html`<div class="refusal" data-testid=${SHU_TEST_IDS.REFUSAL.ROOT}>
 			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement)}
-			<span data-testid=${SHU_TEST_IDS.REFUSAL.CAUSE} data-copy=${refusal.error}>${refusal.error}</span>
+			<span data-testid=${SHU_TEST_IDS.REFUSAL.CAUSE} data-copy=${refusal.error}>${this.#said.holds(refusal.error)}</span>
 			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
 		</div>`;

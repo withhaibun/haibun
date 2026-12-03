@@ -29,6 +29,8 @@ import type { TViewDrawerUpdate } from "../controllers/view-drawer-controller.js
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-theme-switch.js";
 import "./shu-playback.js";
+import { AnnounceController } from "../controllers/announce-controller.js";
+import { POLITENESS } from "../../domains/announcement.js";
 
 /** Each tap action's name on its toolbar button, and its test id. */
 const TAP_ACTION_BUTTONS: ReadonlyArray<{ action: TTapAction; label: string; testId: string }> = [
@@ -137,6 +139,8 @@ export class PageStripCorners implements ReactiveController {
 	readonly #deps: TPageStripCornersDeps;
 	/** What this reader holds and how many principals this deployment holds: the access indicator shows both beside the level. */
 	readonly #authority: AuthorityController;
+	/** The tap notice, announced politely as it changes. */
+	readonly #notice: AnnounceController;
 	get #open(): TCorner | null {
 		return pageDrawer.get();
 	}
@@ -156,6 +160,7 @@ export class PageStripCorners implements ReactiveController {
 		this.#host = host;
 		this.#deps = deps;
 		this.#authority = new AuthorityController(host);
+		this.#notice = new AnnounceController(host, POLITENESS.polite);
 		host.addController(this);
 	}
 
@@ -369,7 +374,7 @@ export class PageStripCorners implements ReactiveController {
 								getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
 							}}>cancel</button>`
 				}
-				<span class="tap-notice" role="status" aria-live="polite" data-testid=${SHU_TEST_IDS.TAP_ACTIONS.NOTICE}>${primed === null ? (copied === null ? "" : COPY_NOTICE[copied]) : `${primedLabel}: press a target or focus it and press Enter (Shift repeats)`}</span>
+				<span class="tap-notice" data-testid=${SHU_TEST_IDS.TAP_ACTIONS.NOTICE}>${this.#notice.holds(primed === null ? (copied === null ? "" : COPY_NOTICE[copied]) : `${primedLabel}: press a target or focus it and press Enter (Shift repeats)`)}</span>
 			</span>
 		</span>`;
 	}

@@ -24,6 +24,8 @@ import type { TRef } from "../derivations/markdown.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { refusalTpl } from "./load-renders.js";
 import "./shu-page-key.js";
+import { AnnounceController } from "../controllers/announce-controller.js";
+import { POLITENESS } from "../../domains/announcement.js";
 
 /** What the access indicator shows beside the level, and the event carrying it: one count per thing this panel lists. */
 export const PERMISSIONS_SUMMARY = "permissions-summary";
@@ -41,6 +43,8 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	 *  the access level, and renders again as the count arrives. */
 	@property({ attribute: false }) accessor awaiting = 0;
 	@property({ attribute: false }) accessor awaitingRef: TRef | null = null;
+	/** The change requests that await the reader's decision, announced at once as they arrive. */
+	readonly #awaits = new AnnounceController(this, POLITENESS.assertive);
 
 	/** The read access in force and the ones on offer, owned by the host that reads them from the view hash. */
 	declare level: string;
@@ -118,9 +122,9 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 				</select>
 			</div>
 
-			<div class="awaiting-row" role="alert" ?hidden=${this.awaiting <= 0}>
+			<div class="awaiting-row" ?hidden=${this.awaiting <= 0}>
 				<span class="awaiting-count">${this.awaiting}</span>
-				<span>${this.awaiting === 1 ? "change request awaits your decision" : "change requests await your decision"}</span>
+				<span>${this.#awaits.holds(this.awaiting <= 0 ? "" : this.awaiting === 1 ? "change request awaits your decision" : "change requests await your decision")}</span>
 				${this.awaitingRef === null ? nothing : refTpl(this.awaitingRef, "read them", "permissions-awaiting")}
 			</div>
 			${this.#held.render<TemplateResult>({

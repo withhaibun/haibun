@@ -45,6 +45,8 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import type { TGraphEdgeChosen } from "../domains/graph-types.js";
+import { AnnounceController } from "../../controllers/announce-controller.js";
+import { POLITENESS } from "../../../domains/announcement.js";
 
 /** The axioms the pane shows, and the view they state where they state one. */
 const PaneAxiomsSchema = z.object({ ...GraphAxiomsSchema.shape, graphView: GraphViewSchema.optional() });
@@ -114,6 +116,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 
 	/** The axioms shown: those the pane was given, the derivation of the step it was given, those of the records it was given, or
 	 *  those it read again in another format. */
+	/** The line's status and an evaluation under way, announced politely as they change. */
+	readonly #status = new AnnounceController(this, POLITENESS.polite);
 	readonly #axioms: LoadController<TPaneAxioms> = new LoadController<TPaneAxioms>(this, async (signal): Promise<TCallOutcome<TPaneAxioms>> => {
 		const step = this.#step;
 		if (step !== undefined) {
@@ -244,7 +248,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		css`
 			:host { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--shu-bg); }
 			.head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-3); ${unsafeCSS(SHU_METADATA_CSS)} }
-			[role="status"] { flex: 1 1 auto; }
+			.status { flex: 1 1 auto; }
 			p { margin: 0; padding: var(--shu-space-2) var(--shu-space-3); color: var(--shu-fg-muted); }
 			ol { flex: 1 1 auto; overflow: auto; margin: 0; padding: var(--shu-space-1) 0; list-style: none; outline-offset: -2px; }
 			li { white-space: pre-wrap; padding: 0 var(--shu-space-3); cursor: pointer; }
@@ -271,9 +275,11 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		return html`<div class="head">
 				${axioms.graphView === undefined ? nothing : this.renderFormats(format.id)}
 				<span>${summaryOf(axioms.summary)}</span>
-				<span role="status">${statusOf(
-					axioms.frames.find(({ name }) => name === line),
-					this.#lit,
+				<span class="status">${this.#status.holds(
+					statusOf(
+						axioms.frames.find(({ name }) => name === line),
+						this.#lit,
+					),
 				)}</span>
 				<button type="button" title=${`download the ${format.label} text as ${file}`} @click=${() => saveFile(axioms.text, file)}>⤓</button>
 			</div>
@@ -310,7 +316,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		const evaluate = () => void this.evaluate(frame.name, claim);
 		if (evaluated === undefined)
 			return html` <button type="button" data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE} title=${`evaluate the claim of ${frame.name}`} @click=${evaluate}>evaluate</button>`;
-		if ("running" in evaluated) return html` <span role="status">evaluating…</span>`;
+		if ("running" in evaluated) return html` <span class="status">${this.#status.holds("evaluating…")}</span>`;
 		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal} .readAgain=${evaluate}></shu-refusal>`;
 		const { verdict, refusal } = evaluated.value;
 		if (refusal === undefined) return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, `the claim of ${frame.name} holds`, verdict)}`;

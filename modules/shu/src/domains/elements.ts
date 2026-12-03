@@ -165,6 +165,8 @@ export const SHU_EVENT = {
 	STEP_ERROR: "step-error",
 	/** A reader closed a step's form without calling it. */
 	STEP_CANCEL: "step-cancel",
+	/** A text the page announces to its live region. */
+	ANNOUNCE: "announce",
 } as const;
 
 /** The glyph that marks an annotation in the gutter toggle and the rail markers: the flipped pencil with the text
@@ -204,6 +206,7 @@ export const SHU_TAG = {
 	PAGE: "shu-page",
 	/** A refusal's cause and its remedy as a control. */
 	REFUSAL: "shu-refusal",
+	LIVE_REGION: "shu-live-region",
 	PERMISSIONS: "shu-permissions",
 	PAGE_KEY: "shu-page-key",
 	GRAPH_QUERY: "shu-graph-query",
