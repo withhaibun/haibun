@@ -7,14 +7,14 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 73400,
+				"tookMs": 73200,
 				"digest": {
-					"modules/cli/src": "b69b93b5fd272d1d6ad4295691ac2b1c3831d71683e8c0434d8262037a44e093",
-					"modules/core/src": "cd19c33aa7885123de661a697e3c762a09e1dc122417f1734ef789f48a2c40d6",
+					"modules/cli/src": "e73794b03d57ad7d980290bea2083999b36c24a97c000c9a66480d7748a0d0de",
+					"modules/core/src": "94ecb1590fe5f99b330d886d6dd072cafb4fe1dcf0414684cace462fee97cbde",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "9cc5a4ab0b19a20107388a81a4f2b104ba85f59dd0921697df4954147d9a4f8a",
+					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "a6fed8ec6cf9a288c703ba6f08d201c5305f44776f3d09b8f65681512e259c64",
+					"modules/shu/src": "a14561e7d233fa67efa83e8ec5566635187c03b6f9ed295e11965f3c3e85b0a7",
 					"modules/shu/tests": "17361bd0ee7a533c08a23bcf2a2166b60ace5704d9aa4963bddbecb358fccceb",
 					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
@@ -70,7 +70,7 @@
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 64900,
+					"tookMs": 64200,
 					"digest": {
 						"source": "66d6043695156ee2e4b0f430a5369f606dca6dd6"
 					},
@@ -83,18 +83,18 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796330405022-4.0.-1.39-default-application-json",
-						"Body:body-1796330405022-4.0.-1.42-default-application-json",
-						"Body:body-1796330405022-4.0.-1.42-result-text-plain",
-						"Body:body-1796330405022-4.0.-1.98-default-application-json",
-						"Body:body-1796330405022-4.0.-1.98-result-text-plain"
+						"Body:body-1796333811698-4.0.-1.39-default-application-json",
+						"Body:body-1796333811698-4.0.-1.42-default-application-json",
+						"Body:body-1796333811698-4.0.-1.42-result-text-plain",
+						"Body:body-1796333811698-4.0.-1.89-default-application-json",
+						"Body:body-1796333811698-4.0.-1.89-result-text-plain"
 					],
 					"recorded": false
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1300,
 					"digest": {
 						"source": "9b6ad73f1c04bc4c1a15d23e45634a484daee56f"
 					},
@@ -114,7 +114,7 @@
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 1500,
+					"tookMs": 1800,
 					"digest": {
 						"source": "dd7e58c2955511a0ec710b6952096f4b506fca95"
 					},
