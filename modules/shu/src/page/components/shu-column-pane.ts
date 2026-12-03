@@ -199,8 +199,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	static attributeFields = {
 		label: FIELD.label,
 		active: FIELD.active,
-		[SHU_ATTR.ARIA_LABEL]: FIELD.label,
-		[SHU_ATTR.ARIA_CURRENT]: FIELD.active,
 		closable: "closable",
 		pinned: "pinned",
 		"column-type": "columnType",

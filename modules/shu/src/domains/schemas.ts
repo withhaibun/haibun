@@ -8,6 +8,7 @@ import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { ContextQuerySchema } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { CLIENT_CACHE_SECTION } from "./elements.js";
+import { aria } from "./aria.js";
 
 // --- Combobox ---
 
@@ -75,8 +76,8 @@ export const QueryViewSchema = z.object({
 // --- Column pane ---
 
 export const ColumnPaneSchema = z.object({
-	label: z.string(),
-	active: z.boolean(),
+	label: z.string().meta(aria("label")),
+	active: z.boolean().meta(aria("current")),
 	// The pane's share of the strip (0..1), not pixels: a width kept from one window restores sensibly into another, and
 	// can never exceed the strip. A stored pixel width fails this and is dropped on restore.
 	width: z.number().gt(0).lte(1).optional(),

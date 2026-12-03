@@ -75,6 +75,7 @@ import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { closestComposed } from "../domains/element-shapes.js";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
 import { consumeColumnPane, relabelColumnPane, type TColumnPane } from "../controllers/column-pane-context.js";
+import { ariaBindings } from "../../domains/aria.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
 const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
@@ -348,10 +349,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		// The element's concern, the CURIE its name states, by which a feature and an agent name it.
 		this.dataset.concern = concernOfElement(this.localName);
 		this.#preferences.connect();
-		const ariaFields = Object.entries((this.constructor as typeof ShuElement).attributeFields)
-			.filter(([attr]) => attr.startsWith(ARIA_ATTRIBUTE_PREFIX))
-			.map(([, field]) => field);
-		this.#reflectFieldsToAttributes(ariaFields);
+		this.#reflectFieldsToAttributes(this.#bindings().flatMap(([attr, field]) => (attr.startsWith(ARIA_ATTRIBUTE_PREFIX) ? [field] : [])));
 		this.#installColumnDisplay();
 		this.#installTapAction();
 		this.onConnected();
@@ -391,8 +389,14 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	/** Reflect every changed attributeField state value back onto its bound attribute (inverse of #reflectAttribute). The
 	 *  change each write reports reaches #reflectAttribute, which reads it as the state the element already holds. Fields
 	 *  without a bound attribute are ignored. */
+	/** The attribute each state field is reflected to: the attributes the element binds (`attributeFields`), and the ARIA attribute
+	 *  each field its schema marks states (`.meta(aria(part))`). */
+	#bindings(): [string, string][] {
+		return [...Object.entries((this.constructor as typeof ShuElement).attributeFields), ...ariaBindings(this._schema.shape)];
+	}
+
 	#reflectFieldsToAttributes(changed: string[]): void {
-		const bound = Object.entries((this.constructor as typeof ShuElement).attributeFields).filter(([, field]) => changed.includes(field));
+		const bound = this.#bindings().filter(([, field]) => changed.includes(field));
 		if (bound.length === 0) return;
 		for (const [attr, field] of bound) reflectAttributeValue(this, attr, this._schema.shape[field], this.#fields[field], (this.#initial as Record<string, unknown>)[field]);
 	}
