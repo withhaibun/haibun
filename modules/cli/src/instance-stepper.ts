@@ -47,7 +47,7 @@ import { actualityEnded, transition, type TActuality, type TActualityMove } from
 import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
-import { inCall, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
+import { admitOpening, inCall, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { signInOf, verifiedRun } from "./pipelines/run-conditions.js";
 import {
 	INSTANCE_DOMAIN,
@@ -68,6 +68,7 @@ import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 
 const READY_POLL_MS = 300;
 /** How long a launched instance or run has to respond to action.begin as ready, where its BEGIN_WITHIN_MS option doesn't state it. */
@@ -410,6 +411,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			);
 		if (port > 0) this.holdSignInAt(port, signInOf(supervisorPorts, bases, cwd, env));
 		// A standing run can outlive its feature, but not this process.
+		admitOpening({ action: CAVEATED_ACTION.spawn, what: `a run of ${config} in ${cwd}`, executable: process.execPath, ...(port > 0 ? { port } : {}) });
 		const child = supervisorPorts.processes.forkCli(["-c", config, bases.join(","), filter], { cwd, env });
 		// A run is performed by the principal its caller proved, else by the agent its call is attributed to, such as the test runner.
 		const performedBy = inCall()?.principal ?? stepAttributedTo();
@@ -580,6 +582,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// The child's cwd is its base, since a base's config paths are relative to that base. A launched instance whose
 		// stepper paths resolved against the launcher's directory couldn't load its own steppers. The child ends with this
 		// process: a staying session that ends by signal terminates its children.
+		admitOpening({ action: CAVEATED_ACTION.spawn, what: `an instance of ${config} in ${dir}`, executable: process.execPath, port });
 		const child = supervisorPorts.processes.forkCli(["-c", config, bases.join(",")], { cwd: dir, env });
 		const stderrTail = new RunTail(STDERR_TAIL_CHARS);
 		child.stderr?.on("data", (data: Buffer) => {

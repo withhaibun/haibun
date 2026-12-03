@@ -34,6 +34,7 @@ import { RestsOnSchema, type TActingFor, type TRestsOn } from "./authority-types
 import type { THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
 import { RefusedCall, refusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { CaveatSchema, refusingCaveat, type TCaveat, type TOpening } from "./caveats.js";
 
 /** The actions a call names: one, several, or undefined where the call doesn't state any. */
 type TActions = string | string[] | undefined;
@@ -92,6 +93,9 @@ const CallContextSchema = z
 		shown: ActionsSchema,
 		step: z.custom<TStepInFlight>().optional(),
 		delegatedWrites: z.custom<TStepWrites>().optional(),
+		/** The caveats of the capability the call rests on, each of which narrows what a step of the call opens (review C2). A call
+		 *  without them isn't attenuated. */
+		caveats: z.array(CaveatSchema).optional(),
 		/** Set within a read from outside, which isn't recorded as actuality's step. Each step it runs beneath it, such as a waypoint's
 		 *  proof the read evaluates, is part of the read, so it isn't recorded or announced either, and its verdict is the same. */
 		unrecorded: z.literal(true).optional(),
@@ -185,7 +189,16 @@ const audienceOf = (scope: TReadScope | undefined): { audience?: string } => aud
 /** Who a boundary states a call is: the actions it holds, the actions its request presented where they are narrower, as a
  *  transport's caller states them, the principal it acts as, the capabilities on which that principal's proof rests, and the
  *  audience whose private records it reads, where the boundary serves the calls of one audience. */
-type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal: string | undefined; restsOn?: TRestsOn; audience?: string; remoteAsk?: string; askedIn?: string };
+type TBoundaryCaller = {
+	held: string[];
+	capabilityAction?: string[];
+	principal: string | undefined;
+	restsOn?: TRestsOn;
+	audience?: string;
+	remoteAsk?: string;
+	askedIn?: string;
+	caveats?: TCaveat[];
+};
 
 /**
  * Returns the record of the caller a boundary states, in place of the record of the code that reached the boundary: it
@@ -196,7 +209,7 @@ type TBoundaryCaller = { held: string[]; capabilityAction?: string[]; principal:
  * under this record to hold what it states rather than what that step held.
  */
 export function callerAt(caller: TBoundaryCaller): TCallContext {
-	const { held, principal, restsOn, audience, remoteAsk, askedIn } = caller;
+	const { held, principal, restsOn, audience, remoteAsk, askedIn, caveats } = caller;
 	return CallContextSchema.parse({
 		capabilityAction: caller.capabilityAction ?? held,
 		held,
@@ -204,6 +217,7 @@ export function callerAt(caller: TBoundaryCaller): TCallContext {
 		...(principal === undefined ? {} : { principal }),
 		...(remoteAsk === undefined ? {} : { remoteAsk }),
 		...(askedIn === undefined ? {} : { askedIn }),
+		...(caveats === undefined ? {} : { caveats }),
 		...(restsOn === undefined ? {} : { restsOn, delegation: restsOn.delegation }),
 		readScope: heldScope(audience === undefined ? undefined : { ceiling: undefined, audience }, held),
 	});
@@ -490,4 +504,22 @@ export function runDelegatedWrites<T>(writes: TStepWrites, within: () => T): T {
 	if (call?.step !== undefined) throw new Error(`a store call states the writes of another instance's step inside the step ${call.step.seqPath}, whose own writes bound it`);
 	if (call?.delegatedWrites !== undefined) throw new Error("a store call states the writes of another instance's step, and the call already states that step's writes");
 	return runInCall({ ...call, delegatedWrites: writes }, within);
+}
+
+/** Refuses `opening` where a caveat of the call in force doesn't admit it: a step that binds, starts a process or connects out under a
+ *  caveated capability opens only what each caveat admits (review C2). A call without caveats isn't attenuated. */
+export function admitOpening(opening: TOpening): void {
+	const caveats = inCall()?.caveats;
+	const refusing = caveats === undefined ? undefined : refusingCaveat(caveats, opening);
+	if (refusing === undefined) return;
+	const named = [
+		opening.host === undefined ? "" : `host ${opening.host}`,
+		opening.port === undefined ? "" : `port ${opening.port}`,
+		opening.executable === undefined ? "" : `executable ${opening.executable}`,
+	]
+		.filter((part) => part !== "")
+		.join(", ");
+	throw new RefusedCall({
+		error: `${opening.what} (${opening.action} of ${named}) is refused by the capability's ${refusing.type} ${JSON.stringify(refusing)}. Request a delegation whose caveat admits it`,
+	});
 }

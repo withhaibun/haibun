@@ -41,6 +41,9 @@ export const ContainerStartedSchema = z.object({ name: z.string(), image: z.stri
 /** What a command run in a container wrote to its output. */
 export const ContainerCommandOutputSchema = z.object({ stdout: z.string() });
 
+/** The executable that runs a container, which a caveat on a container's start names. */
+export const CONTAINER_ENGINE = "docker";
+
 export type TContainerSpec = { name: string; image: string; environment: Record<string, string>; ready: string };
 
 export const containerDomainDefinitions: TDomainDefinition[] = [

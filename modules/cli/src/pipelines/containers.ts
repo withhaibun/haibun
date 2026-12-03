@@ -3,8 +3,10 @@
  * status, within `CONTAINER_READY.withinMs`. A container whose address fails until then is removed, and the step fails with the address.
  */
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
-import { CONTAINER_LABEL, CONTAINER_READY, type TContainerSpec } from "../domains/containers.js";
+import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY, type TContainerSpec } from "../domains/containers.js";
 import type { TContainerPorts } from "../ports.js";
+import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
+import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 
 /** Starts the container `spec` names, and returns once a GET of its address returns a success status. A container of the name that an
  *  earlier run started and didn't remove, as a run that was killed leaves it, is removed first; one another process started is refused. */
@@ -17,6 +19,7 @@ export async function startContainer({ containers, clock, logged }: TContainerPo
 		await containers.remove(spec.name);
 	}
 	logged(`starting the container ${spec.name} from ${spec.image}, pulled where this host doesn't hold it, and waiting for a GET of ${spec.ready} to succeed`);
+	admitOpening({ action: CAVEATED_ACTION.spawn, what: `the container ${spec.name} from ${spec.image}`, executable: CONTAINER_ENGINE });
 	await containers.start(spec);
 	const started = clock.now();
 	const ready = await waitUntil(clock, CONTAINER_READY.withinMs, CONTAINER_READY.everyMs, async () => {

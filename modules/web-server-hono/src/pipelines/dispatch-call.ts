@@ -20,10 +20,11 @@ import { notARead } from "../domains/web-server.js";
 import { audienceRefused, isRead, narrowedAudience } from "@haibun/core/lib/domains/actions.js";
 import type { z } from "zod";
 import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
+import type { TCaveat } from "@haibun/core/lib/domains/caveats.js";
 
 /** Who a call is: the actions it presents and holds, its principal, the capabilities its proof rests on, the key a remedy names as the one
  *  to delegate, the audience it reads within, `remoteAsk`, the model's turn on another instance that made the call, and `askedIn`, the
- *  question of the caller's own to which its call replies. */
+ *  question of the caller's own to which its call replies, and the caveats that narrow what its steps open. */
 export type TCaller = {
 	capabilityAction: string[];
 	held: string[];
@@ -33,6 +34,7 @@ export type TCaller = {
 	audience?: string;
 	remoteAsk?: string;
 	askedIn?: string;
+	caveats?: TCaveat[];
 } & z.BRAND<"BoundaryCaller">;
 
 /** Returns the caller a boundary serves from the authority its request proved, or the refusal of the request. The caller reads within the
@@ -53,6 +55,7 @@ export function boundaryCaller(
 		principal,
 		restsOn,
 		delegate: verifier.delegateOf(authority),
+		...(authority.caveats === undefined ? {} : { caveats: authority.caveats }),
 		...confined,
 		...(remoteAsk === undefined ? {} : { remoteAsk }),
 	} as TCaller;

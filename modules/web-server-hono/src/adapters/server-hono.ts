@@ -23,6 +23,7 @@ import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
 import { type TRouteTypes, ROUTE, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import type { Context, IWebServer, MiddlewareHandler, TRouteMap, TRoutePurpose, TRequestHandler } from "../ports.js";
+import { LOOPBACK_INTERFACE } from "../domains/web-server.js";
 
 const EMPTY_MOUNTS = (): TRouteMap => ({ get: {}, post: {}, put: {}, delete: {}, head: {}, options: {} });
 
@@ -35,8 +36,6 @@ const INDEX_FILE = "index.html";
 const TOO_LARGE = 413;
 /** Misdirected Request: the request names a host this server doesn't serve. */
 const MISDIRECTED = 421;
-/** The interface a server listens on where its listener doesn't state one: this machine's loopback. */
-const LOOPBACK_INTERFACE = "127.0.0.1";
 
 export class ServerHono implements IWebServer {
 	static listeningPorts: Map<number, string> = new Map();

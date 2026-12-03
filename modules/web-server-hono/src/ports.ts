@@ -9,6 +9,7 @@ import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import type { TRouteTypes } from "./domains/web-server.js";
 import type { Access } from "@haibun/core/lib/domains/resources.js";
+import type { TCaveat } from "@haibun/core/lib/domains/caveats.js";
 
 export type { Context, MiddlewareHandler, Hono };
 
@@ -86,7 +87,16 @@ export type TServed = Pick<IWebServer, "allowedWithoutDelegation" | "origins" | 
 /** What a request is authorized for, `allowedAction`, and what its caller holds, `held`, which bounds what it reads and is shown.
  *  A proof states who made it, `principal`, and what it rests on, `restsOn`. A presented proof that fails, or that the
  *  runtime can't check, is `refused`, and a refused request doesn't run a step. */
-export type TRequestAuthority = { allowedAction: string[]; held: string[]; principal?: string; restsOn?: TRestsOn; refused?: string; audience?: string };
+export type TRequestAuthority = {
+	allowedAction: string[];
+	held: string[];
+	principal?: string;
+	restsOn?: TRestsOn;
+	refused?: string;
+	audience?: string;
+	/** The caveats of the capability the proof rests on, which narrow what a step of the request opens (review C2). */
+	caveats?: TCaveat[];
+};
 
 /**
  * The verifier of the authority each request presents to a server: what the request may do and who proved it, a route's

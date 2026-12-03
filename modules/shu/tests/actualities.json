@@ -7,10 +7,10 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 74400,
+				"tookMs": 74300,
 				"digest": {
-					"modules/cli/src": "e453011d34bd7be92be55a970701a5da88909809ba6b196f3c3d09315e548fc2",
-					"modules/core/src": "8a909a60face29654832daacd20b5c4e55cf2cd9012c2b31cc1c2e8e96690277",
+					"modules/cli/src": "b69b93b5fd272d1d6ad4295691ac2b1c3831d71683e8c0434d8262037a44e093",
+					"modules/core/src": "9954b87ffd04e8d5f018c7bc1d336791cb40d3e31c077896b4761ca6a5ecaf9a",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "863c05527e0e3d5822e7c3d931d2484d45cd03b546abf02591ac4b052f050ff0",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
@@ -19,16 +19,16 @@
 					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "4b81434eb07502447d8743df6650ee41275cebd97a1f606719241e4e7584c8e9",
+					"modules/web-playwright/src": "4141443ccfe08d4acb891cf3aef160c81f687115a7c76b6519a705b4703f4bf0",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "322decc6bdd446d724aec116720a6125c058b7b13000f5f8e0d5fc46b9167099"
+					"modules/web-server-hono/src": "52eb22213459ea77c01c56ccc1cc4b2f2947d8a6848c0542d160466344115ae9"
 				}
 			},
 			"features": {
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 1200,
 					"digest": {
 						"source": "0470d206c28cc56e810f9f41594b38d262f5773a"
 					},
@@ -42,7 +42,7 @@
 				"/features/federate.feature.ts": {
 					"text": "Federated graph reads from a sibling instance",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1000,
 					"digest": {
 						"source": "184e53fb0ceed046dd83dc1b32c757ebdd59a3df"
 					},
@@ -56,7 +56,7 @@
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 800,
 					"digest": {
 						"source": "1185c5e182e47ce5775782a6d2d44d822e1b0971"
 					},
@@ -70,11 +70,11 @@
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 65300,
+					"tookMs": 65500,
 					"digest": {
 						"source": "66d6043695156ee2e4b0f430a5369f606dca6dd6"
 					},
-					"steps": 2075,
+					"steps": 2076,
 					"used": {
 						"Principal": "",
 						"Class": "",
@@ -83,18 +83,18 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796303727372-4.0.-1.100-default-application-json",
-						"Body:body-1796303727372-4.0.-1.100-result-text-plain",
-						"Body:body-1796303727372-4.0.-1.44-default-application-json",
-						"Body:body-1796303727372-4.0.-1.47-default-application-json",
-						"Body:body-1796303727372-4.0.-1.47-result-text-plain"
+						"Body:body-1796304902854-4.0.-1.39-default-application-json",
+						"Body:body-1796304902854-4.0.-1.42-default-application-json",
+						"Body:body-1796304902854-4.0.-1.42-result-text-plain",
+						"Body:body-1796304902854-4.0.-1.98-default-application-json",
+						"Body:body-1796304902854-4.0.-1.98-result-text-plain"
 					],
 					"recorded": false
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1300,
 					"digest": {
 						"source": "9b6ad73f1c04bc4c1a15d23e45634a484daee56f"
 					},

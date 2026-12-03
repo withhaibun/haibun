@@ -8,10 +8,9 @@ import { promisify } from "node:util";
 import * as z from "zod";
 import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import type { TContainers } from "../ports.js";
-import { CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
+import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 
 const run = promisify(execFile);
-const DOCKER = "docker";
 /** How long a `docker` command that doesn't pull an image waits before it is killed. */
 const DOCKER_TIMEOUT_MS = 120_000;
 /** How long a pull of an image waits before it is killed. A large image over a slow link takes longer than another command. */
@@ -39,7 +38,7 @@ const orMissing =
 /** Runs `docker` with `args`, killed after `timeoutMs`, or throws what it wrote to its error output. */
 async function docker(args: string[], timeoutMs: number): Promise<{ stdout: string }> {
 	try {
-		const { stdout } = await run(DOCKER, args, { encoding: "utf-8", timeout: timeoutMs });
+		const { stdout } = await run(CONTAINER_ENGINE, args, { encoding: "utf-8", timeout: timeoutMs });
 		return { stdout };
 	} catch (err) {
 		const { message, stderr } = DockerFailureSchema.parse(err);

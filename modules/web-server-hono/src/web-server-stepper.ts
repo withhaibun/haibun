@@ -10,7 +10,7 @@ import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/stor
 import { basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
-import { DEFAULT_PORT, endpointDomainDefinition, originList, WEB_SERVER_CAPABILITIES } from "./domains/web-server.js";
+import { DEFAULT_PORT, endpointDomainDefinition, LOOPBACK_INTERFACE, originList, WEB_SERVER_CAPABILITIES } from "./domains/web-server.js";
 import { FOLLOWER_WRITES_IN_FLIGHT } from "./machines/follower.js";
 import { capabilityVerifier } from "./pipelines/capability-verifier.js";
 import { SSETransport } from "./pipelines/event-stream.js";
@@ -19,6 +19,8 @@ import { servedFolderGates } from "./pipelines/served-folder.js";
 import { serverSettings, type TServing } from "./pipelines/server-settings.js";
 import { heldServer, holdServer, listeningPorts, newServer, stopProcess, whyNotSignedIn } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
+import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 
 const cycles = (wss: WebServerStepper): IStepperCycles => ({
 	getConcerns: () => ({ domains: [endpointDomainDefinition] }),
@@ -218,6 +220,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	/** A server of this instance that lasts the whole of actuality, apart from each feature's: it serves RPC, carries its
 	 *  own event stream, serves what `mount` adds, and closes as actuality ends unless actuality stays. */
 	async serveForActuality(why: string, port: number, mount: (server: IWebServer) => void): Promise<ITransport> {
+		this.admitListen(why, port);
 		const server = this.newServer();
 		const transport = this.eventStream(server);
 		this.serveRpc(server, transport);
@@ -235,9 +238,16 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		return serveRpc({ world: this.getWorld(), steppers: this.steppers, webserver, transport, verifier });
 	}
 
+	/** Refuses a bind that a caveat of the call in force doesn't admit (review C2): the host this server binds, which is the loopback
+	 *  interface where its options don't name one, and `port`. */
+	private admitListen(why: string, port: number): void {
+		admitOpening({ action: CAVEATED_ACTION.listen, what: `the web server for ${why}`, host: this.hostname === undefined ? LOOPBACK_INTERFACE : this.hostname, port });
+	}
+
 	async listen(why: string) {
 		if (!this.webserver) throw new Error("WebServerStepper: the web server isn't made yet; its feature's start cycle makes it, so listen within a feature");
 		if (listeningPorts().has(this.port)) return;
+		this.admitListen(why, this.port);
 		// A held port fails the bind, naming what holds it: only whoever holds the authority to stop an instance may stop it.
 		await this.webserver.listen(why, this.port, this.hostname);
 	}

@@ -56,3 +56,28 @@ export const CAVEAT_CONTEXT = {
 		[CAVEAT_TYPE.executable]: { "@id": CAVEAT_TERMS.ExecutableCaveat, "@context": { "@protected": true, executable: { "@id": CAVEAT_TERMS.executable, "@container": "@set" } } },
 	},
 };
+
+/** What a step opens under a call: the action, and the host, port and executable it names where it names each. `what` names it in a
+ *  refusal. */
+export type TOpening = { action: TCaveatedAction; what: string; host?: string; port?: number; executable?: string };
+
+/** The name of an executable without its directory, as an `ExecutableCaveat` lists it. */
+const executableName = (executable: string): string => executable.split(/[\\/]/).at(-1) ?? executable;
+
+/** Whether a `HostCaveat`'s entry, a host or an origin, names `host`, and the port where an origin states one. */
+function namesHost(entry: string, host: string, port: number | undefined): boolean {
+	if (!URL.canParse(entry)) return entry.toLowerCase() === host.toLowerCase();
+	const url = new URL(entry);
+	return url.hostname.toLowerCase() === host.toLowerCase() && (url.port === "" || port === undefined || Number(url.port) === port);
+}
+
+/** The caveat of `caveats` that refuses `opening`, or undefined where each admits it. A caveat of a kind the opening's action doesn't
+ *  exercise doesn't bear on it, and a caveat checks only what the opening names. */
+export function refusingCaveat(caveats: readonly TCaveat[], { action, host, port, executable }: TOpening): TCaveat | undefined {
+	return caveats.find((caveat) => {
+		if (!CAVEAT_KINDS_OF[action].includes(caveat.type)) return false;
+		if (caveat.type === CAVEAT_TYPE.host) return host !== undefined && !caveat.host.some((entry) => namesHost(entry, host, port));
+		if (caveat.type === CAVEAT_TYPE.portRange) return port !== undefined && (port < caveat.from || port > caveat.to);
+		return executable !== undefined && !caveat.executable.includes(executableName(executable));
+	});
+}
