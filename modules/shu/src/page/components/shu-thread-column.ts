@@ -15,13 +15,13 @@ import { openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
-import { getFieldRel, getValidTimeField } from "../controllers/catalog-controller.js";
+import { getFieldRel, getValidTimeField, threadEdgesOfType } from "../controllers/catalog-controller.js";
 import { fieldRef, recordRef, typeRef } from "./shu-ref.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { LinkRelations, isNoteType, isReplyEdge } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { extractBodyLiterals, idOf, instanceLabel, titleFields } from "../controllers/record-controller.js";
 import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
@@ -62,8 +62,13 @@ function normalizeItem(item: Record<string, unknown>): TThreadVertex {
 	return { ...item, ...(_edges.length ? { _edges } : {}) };
 }
 
-/** The id of the record a vertex replies to, by its reply edge, where it has one. */
-const repliedTo = (v: TThreadVertex): string | undefined => v._edges?.find((e) => isReplyEdge(e.type))?.targetId;
+/** The edges that thread a related record under another, as its type declares them; a record without a type threads as the
+ *  thread's own type `label` does. */
+const threadingEdges = (v: TThreadVertex, label: string): TThreadEdge[] => {
+	if (v._edges === undefined) return [];
+	const threads = threadEdgesOfType(persistedTypeOf(v) || label);
+	return v._edges.filter((edge) => threads.includes(edge.type));
+};
 
 export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -71,7 +76,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	summarizeForContext(): TLinkedData | null {
 		if (this.thread.length === 0) return null;
 		const items = this.thread.map((v) => {
-			const inReplyTo = repliedTo(v);
+			const inReplyTo = threadingEdges(v, this.state.label)[0]?.targetId;
 			const fields = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("_")));
 			return inReplyTo ? { ...fields, inReplyTo } : fields;
 		});
@@ -225,7 +230,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const label = this.state.label;
 		const forest = spanningForest(this.thread, {
 			idOf,
-			parentsOf: (v) => (v._edges === undefined ? [] : v._edges.filter((e) => isReplyEdge(e.type)).map((e) => ({ id: e.targetId, persistedAs: label, rel: e.type }))),
+			parentsOf: (v) => threadingEdges(v, label).map((e) => ({ id: e.targetId, persistedAs: label, rel: e.type })),
 			timeOf: (v) => String(v[getValidTimeField(persistedTypeOf(v) || label)]),
 		});
 		return html`${threadRows(forest, new Set(), MAX_INDENT_DEPTH).map(

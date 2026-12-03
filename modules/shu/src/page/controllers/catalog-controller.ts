@@ -3,7 +3,7 @@
  * registry the page holds. Each reader throws before the page reads actuality's steps, and names what it read. The dropdown
  * values each type offers are held in the root, across the page's bundles.
  */
-import type { TConcernCatalog, TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
+import { threadEdgesOf, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import { isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { pageRegistry, selectValues } from "../root.js";
 import * as Catalog from "../derivations/catalog.js";
@@ -140,6 +140,13 @@ export const getActionBarAskExtensionTags = (): string[] => (hasCatalog() ? getU
 export const getEdgeRelMap = (): Record<string, string> => catalog("the edges' relations").edgeRels;
 
 /** Returns a type's description, or undefined for a view that isn't a registered type. */
+/** Returns the edges that thread a record of `label` under another of its type: those its index declares, else its reply edges.
+ *  A type outside the catalog has an empty list of thread edges. */
+export const threadEdgesOfType = (label: string): string[] => {
+	const concern = getConcernCatalog().persisted[label];
+	return concern === undefined ? [] : threadEdgesOf(concern);
+};
+
 export const getTypeDescription = (label: string): string | undefined => getConcernCatalog().persisted[label]?.description;
 
 /** Returns the role edges, highest declared priority first. */
