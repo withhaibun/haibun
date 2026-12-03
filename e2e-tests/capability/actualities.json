@@ -6,7 +6,7 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 1300,
+				"tookMs": 600,
 				"digest": {
 					"e2e-tests/capability": "99716ec7274e70cc355857d9840770386ba172817a788b1d2e7af6641901abe5",
 					"e2e-tests/src": "ce71621cebbf9224a50e97f16a27a7f57589fdfc5bffff41be14299cf7eb30cc",
@@ -19,7 +19,7 @@
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "83e36e75a7ee681d94d75e5cc7072577dee54479a8bffe4db5f0bebf9fd37230",
 					"modules/recorder/src": "6373a381a97eb743ca4acb53f7bb9d6e2a0c826384c1df518f327923378a9b96",
-					"modules/shu/src": "7f20357b0406f433901534a48f27081f6385bf52dbd4b7519cc9138ce99d9253",
+					"modules/shu/src": "e2940fff986f1e30679d27906641d81df14899037898162391b01d0a0090d3b7",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
@@ -34,7 +34,7 @@
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 600,
 					"digest": {
 						"source": "de913d189b580b9a9372b45b0bfc3c85ceeff034"
 					},
@@ -43,12 +43,12 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796324372239-1.0.-1.10-default-application-json",
-						"Body:body-1796324372239-1.0.-1.10-result-text-plain",
-						"Body:body-1796324372239-1.0.-1.11-default-application-json",
-						"Body:body-1796324372239-1.0.-1.5-default-application-json",
-						"Body:body-1796324372239-1.0.-1.5-result-text-plain",
-						"Body:body-1796324372239-1.0.-1.7-default-application-json"
+						"Body:body-1796328806774-1.0.-1.10-default-application-json",
+						"Body:body-1796328806774-1.0.-1.10-result-text-plain",
+						"Body:body-1796328806774-1.0.-1.11-default-application-json",
+						"Body:body-1796328806774-1.0.-1.5-default-application-json",
+						"Body:body-1796328806774-1.0.-1.5-result-text-plain",
+						"Body:body-1796328806774-1.0.-1.7-default-application-json"
 					],
 					"recorded": false
 				}

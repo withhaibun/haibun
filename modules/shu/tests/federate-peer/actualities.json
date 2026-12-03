@@ -7,16 +7,16 @@
 			"actuality": {
 				"text": "modules/shu/tests/federate-peer",
 				"status": "passed",
-				"tookMs": 200,
+				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "966facd6a7cd6a83cc882ed0a9563f32b53e30dfef4029d0401662bb3540e06a",
+					"modules/core/src": "5f6a3866644e76755f8ae88bb613494ce4bbbdab7116abd42054f7b342f7128b",
 					"modules/domain-storage/src": "9f9eaa3dee7793daf4b6b894ebb341436e496b732e48a9c1004de77ec4e2f964",
 					"modules/logic/src": "9cc5a4ab0b19a20107388a81a4f2b104ba85f59dd0921697df4954147d9a4f8a",
-					"modules/shu/src": "fb6e742b6148707a1c4876b9c0b2eb8a05ca3065abc65a196ed4d3d3e6926450",
+					"modules/shu/src": "e2940fff986f1e30679d27906641d81df14899037898162391b01d0a0090d3b7",
 					"modules/shu/tests/federate-peer": "324adac7666494a7879acabb7a22dbda190e519a9cd6486fca4a4533a98ba1b5",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "65a79d503e02ad3e117324bd576cae7ae2b2c51ce697f4fbd6dbecaa04e5735d",
+					"modules/web-playwright/src": "850512cf2904310e3b3134bb3b3cb7b9072fc8acaf91fbe3fc3ef8b15fd65943",
 					"modules/web-server-hono/src": "55bdb91828fb8323a4b359a01381c9032acc9826d069858b6638516c6903cc0b"
 				}
 			},
@@ -24,7 +24,7 @@
 				"/features/serve.feature": {
 					"text": "/features/serve",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "2059b753110a65cc60026505ef6030f32291345b"
 					},
@@ -52,7 +52,7 @@
 					"modules/core/src": "5f6a3866644e76755f8ae88bb613494ce4bbbdab7116abd42054f7b342f7128b",
 					"modules/domain-storage/src": "9f9eaa3dee7793daf4b6b894ebb341436e496b732e48a9c1004de77ec4e2f964",
 					"modules/logic/src": "9cc5a4ab0b19a20107388a81a4f2b104ba85f59dd0921697df4954147d9a4f8a",
-					"modules/shu/src": "7f20357b0406f433901534a48f27081f6385bf52dbd4b7519cc9138ce99d9253",
+					"modules/shu/src": "e2940fff986f1e30679d27906641d81df14899037898162391b01d0a0090d3b7",
 					"modules/shu/tests/federate-peer": "324adac7666494a7879acabb7a22dbda190e519a9cd6486fca4a4533a98ba1b5",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
@@ -64,7 +64,7 @@
 				"/features/serve.feature": {
 					"text": "/features/serve",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "2059b753110a65cc60026505ef6030f32291345b"
 					},

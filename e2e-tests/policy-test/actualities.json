@@ -46,7 +46,7 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 1000,
+				"tookMs": 100,
 				"digest": {
 					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
 					"modules/core/src": "ed5fc11c494b95052370b6c1aa5ccf6d24657cc9ca6e35114e3777ee2ce5bee1",
@@ -57,7 +57,7 @@
 				"/features/api/a_profile.feature": {
 					"text": "/features/api/a_profile",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "6e4afc98af763227daad96e9ac262b03c2541087"
 					},
@@ -105,7 +105,7 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
@@ -133,7 +133,7 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 200,
+				"tookMs": 100,
 				"digest": {
 					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
 					"modules/core/src": "ed5fc11c494b95052370b6c1aa5ccf6d24657cc9ca6e35114e3777ee2ce5bee1",
@@ -156,7 +156,7 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
