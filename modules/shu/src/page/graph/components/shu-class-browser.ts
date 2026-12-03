@@ -16,10 +16,9 @@
  * Light DOM: the scene resolves its A-Frame camera through document.querySelector, and its chrome positions against
  * this host.
  */
-import { CONTEXT_DOCUMENT, SHU_TAG } from "../../../domains/elements.js";
+import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { html, type TemplateResult } from "lit";
 import { SHOW_CONTROLS_FIELD, type TLinkedData } from "../../components/shu-element.js";
 import * as z from "zod";
@@ -41,6 +40,10 @@ import "./shu-graph-filter.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
 import { provideGraphScope, type TGraphScope } from "../controllers/graph-scope.js";
+import { LoadController } from "../../controllers/load-controller.js";
+import { readOutcome } from "../../controllers/read-controller.js";
+import { refusalTpl } from "../../components/load-renders.js";
+import { LOAD_STATUS } from "../../domains/load.js";
 
 /** The product an embedding view hands the class browser: the type it fits the schema around, where it names one. */
 const FocusProductsSchema = z.looseObject({ focusType: z.string().optional() });
@@ -93,14 +96,16 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		return this.scene?.summarizeForContext() ?? null;
 	}
 
-	/** The focus type's JSON-LD @context, fetched from the served context document for the context view (null until loaded). */
-	/** The focus type's context as HTML: its JSON as disclosures, or why it couldn't be fetched. */
-	/** The focus type's context as it was read, or why it wasn't, until the read settles. */
-	private context: { read: true; value: unknown } | { read: false; refusal: string } | null = null;
+	/** The focus type's JSON-LD @context, read from the served context document for the context view. */
+	readonly #context = new LoadController<unknown>(this, () => readOutcome(() => contextOfType(this.focusType)));
 
-	/** The focus type's individuals for the individuals view (null until fetched), and the focus of that fetch. */
-	private individuals: VertexData[] | null = null;
-	private individualsFocus = "";
+	/** The focus type's individuals for the individuals view: the same bounded slice the type column lists. */
+	readonly #individuals = new LoadController<VertexData[]>(this, async () => {
+		const read = await listRecords(this.focusType, `class-browser individuals: ${this.focusType}`);
+		return read.ok ? { ok: true, value: read.value.vertices } : read;
+	});
+	/** The focus type whose individuals the read holds. */
+	#individualsFocus = "";
 
 	/** The scene is only in the DOM on a graph tab; this tracks the mounted element so each fresh mount is configured once. */
 	private configuredSceneEl: ShuGraphScene | null = null;
@@ -156,22 +161,15 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	}
 
 	/** Read the served JSON-LD context narrowed to the focus type: a self-contained @context for this one type. */
-	private async loadContext(): Promise<void> {
-		try {
-			this.context = { read: true, value: await contextOfType(this.focusType) };
-		} catch (err) {
-			this.context = { read: false, refusal: `Could not fetch ${CONTEXT_DOCUMENT.namespace}: ${errorDetail(err)}` };
-		}
-		this.requestUpdate();
+	private loadContext(): Promise<void> {
+		return this.#context.run();
 	}
 
-	/** The focus type's individuals for the individuals view: the same bounded slice the type column lists. */
-	private async loadIndividuals(): Promise<void> {
-		if (!this.focusType || this.individualsFocus === this.focusType) return; // already loaded (or loading) for this focus
-		this.individualsFocus = this.focusType;
-		const res = await listRecords(this.focusType, `class-browser individuals: ${this.focusType}`);
-		this.individuals = res.ok ? res.value.vertices : [];
-		this.requestUpdate();
+	/** Read the focus type's individuals, where they weren't read for it or their read failed. */
+	private loadIndividuals(): Promise<void> {
+		if (!this.focusType || (this.#individualsFocus === this.focusType && this.#individuals.state.status !== LOAD_STATUS.FAILED)) return Promise.resolve();
+		this.#individualsFocus = this.focusType;
+		return this.#individuals.run();
 	}
 
 	override render(): TemplateResult {
@@ -203,18 +201,22 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			<shu-graph-filter class=${graphHidden ? "hidden" : ""} ?data-show-controls=${this.showControls} data-schema-only></shu-graph-filter>
 			<!-- The scene is mounted only on a graph tab (not CSS-hidden) so its render loop never runs on a text tab. -->
 			${!graphHidden ? html`<div class="graph-area"><shu-graph-scene></shu-graph-scene></div>` : ""}
-			${mode === "context" ? html`<div class="context-view" data-testid=${SHU_TEST_IDS.CLASS_BROWSER.CONTEXT_VIEW}>${this.context === null ? "Loading context…" : this.context.read ? jsonTpl(this.context.value) : this.context.refusal}</div>` : ""}
+			${mode === "context" ? html`<div class="context-view" data-testid=${SHU_TEST_IDS.CLASS_BROWSER.CONTEXT_VIEW}>${this.#context.render<TemplateResult | string>({ pending: () => "Loading context…", running: () => "Loading context…", completed: (context) => jsonTpl(context), failed: (refusal) => refusalTpl(refusal, this.#context) })}</div>` : ""}
 			${mode === "individuals" ? this.renderIndividuals() : ""}
 			</div>
 		`;
 	}
 
 	private renderIndividuals(): TemplateResult {
-		const list = this.individuals;
-		if (list === null) return html`<div class="individuals-view"><span class="empty">Loading…</span></div>`;
-		return html`<div class="individuals-view" data-testid=${SHU_TEST_IDS.CLASS_BROWSER.INDIVIDUALS_VIEW}>
-			${list.length ? html`<ul>${list.map((v) => html`<li>${safeHTML(renderRef({ kind: REF_DENOTES.individual, target: { persistedAs: this.focusType, id: idOf(v) } }, instanceLabel(v)))}</li>`)}</ul>` : html`<span class="empty">The store doesn't hold an individual of this type.</span>`}
-		</div>`;
+		const loading = (): TemplateResult => html`<div class="individuals-view"><span class="empty">Loading…</span></div>`;
+		return this.#individuals.render({
+			pending: loading,
+			running: loading,
+			failed: (refusal) => html`<div class="individuals-view">${refusalTpl(refusal, { run: () => this.loadIndividuals() })}</div>`,
+			completed: (list) => html`<div class="individuals-view" data-testid=${SHU_TEST_IDS.CLASS_BROWSER.INDIVIDUALS_VIEW}>
+				${list.length ? html`<ul>${list.map((v) => html`<li>${safeHTML(renderRef({ kind: REF_DENOTES.individual, target: { persistedAs: this.focusType, id: idOf(v) } }, instanceLabel(v)))}</li>`)}</ul>` : html`<span class="empty">The store doesn't hold an individual of this type.</span>`}
+			</div>`,
+		});
 	}
 
 	/** The scene is only in the DOM on a graph tab; configure it on each mount. */
