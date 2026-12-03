@@ -25,7 +25,7 @@ import * as z from "zod";
 import { fromJsonText, JsonObjectTextSchema } from "@haibun/core/lib/domains/json-text.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
-import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
+import { PROCESS_GRANT, AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts, boolOrError, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
 import { callStepFrom } from "@haibun/core/lib/call-step.js";
 import { inCall, runAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
@@ -198,6 +198,9 @@ const DOMAIN_TEST_RUN_ANSWER = "test-run-answer";
 const runId = (filter: string, startedAt: string): string => `run:${filter}:${startedAt}`;
 
 export default class TestRunnerStepper extends AStepper implements IHasOptions, IHasCycles {
+	/** It starts a child process: each run of a suite it starts. Node gives a child the grants of the process that starts it, and a child can't
+	 *  widen them, so it holds the addons grant an instance's steppers may declare too. */
+	processGrants = [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons];
 	description = "An agent that starts named test runs, follows them, calls steps of the test runs left standing, and reports its findings in the discourse";
 
 	cycles: IStepperCycles = {

@@ -478,7 +478,7 @@ describe("a run's permissions", () => {
 		const [run] = started;
 		expect(run?.args).toEqual(s("--config modules/cli/test --show-steppers"));
 		expect(run?.cwd, "a command without --cwd starts in the working directory").toBe(process.cwd());
-		expect(run?.grants).toMatchObject({ childProcess: true, worker: true, addons: true });
+		expect(run?.grants, "the test config's steppers don't declare a child process or an addon").toMatchObject({ childProcess: false, worker: true, addons: false });
 		expect(run?.grants.read).toEqual(expect.arrayContaining(["/code", "/scratch", process.cwd()]));
 		expect(run?.grants.write).toEqual(expect.arrayContaining(["/scratch", process.cwd()]));
 		expect(run?.grants.write).not.toContain("/code");

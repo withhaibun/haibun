@@ -105,6 +105,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			writes: locatedBases(specl.writes === undefined ? [] : specl.writes, ports.fs, runDir),
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
+			declared: createSteppers(await ports.steppers(specl.steppers)).flatMap((stepper) => stepper.processGrants),
 		});
 		const launch = await launched(command, shell, ports);
 		if ("status" in launch) return launch.status;

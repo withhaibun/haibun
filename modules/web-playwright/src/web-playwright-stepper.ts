@@ -4,7 +4,7 @@
  * calls a pipeline over the session's page; the cycles start and end a feature's session.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { AStepper, CycleWhen, READING, StepperKinds, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
+import { PROCESS_GRANT, AStepper, CycleWhen, READING, StepperKinds, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { ActionSchema, readAction, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
 import {
@@ -121,6 +121,8 @@ const ARGS_SEPARATOR = ";";
 const BROWSER_RELAY = "BROWSER_RELAY";
 
 export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
+	/** It starts a child process: a browser it launches. */
+	processGrants = [PROCESS_GRANT.childProcess];
 	static PERSISTENT_DIRECTORY = "PERSISTENT_DIRECTORY";
 	description = "Navigate pages, click elements, fill forms, capture screenshots, and make REST API calls";
 	cyclesWhen = { startActuality: CycleWhen.FIRST - 1, startFeature: CycleWhen.FIRST - 1 };

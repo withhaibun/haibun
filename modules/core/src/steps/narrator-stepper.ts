@@ -3,7 +3,7 @@ import { resolve } from "path";
 
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { OK, Origin, isPendingScenario } from "../lib/domains/protocol.js";
-import { IHasCycles, IHasOptions, AStepper, TFeatureStep, IStepperCycles, TStartFeature, SCENARIO_HEADING, declareSteps } from "../lib/steps/domains/stepper.js";
+import { PROCESS_GRANT, IHasCycles, IHasOptions, AStepper, TFeatureStep, IStepperCycles, TStartFeature, SCENARIO_HEADING, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOK, commandOrError, getStepperOption, type TCommand } from "../lib/domains/util.js";
 import { narratedAudio } from "./pipelines/narration.js";
 import { hostSpeech } from "./root.js";
@@ -35,6 +35,8 @@ const cycles = (narrator: Narrator): IStepperCycles => ({
 });
 
 class Narrator extends AStepper implements IHasOptions, IHasCycles {
+	/** It starts a child process: the speech and screen capture it starts. */
+	processGrants = [PROCESS_GRANT.childProcess];
 	description = "Text-to-speech narration and screen capture for demos";
 
 	renderedAudio: TRenderedAudioMap = {};

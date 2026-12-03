@@ -29,7 +29,7 @@ import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
 import path from "path";
 import * as z from "zod";
-import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
+import { PROCESS_GRANT, AStepper, type IHasCycles, type IHasOptions, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { actionNotOK, actionOKWithProducts, basesFrom, getStepperOption, inheritedOptionNames, intOrError } from "@haibun/core/lib/domains/util.js";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
@@ -159,6 +159,9 @@ function configIn(doing: string, where: string): TBases {
 }
 
 export default class InstanceStepper extends AStepper implements IHasCycles, IHasOptions {
+	/** It starts a child process: each instance it launches, and git, which reads the state of the code it runs. Node gives a child the grants of the process that starts it, and a child can't
+	 *  widen them, so it holds the addons grant an instance's steppers may declare too. */
+	processGrants = [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons];
 	description = "Start and supervise sibling haibun instances (forked cli.js, readiness via action.begin, terminated at endFeature)";
 
 	options = {

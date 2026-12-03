@@ -4,6 +4,7 @@
  * outside its directory it writes, so the config stays the one source of what a run touches.
  */
 import path from "node:path";
+import { PROCESS_GRANT, type TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
 
 /** What a run holds: the paths it reads, the paths it writes, and whether it starts child processes and worker threads and loads native
  *  addons. */
@@ -26,18 +27,29 @@ export const HOST_FACTS = [
 ];
 
 /** What a run's grants come from: its config's directory, the paths its config clears and writes outside that directory, by their
- *  paths from it, the directories every run reads (the code it loads) and the directories every run reads and writes (the temporary
- *  directory and the compile cache). */
-export type TGrantSources = { configDir: string; clears: readonly string[]; writes: readonly string[]; codeRoots: readonly string[]; scratch: readonly string[] };
+ *  paths from it, the directories every run reads (the code it loads), the directories every run reads and writes (the temporary
+ *  directory and the compile cache), and the process grants its config's steppers declare. */
+export type TGrantSources = {
+	configDir: string;
+	clears: readonly string[];
+	writes: readonly string[];
+	codeRoots: readonly string[];
+	scratch: readonly string[];
+	declared: readonly TProcessGrant[];
+};
 
 /** Returns the grants of a run. A run writes its config's directory, the paths it clears or writes and its scratch directories, and reads
- *  those and its code. It starts worker threads, in which the logic engine proves; child processes, which its git reads of its
- *  dependency state and a browser's or an instance's launch need; and native addons, such as a document extractor's binding. A child
- *  process and an addon run outside the model, so these two grants open what the file grants close, until a run's git reads move to the
- *  process that starts it and a config states the steppers that need them. */
-export function grantsOf({ configDir, clears, writes, codeRoots, scratch }: TGrantSources): TGrants {
+ *  those and its code. It starts worker threads, in which the logic engine proves. It starts child processes and loads native addons
+ *  only where a stepper its config loads declares the need, since a child process and an addon run outside the model. */
+export function grantsOf({ configDir, clears, writes, codeRoots, scratch, declared }: TGrantSources): TGrants {
 	const written = [configDir, ...[...clears, ...writes].map((stated) => path.resolve(configDir, stated)), ...scratch];
-	return { read: unique([...codeRoots, ...written, ...HOST_FACTS]), write: unique(written), childProcess: true, worker: true, addons: true };
+	return {
+		read: unique([...codeRoots, ...written, ...HOST_FACTS]),
+		write: unique(written),
+		childProcess: declared.includes(PROCESS_GRANT.childProcess),
+		worker: true,
+		addons: declared.includes(PROCESS_GRANT.addons),
+	};
 }
 
 /** Returns the flags of Node's command line that grant `grants`. */

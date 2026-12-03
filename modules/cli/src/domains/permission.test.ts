@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
 import { grantFlags, grantsOf, HOST_FACTS, PERMISSION_FLAG } from "./permission.js";
 
 describe("the grants of a run", () => {
-	const grants = grantsOf({ configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], codeRoots: ["/repo"], scratch: ["/tmp"] });
+	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], codeRoots: ["/repo"], scratch: ["/tmp"] };
+	const grants = grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons] });
 
 	it("write the config's directory, the paths it clears and writes, and the scratch directories, and read those and the code", () => {
 		expect(grants.write).toEqual(["/repo/tests", "/repo/tests/capture", "/repo/once", "/tmp"]);
@@ -26,5 +28,12 @@ describe("the grants of a run", () => {
 			"--allow-worker",
 			"--allow-addons",
 		]);
+	});
+
+	it("start a child process and load an addon only where a stepper the config loads declares the need", () => {
+		const undeclared = grantsOf({ ...sources, declared: [] });
+		expect(undeclared).toMatchObject({ childProcess: false, worker: true, addons: false });
+		expect(grantFlags(undeclared)).not.toContain("--allow-child-process");
+		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess] })).toMatchObject({ childProcess: true, addons: false });
 	});
 });

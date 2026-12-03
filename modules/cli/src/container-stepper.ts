@@ -3,7 +3,7 @@
  * container with its environment, waits until a GET of the step's address returns a success status, runs commands in it without a
  * shell, and removes each container it started as the feature closes, with its storage.
  */
-import { AStepper, type IHasCycles, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
+import { PROCESS_GRANT, AStepper, type IHasCycles, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts, actionUnresponsive, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
@@ -14,6 +14,8 @@ import { containerPorts } from "./root.js";
 import type { TContainerPorts } from "./ports.js";
 
 export default class ContainerStepper extends AStepper implements IHasCycles {
+	/** It starts a child process: docker, which runs its containers. */
+	processGrants = [PROCESS_GRANT.childProcess];
 	description = "Starts containers on the host's network from their images, runs commands in them, and removes them as the feature closes";
 
 	/** Protected so a test subclass holds containers without `docker`. */

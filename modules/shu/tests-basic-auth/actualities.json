@@ -63,16 +63,16 @@
 			"actuality": {
 				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
 				"status": "passed",
-				"tookMs": 6700,
+				"tookMs": 6600,
 				"digest": {
-					"modules/core/src": "98cddd8815b07e2810a1766001037b46d397cad8b06a027fb1f6e2a7bd515b76",
+					"modules/core/src": "91e3deb75df397a5e8deaec8ae730ad26906a4624dfd49b9480848424fdbd309",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/shu/src": "b136e2050ecee29f21f9b6aa276c5c1cb89237a461dda11331df3762a23a98e5",
 					"modules/shu/tests-basic-auth": "f9061cbd2c6d576a660706639b78ea3eee3ae011bfc778b0d7fe6fb99573fcb1",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "18dd7038e17c47594677b743f52ec4093f687f27c993c0afd2c46b08a826dfd4",
+					"modules/web-playwright/src": "e3f4e3cb89dd0feff77f69b99b0078fb11f5bd20b8be93ec6ee29264ce1e6594",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
 					"modules/web-server-hono/src": "322decc6bdd446d724aec116720a6125c058b7b13000f5f8e0d5fc46b9167099"
 				}

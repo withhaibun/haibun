@@ -42,11 +42,19 @@ export const StepperKinds = {
 
 type TStepperKind = keyof typeof StepperKinds;
 
+/** The grants of Node's permission model a stepper declares it needs beyond files and workers, named as Node's flags name them
+ *  (`--allow-child-process`, `--allow-addons`): starting a child process, as a browser's or an instance's launch does, and loading a
+ *  native addon. A run holds each only where a stepper its config loads declares it (review C1). */
+export const PROCESS_GRANT = { childProcess: "child-process", addons: "addons" } as const;
+export type TProcessGrant = (typeof PROCESS_GRANT)[keyof typeof PROCESS_GRANT];
+
 export abstract class AStepper {
 	/** What the stepper's steps do. A caller that discovers actuality's steppers reads it beside the stepper's name. */
 	abstract description: string;
 	world?: TWorld;
 	kind?: TStepperKind;
+	/** The process grants this stepper needs. A stepper that starts a child process or loads a native addon states it here. */
+	processGrants: readonly TProcessGrant[] = [];
 
 	setWorld(world: TWorld, _steppers: AStepper[]): Promise<void> {
 		this.world = world;
