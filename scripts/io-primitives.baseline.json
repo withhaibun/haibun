@@ -13,6 +13,12 @@
 	"modules/core/src/lib/adapters/dependency-state.ts": {
 		"uses node:child_process": 1
 	},
+	"modules/core/src/lib/adapters/egress-gate.ts": {
+		"uses fetch": 2,
+		"uses node:http": 1,
+		"uses node:https": 1,
+		"uses node:net": 1
+	},
 	"modules/core/src/lib/adapters/listed-files.ts": {
 		"uses node:child_process": 1
 	},

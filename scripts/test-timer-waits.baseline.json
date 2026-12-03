@@ -1,5 +1,8 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
+	"modules/core/src/lib/adapters/egress-gate.test.ts": {
+		"waits on a timer in place of a state": 1
+	},
 	"modules/core/src/lib/adapters/event-loop-watch.test.ts": {
 		"waits on a timer in place of a state": 2
 	},
