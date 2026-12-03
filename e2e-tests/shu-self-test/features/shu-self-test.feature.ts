@@ -16,6 +16,7 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { WAYFARE_STEPPER } from "@haibun/core/steps/wayfare-actions.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
+import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
 
 const wp = new WebPlaywright();
 const { click, gotoPage, reloadPage, inElement, setValue } = withAction(wp);
@@ -33,6 +34,8 @@ const q = (text: string): string => `"${text}"`;
 const waitId = (id: string): string => page.waitFor(id);
 /** A line that waits until the element with the test id is detached or hidden. */
 const goneId = (id: string): string => page.waitForGone(`[data-testid='${id}']`);
+/** The record view's concern, which a column that shows one record carries. */
+const ENTITY_CONCERN = concernOfElement(SHU_TAG.ENTITY_COLUMN);
 /** A line that waits until the element the locator finds is detached or hidden. */
 /** Lines that read an element's text and check it against the text: the set names the element by its test id exactly, and
  *  the check reads the element's `text` property, at the page. */
@@ -397,5 +400,19 @@ export const features: TKirejiExport = {
 		waitId(VIEWS_PICKER_MONITOR),
 
 		"Each row's test id matches one element of this page. The document records what a step showed and doesn't mount the view. The document therefore doesn't hold a second copy of a row. The views picker's unit tests state what pressing a row does.",
+
+		scenario({ scenario: "The keyboard moves within a column, opens a record, and closes the newest column" }),
+
+		"A column's title is its keyboard stop. Down from the title moves to the column's first record, and Enter opens that record in a column of its own, whose title takes the focus. Escape closes the newest column, and the column that opened it takes the focus again (review A3). Opening a record from the index closes the columns after it, as a press on its row does, so this scenario comes last and loads the page afresh.",
+		gotoPage({ name: `"${host}/haibun"` }),
+		...chooseGraphLabel(NOTE_LABEL),
+		waitId(IDS.QUERY.FIRST_ROW),
+		inElement({ container: PANES.QUERY, what: `click ${IDS.COLUMN_PANE.LABEL}` }),
+		`press ${q("ArrowDown")}`,
+		`press ${q("Enter")}`,
+		page.waitFor(q(ENTITY_CONCERN)),
+		`press ${q("Escape")}`,
+		page.waitForGone(q(ENTITY_CONCERN)),
+		inElement({ container: PANES.QUERY, what: `variable ${IDS.COLUMN_PANE.LABEL}.focused is "true"` }),
 	],
 };

@@ -162,7 +162,8 @@ export function dismissNewest(scope: TPanesScope): string | undefined {
 	const newest = newestColumn(synced(scope));
 	if (newest === undefined) return undefined;
 	dismiss(scope, newest.id);
-	return newest.from ?? newestColumn(synced(scope))?.id;
+	const held = scope.held.strip?.ids();
+	return newest.from !== undefined && held?.includes(newest.from) ? newest.from : newestColumn(synced(scope))?.id;
 }
 
 /** Titles the pane `source` is in by `label`, as its view read it, such as a record's title or the type a query shows. Only

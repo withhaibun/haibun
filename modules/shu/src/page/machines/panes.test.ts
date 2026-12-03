@@ -110,11 +110,11 @@ describe("the pane machine's table", () => {
 		expect(panesTransition(opened, { type: PANES_EVENT.DISMISS, id: "m" }).openedFrom).toEqual(new Map());
 	});
 
-	it("names the newest column and the open pane that opened it, apart from page and docked panes, and undefined where columns are absent", () => {
+	it("names the newest column and the pane that opened it, apart from page and docked panes, and undefined where columns are absent", () => {
 		const declared = { type: PANES_EVENT.DECLARE, pagePanes: new Map([["shu-actions-bar", { pane: ACTIONS, attributes: {} }]]) } as const;
 		const state = after(declared, requested("g", GRAPH), requested("m", MONITOR, false, "g"), requested("shu-actions-bar", ACTIONS));
 		expect(newestColumn(state)).toEqual({ id: "m", from: "g" });
-		expect(newestColumn(panesTransition(state, { type: PANES_EVENT.DISMISS, id: "g" }))).toEqual({ id: "m", from: undefined });
+		expect(newestColumn(panesTransition(state, { type: PANES_EVENT.DISMISS, id: "g" })), "the pane that opened it may be the page's own").toEqual({ id: "m", from: "g" });
 		expect(newestColumn(after(declared, requested("shu-actions-bar", ACTIONS)))).toBeUndefined();
 	});
 });

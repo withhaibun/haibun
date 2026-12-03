@@ -121,12 +121,10 @@ export function panesTransition(state: TPanesState, event: TPanesEvent): TPanesS
 	}
 }
 
-/** The newest column: the pane opened last that stands as a column, which isn't a page pane or docked, and the open pane that
- *  opened it. A pane opens after the panes open before it, so the last of them is the newest. */
+/** The newest column: the pane opened last that stands as a column, which isn't a page pane or docked, and the pane that opened
+ *  it, which the page may render itself, as its index pane. A pane opens after the panes open before it, so the last is the newest. */
 export function newestColumn(state: TPanesState): { id: string; from: string | undefined } | undefined {
 	const columns = [...state.desired].filter(([id, d]) => !state.pagePanes.has(id) && !d.docked);
 	const newest = columns.at(-1)?.[0];
-	if (newest === undefined) return undefined;
-	const from = state.openedFrom.get(newest);
-	return { id: newest, from: from !== undefined && state.desired.has(from) ? from : undefined };
+	return newest === undefined ? undefined : { id: newest, from: state.openedFrom.get(newest) };
 }
