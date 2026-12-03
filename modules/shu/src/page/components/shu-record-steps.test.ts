@@ -8,6 +8,10 @@ import { declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit, installServedConduit } from "../root.js";
 import { TestConduit } from "../../test/setup.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { UNDECLARED_STEP } from "../derivations/record-steps.js";
+import { REGISTRY_STATUS } from "../machines/registry.js";
+import { pageRegistry } from "../root.js";
+import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_TEST_IDS, STEP_FORM, stepFormTestId } from "../../domains/test-ids.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 
@@ -236,14 +240,29 @@ describe("<shu-record-steps>", () => {
 		expect(() => el.offers()).toThrow("lacks its type");
 	});
 
-	it("offers a link to a step the page's list lacks as a step whose press makes the call, for the site to refuse it where the caller lacks the authority", async () => {
+	it("offers a link to a step actuality doesn't declare with what the page doesn't hold, and its press makes the call for the site to refuse", async () => {
 		const { el, followed } = await mountWith({ gone: { method: "Permits-gonePermit", params: { permit: { id: "permit-100" } } } }, false);
-		const gone = el.offers().find((a) => a.label === "Permits-gonePermit");
+		const gone = el.offers().find((a) => a.label === `Permits-gonePermit (${UNDECLARED_STEP})`);
 		if (gone === undefined) throw new Error("the record isn't offered the unlisted step");
 		expect(gone.asks).toBe("act");
 		gone.press();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(followed).toEqual([{ method: "Permits-gonePermit", params: { permit: { id: "permit-100" } }, asks: "act" }]);
+	});
+
+	it("offers a link to a step the caller may not call from the step's declaration, locked by the action it requires", async () => {
+		const read = pageRegistry().state.get();
+		if (read.status !== REGISTRY_STATUS.READ) throw new Error("the test declares the registry before it mounts");
+		// The inspect step requires an action the page doesn't hold; a step like it that the caller may not call is the page's to offer.
+		const inspect = read.read.list.declared.find((step) => step.stepName === "inspectPermit");
+		if (inspect === undefined) throw new Error("the test declares the inspect step");
+		const close = { ...inspect, method: StepMethodSchema.parse("Permits-closePermit"), stepName: "closePermit", pattern: "close permit {permit}", callable: false };
+		declareRegistry({ steps: [...read.read.list.declared, close], domains: read.read.list.domains, concerns: read.read.list.concerns, predicates: [] });
+		const { el } = await mountWith({ close: { method: "Permits-closePermit", params: { permit: { id: "permit-100" } } } }, false);
+		const offered = el.offers().find((a) => a.testId.toLowerCase().includes("close"));
+		if (offered === undefined) throw new Error("the record isn't offered the step the caller may not call");
+		expect(offered.label, "offered from its declaration, not as an undeclared step").not.toContain(UNDECLARED_STEP);
+		expect(offered.locked).toBe(true);
 	});
 
 	it("opens a step the page lacks the authority for as any other, for the site to state what it needs", async () => {

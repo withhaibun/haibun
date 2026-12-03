@@ -42,6 +42,9 @@ export function stepVerb(step: { pattern: string; gwta?: string } | string, take
 	return result;
 }
 
+/** What an offer states where the page doesn't hold the declaration of the step a record's link names. */
+export const UNDECLARED_STEP = "the page doesn't hold this step's declaration";
+
 /** Returns the inputs of `step` that `bound` doesn't fill. */
 export const openParamsOf = (step: { paramDomains: Readonly<Record<string, string>> }, bound: Readonly<Record<string, unknown>>): string[] =>
 	Object.keys(step.paramDomains).filter((param) => !(param in bound));
@@ -72,11 +75,11 @@ function stepLink(step: TStepList["steps"][number], bound: Record<string, unknow
 	};
 }
 
-/** Returns the step a record's link names where the page's list doesn't hold it, which lists only the steps the caller may call. It is
- *  offered locked, by the authority its method names, and a press makes the call as the link states it, for the site to state its
- *  refusal. */
-function unlistedStep(link: TCallLink & { method: string }, rel: string): TRecordStep {
-	const summary = link.summary ?? link.method;
+/** Returns the step a record's link names where actuality doesn't declare it. Its summary states that the page doesn't hold the
+ *  step's declaration; it is offered locked, by the authority its method names, and a press makes the call as the link states it,
+ *  for the site to state its refusal. */
+function undeclaredStep(link: TCallLink & { method: string }, rel: string): TRecordStep {
+	const summary = `${link.summary ?? link.method} (${UNDECLARED_STEP})`;
 	return {
 		method: link.method,
 		params: link.params === undefined ? {} : link.params,
@@ -104,10 +107,11 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 		for (const [rel, link] of Object.entries(recordLinks)) {
 			if (rel === "self" || rel === "collection" || rel === "describes") continue;
 			if (!link.method) continue;
-			const step = stepNamed(list, link.method);
+			// A step the caller may not call is offered from its declaration, locked by the action it requires.
+			const step = stepNamed(list, link.method) ?? list.declared.find((declared) => declared.method === link.method);
 			if (!step) {
 				seenMethods.add(link.method);
-				result.push(unlistedStep(link, rel));
+				result.push(undeclaredStep(link, rel));
 				continue;
 			}
 			seenMethods.add(step.method);
