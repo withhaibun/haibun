@@ -24,17 +24,13 @@ import { accessLevelTpl } from "./shu-access-level.js";
 import { formatInstant, readerZone } from "../derivations/time-format.js";
 import type { TCardCount, TCardModel, TCardRef } from "../derivations/card-model.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import * as z from "zod";
 import { findStep } from "../controllers/registry-controller.js";
 import { oneOpenParam } from "../derivations/record-steps.js";
-import { refusalOf } from "../derivations/refusal.js";
 import { pageMay } from "../controllers/authority-controller.js";
-import { conduit } from "../controllers/conduit-controller.js";
-import { acts } from "../domains/links.js";
 import "./shu-record-steps.js";
 import "./shu-refusal.js";
-import type { TPageRefusal } from "../domains/refusal.js";
 import type { TParentEdge, TThreadRow } from "../derivations/spanning-forest.js";
+import { StepCallController } from "../controllers/step-call-controller.js";
 
 /** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
 export const BRANCH_TOGGLE = "branch-toggle";
@@ -267,7 +263,8 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				class=${countClass(mineId !== undefined)}
 				data-testid=${id}
 				aria-pressed=${String(mineId !== undefined)}
-				aria-busy=${String(this.#toggling)}
+				aria-busy=${String(this.#call.calling)}
+				?disabled=${this.#call.calling}
 				title=${allowed ? (mineId === undefined ? count.label : `Undo ${count.label}`) : `requires ${toggle.capability}`}
 				@click=${() => void this.#toggle(toggle)}
 			>${allowed ? nothing : html`<span aria-hidden="true">🔒</span>`}${text}</button>`;
@@ -291,37 +288,23 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const steps = this.selected
 			? html`<shu-record-steps compact label=${model.address.persistedAs} record-id=${model.address.id} .links=${model.links}></shu-record-steps>`
 			: nothing;
-		const refused = this.#refusal === undefined ? nothing : html`<shu-refusal data-testid=${SHU_TEST_IDS.CARD.REFUSAL} .refusal=${this.#refusal}></shu-refusal>`;
+		const refusal = this.#call.refusal;
+		const refused = refusal === undefined ? nothing : html`<shu-refusal data-testid=${SHU_TEST_IDS.CARD.REFUSAL} .refusal=${refusal}></shu-refusal>`;
 		if (counts.length === 0 && branch === nothing && deeper === nothing && steps === nothing && refused === nothing) return nothing;
 		return html`<footer class="card-footer">${counts}${deeper}${branch}${steps}${refused}</footer>`;
 	}
 
-	/** Whether a press on a count is in flight, so a second press is refused rather than make its call twice. */
-	#toggling = false;
-
-	/** Why the last press on a count was refused, which the card shows until the next press. */
-	#refusal: TPageRefusal | undefined = undefined;
+	/** The call a press on a count makes: under way, which disables the counts so a press doesn't make it twice, returned, or refused,
+	 *  which the card shows until the next press. */
+	readonly #call = new StepCallController(this);
 
 	/** Makes the call a press on a count makes, and states its success, after which the index reads its records again, or shows why
 	 *  the call was refused. */
 	async #toggle({ method, params }: TToggle): Promise<void> {
-		if (this.#toggling) {
-			this.#refusal = { error: `${method} is still running` };
-			this.requestUpdate();
-			return;
-		}
-		this.#toggling = true;
-		this.#refusal = undefined;
-		this.requestUpdate();
-		try {
-			const result = await conduit().follow(acts(method, params), `card: ${method}`, z.unknown());
-			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: result }));
-		} catch (err: unknown) {
-			this.#refusal = refusalOf(err);
-		} finally {
-			this.#toggling = false;
-			this.requestUpdate();
-		}
+		if (this.#call.calling) return;
+		await this.#call.call(method, params);
+		const returned = this.#call.returned;
+		if (returned !== undefined) this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: returned.result }));
 	}
 }
 
