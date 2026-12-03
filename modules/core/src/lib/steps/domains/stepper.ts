@@ -55,6 +55,10 @@ export abstract class AStepper {
 	kind?: TStepperKind;
 	/** The process grants this stepper needs. A stepper that starts a child process or loads a native addon states it here. */
 	processGrants: readonly TProcessGrant[] = [];
+	/** Whether each effect of this stepper's steps stays in actuality's store, so a feature's trace of the store holds all it read and
+	 *  wrote (L5). A stepper that reads or changes anything else, such as a browser's page or a mail server, leaves it unset, and a
+	 *  feature that runs it states its trace as unrecorded. */
+	effectsStayInStore = false;
 
 	setWorld(world: TWorld, _steppers: AStepper[]): Promise<void> {
 		this.world = world;

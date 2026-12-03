@@ -36,6 +36,7 @@ import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
 import { quadObservation, SHARED_GRAPH, type TGraphQuery } from "../../steps/domains/quad-types.js";
 import { recordOfCurie, referenceTo } from "../../records/domains/unit.js";
 import { listed, listQueries, queriedFields, type TListItem, type TListStage } from "../../domains/lists.js";
+import type { TFeatureEffects } from "../domains/feature-trace.js";
 
 export { SHARED_GRAPH };
 
@@ -102,6 +103,13 @@ export class FeatureVariables {
 			),
 		);
 		prevStore?.carryNonVariableQuadsTo(this.store);
+		const effects = world.runtime.featureEffects;
+		if (effects !== undefined) this.store.observeWith(effects);
+	}
+
+	/** Records each read and write this store makes from now on in `effects`, the trace of the feature in flight. */
+	observeWith(effects: TFeatureEffects): void {
+		this.store.observeWith(effects);
 	}
 
 	/** Returns the variables of `world` that start from `initial`, once the record of each variable is written. Throws the error of a

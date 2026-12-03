@@ -3,6 +3,7 @@ import type { TDeclaredSources } from "../../steps/domains/step-discovery.js";
 import type { TActualityId } from "../../transport/domains/rpc-wire.js";
 import type { TTag } from "../../domains/ttag.js";
 import type { FeatureVariables } from "../pipelines/feature-variables.js";
+import type { TFeatureEffects } from "./feature-trace.js";
 import type { Prompter } from "../../prompts/pipelines/prompter.js";
 import type { IEventLogger } from "../../steps/ports.js";
 import type { TStepResult, TFeatureSteps } from "../../domains/protocol.js";
@@ -57,6 +58,8 @@ export type TRuntime = {
 	feature?: string;
 	/** The path of the feature file in progress, which a statement resolved while a feature runs reads. */
 	currentFeaturePath?: string;
+	/** The trace of the feature in progress, in which its store records what it reads and writes, and its steps' dispatch what it runs. */
+	featureEffects?: TFeatureEffects;
 	/** The steps a reader can still read in full: the most recent the feature has run. */
 	stepResults: TStepResult[];
 	/** The reduction of the feature's steps so far: the count, the first start, the last end and the failed step. It is

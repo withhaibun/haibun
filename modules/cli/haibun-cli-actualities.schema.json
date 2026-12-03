@@ -190,13 +190,34 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "used": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "generated": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "recorded": {
+                "type": "boolean"
               }
             },
             "required": [
               "text",
               "status",
               "tookMs",
-              "steps"
+              "steps",
+              "used",
+              "generated",
+              "recorded"
             ],
             "additionalProperties": false
           }

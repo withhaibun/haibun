@@ -37,8 +37,9 @@ export type TGroupEnded = typeof RECORDED_STATUS.completed | typeof RECORDED_STA
  *  second, so two actualities whose durations round to the same tenth write the same line, and its record's digests. The
  *  line of an actuality that didn't reach its features or whose outcome was cleared doesn't hold its digests. */
 const LevelLineSchema = StepLineSchema.omit({ began: true, ended: true }).extend({ tookMs: z.number(), digest: DigestSchema.optional() });
-/** A feature's line, with the number of steps it ran. */
-const FeatureLineSchema = LevelLineSchema.extend({ steps: z.number().int() });
+/** A feature's line, with the number of steps it ran and its trace of the store (L5): each key it read with the fingerprint it read,
+ *  each key it wrote, and whether each stepper it ran declares that its effects stay in the store. */
+const FeatureLineSchema = LevelLineSchema.extend({ steps: z.number().int(), used: z.record(z.string(), z.string()), generated: z.array(z.string()), recorded: z.boolean() });
 /** An actuality of a group: its filter, and the lines of its own record and of each feature by its path. */
 const ActualityEntrySchema = z.object({ filter: z.string(), actuality: LevelLineSchema, features: z.record(z.string(), FeatureLineSchema) });
 type TActualityEntry = z.infer<typeof ActualityEntrySchema>;
@@ -152,14 +153,44 @@ export async function verificationOf(c: TActualityConditions): Promise<TVerifica
 	return { file, machine, conditions, filter, digest, bases, sources: sources.digests };
 }
 
+/** The file as it is read: entries by machine and conditions, each parsed on its own, so an entry written before its lines stated their
+ *  traces is read as missing evidence rather than failing the file. */
+const ActualityFileReadSchema = z.object({ [SCHEMA_KEY]: z.string().optional() }).catchall(z.record(z.string(), z.unknown()));
+/** The fields a feature's line states of its trace, which a line written before traces doesn't hold. */
+const TRACE_FIELDS: ReadonlySet<PropertyKey> = new Set(["used", "generated", "recorded"]);
+/** Whether an entry fails only where its features' lines don't hold their traces' fields, as an entry written before traces. */
+const statesTraceAlone = (error: z.ZodError): boolean =>
+	error.issues.every((issue) => {
+		const field = issue.path[issue.path.length - 1];
+		return issue.code === "invalid_type" && issue.input === undefined && field !== undefined && TRACE_FIELDS.has(field);
+	});
+/** The files whose entries written before traces were reported in this process, so each is reported once. */
+const reportedPredating = new Set<string>();
+
 function readActualitiesRecord(file: string): { actualities: TActualityFile; schema?: string } {
 	if (!nodeFS.existsSync(file) || nodeFS.statSync(file).size === 0) return { actualities: {} };
-	const parsed = ActualityFileWithSchema.safeParse(JSON.parse(nodeFS.readFileSync(file, TEXT_ENCODING)));
+	const parsed = ActualityFileReadSchema.safeParse(JSON.parse(nodeFS.readFileSync(file, TEXT_ENCODING)));
 	if (!parsed.success) throw new Error(`${file} doesn't hold actualities by machine and conditions: ${z.prettifyError(parsed.error)}. Restore it from git or remove it.`);
 	const schema = typeof parsed.data.$schema === "string" ? parsed.data.$schema : undefined;
-	const machines = Object.entries(parsed.data).filter(
-		(entry): entry is [string, TActualityFile[string]] => entry[0] !== SCHEMA_KEY && typeof entry[1] === "object" && entry[1] !== null && !Array.isArray(entry[1]),
-	);
+	const predating: string[] = [];
+	const machines = Object.entries(parsed.data).flatMap(([machine, entries]): [string, TActualityFile[string]][] => {
+		if (machine === SCHEMA_KEY || typeof entries !== "object" || entries === null) return [];
+		const held = Object.entries(entries).flatMap(([conditions, entry]): [string, TActualityEntry][] => {
+			const read = ActualityEntrySchema.safeParse(entry);
+			if (read.success) return [[conditions, read.data]];
+			if (!statesTraceAlone(read.error))
+				throw new Error(`${file} doesn't hold actualities by machine and conditions: ${z.prettifyError(read.error)}. Restore it from git or remove it.`);
+			predating.push(`${machine} ${conditions}`);
+			return [];
+		});
+		return [[machine, Object.fromEntries(held)]];
+	});
+	if (predating.length > 0 && !reportedPredating.has(file)) {
+		reportedPredating.add(file);
+		console.warn(
+			`${file}: ${predating.length} actualities don't state their features' traces, so they aren't evidence; the next run under each of their conditions writes it again.`,
+		);
+	}
 	return { actualities: Object.fromEntries(machines), schema };
 }
 
@@ -189,16 +220,16 @@ function lastEntry(v: TVerification): (TActualityEntry & { read: TDigest }) | un
 	return entry === undefined || read === undefined ? undefined : { ...entry, read };
 }
 
-/** Each feature's trace in an actuality's entry. Until steps record what they read and write, a feature's trace holds the dependencies'
- *  digests its actuality read, and states its reads as unrecorded, so a feature may have read what each feature listed before it wrote. */
+/** Each feature's trace in an actuality's entry: the dependencies' digests its actuality read, beside what it read of the store, what it
+ *  wrote there, and whether those are whole. A trace that isn't whole may have read what each feature listed before it wrote. */
 const tracesOf = ({ features, read }: TActualityEntry & { read: TDigest }): TFeatureTrace[] =>
-	Object.entries(features).map(([at, { status, digest }]) => ({
+	Object.entries(features).map(([at, { status, digest, used, generated, recorded }]) => ({
 		path: at,
 		passed: status === RECORDED_STATUS.completed,
 		source: digest?.[FEATURE_SOURCE],
-		used: read,
-		generated: [],
-		recorded: false,
+		used: { ...read, ...used },
+		generated,
+		recorded,
 	}));
 
 /** Returns the group's last actuality under these conditions on this machine as evidence for a plan, or undefined where the file doesn't
@@ -244,7 +275,7 @@ function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecord
 		if (ran === undefined) throw new Error(`the feature record ${String(record[SEQ_PATH_FIELD.id])} names ${String(record[SEQ_PATH_FIELD.path])}, which the results don't hold`);
 		const line = levelLine(record);
 		const source = v.sources[ran.path];
-		return [[ran.path, { ...line, digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source }, steps: ran.steps.count }]];
+		return [[ran.path, { ...line, digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source }, steps: ran.steps.count, ...ran.trace }]];
 	});
 	return { filter: v.filter, actuality: { ...levelLine(own), text: v.bases }, features: Object.fromEntries(features) };
 }

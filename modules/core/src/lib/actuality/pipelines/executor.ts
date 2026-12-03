@@ -36,6 +36,7 @@ import { actualityEvent, featureEvent, scenarioEvent } from "../derivations/life
 import { moveActuality } from "./move-actuality.js";
 import { digestFields } from "../../domains/digest.js";
 import { SERVING } from "../../domains/serving.js";
+import { FeatureEffects } from "./feature-effects.js";
 
 /**
  * Releases the payloads of a finished feature's passing steps. A reader reads a passing step's products and artifact while
@@ -190,6 +191,10 @@ export class FeatureExecutor {
 		world.runtime.steps = { count: 0 };
 		world.runtime.seqPaths = new Map<string, number>();
 		world.runtime.currentFeaturePath = feature.path;
+		// The feature's trace starts with the feature, and its store and each scenario's store record in it what they read and write.
+		const effects = new FeatureEffects(world);
+		world.runtime.featureEffects = effects;
+		world.shared.observeWith(effects);
 		await moveActuality(world, featureEvent(featureNum, { path: feature.path, name: featureNameOf(feature) }, { stage: "start" }, world.clock.now()));
 
 		// The scenario a step is in, by its ordinal among the feature's scenarios, or 0 before the first scenario. A feature
@@ -261,6 +266,7 @@ export class FeatureExecutor {
 			stepResults: world.runtime.stepResults,
 			pending,
 			...(untested === undefined ? {} : { untested }),
+			trace: effects.trace((name) => this.steppers.some((stepper) => constructorName(stepper) === name && stepper.effectsStayInStore)),
 		};
 		if (running) await endScenario(featureEnd(result));
 		return result;

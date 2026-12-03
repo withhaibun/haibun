@@ -61,7 +61,12 @@ const levelRecord = (actualityLevel: string, id: string, status: string, stated:
 const recordOutcome = (v: Parameters<typeof recordActuality>[0], status: string) =>
 	recordActuality(
 		v,
-		{ ok: true, featureResults: [{ path: FEATURE, ok: status === RECORDED_STATUS.completed, steps: { count: 1 }, stepResults: [], pending: [] }] } as never,
+		{
+			ok: true,
+			featureResults: [
+				{ path: FEATURE, ok: status === RECORDED_STATUS.completed, steps: { count: 1 }, stepResults: [], pending: [], trace: { used: {}, generated: [], recorded: false } },
+			],
+		} as never,
 		new Map([
 			["actuality", levelRecord("actuality", "1-0", status, digestFields(v.digest) ?? {})],
 			["feature", levelRecord("feature", "1-1.0.1.0", status, { path: FEATURE })],

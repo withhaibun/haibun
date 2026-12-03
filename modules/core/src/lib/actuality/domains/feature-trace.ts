@@ -20,3 +20,18 @@ export type TRerun = { path: string; why: (typeof RERUN)[keyof typeof RERUN]; of
 /** A config's last actuality as evidence for a plan: the features it lists, in order, each feature's trace, what holds now, the outcome
  *  that actuality recorded, and whether it left a feature untested. */
 export type TEvidence = { listed: readonly string[]; traces: readonly TFeatureTrace[]; present: TPresent; outcome: string; untested: boolean };
+
+/** The key a feature's read of the whole store states: a read that doesn't name a type, which any write makes stale. */
+export const STORE_WIDE = "*";
+
+/** What a feature recorded of its store, its trace's `used`, `generated` and `recorded`: each key it read with the fingerprint it
+ *  read, each key it wrote, and whether each stepper it ran declares that its effects stay in the store. A key names a record by its
+ *  typed CURIE, every record of a type by the type's label, or the whole store by `STORE_WIDE`. */
+export type TStoreTrace = Pick<TFeatureTrace, "used" | "generated" | "recorded">;
+
+/** What a store records in the trace of the feature in flight: a read of a key with the fingerprint it read, and a write of a record, or of
+ *  every record of a type where `id` is absent. */
+export type TStoreObserver = { read(key: string, fingerprint: string): void; wrote(label: string, id: string | undefined): void };
+
+/** The trace of a feature in flight: its store's observer, the steppers its steps ran, and the trace it states once it ends. */
+export type TFeatureEffects = TStoreObserver & { ran(stepperName: string): void; trace(staysInStore: (stepperName: string) => boolean): TStoreTrace };

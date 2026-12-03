@@ -1,4 +1,5 @@
 import type { TIndividualAddress } from "./typed-links.js";
+import type { TStoreTrace } from "../actuality/domains/feature-trace.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
@@ -521,6 +522,8 @@ export type TFeatureResult = {
 	/** Where the feature stopped at a line that is unknown because a service it reads doesn't respond: the line and why. The feature is
 	 *  untested rather than failed, so `ok` holds. */
 	untested?: { line: string; why: string };
+	/** What the feature read and wrote of the store, and whether that trace is whole (L5). */
+	trace: TStoreTrace;
 };
 
 export type TExecutorResult = {

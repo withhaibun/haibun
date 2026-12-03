@@ -38,6 +38,8 @@ function aGroup(): { dir: string; config: string } {
 	nodeFS.writeFileSync(path.join(dir, "lib/a.ts"), "export {};\n");
 	return { dir, config: path.join(dir, "config.json") };
 }
+/** The trace of a feature whose steppers don't each declare that their effects stay in the store. */
+const UNRECORDED = { used: {}, generated: [], recorded: false };
 const specl = { steppers: [] };
 const conditions = (dir: string, config: string, more: Partial<Parameters<typeof verificationOf>[0]> = {}) => ({
 	configPath: config,
@@ -72,7 +74,7 @@ function recordFeatures(v: Awaited<ReturnType<typeof verified>>, status: string,
 	const levels = new Map<string, Record<string, unknown>>([["actuality", level("actuality", "1-0", "tests", status, 9000, digestFields(v.digest))]]);
 	const featureResults = Object.entries(features).map(([featurePath, ms], at) => {
 		levels.set(`feat-${at + 1}`, level("feature", `1-${at + 1}.0.${at + 1}.0`, featurePath, featureStatus, ms, { path: featurePath }));
-		return { path: featurePath, ok: true, steps: { count: 2 }, stepResults: [], pending: [] };
+		return { path: featurePath, ok: true, steps: { count: 2 }, stepResults: [], pending: [], trace: UNRECORDED };
 	});
 	return recordActuality(v, { ok: status === RECORDED_STATUS.completed, featureResults } as never, levels, left);
 }
@@ -215,6 +217,7 @@ describe("how long a group's features took", () => {
 					tookMs: 1200,
 					steps: 2,
 					digest: { [FEATURE_SOURCE]: v.sources["/features/a.feature"] },
+					...UNRECORDED,
 				},
 			},
 		});
@@ -274,7 +277,7 @@ describe("how two branches' actualities files merge", () => {
 	const entry = (ms: number, digest?: string): TFile[string][string] => ({
 		filter: "",
 		actuality: { text: "tests", status: RECORDED_STATUS.completed, tookMs: ms, ...(digest === undefined ? {} : { digest: { tests: digest } }) },
-		features: { "/a.feature": { text: "a", status: RECORDED_STATUS.completed, tookMs: ms, steps: 2 } },
+		features: { "/a.feature": { text: "a", status: RECORDED_STATUS.completed, tookMs: ms, steps: 2, ...UNRECORDED } },
 	});
 	const file = (entries: TFile[string]): TFile => ({ m: entries });
 

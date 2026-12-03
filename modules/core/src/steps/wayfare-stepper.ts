@@ -73,6 +73,8 @@ function headOf(head: string): Pick<TWaypointRule, "head" | "pattern"> {
  * rule. The logic engine proves `ensure H` as P ∨ (¬P ∧ [A]P): either the proof P holds, or the wayfare A runs and then P holds.
  */
 export class WayfareStepper extends AStepper implements IHasCycles {
+	/** Its steps prove and record waypoints in the store; a waypoint's lines run the steps of their own steppers, which state their own effects. */
+	effectsStayInStore = true;
 	description = "Define and reuse wayfares with waypoints and proofs";
 
 	steppers: AStepper[] = [];

@@ -87,6 +87,8 @@ const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 });
 
 class VariablesStepper extends AStepper implements IHasCycles {
+	/** Its steps set and read variables, which are records of the store. */
+	effectsStayInStore = true;
 	description = "Set, get, and compare variables; define domains and check membership";
 
 	cycles = cycles(this);

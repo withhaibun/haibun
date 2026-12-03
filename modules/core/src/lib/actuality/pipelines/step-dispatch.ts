@@ -8,7 +8,19 @@ import type { AStepper, TStepperStep, TFeatureStep, TBeforeStep, TAfterStep, TAf
 import { proverOf, type TWorld } from "../domains/world.js";
 import { recordTime } from "../domains/record-time.js";
 import type { TActionResult, TStepResult, TSeqPath } from "../../domains/protocol.js";
-import { TRACE_SEQ_PATH, Timer, FEATURE_START, SCENARIO_START, SUBSTEP_LEVEL, STATUS, RECORDED_STATUS, verdictOf, VERDICT, type TStepEnd } from "../../domains/protocol.js";
+import {
+	isProseStep,
+	TRACE_SEQ_PATH,
+	Timer,
+	FEATURE_START,
+	SCENARIO_START,
+	SUBSTEP_LEVEL,
+	STATUS,
+	RECORDED_STATUS,
+	verdictOf,
+	VERDICT,
+	type TStepEnd,
+} from "../../domains/protocol.js";
 import { streamContext } from "../../transport/domains/step-stream-context.js";
 import { actionNotOK } from "../../domains/util.js";
 import { isRead } from "../../domains/actions.js";
@@ -149,6 +161,9 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// rendered document it has produced. The limit also bounds the steps held for a feature that services requests for weeks.
 	// `place` adds a step's result when the handler returns, so the step precedes the steps its cycles run. `settle` counts
 	// the outcome the cycles determine and writes it in the same position.
+	// A step that acts records its stepper in the feature's trace, and the stepper's declaration states whether the step's effects stay in the store. A read
+	// and a prose line don't act, so their steppers don't bear on the trace.
+	if (recorded && !isRead(action.step) && !isProseStep({ actionName: action.actionName, in: featureStep.in })) world.runtime.featureEffects?.ran(action.stepperName);
 	const place = (result: TStepResult): void => {
 		if (!recorded) return;
 		const held = world.runtime.stepResults;

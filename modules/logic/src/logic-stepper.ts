@@ -68,6 +68,8 @@ const CLAIM_TERMS = "the terms of a claim's line";
 const QUANTIFIED = `{what: ${DOMAIN_VARIABLE_NAME}} in {domain: ${DOMAIN_DOMAIN_NAME}} is {statement: ${DOMAIN_STATEMENT}}`;
 
 export default class LogicStepper extends AStepper implements IHasCycles, IHasOptions {
+	/** Its steps read and prove over the store; a combinator's statements run the steps of their own steppers, which state their own effects. */
+	effectsStayInStore = true;
 	description = "The logic engine that proves every step, and the readings it evaluates: negation, implication, disjunction, maybe, the quantifiers and repetition";
 	steppers: AStepper[] = [];
 
