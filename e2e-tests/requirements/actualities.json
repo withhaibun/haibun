@@ -7,13 +7,13 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 60200,
+				"tookMs": 71200,
 				"digest": {
 					"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 					"e2e-tests/src": "ce71621cebbf9224a50e97f16a27a7f57589fdfc5bffff41be14299cf7eb30cc",
 					"modules/cli/src": "d94e100b93bed1331022027a2539b0d94aebb55d81fa9e9a968c3c1b8dea3381",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "2aaa4cd329920fbeeba3626442c5cf22432d0e1e0ec7e9613b9c3d6829d73c01",
+					"modules/core/src": "ca33e1f3f83e900b68b1c8f88304012e633774b77e5f349e817ad7bbd2fbc685",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
 					"modules/domain-storage/src": "e8d4d8cdf878935cfcc0d65bef8c9714cded9c862f7eb148126bac56537861a5",
 					"modules/logic/src": "863c05527e0e3d5822e7c3d931d2484d45cd03b546abf02591ac4b052f050ff0",
@@ -22,7 +22,7 @@
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "a9aedf6b03f9e244c5266e8f2d38dd912c8d1a2fbb421e6b682fee5444af809f",
 					"modules/recorder/src": "6373a381a97eb743ca4acb53f7bb9d6e2a0c826384c1df518f327923378a9b96",
-					"modules/shu/src": "8da6572f35fc4adcce202bd8eca86bc00ff1b8588d56d2db415438c2357c34b8",
+					"modules/shu/src": "fb462790139199c4a0703ff1465520e349ea8f2184648bb6221fcea1e578e875",
 					"modules/storage-fs/src": "d5cdb1653b70b1fcba824197c44b426eceba7e1c50e7ba80b062d7723631754a",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
@@ -35,7 +35,7 @@
 				"/features/01-prose-and-steps.feature.ts": {
 					"text": "Prose and steps",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 1300,
 					"digest": {
 						"source": "ef5b2bac0887880b786b5a86745e6865d66036aa"
 					},
@@ -47,7 +47,7 @@
 				"/features/02-authority.feature.ts": {
 					"text": "Capabilities authorize every call",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 1200,
 					"digest": {
 						"source": "847379f1478d777177e6405432dde689df78913c"
 					},
@@ -56,16 +56,16 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796300747885-2.0.-1.3-default-application-json",
-						"Body:body-1796300747885-2.0.-1.3-result-text-plain",
-						"Body:body-1796300747885-2.0.-1.5-default-application-json"
+						"Body:body-1796303589215-2.0.-1.3-default-application-json",
+						"Body:body-1796303589215-2.0.-1.3-result-text-plain",
+						"Body:body-1796303589215-2.0.-1.5-default-application-json"
 					],
 					"recorded": false
 				},
 				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 800,
 					"digest": {
 						"source": "13324851629380d219f39a9a70f3577fe851957c"
 					},
@@ -106,17 +106,17 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796300747885-5.0.5.2.7.1.1-default-application-json",
-						"Body:body-1796300747885-5.0.5.2.7.1.1-result-text-plain",
+						"Body:body-1796303589215-5.0.5.2.7.1.1-default-application-json",
+						"Body:body-1796303589215-5.0.5.2.7.1.1-result-text-plain",
 						"Plan",
-						"Plan:1796300747885-5.0.5.2.3.1"
+						"Plan:1796303589215-5.0.5.2.3.1"
 					],
 					"recorded": false
 				},
 				"/features/06-world-and-products.feature.ts": {
 					"text": "The world's data and a step's products",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 700,
 					"digest": {
 						"source": "85c2d61042572a375a75e13fca5ac44ee5c10ff9"
 					},
@@ -128,7 +128,7 @@
 				"/features/07-records.feature.ts": {
 					"text": "Records, events and actualities",
 					"status": "passed",
-					"tookMs": 2700,
+					"tookMs": 2100,
 					"digest": {
 						"source": "acdb47f554657d0329dfe2ed18f85c2059255f4e"
 					},
@@ -152,7 +152,7 @@
 				"/features/09-surfaces.feature.ts": {
 					"text": "One path for every surface",
 					"status": "passed",
-					"tookMs": 1500,
+					"tookMs": 1300,
 					"digest": {
 						"source": "a5fe15d520e407b05c391291fde7aa95b1be147e"
 					},
@@ -161,8 +161,8 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796300747885-9.0.-1.9-default-application-json",
-						"Body:body-1796300747885-9.0.-1.9-result-text-plain"
+						"Body:body-1796303589215-9.0.-1.9-default-application-json",
+						"Body:body-1796303589215-9.0.-1.9-result-text-plain"
 					],
 					"recorded": false
 				},
@@ -178,11 +178,11 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796300747885-10.0.-1.10-default-application-json",
-						"Body:body-1796300747885-10.0.-1.10-result-text-plain",
-						"Body:body-1796300747885-10.0.-1.11-default-application-json",
-						"Body:body-1796300747885-10.0.-1.11-result-text-plain",
-						"Body:body-1796300747885-10.0.-1.12-default-application-json",
+						"Body:body-1796303589215-10.0.-1.10-default-application-json",
+						"Body:body-1796303589215-10.0.-1.10-result-text-plain",
+						"Body:body-1796303589215-10.0.-1.11-default-application-json",
+						"Body:body-1796303589215-10.0.-1.11-result-text-plain",
+						"Body:body-1796303589215-10.0.-1.12-default-application-json",
 						"Principal",
 						"Principal:agent:test-runner"
 					],
@@ -215,7 +215,7 @@
 				"/features/13-conjunctions.feature.ts": {
 					"text": "Conjunctions",
 					"status": "passed",
-					"tookMs": 300,
+					"tookMs": 200,
 					"digest": {
 						"source": "c675445c1638f94fe86b7b42f3d0c99f285da10e"
 					},
@@ -227,7 +227,7 @@
 				"/features/14-model-loop.feature.ts": {
 					"text": "A model proposes lines and the engine proves them",
 					"status": "passed",
-					"tookMs": 200,
+					"tookMs": 100,
 					"digest": {
 						"source": "0d63ff71d214e1763a3f6c8a2a4d89cb8ee60ed5"
 					},
@@ -239,7 +239,7 @@
 				"/features/15-combined-statements.feature.ts": {
 					"text": "Combined statements",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 700,
 					"digest": {
 						"source": "5069cddba97a9a364a11bcc99de737b038322b7b"
 					},
@@ -251,7 +251,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 43700,
+					"tookMs": 55700,
 					"digest": {
 						"source": "6ff91da407d06f60eabd5018eccfe0ec6876c2e6"
 					},

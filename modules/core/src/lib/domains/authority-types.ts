@@ -2,6 +2,7 @@ import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
 import type { TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import type { TCallContext } from "./capability-context.js";
+import type { TCaveat } from "./caveats.js";
 
 /**
  * This module declares only the framework's model of authority. A step declares the action it requires, a caller
@@ -113,9 +114,10 @@ export type TChain = Pick<TRestsOn, "capabilities" | "expires">;
  *  invocation invoked, and `restsOn`. A verifier states `invocationTarget` when the chain's capability has a narrower target than its
  *  root, as ZCAP-LD attenuates a target by its path. `SessionAuthority` states `audience` where that target is the audience a registered
  *  scope names, such as a group, and its holder then reads that audience's private records only. A target narrowed to another path
- *  doesn't state an audience. A verdict that isn't `ok` states why the verifier refused the evidence. */
+ *  doesn't state an audience. A verifier states `caveats` where the chain's capabilities state them, each of which narrows what a step
+ *  opens (review C2); a verdict without them isn't attenuated. A verdict that isn't `ok` states why the verifier refused the evidence. */
 export type TVerdict =
-	| { ok: true; principal?: string; allowedAction?: string[]; invoked?: string; restsOn?: TRestsOn; invocationTarget?: string; audience?: string }
+	| { ok: true; principal?: string; allowedAction?: string[]; invoked?: string; restsOn?: TRestsOn; invocationTarget?: string; audience?: string; caveats?: TCaveat[] }
 	| { ok: false; error: string };
 
 /** Returns the audience that a registered scope names for the capability target `target`, or undefined where the scope doesn't name it. */

@@ -215,6 +215,19 @@ export const PROV_WAS_GENERATED_BY = "prov:wasGeneratedBy" as const;
 export const PROV_WAS_INFORMED_BY = "prov:wasInformedBy" as const;
 export const PROV_WAS_STARTED_BY = "prov:wasStartedBy" as const;
 
+/** The caveats a ZCAP-LD capability states (review C2): ZCAP-LD names the `caveat` property and leaves its types to each system, so
+ *  haibun names its three and the terms each states: the hosts or origins a bind or a connection names, the range of its ports, and
+ *  the executables a process start runs. */
+export const CAVEAT_TERMS = {
+	HostCaveat: "hbn:HostCaveat",
+	PortRangeCaveat: "hbn:PortRangeCaveat",
+	ExecutableCaveat: "hbn:ExecutableCaveat",
+	host: "hbn:caveatHost",
+	from: "hbn:caveatPortFrom",
+	to: "hbn:caveatPortTo",
+	executable: "hbn:caveatExecutable",
+} as const;
+
 /**
  * The terms by which a feature relates to the waypoints it reaches, and a waypoint states its evidence (the waypoint roadmap's L0,
  * where a feature runs as its waypoints' proofs allow): a feature uses a waypoint whose proof it reads, which is PROV's `used`; it defines a waypoint it states, and
