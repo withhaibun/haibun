@@ -8,7 +8,7 @@ import { PartSchema, type TPart } from "@haibun/core/lib/domains/resources.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PART_DIRECTIVE, partDirectiveFor, splitPart } from "@haibun/core/lib/domains/typed-links.js";
-import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { splitPaneEntry } from "./address.js";
 import { objectId } from "./record-fields.js";
 
@@ -260,12 +260,6 @@ export function parseColEntry(raw: string, context: TPaneContext): DesiredPane |
 function parsedPane(input: unknown): DesiredPane | null {
 	const r = DesiredPaneSchema.safeParse(input);
 	return r.success ? r.data : null;
-}
-
-/** Titles the pane `view` is in by the label `labelOf` returns, as the view read it: the page relabels the pane that sends
- *  the event. A view outside a page's pane, such as a report's, leaves its title alone, and its label isn't read. */
-export function titlePane(view: HTMLElement, labelOf: () => string): void {
-	if (view.closest(SHU_TAG.COLUMN_PANE) !== null) view.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_RELABEL, { detail: { label: labelOf() }, bubbles: true, composed: true }));
 }
 
 /** A pane's key in the `activePane` signal: its columnKey, or its column-type for the query pane, which doesn't have a

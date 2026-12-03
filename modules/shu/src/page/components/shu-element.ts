@@ -74,6 +74,7 @@ import type { TContextPattern } from "@haibun/core/lib/conversation/domains/cont
 import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { closestComposed } from "../domains/element-shapes.js";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
+import { consumeColumnPane, relabelColumnPane, type TColumnPane } from "../controllers/column-pane-context.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
 const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
@@ -508,7 +509,20 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	/** Whether a copy reads text from this element: a pane's view copies its summary. The text is computed only when the copy is
 	 *  pressed. */
 	protected get copyable(): boolean {
-		return this.parentElement?.localName === SHU_TAG.COLUMN_PANE;
+		return this.pane?.columnView === this;
+	}
+
+	/** The pane that hosts this element, through the shadow roots between them, undefined outside a pane. */
+	readonly #pane = consumeColumnPane(this);
+	protected get pane(): TColumnPane | undefined {
+		return this.#pane.value;
+	}
+
+	/** Titles the pane that hosts this element by the label `labelOf` returns, as the element read it. An element outside a pane,
+	 *  such as a report's, leaves its title alone, and its label isn't read. */
+	protected titlePane(labelOf: () => string): void {
+		const pane = this.pane;
+		if (pane !== undefined) relabelColumnPane(pane, labelOf());
 	}
 
 	/** Whether this element accepts the tap action `action`. */

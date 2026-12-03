@@ -51,7 +51,6 @@ import { propertyVocabulary } from "../../derivations/ontology-projection.js";
 import { linkTpl, paneHref, refHref } from "./ref-navigation.js";
 import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
-import { titlePane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { pageAddress } from "../controllers/hash-controller.js";
 import { edgeTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
@@ -349,7 +348,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.products = result;
 		this.#statedError = this.statedError();
 		// The pane is titled by the record's title once the record is read, rather than by its id.
-		titlePane(this, () => this.recordTitle());
+		this.titlePane(() => this.recordTitle());
 		const { persistedAs, individualId } = this.state;
 		if (persistedAs !== "" && individualId !== "" && persistedAs !== PRODUCTS_LABEL) {
 			void this.readClaims(persistedAs, individualId);

@@ -1,8 +1,8 @@
 import type { ReactiveController, TemplateResult } from "lit";
-import { SHU_EVENT, SHU_TAG, SHU_TAP_ACTION_ICONS } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAP_ACTION_ICONS } from "../../domains/elements.js";
 import { tapUndoTestId } from "../../domains/test-ids.js";
 import type { TControllerHost } from "../components/controller-host.js";
-import type { ShuColumnPane } from "../components/shu-column-pane.js";
+import { consumeColumnPane, type TColumnPane } from "./column-pane-context.js";
 
 export type TViewDrawerUpdate = { owner: HTMLElement; shown: false } | { owner: HTMLElement; shown: true; control: HTMLElement; content: () => TemplateResult; close: () => void };
 
@@ -16,12 +16,15 @@ export type TViewSettingsToggle = { id: string; glyph: string; title: string; ex
  *  which closes them. Where a pane doesn't host the view, the view renders the toggle in its own content. */
 export class ViewDrawerController implements ReactiveController {
 	#host: TControllerHost;
+	/** The pane that hosts the view, through the shadow roots between them. */
+	readonly #hostingPane: ReturnType<typeof consumeColumnPane>;
 	#options: TViewDrawerOptions;
 	#shown = false;
 
 	constructor(host: TControllerHost, options: TViewDrawerOptions) {
 		this.#host = host;
 		this.#options = options;
+		this.#hostingPane = consumeColumnPane(host);
 		host.addController(this);
 	}
 
@@ -54,7 +57,7 @@ export class ViewDrawerController implements ReactiveController {
 	}
 
 	/** Reports the drawer shown from its control, the pane's Undo Settings or the view's toggle, where it is rendered. */
-	#reportShown(pane: ShuColumnPane | undefined): boolean {
+	#reportShown(pane: TColumnPane | undefined): boolean {
 		const testId = pane === undefined ? this.#options.testId() : tapUndoTestId("settings");
 		const control = (pane ?? this.#host).renderRoot.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 		if (control !== null) this.#report({ owner: this.#host, shown: true, control, content: this.#options.content, close: this.#close });
@@ -73,9 +76,10 @@ export class ViewDrawerController implements ReactiveController {
 		this.#close();
 	}
 
-	#pane(): ShuColumnPane | undefined {
-		const parent = this.#host.parentElement;
-		return parent?.localName === SHU_TAG.COLUMN_PANE ? (parent as ShuColumnPane) : undefined;
+	/** The pane that hosts the view as its column's own view, undefined where the view isn't one. */
+	#pane(): TColumnPane | undefined {
+		const pane = this.#hostingPane.value;
+		return pane?.columnView === this.#host ? pane : undefined;
 	}
 
 	#close = (): void => {

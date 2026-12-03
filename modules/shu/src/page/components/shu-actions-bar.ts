@@ -19,7 +19,6 @@ import { CONTROL_LABEL, SHU_EVENT, ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SH
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE } from "../domains/current-subject.js";
-import type { ShuColumnPane } from "./shu-column-pane.js";
 import { ActionsBarSchema, BAR_MODES, QuestionForkSchema, StepChoiceSchema, TypeChoiceSchema, type TQuestionFork } from "../../domains/schemas.js";
 import { commandList, readSlashCommand, type TBarMode, type TInputLine, type TSlashCommand } from "../derivations/step-input.js";
 import type { ShuAsk } from "../ask/components/shu-ask.js";
@@ -101,7 +100,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 
 	/** Open the bar's pane, wherever the pane is placed. */
 	private openPane(): void {
-		(this.closest(SHU_TAG.COLUMN_PANE) as ShuColumnPane | null)?.open();
+		this.pane?.open();
 	}
 
 	/** The bar opening or closing, as its pane opens or collapses, opens or closes its scope of the active record. */

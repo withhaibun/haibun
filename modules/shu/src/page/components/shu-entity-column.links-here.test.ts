@@ -9,6 +9,8 @@ import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../tes
 import { endPage } from "../adapters/page-held.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { instanceLabel } from "../controllers/record-controller.js";
+import "./shu-column-pane.js";
+import { provideLayout } from "../../test/jsdom-layout.js";
 
 const CEILING = 3;
 
@@ -31,6 +33,7 @@ describe("shu-entity-column what links here", () => {
 	});
 
 	it("titles the pane that holds it by its record's title once the record is read", async () => {
+		provideLayout();
 		const pane = document.createElement(SHU_TAG.COLUMN_PANE);
 		pane.dataset.columnKey = "e:Task:t1";
 		const titles: unknown[] = [];

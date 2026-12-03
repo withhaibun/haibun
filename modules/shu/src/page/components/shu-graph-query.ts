@@ -8,7 +8,6 @@ import { ref, createRef } from "lit/directives/ref.js";
 import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
-import { titlePane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { CountedSchema, MAX_PAGE_ROWS, THREAD_ORDER, cardReadsOf, counted, viewCollection, type TCounted, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
@@ -378,7 +377,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			if (data.sort?.current?.field && !this.qSort && !reading.threaded) viewQuery.set({ sort: data.sort.current.field, order: data.sort.current.order });
 			// The pane is titled by the type it shows rather than the query's text: its header shows the order and its search field the search.
 			const shown = this.qLabel;
-			if (shown) titlePane(this, () => shown);
+			if (shown) this.titlePane(() => shown);
 		} else this.#refusal = outcome.refusal;
 		this.requestUpdate();
 		if (reading.resultsChanged) this.selectedIds.clear(); // a fresh result set invalidates the row selection

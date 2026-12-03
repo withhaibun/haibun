@@ -41,6 +41,7 @@ import { getUiDeclarationOfComponent, hasCatalog } from "../controllers/catalog-
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { domainRef, originLink, sourceRef } from "./shu-ref.js";
 import { queryComposed } from "../domains/element-shapes.js";
+import { provideColumnPane } from "../controllers/column-pane-context.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle", DRAGGING: "dragging" } as const;
 /** What a drag along the right edge of a pane whose view scrolls on a rail does, chosen by its first movement's axis. */
@@ -192,6 +193,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 
 	constructor() {
 		super(ColumnPaneSchema, { label: "", active: false, minimized: false, maximized: false, docked: false, closable: true, pinned: false, details: false, columnType: "query" });
+		provideColumnPane(this);
 	}
 
 	static attributeFields = {

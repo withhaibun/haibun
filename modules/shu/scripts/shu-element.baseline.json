@@ -20,7 +20,6 @@
 		"writes an accessible attribute by hand": 1
 	},
 	"modules/shu/src/page/components/shu-actions-bar.ts": {
-		"finds its pane by its tag": 1,
 		"writes an accessible attribute by hand": 1
 	},
 	"modules/shu/src/page/components/shu-affordances-panel.ts": {
@@ -39,7 +38,6 @@
 		"writes an accessible attribute by hand": 1
 	},
 	"modules/shu/src/page/components/shu-element.ts": {
-		"finds its pane by its tag": 1,
 		"writes an accessible attribute by hand": 2
 	},
 	"modules/shu/src/page/components/shu-entity-column.ts": {
@@ -93,12 +91,6 @@
 	},
 	"modules/shu/src/page/components/verdict-status.ts": {
 		"writes an accessible attribute by hand": 2
-	},
-	"modules/shu/src/page/controllers/view-drawer-controller.ts": {
-		"finds its pane by its tag": 1
-	},
-	"modules/shu/src/page/derivations/pane-kinds.ts": {
-		"finds its pane by its tag": 1
 	},
 	"modules/shu/src/page/graph/components/a11y-renderer.ts": {
 		"writes an accessible attribute by hand": 2
