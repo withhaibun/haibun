@@ -119,6 +119,33 @@ describe("a suite", () => {
 		expect(await running).toBe(0);
 	});
 
+	it("runs lanes one after another where their configs write one directory, as two configs that run one test group do", async () => {
+		const root = testTempDir("suite-writes-");
+		const written = { a: "../shared", b: "../shared", c: "../other" };
+		const ports = { a: 8100, b: 8300, c: 8500 };
+		for (const [config, writes] of Object.entries(written)) {
+			mkdirSync(join(root, config), { recursive: true });
+			writeFileSync(
+				join(root, config, "config.json"),
+				JSON.stringify({ steppers: [], writes: [writes], moduleOptions: { [PORT_OPTION]: String(ports[config as keyof typeof ports]) } }),
+			);
+		}
+		const configs = ["a", "b", "c"].map((config) => join(root, config));
+		const { suite, started } = runs([], { concurrency: configs.length });
+		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite });
+		const [a, b, c] = configs;
+		await vitest.waitFor(() =>
+			expect(
+				started.map((run) => run.config),
+				"b writes the directory a writes",
+			).toEqual([a, c]),
+		);
+		started.splice(0).forEach(({ release }) => release());
+		await vitest.waitFor(() => expect(started.map((run) => run.config)).toEqual([b]));
+		started.splice(0).forEach(({ release }) => release());
+		expect(await running).toBe(0);
+	});
+
 	it("counts a port an instance config under a lane states, and not the default of a port an instance config leaves unset", async () => {
 		const root = configsWithPorts({ a: 8100, "a/stated/config.json": 8040, "a/launched/config.json": undefined, b: undefined, d: 8060 });
 		const configs = ["a", "b", "d"].map((config) => join(root, config));

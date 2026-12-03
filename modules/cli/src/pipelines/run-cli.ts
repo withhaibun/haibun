@@ -32,7 +32,7 @@ import { loadAndValidateRunPolicy } from "@haibun/core/run-policy/pipelines/poli
 import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { configFileFrom, DOTENV, getConfigFromBase, namedConfig, readsDotenv } from "./specl.js";
+import { configFileFrom, DOTENV, getConfigFromBase, locatedBases, namedConfig, readsDotenv } from "./specl.js";
 import { resolvedSiteKey, unreadInherited } from "../domains/run.js";
 import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/event-loop.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
@@ -585,9 +585,6 @@ export async function collect(
 /** Returns the bases a command line names, comma-separated: each a directory by its path, or by a package's export, such as
  *  `@haibun/shu/waypoints`, which is found from the working directory as Node finds a package. */
 export const runBases = (named: string | undefined, fs: TConfigFiles, from: string): TBase => locatedBases(basesFrom(named?.replace(/\/$/, "")), fs, from);
-
-/** Returns each base by its path, with a base a package's export names found from `from` as Node finds a package. */
-const locatedBases = (bases: readonly string[], fs: TConfigFiles, from: string): TBase => bases.map((base) => (namesPackage(base) ? fs.packageLocation(base, from) : base));
 
 /** A base a command names, read from `runDir`: a package's export found from there, and a path joined to it. */
 const inRunDir = (base: string, runDir: string, fs: TConfigFiles): string =>

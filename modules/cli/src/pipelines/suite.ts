@@ -9,7 +9,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CLI } from "../domains/help.js";
 import { lanesCollide, OPTION_LIST, SUITE_KEY, SuiteSchema, type TLane } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuite } from "../ports.js";
-import { configFileFrom, getConfigFromBase, namedConfig } from "./specl.js";
+import { configFileFrom, getConfigFromBase, locatedBases, namedConfig } from "./specl.js";
 import { offsetPorts } from "../domains/listening-ports.js";
 
 /** Returns the configs the suite `file` lists, each by its path from the working directory, or undefined where `file` is a config:
@@ -62,7 +62,12 @@ function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite
 					return declared.flatMap(({ option }) => (opened[option] === undefined ? [] : [Number(opened[option])]));
 				}),
 			);
-			return { configs: laneConfigs, ports: ports.flat() };
+			// The directories the lane's configs state they write, by their paths, so two configs that name one directory differently collide.
+			const writes = listed.flatMap((file) => {
+				const stated = getConfigFromBase([file], fs).writes;
+				return stated === undefined ? [] : locatedBases(stated, fs, directory).map((written) => path.resolve(directory, written));
+			});
+			return { configs: laneConfigs, ports: ports.flat(), writes };
 		}),
 	);
 }

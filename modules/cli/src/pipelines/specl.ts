@@ -80,3 +80,6 @@ export function getConfigFromBase(bases: TBase, fs: TConfigFiles): TSpecl {
 	const f = configFileFrom(bases, fs);
 	return readSpecl(f, fs, []);
 }
+
+/** Returns each base by its path, with a base a package's export names found from `from` as Node finds a package. */
+export const locatedBases = (bases: readonly string[], fs: TConfigFiles, from: string): TBase => bases.map((base) => (namesPackage(base) ? fs.packageLocation(base, from) : base));
