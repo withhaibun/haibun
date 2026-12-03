@@ -75,7 +75,7 @@ import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { closestComposed } from "../domains/element-shapes.js";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
 import { consumeColumnPane, relabelColumnPane, type TColumnPane } from "../controllers/column-pane-context.js";
-import { ariaBindings, controlAria, fieldLabel } from "../../domains/aria.js";
+import { ariaBindings, controlAria, fieldLabel, optionAria } from "../../domains/aria.js";
 import { accessibleAttributes } from "./accessible-attributes.js";
 import type { DirectiveResult } from "lit/directive.js";
 import { indexAfterKey } from "../derivations/item-steps.js";
@@ -259,9 +259,11 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	}
 
 	/** The accessible attributes of the control that sets the state field `field`, which its schema states on a control
-	 *  (`ariaOnControl(part)`): its label from the field's description and its state from the element's. */
-	protected controlOf<K extends keyof z.infer<T> & string>(field: K): DirectiveResult {
-		return accessibleAttributes(controlAria(this._schema.shape[field], this.state[field]));
+	 *  (`ariaOnControl(part)`): its label from the field's description and its state from the element's. The control of one
+	 *  `option` among several states whether the field holds that option, and its own text names it. */
+	protected controlOf<K extends keyof z.infer<T> & string>(field: K, option?: z.infer<T>[K]): DirectiveResult {
+		const schema = this._schema.shape[field];
+		return accessibleAttributes(option === undefined ? controlAria(schema, this.state[field]) : optionAria(schema, this.state[field], option));
 	}
 
 	/** The segmented choice of the state field `field` among `options`, labelled by the field's description in the element's schema,

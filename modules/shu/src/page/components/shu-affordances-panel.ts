@@ -501,7 +501,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		const { verdict, factIds } = g.resolution;
 		const cls = `goal goal-${verdict}${g.resolution.unmet === undefined ? "" : " goal-unplanned"}${isOpen ? " goal-open" : ""}`;
 		return html`<div class=${cls} data-testid=${`goal-${g.domain}`} data-goal-domain=${g.domain}>
-			<button class="goal-header" type="button" data-goal-domain=${g.domain} aria-expanded=${isOpen ? "true" : "false"} data-testid=${`goal-${g.domain}-toggle`} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>
+			<button class="goal-header" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-testid=${`goal-${g.domain}-toggle`} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>
 				<div class="goal-heading">
 					<span class="goal-description" data-testid=${`goal-${g.domain}-description`}>${g.description}</span>
 					<code class="goal-name" data-testid=${`goal-${g.domain}-name`}>${g.domain}</code>

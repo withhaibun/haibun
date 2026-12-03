@@ -43,13 +43,25 @@ export function ariaBindings(shape: Readonly<Record<string, z.ZodType>>): [strin
 	});
 }
 
-/** The accessible attributes of the control that sets the field `schema` states, at `value`: its label, the field's description,
- *  and the field's part as `value` states it. */
-export function controlAria(schema: z.ZodType, value: unknown): Readonly<Record<string, string>> {
+/** The part a field states on a control, which a control's binding requires. */
+function controlPart(schema: z.ZodType): TAriaPart {
 	const stated = ariaOf(schema);
 	if (stated === undefined || stated.target !== ARIA_TARGET.control)
 		throw new Error(`a control binds a field that states its part on a control, and ${schema.description} doesn't`);
-	return { [ARIA_PART.label]: fieldLabel(schema), ...(stated.part === "label" ? {} : { [ARIA_PART[stated.part]]: String(value) }) };
+	return stated.part;
+}
+
+/** The accessible attributes of the control that sets the field `schema` states, at `value`: its label, the field's description,
+ *  and the field's part as `value` states it. */
+export function controlAria(schema: z.ZodType, value: unknown): Readonly<Record<string, string>> {
+	const part = controlPart(schema);
+	return { [ARIA_PART.label]: fieldLabel(schema), ...(part === "label" ? {} : { [ARIA_PART[part]]: String(value) }) };
+}
+
+/** The accessible state of the control that sets the field `schema` states to `option`, one of several such controls: the field's
+ *  part, which holds where `value` is `option`. The option's own text names its control. */
+export function optionAria(schema: z.ZodType, value: unknown, option: unknown): Readonly<Record<string, string>> {
+	return { [ARIA_PART[controlPart(schema)]]: String(value === option) };
 }
 
 /** The label of the control that sets the field `schema` states: the field's `.describe()` text. */

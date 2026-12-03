@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { aria, ariaBindings, ariaOnControl, controlAria, fieldLabel } from "./aria.js";
+import { aria, ariaBindings, ariaOnControl, controlAria, fieldLabel, optionAria } from "./aria.js";
 
 describe("the accessible parts a state schema states", () => {
 	it("binds each field that states a part to its ARIA attribute, and leaves a field without one", () => {
@@ -25,5 +25,11 @@ describe("the accessible parts a state schema states", () => {
 		expect(ariaBindings(z.object({ solo }).shape)).toEqual([]);
 		expect(controlAria(solo, true)).toEqual({ "aria-label": "Solo", "aria-pressed": "true" });
 		expect(() => controlAria(z.boolean().describe("Open").meta(aria("expanded")), true), "a field stated on the element isn't a control's").toThrow();
+	});
+
+	it("states for the control of one option among several whether the field holds that option", () => {
+		const openGoal = z.string().optional().describe("The goal whose steps show").meta(ariaOnControl("expanded"));
+		expect(optionAria(openGoal, "a", "a")).toEqual({ "aria-expanded": "true" });
+		expect(optionAria(openGoal, "a", "b")).toEqual({ "aria-expanded": "false" });
 	});
 });

@@ -22,9 +22,6 @@
 	"modules/shu/src/page/components/shu-actions-bar.ts": {
 		"writes an accessible attribute by hand": 1
 	},
-	"modules/shu/src/page/components/shu-affordances-panel.ts": {
-		"writes an accessible attribute by hand": 1
-	},
 	"modules/shu/src/page/components/shu-artifact-frame.ts": {
 		"writes an accessible attribute by hand": 3
 	},

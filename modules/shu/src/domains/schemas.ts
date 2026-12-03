@@ -2,6 +2,7 @@
  * SPA-side schemas for graph query results and shared UI components.
  */
 import * as z from "zod";
+import { ariaOnControl } from "./aria.js";
 import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 import { AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
@@ -137,7 +138,7 @@ export const DomainChainViewSchema = z.object({ explanationOpen: z.boolean(), fi
 export const ChatMessageViewSchema = z.object({ contextOpen: z.boolean(), callsOpen: z.boolean() });
 export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(CLIENT_CACHE_SECTION)) });
 export const AffordancesPanelSchema = z.object({
-	openGoal: z.string().optional(),
+	openGoal: z.string().optional().describe("The goal whose steps show").meta(ariaOnControl("expanded")),
 	openWaypoint: z.string().optional(),
 	explanationOpen: z.boolean(),
 	chainOpen: z.boolean(),
