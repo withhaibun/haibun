@@ -21,7 +21,7 @@ import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, queriedL
 import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
 import { clusteredQuads, federate, graphAxiomsOf, logicOf, recordWithFrame, selectValues, servingSite } from "./pipelines/graph-source.js";
-import { DOMAIN_GRAPH_AXIOMS, FramedIndividualSchema } from "@haibun/core/lib/records/domains/axioms.js";
+import { DOMAIN_LOGIC_VIEW, FramedIndividualSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import { ShownAxiomsSchema, ViewShownSchema } from "./domains/graph-view.js";
 import { SHU_TAG } from "./domains/elements.js";
 import { POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
@@ -123,7 +123,7 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 	}),
 	storeAccessDomainDefinition,
 	declareDomain({
-		selectors: [DOMAIN_GRAPH_AXIOMS],
+		selectors: [DOMAIN_LOGIC_VIEW],
 		schema: ShownAxiomsSchema,
 		list: listOf(ShownAxiomsSchema, "frames"),
 		// The axioms open in a pane of their own, which reads the view they state again in another format. The graph view's
@@ -188,7 +188,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			gwta: `show axioms of {view: ${DOMAIN_VIEW_SHOWN}}`,
 			description:
 				"Returns the axioms of what a view shows: an individual frame for each record with its class and facts, a class frame for each type with its superclasses, and a property frame for each link relation with the unions of its domain and range, each in Manchester syntax and DL notation. A graph view's axioms state what it reads; the axioms of the records a view presents state those records and each record their edges reach, read in one windowed read. Either is returned beside what it states.",
-			contract: { read: true, products: DOMAIN_GRAPH_AXIOMS },
+			contract: { read: true, products: DOMAIN_LOGIC_VIEW },
 			// The description is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,
 			action: async ({ view }) => actionOKWithProducts("records" in view ? await logicOf(this.getWorld(), view) : await graphAxiomsOf(this.getWorld(), view)),

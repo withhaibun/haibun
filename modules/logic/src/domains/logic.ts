@@ -7,7 +7,7 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_DOMAIN_KEY } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
-import { AXIOMS_COMPONENT, GraphAxiomsSchema } from "@haibun/core/lib/records/domains/axioms.js";
+import { LOGIC_VIEW_COMPONENT, GraphAxiomsSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import type { TQuad } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { planDomainDefinition } from "./plan.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -127,7 +127,7 @@ export const logicDomainDefinitions: TDomainDefinition[] = [
 		selectors: [DOMAIN_DERIVATION],
 		schema: DerivationSchema,
 		// A proof's records are axioms, which the axioms pane shows; the graph view's declaration of the pane names its script.
-		ui: { component: AXIOMS_COMPONENT },
+		ui: { component: LOGIC_VIEW_COMPONENT },
 		list: listOf(DerivationSchema, "frames"),
 		description: "A statement's verdict, the frames of the records its proof wrote, its calls, and the first goal it couldn't prove with its reason",
 	}),

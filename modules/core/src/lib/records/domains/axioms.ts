@@ -64,10 +64,11 @@ export const GraphAxiomsSchema = z
 	})
 	.strict();
 export type TGraphAxioms = z.infer<typeof GraphAxiomsSchema>;
-/** The view of a graph's axioms, which each domain whose products hold axioms names as its component. */
-export const AXIOMS_COMPONENT = "shu-graph-source";
-/** The domain of a graph's axioms, which the step that returns them declares. */
-export const DOMAIN_GRAPH_AXIOMS = "graph-axioms";
+/** The logic view: the view of a graph's frames and axioms, which explains a record and evaluates a claim, and which each domain
+ *  whose products hold axioms names as its component. */
+export const LOGIC_VIEW_COMPONENT = "shu-graph-source";
+/** The domain of the logic view's frames and axioms, which the step that returns them declares. */
+export const DOMAIN_LOGIC_VIEW = "logic-view";
 
 /** The frame that states a Class or Property record itself, as a graph's axioms state it: its axioms in DL notation, one to a
  *  line, and its Manchester syntax. */
