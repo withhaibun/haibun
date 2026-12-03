@@ -6,7 +6,7 @@
 import * as z from "zod";
 import type { TDelegation } from "@haibun/core/lib/domains/actions.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { EMBED_MESSAGE, EmbedderMessageSchema, type TEmbeddedPageView } from "../../domains/embedding.js";
+import { EMBED_MESSAGE, EmbedderMessageSchema, type TEmbeddedPageView, type TOpenColumn } from "../../domains/embedding.js";
 import type { TAuthority, TClientLog, TClock, TEmbedderChannel } from "../ports.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
 
@@ -22,17 +22,20 @@ export type TEmbedding = {
 	authority: TAuthority;
 	clock: TClock;
 	log: TClientLog;
+	/** The columns the page shows, which a read of the open columns posts back. */
+	openColumns: () => TOpenColumn[];
 };
 
 /** Receives the messages the embedding page posts. Refuses and reports a message from another origin, a message its schema
  *  refuses and a delegation the reader's authority refuses. Returns the call that stops receiving. */
-export function receiveFromEmbedder({ channel, pageView, given, authority, log }: TEmbedding): () => void {
+export function receiveFromEmbedder({ channel, pageView, given, authority, log, openColumns }: TEmbedding): () => void {
 	return channel.receive(
 		(data) => {
 			const parsed = EmbedderMessageSchema.safeParse(data);
 			if (!parsed.success) return log.report("warn", EMBEDDER_SOURCE, "refused a message from the embedding page", { error: z.prettifyError(parsed.error) });
 			const message = parsed.data;
 			if (message.kind === EMBED_MESSAGE.pageView) return pageView.set(message.view);
+			if (message.kind === EMBED_MESSAGE.readOpenColumns) return channel.post({ kind: EMBED_MESSAGE.openColumns, columns: openColumns() });
 			const held = given.get();
 			try {
 				authority.hold(message.delegation, held === null ? undefined : held);

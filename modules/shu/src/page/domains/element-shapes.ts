@@ -9,8 +9,10 @@ import type { TGraphPresenter, TPaneElement } from "../ports.js";
 const holdsMethods = (value: unknown, methods: readonly string[]): boolean =>
 	typeof value === "object" && value !== null && methods.every((method) => typeof Reflect.get(value, method) === "function");
 
+/** The method through which a view states its summary. */
+const SUMMARIZES = ["summarizeForContext"] as const;
 /** The methods a graph presenter offers its host. */
-const PRESENTER_METHODS = ["setQuads", "selectNode", "previewNodes", "summarizeForContext"] as const;
+const PRESENTER_METHODS = ["setQuads", "selectNode", "previewNodes", ...SUMMARIZES] as const;
 /** The methods a pane offers the strip. */
 const PANE_METHODS = ["setMinimized", "setMaximized", "setDocked", "setPinned", "close"] as const;
 
@@ -46,3 +48,13 @@ export function queryComposed(root: ParentNode, selector: string): Element | nul
 	}
 	return null;
 }
+
+/** A view that states its state and its summary, as a ShuElement of any bundle does. */
+export type TSummarizedView = HTMLElement & { readonly state: Record<string, unknown>; summarizeForContext(): Record<string, unknown> | null };
+/** Whether an element is a view that states its state and its summary. */
+export const isSummarizedView = (element: Element | undefined): element is TSummarizedView =>
+	element instanceof HTMLElement && typeof Reflect.get(element, "state") === "object" && holdsMethods(element, SUMMARIZES);
+
+/** Whether an element is a column pane, which names its key and holds its column's view. */
+export const isColumnPane = (element: Element): element is HTMLElement & { readonly columnView: Element | undefined } =>
+	element instanceof HTMLElement && element.dataset.columnKey !== undefined && "columnView" in element;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { EMBED_MESSAGE, EMBEDDED_PAGE_TYPE } from "../../domains/embedding.js";
+import { EMBED_MESSAGE, EMBEDDED_PAGE_TYPE, type TOpenColumn } from "../../domains/embedding.js";
 import { askEmbedderToDelegate, receiveFromEmbedder, type TEmbedding } from "./embedding.js";
 import { embedderChannel } from "../adapters/embedder-channel.js";
 import { embeddedPageView, givenDelegation, pageAuthorityPort, pageClock, pageLog } from "../root.js";
@@ -41,6 +41,11 @@ const delegationTo = (controller: string, id = "urn:uuid:to-the-frame") => ({
 /** A frame whose embedding window is `parent`. The frame receives the messages posted to it. */
 const aFrame = (parent: Window) => Object.assign(new EventTarget(), { parent }) as unknown as Window;
 const post = (frame: Window, data: unknown, origin: string, source: Window) => frame.dispatchEvent(new MessageEvent("message", { data, origin, source }));
+/** An embedding window that holds each message a frame posts to it, with the origin of each post. */
+const aPostingParent = () => {
+	const posted: Array<{ message: unknown; origin: string }> = [];
+	return { posted, parent: { postMessage: (message: unknown, origin: string) => posted.push({ message, origin }) } as unknown as Window };
+};
 /** What the pipeline reads in `frame`: its channel to the embedding page, the page's cells and its clock. */
 const embedding = (frame: Window): TEmbedding => ({
 	channel: embedderChannel(frame, EMBEDDER),
@@ -49,7 +54,11 @@ const embedding = (frame: Window): TEmbedding => ({
 	authority: pageAuthorityPort(),
 	clock: pageClock(),
 	log: pageLog,
+	openColumns: () => OPEN_COLUMNS,
 });
+
+/** The columns the page shows in these tests: one index of emails. */
+const OPEN_COLUMNS: TOpenColumn[] = [{ key: "query", concern: "shu:graph-query", state: { showControls: false }, summary: { "@type": "as:Collection", name: "the emails" } }];
 
 describe("what the page embedding shu posts", () => {
 	beforeEach(() => embeddedPageView.set(null));
@@ -90,13 +99,23 @@ describe("what the page embedding shu posts", () => {
 	});
 });
 
+describe("the open columns the page embedding shu reads (review X5)", () => {
+	it("posts each column the page shows to the embedding page, at the origin the deployment names, on that page's request", () => {
+		const { posted, parent } = aPostingParent();
+		const frame = aFrame(parent);
+		const stop = receiveFromEmbedder(embedding(frame));
+		post(frame, { kind: EMBED_MESSAGE.readOpenColumns }, EMBEDDER, parent);
+		expect(posted).toEqual([{ message: { kind: EMBED_MESSAGE.openColumns, columns: OPEN_COLUMNS }, origin: EMBEDDER }]);
+		stop();
+	});
+});
+
 describe("the delegation the page embedding shu gives its key", () => {
 	beforeEach(() => givenDelegation.set(null));
 
 	it("is requested by posting the key to the embedding page, and each delegation that page posts replaces the one shu held", async () => {
 		const { controller } = await openReportingPage();
-		const posted: Array<{ message: unknown; origin: string }> = [];
-		const parent = { postMessage: (message: unknown, origin: string) => posted.push({ message, origin }) } as unknown as Window;
+		const { posted, parent } = aPostingParent();
 		const frame = aFrame(parent);
 		const stop = receiveFromEmbedder(embedding(frame));
 		const asked = askEmbedderToDelegate(embedding(frame), controller, 1_000);

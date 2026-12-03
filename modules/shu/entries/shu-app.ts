@@ -52,6 +52,7 @@ import { pageBlipChannel } from "../src/page/controllers/blip-controller.js";
 import { hashFromQuery, hashWithColumns } from "../src/page/derivations/address.js";
 import { reads } from "../src/page/domains/links.js";
 import { askEmbedderToDelegate, receiveFromEmbedder, type TEmbedding } from "../src/page/pipelines/embedding.js";
+import { openColumnsOf } from "../src/page/adapters/open-columns.js";
 import { openPage } from "../src/page/pipelines/open-page.js";
 import { recordLongFrames, reportRefusedScripts } from "../src/page/pipelines/page-observations.js";
 import { installShuTokens } from "../src/page/components/styles.js";
@@ -116,7 +117,15 @@ async function start(): Promise<void> {
 	const embedding: TEmbedding | undefined =
 		embedder === undefined
 			? undefined
-			: { channel: pageEmbedder(embedder), pageView: embeddedPageView, given: givenDelegation, authority: pageAuthorityPort(), clock: pageClock(), log: pageLog };
+			: {
+					channel: pageEmbedder(embedder),
+					pageView: embeddedPageView,
+					given: givenDelegation,
+					authority: pageAuthorityPort(),
+					clock: pageClock(),
+					log: pageLog,
+					openColumns: () => openColumnsOf(document),
+				};
 	if (embedding !== undefined) receiveFromEmbedder(embedding);
 	// The long frames of the page's main thread, from its start, including the frames before this call.
 	recordLongFrames(pageObservers(), pageBlipChannel);

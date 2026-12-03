@@ -33,17 +33,32 @@ const GivenDelegationSchema = z.looseObject({
 	proof: z.looseObject({}),
 });
 
+/** The field that names a message's kind. */
+const MESSAGE_KIND = "kind";
+
 /** The kinds of message that shu and its embedding page post to each other. */
-export const EMBED_MESSAGE = { pageView: "page-view", delegation: "delegation", pageKey: "page-key" } as const;
+export const EMBED_MESSAGE = { pageView: "page-view", delegation: "delegation", pageKey: "page-key", readOpenColumns: "read-open-columns", openColumns: "open-columns" } as const;
+
+/** An open column as shu states it to the page that embeds it (review X5): the pane's key, its view's concern, the view's state
+ *  and the view's summary, which the view states for a reader and an agent alike. */
+const OpenColumnSchema = z
+	.object({ key: z.string(), concern: z.string(), state: z.record(z.string(), z.unknown()), summary: z.record(z.string(), z.unknown()).nullable() })
+	.strict();
+export type TOpenColumn = z.infer<typeof OpenColumnSchema>;
 
 /** A message the embedding page posts. A page-view message holds the page the reader has open, or null where the reader
- *  doesn't have a page open. A delegation message holds a delegation to shu's page key. */
-export const EmbedderMessageSchema = z.discriminatedUnion("kind", [
+ *  doesn't have a page open. A delegation message holds a delegation to shu's page key. A read of the open columns requests each
+ *  column shu shows, which it posts back. */
+export const EmbedderMessageSchema = z.discriminatedUnion(MESSAGE_KIND, [
 	z.object({ kind: z.literal(EMBED_MESSAGE.pageView), view: EmbeddedPageViewSchema.nullable() }).strict(),
 	z.object({ kind: z.literal(EMBED_MESSAGE.delegation), delegation: GivenDelegationSchema }).strict(),
+	z.object({ kind: z.literal(EMBED_MESSAGE.readOpenColumns) }).strict(),
 ]);
 export type TEmbedderMessage = z.infer<typeof EmbedderMessageSchema>;
 
-/** A message shu posts to its embedding page. It holds shu's page key. The embedding page delegates to that key. */
-export const FrameMessageSchema = z.object({ kind: z.literal(EMBED_MESSAGE.pageKey), controller: z.string() }).strict();
+/** A message shu posts to its embedding page: shu's page key, to which the embedding page delegates, or the columns shu shows. */
+export const FrameMessageSchema = z.discriminatedUnion(MESSAGE_KIND, [
+	z.object({ kind: z.literal(EMBED_MESSAGE.pageKey), controller: z.string() }).strict(),
+	z.object({ kind: z.literal(EMBED_MESSAGE.openColumns), columns: z.array(OpenColumnSchema) }).strict(),
+]);
 export type TFrameMessage = z.infer<typeof FrameMessageSchema>;
