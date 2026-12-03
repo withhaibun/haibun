@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INITIAL_PANES, PANES_EVENT, panesTransition, type TPanesState } from "./panes.js";
+import { INITIAL_PANES, newestColumn, PANES_EVENT, panesTransition, type TPanesState } from "./panes.js";
 import type { DesiredPane } from "../derivations/pane-kinds.js";
 
 const component = (tag: string, extra: Partial<DesiredPane> = {}): DesiredPane => ({ paneType: "component", tag, label: tag, ...extra }) as DesiredPane;
@@ -8,7 +8,7 @@ const ids = (state: TPanesState): string[] => [...state.desired.keys()];
 
 /** The machine after each event of `events`, from the initial state. */
 const after = (...events: Parameters<typeof panesTransition>[1][]): TPanesState => events.reduce(panesTransition, INITIAL_PANES);
-const requested = (id: string, pane: DesiredPane, minimizedBefore = false) => ({ type: PANES_EVENT.REQUEST, id, pane, minimizedBefore }) as const;
+const requested = (id: string, pane: DesiredPane, minimizedBefore = false, from?: string) => ({ type: PANES_EVENT.REQUEST, id, pane, minimizedBefore, from }) as const;
 
 describe("the pane machine's table", () => {
 	it("restores the panes an address names, chooses the active pane it names, and adds each page pane as it stands", () => {
@@ -102,5 +102,19 @@ describe("the pane machine's table", () => {
 		);
 		expect(state.desired.get("shu-actions-bar")).toEqual(ACTIONS);
 		expect(state.desired.get("m")?.docked).toBeUndefined();
+	});
+
+	it("records the pane that opened a pane, keeps it for a pane opened again, and removes it when the pane closes", () => {
+		const opened = after(requested("g", GRAPH), requested("m", MONITOR, false, "g"), requested("m", MONITOR, false, "x"));
+		expect(opened.openedFrom).toEqual(new Map([["m", "g"]]));
+		expect(panesTransition(opened, { type: PANES_EVENT.DISMISS, id: "m" }).openedFrom).toEqual(new Map());
+	});
+
+	it("names the newest column and the open pane that opened it, apart from page and docked panes, and undefined where columns are absent", () => {
+		const declared = { type: PANES_EVENT.DECLARE, pagePanes: new Map([["shu-actions-bar", { pane: ACTIONS, attributes: {} }]]) } as const;
+		const state = after(declared, requested("g", GRAPH), requested("m", MONITOR, false, "g"), requested("shu-actions-bar", ACTIONS));
+		expect(newestColumn(state)).toEqual({ id: "m", from: "g" });
+		expect(newestColumn(panesTransition(state, { type: PANES_EVENT.DISMISS, id: "g" }))).toEqual({ id: "m", from: undefined });
+		expect(newestColumn(after(declared, requested("shu-actions-bar", ACTIONS)))).toBeUndefined();
 	});
 });

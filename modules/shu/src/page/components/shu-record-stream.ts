@@ -21,9 +21,8 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { shuBaseStyles } from "./styles.js";
 import "./shu-virtual-column.js";
 import "./shu-record-card.js";
-import { BRANCH_TOGGLE, CARD_MOVE } from "./shu-record-card.js";
-import { virtualColumnCss, type ShuVirtualColumn } from "./shu-virtual-column.js";
-import { revealInDocument } from "./reveal.js";
+import { BRANCH_TOGGLE, ShuRecordCard } from "./shu-record-card.js";
+import { rowAfterKey, virtualColumnCss, type ShuVirtualColumn } from "./shu-virtual-column.js";
 import { SubjectController } from "../controllers/subject-controller.js";
 import { arrayWindowedSource, residentRows, statedCountOf, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import { cardModel, cardOf, type TCardModel } from "../derivations/card-model.js";
@@ -34,9 +33,6 @@ type TRecord = Record<string, unknown>;
 
 /** The layouts the stream shows: a card for each record, or the threads of the records. */
 export type TStreamLayout = Exclude<TIndexLayout, typeof INDEX_LAYOUT.table>;
-
-/** Where a focused card scrolls: the least that shows it whole. */
-const NEAREST: ScrollLogicalPosition = "nearest";
 
 export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 	static styles = [
@@ -74,7 +70,6 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		super(EmptyStateSchema);
 		this.addEventListener(SHU_EVENT.ROW_CLICK, this.#onSelect);
 		this.addEventListener(BRANCH_TOGGLE, this.#onBranch);
-		this.addEventListener(CARD_MOVE, this.#onMove);
 	}
 
 	/** Shows the records of `source`. */
@@ -186,28 +181,25 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		return html`<shu-record-card data-row=${at} class=${place.depth === 0 ? "root" : "reply"} .model=${model} .place=${place} ?selected=${this.#selected.has(model.address.id)}></shu-record-card>`;
 	};
 
-	/** Moves focus from the card that dispatched the move to the card `detail` rows from it. A card outside the rendered window is
-	 *  scrolled into it first, so focus walks every card of a long stream. */
-	#onMove = async (e: Event): Promise<void> => {
-		// The stream listens on its host, where the event's target is the stream, so the card is read from the event's path.
-		const moved = e.composedPath().find((at): at is HTMLElement => at instanceof HTMLElement && at.dataset.row !== undefined);
-		const from = moved === undefined ? Number.NaN : Number(moved.dataset.row);
-		const step = (e as CustomEvent<number>).detail;
-		const column = this.shadowRoot?.querySelector<ShuVirtualColumn>("shu-virtual-column");
-		if (Number.isNaN(from) || column === null || column === undefined) return;
-		const at = from + step;
+	/** The cards the stream draws, in the order of their rows. */
+	#cards(): ShuRecordCard[] {
+		const cards = [...this.renderRoot.querySelectorAll<ShuRecordCard>(SHU_TAG.RECORD_CARD)];
+		return cards.sort((a, b) => Number(a.dataset.row) - Number(b.dataset.row));
+	}
+
+	override items(): readonly HTMLElement[] {
+		return this.#cards().flatMap((card) => (card.item === null ? [] : [card.item]));
+	}
+
+	/** The card `key` moves the reader on `item` to, among every row of the stream, drawing a card outside the window first. */
+	override async itemAfterKey(item: HTMLElement, key: string): Promise<HTMLElement | undefined> {
+		const card = this.#cards().find((c) => c.item === item);
+		const column = this.shadowRoot?.querySelector<ShuVirtualColumn>(SHU_TAG.VIRTUAL_COLUMN);
+		if (card === undefined || column === null || column === undefined) return undefined;
 		const { total } = statedCountOf(this.layout === INDEX_LAYOUT.thread ? this.#threads : this.#source);
-		if (at < 0 || at >= total) return;
-		const cardAt = () => this.shadowRoot?.querySelector<HTMLElement>(`shu-record-card[data-row="${at}"]`);
-		if (cardAt() === null || cardAt() === undefined) {
-			column.scrollToIndex(at, step > 0 ? "end" : "start");
-			await column.updateComplete;
-		}
-		const card = cardAt();
-		if (card === null || card === undefined) return;
-		card.focus({ preventScroll: true });
-		revealInDocument(card, { block: NEAREST, inline: NEAREST, behavior: "auto" });
-	};
+		const reached = await rowAfterKey(column, () => this.#cards(), total, card, key);
+		return reached instanceof ShuRecordCard ? (reached.item ?? undefined) : undefined;
+	}
 
 	render(): TemplateResult {
 		if (this.concern === undefined) return html``;

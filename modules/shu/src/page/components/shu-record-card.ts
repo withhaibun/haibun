@@ -34,11 +34,6 @@ import { StepCallController } from "../controllers/step-call-controller.js";
 
 /** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
 export const BRANCH_TOGGLE = "branch-toggle";
-/** The event a focused card dispatches for an arrow key, whose detail is how many cards focus moves: 1 for the next card,
- *  -1 for the one before it. */
-export const CARD_MOVE = "card-move";
-/** How many cards each arrow key moves focus. */
-const MOVES: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
 /** The elements inside a card that follow their own target, so a press on one doesn't select the card's record. */
 const OWN_TARGETS = "a, button, input, textarea, select, summary, label, form, shu-ref, shu-record-steps, shu-step-caller";
@@ -161,8 +156,8 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		);
 	}
 
-	/** The keys of a focused card: Enter selects its record, an arrow key moves focus to the card next to it, and Escape in one of
-	 *  its controls returns focus to the card. A key in a control the card holds, such as an inline form's text, stays with it. */
+	/** The keys of a focused card: Enter selects its record, and Escape in one of its controls returns focus to the card. The column
+	 *  strip moves among the cards. A key in a control the card holds, such as an inline form's text, stays with it. */
 	#onKey = (e: KeyboardEvent): void => {
 		const article = this.#article();
 		if (e.key === "Escape" && e.target !== article) {
@@ -170,11 +165,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			return;
 		}
 		if (e.composedPath()[0] !== article) return;
-		const move = MOVES[e.key];
-		if (move !== undefined) {
-			e.preventDefault();
-			this.dispatchEvent(new CustomEvent(CARD_MOVE, { detail: move, bubbles: true, composed: true }));
-		} else if (e.key === "Enter") {
+		if (e.key === "Enter") {
 			e.preventDefault();
 			this.#select(e.ctrlKey || e.metaKey);
 		}
@@ -182,9 +173,9 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 
 	#article = (): HTMLElement | null => this.shadowRoot?.querySelector<HTMLElement>("article") ?? null;
 
-	/** Focuses the card itself, as an arrow key moves focus across the cards. */
-	override focus(options?: FocusOptions): void {
-		this.#article()?.focus(options);
+	/** The card as a column's item: the element that takes focus, which a press and Enter select. */
+	get item(): HTMLElement | null {
+		return this.#article();
 	}
 
 	#toggleBranch = (): void => {
@@ -218,7 +209,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				: html`<p class="card-text">${model.headline === undefined ? nothing : html`<span class="card-headline" data-testid=${ids.HEADLINE}>${recordRef(model.address, model.headline)}</span>`}${
 						model.body === undefined ? nothing : html`<span class="card-body" data-testid=${ids.BODY}>${model.body.text}</span>`
 					}</p>`;
-		return html`<article class="record ${this.selected ? "selected" : ""}" aria-label=${name ?? nothing} data-testid="${ids.ROOT}-${id}" tabindex="0" @click=${this.#onPress} @keydown=${this.#onKey}>
+		return html`<article class="record ${this.selected ? "selected" : ""}" aria-label=${name ?? nothing} data-testid="${ids.ROOT}-${id}" tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
 			<header class="card-line">
 				${model.actor === undefined ? nothing : html`<span class="actor">${slotTpl(model.actor)}</span>`}
 				${model.scope === undefined ? nothing : html`<span class="scope" title=${model.scope.field}>${slotTpl(model.scope.shown)}</span>`}

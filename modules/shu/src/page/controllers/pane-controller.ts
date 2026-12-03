@@ -96,6 +96,9 @@ export const activatePane = (id: string): void => Panes.activate(scope(), id);
 /** Closes a pane. */
 export const dismissPane = (id: string): void => Panes.dismiss(scope(), id);
 
+/** Closes the newest column, and returns the pane to focus after it: the pane it was opened from, else the newest column left. */
+export const dismissNewestPane = (): string | undefined => Panes.dismissNewest(scope());
+
 /** Titles the pane `source` is in by `label`, as its view read it. */
 export const relabelPane = (source: Element | Event, label: string): void => Panes.relabel(scope(), source, label);
 

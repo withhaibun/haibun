@@ -76,6 +76,7 @@ import { closestComposed } from "../domains/element-shapes.js";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
 import { consumeColumnPane, relabelColumnPane, type TColumnPane } from "../controllers/column-pane-context.js";
 import { ariaBindings, fieldLabel } from "../../domains/aria.js";
+import { indexAfterKey } from "../derivations/item-steps.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
@@ -428,6 +429,28 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return [];
 	}
 
+	/** The view that shows this view's items, where it holds one, such as a type column's table; undefined by default. */
+	protected itemsView(): TAnyShuElement | undefined {
+		return undefined;
+	}
+
+	/** The items this view shows, which a column's keys move among (review A3): each the link to one record's pane, rendered with
+	 *  `tabindex="-1"` so the column takes one tab stop. A view that shows records declares them; the default is its items view's. */
+	items(): readonly HTMLElement[] {
+		const inner = this.itemsView();
+		return inner === undefined ? [] : inner.items();
+	}
+
+	/** The item `key` moves the reader on `item` to, among `items()`: a step down or up, or to the first or the last. A view that
+	 *  draws a window of its items overrides it, to draw the item reached. */
+	itemAfterKey(item: HTMLElement, key: string): Promise<HTMLElement | undefined> {
+		const inner = this.itemsView();
+		if (inner !== undefined) return inner.itemAfterKey(item, key);
+		const items = this.items();
+		const at = indexAfterKey(items.indexOf(item), items.length, key);
+		return Promise.resolve(at === undefined ? undefined : items[at]);
+	}
+
 	/** Override instead of connectedCallback. Runs after super.connectedCallback() and the time-sync effect are installed. */
 	protected onConnected(): void {
 		// no-op default; subclasses override
@@ -683,3 +706,6 @@ export function applyTapTarget(path: readonly EventTarget[], target: HTMLElement
 }
 
 /** Re-export so components import the time-sync class names from the same module as ShuElement. */
+
+/** A ShuElement of any state schema, as a caller that reads its contract sees it. */
+export type TAnyShuElement = ShuElement<z.ZodObject>;

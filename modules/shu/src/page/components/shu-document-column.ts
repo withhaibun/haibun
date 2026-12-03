@@ -21,7 +21,7 @@ import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { carriedArtifacts, generateDocumentMarkdown, stepAncestors, stepShowing } from "@haibun/core/lib/domains/document-content.js";
 import "./shu-artifact-frame.js";
 import { ShuArtifactFrame } from "./shu-artifact-frame.js";
-import { type ShuVirtualColumn, virtualColumnCss } from "./shu-virtual-column.js";
+import { ROW_PLACE, type ShuVirtualColumn, virtualColumnCss } from "./shu-virtual-column.js";
 import "./shu-virtual-column.js";
 import { atLiveEdge, ActualityController, type ActualitySource, type TEventRecord } from "../client-cache/controllers/actuality-controller.js";
 import { renderedAt } from "../client-cache/derivations/rendered-rows.js";
@@ -395,7 +395,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 		const target = frames[n];
 		if (!target) return;
 		(from as ShuArtifactFrame).setFullscreen(false);
-		this.#virtualColumn()?.scrollToIndex(target.row.index, "center");
+		this.#virtualColumn()?.scrollToIndex(target.row.index, ROW_PLACE.CENTER);
 		// The virtualizer renders the scrolled-to row asynchronously; wait for the target frame to exist, bounded.
 		for (let tries = 0; tries < 60; tries++) {
 			const frame = this.shadowRoot?.querySelector(`shu-artifact-frame[${target.stamp}]`) as ShuArtifactFrame | null;

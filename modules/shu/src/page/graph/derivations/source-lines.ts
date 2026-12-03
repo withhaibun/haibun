@@ -5,6 +5,7 @@
  */
 import type { TGraphAxioms, TFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { frameStating } from "@haibun/core/lib/records/derivations/axioms.js";
+import { indexAfterKey } from "../../derivations/item-steps.js";
 
 /** An edge the scene draws: its ends and its predicate, by the scene's ids. */
 type TDrawnEdge = { from: string; predicate: string; to: string };
@@ -12,21 +13,11 @@ type TDrawnEdge = { from: string; predicate: string; to: string };
 /** What a scene draws, by its ids. */
 export type TDrawn = { nodes: readonly string[]; edges: readonly TDrawnEdge[] };
 
-/** The keys that move a reader through the lines: a step down or up, or to the first or the last. */
-const STEPS: Readonly<Record<string, (at: number, last: number) => number>> = {
-	ArrowDown: (at, last) => Math.min(at + 1, last),
-	ArrowUp: (at) => Math.max(at - 1, 0),
-	Home: () => 0,
-	End: (_at, last) => last,
-};
-
 /** The line `key` moves a reader on `current` to, the first line where the reader isn't on one; undefined for a key that
  *  doesn't move a reader, or lines that don't hold one. */
 export function lineAfterKey(names: readonly string[], current: string | null, key: string): string | undefined {
-	const step = STEPS[key];
-	if (step === undefined || names.length === 0) return undefined;
-	const at = current === null ? -1 : names.indexOf(current);
-	return names[at < 0 ? 0 : step(at, names.length - 1)];
+	const at = indexAfterKey(current === null ? -1 : names.indexOf(current), names.length, key);
+	return at === undefined ? undefined : names[at];
 }
 
 /** A line's axioms in DL notation, the statement behind it, and the record that asserted it where a record did, as a hover shows them. */

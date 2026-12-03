@@ -9,7 +9,7 @@ import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
-import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
+import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
 import { CountedSchema, MAX_PAGE_ROWS, THREAD_ORDER, cardReadsOf, counted, viewCollection, type TCounted, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { QueryViewSchema } from "../../domains/schemas.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -522,6 +522,10 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			this.#installedSource = this.#source;
 			this.#installedOn = table;
 		}
+	}
+
+	protected override itemsView(): TAnyShuElement | undefined {
+		return this.#stream.value ?? this.#table.value;
 	}
 
 	render(): TemplateResult {

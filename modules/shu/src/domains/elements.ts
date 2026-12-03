@@ -117,6 +117,8 @@ export const SHU_EVENT = {
 	PROOF_READ: "proof-read",
 	COLUMN_CLOSE: "column-close",
 	PANE_DISMISS: "pane-dismiss",
+	/** Escape in the column strip: closes the newest column, and the page focuses the column that opened it. */
+	PANE_DISMISS_NEWEST: "pane-dismiss-newest",
 	/** A view read what titles the pane it is in, such as a record's title (a `{ label }` detail). */
 	PANE_RELABEL: "pane-relabel",
 	STEP_CHOOSE: "step-choose",

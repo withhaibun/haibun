@@ -32,7 +32,7 @@ import type { ShuColumnStrip } from "./shu-column-strip.js";
 import type { ShuGraphQuery } from "./shu-graph-query.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
-import { PANE_ATTACH, activatePane, dismissPane, relabelPane, openStrip, requestPane, requestPaneFrom, restorePanes } from "../controllers/pane-controller.js";
+import { PANE_ATTACH, activatePane, dismissNewestPane, dismissPane, relabelPane, openStrip, requestPane, requestPaneFrom, restorePanes } from "../controllers/pane-controller.js";
 import { PaneOpenSchema } from "../derivations/pane-kinds.js";
 import "./shu-page-key.js";
 import "./shu-column-strip.js";
@@ -100,7 +100,9 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	/** Returns the pane that shows a view: the index pane for the query, and the enclosing column pane for each other view. */
 	#paneOf = (view: Element | null): Element | null => (view && view === this.#query() ? this.#indexPane() : (view?.closest?.(SHU_TAG.COLUMN_PANE) ?? null));
 	/** Returns the strip's element for the active pane. */
-	#activePaneElement = (): HTMLElement | undefined => this.#strip().panes.find((p) => (p.dataset.columnKey ?? p.getAttribute(SHU_ATTR.COLUMN_TYPE)) === activePane.get());
+	/** The pane `id` names: its column key, or for the page's index pane, its column type. */
+	#paneElement = (id: string | null) => this.#strip().panes.find((p) => (p.dataset.columnKey ?? p.getAttribute(SHU_ATTR.COLUMN_TYPE)) === id);
+	#activePaneElement = (): HTMLElement | undefined => this.#paneElement(activePane.get());
 
 	#activeTapElement: HTMLElement | null = null;
 
@@ -194,6 +196,11 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			const paneId = e.detail?.paneId;
 			if (typeof paneId === "string" && paneId !== INDEX_PANE_KEY) dismissPane(paneId);
 		}) as EventListener);
+		// Escape in the strip closes the newest column, and the column it was opened from takes the focus.
+		this.autoListen(this, SHU_EVENT.PANE_DISMISS_NEWEST, () => {
+			const opener = this.#paneElement(dismissNewestPane() ?? null);
+			if (opener !== undefined) this.#strip().focusColumn(opener);
+		});
 		// A view titles the pane it is in by what it read.
 		this.autoListen(this, SHU_EVENT.PANE_RELABEL, ((e: CustomEvent<{ label: string }>) => relabelPane(e, e.detail.label)) as EventListener);
 		// A click on a pane link opens the linked pane beside the pane that holds it, in the capture phase, before a view under

@@ -9,7 +9,7 @@
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { createRef, ref } from "lit/directives/ref.js";
 import * as z from "zod";
-import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
+import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
 import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { queryGraph, queryRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -171,6 +171,10 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 
 	override paneSubject(): TContextPattern[] | null {
 		return this.state.persistedAs ? [aType(this.state.persistedAs)] : null;
+	}
+
+	protected override itemsView(): TAnyShuElement | undefined {
+		return this.tableRef.value;
 	}
 
 	render(): TemplateResult {

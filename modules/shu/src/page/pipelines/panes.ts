@@ -11,7 +11,7 @@ import type { Machine } from "@haibun/core/lib/machines/machine.js";
 import { INDEX_PANE_KEY } from "../../domains/elements.js";
 import * as Address from "../derivations/address.js";
 import * as Kinds from "../derivations/pane-kinds.js";
-import { PANES_EVENT, type TPagePane, type TPanesEvent, type TPanesState } from "../machines/panes.js";
+import { newestColumn, PANES_EVENT, type TPagePane, type TPanesEvent, type TPanesState } from "../machines/panes.js";
 import type { TPaneControl, TPaneStrip } from "../ports.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
 
@@ -136,14 +136,14 @@ export function restoreFromAddress(scope: TPanesScope): void {
 
 /** Shows a pane, and makes it the active pane. A request for an open pane gives its view what the request carries, since a
  *  view is given its pane's data once, when it attaches. */
-export function request(scope: TPanesScope, input: DesiredPane): void {
+export function request(scope: TPanesScope, input: DesiredPane, from?: string): void {
 	const pane = Kinds.DesiredPaneSchema.parse(input);
 	const id = Kinds.paneIdOf(pane);
 	// A view the strip holds takes what the request carries, a view a prune of the same request is about to close included: the
 	// request keeps it, so the next pass doesn't open it again and doesn't seed it.
 	const view = scope.held.strip?.view(id);
 	if (view !== undefined) Kinds.updateView(pane, view);
-	move(scope, { type: PANES_EVENT.REQUEST, id, pane, minimizedBefore: scope.minimizedBefore(id) });
+	move(scope, { type: PANES_EVENT.REQUEST, id, pane, minimizedBefore: scope.minimizedBefore(id), from });
 	scheduleReconcile(scope);
 }
 
@@ -153,7 +153,16 @@ export function requestFrom(scope: TPanesScope, source: Element | Event, input: 
 	const after = addToSelection ? undefined : scope.held.strip?.after(source);
 	// The panes close from the last, as a reader closes them.
 	for (const id of [...(after === undefined ? [] : after)].reverse()) dismiss(scope, id);
-	request(scope, input);
+	request(scope, input, scope.held.strip?.paneOf(source));
+}
+
+/** Closes the newest column, as Escape in the strip does, and returns the pane to focus after it: the pane that opened it,
+ *  else the newest column left. Returns undefined where the strip holds only page panes. */
+export function dismissNewest(scope: TPanesScope): string | undefined {
+	const newest = newestColumn(synced(scope));
+	if (newest === undefined) return undefined;
+	dismiss(scope, newest.id);
+	return newest.from ?? newestColumn(synced(scope))?.id;
 }
 
 /** Titles the pane `source` is in by `label`, as its view read it, such as a record's title or the type a query shows. Only

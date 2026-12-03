@@ -352,7 +352,7 @@
 		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/components/shu-document-column.ts": {
-		"writes a term more than once in place of a constant": 2
+		"writes a term more than once in place of a constant": 1
 	},
 	"modules/shu/src/page/components/shu-domain-chain-view.ts": {
 		"writes a term more than once in place of a constant": 1
@@ -395,9 +395,6 @@
 	},
 	"modules/shu/src/page/components/shu-thread-column.ts": {
 		"writes a term more than once in place of a constant": 7
-	},
-	"modules/shu/src/page/components/shu-virtual-column.ts": {
-		"writes a term more than once in place of a constant": 2
 	},
 	"modules/shu/src/page/components/slot-extensions.ts": {
 		"writes a term more than once in place of a constant": 2

@@ -25,6 +25,17 @@ type SavedPaneState = { accordionCollapsed: boolean; inlineDisplay: string };
 const HIDDEN_DISPLAY = "none";
 const SCROLL_BEHAVIOR = "smooth";
 const NEAREST = "nearest";
+/** The keys the strip reads, as a KeyboardEvent names them. */
+const KEY = { LEFT: "ArrowLeft", RIGHT: "ArrowRight", UP: "ArrowUp", DOWN: "ArrowDown", ENTER: "Enter", ESCAPE: "Escape" } as const;
+/** The keys that move among a column's items. */
+const ITEM_KEYS: ReadonlySet<string> = new Set([KEY.UP, KEY.DOWN, "Home", "End"]);
+
+/** Gives `reached` the column's one tab stop among `items`, and focuses it. */
+function rove(items: readonly HTMLElement[], reached: HTMLElement): void {
+	for (const item of items) item.tabIndex = item === reached ? 0 : -1;
+	reached.focus({ preventScroll: true });
+	revealInDocument(reached, { block: NEAREST, inline: NEAREST, behavior: "auto" });
+}
 
 export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -64,7 +75,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		this.autoListen(this, SHU_EVENT.COLUMN_MAXIMIZE, this.handlePaneMaximize as EventListener);
 		this.autoListen(this, SHU_EVENT.COLUMN_MINIMIZE, this.handlePaneMinimize as EventListener);
 		this.autoListen(this, SHU_EVENT.COLUMN_DOCK, this.handlePaneDock);
-		this.autoListen(this, "keydown", this.moveColumnFocus);
+		this.autoListen(this, "keydown", this.onKey);
 		// A pane titled anew, as a record's pane once its record is read, is stated to the breadcrumb.
 		this.#observers.attributes(this, ["label"], true, () => this.publishPanes());
 		// The active pane is the `activePane` signal; repaint the DOM active state whenever it changes (a click, a
@@ -85,21 +96,72 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		return this.panes.filter((pane) => !pane.docked);
 	}
 
-	private moveColumnFocus = (event: Event): void => {
+	/** The columns the keyboard moves among: expanded, shown, and taking activation. */
+	#keyColumns(): PaneEl[] {
+		return this.columns.filter((pane) => pane.activates && !pane.isCollapsed && !pane.hidden && pane.style.display !== HIDDEN_DISPLAY);
+	}
+
+	/**
+	 * The column strip's keys (review A3), on a column's title or one of its view's items: Left and Right move between the columns'
+	 * titles, Down from a title enters its items, Up, Down, Home and End move among them, Up from the first returns to the title, Enter
+	 * on an item follows its link and focuses the column it opens, and Escape closes the newest column. A key with a modifier, during
+	 * composition, or in a control an item holds keeps its own handling.
+	 */
+	private onKey = (event: Event): void => {
+		this.#focusOpened = false;
 		if (!(event instanceof KeyboardEvent) || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-		const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-		if (direction === 0) return;
-		const columns = this.columns.filter((pane) => pane.activates && !pane.isCollapsed && !pane.hidden && pane.style.display !== HIDDEN_DISPLAY);
 		const pressed = event.composedPath()[0];
-		const index = columns.findIndex((pane) => pane.titleControl === pressed);
-		if (index < 0) return;
-		const target = columns[index + direction];
-		if (target === undefined) return;
-		event.preventDefault();
-		activePane.set(paneKeyOf(target));
-		target.titleControl?.focus();
-		revealInDocument(target, { behavior: SCROLL_BEHAVIOR, block: NEAREST, inline: NEAREST });
+		if (!(pressed instanceof HTMLElement)) return;
+		const columns = this.#keyColumns();
+		const titled = columns.findIndex((pane) => pane.titleControl === pressed);
+		const column = titled >= 0 ? columns[titled] : columns.find((pane) => event.composedPath().includes(pane));
+		const view = column?.view;
+		const items = view === undefined ? [] : view.items();
+		if (column === undefined || (titled < 0 && !items.includes(pressed))) return;
+		if (event.key === KEY.ESCAPE) {
+			event.preventDefault();
+			this.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_DISMISS_NEWEST, { bubbles: true, composed: true }));
+		} else if (titled >= 0) this.#fromTitle(event, columns, titled, items);
+		else if (event.key === KEY.ENTER) this.#focusOpened = true;
+		else if (event.key === KEY.UP && items.indexOf(pressed) === 0) {
+			event.preventDefault();
+			column.titleControl?.focus();
+		} else this.#moveItem(event, column, pressed);
 	};
+
+	/** Left and Right from a column's title move to the title beside it; Down enters the column's items at the one it holds. */
+	#fromTitle(event: KeyboardEvent, columns: PaneEl[], titled: number, items: readonly HTMLElement[]): void {
+		const direction = event.key === KEY.RIGHT ? 1 : event.key === KEY.LEFT ? -1 : 0;
+		if (direction !== 0) {
+			const target = columns[titled + direction];
+			if (target === undefined) return;
+			event.preventDefault();
+			this.focusColumn(target);
+		} else if (event.key === KEY.DOWN && items.length > 0) {
+			event.preventDefault();
+			rove(items, items.find((item) => item.tabIndex === 0) ?? itemAt(items, 0));
+		}
+	}
+
+	/** Moves among a column's items by the key, through its view, which draws an item it moves to that isn't drawn. */
+	#moveItem(event: KeyboardEvent, column: PaneEl, pressed: HTMLElement): void {
+		const view = column.view;
+		if (view === undefined || !ITEM_KEYS.has(event.key)) return;
+		event.preventDefault();
+		void view.itemAfterKey(pressed, event.key).then((reached) => {
+			if (reached !== undefined) rove(view.items(), reached);
+		});
+	}
+
+	/** Makes `pane` the active column and focuses its title, revealing it. */
+	focusColumn(pane: PaneEl): void {
+		activePane.set(paneKeyOf(pane));
+		pane.titleControl?.focus();
+		revealInDocument(pane, { behavior: SCROLL_BEHAVIOR, block: NEAREST, inline: NEAREST });
+	}
+
+	/** Whether the next pane added was opened by Enter on an item, so the strip focuses it. */
+	#focusOpened = false;
 
 	/** Add a new pane (appends at end). A pane arriving minimized, pre-marked by the pane strip or restored from its persisted state on attach, never takes activation or scroll. */
 	addPane(pane: PaneEl): void {
@@ -111,6 +173,10 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		this.updateEdges();
 		this.publishPanes();
 		if (!minimized) requestAnimationFrame(() => revealInDocument(pane, { behavior: SCROLL_BEHAVIOR, block: "start", inline: "end" }));
+		if (this.#focusOpened) {
+			this.#focusOpened = false;
+			void pane.updateComplete.then(() => this.focusColumn(pane));
+		}
 		// A maximized column is the ONLY one visible. A column opened while one is maximized ends the maximize rather
 		// than arriving hidden: it was opened to be read. The strip owns this because it owns which panes exist; a pane
 		// never arrives already maximized (the flag applies once the whole desired set is attached, via setMaximized).

@@ -15,9 +15,12 @@ export type TPanesState = {
 	/** Whether the page has read its address. A boot activation and an early request precede the first read, and a write
 	 *  before it would remove the columns the reloaded address names. */
 	read: boolean;
+	/** The pane each pane was opened from, by id, where a view in another pane opened it. The address doesn't name it, so a
+	 *  restore starts without it. */
+	openedFrom: ReadonlyMap<string, string>;
 };
 
-export const INITIAL_PANES: TPanesState = { desired: new Map(), active: null, pagePanes: new Map(), read: false };
+export const INITIAL_PANES: TPanesState = { desired: new Map(), active: null, pagePanes: new Map(), read: false, openedFrom: new Map() };
 
 export const PANES_EVENT = {
 	DECLARE: "declare",
@@ -35,8 +38,8 @@ export type TPanesEvent =
 	| { type: typeof PANES_EVENT.DECLARE; pagePanes: ReadonlyMap<string, TPagePane> }
 	/** The panes the address names, by id, the pane it names active, and where each page pane stands. */
 	| { type: typeof PANES_EVENT.RESTORE; named: ReadonlyMap<string, DesiredPane>; active: string | undefined; pageStanding: ReadonlyMap<string, DesiredPane> }
-	/** A pane to show, under its id, and whether the reader minimized it when it was last shown. */
-	| { type: typeof PANES_EVENT.REQUEST; id: string; pane: DesiredPane; minimizedBefore: boolean }
+	/** A pane to show, under its id, whether the reader minimized it when it was last shown, and the pane whose view opened it. */
+	| { type: typeof PANES_EVENT.REQUEST; id: string; pane: DesiredPane; minimizedBefore: boolean; from: string | undefined }
 	/** The pane the reader acts from, or null, as the page's strip or a reader chose it. */
 	| { type: typeof PANES_EVENT.ACTIVATE; id: string | null }
 	| { type: typeof PANES_EVENT.DISMISS; id: string }
@@ -70,7 +73,8 @@ export function panesTransition(state: TPanesState, event: TPanesEvent): TPanesS
 			// A page pane doesn't take the activation, so the active pane is chosen from the panes the address names. An address
 			// that doesn't name a pane leaves the active pane as it is.
 			const named = event.active !== undefined && event.named.has(event.active) ? event.active : firstOf(event.named.keys());
-			return { ...state, desired: new Map([...event.named, ...event.pageStanding]), active: named === null ? state.active : named, read: true };
+			const desired = new Map([...event.named, ...event.pageStanding]);
+			return { ...state, desired, active: named === null ? state.active : named, read: true, openedFrom: new Map() };
 		}
 		case PANES_EVENT.REQUEST: {
 			const existing = state.desired.get(event.id);
@@ -81,7 +85,11 @@ export function panesTransition(state: TPanesState, event: TPanesEvent): TPanesS
 			const dock = event.pane.docked === undefined && existing?.docked ? true : event.pane.docked;
 			// A request that doesn't state a label keeps the label its view gave the pane, so a pane opened again keeps its title.
 			const label = event.pane.label ?? existing?.label;
-			return { ...state, desired: new Map(state.desired).set(event.id, { ...event.pane, label, flag, docked: dock } as DesiredPane), active: event.id };
+			// A pane opened anew records the pane it was opened from; a pane already open keeps the one it records.
+			const { from } = event;
+			const opens = existing === undefined && from !== undefined && from !== event.id;
+			const openedFrom = opens ? new Map(state.openedFrom).set(event.id, from) : state.openedFrom;
+			return { ...state, desired: new Map(state.desired).set(event.id, { ...event.pane, label, flag, docked: dock } as DesiredPane), active: event.id, openedFrom };
 		}
 		case PANES_EVENT.ACTIVATE:
 			return state.active === event.id ? state : { ...state, active: event.id };
@@ -96,7 +104,9 @@ export function panesTransition(state: TPanesState, event: TPanesEvent): TPanesS
 			const desired = new Map(state.desired);
 			desired.delete(event.id);
 			const active = state.active === event.id ? firstOf([...desired.keys()].filter((id) => !state.pagePanes.has(id))) : state.active;
-			return { ...state, desired, active };
+			const openedFrom = new Map(state.openedFrom);
+			openedFrom.delete(event.id);
+			return { ...state, desired, active, openedFrom };
 		}
 		case PANES_EVENT.FLAG: {
 			const d = state.desired.get(event.id);
@@ -109,4 +119,14 @@ export function panesTransition(state: TPanesState, event: TPanesEvent): TPanesS
 			return d === undefined || d.label === event.label ? state : { ...state, desired: new Map(state.desired).set(event.id, { ...d, label: event.label }) };
 		}
 	}
+}
+
+/** The newest column: the pane opened last that stands as a column, which isn't a page pane or docked, and the open pane that
+ *  opened it. A pane opens after the panes open before it, so the last of them is the newest. */
+export function newestColumn(state: TPanesState): { id: string; from: string | undefined } | undefined {
+	const columns = [...state.desired].filter(([id, d]) => !state.pagePanes.has(id) && !d.docked);
+	const newest = columns.at(-1)?.[0];
+	if (newest === undefined) return undefined;
+	const from = state.openedFrom.get(newest);
+	return { id: newest, from: from !== undefined && state.desired.has(from) ? from : undefined };
 }

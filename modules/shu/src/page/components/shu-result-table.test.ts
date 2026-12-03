@@ -95,6 +95,21 @@ describe("shu-result-table", () => {
 		expect(one(el, ".clickable-row").classList.contains("selected")).toBe(true);
 	});
 
+	it("declares its rows as column items, moves among them by key, and selects a focused row by Enter as a press does", async () => {
+		const el = await mount();
+		el.setResults(rows(3));
+		await settle(el);
+		const [first, second, third] = el.items();
+		if (first === undefined || second === undefined || third === undefined) throw new Error("the table shows three rows");
+		expect(first.tabIndex, "a row is reached through the column's one tab stop").toBe(-1);
+		expect(await el.itemAfterKey(first, "ArrowDown")).toBe(second);
+		expect(await el.itemAfterKey(first, "End")).toBe(third);
+		expect(await el.itemAfterKey(first, "ArrowUp"), "before the first row, the reader stays").toBe(first);
+		const events = clickEvents(el, SHU_EVENT.ROW_CLICK);
+		second.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+		expect(events.map((e) => e.detail.individualId)).toEqual(["1"]);
+	});
+
 	it("clicking the only selected row again clears the selection", async () => {
 		const el = await mount();
 		el.setResults(rows(2));

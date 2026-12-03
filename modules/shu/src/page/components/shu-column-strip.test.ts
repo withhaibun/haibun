@@ -17,6 +17,8 @@ import { activePane, stripPanes } from "../controllers/page-cell-controller.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { clearStoredFields, storeFields } from "../../test/setup.js";
 import { pagePreferences } from "../root.js";
+import { html, type TemplateResult } from "lit";
+import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js";
 
 beforeAll(() => {
 	provideLayout(); // a pane observes its own size for the footprint it reserves when docked
@@ -45,6 +47,23 @@ function minimize(pane: ShuColumnPane): void {
 	pane.setMinimized(true);
 	pane.dispatchEvent(new CustomEvent(SHU_EVENT.COLUMN_MINIMIZE, { detail: { minimized: true }, bubbles: true, composed: true }));
 }
+
+/** A view that shows two records as links, each a column item. */
+class ItemsView extends ShuElement<typeof EmptyStateSchema> {
+	constructor() {
+		super(EmptyStateSchema);
+	}
+	summarizeForContext(): TLinkedData | null {
+		return null;
+	}
+	override items(): readonly HTMLElement[] {
+		return [...(this.shadowRoot?.querySelectorAll<HTMLElement>("a") ?? [])];
+	}
+	render(): TemplateResult {
+		return html`<a href="#one" tabindex="-1">one</a><a href="#two" tabindex="-1">two</a>`;
+	}
+}
+customElements.define("test-items-view", ItemsView);
 
 describe("shu-column-strip minimize", () => {
 	let strip: ShuColumnStrip;
@@ -154,6 +173,38 @@ describe("shu-column-strip activation invariant", () => {
 		titleOf(a).dispatchEvent(boundary);
 		expect(boundary.defaultPrevented).toBe(false);
 		expect(a.shadowRoot?.activeElement).toBe(titleOf(a));
+	});
+
+	it("moves into a column's items from its title, among them by Up, Down, Home and End, back to the title from the first, and closes the newest column by Escape", async () => {
+		const a = makePane("A");
+		const view = new ItemsView();
+		a.appendChild(view);
+		strip.addPane(a);
+		await Promise.all([a.updateComplete, view.updateComplete]);
+		const [one, two] = view.items();
+		if (one === undefined || two === undefined) throw new Error("the view shows two items");
+		const focused = (): Element | null | undefined => view.shadowRoot?.activeElement;
+		const settled = () => new Promise((resolve) => setTimeout(resolve));
+		titleOf(a).dispatchEvent(arrow("ArrowDown"));
+		expect(focused()).toBe(one);
+		expect([one.tabIndex, two.tabIndex], "the item reached holds the column's one tab stop").toEqual([0, -1]);
+		one.dispatchEvent(arrow("End"));
+		await settled();
+		expect(focused()).toBe(two);
+		two.dispatchEvent(arrow("ArrowUp"));
+		await settled();
+		expect(focused()).toBe(one);
+		one.dispatchEvent(arrow("ArrowUp"));
+		expect(a.shadowRoot?.activeElement).toBe(titleOf(a));
+		const dismissed = vi.fn();
+		strip.addEventListener(SHU_EVENT.PANE_DISMISS_NEWEST, dismissed);
+		one.dispatchEvent(arrow("Escape"));
+		expect(dismissed).toHaveBeenCalledOnce();
+		one.dispatchEvent(arrow("Enter"));
+		const opened = makePane("D");
+		strip.addPane(opened);
+		await settled();
+		expect(opened.shadowRoot?.activeElement, "a column Enter opened takes the focus").toBe(titleOf(opened));
 	});
 
 	it("isn't itself focusable, so a press on a column's content starts the keyboard's order there, and its title is its keyboard stop", async () => {

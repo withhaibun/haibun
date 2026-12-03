@@ -9,7 +9,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
-import { ShuElement, type TLinkedData } from "./shu-element.js";
+import { ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { openRef, paneHref } from "./ref-navigation.js";
 import type { DesiredPane } from "../derivations/pane-kinds.js";
@@ -158,6 +158,10 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	/** A filtered list shows records of one type, so an ask or a graph from here is about that type. */
 	override paneSubject(): TContextPattern[] | null {
 		return this.state.persistedAs ? [aType(this.state.persistedAs)] : null;
+	}
+
+	protected override itemsView(): TAnyShuElement | undefined {
+		return this.tableRef.value;
 	}
 
 	render(): TemplateResult {

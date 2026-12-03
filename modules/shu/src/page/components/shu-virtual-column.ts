@@ -34,6 +34,7 @@ import { visibleWindow, convergeTarget, converged, lastShownRow, viewportShare, 
 import { ScrollFollowController } from "../controllers/scroll-follow-controller.js";
 import { recordViewBlip } from "../controllers/blip-controller.js";
 import { FOLLOW_EDGE_SLACK_PX } from "../domains/scroll-follow.js";
+import { indexAfterKey } from "../derivations/item-steps.js";
 
 /** Paint one row: the absolute `index` and its data (`undefined` when the source has not fetched it yet, return a
  *  skeleton). */
@@ -58,6 +59,9 @@ export const virtualColumnCss: CSSResultGroup = css`
 /** Fired (bubbling, composed) when the visible window over the source moves: its first row, how many are visible, and the
  *  source's count. A host that pages its data listens for this to widen what it caches as the reader nears the top. */
 export const WINDOW_CHANGED = "shu-window-changed";
+/** Where a row the column scrolls to stands in its window. */
+export const ROW_PLACE = { START: "start", CENTER: "center", END: "end" } as const;
+type TRowPlace = (typeof ROW_PLACE)[keyof typeof ROW_PLACE];
 type WindowChangedDetail = { first: number; visible: number; total: number };
 
 export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
@@ -219,7 +223,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	/** Scroll so `index` is at the top of the viewport. For a jump-to from another view (a framed row a reader clicked). */
-	scrollToIndex(index: number, position: "start" | "center" | "end" = "start"): void {
+	scrollToIndex(index: number, position: TRowPlace = ROW_PLACE.START): void {
 		// Held to the rows there are: requested one past the end, the virtualizer reaches for an element that was never
 		// rendered and throws inside its own scrollIntoView.
 		const rows = this.#rowCount();
@@ -238,7 +242,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		const el = this.#virt.value;
 		const target = convergeTarget(this.#window, n);
 		if (!el?.element(target)) return false;
-		el.scrollToIndex(target, "end");
+		el.scrollToIndex(target, ROW_PLACE.END);
 		return true;
 	}
 
@@ -382,7 +386,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			this.#follow.setAtBottom(true);
 		}
 		const rows = this.#rowCount();
-		if (rows > 0) this.scrollToIndex(rows - 1, "end");
+		if (rows > 0) this.scrollToIndex(rows - 1, ROW_PLACE.END);
 	}
 
 	#onUserScroll = (): void => {
@@ -434,7 +438,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			this.requestUpdate();
 			return;
 		}
-		this.#virt.value?.scrollToIndex(index, "start");
+		this.#virt.value?.scrollToIndex(index, ROW_PLACE.START);
 	};
 
 	/** The window the rail shows. A following column that has never shown rows (opened as a strip) hasn't reported a window, and
@@ -504,3 +508,20 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 }
 
 defineElement(SHU_TAG.VIRTUAL_COLUMN, ShuVirtualColumn);
+
+/** The attribute each row a virtual column's host draws carries: the row's index among every row of its source. */
+export const ROW_INDEX_ATTRIBUTE = "data-row";
+
+/** The drawn row `key` moves the reader on the row `from` to, among `total` rows of `column`: a row outside the drawn window is
+ *  drawn first, so the keys walk every row of a long source. `drawn` returns the rows the host draws, each with its index. */
+export async function rowAfterKey(column: ShuVirtualColumn, drawn: () => readonly HTMLElement[], total: number, from: HTMLElement, key: string): Promise<HTMLElement | undefined> {
+	const index = Number(from.getAttribute(ROW_INDEX_ATTRIBUTE));
+	const at = Number.isNaN(index) ? undefined : indexAfterKey(index, total, key);
+	if (at === undefined) return undefined;
+	const rowAt = (): HTMLElement | undefined => drawn().find((row) => Number(row.getAttribute(ROW_INDEX_ATTRIBUTE)) === at);
+	if (rowAt() === undefined) {
+		column.scrollToIndex(at, at > index ? ROW_PLACE.END : ROW_PLACE.START);
+		await column.updateComplete;
+	}
+	return rowAt();
+}

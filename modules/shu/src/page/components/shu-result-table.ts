@@ -28,7 +28,7 @@ import { ellipsize } from "@haibun/core/lib/domains/util.js";
 import { getIdField, getPropertyOrder } from "../controllers/catalog-controller.js";
 import "./shu-virtual-column.js";
 import "./shu-record-steps.js";
-import { virtualColumnCss } from "./shu-virtual-column.js";
+import { rowAfterKey, virtualColumnCss, type ShuVirtualColumn } from "./shu-virtual-column.js";
 import { arrayWindowedSource, residentRows, statedCountOf, type WindowedSource } from "../derivations/windowed-source.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { countRef, fieldRef, recordRef } from "./shu-ref.js";
@@ -45,6 +45,8 @@ type VertexRow = Record<string, unknown>;
 
 /** A cell's text cap: past it the value is ellipsized, and the row stays one line. The full value is in the record the row opens. */
 const CELL_MAX = 50;
+/** The class of a row of the table, a placeholder row the window hasn't read among them. */
+const ROW_CLASS = "clickable-row";
 const CELL_SEPARATOR = ", ";
 
 export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
@@ -259,7 +261,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 
 	#renderRow = (index: number, row: unknown): TemplateResult => {
 		const v = row as VertexRow | undefined;
-		if (!v) return html`<div class="clickable-row" aria-hidden="true">${this.#props.map(() => html`<span class="td">&nbsp;</span>`)}</div>`;
+		if (!v) return html`<div class=${ROW_CLASS} aria-hidden="true">${this.#props.map(() => html`<span class="td">&nbsp;</span>`)}</div>`;
 		const vid = idOf(v);
 		const vlabel = persistedTypeOf(v);
 		const prev = this.#source.rowAt(index - 1);
@@ -275,10 +277,13 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				</div>`
 				: nothing;
 		return html`${groupHeader}<div
-				class=${["clickable-row", selected, dim].filter(Boolean).join(" ")}
+				class=${[ROW_CLASS, selected, dim].filter(Boolean).join(" ")}
 				data-individual-id=${vid}
 				data-persisted-as=${vlabel || ""}
+				data-row=${index}
+				tabindex="-1"
 				@click=${(e: Event) => this.#onRowClick(e, vid, vlabel)}
+				@keydown=${(e: KeyboardEvent) => this.#onRowKey(e, vid, vlabel)}
 			>
 			${this.#props.map((p, j) => {
 				const testId = j === 0 ? (index === 0 ? "query-row-first" : "query-row") : "";
@@ -330,9 +335,33 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.ROW_CLICK, { detail: { individualId: vid, label: vlabel, ctrlKey: multi }, bubbles: true, composed: true }));
 	}
 
+	/** Enter on a focused row does what a press on it does. A key in a control the row holds, such as a link in a cell, stays with it. */
+	#onRowKey(e: KeyboardEvent, vid: string, vlabel: string | undefined): void {
+		if (e.key !== "Enter" || e.composedPath()[0] !== e.currentTarget) return;
+		e.preventDefault();
+		this.#onRowClick(e, vid, vlabel);
+	}
+
+	/** The rows the table draws, in the order of their indexes. */
+	#rows(): HTMLElement[] {
+		const rows = [...this.renderRoot.querySelectorAll<HTMLElement>(`.${ROW_CLASS}[data-row]`)];
+		return rows.sort((a, b) => Number(a.dataset.row) - Number(b.dataset.row));
+	}
+
+	override items(): readonly HTMLElement[] {
+		return this.#rows();
+	}
+
+	/** The row `key` moves the reader on `item` to, among every row of the table, drawing a row outside the window first. */
+	override itemAfterKey(item: HTMLElement, key: string): Promise<HTMLElement | undefined> {
+		const column = this.shadowRoot?.querySelector<ShuVirtualColumn>(SHU_TAG.VIRTUAL_COLUMN);
+		if (column === null || column === undefined) return Promise.resolve(undefined);
+		return rowAfterKey(column, () => this.#rows(), statedCountOf(this.#source).total, item, key);
+	}
+
 	#onAreaClick = (e: Event): void => {
 		if (!this.state.selectable) return;
-		if ((e.target as HTMLElement).closest(".clickable-row")) return; // handled by #onRowClick
+		if ((e.target as HTMLElement).closest(`.${ROW_CLASS}`)) return; // handled by #onRowClick
 		this.deselectAll();
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.ROW_CLICK, { detail: { individualId: null, deselect: true }, bubbles: true, composed: true }));
 	};

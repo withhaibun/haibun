@@ -25,7 +25,7 @@
  * either way, so its view isn't disconnected. `PaneDock` holds what docking adds.
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
-import { ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
+import { ShuElement, type TLinkedData, type TTapActions, type TAnyShuElement } from "./shu-element.js";
 import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, COLUMN_ACTIONS_ICON, DRAG_THRESHOLD_PX, TapActionSchema } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
@@ -458,6 +458,12 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	 *  on its content leaves the keyboard's order starting where the reader pressed. */
 	get titleControl(): HTMLButtonElement | null {
 		return this.renderRoot.querySelector(`.${CLASS.LABEL}`);
+	}
+
+	/** The view the column shows, where it is a ShuElement, whose items the column's keys move among. */
+	get view(): TAnyShuElement | undefined {
+		const view = this.children[0];
+		return view instanceof ShuElement ? view : undefined;
 	}
 
 	private onTitlePress = (): void => {
