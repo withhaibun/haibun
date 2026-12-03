@@ -57,6 +57,8 @@ export const SHU_TEST_IDS = {
 		CHAT_CARRIES: "app-chat-carries",
 		/** Beside a refused call the reader ran: the record of the step it ran, which the next question carries. */
 		TURN_RAN: "app-turn-ran",
+		/** Beside a refused call: allows the call's action for the page's later turns. */
+		TURN_ALLOW: "app-turn-allow",
 		SESSION_SELECT: "app-session-select",
 		QUESTION_SETTINGS: "app-question-settings",
 		STEP_SELECT: "app-step-select",
