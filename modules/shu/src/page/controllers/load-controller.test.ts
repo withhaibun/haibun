@@ -56,4 +56,31 @@ describe("a view's read (item C12)", () => {
 		await Promise.all([replaced, later]);
 		expect(load.page).toBe("the later read");
 	});
+
+	it("settles on the read under way rather than a second, reads again after a failure, and throws the refusal of one that fails", async () => {
+		const { host } = aHost();
+		const { signals, ends, read } = heldReads();
+		const load = new LoadController(host, read);
+		const first = load.settled();
+		const second = load.settled();
+		expect(signals, "one read for both").toHaveLength(1);
+		ends[0]?.({ ok: false, refusal: { error: "the site refused" } });
+		await expect(first).rejects.toThrow("the site refused");
+		await expect(second).rejects.toThrow("the site refused");
+		const again = load.settled();
+		expect(signals, "a failed read is read again").toHaveLength(2);
+		ends[1]?.({ ok: true, value: "read" });
+		expect(await again).toBe("read");
+	});
+
+	it("returns the refusal of a refresh that fails, and keeps what it completed with", async () => {
+		const { host } = aHost();
+		const { ends, read } = heldReads();
+		const load = new LoadController(host, read);
+		load.hold("held");
+		const refreshed = load.refresh();
+		ends[0]?.({ ok: false, refusal: { error: "the site refused" } });
+		expect(await refreshed).toEqual({ error: "the site refused" });
+		expect(load.page).toBe("held");
+	});
 });

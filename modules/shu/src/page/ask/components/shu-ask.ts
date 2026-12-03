@@ -75,6 +75,8 @@ import { readerZone } from "../../derivations/time-format.js";
 import { sessionLabel, type TListedSession } from "../derivations/session-label.js";
 import "../../components/shu-combobox.js";
 import "../../components/shu-field.js";
+import { LoadController } from "../../controllers/load-controller.js";
+import { readOutcome } from "../../controllers/read-controller.js";
 
 const STANDING_TOOL_LIMIT = 5;
 const TOOL_LIMIT_MIN = 0;
@@ -88,6 +90,13 @@ const CatalogPageSchema = GraphQueryResultSchema.extend({ vertices: z.array(Conv
 const READS_A_TYPE = "graphQuery";
 /** How many models one read of the catalog requests. */
 const CATALOG_PAGE = 50;
+
+/** What the model catalog's read holds: each target the reader may choose, the conversation target type of each by its id (the
+ *  type whose conversation carries a turn to it), and the providers whose models actuality didn't register, as their records state
+ *  it, for each target type grouped by one. */
+type TAskCatalog = { models: TConversationModel[]; targetTypeOf: ReadonlyMap<string, string>; providersWithout: { type: string; providers: TConversationProvider[] }[] };
+/** The catalog of a run without a conversation target type or a step that reads one. */
+const EMPTY_CATALOG: TAskCatalog = { models: [], targetTypeOf: new Map(), providersWithout: [] };
 /** A page of the providers the models are grouped under. */
 const ProviderPageSchema = GraphQueryResultSchema.extend({ vertices: z.array(ConversationProviderSchema) });
 
@@ -203,20 +212,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		return `${this.testIdPrefix}${SHU_TEST_IDS.ASK.SETTINGS}`;
 	}
 
-	private _models: TConversationModel[] = [];
-	/** The conversation target type of each target the reader may choose, by its id: the type whose conversation carries a turn to it. */
-	#targetTypeOf = new Map<string, string>();
-	/** The providers whose models actuality didn't register, and why, as their records state it, for each target type grouped by one. */
-	#providersWithout: { type: string; providers: TConversationProvider[] }[] = [];
-	/** Whether the model catalog was read, so the view states that a run doesn't offer a model, rather than showing an empty list. */
-	#modelsRead = false;
-	/** The read of the model catalog in flight, so a question asked while it reads waits on that read rather than making
-	 *  another. A read that fails is left for the next question to make again. */
-	#catalog: Promise<void> | undefined;
-	#modelOptions: TComboboxOption[] = [];
+	/** The targets the reader may choose, of each conversation target type. A question asked while it reads waits on that read
+	 *  rather than making another, and a read that fails is left for the next question to make again. */
+	readonly #catalog = new LoadController<TAskCatalog>(this, () => readOutcome(() => this.readCatalog()));
 	/** The sessions actuality lists, as data: what each is called is derived where it renders, so what a session gained
 	 *  goes as soon as this page reads it. */
-	#sessions: TListedSession[] = [];
+	readonly #sessions = new LoadController<TListedSession[]>(this, (signal) => readOutcome(() => this.listSessions(signal)));
 	/** Why the reader's last question was not sent. It shows beside the input until the turn or the conversation moves,
 	 *  so a refusal is never shown for a question the reader did not submit. */
 	#refusal: string | null = null;
@@ -268,8 +269,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					onBatch: (events) => {
 						const read = modelTypes();
 						if (!extractQuadsFromEvents(events).some((quad) => read.includes(quad.namedGraph))) return;
-						this.#catalog = undefined;
-						this.#readModels();
+						void this.#catalog.refresh().then(() => this.#settleModel());
 					},
 				}),
 			);
@@ -288,30 +288,27 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private sessionOptions(): TComboboxOption[] {
 		return [
 			NEW_CONVERSATION,
-			...this.#sessions.map((session) => ({ value: session.session, label: sessionLabel(session, gainedSince(session.session, session.turns), new Date(), readerZone()) })),
+			...(this.#sessions.page === undefined ? [] : this.#sessions.page).map((session) => ({
+				value: session.session,
+				label: sessionLabel(session, gainedSince(session.session, session.turns), new Date(), readerZone()),
+			})),
 		];
 	}
 
 	/** Fetch the persisted chat sessions (newest first) for the selector. */
-	private async listSessions(): Promise<TListedSession[]> {
+	private async listSessions(signal: AbortSignal): Promise<TListedSession[]> {
 		await getAvailableSteps();
 		const list = chosenConversation()?.steps.sessions;
 		if (list === undefined) return [];
 		// A response that doesn't carry a list is a failed read, not an empty one: the schema states what came back instead.
-		return (await conduit().follow(reads(list.method), "ask: list the sessions", SessionListSchema)).sessions;
+		return (await conduit().follow(reads(list.method), "ask: list the sessions", SessionListSchema, signal)).sessions;
 	}
 
 	/** Refresh the selector's sessions. A failed read leaves the selector as it was and is reported: which sessions exist
 	 *  is beside the conversation, which continues whether or not the list came back. */
 	private async refreshSessionList(): Promise<void> {
-		try {
-			const sessions = await this.listSessions();
-			this.#sessions = sessions;
-		} catch (err) {
-			reportToRun("error", "shu-ask", `the session list did not refresh: ${errorDetail(err)}`);
-			return;
-		}
-		this.requestUpdate();
+		const refused = await this.#sessions.refresh();
+		if (refused !== undefined) reportToRun("error", "shu-ask", `the session list did not refresh: ${refused.error}`);
 	}
 
 	/** Any move clears the refusal. The page's turn that ends while the pane is mounted lists its session, and a completed
@@ -341,28 +338,30 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this.loadModels().catch((err: unknown) => reportToRun("error", "shu-ask", `the model catalog was not read: ${errorDetail(err)}`));
 	}
 
-	private loadModels(): Promise<void> {
-		this.#catalog ??= this.readCatalog().catch((err: unknown) => {
-			this.#catalog = undefined;
-			throw err;
-		});
-		return this.#catalog;
+	/** Reads the model catalog where it isn't read, and settles the chosen model on one it offers. */
+	private async loadModels(): Promise<void> {
+		await this.#catalog.settled();
+		this.#settleModel();
+	}
+
+	/** The targets the catalog read, empty before it completes. */
+	get #models(): TConversationModel[] {
+		const catalog = this.#catalog.page;
+		return catalog === undefined ? [] : catalog.models;
 	}
 
 	/** Every target actuality offers, of each conversation target type, each read a page at a time until the pages hold as many as the
-	 *  listing states. */
-	private async readCatalog(): Promise<void> {
+	 *  listing states, with the type of each and the providers whose models actuality didn't register. */
+	private async readCatalog(): Promise<TAskCatalog> {
 		await getAvailableSteps();
 		const types = conversationTargetTypes();
-		if (types.length === 0 || !findStep(READS_A_TYPE)) return;
+		if (types.length === 0 || !findStep(READS_A_TYPE)) return EMPTY_CATALOG;
 		const targets = await Promise.all(types.map(async (type) => ({ type, models: await this.readTargets(type) })));
-		this._models = targets.flatMap(({ models }) => models);
-		this.#targetTypeOf = new Map(targets.flatMap(({ type, models }) => models.map((model) => [model.id, type] as const)));
-		this.#providersWithout = (await Promise.all(types.map((type) => this.readProvidersWithout(type)))).flatMap((without) => (without === undefined ? [] : [without]));
-		this.#modelsRead = true;
-		this.#modelOptions = this._models.map((m) => ({ value: m.id, label: m.displayName || m.id }));
-		this.#settleModel();
-		this.requestUpdate();
+		return {
+			models: targets.flatMap(({ models }) => models),
+			targetTypeOf: new Map(targets.flatMap(({ type, models }) => models.map((model) => [model.id, type] as const))),
+			providersWithout: (await Promise.all(types.map((type) => this.readProvidersWithout(type)))).flatMap((without) => (without === undefined ? [] : [without])),
+		};
 	}
 
 	/** The targets of `type`, read a page at a time until the pages hold as many as the listing states. */
@@ -393,7 +392,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	/** The providers whose models actuality didn't register, each linked to its record, with why. */
 	private providersWithoutTemplate(): TemplateResult | typeof nothing {
-		const without = this.#providersWithout.flatMap(({ type, providers }) => providers.map((provider) => ({ type, provider })));
+		const catalog = this.#catalog.page;
+		const without = (catalog === undefined ? [] : catalog.providersWithout).flatMap(({ type, providers }) => providers.map((provider) => ({ type, provider })));
 		if (without.length === 0) return nothing;
 		return html`<span class="providers-without" data-testid=${`${this.testIdPrefix}providers-without`}>${without.map(
 			({ type, provider }) =>
@@ -406,10 +406,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  model, it is replaced by a model that states it does not reason, since a reasoning model's response can spend the
 	 *  turn's token budget on reasoning and return without text. Without a catalog, the stored choice stands. */
 	#settleModel(): void {
-		if (this._models.length > 0 && !this._models.some((m) => m.id === this.state.model))
-			this.setState({ model: (this._models.find((m) => m.standing) ?? this._models.find((m) => m.capabilities?.thinking === false) ?? itemAt(this._models, 0)).id });
+		const models = this.#models;
+		if (models.length > 0 && !models.some((m) => m.id === this.state.model))
+			this.setState({ model: (models.find((m) => m.standing) ?? models.find((m) => m.capabilities?.thinking === false) ?? itemAt(models, 0)).id });
 		const { model } = this.state;
-		const type = model === undefined ? undefined : this.#targetTypeOf.get(model);
+		const type = model === undefined ? undefined : this.#catalog.page?.targetTypeOf.get(model);
 		// A turn is sent through the conversation of the chosen target's type.
 		if (type !== undefined) chooseConversation(type);
 	}
@@ -560,9 +561,9 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				<shu-combobox class="session-select" testid=${`${this.testIdPrefix}session-select`} label=${CONTROL_LABEL.session} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
 			</shu-field>
 				${
-					this._models.length > 0
-						? html`<shu-field label=${CONTROL_LABEL.model}><shu-combobox class="model-select" testid=${`${this.testIdPrefix}model-select`} label=${CONTROL_LABEL.model} placeholder="model..." .options=${this.#modelOptions} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
-						: this.#modelsRead
+					this.#models.length > 0
+						? html`<shu-field label=${CONTROL_LABEL.model}><shu-combobox class="model-select" testid=${`${this.testIdPrefix}model-select`} label=${CONTROL_LABEL.model} placeholder="model..." .options=${this.#models.map((m) => ({ value: m.id, label: m.displayName || m.id }))} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
+						: this.#catalog.completed
 							? html`<span data-testid=${`${this.testIdPrefix}no-models`}>Actuality doesn't hold a model.</span>`
 							: nothing
 				}

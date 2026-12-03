@@ -67,6 +67,9 @@ export const callStep = <S extends z.ZodType>(
 	signal?: AbortSignal,
 ): Promise<CallStep.TCallOutcome<z.output<S>>> => CallStep.callStep(callScope(), step, params, why, schema, signal);
 
+/** Returns the outcome of a view's read that throws its failure: what it returned, or its failure as the page's refusal. */
+export const readOutcome = <T>(read: () => Promise<T>): Promise<CallStep.TCallOutcome<T>> => CallStep.outcomeOf(read);
+
 /** Follows a call a record links, and returns what the call returned, parsed by `schema`. Throws the call's failure. */
 export const followCall = <S extends z.ZodType>(link: TCallLink, why: string, schema: S): Promise<z.output<S>> => CallStep.followCall(callScope(), link, why, schema);
 

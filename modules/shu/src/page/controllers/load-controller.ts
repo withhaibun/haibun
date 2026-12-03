@@ -26,6 +26,8 @@ export class LoadController<T> implements ReactiveController {
 	#reading: AbortController | undefined;
 	/** Whether the view left the page while a read was under way, so the read starts again as the view returns. */
 	#interrupted = false;
+	/** The read under way or last started, which `settled` awaits. */
+	#underWay: Promise<void> | undefined;
 
 	constructor(host: ReactiveControllerHost, read: TLoadRead<T>) {
 		this.#read = read;
@@ -73,21 +75,45 @@ export class LoadController<T> implements ReactiveController {
 	}
 
 	/** Starts the read, and resolves once it ends. A read that a later run replaced doesn't move the machine. */
-	async run(): Promise<void> {
+	run(): Promise<void> {
 		const { started, signal } = this.#begin();
 		this.#machine.dispatch({ type: LOAD_EVENT.START });
-		const outcome = await this.#read(signal);
-		if (!this.#ended(started)) return;
-		this.#machine.dispatch(outcome.ok ? { type: LOAD_EVENT.COMPLETE, page: outcome.value } : { type: LOAD_EVENT.FAIL, refusal: outcome.refusal });
+		this.#underWay = this.#read(signal).then((outcome) => {
+			if (!this.#ended(started)) return;
+			this.#machine.dispatch(outcome.ok ? { type: LOAD_EVENT.COMPLETE, page: outcome.value } : { type: LOAD_EVENT.FAIL, refusal: outcome.refusal });
+		});
+		return this.#underWay;
 	}
 
 	/** Reads again and keeps showing what the read completed with until the new read completes; a failed refresh keeps it,
-	 *  as a live update of a view keeps what the view shows. A read that hasn't completed runs as `run` runs it. */
-	async refresh(): Promise<void> {
-		if (this.state.status !== LOAD_STATUS.COMPLETED) return this.run();
+	 *  as a live update of a view keeps what the view shows. A read that hasn't completed runs as `run` runs it. Returns the
+	 *  refusal of a read that failed, for a view that reports it, and undefined otherwise. */
+	async refresh(): Promise<TPageRefusal | undefined> {
+		if (this.state.status !== LOAD_STATUS.COMPLETED) {
+			await this.run();
+			const state = this.state;
+			return state.status === LOAD_STATUS.FAILED ? state.refusal : undefined;
+		}
 		const { started, signal } = this.#begin();
 		const outcome = await this.#read(signal);
-		if (this.#ended(started) && outcome.ok) this.hold(outcome.value);
+		if (!this.#ended(started)) return undefined;
+		if (!outcome.ok) return outcome.refusal;
+		this.hold(outcome.value);
+		return undefined;
+	}
+
+	/** Returns what the read completed with, for a view that acts on it: it reads where the read hasn't started or failed, and
+	 *  waits on a read under way, the latest where a later run replaced it. Throws the refusal of a read that fails, and where
+	 *  the view left the page before the read ended. */
+	async settled(): Promise<T> {
+		if (this.pending || this.state.status === LOAD_STATUS.FAILED) await this.run();
+		for (let awaited: Promise<void> | undefined; this.running && this.#underWay !== awaited; ) {
+			awaited = this.#underWay;
+			await awaited;
+		}
+		const state = this.state;
+		if (state.status === LOAD_STATUS.COMPLETED) return state.page;
+		throw new Error(state.status === LOAD_STATUS.FAILED ? state.refusal.error : "the read stopped, since its view left the page before it ended");
 	}
 
 	/** Holds `page` as a completed read's, for a view given what it shows without a read. It stops a read under way. */
