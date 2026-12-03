@@ -48,7 +48,6 @@ export const IncomingTallySchema = /* @__PURE__ */ z
 		id: z.string().min(1),
 		fromLabel: z.string().min(1),
 		edgeRel: z.string().min(1),
-		includeSubProperties: z.boolean().optional(),
 		groupByProperty: z.string().min(1).optional(),
 		actorEdgeRel: z.string().min(1).optional(),
 		actorBy: z.string().min(1).optional(),

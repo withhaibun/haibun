@@ -27,16 +27,14 @@ export function threadEdgesOf(concern: { label: string; index?: THypermediaConce
 /** The label of the tally of a type's replies, which the index counts where a type threads by a reply edge. */
 export const REPLIES_TALLY_LABEL = "Replies";
 
-/** Returns the edges of `from` that a tally over `tally.edgeRel` counts: each edge of that rel, and each of a rel below it where the
- *  tally counts sub-properties. */
-export function tallyEdgesOf(from: Pick<THypermediaConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel" | "includeSubProperties">): string[] {
-	return Object.entries(from.edges).flatMap(([field, edge]) =>
-		edge.rel === tally.edgeRel || (tally.includeSubProperties === true && isSubPropertyOf(edge.rel, tally.edgeRel)) ? [field] : [],
-	);
+/** Returns the edges of `from` that a tally over `tally.edgeRel` counts: each edge of that rel, and each of a rel below it, since an
+ *  edge of a sub-property is an edge of the property it is below (`rdfs:subPropertyOf`), as every other match of a rel reads it. */
+export function tallyEdgesOf(from: Pick<THypermediaConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel">): string[] {
+	return Object.entries(from.edges).flatMap(([field, edge]) => (edge.rel === tally.edgeRel || isSubPropertyOf(edge.rel, tally.edgeRel) ? [field] : []));
 }
 
 /** Returns the edges of `from` that a tally counts and that reach a record of the type `label`, so a count joins those edges alone. */
-export function tallyEdgesReaching(from: Pick<THypermediaConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel" | "includeSubProperties">, label: string): string[] {
+export function tallyEdgesReaching(from: Pick<THypermediaConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel">, label: string): string[] {
 	return tallyEdgesOf(from, tally).filter((field) => {
 		const edge = from.edges[field];
 		return edge !== undefined && reachesItsType(label, edge);

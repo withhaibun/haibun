@@ -473,11 +473,7 @@ describe("a type's tallies", () => {
 		const informed = { ...post, edges: { inReplyTo: reply, informedBy: { term: "informedBy", rel: LinkRelations.WAS_INFORMED_BY.rel, targets: [POST] } } };
 		expect(
 			talliesOf({ ...informed, incomingTallies: [replies] }).map(({ id }) => id),
-			"a rel below the declared one",
-		).toEqual(["replies", "informedBy"]);
-		expect(
-			talliesOf({ ...informed, incomingTallies: [{ ...replies, includeSubProperties: true }] }).map(({ id }) => id),
-			"a tally of the rels below it",
+			"a rel below the declared one counts in its tally",
 		).toEqual(["replies"]);
 		const twoEdges = { ...post, edges: { inReplyTo: reply, answers: { ...reply, term: "answers" } }, incomingTallies: [] };
 		expect(
