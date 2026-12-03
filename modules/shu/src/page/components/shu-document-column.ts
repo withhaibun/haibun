@@ -10,9 +10,9 @@
  */
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { ARTIFACT_SANDBOX } from "@haibun/core/lib/domains/run-artifact.js";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import * as z from "zod";
-import DOMPurify from "dompurify";
+import { asMarkup, joinedHtml, markupName, NO_HTML, safeHTML, safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
+import { sanitizedHtml } from "../derivations/sanitized-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -35,7 +35,6 @@ import { refContext } from "../controllers/catalog-controller.js";
 import { artifactUrl } from "../controllers/artifact-controller.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
-import { esc } from "../derivations/markdown.js";
 import { renderRefBody } from "../derivations/markdown-render.js";
 import { unavailableState } from "./empty-state.js";
 import { actualityUnavailable } from "./actuality-states.js";
@@ -43,6 +42,9 @@ import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
 
 const DocumentColumnSchema = z.object({ level: z.enum(HAIBUN_LOG_LEVELS), showControls: z.boolean() });
 
+/** The attribute that names an artifact's address, and the element of a JSON tree, which the page's code states. */
+const ARTIFACT_ATTR = asMarkup(markupName(SHU_ATTR.DATA_ARTIFACT));
+const JSON_TREE = asMarkup(markupName(SHU_TAG.JSON_TREE));
 const SANITIZE_OPTS = {
 	// `kind`/`linktarget`/`text` carry the shu-ref reference (a `#Type` link the refLinksPlugin rewrote); DOMPurify
 	// lowercases attribute names, so `linkTarget` is allowlisted as `linktarget`.
@@ -260,7 +262,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	 *  every page share one epoch. */
 	#buildRows(p: number, start: number, events: TEventRecord[]): TDocRow[] {
 		const typed = events as unknown as THaibunEvent[];
-		const html = DOMPurify.sanitize(renderRefBody(generateDocumentMarkdown(typed, this.state.level as THaibunLogLevel, this.#first).md, refContext), SANITIZE_OPTS);
+		const html = sanitizedHtml(renderRefBody(generateDocumentMarkdown(typed, this.state.level as THaibunLogLevel, this.#first).md, refContext), SANITIZE_OPTS);
 		// The artifacts this page's step rows carry, and this page's artifacts that a row doesn't carry, by id.
 		const artifactsById = carriedArtifacts(typed);
 		for (const e of typed) if (e.kind === "artifact") artifactsById.set(e.id, e);
@@ -268,7 +270,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 			splitDocumentBlocks(html),
 			(id) => {
 				const artifact = artifactsById.get(id);
-				return artifact ? this.renderArtifact(artifact) : "";
+				return artifact ? this.renderArtifact(artifact) : NO_HTML;
 			},
 			`${p}:`,
 		);
@@ -432,26 +434,29 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 		const cls = `doc-block${t === "future" ? ` ${TIME_SYNC_CLASS.FUTURE}` : t === "current" ? ` ${TIME_SYNC_CLASS.CURRENT}` : ""}`;
 		const rawTime = ts - this.#first;
 		return html`<div class=${cls} data-id=${id} data-testid=${SHU_TEST_IDS.TIME_CURSOR.MOMENT} @click=${(e: Event) => this.onBlockClick(e, rawTime)}>
-			${unsafeHTML(r.blocks.map((b) => b.html).join(""))}
+			${safeHTML(joinedHtml(r.blocks.map((b) => b.html)))}
 		</div>`;
 	};
 
-	private renderArtifact(artifact: TArtifactEvent): string {
+	private renderArtifact(artifact: TArtifactEvent): TSafeHtml {
 		const artifactPath = artifactUrl(artifact);
 		// A frame's data-step-id holds the id of the step whose row carries its artifact, or the id of the step that produced it where
 		// a row doesn't carry it. The fullscreen caption and the time cursor read it.
-		const step = `data-step-id="${esc(stepShowing(artifact))}"`;
+		const step = stepShowing(artifact);
+		const at = String(artifactPath);
 		if (isArtifactOf(artifact, "image")) {
 			// Decoded off the thread that draws the page: a strip holds many tiles, and each is a screenshot of a whole page.
-			return `<shu-artifact-frame class="thumb" ${step}><img ${SHU_ATTR.DATA_ARTIFACT}="${esc(String(artifactPath))}" loading="lazy" decoding="async" /></shu-artifact-frame>`;
+			return safeMarkup`<shu-artifact-frame class="thumb" data-step-id="${step}"><img ${ARTIFACT_ATTR}="${at}" loading="lazy" decoding="async" /></shu-artifact-frame>`;
 		}
 		if (isArtifactOf(artifact, "html"))
-			return `<shu-artifact-frame ${step}><iframe ${SHU_ATTR.DATA_ARTIFACT}="${esc(String(artifactPath))}" loading="lazy" sandbox="${ARTIFACT_SANDBOX}" style="width:100%;min-height:80vh;border:none;"></iframe></shu-artifact-frame>`;
+			return safeMarkup`<shu-artifact-frame data-step-id="${step}"><iframe ${ARTIFACT_ATTR}="${at}" loading="lazy" sandbox="${ARTIFACT_SANDBOX}" style="width:100%;min-height:80vh;border:none;"></iframe></shu-artifact-frame>`;
 		if (isArtifactOf(artifact, "json"))
-			return `<shu-artifact-frame ${step}><div class="json-block"><${SHU_TAG.JSON_TREE}>${esc(JSON.stringify(artifact.json))}</${SHU_TAG.JSON_TREE}></div></shu-artifact-frame>`;
+			return safeMarkup`<shu-artifact-frame data-step-id="${step}"><div class="json-block"><${JSON_TREE}>${JSON.stringify(artifact.json)}</${JSON_TREE}></div></shu-artifact-frame>`;
 		if (isArtifactOf(artifact, "file"))
-			return `<shu-artifact-frame ${step} caption="${esc(String(artifact.path))}">${artifactPath ? `<a href="${esc(artifactPath)}">${esc(String(artifact.path))}</a>` : esc(String(artifact.path))}</shu-artifact-frame>`;
-		return "";
+			return artifactPath
+				? safeMarkup`<shu-artifact-frame data-step-id="${step}" caption="${String(artifact.path)}"><a href="${artifactPath}">${String(artifact.path)}</a></shu-artifact-frame>`
+				: safeMarkup`<shu-artifact-frame data-step-id="${step}" caption="${String(artifact.path)}">${String(artifact.path)}</shu-artifact-frame>`;
+		return NO_HTML;
 	}
 
 	private onLevelChange(e: Event): void {

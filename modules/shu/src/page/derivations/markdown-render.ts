@@ -5,12 +5,13 @@
  */
 import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import MarkdownIt from "markdown-it";
-import DOMPurify from "dompurify";
 import { esc, headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { jsonCarried } from "@haibun/core/lib/domains/json-text.js";
 import { parseRefHref, REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { renderRef, textOf, type TRef, type TRefContext } from "./markdown.js";
+import { parsedHtml, type TSafeHtml } from "./safe-html.js";
+import { sanitizedHtml } from "./sanitized-html.js";
 
 /** A typed link renders its link text. A typed link without link text (`[:cites](…)`) renders the relation's declared
  *  display name and icon. */
@@ -144,20 +145,18 @@ export const renderRefBody = (markdown: string, refs: TRefContext): string =>
 
 /** Renders the text a model returns, with its references live: block markdown, without raw HTML, since a model and not
  *  actuality writes the text. Sanitized, as model output. */
-export const renderRefAnswer = (markdown: string, refs: TRefContext): string =>
-	DOMPurify.sanitize(rendererFor(answerRenderers, refs, () => new MarkdownIt({ html: false, linkify: false, typographer: false })).render(markdown), refSanitizeOptions);
+export const renderRefAnswer = (markdown: string, refs: TRefContext): TSafeHtml =>
+	sanitizedHtml(rendererFor(answerRenderers, refs, () => new MarkdownIt({ html: false, linkify: false, typographer: false })).render(markdown), refSanitizeOptions);
 
 /** Renders a short text, a type's description or a step's, inline, with its references live, so a description names another
  *  type by a link. A description is a sentence, so it renders without paragraphs, headings, lists and raw HTML. Sanitized,
  *  since a description travels from the served concern catalog. */
-export const renderRefProse = (text: string, refs: TRefContext): string =>
-	DOMPurify.sanitize(rendererFor(proseRenderers, refs, () => new MarkdownIt({ html: false, linkify: false, typographer: true })).renderInline(text), refSanitizeOptions);
+export const renderRefProse = (text: string, refs: TRefContext): TSafeHtml =>
+	sanitizedHtml(rendererFor(proseRenderers, refs, () => new MarkdownIt({ html: false, linkify: false, typographer: true })).renderInline(text), refSanitizeOptions);
 
 /** Returns the words a short text reads as, each reference by the words that name it, for a surface that shows text alone. */
 export function proseText(text: string, refs: TRefContext): string {
-	const template = document.createElement("template");
-	template.innerHTML = renderRefProse(text, refs);
-	return textOf(template.content);
+	return textOf(parsedHtml(renderRefProse(text, refs)).content);
 }
 
 const preBlock = (text: string): string => `<pre style="font-family:monospace;white-space:pre-wrap;margin:0;">${esc(text)}</pre>`;

@@ -8,7 +8,6 @@
  */
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { createRef, ref } from "lit/directives/ref.js";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import * as z from "zod";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
@@ -41,6 +40,7 @@ import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { renderRefProse } from "../derivations/markdown-render.js";
 import "./shu-result-table.js";
 import { RDFS_CLASS } from "@haibun/core/lib/domains/vocabularies.js";
+import { safeHTML } from "../derivations/safe-html.js";
 
 const TypeColumnSchema = z.object({ persistedAs: z.string(), showControls: z.boolean() });
 
@@ -182,7 +182,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		const persisted = getTypes().includes(type);
 		const graphView = hasPresenter ? html`<slot></slot>` : nothing;
 		return html`
-			${desc ? html`<p class="type-desc" data-testid=${IDS.DESCRIPTION}>${unsafeHTML(renderRefProse(desc, refContext))}</p>` : ""}
+			${desc ? html`<p class="type-desc" data-testid=${IDS.DESCRIPTION}>${safeHTML(renderRefProse(desc, refContext))}</p>` : ""}
 			${isSystemSchemaType(type) ? html`<p class="system-schema-note" data-testid=${IDS.SYSTEM_SCHEMA}>A system schema, defined in haibun's own vocabulary.</p>` : ""}
 			${domain?.values?.length ? html`<p class="joins" data-testid=${IDS.VALUES}><span class="section-label">Values</span> ${domain.values.map((value, i) => html`${i ? ", " : ""}<code>${value}</code>`)}</p>` : ""}
 			${type ? this.renderJoins(type) : ""}

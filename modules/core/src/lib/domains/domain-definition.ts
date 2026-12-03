@@ -26,6 +26,11 @@ export type TPropertyOperator = "is" | "isLessThan" | "isMoreThan" | "matches" |
  *  it is small and public, as a count or a state is, so a refused comparison states what it read. */
 export type TPropertyVerdict = { matches: boolean; byteLength: number; read?: string };
 
+/** A custom element's name, as the HTML standard states it: a lower-case letter first, a hyphen, and lower-case letters alone. */
+const CUSTOM_ELEMENT_NAME = /^[a-z][a-z0-9._\u00b7\u00c0-\uffff]*-[a-z0-9._\u00b7\u00c0-\uffff-]*$/;
+/** Whether `tag` is a valid custom element's name, which a domain's UI component and an extension's tag are. */
+export const isCustomElementName = (tag: string): boolean => CUSTOM_ELEMENT_NAME.test(tag);
+
 /** A property of a source domain that a statement reads or checks: a page's text, a file's text. `read` copies the value,
  *  within `maxBytes` bytes; the declarations check refuses a property that omits `maxBytes`. `evaluate` checks a
  *  comparison without copying; a comparison of an operator it doesn't state goes through `read`. */
@@ -83,7 +88,8 @@ export type TDomainDefinition = {
 	stepperName?: string;
 	/** The hypermedia topology (label, id, property rels, edges, indexes) or a ranges-only topology. Undefined for a domain that doesn't declare a topology. */
 	topology?: TDomainTopology;
-	/** UI metadata such as slot, component and JS source. Hypermedia renderers such as the SHU SPA read it. */
+	/** UI metadata such as slot, component and JS source. Hypermedia renderers such as the SHU SPA read it. Its `component` names a
+	 *  custom element, which `registerDomains` checks with `isCustomElementName`, since a page renders the name as markup. */
 	ui?: Record<string, unknown>;
 	/** The list its products hold, for a domain whose products hold one, which the list combinators read. */
 	list?: TListDeclaration;

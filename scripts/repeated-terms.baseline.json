@@ -340,7 +340,7 @@
 		"writes a term more than once in place of a constant": 11
 	},
 	"modules/shu/src/page/components/shu-annotated-body.ts": {
-		"writes a term more than once in place of a constant": 4
+		"writes a term more than once in place of a constant": 3
 	},
 	"modules/shu/src/page/components/shu-artifact-frame.ts": {
 		"writes a term more than once in place of a constant": 2

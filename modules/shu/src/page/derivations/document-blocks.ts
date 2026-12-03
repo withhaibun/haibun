@@ -11,33 +11,28 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { screenshotLabel } from "../../domains/elements.js";
 import { artifactOf } from "@haibun/core/lib/domains/run-artifact.js";
 import type { TArtifactEvent } from "@haibun/core/lib/domains/protocol.js";
+import { asMarkup, elementHtml, joinedHtml, parsedHtml, safeMarkup, setSafeHtml, type TSafeHtml } from "./safe-html.js";
 
 /** One document block: its final HTML, the event id it came from, and its raw time. Jump-to and product embedding read
  *  the id. Time-cursor dimming reads the raw time, which is the offset from the column's start. A spacer has an empty
  *  `id` and a zero `rawTime`. A thumbnail strip carries the `id` and `rawTime` of its first block. */
-export type TDocBlock = { html: string; id: string; rawTime: number };
+export type TDocBlock = { html: TSafeHtml; id: string; rawTime: number };
 
 /** Resolves one id from an artifact placeholder's `data-id` or `data-ids` to its rendered `<shu-artifact-frame>` HTML.
  *  Returns "" for an unknown id or an artifact that doesn't render. The column supplies the resolver from its event log,
  *  and a test supplies a stub. */
-export type TArtifactResolver = (id: string) => string;
-
-const parse = (html: string): HTMLTemplateElement => {
-	const tpl = document.createElement("template");
-	tpl.innerHTML = html;
-	return tpl;
-};
+export type TArtifactResolver = (id: string) => TSafeHtml;
 
 const attrOf = (el: Element, name: string): string => el.getAttribute(name) ?? el.querySelector(`[${name}]`)?.getAttribute(name) ?? "";
 
 /** Returns a block's text content. */
-export const blockText = (block: TDocBlock): string => parse(block.html).content.textContent?.trim() ?? "";
+export const blockText = (block: TDocBlock): string => parsedHtml(block.html).content.textContent?.trim() ?? "";
 
 /** Splits generated document HTML into one block per top-level element, in order. */
-export function splitDocumentBlocks(html: string): TDocBlock[] {
+export function splitDocumentBlocks(html: TSafeHtml): TDocBlock[] {
 	const blocks: TDocBlock[] = [];
-	for (const el of Array.from(parse(html).content.children)) {
-		blocks.push({ html: el.outerHTML, id: attrOf(el, "data-id"), rawTime: parseFloat(attrOf(el, "data-raw-time")) || 0 });
+	for (const el of Array.from(parsedHtml(html).content.children)) {
+		blocks.push({ html: elementHtml(el), id: attrOf(el, "data-id"), rawTime: parseFloat(attrOf(el, "data-raw-time")) || 0 });
 	}
 	return blocks;
 }
@@ -63,13 +58,13 @@ export function finalizeBlocks(blocks: TDocBlock[], resolveArtifact: TArtifactRe
 	type TFilled = { el: Element; id: string; rawTime: number };
 	const filled = blocks
 		.map((b): TFilled | null => {
-			const tpl = parse(b.html);
+			const tpl = parsedHtml(b.html);
 			const el = tpl.content.firstElementChild;
 			if (!el) return null;
 			// Fills artifact placeholders from their ids. A feature-artifacts holder carries data-ids, and a standalone-artifact holder carries data-id.
 			for (const holder of Array.from(el.matches(ARTIFACT_HOLDER_SELECTOR) ? [el] : el.querySelectorAll(ARTIFACT_HOLDER_SELECTOR))) {
 				const ids = (holder.getAttribute("data-ids") || holder.getAttribute("data-id") || "").split(",").filter(Boolean);
-				holder.innerHTML = ids.map((id) => resolveArtifact(id)).join("");
+				setSafeHtml(holder, joinedHtml(ids.map((id) => resolveArtifact(id))));
 			}
 			// An artifact block whose every artifact renders "" is empty, as for a dispatch trace or an unresolvable id. The block
 			// is dropped, since it would take a virtualized row and split a sequence of screenshots into stacked frames.
@@ -98,8 +93,8 @@ export function finalizeBlocks(blocks: TDocBlock[], resolveArtifact: TArtifactRe
 	const flush = () => {
 		const head = run[0];
 		if (!head) return;
-		const html = run.flatMap((r) => r.frames.map((f) => f.outerHTML)).join("");
-		out.push({ html: `<div class="thumb-row">${html}</div>`, id: head.id, rawTime: head.rawTime });
+		const frames = joinedHtml(run.flatMap((r) => r.frames.map(elementHtml)));
+		out.push({ html: safeMarkup`<div class="thumb-row">${asMarkup(frames)}</div>`, id: head.id, rawTime: head.rawTime });
 		run = [];
 	};
 	for (const b of filled) {
@@ -113,7 +108,7 @@ export function finalizeBlocks(blocks: TDocBlock[], resolveArtifact: TArtifactRe
 			run.push({ frames, id: b.id, rawTime: b.rawTime });
 		} else {
 			flush();
-			out.push({ html: b.el.outerHTML, id: b.id, rawTime: b.rawTime });
+			out.push({ html: elementHtml(b.el), id: b.id, rawTime: b.rawTime });
 		}
 	}
 	flush();

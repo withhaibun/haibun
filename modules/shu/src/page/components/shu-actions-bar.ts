@@ -8,7 +8,7 @@
  */
 import { html, nothing, type TemplateResult } from "lit-html";
 import { classMap } from "lit-html/directives/class-map.js";
-import { unsafeHTML } from "lit-html/directives/unsafe-html.js";
+import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
 import type { CSSResultGroup } from "lit";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
@@ -269,11 +269,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	};
 
 	private uiExtensionsTemplate(): TemplateResult {
-		return html`${unsafeHTML(
-			getActionBarChatExtensionTags()
-				.map((tag) => `<${tag}></${tag}>`)
-				.join(""),
-		)}`;
+		return html`${safeHTML(customElementsHtml(getActionBarChatExtensionTags()))}`;
 	}
 
 	private onModeChange = (e: Event): void => {

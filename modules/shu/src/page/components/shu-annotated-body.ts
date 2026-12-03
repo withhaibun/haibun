@@ -22,9 +22,9 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { PASSAGE_REVEAL, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, nothing, type TemplateResult, type PropertyValues } from "lit";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { property, state } from "lit/decorators.js";
-import DOMPurify from "dompurify";
+import { safeHTML, setSafeHtml, type TSafeHtml } from "../derivations/safe-html.js";
+import { sanitizedInlineHtml } from "../derivations/sanitized-html.js";
 import { createTextAnnotator, W3CTextFormat, type TextAnnotator, type THighlightStyle } from "./recogito.js";
 import { linkTpl, refHref } from "./ref-navigation.js";
 import { staleMarkTpl } from "./passage-link.js";
@@ -149,22 +149,8 @@ const ANNOTATED_BODY_STYLE = `
 	shu-annotated-body .annotation-compose input { width: 30ch; min-height: var(--shu-control-target); box-sizing: border-box; padding: var(--shu-space-1) var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-sm); background: var(--shu-bg-elevated); color: var(--shu-fg); box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); }
 `;
 
-/** Drop remote-loading URLs so an inline body never phones home: the privacy stance the body iframe's CSP enforces.
- *  Only `data:` (inline) src/href survive; relative/anchor `#` links stay. Scoped to each sanitize call so other
- *  surfaces on the page are unaffected. */
-function sanitizeInlineBody(dirty: string): string {
-	DOMPurify.addHook("afterSanitizeAttributes", (node: Element) => {
-		for (const attr of ["src", "href"] as const) {
-			const v = node.getAttribute(attr);
-			if (v && !v.startsWith("data:") && !v.startsWith("#")) node.removeAttribute(attr);
-		}
-	});
-	try {
-		return DOMPurify.sanitize(dirty, STYLED_REF_SANITIZE);
-	} finally {
-		DOMPurify.removeHooks("afterSanitizeAttributes");
-	}
-}
+/** A body's inline HTML, sanitized with its references' attributes and without a remote load. */
+const sanitizeInlineBody = (dirty: string): TSafeHtml => sanitizedInlineHtml(dirty, STYLED_REF_SANITIZE);
 
 /** A note card ready to place: the annotation, the top its passage requires (aligned to the highlight), and the top at
  *  which it is finally drawn (pushed down so it never covers the card above, see the measured restack in `updated`). */
@@ -333,7 +319,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	/** The sanitized inline HTML for the body: markdown/plain rendered to HTML, then purged of scripts and remote loads.
 	 *  Markdown renders with its in-app references live. A text shown inline is read here, so a `#Type:id` link in it
 	 *  opens that individual in a column; as a plain anchor it would navigate the page to a hash the app cannot read. */
-	private sanitizedHtml(): string {
+	private sanitizedHtml(): TSafeHtml {
 		return sanitizeInlineBody(renderContentHtml(this.content, this.mediaType, refContext));
 	}
 
@@ -397,7 +383,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			return;
 		}
 		this.teardownAnnotator();
-		container.innerHTML = this.sanitizedHtml();
+		setSafeHtml(container, this.sanitizedHtml());
 		this.annotator = createTextAnnotator<TW3CTextAnnotation>(container, {
 			adapter: W3CTextFormat(this.sourceId, container),
 			annotatingEnabled: false,
@@ -661,7 +647,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 							<div class="annotation-card-quote">“${a.exact}”</div>
 							${this.#staleIds.has(annotationKey(a)) ? this.modifiedMark(a) : nothing}
 							${this.renderRecord(a)}
-							${a.body ? html`<div class="annotation-card-body">${unsafeHTML(sanitizeInlineBody(renderContentHtml(a.body, MEDIA_TYPE.markdown, refContext)))}</div>` : html``}
+							${a.body ? html`<div class="annotation-card-body">${safeHTML(sanitizeInlineBody(renderContentHtml(a.body, MEDIA_TYPE.markdown, refContext)))}</div>` : html``}
 							${cardAuthor(a)}
 							${(a.links ?? []).map(
 								(link) => html`<span

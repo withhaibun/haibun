@@ -15,9 +15,10 @@ import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { statedTotal, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { ICON_STEP_COMPLETED } from "@haibun/core/lib/domains/protocol.js";
-import { esc, refLabel, renderRef, stepPathRef, type TRef } from "../derivations/markdown.js";
+import { refLabel, renderRef, stepPathRef, type TRef } from "../derivations/markdown.js";
 import { whyOfPathTpl } from "./why.js";
 import "./shu-ref-element.js";
+import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
 
 /**
  * The lit form of the same reference, for a view that renders a template rather than a string of markup: one place
@@ -87,18 +88,18 @@ export const patternRef = (pattern: TContextPattern): TemplateResult =>
 /**
  * Convenience wrappers: each panel typically calls just one or two of these.
  */
-const refSeqPath = (path: number[], text?: string): string => renderRef(stepPathRef(path), text);
+const refSeqPath = (path: number[], text?: string): TSafeHtml => renderRef(stepPathRef(path), text);
 
 /** A reference to the step at `path` within the actuality feature the page reads. */
 export const stepPathTpl = (path: readonly number[], text: string, testId?: string): TemplateResult => refTpl(stepPathRef(path), text, testId);
 
-export const refDomain = (domain: string, text?: string): string => renderRef({ kind: REF_DENOTES.type, target: { domain } }, text);
+export const refDomain = (domain: string, text?: string): TSafeHtml => renderRef({ kind: REF_DENOTES.type, target: { domain } }, text);
 
 /** A fact's id as a link to the step that produced it: a fact's id is that step's seqPath, and for one field of its
  *  product, the field. Any other id is text. */
-export const factIdRef = (id: string): string => {
+export const factIdRef = (id: string): TSafeHtml => {
 	const seqPath = factSeqPath(id);
-	return seqPath ? refSeqPath(seqPath, id) : `<code>${esc(id)}</code>`;
+	return seqPath ? refSeqPath(seqPath, id) : safeMarkup`<code>${id}</code>`;
 };
 
 /** A step completed successfully: formatted with `ICON_STEP_COMPLETED` (the green check), its statement linked to its definition

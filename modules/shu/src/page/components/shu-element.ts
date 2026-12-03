@@ -71,6 +71,7 @@ export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; a
 export type TColumnAction = { testId: string; label: string; title: string; asks: TRecordStep["asks"]; locked: boolean; press: () => void };
 import { PreferencesController } from "../controllers/preferences-controller.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
+import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
 const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
@@ -571,9 +572,9 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	}
 
 	/** Wrap a view's hypermedia products as a W3C `<script type="application/ld+json">` block. Used when a view embeds its structured payload for the chat-context harvester / a downstream agent following `_links`. */
-	protected emitHypermediaScript(products: unknown): string {
+	protected emitHypermediaScript(products: unknown): TSafeHtml {
 		if (products == null) throw new Error(`<${this.localName}>.emitHypermediaScript called with ${products === null ? "null" : "undefined"} products`);
-		return `<script type="${MEDIA_TYPE.jsonld}">${JSON.stringify(products).replaceAll("</", "<\\/")}</script>`;
+		return jsonScriptHtml(MEDIA_TYPE.jsonld, products);
 	}
 }
 

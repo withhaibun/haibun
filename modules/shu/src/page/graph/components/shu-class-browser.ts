@@ -22,7 +22,6 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { html, type TemplateResult } from "lit";
 import { SHOW_CONTROLS_FIELD, type TLinkedData } from "../../components/shu-element.js";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import { jsonTpl } from "../../components/json-disclosure.js";
@@ -40,6 +39,7 @@ import { idOf, instanceLabel } from "../../controllers/record-controller.js";
 import { listRecords } from "../../controllers/read-controller.js";
 import "./shu-graph-filter.js";
 import "./scene.js";
+import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
 
 /** The product an embedding view hands the class browser: the type it fits the schema around, where it names one. */
 const FocusProductsSchema = z.looseObject({ focusType: z.string().optional() });
@@ -66,7 +66,7 @@ const BROWSER_CONFIG = { viewType: VIEW.force, flatten: false, grouped: true, gr
 
 const FILTER_SCOPE = "class-browser";
 
-// Composed statically and rendered via unsafeHTML: lit leaves bindings inside a <style> element uninterpolated,
+// Composed statically and rendered through styleHtml: lit leaves bindings inside a <style> element uninterpolated,
 // so the shared view-head rules cannot be interpolated in the template itself.
 const BROWSER_CSS = `
 	shu-class-browser { display: block; height: 100%; background: var(--shu-bg); }
@@ -179,7 +179,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		const mode = this.state.viewMode;
 		const graphHidden = mode === "context" || mode === "individuals";
 		return html`
-			${unsafeHTML(`<style>${BROWSER_CSS}</style>`)}
+			${safeHTML(styleHtml(BROWSER_CSS))}
 			<div class="view-root">
 			<div class="view-head">
 				<div class="view-controls">
@@ -214,7 +214,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		const list = this.individuals;
 		if (list === null) return html`<div class="individuals-view"><span class="empty">Loading…</span></div>`;
 		return html`<div class="individuals-view" data-testid=${SHU_TEST_IDS.CLASS_BROWSER.INDIVIDUALS_VIEW}>
-			${list.length ? html`<ul>${list.map((v) => html`<li>${unsafeHTML(renderRef({ kind: REF_DENOTES.individual, target: { persistedAs: this.focusType, id: idOf(v) } }, instanceLabel(v)))}</li>`)}</ul>` : html`<span class="empty">The store doesn't hold an individual of this type.</span>`}
+			${list.length ? html`<ul>${list.map((v) => html`<li>${safeHTML(renderRef({ kind: REF_DENOTES.individual, target: { persistedAs: this.focusType, id: idOf(v) } }, instanceLabel(v)))}</li>`)}</ul>` : html`<span class="empty">The store doesn't hold an individual of this type.</span>`}
 		</div>`;
 	}
 

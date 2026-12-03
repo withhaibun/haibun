@@ -6,7 +6,6 @@
  * itself; the step-caller in the actions-bar runs the step.
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { disclosure, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { applicableSteps } from "../controllers/read-controller.js";
@@ -41,6 +40,7 @@ import { ShuDomainChainView } from "./shu-domain-chain-view.js";
 import { SHOW_APPLICABLE_STEPS_METHOD } from "../domains/leads-on.js";
 import { emptyState } from "./empty-state.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
+import { safeHTML } from "../derivations/safe-html.js";
 
 /** The name of the delay before the panel reads its affordances again. */
 const REFRESH = "refresh";
@@ -243,7 +243,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		const plansTpl = r.plans.length > 0 ? this.renderPlansSectionTpl(r.plans, goalIdx, r.verdict === VERDICT.proved) : "";
 		// A proved goal can be produced again, so its plans render after the facts that prove it.
 		if (r.verdict === VERDICT.proved)
-			return html`<div class="resolution-detail">${ALREADY_ASSERTED}${r.factIds.map((id, i) => html`${i > 0 ? ", " : ""}${unsafeHTML(factIdRef(id))}`)}</div>${plansTpl}`;
+			return html`<div class="resolution-detail">${ALREADY_ASSERTED}${r.factIds.map((id, i) => html`${i > 0 ? ", " : ""}${safeHTML(factIdRef(id))}`)}</div>${plansTpl}`;
 		return html`${plansTpl}`;
 	}
 
@@ -292,7 +292,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 			const sep = i > 0 ? html`, ` : "";
 			if (b.kind === "fact") {
 				if (typeof b.factId !== "string") throw new Error(`shu-affordances-panel: fact-binding[${i}] (domain ${b.domain}) doesn't have a factId. Got: ${JSON.stringify(b)}`);
-				return html`${sep}<span class="binding-fact">${domainRef(b.domain)}#${unsafeHTML(factIdRef(b.factId))}</span>`;
+				return html`${sep}<span class="binding-fact">${domainRef(b.domain)}#${safeHTML(factIdRef(b.factId))}</span>`;
 			}
 			if (b.kind === "composite") return html`${sep}${this.renderCompositeBindingTpl(b.domain, b.fields, [...path, String(i)])}`;
 			return html`${sep}<span class="binding-arg">${domainRef(b.domain)} (you supply)</span>`;
@@ -315,7 +315,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 				const typeLabel = f.fieldDomain || f.fieldType || "value";
 				const optionalMark = f.optional ? "?" : "";
 				const domainSuffix = html`<span class="field-domain">: ${typeLabel}${optionalMark}</span>`;
-				if (f.kind === "fact") return html`<li><span class="field-name">${f.fieldName}</span>${domainSuffix} ${unsafeHTML(factIdRef(f.factId))}</li>`;
+				if (f.kind === "fact") return html`<li><span class="field-name">${f.fieldName}</span>${domainSuffix} ${safeHTML(factIdRef(f.factId))}</li>`;
 				if (f.kind === "composite")
 					return html`<li><span class="field-name">${f.fieldName}</span>${domainSuffix} ${this.renderCompositeBindingTpl(f.fieldDomain || domain, f.fields, [...path, domain, f.fieldName])}</li>`;
 				return html`<li><span class="field-name">${f.fieldName}</span>${domainSuffix} <code class="binding-arg">(you supply)</code></li>`;
@@ -415,7 +415,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		const goalsCopySource = JSON.stringify(goals, null, 2);
 		const waypointsCopySource = JSON.stringify(waypoints, null, 2);
 		return html`
-			${this.affordances ? unsafeHTML(this.emitHypermediaScript({ "@type": "goal-affordances", ...this.affordances })) : ""}
+			${this.affordances ? safeHTML(this.emitHypermediaScript({ "@type": "goal-affordances", ...this.affordances })) : ""}
 			${disclosure(
 				SHU_TEST_IDS.AFFORDANCES.READING,
 				VIEW_READING_LABEL,
@@ -506,7 +506,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 				</div>
 				<span class="finding" data-testid=${`goal-${g.domain}-finding`}>${verdict}</span>
 			</button>
-			${factIds.length > 0 ? html`<div class="goal-fact-summary" data-testid=${`goal-${g.domain}-facts`}>${factIds.map((id, i) => html`${i > 0 ? ", " : ""}${unsafeHTML(factIdRef(id))}`)}</div>` : ""}
+			${factIds.length > 0 ? html`<div class="goal-fact-summary" data-testid=${`goal-${g.domain}-facts`}>${factIds.map((id, i) => html`${i > 0 ? ", " : ""}${safeHTML(factIdRef(id))}`)}</div>` : ""}
 			${isOpen ? this.renderResolutionTpl(g, idx) : ""}
 		</div>`;
 	}

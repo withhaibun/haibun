@@ -1,7 +1,6 @@
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, type TemplateResult } from "lit";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import { statedTotal, type TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
@@ -61,6 +60,7 @@ import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
 import { PaneOpenSchema, addsToSelection, type TPaneOpen } from "../../derivations/pane-kinds.js";
 import { persistScopeOf } from "./shu-graph-filter.js";
 import "./scene.js";
+import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
 
 // A cursor move re-styles (depth re-place, positions pinned), fast, so it paints promptly. NOT the streamed-data
 // window (which would stack to ~1s); the base coalesces continuous scrubbing to this before it reaches onTimeCursorPaint.
@@ -73,7 +73,7 @@ const AXIOMS_READ = "axioms-read";
 /** The format the DL view and the axioms pane read the graph's axioms in first. */
 const [AXIOMS_FORMAT] = SOURCE_FORMATS;
 
-// Composed statically and rendered via unsafeHTML: lit leaves bindings inside a <style> element uninterpolated,
+// Composed statically and rendered through styleHtml: lit leaves bindings inside a <style> element uninterpolated,
 // so the shared view-head rules cannot be interpolated in the template itself. The view is positioned, so the scene's canvas
 // (absolute, inset 0) is bounded by it, since otherwise the nearest positioned ancestor is the column and the canvas covers the
 // controls of the pane that holds the graph. What the graph states of itself, its counts and its latest step, is on a line of
@@ -340,7 +340,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	override render(): TemplateResult {
 		const open = this.state.openSettings;
 		return html`
-			${unsafeHTML(`<style>${FISHEYE_CSS}</style>`)}
+			${safeHTML(styleHtml(FISHEYE_CSS))}
 			<div class="view-root">
 			<div class="view-head">
 				<div class="view-controls">

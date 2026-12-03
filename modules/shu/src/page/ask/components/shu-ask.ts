@@ -10,7 +10,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import * as z from "zod";
 import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { customElementsHtml, safeHTML } from "../../derivations/safe-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { acts, actsInReplyTo, reads } from "../../domains/links.js";
@@ -461,7 +461,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 						: html`<input type="file" multiple title="Add files to the question" data-testid=${`${this.testIdPrefix}ask-file`} @change=${this.onFilesChosen} />`
 				}
 				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-testid=${`${this.testIdPrefix}chat-input`} rows="1" autofocus @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
-				${unsafeHTML(uiExtensionTags.map((tag) => `<${tag}></${tag}>`).join(""))}
+				${safeHTML(customElementsHtml(uiExtensionTags))}
 				<button type="button" class="send-btn" data-testid=${`${this.testIdPrefix}chat-submit`} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
 				<button type="button" class="stop-btn" data-testid=${`${this.testIdPrefix}chat-stop`} style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
 				${refusal ? html`<span class="refusal" role="status">${refusal}</span>` : nothing}

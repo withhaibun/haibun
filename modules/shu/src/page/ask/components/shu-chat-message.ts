@@ -6,7 +6,6 @@
 import { css, html, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_METADATA_CSS } from "../../components/styles.js";
 import { property } from "lit/decorators.js";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { guard } from "lit/directives/guard.js";
 import * as z from "zod";
 import { refContext } from "../../controllers/catalog-controller.js";
@@ -24,6 +23,7 @@ import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domain
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { BundleSchema, ChatMessageViewSchema, type TBundle, type TQuestionFork } from "../../../domains/schemas.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
+import { safeHTML } from "../../derivations/safe-html.js";
 
 /** Styles for a light-DOM chat message, exported for the shadow scope that hosts the activity history: the message
  *  renders in light DOM, so the scope that contains it declares the rules. */
@@ -214,7 +214,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 							? disclosure(
 									SHU_TEST_IDS.APP.CHAT_CONTEXT,
 									"Context",
-									html`<ol>${guard([m.context.join("\n"), renderer], () => m.context.map((line) => html`<li>${renderer === undefined ? line : unsafeHTML(renderer.renderRefProse(line, refContext))}</li>`))}</ol>`,
+									html`<ol>${guard([m.context.join("\n"), renderer], () => m.context.map((line) => html`<li>${renderer === undefined ? line : safeHTML(renderer.renderRefProse(line, refContext))}</li>`))}</ol>`,
 									this.state.contextOpen,
 									{ count: m.context.length, onToggle: (contextOpen) => this.setState({ contextOpen }) },
 								)
@@ -231,7 +231,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 								)
 							: ""
 					}
-					${m.role === "llm" && m.text ? html`<div class="chat-text" data-testid="app-chat-text">${renderer === undefined ? m.text : unsafeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
+					${m.role === "llm" && m.text ? html`<div class="chat-text" data-testid="app-chat-text">${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
 					${m.error ? html`<div class="chat-error">${m.error}</div>` : ""}
 					${m.unverified !== undefined && m.unverified.length > 0 ? html`<div class="chat-unverified" data-testid="app-chat-unverified">${UNVERIFIED_TURN}: ${m.unverified.join(", ")}</div>` : ""}
 					${

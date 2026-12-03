@@ -25,6 +25,7 @@ import { parseJsonText, type JsonObjectTextSchema } from "./json-text.js";
 import { actionList } from "./actions.js";
 import { unwrapToShape } from "./zod-unwrap.js";
 import type { TWorld } from "../actuality/domains/world.js";
+import { isCustomElementName } from "./domain-definition.js";
 
 /** What a reference domain's key adds to the key of the type it references. */
 const REF_SUFFIX = "-ref";
@@ -250,6 +251,11 @@ export const registerDomains = (world: TWorld, results: TDomainDefinition[][]) =
 			if (isPersisted(topology) && !DeclaredLevelsSchema.safeParse(topology.accessLevel).success)
 				throw new Error(
 					`The type ${topology.persistedAs} persists records, and its topology doesn't state accessLevel as one level or a list of distinct levels. State accessLevel as one of ${AccessLevelSchema.options.join(", ")}, or as a list of two or more of them.`,
+				);
+			const component = definition.ui?.component;
+			if (component !== undefined && !(typeof component === "string" && isCustomElementName(component)))
+				throw new Error(
+					`the domain ${domainKey} names its UI component ${String(component)}, which isn't a custom element's name. Name it in lower case, with a hyphen, as customElements.define takes it`,
 				);
 			world.domains[domainKey] = toRegisteredDomain(definition);
 		}

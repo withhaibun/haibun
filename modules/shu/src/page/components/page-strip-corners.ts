@@ -4,7 +4,7 @@
  * is open at a time. The popover floats in the top layer above the strip, so it doesn't cover a docked pane's input line.
  */
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
 import { AccessQueryLevelSchema, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { AuthorityController } from "../controllers/authority-controller.js";
 import { AWAITING_DECISION, PERMISSIONS_SLOT, SHU_TAG } from "../../domains/elements.js";
@@ -297,11 +297,7 @@ export class PageStripCorners implements ReactiveController {
 								.onLevelChange=${(level: string) => this.#deps.setReadLevel(AccessQueryLevelSchema.parse(level))}
 							></shu-permissions>`
 										: nothing;
-		const extensions = unsafeHTML(
-			getUiExtensionTags(PERMISSIONS_SLOT)
-				.map((tag) => `<${tag}></${tag}>`)
-				.join(""),
-		);
+		const extensions = safeHTML(customElementsHtml(getUiExtensionTags(PERMISSIONS_SLOT)));
 		// A manual popover, so it stays put on a press elsewhere; the dismiss rule above closes the pickers. The click does
 		// not reach the strip.
 		return html`<div class="corner-popover" popover="manual" data-testid=${this.#open ? `${prefix}${this.#open}-popover` : nothing} @click=${(e: Event) => e.stopPropagation()}>${content}
