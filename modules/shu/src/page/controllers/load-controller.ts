@@ -19,6 +19,8 @@ export type TLoadRead<T> = (signal: AbortSignal) => Promise<TCallOutcome<T>>;
 
 export class LoadController<T> implements ReactiveController {
 	readonly #read: TLoadRead<T>;
+	/** What the view does with each read that ends as the current read, where it acts on a read's outcome beyond rendering it. */
+	readonly #ended: ((outcome: TCallOutcome<T>) => void) | undefined;
 	readonly #machine: Machine<TLoadState<T>, TLoadEvent<T>> = machine<TLoadState<T>, TLoadEvent<T>>(INITIAL_LOAD, loadTransition);
 	/** The count of reads started, so a read that a later read replaced doesn't end the later read. */
 	#started = 0;
@@ -29,8 +31,11 @@ export class LoadController<T> implements ReactiveController {
 	/** The read under way or last started, which `settled` awaits. */
 	#underWay: Promise<void> | undefined;
 
-	constructor(host: ReactiveControllerHost, read: TLoadRead<T>) {
+	/** `ended`, where the view states it, receives the outcome of each read that ends as the current read: a run, a refresh, and the
+	 *  read again as the view returns to the page, so a view applies a read in one place whichever started it. */
+	constructor(host: ReactiveControllerHost, read: TLoadRead<T>, ended?: (outcome: TCallOutcome<T>) => void) {
 		this.#read = read;
+		this.#ended = ended;
 		this.#machine.follow(() => host.requestUpdate());
 		host.addController(this);
 	}
@@ -63,7 +68,7 @@ export class LoadController<T> implements ReactiveController {
 	}
 
 	/** Ends the read `started` counts where it is still the current read, and returns whether it is: a later read replaces it. */
-	#ended(started: number): boolean {
+	#endedRead(started: number): boolean {
 		if (started !== this.#started) return false;
 		this.#reading = undefined;
 		return true;
@@ -79,8 +84,9 @@ export class LoadController<T> implements ReactiveController {
 		const { started, signal } = this.#begin();
 		this.#machine.dispatch({ type: LOAD_EVENT.START });
 		this.#underWay = this.#read(signal).then((outcome) => {
-			if (!this.#ended(started)) return;
+			if (!this.#endedRead(started)) return;
 			this.#machine.dispatch(outcome.ok ? { type: LOAD_EVENT.COMPLETE, page: outcome.value } : { type: LOAD_EVENT.FAIL, refusal: outcome.refusal });
+			this.#ended?.(outcome);
 		});
 		return this.#underWay;
 	}
@@ -96,7 +102,8 @@ export class LoadController<T> implements ReactiveController {
 		}
 		const { started, signal } = this.#begin();
 		const outcome = await this.#read(signal);
-		if (!this.#ended(started)) return undefined;
+		if (!this.#endedRead(started)) return undefined;
+		this.#ended?.(outcome);
 		if (!outcome.ok) return outcome.refusal;
 		this.hold(outcome.value);
 		return undefined;

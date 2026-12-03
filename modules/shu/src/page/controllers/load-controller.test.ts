@@ -83,4 +83,24 @@ describe("a view's read (item C12)", () => {
 		expect(await refreshed).toEqual({ error: "the site refused" });
 		expect(load.page).toBe("held");
 	});
+
+	it("gives the view each read that ends as the current one, the read again as it returns among them, and never a replaced one", async () => {
+		const { host, connect, disconnect } = aHost();
+		const { ends, read } = heldReads();
+		const ended: unknown[] = [];
+		const load = new LoadController(host, read, (outcome) => ended.push(outcome.ok ? outcome.value : outcome.refusal.error));
+		const replaced = load.run();
+		const current = load.run();
+		ends[0]?.({ ok: true, value: "replaced" });
+		ends[1]?.({ ok: true, value: "current" });
+		await Promise.all([replaced, current]);
+		const interrupted = load.run();
+		disconnect();
+		ends[2]?.({ ok: true, value: "stopped" });
+		await interrupted;
+		connect();
+		ends[3]?.({ ok: false, refusal: { error: "refused again" } });
+		await load.settled().catch(() => undefined);
+		expect(ended).toEqual(["current", "refused again"]);
+	});
 });

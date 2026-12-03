@@ -37,7 +37,11 @@ import { INITIAL_WINDOW_SIZE, WindowSizeSchema } from "../domains/settings.js";
 import { windowRows } from "../derivations/settings.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { ClockController } from "../controllers/clock-controller.js";
-import { refusalOf } from "../derivations/refusal.js";
+import { LoadController } from "../controllers/load-controller.js";
+import { readOutcome } from "../controllers/read-controller.js";
+import type { TCallOutcome } from "../pipelines/call-step.js";
+import type { TPageQuery } from "../pipelines/read-records.js";
+import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import "./shu-field.js";
 
@@ -57,6 +61,10 @@ type VertexRow = Record<string, unknown>;
 const ARRIVAL_DEBOUNCE_MS = 400;
 
 /** The layouts in which this pane renders records. The index offers a layout a type has where the pane renders it. */
+
+/** A query the index reads: its key, the page query it sends, the row it starts at, whether it reads whole threads, the rows a page holds, and whether
+ *  its rows replace another query's. */
+type TQueryRead = { key: string; payload: TPageQuery; offset: number; threaded: boolean; pageRows: number; resultsChanged: boolean };
 
 export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static styles = [
@@ -144,9 +152,18 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	private get qOffset(): number {
 		return viewQuery.signals.offset.get();
 	}
-	private lastQueryKey = "";
-	/** In-flight promise, coalesces concurrent identical `executeQuery` calls. The key is `lastQueryKey` (set immediately after the dedup check). */
-	private inflightPromise: Promise<void> | null = null;
+	/** The query the page reads: its key, what it sends, how its rows are shown, and whether its rows replace another query's. */
+	#reading: TQueryRead | undefined;
+	/** The read of the query's page, which a read of the same query under way serves, and whose end the view applies. */
+	readonly #page = new LoadController<TGraphQueryResult>(
+		this,
+		() =>
+			readOutcome(() => {
+				if (this.#reading === undefined) throw new Error("<shu-graph-query> reads before it states its query");
+				return this.#query.run(this.#reading.payload);
+			}),
+		(outcome) => this.#applyRead(outcome),
+	);
 	private selectedIds = new Set<string>();
 
 	static observedHtmlAttributes = ["label", "sort-by", "sort-order"];
@@ -305,70 +322,67 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 		const expression = this.qExpression;
 		const queryKey = JSON.stringify({ label, textQuery, expression, sortBy: sortBy || "", sortOrder, offset: this.qOffset, limit: this.limit, layout: layout.layout });
-		// Coalesce concurrent identical fires (e.g. hashchange + initial connect).
-		if (this.inflightPromise && this.lastQueryKey === queryKey) return this.inflightPromise;
-		const resultsChanged = queryKey !== this.lastQueryKey;
-		this.lastQueryKey = queryKey;
-
+		// A query already under way serves a second fire of it (e.g. hashchange + initial connect).
+		if (this.#reading?.key === queryKey && this.#page.running)
+			return this.#page.settled().then(
+				() => undefined,
+				() => undefined,
+			);
+		const resultsChanged = queryKey !== this.#reading?.key;
 		if (resultsChanged) {
 			// The query changed: its type, its text, its order or its page. The previous query's rows are dropped now, so a row
 			// of another query isn't clickable while this one is in flight. A click on such a row opens a record this query
-			// doesn't list. The new rows render when `work` resolves.
+			// doesn't list. The new rows render when the read ends.
 			this.results = [];
 			this.#counted = counted(0);
 			this.#source = arrayWindowedSource<VertexRow>([], []);
 			this.requestUpdate();
 		}
-
 		this.#refusal = undefined;
 		this.#remedies = [];
-		const work = (async () => {
-			try {
-				const payload = {
-					accessLevel: this.qAccess,
-					label,
-					...(expression === undefined ? {} : { expression }),
-					textQuery: textQuery || undefined,
-					...(sortBy ? { sortBy } : {}),
-					sortOrder,
-					// A request reads at most MAX_PAGE_ROWS rows, or MAX_CARD_PAGE_ROWS cards. The source reads the rest of a larger
-					// window after these rows.
-					limit: pageRows,
-					offset: this.qOffset,
-					...(cards ? { present: READ_PRESENTATION.card } : {}),
-				};
-				const data = await this.#query.run(payload);
-				// Out-of-order guard: a newer query (e.g. a type switch) replaced this queryKey while this
-				// RPC was in flight, so this response is stale. Ignore it, applying it would overwrite the
-				// current type's rows with the previous type's, leaving the wrong type's rows clickable. The
-				// current query renders its own response when it resolves.
-				if (this.lastQueryKey !== queryKey) return;
-				this.results = data.vertices;
-				this.#counted = CountedSchema.parse(data);
-				// A page in thread order holds whole threads; a thread that runs past the page threads under the parent the page states off it.
-				if (threaded) {
-					// The page's records, which the server counted past the page: the count states what the server read.
-					const page = arrayWindowedSource<VertexRow>(this.results, []);
-					const pageCount = this.#counted;
-					this.#source = { ...page, stated: () => pageCount };
-				} else this.#buildSource(payload, this.results, this.qOffset, pageRows);
-				this.sortableFields = data.sort?.fields ?? [];
-				// Reflect the server's resolved sort, including the per-type default the client didn't explicitly pick, so the result-table indicator highlights the active column.
-				if (data.sort?.current?.field && !this.qSort && !threaded) viewQuery.set({ sort: data.sort.current.field, order: data.sort.current.order });
-				// The pane is titled by the type it shows rather than the query's text: its header shows the order and its search field the search.
-				const shown = this.qLabel;
-				if (shown) titlePane(this, () => shown);
-			} catch (err) {
-				this.#refusal = refusalOf(err);
-			}
-			this.requestUpdate();
-			if (resultsChanged) this.selectedIds.clear(); // a fresh result set invalidates the row selection
-			this.dispatchContextChange();
-		})();
-		this.inflightPromise = work.finally(() => {
-			this.inflightPromise = null;
-		});
-		return this.inflightPromise;
+		const payload: TPageQuery = {
+			accessLevel: this.qAccess,
+			label,
+			...(expression === undefined ? {} : { expression }),
+			textQuery: textQuery || undefined,
+			...(sortBy ? { sortBy } : {}),
+			sortOrder,
+			// A request reads at most MAX_PAGE_ROWS rows, or MAX_CARD_PAGE_ROWS cards. The source reads the rest of a larger
+			// window after these rows.
+			limit: pageRows,
+			offset: this.qOffset,
+			...(cards ? { present: READ_PRESENTATION.card } : {}),
+		};
+		this.#reading = { key: queryKey, payload, offset: this.qOffset, threaded, pageRows, resultsChanged };
+		// A newer query replaces this read while it is under way, so its response never overwrites the newer query's rows.
+		return this.#page.run();
+	}
+
+	/** Shows the rows of the query's read, or why it was refused, as the read of the current query ends. */
+	#applyRead(outcome: TCallOutcome<TGraphQueryResult>): void {
+		const reading = this.#reading;
+		if (reading === undefined) throw new Error("<shu-graph-query> applied a read before it stated its query");
+		if (outcome.ok) {
+			const data = outcome.value;
+			this.results = data.vertices;
+			this.#counted = CountedSchema.parse(data);
+			// A page in thread order holds whole threads; a thread that runs past the page threads under the parent the page states off it.
+			if (reading.threaded) {
+				// The page's records, which the server counted past the page: the count states what the server read.
+				const page = arrayWindowedSource<VertexRow>(this.results, []);
+				const pageCount = this.#counted;
+				this.#source = { ...page, stated: () => pageCount };
+			} else this.#buildSource(reading.payload, this.results, reading.offset, reading.pageRows);
+			this.sortableFields = data.sort?.fields ?? [];
+			// Reflect the server's resolved sort, including the per-type default the client didn't explicitly pick, so the result-table indicator highlights the active column.
+			if (data.sort?.current?.field && !this.qSort && !reading.threaded) viewQuery.set({ sort: data.sort.current.field, order: data.sort.current.order });
+			// The pane is titled by the type it shows rather than the query's text: its header shows the order and its search field the search.
+			const shown = this.qLabel;
+			if (shown) titlePane(this, () => shown);
+		} else this.#refusal = outcome.refusal;
+		this.requestUpdate();
+		if (reading.resultsChanged) this.selectedIds.clear(); // a fresh result set invalidates the row selection
+		this.dispatchContextChange();
 	}
 
 	/**
