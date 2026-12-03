@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { aria, ariaBindings } from "./aria.js";
+import { aria, ariaBindings, fieldLabel } from "./aria.js";
 
 describe("the accessible parts a state schema states", () => {
 	it("binds each field that states a part to its ARIA attribute, and leaves a field without one", () => {
@@ -13,5 +13,10 @@ describe("the accessible parts a state schema states", () => {
 
 	it("refuses a part that isn't an accessible part", () => {
 		expect(() => ariaBindings(z.object({ odd: z.boolean().meta({ aria: "hovered" }) }).shape)).toThrow();
+	});
+
+	it("labels a field's control with the field's description, and refuses a field without one", () => {
+		expect(fieldLabel(z.enum(["a", "b"]).describe("Theme"))).toBe("Theme");
+		expect(() => fieldLabel(z.enum(["a", "b"]))).toThrow();
 	});
 });

@@ -43,8 +43,19 @@ import type { TPageQuery } from "../pipelines/read-records.js";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import "./shu-field.js";
+import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
+import { shuSegmentedStyles } from "./segmented-styles.js";
 
 /** The name of the delay before the query reads again after arrivals. */
+/** The label of the control that picks how the query lays out its records. */
+const LAYOUT_LABEL = "Layout";
+/** A layout as the layout control offers it, the thread layout titled with the order it states. */
+const layoutChoice = (layout: TIndexLayout): TSegmentedChoice<TIndexLayout> => ({
+	value: layout,
+	label: layout,
+	title: layout === INDEX_LAYOUT.thread ? THREAD_ORDER_STATED : undefined,
+	testId: `${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`,
+});
 const ARRIVAL = "arrival";
 /** The cards and threads of the index, loaded the first time a reader shows a type as cards or threads, since a type opens in its
  *  table. */
@@ -69,6 +80,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static styles = [
 		shuBaseStyles,
 		shuIconButtonStyles,
+		shuSegmentedStyles,
 		css`
 		:host { height: 100%; overflow: hidden; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
@@ -541,13 +553,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const layouts = availableLayouts(this.indexedType);
 		const shown = resolveLayout(viewQuery.signals.layout.get(), this.indexedType);
 		const pressed = shown.ok ? shown.layout : undefined;
-		return html`<div class="index-settings" data-testid=${SHU_TEST_IDS.QUERY.SETTINGS}><shu-field label="Layout">
-			<div class="group" role="group" aria-label="Layout">
-				${layouts.map(
-					(layout) =>
-						html`<button type="button" aria-pressed=${String(layout === pressed)} title=${layout === INDEX_LAYOUT.thread ? THREAD_ORDER_STATED : nothing} data-testid=${`${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`} @click=${() => this.#showAs(layout)}>${layout}</button>`,
-				)}
-			</div>
+		return html`<div class="index-settings" data-testid=${SHU_TEST_IDS.QUERY.SETTINGS}><shu-field label=${LAYOUT_LABEL}>
+			${segmentedGroup(LAYOUT_LABEL, layouts.map(layoutChoice), pressed, (layout) => this.#showAs(layout))}
 		</shu-field></div>`;
 	}
 }

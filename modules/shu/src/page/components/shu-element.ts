@@ -75,7 +75,8 @@ import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { closestComposed } from "../domains/element-shapes.js";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
 import { consumeColumnPane, relabelColumnPane, type TColumnPane } from "../controllers/column-pane-context.js";
-import { ariaBindings } from "../../domains/aria.js";
+import { ariaBindings, fieldLabel } from "../../domains/aria.js";
+import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
 const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
@@ -252,6 +253,14 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		const parsed = schema.safeParse(products);
 		if (parsed.success) return parsed.data;
 		throw new Error(`<${this.tagName.toLowerCase()}> refuses the products its host gave:\n${z.prettifyError(parsed.error)}`);
+	}
+
+	/** The segmented choice of the state field `field` among `options`, labelled by the field's description in the element's schema,
+	 *  with the chosen value's button pressed and a press setting the field. */
+	protected segmentedChoice<K extends keyof z.infer<T> & string>(field: K, options: readonly TSegmentedChoice<z.infer<T>[K] & string>[], testId?: string): TemplateResult {
+		const pick = (value: z.infer<T>[K] & string): void => this.setState({ [field]: value } as Partial<z.infer<T>>);
+		const chosen = options.find((option) => option.value === this.state[field])?.value;
+		return segmentedGroup(fieldLabel(this._schema.shape[field]), options, chosen, pick, testId);
 	}
 
 	/** Shallow-merge a partial into state, validate against the schema, and assign it. The `@property accessor state` setter schedules the re-render off the new (Zod-parsed) reference; this also emits `SHU_EVENT.STATE_CHANGE` so external listeners (e.g. test harnesses) observe transitions. Throws if the merged shape fails schema validation, by contract a caller error. Merge is shallow by design (state is treated as a whole-object replacement so `===` change detection fires); pass the full sub-object to update a nested field. */

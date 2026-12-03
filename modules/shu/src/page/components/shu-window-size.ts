@@ -2,13 +2,14 @@
  * <shu-window-size>: the picker of how many rows a windowed read returns. It stores its choice under its tag, so every
  * picker on the page shows the same choice, and actuality's sources and the graph query read it by the tag.
  */
-import { html, css, type TemplateResult } from "lit";
+import { css, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { INITIAL_WINDOW_SIZE, PAGE_SETTING_KEY, WINDOW_SIZES, WindowSizeSchema } from "../domains/settings.js";
+import { INITIAL_WINDOW_SIZE, PAGE_SETTING_KEY, WINDOW_SIZE_FIELD, WINDOW_SIZES, WindowSizeSchema } from "../domains/settings.js";
 
 class ShuWindowSize extends ShuElement<typeof WindowSizeSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -17,7 +18,7 @@ class ShuWindowSize extends ShuElement<typeof WindowSizeSchema> {
 	}
 
 	static domainSelector = SHU_TAG.WINDOW_SIZE;
-	static persistFields = ["rows"] as const;
+	static persistFields = [WINDOW_SIZE_FIELD.rows] as const;
 
 	static styles = [
 		shuBaseStyles,
@@ -36,10 +37,7 @@ class ShuWindowSize extends ShuElement<typeof WindowSizeSchema> {
 	}
 
 	render(): TemplateResult {
-		const { rows } = this.state;
-		return html`<span class="group" role="group" aria-label="Window size" data-testid="settings-window-size">
-			${WINDOW_SIZES.map((w) => html`<button type="button" data-value=${w.value} aria-pressed=${w.value === rows} @click=${() => this.setState({ rows: w.value })}>${w.label}</button>`)}
-		</span>`;
+		return this.segmentedChoice(WINDOW_SIZE_FIELD.rows, WINDOW_SIZES, SHU_TEST_IDS.SETTINGS.WINDOW_SIZE);
 	}
 }
 

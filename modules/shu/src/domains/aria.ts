@@ -27,3 +27,8 @@ export function ariaBindings(shape: Readonly<Record<string, z.ZodType>>): [strin
 		return part === undefined ? [] : [[ARIA_PART[AriaPartSchema.parse(part)], field] as [string, string]];
 	});
 }
+
+/** The label of the control that sets the field `schema` states: the field's `.describe()` text. */
+export function fieldLabel(schema: z.ZodType): string {
+	return z.string().parse(schema.description);
+}

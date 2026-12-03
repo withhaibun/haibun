@@ -12,12 +12,20 @@ const HAND_WRITTEN_ACCESSIBILITY = /(?:\s|\.)(?:aria-[a-z]+|role)=|setAttribute\
 /** A pane found by its tag: a walk to the closest pane, a comparison of an element's name with it, or a query of every pane. */
 const PANE_BY_TAG = /closest\(\s*SHU_TAG\.COLUMN_PANE\s*\)|(?:localName|tagName\.toLowerCase\(\))\s*===\s*SHU_TAG\.COLUMN_PANE|querySelectorAll\(\s*SHU_TAG\.COLUMN_PANE/g;
 
+/** The modules that derive the accessible attributes for every view, from a field's schema or a label a view passes: the
+ *  contract's own sources, where those attributes are written once. */
+const CONTRACT_SOURCES = new Set(["segmented-group.ts"]);
+
 export const CONTRACT_FINDING = { accessibility: "writes an accessible attribute by hand", pane: "finds its pane by its tag" } as const;
+
+/** Whether the module named `name` is a view's source: not a test, a fake, a declaration or one of the contract's own sources. */
+const isViewSource = (name: string): boolean =>
+	name.endsWith(".ts") && !CONTRACT_SOURCES.has(name) && !name.endsWith(".test.ts") && !name.includes(".test-") && !name.endsWith(".d.ts");
 
 /** Returns the source files under `root`, without tests, fakes and declarations. */
 const sourcesUnder = (root: string): string[] =>
 	readdirSync(root, { recursive: true, withFileTypes: true })
-		.filter((entry) => entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") && !entry.name.includes(".test-") && !entry.name.endsWith(".d.ts"))
+		.filter((entry) => entry.isFile() && isViewSource(entry.name))
 		.map((entry) => join(entry.parentPath, entry.name));
 
 /** Returns each finding of the contract in the sources under `root`, by its file's path from `repository` and its line. */

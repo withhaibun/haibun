@@ -48,11 +48,15 @@ export const WINDOW_SIZES = [
 const values = <T extends ReadonlyArray<{ value: string }>>(choices: T): [T[number]["value"], ...T[number]["value"][]] =>
 	choices.map(({ value }) => value) as [T[number]["value"], ...T[number]["value"][]];
 
-export const ThemeSwitchSchema = z.object({ theme: z.enum(values(THEMES)), scale: z.enum(values(SCALES)) });
+export const ThemeSwitchSchema = z.object({ theme: z.enum(values(THEMES)).describe("Theme"), scale: z.enum(values(SCALES)).describe("Scale") });
 export type TThemeSettings = z.infer<typeof ThemeSwitchSchema>;
+/** The fields of the theme settings, by name. */
+export const THEME_FIELD = ThemeSwitchSchema.keyof().enum;
 
-export const WindowSizeSchema = z.object({ rows: z.enum(values(WINDOW_SIZES)) });
+export const WindowSizeSchema = z.object({ rows: z.enum(values(WINDOW_SIZES)).describe("Window size") });
 export type TWindowSize = z.infer<typeof WindowSizeSchema>;
+/** The fields of the window size, by name. */
+export const WINDOW_SIZE_FIELD = WindowSizeSchema.keyof().enum;
 
 /** The settings of a reader who hasn't chosen them. */
 export const INITIAL_THEME: TThemeSettings = { theme: "auto", scale: "1" };

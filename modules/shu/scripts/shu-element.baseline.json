@@ -46,9 +46,6 @@
 	"modules/shu/src/page/components/shu-field.ts": {
 		"writes an accessible attribute by hand": 1
 	},
-	"modules/shu/src/page/components/shu-graph-query.ts": {
-		"writes an accessible attribute by hand": 3
-	},
 	"modules/shu/src/page/components/shu-page-strip.ts": {
 		"finds its pane by its tag": 1,
 		"writes an accessible attribute by hand": 2
@@ -73,12 +70,6 @@
 	},
 	"modules/shu/src/page/components/shu-step-caller.ts": {
 		"writes an accessible attribute by hand": 7
-	},
-	"modules/shu/src/page/components/shu-theme-switch.ts": {
-		"writes an accessible attribute by hand": 6
-	},
-	"modules/shu/src/page/components/shu-window-size.ts": {
-		"writes an accessible attribute by hand": 3
 	},
 	"modules/shu/src/page/components/styles.ts": {
 		"writes an accessible attribute by hand": 3

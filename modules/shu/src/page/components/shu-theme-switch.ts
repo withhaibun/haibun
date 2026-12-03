@@ -9,7 +9,7 @@ import { html, css, type PropertyValues, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
-import { INITIAL_THEME, PAGE_SETTING_KEY, SCALES, THEMES, ThemeSwitchSchema, type TThemeSettings } from "../domains/settings.js";
+import { INITIAL_THEME, PAGE_SETTING_KEY, SCALES, THEME_FIELD, THEMES, ThemeSwitchSchema, type TThemeSettings } from "../domains/settings.js";
 import { readSetting } from "../controllers/setting-controller.js";
 import "./shu-window-size.js";
 
@@ -64,16 +64,11 @@ class ShuThemeSwitch extends ShuElement<typeof ThemeSwitchSchema> {
 	}
 
 	render(): TemplateResult {
-		const { theme, scale } = this.state;
 		return html`
 			<span class="label">theme</span>
-			<span class="group" role="group" aria-label="Theme">
-				${THEMES.map((t) => html`<button type="button" aria-pressed=${t.value === theme} @click=${() => this.setState({ theme: t.value })}>${t.label}</button>`)}
-			</span>
+			${this.segmentedChoice(THEME_FIELD.theme, THEMES)}
 			<span class="label">size</span>
-			<span class="group" role="group" aria-label="Scale">
-				${SCALES.map((s) => html`<button type="button" aria-pressed=${s.value === scale} @click=${() => this.setState({ scale: s.value })}>${s.label}</button>`)}
-			</span>
+			${this.segmentedChoice(THEME_FIELD.scale, SCALES)}
 			<span class="label">window</span>
 			<shu-window-size></shu-window-size>
 		`;
