@@ -6,13 +6,13 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 1300,
+				"tookMs": 1500,
 				"digest": {
 					"e2e-tests/capability": "99716ec7274e70cc355857d9840770386ba172817a788b1d2e7af6641901abe5",
-					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
+					"e2e-tests/src": "ce71621cebbf9224a50e97f16a27a7f57589fdfc5bffff41be14299cf7eb30cc",
 					"modules/cli/src": "d47fca3c464e79ef8bef16820c59a2519e705122ab0fc78d00124b5592c78a1b",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "390372531df403c319f1189391f063b588224b878dae2bada3a5b042120c4143",
+					"modules/core/src": "0857ee6641e4fe9edeb0dc8ba3d07aa1880c73bda539b2373aed447b645442f8",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
@@ -34,7 +34,7 @@
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 1400,
 					"digest": {
 						"source": "de913d189b580b9a9372b45b0bfc3c85ceeff034"
 					},

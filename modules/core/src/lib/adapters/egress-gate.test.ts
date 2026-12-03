@@ -1,8 +1,9 @@
 import http, { createServer, type Server } from "node:http";
 import net from "node:net";
+import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { endpointAt } from "../domains/egress.js";
-import { egress, EgressRefused, guardProcess, inEgressZone, WHOLE_PROCESS_MARK, withinEgressZone } from "./egress-gate.js";
+import { egress, EgressRefused, guardProcess, inEgressZone, WHOLE_PROCESS_MARK, withinEgressZone, workerGuard } from "./egress-gate.js";
 
 /** The option a test's destination names. */
 const OPTION = "a test's server";
@@ -156,5 +157,20 @@ describe("the egress gate", () => {
 		expect(inEgressZone()).toBe(true);
 		await eachRefused();
 		expect(await egress(endpointAt(url, OPTION), rawConnection)).toBe("connected");
+	});
+});
+
+describe("a worker of a guarded process", () => {
+	afterAll(() => {
+		Reflect.deleteProperty(globalThis, WHOLE_PROCESS_MARK);
+	});
+
+	it("installs the gate in its own isolate, so its connections are in the zone", async () => {
+		guardProcess();
+		const probe = `import net from "node:net"; import { parentPort } from "node:worker_threads"; const socket = net.connect(1, "127.0.0.1"); socket.on("error", (err) => parentPort.postMessage(err.constructor.name)); socket.on("connect", () => parentPort.postMessage("connected"));`;
+		const worker = new Worker(new URL(`data:text/javascript,${encodeURIComponent(probe)}`), { execArgv: workerGuard() });
+		const said = await new Promise<unknown>((resolve) => worker.once("message", resolve));
+		await worker.terminate();
+		expect(said).toBe(EgressRefused.name);
 	});
 });

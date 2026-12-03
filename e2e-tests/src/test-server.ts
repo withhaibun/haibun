@@ -1,7 +1,8 @@
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { rmSync, writeFileSync, readFileSync } from "fs";
 import { createRequire } from "module";
-import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
+import { HANDSHAKE_TIMEOUT_MS, handshakeAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
+import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import type { Context } from "@haibun/web-server-hono/defs.js";
 import { setCookie } from "@haibun/web-server-hono/cookie.js";
 
@@ -49,14 +50,21 @@ const rpcCall = async (url: string, id: string, method: string, params: Record<s
 	id,
 	method,
 	params,
-	actualityId: await actualityAt(new URL(url).origin),
+	actualityId: (await handshakeAt(new URL(url).origin, endpointFetch(url, CALLED_HOST), HANDSHAKE_TIMEOUT_MS)).actualityId,
 });
+
+/** What names the host a test step calls, as a refusal of a connection to another host states it. */
+const CALLED_HOST = "the address a test step calls";
 
 /** Posts a JSON-RPC message to `url`. FakeInvoker signs the request when `signer` is defined. */
 async function post(url: string, message: Record<string, unknown>, signer: TSigner): Promise<Response> {
 	const body = JSON.stringify({ jsonrpc: "2.0", ...message });
 	const headers = { "content-type": MEDIA_TYPE.json, accept: `${MEDIA_TYPE.json}, ${MEDIA_TYPE.eventStream}` };
-	return fetch(url, { method: "POST", headers: signer ? await new FakeInvoker(signer.holder).sign({ method: "POST", url, headers, body }, signer.action) : headers, body });
+	return endpointFetch(url, CALLED_HOST)(url, {
+		method: "POST",
+		headers: signer ? await new FakeInvoker(signer.holder).sign({ method: "POST", url, headers, body }, signer.action) : headers,
+		body,
+	});
 }
 
 async function mcpRpc(url: string, id: number, method: string, params: Record<string, unknown>, signer?: TSigner): Promise<Record<string, unknown>> {

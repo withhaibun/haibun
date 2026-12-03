@@ -76,7 +76,7 @@ export async function postRpc(
 }
 
 /** How long `actualityAt` waits for a host's handshake before it aborts. */
-const HANDSHAKE_TIMEOUT_MS = 5_000;
+export const HANDSHAKE_TIMEOUT_MS = 5_000;
 
 /** Sends the handshake to the host at `base` and returns the host's response. The handshake aborts after `timeoutMs`, or once
  *  `signal` aborts first. */

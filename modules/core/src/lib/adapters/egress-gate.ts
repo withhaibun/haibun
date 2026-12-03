@@ -32,6 +32,7 @@ import {
 	type TConnection,
 	type TDestination,
 } from "../domains/egress.js";
+import { siblingModule } from "../workers/domains/worker-task.js";
 
 /** Where code runs: in the zone, and inside the exit for `destination` where it states one. */
 type TZone = { destination?: TDestination };
@@ -59,6 +60,11 @@ export const inEgressZone = (): boolean => {
 };
 /** Runs `act` in the zone, where a connection leaves only through an exit. */
 export const withinEgressZone = <T>(act: () => T): T => zone.run({}, act);
+/** The module a worker loads first where its process is guarded. */
+const GUARDED_WORKER = siblingModule(import.meta.url, "guarded-worker").href;
+/** The Node arguments that guard a worker this process starts, where the process is guarded: each worker thread holds its own isolate,
+ *  so it installs the gate itself. A process that isn't guarded starts its workers as they are. */
+export const workerGuard = (): string[] => (Reflect.get(globalThis, WHOLE_PROCESS_MARK) === true ? ["--import", GUARDED_WORKER] : []);
 /** Puts every connection this process opens from now on in the zone. */
 export const guardProcess = (): void => void Reflect.set(globalThis, WHOLE_PROCESS_MARK, true);
 /** Runs `act` inside the exit for `destination`: a connection it opens is admitted to that destination's host and port alone. */

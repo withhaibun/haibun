@@ -63,9 +63,9 @@
 			"actuality": {
 				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
 				"status": "passed",
-				"tookMs": 5900,
+				"tookMs": 6700,
 				"digest": {
-					"modules/core/src": "e7e5db9fbc87276b153de5d864c750ca125d41892c2854e2a501e82e1507b8dd",
+					"modules/core/src": "98cddd8815b07e2810a1766001037b46d397cad8b06a027fb1f6e2a7bd515b76",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/shu/src": "b136e2050ecee29f21f9b6aa276c5c1cb89237a461dda11331df3762a23a98e5",
@@ -81,7 +81,7 @@
 				"/features/behind-basic-auth.feature.ts": {
 					"text": "A page behind basic auth",
 					"status": "passed",
-					"tookMs": 4300,
+					"tookMs": 4700,
 					"digest": {
 						"source": "4a8db24058b08777fddf1cec87d6eb4f1dc4b004"
 					},

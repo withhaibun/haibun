@@ -8,7 +8,16 @@ import { compileCacheDir } from "./domains/compile-cache.js";
 // it again. The cache is the user's own directory, since compiled code another user wrote would run as this process. A static import
 // runs before this module's body, so the modules of the CLI load after the cache is enabled.
 enableCompileCacheIn(compileCacheDir(process.env, homedir()));
-const [{ default: sourceMapSupport }, { runCli }, { cliPorts }] = await Promise.all([import("source-map-support"), import("./pipelines/run-cli.js"), import("./root.js")]);
+const [{ default: sourceMapSupport }, { runCli }, { cliPorts }, { guardProcess }] = await Promise.all([
+	import("source-map-support"),
+	import("./pipelines/run-cli.js"),
+	import("./root.js"),
+	import("@haibun/core/lib/adapters/egress-gate.js"),
+]);
+
+// Every connection the process opens from here leaves through an exit that states its destination (review C5), so a connection a
+// library opens on its own is refused and its refusal names the code that opened it.
+guardProcess();
 
 sourceMapSupport.install();
 

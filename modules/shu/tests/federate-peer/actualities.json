@@ -232,7 +232,7 @@
 				"status": "passed",
 				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "9b49e5aed374b60f3dda6060007b09757bca34b50dd50475bff9cb7e30924a3e",
+					"modules/core/src": "7283782491b4875f374eceaf79a59cc875afc9b319fca844aa312e6c1dae1a46",
 					"modules/domain-storage/src": "9f9eaa3dee7793daf4b6b894ebb341436e496b732e48a9c1004de77ec4e2f964",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/shu/src": "b136e2050ecee29f21f9b6aa276c5c1cb89237a461dda11331df3762a23a98e5",
@@ -316,7 +316,7 @@
 				"status": "passed",
 				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "9b49e5aed374b60f3dda6060007b09757bca34b50dd50475bff9cb7e30924a3e",
+					"modules/core/src": "7283782491b4875f374eceaf79a59cc875afc9b319fca844aa312e6c1dae1a46",
 					"modules/domain-storage/src": "9f9eaa3dee7793daf4b6b894ebb341436e496b732e48a9c1004de77ec4e2f964",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/shu/src": "b136e2050ecee29f21f9b6aa276c5c1cb89237a461dda11331df3762a23a98e5",
@@ -346,7 +346,7 @@
 				"status": "passed",
 				"tookMs": 200,
 				"digest": {
-					"modules/core/src": "9b49e5aed374b60f3dda6060007b09757bca34b50dd50475bff9cb7e30924a3e",
+					"modules/core/src": "7283782491b4875f374eceaf79a59cc875afc9b319fca844aa312e6c1dae1a46",
 					"modules/domain-storage/src": "9f9eaa3dee7793daf4b6b894ebb341436e496b732e48a9c1004de77ec4e2f964",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/shu/src": "b136e2050ecee29f21f9b6aa276c5c1cb89237a461dda11331df3762a23a98e5",
@@ -482,9 +482,9 @@
 			"actuality": {
 				"text": "modules/shu/tests/federate-peer",
 				"status": "passed",
-				"tookMs": 200,
+				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "9b49e5aed374b60f3dda6060007b09757bca34b50dd50475bff9cb7e30924a3e",
+					"modules/core/src": "7283782491b4875f374eceaf79a59cc875afc9b319fca844aa312e6c1dae1a46",
 					"modules/domain-storage/src": "9f9eaa3dee7793daf4b6b894ebb341436e496b732e48a9c1004de77ec4e2f964",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/shu/src": "b136e2050ecee29f21f9b6aa276c5c1cb89237a461dda11331df3762a23a98e5",

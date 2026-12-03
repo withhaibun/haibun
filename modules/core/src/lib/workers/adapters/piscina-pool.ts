@@ -5,6 +5,7 @@
  * worker state is its own while it runs, and releases a worker idle for `WORKER_IDLE_MS`.
  */
 import { setFlagsFromString } from "node:v8";
+import { workerGuard } from "../../adapters/egress-gate.js";
 import { MessageChannel } from "node:worker_threads";
 import { Piscina } from "piscina";
 import { EffectRequestSchema, type TEffectReply, type TPerformEffect, type TWorkerTask } from "../domains/worker-task.js";
@@ -55,7 +56,7 @@ export function piscinaPool(idleMs: number, mode: TPoolMode): IWorkerPool {
 		concurrentTasksPerWorker: 1,
 		idleTimeout: idleMs,
 		resourceLimits: { maxOldGenerationSizeMb: MAX_WORKER_HEAP_MB },
-		execArgv: workerArguments(process.execArgv),
+		execArgv: [...workerArguments(process.execArgv), ...workerGuard()],
 	});
 	// The resident tasks that run now, which a resident pool holds to its bound.
 	let residents = 0;

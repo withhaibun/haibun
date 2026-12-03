@@ -197,10 +197,10 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 79000,
+				"tookMs": 77200,
 				"digest": {
 					"modules/cli/src": "b286a52f0bee1c2760a0d7413ad4f0416cf4461503895af345fa3e6d5854cca3",
-					"modules/core/src": "61289152411fceb0cf9059166b145fa1637d8e796a264e721f3e8d0b2ad242b2",
+					"modules/core/src": "7bc4d4622d4e3e1d7e228698f9a223c960ff0811865a91b8b8db28a80a9a8c97",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "3765f75dab50788553a992cd31643698def6f08c0e2749f2400ecc23c8b345a2",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
@@ -218,7 +218,7 @@
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 1800,
+					"tookMs": 1200,
 					"digest": {
 						"source": "0470d206c28cc56e810f9f41594b38d262f5773a"
 					},
@@ -227,7 +227,7 @@
 				"/features/federate.feature.ts": {
 					"text": "Federated graph reads from a sibling instance",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 1300,
 					"digest": {
 						"source": "184e53fb0ceed046dd83dc1b32c757ebdd59a3df"
 					},
@@ -236,7 +236,7 @@
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 900,
 					"digest": {
 						"source": "1185c5e182e47ce5775782a6d2d44d822e1b0971"
 					},
@@ -245,16 +245,16 @@
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 69000,
+					"tookMs": 67600,
 					"digest": {
 						"source": "66d6043695156ee2e4b0f430a5369f606dca6dd6"
 					},
-					"steps": 2077
+					"steps": 2068
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1400,
 					"digest": {
 						"source": "9b6ad73f1c04bc4c1a15d23e45634a484daee56f"
 					},
@@ -263,7 +263,7 @@
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 1700,
+					"tookMs": 2000,
 					"digest": {
 						"source": "dd7e58c2955511a0ec710b6952096f4b506fca95"
 					},
