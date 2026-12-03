@@ -4,7 +4,7 @@
  * contract reads through the pane's context. A baseline records today's counts, which shrink as each view takes the contract.
  */
 import { readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import type { TFound } from "@haibun/core/lib/test/baseline.js";
 
 /** An `aria-*` or `role` attribute written in a template or set on an element. */
@@ -14,13 +14,23 @@ const PANE_BY_TAG = /closest\(\s*SHU_TAG\.COLUMN_PANE\s*\)|(?:localName|tagName\
 
 /** The modules that derive the accessible attributes for every view, from a field's schema or a label a view passes: the
  *  contract's own sources, where those attributes are written once. */
-const CONTRACT_SOURCES = new Set(["segmented-group.ts"]);
+const ATTRIBUTE_SOURCES = new Set(["segmented-group.ts"]);
+/** The modules whose keys move among items apart from a view's: the column strip's, which move among every view's items, and the
+ *  combobox's, which move among its own listbox's options inside one control, as ARIA's combobox pattern states. */
+const KEY_SOURCES = new Set(["shu-column-strip.ts", "item-steps.ts", "shu-combobox.ts"]);
 
-export const CONTRACT_FINDING = { accessibility: "writes an accessible attribute by hand", pane: "finds its pane by its tag" } as const;
+/** A vertical arrow key named in a module: a view moving among its items by its own keys, where the column strip's roving focus moves
+ *  among the items the view declares. */
+const OWN_ITEM_KEYS = /["']Arrow(?:Up|Down)["']|\bArrow(?:Up|Down):/g;
+
+export const CONTRACT_FINDING = {
+	accessibility: "writes an accessible attribute by hand",
+	pane: "finds its pane by its tag",
+	keys: "moves among its items by its own keys",
+} as const;
 
 /** Whether the module named `name` is a view's source: not a test, a fake, a declaration or one of the contract's own sources. */
-const isViewSource = (name: string): boolean =>
-	name.endsWith(".ts") && !CONTRACT_SOURCES.has(name) && !name.endsWith(".test.ts") && !name.includes(".test-") && !name.endsWith(".d.ts");
+const isViewSource = (name: string): boolean => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.includes(".test-") && !name.endsWith(".d.ts");
 
 /** Returns the source files under `root`, without tests, fakes and declarations. */
 const sourcesUnder = (root: string): string[] =>
@@ -32,11 +42,13 @@ const sourcesUnder = (root: string): string[] =>
 export function contractFindings(repository: string, root: string): TFound[] {
 	return sourcesUnder(root).flatMap((path) => {
 		const file = relative(repository, path);
+		const name = basename(path);
 		return readFileSync(path, "utf8")
 			.split("\n")
 			.flatMap((text, at) => [
-				...[...text.matchAll(HAND_WRITTEN_ACCESSIBILITY)].map(() => ({ file, finding: CONTRACT_FINDING.accessibility, line: at + 1 })),
+				...(ATTRIBUTE_SOURCES.has(name) ? [] : [...text.matchAll(HAND_WRITTEN_ACCESSIBILITY)].map(() => ({ file, finding: CONTRACT_FINDING.accessibility, line: at + 1 }))),
 				...[...text.matchAll(PANE_BY_TAG)].map(() => ({ file, finding: CONTRACT_FINDING.pane, line: at + 1 })),
+				...(KEY_SOURCES.has(name) ? [] : [...text.matchAll(OWN_ITEM_KEYS)].map(() => ({ file, finding: CONTRACT_FINDING.keys, line: at + 1 }))),
 			]);
 	});
 }
