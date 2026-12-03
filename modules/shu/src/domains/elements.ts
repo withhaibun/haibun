@@ -58,7 +58,7 @@ export const CONTEXT_DOCUMENT = { wellKnown: "/.well-known/haibun-context.jsonld
 
 /** The actions offered by the lower-right toolbar of the page strip. `explain` opens the axioms of the records a view presents,
  *  and `details` shows what a pane holds beyond its reading: its declaration, and what its view states of its subject. */
-export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pin", "position", "copy", "explain", "details"] as const;
+export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pin", "position", "copy", "inspect"] as const;
 export const TapActionSchema = z.enum(SHU_TAP_ACTIONS);
 export type TTapAction = z.infer<typeof TapActionSchema>;
 
@@ -101,8 +101,7 @@ export const SHU_TAP_ACTION_ICONS: Readonly<Record<TTapAction, string>> = {
 	pin: "📌",
 	position: "⤓",
 	copy: "⧉",
-	explain: "∴",
-	details: "ⓘ",
+	inspect: "ⓘ",
 };
 /** The control on the page strip that opens the drawer of tap actions. */
 export const TAP_ACTIONS_DRAWER_ICON = "🎛️";

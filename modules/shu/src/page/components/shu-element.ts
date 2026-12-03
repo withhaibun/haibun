@@ -497,7 +497,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 
 	/** The tap actions this element takes, each with whether it stands applied and the change that applies or reverses it. A
 	 *  view whose schema holds `showControls` takes settings, a copyable view takes copy, and a view that presents records takes
-	 *  explain. A view declares its others. */
+	 *  inspect, which opens the logic view that explains them (review X6, L2). A view declares its others. */
+	/** The element's state schema as JSON Schema, which its inspection shows (review X6). */
+	stateSchema(): Record<string, unknown> {
+		return z.toJSONSchema(this._schema, { unrepresentable: "any" });
+	}
+
 	protected tapActions(): TTapActions {
 		const settings =
 			"showControls" in this._schema.shape
@@ -506,7 +511,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return {
 			...(settings && { settings }),
 			...(this.copyable && { copy: { applied: () => false, apply: () => copyToClipboard(this.copyText()) } }),
-			...(this.presents().length > 0 && { explain: { applied: () => false, apply: () => openAxiomsPane(this, "explain", { records: this.presents() }) } }),
+			...(this.presents().length > 0 && { inspect: { applied: () => false, apply: () => openAxiomsPane(this, EXPLAIN_LABEL, { records: this.presents() }) } }),
 		};
 	}
 
@@ -607,6 +612,9 @@ function describeStateWrite(partial: object): string {
 	});
 	return `{ ${fields.join(", ")} }`;
 }
+
+/** The label of the logic view an element's inspection opens, which explains the records it presents. */
+const EXPLAIN_LABEL = "explain";
 
 /** Coerce an attribute to its schema's type: explicit ARIA Boolean text, presence-based HTML Boolean, number or string. */
 function coerceAttribute(attribute: string, fieldSchema: z.ZodTypeAny, val: string): unknown {

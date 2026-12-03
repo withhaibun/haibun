@@ -280,7 +280,7 @@ export const backgrounds: TKirejiExport = {
 		...proved("Read a control's option", [CONTROL_NAMED, ...inView(VIEW, valueIs(TARGET, '"{value}"'))], views.controlShows(VIEW, "{control}", "{value}")),
 		...proved("Read a ticked control", [CONTROL_NAMED, ...inView(VIEW, inState(TARGET, CHECKED, true))], views.controlIsTicked(VIEW, "{control}")),
 
-		"Every view shows in a column of the strip, which its address segment names. A press on a column's label makes it the active column, its close control removes it from the strip, and its details tap action shows what it states beyond its reading.",
+		"Every view shows in a column of the strip, which its address segment names. A press on a column's label makes it the active column, its close control removes it from the strip, and its inspect tap action shows its details, its schema and its summary, and what it states beyond its reading.",
 		...proved("Read the active column", [byTestId(STRIP), attributeMatches(STRIP, SHU_ATTR.ACTIVE_PANE, "*{match}*")], views.columnIsActive("{match}")),
 		...proved("Press a column's label", [...paneMatching, `in ${TARGET}, click ${PANE_LABEL}`], views.activateColumn("{match}")),
 		...proved(
@@ -289,10 +289,10 @@ export const backgrounds: TKirejiExport = {
 			views.closeColumn("{match}"),
 		),
 		...proved(
-			"Show a column's details",
+			"Inspect a column",
 			[
 				...paneMatching,
-				...tapAction(SHU_TEST_IDS.TAP_ACTIONS.DETAILS),
+				...tapAction(SHU_TEST_IDS.TAP_ACTIONS.INSPECT),
 				`in ${TARGET}, click ${PANE_LABEL}`,
 				byTestId(SHU_TEST_IDS.COLUMN_PANE.DECLARATION),
 				`in ${TARGET}, wait for ${SHU_TEST_IDS.COLUMN_PANE.DECLARATION}`,

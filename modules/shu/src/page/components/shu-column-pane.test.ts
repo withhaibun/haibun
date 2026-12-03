@@ -87,7 +87,7 @@ describe("shu-column-pane tap actions", () => {
 	});
 
 	describe("pane declaration details", () => {
-		it("shows the declaration and marks its view only while the details tap action holds", async () => {
+		it("shows the declaration and marks its view only while the inspect tap action holds", async () => {
 			endPage();
 			declareCatalog({ persisted: {}, references: {} });
 			const view = new ShuEntityColumn();
@@ -98,11 +98,13 @@ describe("shu-column-pane tap actions", () => {
 				await nextFrame(pane);
 				expect(declaration()).toBeNull();
 				expect(view.hasAttribute(SHU_ATTR.SHOW_DETAILS)).toBe(false);
-				pane.applyTapAction("details");
+				pane.applyTapAction("inspect");
 				await nextFrame(pane);
 				expect(declaration()).not.toBeNull();
 				expect(view.hasAttribute(SHU_ATTR.SHOW_DETAILS)).toBe(true);
-				pane.applyTapAction("details");
+				expect(declaration()?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SCHEMA}"]`)?.textContent, "the view's state schema").toContain("showControls");
+				expect(declaration()?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.EXPLAIN}"]`), "the explain control is offered for a view that presents records").toBeNull();
+				pane.applyTapAction("inspect");
 				await nextFrame(pane);
 				expect(declaration()).toBeNull();
 				expect(view.hasAttribute(SHU_ATTR.SHOW_DETAILS)).toBe(false);
@@ -120,7 +122,7 @@ describe("shu-column-pane tap actions", () => {
 			pane.appendChild(new ShuEntityColumn());
 			document.body.appendChild(pane);
 			try {
-				pane.applyTapAction("details");
+				pane.applyTapAction("inspect");
 				await nextFrame(pane);
 				const details = pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.DECLARATION}"]`);
 				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.TAG}"]`)?.textContent).toBe(SHU_TAG.ENTITY_COLUMN);
@@ -141,7 +143,7 @@ describe("shu-column-pane tap actions", () => {
 			document.body.appendChild(pane);
 			try {
 				await view.open("Email");
-				pane.applyTapAction("details");
+				pane.applyTapAction("inspect");
 				await nextFrame(pane);
 				const type = pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.TYPE}"]`);
 				expect(type?.getAttribute("kind")).toBe("domain");

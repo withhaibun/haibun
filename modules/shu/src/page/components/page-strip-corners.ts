@@ -41,8 +41,7 @@ const TAP_ACTION_BUTTONS: ReadonlyArray<{ action: TTapAction; label: string; tes
 	{ action: "pin", label: "Pin", testId: SHU_TEST_IDS.TAP_ACTIONS.PIN },
 	{ action: "position", label: "Position", testId: SHU_TEST_IDS.TAP_ACTIONS.POSITION },
 	{ action: "copy", label: "Copy", testId: SHU_TEST_IDS.TAP_ACTIONS.COPY },
-	{ action: "explain", label: "Explain", testId: SHU_TEST_IDS.TAP_ACTIONS.EXPLAIN },
-	{ action: "details", label: "Details", testId: SHU_TEST_IDS.TAP_ACTIONS.DETAILS },
+	{ action: "inspect", label: "Inspect", testId: SHU_TEST_IDS.TAP_ACTIONS.INSPECT },
 ];
 const TAP_ACTION_EFFECT_EVENT: Readonly<Record<TTapAction, string>> = {
 	close: SHU_EVENT.COLUMN_CLOSE,
@@ -52,8 +51,7 @@ const TAP_ACTION_EFFECT_EVENT: Readonly<Record<TTapAction, string>> = {
 	pin: SHU_EVENT.STATE_CHANGE,
 	position: SHU_EVENT.COLUMN_DOCK,
 	copy: TAP_ACTION_EVENT.COPIED,
-	explain: SHU_EVENT.PANE_OPEN,
-	details: SHU_EVENT.STATE_CHANGE,
+	inspect: SHU_EVENT.STATE_CHANGE,
 };
 /** What the toolbar's notice states after a copy. */
 const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", empty: "The view didn't hold text to copy", refused: "The clipboard didn't take the text" };

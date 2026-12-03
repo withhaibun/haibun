@@ -42,6 +42,8 @@ import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { domainRef, originLink, sourceRef } from "./shu-ref.js";
 import { queryComposed } from "../domains/element-shapes.js";
 import { provideColumnPane } from "../controllers/column-pane-context.js";
+import type * as z from "zod";
+import { jsonTpl } from "./json-disclosure.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle", DRAGGING: "dragging" } as const;
 /** What a drag along the right edge of a pane whose view scrolls on a rail does, chosen by its first movement's axis. */
@@ -378,21 +380,20 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	}
 
 	/** The pane takes every tap action but copy, which its view takes: close where the pane is closable, position where it
-	 *  isn't the index pane, details, and settings and explain where its view takes them, while the view's own spine stands in for it. */
+	 *  isn't the index pane, inspect, which shows its view's details and explains what it presents, and settings where its view takes it,
+	 *  while the view's own spine stands in for it. */
 	protected override tapActions(): TTapActions {
 		const view = this.columnView;
 		const settings = view instanceof ShuElement && view.acceptsTapAction("settings") ? view : undefined;
-		const explains = view instanceof ShuElement && view.acceptsTapAction(TapActionSchema.enum.explain) ? view : undefined;
 		return {
 			...(this.state.closable && { close: { applied: () => false, apply: this.onClose } }),
 			// A pane the strip's accordion collapses opens, and a minimized or docked pane toggles its minimize, which the address follows.
 			minimize: { applied: () => this.isCollapsed, apply: () => (this.isCollapsed && !this.state.minimized && !this.docked ? this.open() : this.onMinimize()) },
 			maximize: { applied: () => this.state.maximized, apply: this.onMaximize },
 			pin: { applied: () => this.state.pinned, apply: this.onPin },
-			details: { applied: () => this.state.details, apply: () => this.openWith(() => this.setState({ details: !this.state.details })) },
+			inspect: { applied: () => this.state.details, apply: () => this.openWith(() => this.setState({ details: !this.state.details })) },
 			...(this.state.columnType !== INDEX_PANE_KEY && { position: { applied: () => this.docked, apply: this.onDock } }),
 			...(settings && { settings: { applied: () => settings.isTapActionApplied("settings"), apply: () => this.openWith(() => settings.applyTapAction("settings")) } }),
-			...(explains && { explain: { applied: () => false, apply: () => explains.applyTapAction(TapActionSchema.enum.explain) } }),
 		};
 	}
 
@@ -480,8 +481,18 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				${types !== undefined && types.length > 0 ? html`<dt>Type</dt><dd>${types.map((type, i) => html`${i ? ", " : ""}${domainRef(DomainKeySchema.parse(type), i === 0 ? SHU_TEST_IDS.COLUMN_PANE.TYPE : undefined)}`)}</dd>` : nothing}
 				${typeof ui?.js === "string" ? html`<dt>Component</dt><dd><span>Source: </span>${originLink(ui.js, SHU_TEST_IDS.COLUMN_PANE.COMPONENT_SOURCE)}</dd>` : nothing}
 				${declaration?.source ? html`<dt>Declaration</dt><dd>${sourceRef(declaration.source, SHU_TEST_IDS.COLUMN_PANE.SOURCE)}</dd>` : nothing}
+				${view instanceof ShuElement ? this.viewInspection(view) : nothing}
 			</dl>
 		</section>`;
+	}
+
+	/** What the pane's view states of itself (review X6): its state's schema, its summary, and a control that explains the records it
+	 *  presents in the logic view, where it presents them (L2). */
+	private viewInspection(view: ShuElement<z.ZodObject>): TemplateResult {
+		const summary = view.summarizeForContext();
+		return html`<dt>Schema</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.SCHEMA}>${jsonTpl(view.stateSchema())}</dd>
+			${summary === null ? nothing : html`<dt>Summary</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.SUMMARY}>${jsonTpl(summary)}</dd>`}
+			${view.acceptsTapAction(TapActionSchema.enum.inspect) ? html`<dt>Logic view</dt><dd><button type="button" data-testid=${SHU_TEST_IDS.COLUMN_PANE.EXPLAIN} @click=${() => view.applyTapAction(TapActionSchema.enum.inspect)}>Explain</button></dd>` : nothing}`;
 	}
 
 	/** A control the pane's view offers, which takes its own clicks. The rest of the strip opens the pane. */

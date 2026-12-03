@@ -14,8 +14,7 @@ export const SHU_TEST_IDS = {
 		PIN: "tap-action-pin",
 		POSITION: "tap-action-position",
 		COPY: "tap-action-copy",
-		EXPLAIN: "tap-action-explain",
-		DETAILS: "tap-action-details",
+		INSPECT: "tap-action-inspect",
 		/** The strip's control that opens the drawer holding the tap actions. */
 		DRAWER: "tap-actions-drawer",
 		/** The strip's control that lets a primed action go, shown while one waits for its target. */
@@ -263,7 +262,7 @@ export const SHU_TEST_IDS = {
 		/** The column's label in its header. A press on it activates the column. */
 		LABEL: "pane-label",
 		ACTIONS: "pane-actions",
-		/** What the pane shows of its declaration while the details tap action stands applied. */
+		/** What the pane shows of its declaration while the inspect tap action stands applied. */
 		DECLARATION: "pane-declaration",
 		TAG: "pane-declaration-tag",
 		TITLE: "pane-declaration-title",
@@ -272,6 +271,9 @@ export const SHU_TEST_IDS = {
 		TYPE: "pane-declaration-type",
 		COMPONENT_SOURCE: "pane-component-source",
 		SOURCE: "pane-declaration-source",
+		SCHEMA: "pane-declaration-schema",
+		SUMMARY: "pane-declaration-summary",
+		EXPLAIN: "pane-declaration-explain",
 	},
 	/** The strip of columns, which states its active pane's key (`SHU_ATTR.ACTIVE_PANE`). */
 	COLUMN_STRIP: { ROOT: "column-strip" },

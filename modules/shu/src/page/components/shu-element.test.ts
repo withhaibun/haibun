@@ -598,11 +598,11 @@ describe("findTapTarget", () => {
 		}
 		customElements.define("shu-presenting-probe", PresentingProbe);
 		const [plain, presenting] = [new FinalizeProbe(), new PresentingProbe()];
-		expect(findTapTarget([plain, document.body], "explain")).toBeNull();
-		expect(findTapTarget([plain, presenting], "explain")).toBe(presenting);
+		expect(findTapTarget([plain, document.body], "inspect")).toBeNull();
+		expect(findTapTarget([plain, presenting], "inspect")).toBe(presenting);
 		const opened: TPaneOpen[] = [];
 		presenting.addEventListener(SHU_EVENT.PANE_OPEN, (e) => opened.push((e as CustomEvent<TPaneOpen>).detail));
-		applyTapTarget([presenting], presenting, "explain");
+		applyTapTarget([presenting], presenting, "inspect");
 		expect(opened).toEqual([{ pane: { paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: "explain", data: { records } }, addToSelection: false }]);
 	});
 

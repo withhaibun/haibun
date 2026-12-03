@@ -7,16 +7,16 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 73200,
+				"tookMs": 96200,
 				"digest": {
 					"modules/cli/src": "e73794b03d57ad7d980290bea2083999b36c24a97c000c9a66480d7748a0d0de",
 					"modules/core/src": "94ecb1590fe5f99b330d886d6dd072cafb4fe1dcf0414684cace462fee97cbde",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "a14561e7d233fa67efa83e8ec5566635187c03b6f9ed295e11965f3c3e85b0a7",
+					"modules/shu/src": "215ba5e56760e9b90c30fc19a67d5105bf8b4b95a6a92217d1c6f17d9cb64a29",
 					"modules/shu/tests": "17361bd0ee7a533c08a23bcf2a2166b60ace5704d9aa4963bddbecb358fccceb",
-					"modules/shu/waypoints": "06130b12702f5b1f17b8a41b38790dd4871a9c19821c218c7bc45d25fd424052",
+					"modules/shu/waypoints": "2bcecafd9cc10183da50f9e27e03557f55ffc5cabe7cb7e797f9c345e8f69fd5",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/web-playwright/src": "41b67a049e4d76acb3bb9f54d27b5567a2de30a2f5b2e6aede809ff1d0d904dc",
@@ -28,11 +28,11 @@
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1300,
 					"digest": {
 						"source": "0470d206c28cc56e810f9f41594b38d262f5773a"
 					},
-					"steps": 283,
+					"steps": 285,
 					"used": {
 						"Principal": ""
 					},
@@ -60,7 +60,7 @@
 					"digest": {
 						"source": "1185c5e182e47ce5775782a6d2d44d822e1b0971"
 					},
-					"steps": 274,
+					"steps": 276,
 					"used": {
 						"Principal": ""
 					},
@@ -70,11 +70,11 @@
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 64200,
+					"tookMs": 86600,
 					"digest": {
 						"source": "66d6043695156ee2e4b0f430a5369f606dca6dd6"
 					},
-					"steps": 2071,
+					"steps": 2090,
 					"used": {
 						"Principal": "",
 						"Class": "",
@@ -83,18 +83,18 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796333811698-4.0.-1.39-default-application-json",
-						"Body:body-1796333811698-4.0.-1.42-default-application-json",
-						"Body:body-1796333811698-4.0.-1.42-result-text-plain",
-						"Body:body-1796333811698-4.0.-1.89-default-application-json",
-						"Body:body-1796333811698-4.0.-1.89-result-text-plain"
+						"Body:body-1796334147771-4.0.-1.139-default-application-json",
+						"Body:body-1796334147771-4.0.-1.139-result-text-plain",
+						"Body:body-1796334147771-4.0.-1.40-default-application-json",
+						"Body:body-1796334147771-4.0.-1.44-default-application-json",
+						"Body:body-1796334147771-4.0.-1.44-result-text-plain"
 					],
 					"recorded": false
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1700,
 					"digest": {
 						"source": "9b6ad73f1c04bc4c1a15d23e45634a484daee56f"
 					},
@@ -114,11 +114,11 @@
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 1800,
+					"tookMs": 1700,
 					"digest": {
 						"source": "dd7e58c2955511a0ec710b6952096f4b506fca95"
 					},
-					"steps": 292,
+					"steps": 294,
 					"used": {
 						"Principal": ""
 					},
