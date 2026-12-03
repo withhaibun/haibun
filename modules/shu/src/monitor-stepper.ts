@@ -14,7 +14,7 @@ import { recordBlip } from "@haibun/core/lib/pipelines/record-blip.js";
 import "./domains/blips.js";
 import "./domains/graph-blips.js";
 import { type TWorld } from "@haibun/core/lib/world.js";
-import { OK, type THaibunEvent, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
+import { OK, type THaibunEvent, EVENT_KIND, HAIBUN_LOG_LEVELS } from "@haibun/core/lib/domains/protocol.js";
 import { actionOKWithProducts, stringOrError, intOrError, findStepper, findStepperFromOptionOrKind, getStepperOption, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { isObserving, observing } from "@haibun/core/lib/domains/observation.js";
 import { isStoreClosing } from "@haibun/core/lib/domains/store-closing.js";
@@ -68,7 +68,7 @@ function queriedLabelOf(event: THaibunEvent): string | undefined {
 
 /** Client-side log event forwarded from the SPA. Validated with Zod at the action boundary. */
 const LogEventSchema = z.object({
-	level: z.enum(["debug", "trace", "info", "warn", "error"]),
+	level: z.enum(HAIBUN_LOG_LEVELS),
 	message: z.string().min(1),
 	source: z.string().optional(),
 	attributes: z.record(z.string(), z.unknown()).optional(),
@@ -321,10 +321,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 				const { level, message, source, attributes } = event;
 				const prefix = source ? `[${source}] ` : "";
 				const line = `${prefix}${message}`;
-				if (level === "warn") this.getWorld().eventLogger.warn(line, attributes);
-				else if (level === "error") this.getWorld().eventLogger.error(line, attributes);
-				else if (level === "debug") this.getWorld().eventLogger.debug(line, attributes);
-				else this.getWorld().eventLogger.info(line, attributes);
+				this.getWorld().eventLogger.at(level, line, attributes);
 				return OK;
 			},
 		},

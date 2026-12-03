@@ -13,7 +13,7 @@ import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { asDomainKey, registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { LOG_MESSAGE_FIELD, LOG_MESSAGE_LABEL, logMessageDomainDefinition } from "@haibun/core/lib/domains/log-message.js";
 import { RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL, runArtifactDomainDefinition } from "@haibun/core/lib/domains/run-artifact.js";
-import type { THaibunEvent, TLogEvent } from "@haibun/core/lib/domains/protocol.js";
+import { HAIBUN_LOG_LEVELS, type THaibunEvent, type TLogEvent } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { StepRegistry, createStepTool } from "@haibun/core/lib/steps/pipelines/step-registry.js";
@@ -228,10 +228,9 @@ describe("what the page logs", () => {
 	it("is logged at the level the page states, its source before its message", () => {
 		const stepper = new MonitorStepper();
 		const logged: string[] = [];
-		const at = (level: string) => (message: string) => logged.push(`${level} ${message}`);
-		(stepper as unknown as { getWorld: () => unknown }).getWorld = () => ({ eventLogger: { warn: at("warn"), error: at("error"), debug: at("debug"), info: at("info") } });
-		for (const level of ["warn", "error", "debug", "info"] as const) stepper.steps.logClient.action({ event: { level, message: "the page said", source: "page" } });
-		expect(logged).toEqual(["warn [page] the page said", "error [page] the page said", "debug [page] the page said", "info [page] the page said"]);
+		(stepper as unknown as { getWorld: () => unknown }).getWorld = () => ({ eventLogger: { at: (level: string, message: string) => logged.push(`${level} ${message}`) } });
+		for (const level of HAIBUN_LOG_LEVELS) stepper.steps.logClient.action({ event: { level, message: "the page said", source: "page" } });
+		expect(logged).toEqual(HAIBUN_LOG_LEVELS.map((level) => `${level} [page] the page said`));
 	});
 });
 
@@ -244,12 +243,7 @@ describe("what a page logs, as a call a transport carries", () => {
 			[
 				{
 					selectors: ["shu-log-event"],
-					schema: z.object({
-						level: z.enum(["debug", "trace", "info", "warn", "error"]),
-						message: z.string(),
-						source: z.string().optional(),
-						attributes: z.record(z.string(), z.unknown()).optional(),
-					}),
+					schema: z.object({ level: z.enum(HAIBUN_LOG_LEVELS), message: z.string(), source: z.string().optional(), attributes: z.record(z.string(), z.unknown()).optional() }),
 					description: "Client-side log event forwarded from the SPA",
 				},
 			],

@@ -113,6 +113,10 @@ export class EventLogger implements IEventLogger {
 		this.emit(LogEvent.parse({ id: formatSeqPath(featureStep.seqPath), timestamp: Date.now(), kind: "log", level: this.reportedAt(level), message, attributes }));
 	}
 
+	at(level: THaibunLogLevel, message: string, attributes?: Record<string, unknown>): void {
+		this.emitLog(level, message, attributes);
+	}
+
 	info(message: string, attributes?: Record<string, unknown>): void {
 		this.emitLog(LOG_LEVEL.info, message, attributes);
 	}

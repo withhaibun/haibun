@@ -60,6 +60,8 @@ export interface IEventLogger {
 	hasSubscribers(kind: TEventKind, name?: string): boolean;
 	emit(event: THaibunEvent): void;
 	log(featureStep: TFeatureStep, level: THaibunLogLevel, message: string, attributes?: Record<string, unknown>): void;
+	/** Logs at the level `level` names without a feature step, as a source that states its own level, such as a page, logs. */
+	at(level: THaibunLogLevel, message: string, attributes?: Record<string, unknown>): void;
 	/** Logs at a level without a feature step, such as from a cycle or a helper. */
 	info(message: string, attributes?: Record<string, unknown>): void;
 	debug(message: string, attributes?: Record<string, unknown>): void;

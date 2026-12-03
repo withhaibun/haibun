@@ -2,6 +2,7 @@
  * The ports of a page's reads and writes. `page/root.ts` installs one adapter for each on the page, and every bundle on the
  * page reads the installed one.
  */
+import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TLink, TStreamChunk } from "./domains/links.js";
 import type { TLongFrame } from "./domains/long-frame.js";
@@ -315,11 +316,8 @@ export type TPaneStrip = {
 /** The remedies the page performs itself: a reload of the page. */
 export type TRemedies = { reloadPage(): void };
 
-/** The level of a diagnostic the page reports to actuality. */
-export type TClientLogLevel = "debug" | "info" | "warn" | "error";
-
 /** The page's diagnostic channel to actuality: a diagnostic it reports, and a failure it caught, which in development it also throws. */
 export type TClientLog = {
-	report(level: TClientLogLevel, source: string, message: string, attributes?: Record<string, unknown>): void;
+	report(level: THaibunLogLevel, source: string, message: string, attributes?: Record<string, unknown>): void;
 	failure(source: string, what: string, err: unknown): void;
 };

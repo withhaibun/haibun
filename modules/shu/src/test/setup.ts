@@ -26,7 +26,8 @@ import { HYDRATION_ID, RPC_METHOD } from "../domains/elements.js";
 import { RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydration.js";
 import { installAuthority, installConduit, installHydration, installCarriedEventStream, pagePreferences } from "../page/root.js";
 import { readHydration } from "../page/pipelines/hydrate.js";
-import type { TConduit, TEvent, TClientLogLevel, TClock } from "../page/ports.js";
+import type { TConduit, TEvent, TClock } from "../page/ports.js";
+import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import type { TLink, TStreamChunk } from "../page/domains/links.js";
 import { parsedAnswer } from "@haibun/core/lib/rpc-wire.js";
 import { installTestMediaQueries } from "./jsdom-layout.js";
@@ -364,7 +365,7 @@ export function makeEntityDispatch(over: {
 }
 
 /** A report the page sent actuality through the monitor's client-log step. */
-export type TReportedToRun = { level: TClientLogLevel; source: string; message: string; attributes?: Record<string, unknown> };
+export type TReportedToRun = { level: THaibunLogLevel; source: string; message: string; attributes?: Record<string, unknown> };
 
 /** Open the page's authority as a page actuality lets report to it: it holds what reporting requires, beside
  *  `withoutDelegation` and what `read` delegates. A test that opens one needs an IndexedDB for the page's key. */

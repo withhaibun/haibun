@@ -29,7 +29,6 @@ import type {
 	TAuthority,
 	TBlipRing,
 	TClientLog,
-	TClientLogLevel,
 	TClock,
 	TConduit,
 	TElements,
@@ -382,7 +381,7 @@ const REPORTS_TO_RUN_AT: THaibunLogLevel = LOG_LEVEL_INFO;
  * A view sends the occurrences it records at their own rate to the blip channel (client-blips.ts). This channel carries
  * the few diagnostics a reader of actuality reads beside actuality's own events.
  */
-export function reportToRun(level: TClientLogLevel, source: string, message: string, attributes?: Record<string, unknown>): void {
+export function reportToRun(level: THaibunLogLevel, source: string, message: string, attributes?: Record<string, unknown>): void {
 	// A report below the level a page reports to actuality isn't sent to actuality; it is written to the page's console only.
 	if (HAIBUN_LOG_LEVELS.indexOf(level) < HAIBUN_LOG_LEVELS.indexOf(REPORTS_TO_RUN_AT)) return console.debug(`[${source}] ${message}`, attributes);
 	if (pageOffline() || !hasConduit()) return;

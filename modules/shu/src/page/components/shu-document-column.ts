@@ -28,7 +28,7 @@ import { renderedAt } from "../client-cache/derivations/rendered-rows.js";
 import type { WindowedSource } from "../derivations/windowed-source.js";
 import { splitDocumentBlocks, finalizeBlocks, blocksByEvent, blockText, isArtifactOf, type TDocBlock } from "../derivations/document-blocks.js";
 import { cursorMark, rowAtCursor, rowTimeClass, timedRows, type TTimedRows, type TScrollMarker } from "../derivations/rail.js";
-import { type THaibunEvent, type TArtifactEvent, type THaibunLogLevel, HAIBUN_LOG_LEVELS, RECORDED_STATUS, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
+import { type THaibunEvent, type TArtifactEvent, HaibunLogLevelSchema, HAIBUN_LOG_LEVELS, RECORDED_STATUS, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import { eventMarkerStyle } from "../derivations/event-marker.js";
 import "./shu-json-tree.js";
 import { refContext } from "../controllers/catalog-controller.js";
@@ -172,7 +172,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	summarizeForContext(): TLinkedData | null {
 		const events = this.#windowRows.map((r) => r.event) as unknown as THaibunEvent[];
 		if (events.length === 0) return null;
-		const { md } = generateDocumentMarkdown(events, this.state.level as THaibunLogLevel, this.#first);
+		const { md } = generateDocumentMarkdown(events, this.state.level, this.#first);
 		return { "@id": "view:document-log", "@type": AS_DOCUMENT, name: "actuality document shown in this column, as markdown", content: md };
 	}
 
@@ -262,7 +262,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	 *  every page share one epoch. */
 	#buildRows(p: number, start: number, events: TEventRecord[]): TDocRow[] {
 		const typed = events as unknown as THaibunEvent[];
-		const html = sanitizedHtml(renderRefBody(generateDocumentMarkdown(typed, this.state.level as THaibunLogLevel, this.#first).md, refContext), SANITIZE_OPTS);
+		const html = sanitizedHtml(renderRefBody(generateDocumentMarkdown(typed, this.state.level, this.#first).md, refContext), SANITIZE_OPTS);
 		// The artifacts this page's step rows carry, and this page's artifacts that a row doesn't carry, by id.
 		const artifactsById = carriedArtifacts(typed);
 		for (const e of typed) if (e.kind === "artifact") artifactsById.set(e.id, e);
@@ -460,7 +460,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	}
 
 	private onLevelChange(e: Event): void {
-		this.setState({ level: (e.target as HTMLSelectElement).value as THaibunLogLevel });
+		this.setState({ level: HaibunLogLevelSchema.parse((e.target as HTMLSelectElement).value) });
 		this.#readRun(); // another level is another source: actuality at that level
 	}
 }

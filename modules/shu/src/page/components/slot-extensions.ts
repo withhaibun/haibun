@@ -7,12 +7,12 @@ import { viewScriptAt } from "../domains/view-script.js";
 import { slotExtensions } from "../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../controllers/registry-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
-import type { TClientLogLevel } from "../ports.js";
+import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 
 /** Load each extension declared for one of the slots, notifying the component after each loads, and throw naming every one
  *  that didn't load. */
 export async function loadSlotExtensions(source: string, slots: ReadonlyArray<string>, onLoaded: () => void): Promise<void> {
-	const report = (level: TClientLogLevel, message: string, attributes: Record<string, unknown> = {}): void =>
+	const report = (level: THaibunLogLevel, message: string, attributes: Record<string, unknown> = {}): void =>
 		reportToRun(level, source, message, {
 			"haibun.shu.slot-extension.event": "ui-extension",
 			...attributes,

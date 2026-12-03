@@ -12,10 +12,10 @@ import type { TActuality } from "../actuality/machines/actuality.js";
 // ============================================================================
 
 export const HAIBUN_LOG_LEVELS = ["debug", "trace", "log", "info", "warn", "error"] as const;
-const HaibunLogLevel = z.enum(HAIBUN_LOG_LEVELS);
-export type THaibunLogLevel = z.infer<typeof HaibunLogLevel>;
+export const HaibunLogLevelSchema = z.enum(HAIBUN_LOG_LEVELS);
+export type THaibunLogLevel = z.infer<typeof HaibunLogLevelSchema>;
 /** Each log level by its name. */
-export const LOG_LEVEL = HaibunLogLevel.enum;
+export const LOG_LEVEL = HaibunLogLevelSchema.enum;
 /** The level of an ordinary step and of an event that doesn't state one, and the least level a monitor shows where its
  *  `LOG_LEVEL` option isn't set. */
 export const LOG_LEVEL_INFO = "info" satisfies THaibunLogLevel;
@@ -554,7 +554,7 @@ const BaseEvent = z.object({
 	timestamp: z.number().int().describe("Absolute epoch timestamp in milliseconds"),
 	source: z.string().default("haibun").describe("Source of the event"),
 	emitter: z.string().optional().describe("Code location that emitted the event (e.g. Executor:238)"),
-	level: HaibunLogLevel.default(LOG_LEVEL_INFO).describe("Log level for filtering"),
+	level: HaibunLogLevelSchema.default(LOG_LEVEL_INFO).describe("Log level for filtering"),
 	accessLevel: AccessLevelSchema.optional().describe(
 		"The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 	),
@@ -615,7 +615,7 @@ export const STEP_FAILURE_EVENT = "step.failure";
 
 export const LogEvent = BaseEvent.extend({
 	kind: z.literal(EVENT_KIND.log),
-	level: HaibunLogLevel,
+	level: HaibunLogLevelSchema,
 	message: z.string(),
 	attributes: z.record(z.string(), z.unknown()).optional(), // Structured log data
 });
@@ -625,7 +625,7 @@ const BaseArtifact = BaseEvent.extend({
 	kind: z.literal("artifact"),
 	/** The level of the artifact event. A view shows an artifact on the row of the step that produced it, whatever that
 	 *  step's level. This level doesn't determine whether a reader sees the artifact. */
-	level: HaibunLogLevel.default(LOG_LEVEL_INFO),
+	level: HaibunLogLevelSchema.default(LOG_LEVEL_INFO),
 	// Path relative to the feature dir (e.g. "./image/x.png"). That dir contains the serialized report's shu.html, so the
 	// report references artifacts by this relative path. `path` holds the base-relative form for the live /artifacts route.
 	featureRelativePath: z.string().optional(),
