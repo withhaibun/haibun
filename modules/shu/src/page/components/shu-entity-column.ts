@@ -6,7 +6,9 @@
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { jsonTpl, literalWithJson, RECORD_JSON } from "./json-disclosure.js";
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
-import { disclosure, listWith, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "./styles.js";
+import { segmentedGroup } from "./segmented-group.js";
+import { shuSegmentedStyles } from "./segmented-styles.js";
+import { disclosure, listWith, shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
 import { BODY_FRAME_TITLE, SHU_EVENT, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
@@ -91,6 +93,8 @@ type EdgeData = { type: string; target: VertexData; direction?: "out" | "in" };
 /** The inline annotated body and its annotator, loaded at the first body a reader reads with its annotations inline. The
  *  element upgrades once its module loads, with the properties the column set on it. A single-file bundle holds the
  *  module, and reads it without a fetch. */
+/** The label of the control that picks which reading of a record's body shows. */
+const READING_LABEL = "Reading";
 const annotatedBody = loadedOnFirstUse(() => import("./shu-annotated-body.js").then(() => undefined));
 
 /** The frame of a Class or Property record: its axioms in DL notation, one to a line, and then its Manchester syntax. A record of
@@ -139,6 +143,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	static styles = [
 		shuBaseStyles,
 		shuIconButtonStyles,
+		shuSegmentedStyles,
 		// A statement about where the view came from, not a control: it doesn't have a border, background or radius, which read as
 		// a button.
 		// The view-settings surface shows only while the view's `showControls` holds, as the document column's does.
@@ -177,9 +182,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		:host(:not([data-show-controls])) .entity-controls { display: none; }
 		.annotation-toggle { display: flex; gap: var(--shu-space-2); align-items: center; ${unsafeCSS(SHU_METADATA_CSS)} cursor: pointer; }
 		.content-toolbar { display: flex; gap: var(--shu-space-2); padding: var(--shu-space-1) 0; align-items: center; }
-		.content-switcher { display: flex; gap: var(--shu-space-2); }
-		.content-switch-btn { ${unsafeCSS(SHU_METADATA_CSS)} padding: var(--shu-space-1) var(--shu-space-3); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius); cursor: pointer; background: var(--shu-bg-elevated); }
-		.content-switch-btn[aria-pressed="true"] { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 		.hidden { display: none; }
 		.detail-table { width: 100%; border-collapse: collapse; }
 		.detail-table td { padding: var(--shu-space-1) var(--shu-space-2); vertical-align: top; overflow-wrap: anywhere; }
@@ -730,10 +732,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 		const switcher =
 			available.length > 1
-				? html`<div class="content-toolbar"><div class="content-switcher">${available.map(
-						(b) =>
-							html`<button class="content-switch-btn" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.BODY_READING} aria-pressed=${String(b.key === active.key)} data-reading=${b.key} @click=${() => this.switchBody(b.key)}>${b.media}</button>`,
-					)}</div></div>`
+				? html`<div class="content-toolbar">${segmentedGroup(
+						READING_LABEL,
+						available.map((b) => ({ value: b.key, label: b.media, testId: SHU_TEST_IDS.COLUMN_BROWSER.BODY_READING })),
+						active.key,
+						(key) => this.switchBody(key),
+					)}</div>`
 				: nothing;
 		// Text this view was HANDED (a step's products carry their own body) doesn't need a request; otherwise it is the text
 		// read on request, and until that lands the body area shows it is reading rather than showing an empty frame.

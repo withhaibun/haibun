@@ -48,7 +48,7 @@ describe("entity body content renders for every type and view that should show i
 			{ id: "b-text", content: "hello", mediaType: "text/plain" },
 		]);
 		expect(html).toContain('data-testid="email-body-iframe"');
-		expect(html).toContain('class="content-switcher"'); // the rendered switcher container, not the CSS rule
+		expect(html).toContain('class="content-toolbar"'); // the rendered switcher container, not the CSS rule
 		expect(html).toContain("text/html");
 		expect(html).toContain("text/plain");
 	});
@@ -70,7 +70,7 @@ describe("entity body content renders for every type and view that should show i
 		const switches = [...shown.content.querySelectorAll<HTMLButtonElement>(`button[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_READING}"]`)];
 		expect(switches.map((button) => button.textContent)).toEqual(["text/markdown", "text/html", "text/plain"]);
 		expect(
-			switches.filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.dataset.reading),
+			switches.filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.dataset.value),
 			"the markdown reading is the one shown",
 		).toEqual([readingKey("b", "text/markdown")]);
 	});
@@ -78,7 +78,7 @@ describe("entity body content renders for every type and view that should show i
 	it("file with a single markdown body: shows the iframe (one type doesn't need a switcher)", async () => {
 		const html = await render("File", { id: "f1", name: "notes.md" }, [{ id: "fb", content: "# Notes", mediaType: "text/markdown" }]);
 		expect(html).toContain('data-testid="email-body-iframe"');
-		expect(html).not.toContain('class="content-switcher"');
+		expect(html).not.toContain('class="content-toolbar"');
 	});
 
 	it("note with a markdown body shows its content", async () => {
@@ -158,7 +158,7 @@ describe("the reading a record shows, chosen from a listing that doesn't carry t
 	it("reads and shows the reading a reader switches to, whose text was not read yet", async () => {
 		const el = await openListing();
 		const switchToHtml = el.shadowRoot?.querySelector<HTMLElement>(
-			`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_READING}"][data-reading="${readingKey("b-plain", "text/html")}"]`,
+			`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_READING}"][data-value="${readingKey("b-plain", "text/html")}"]`,
 		);
 		if (!switchToHtml) throw new Error("the column doesn't offer an html reading to switch to");
 		switchToHtml.click();
