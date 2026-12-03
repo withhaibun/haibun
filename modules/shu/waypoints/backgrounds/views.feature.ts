@@ -317,7 +317,7 @@ export const backgrounds: TKirejiExport = {
 		),
 		...proved(
 			"Read the axioms pane's line",
-			[`compose ${TARGET} as page-test-id with ${graphSourceLineTestId("{line}")}`, stateIs(TARGET, SHU_ATTR.ARIA_SELECTED, "true")],
+			[`compose ${TARGET} as page-test-id with ${graphSourceLineTestId("{line}")}`, stateIs(TARGET, SHU_ATTR.ARIA_CURRENT, "true")],
 			views.axiomsPaneIsOn("{line}"),
 		),
 		"A graph view's DL view draws the same nodes and edges with the axioms the ontology states of them: a class its superclasses, an edge its property's domain and range, and a record the type it asserts (∈) and the types the ontology entails (⊨ ∈). A node or an edge a reader chooses in it opens the frame that states it in the axioms pane.",
