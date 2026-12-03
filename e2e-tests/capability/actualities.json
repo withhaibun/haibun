@@ -6,7 +6,7 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 1400,
+				"tookMs": 700,
 				"digest": {
 					"e2e-tests/capability": "99716ec7274e70cc355857d9840770386ba172817a788b1d2e7af6641901abe5",
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
@@ -14,12 +14,12 @@
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
 					"modules/core/src": "9ee488c7f3731b1d190284ad98b037a5983497a47d17dc875ebabc5fbfd8bea4",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "946c85435ea0229f4c0b3c47328c4b2cf53fbaca7f4288bdc7120276366c3bc4",
+					"modules/logic/src": "b7b908f8a04510855876354a5e6cb414ca4c8c02afcaa92f566ac30b4ce0c7be",
 					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "83e36e75a7ee681d94d75e5cc7072577dee54479a8bffe4db5f0bebf9fd37230",
 					"modules/recorder/src": "6373a381a97eb743ca4acb53f7bb9d6e2a0c826384c1df518f327923378a9b96",
-					"modules/shu/src": "ebc1ce4e45c9a89710a454b1567f7dd6a8372c273dcd5743a0ac35b814b5997f",
+					"modules/shu/src": "c94c759e48ee4e00c9523d391d1b3535471f51a3fd168bd111d3827cc9a0d5f7",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
@@ -34,7 +34,7 @@
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 700,
 					"digest": {
 						"source": "de913d189b580b9a9372b45b0bfc3c85ceeff034"
 					},

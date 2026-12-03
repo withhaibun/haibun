@@ -310,11 +310,11 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 200,
+				"tookMs": 100,
 				"digest": {
 					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
 					"modules/core/src": "d631ac3ffe0498ffc8d518af55d3a8ce1488ea23812e70dad440b8fee3ec657c",
-					"modules/logic/src": "946c85435ea0229f4c0b3c47328c4b2cf53fbaca7f4288bdc7120276366c3bc4"
+					"modules/logic/src": "b7b908f8a04510855876354a5e6cb414ca4c8c02afcaa92f566ac30b4ce0c7be"
 				}
 			},
 			"features": {
@@ -330,7 +330,7 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
@@ -725,11 +725,11 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 300,
+				"tookMs": 100,
 				"digest": {
 					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
 					"modules/core/src": "3409aeec6929ffddcef9df876cefdfade661291e170df926f9bf3e7a2e994286",
-					"modules/logic/src": "946c85435ea0229f4c0b3c47328c4b2cf53fbaca7f4288bdc7120276366c3bc4"
+					"modules/logic/src": "b7b908f8a04510855876354a5e6cb414ca4c8c02afcaa92f566ac30b4ce0c7be"
 				}
 			},
 			"features": {
@@ -772,7 +772,7 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
@@ -1037,11 +1037,11 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 200,
+				"tookMs": 100,
 				"digest": {
 					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
 					"modules/core/src": "3409aeec6929ffddcef9df876cefdfade661291e170df926f9bf3e7a2e994286",
-					"modules/logic/src": "946c85435ea0229f4c0b3c47328c4b2cf53fbaca7f4288bdc7120276366c3bc4"
+					"modules/logic/src": "b7b908f8a04510855876354a5e6cb414ca4c8c02afcaa92f566ac30b4ce0c7be"
 				}
 			},
 			"features": {
@@ -1057,7 +1057,7 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},

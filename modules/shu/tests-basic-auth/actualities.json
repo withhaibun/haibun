@@ -63,12 +63,12 @@
 			"actuality": {
 				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
 				"status": "passed",
-				"tookMs": 4900,
+				"tookMs": 2900,
 				"digest": {
 					"modules/core/src": "dce55ecb45f32ad442e163800061640b00d1b4c1ccc9f70204697b9d7f6870d3",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "946c85435ea0229f4c0b3c47328c4b2cf53fbaca7f4288bdc7120276366c3bc4",
-					"modules/shu/src": "ebc1ce4e45c9a89710a454b1567f7dd6a8372c273dcd5743a0ac35b814b5997f",
+					"modules/logic/src": "b7b908f8a04510855876354a5e6cb414ca4c8c02afcaa92f566ac30b4ce0c7be",
+					"modules/shu/src": "c94c759e48ee4e00c9523d391d1b3535471f51a3fd168bd111d3827cc9a0d5f7",
 					"modules/shu/tests-basic-auth": "f9061cbd2c6d576a660706639b78ea3eee3ae011bfc778b0d7fe6fb99573fcb1",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
@@ -81,7 +81,7 @@
 				"/features/behind-basic-auth.feature.ts": {
 					"text": "A page behind basic auth",
 					"status": "passed",
-					"tookMs": 3400,
+					"tookMs": 2000,
 					"digest": {
 						"source": "4a8db24058b08777fddf1cec87d6eb4f1dc4b004"
 					},

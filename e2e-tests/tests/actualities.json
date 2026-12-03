@@ -1334,7 +1334,7 @@
 			"actuality": {
 				"text": "e2e-tests/tests, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 35300,
+				"tookMs": 22300,
 				"digest": {
 					"e2e-tests/src": "eb05efe2ffdd66f4b6230efb3e10980e87671b6297ff1184d8f5f08adbfcf8de",
 					"e2e-tests/tests": "7331ec40c24ab084be328de70b570063f1f572e61c4b8475a6ce0d183fd91841",
@@ -1342,12 +1342,12 @@
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
 					"modules/core/src": "9ee488c7f3731b1d190284ad98b037a5983497a47d17dc875ebabc5fbfd8bea4",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "946c85435ea0229f4c0b3c47328c4b2cf53fbaca7f4288bdc7120276366c3bc4",
+					"modules/logic/src": "b7b908f8a04510855876354a5e6cb414ca4c8c02afcaa92f566ac30b4ce0c7be",
 					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "83e36e75a7ee681d94d75e5cc7072577dee54479a8bffe4db5f0bebf9fd37230",
 					"modules/recorder/src": "6373a381a97eb743ca4acb53f7bb9d6e2a0c826384c1df518f327923378a9b96",
-					"modules/shu/src": "ebc1ce4e45c9a89710a454b1567f7dd6a8372c273dcd5743a0ac35b814b5997f",
+					"modules/shu/src": "c94c759e48ee4e00c9523d391d1b3535471f51a3fd168bd111d3827cc9a0d5f7",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
@@ -1362,7 +1362,7 @@
 				"/features/a11y-fail.feature": {
 					"text": "/features/a11y-fail",
 					"status": "passed",
-					"tookMs": 1600,
+					"tookMs": 1300,
 					"digest": {
 						"source": "e90ce93babfd8d4284c6029954db3915471e53bc"
 					},
@@ -1371,7 +1371,7 @@
 				"/features/a11y-pass.feature": {
 					"text": "/features/a11y-pass",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 600,
 					"digest": {
 						"source": "dca1160325696091b569f8b2f34d21357f787366"
 					},
@@ -1380,7 +1380,7 @@
 				"/features/after-every.feature": {
 					"text": "/features/after-every",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "8c494cc0601c0c9fec2639f3484f5764fa9c3247"
 					},
@@ -1389,7 +1389,7 @@
 				"/features/auth-basic.feature": {
 					"text": "/features/auth-basic",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 700,
 					"digest": {
 						"source": "a2ba17cff35e0489de8a243998921a1d52e11716"
 					},
@@ -1398,7 +1398,7 @@
 				"/features/auth-bearer.feature": {
 					"text": "/features/auth-bearer",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 500,
 					"digest": {
 						"source": "40fb4ba769a2c072fbb4b5c2dbdd6039b71f9199"
 					},
@@ -1407,7 +1407,7 @@
 				"/features/auth-form.feature": {
 					"text": "/features/auth-form",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 900,
 					"digest": {
 						"source": "c2021a9dc4c5b0de6b474eec449780018a4c3f99"
 					},
@@ -1416,7 +1416,7 @@
 				"/features/claims.feature": {
 					"text": "/features/claims",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 400,
 					"digest": {
 						"source": "a40a0403709447c0d71f52e83dfe6ef5a4b5a8fb"
 					},
@@ -1425,7 +1425,7 @@
 				"/features/counter.feature": {
 					"text": "/features/counter",
 					"status": "passed",
-					"tookMs": 2000,
+					"tookMs": 900,
 					"digest": {
 						"source": "759fbc6459dc3c537c46c613d858a81087d2ef57"
 					},
@@ -1434,7 +1434,7 @@
 				"/features/counter.feature.ts": {
 					"text": "Counts feature",
 					"status": "passed",
-					"tookMs": 2500,
+					"tookMs": 1600,
 					"digest": {
 						"source": "0f30e03946f562a68cd919baab646516f16ed0d4"
 					},
@@ -1443,7 +1443,7 @@
 				"/features/counts.feature.ts": {
 					"text": "Counts feature",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 600,
 					"digest": {
 						"source": "15bd53d25f0483e23c282f3206f637fec369ad7c"
 					},
@@ -1452,7 +1452,7 @@
 				"/features/elements.feature": {
 					"text": "/features/elements",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 700,
 					"digest": {
 						"source": "17d25c282833d70f06a9c8cd4c9a89772f4c3df8"
 					},
@@ -1461,7 +1461,7 @@
 				"/features/executor-rpc.feature.ts": {
 					"text": "Executor RPC dispatch",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "9473c3150651dd423ed2063f373a295e1b0762df"
 					},
@@ -1479,7 +1479,7 @@
 				"/features/if-set.feature": {
 					"text": "/features/if-set",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "516ae022b50e02119d54b831a58cce0e903f28d2"
 					},
@@ -1488,7 +1488,7 @@
 				"/features/not.feature": {
 					"text": "/features/not",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 300,
 					"digest": {
 						"source": "5ce8773a34fc19872d00a5a020a953e05997a55f"
 					},
@@ -1497,7 +1497,7 @@
 				"/features/once.feature.ts": {
 					"text": "A group of features runs once per state of what it depends on",
 					"status": "passed",
-					"tookMs": 4800,
+					"tookMs": 2400,
 					"digest": {
 						"source": "8dece9992829828ee57f4afae1b838a12b6bc513"
 					},
@@ -1506,7 +1506,7 @@
 				"/features/page-visits.feature.ts": {
 					"text": "Visit pages",
 					"status": "passed",
-					"tookMs": 2300,
+					"tookMs": 1500,
 					"digest": {
 						"source": "fd631ffc7bb246ff4377c70873983b5eeeb3d75a"
 					},
@@ -1515,7 +1515,7 @@
 				"/features/popup.feature": {
 					"text": "/features/popup",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 600,
 					"digest": {
 						"source": "0ba68e0d05804d988ad773f650c48bb088506cc6"
 					},
@@ -1524,7 +1524,7 @@
 				"/features/qrcode.feature": {
 					"text": "/features/qrcode",
 					"status": "passed",
-					"tookMs": 2900,
+					"tookMs": 2600,
 					"digest": {
 						"source": "c01a41d6d3629c51e880783a9453e3317e95b4e3"
 					},
@@ -1533,7 +1533,7 @@
 				"/features/recurse.feature": {
 					"text": "/features/recurse",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "5f18fdab225a85468d09a9a124f2613bfd3235be"
 					},
@@ -1542,7 +1542,7 @@
 				"/features/run-policy-refusals.feature.ts": {
 					"text": "A run refuses a run policy its config doesn't allow",
 					"status": "passed",
-					"tookMs": 3800,
+					"tookMs": 2300,
 					"digest": {
 						"source": "559fb4b6bcb2fd12c8dd3a87063f9e86753a35a4"
 					},
@@ -1551,7 +1551,7 @@
 				"/features/trauma_center.feature": {
 					"text": "/features/trauma_center",
 					"status": "passed",
-					"tookMs": 1700,
+					"tookMs": 800,
 					"digest": {
 						"source": "8e10379f4219930342b5b1617aa211b5209c016c"
 					},
@@ -1560,7 +1560,7 @@
 				"/features/upload-verify.feature": {
 					"text": "/features/upload-verify",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 500,
 					"digest": {
 						"source": "909b6b22f80ce0d06144f4e56032976833f82df1"
 					},
@@ -1569,7 +1569,7 @@
 				"/features/visited-pages.feature": {
 					"text": "/features/visited-pages",
 					"status": "passed",
-					"tookMs": 1500,
+					"tookMs": 1100,
 					"digest": {
 						"source": "eeddec7e35db90a15b4b414fb4c9007f7543d427"
 					},
@@ -1578,7 +1578,7 @@
 				"/features/workflow.feature.ts": {
 					"text": "workflow",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 400,
 					"digest": {
 						"source": "0f6979cb04fe279e34719ee0de6f91b5321fa877"
 					},
@@ -1587,7 +1587,7 @@
 				"/features/xss.feature": {
 					"text": "/features/xss",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 500,
 					"digest": {
 						"source": "1374bad7362cc974fdc51252737b284a768a890c"
 					},
