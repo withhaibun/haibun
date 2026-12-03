@@ -38,7 +38,7 @@ import { passageTpl } from "../../components/passage-link.js";
 import type { TEvidence } from "../../domains/claims.js";
 import "../../components/shu-refusal.js";
 import { SOURCE_FORMATS, SOURCE_FORMAT_IDS, sourceFormat, type TSourceFormat } from "../domains/sources.js";
-import { frameOfNode, LITERAL_SHOWN_MAX, lineAfterKey, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
+import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
 import { verdictStatusTpl } from "../../components/verdict-status.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -70,9 +70,6 @@ const EvaluatedSchema = z.object({ verdict: z.enum(VERDICT), refusal: z.string()
 /** A line's claim while its evaluation runs. */
 const EVALUATING = { running: true } as const;
 type TEvaluation = typeof EVALUATING | TCallOutcome<z.output<typeof EvaluatedSchema>>;
-
-/** The id of a line's element, which the list names as its active descendant. */
-const lineId = (name: string): string => `line-${encodeURIComponent(name)}`;
 
 /** A link to the pane a frame's term opens: an individual's record, or a class's type. A property doesn't have a pane of its own. */
 function termRef({ kind, assertedBy, name }: TFrame): TemplateResult | typeof nothing {
@@ -285,18 +282,10 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			</div>
 			${this.#selection ? html`<p data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_DECLARATION}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
 			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal} .readAgain=${() => void this.readPassages(axioms.frames)}></shu-refusal>`}
-			<ol
-				role="listbox"
-				tabindex="0"
-				data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.LINES}
-				aria-label=${`the graph as ${format.label}`}
-				aria-activedescendant=${line === null ? nothing : lineId(line)}
-				@keydown=${this.onKey}
-				@click=${this.onPress}
-			>
+			<ol data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.LINES} aria-label=${`the graph as ${format.label}`} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
 				${axioms.frames.map(
 					(frame) =>
-						html`<li role="option" id=${lineId(frame.name)} data-testid=${graphSourceLineTestId(frame.name)} data-name=${frame.name} aria-selected=${frame.name === line} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
+						html`<li tabindex="-1" data-testid=${graphSourceLineTestId(frame.name)} data-name=${frame.name} aria-current=${frame.name === line ? "true" : nothing} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
 				)}
 			</ol>`;
 	}
@@ -364,22 +353,24 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		if (name) this.chooseLine(name === this.#line ? null : name);
 	};
 
-	/** The arrow keys, Home and End move the reader through the lines, and Escape lets the line go. */
+	/** Escape lets the reader's line go; where a line isn't chosen, it stays with the column strip, which closes the newest column. The
+	 *  strip moves the reader through the lines. */
 	private onKey = (e: KeyboardEvent): void => {
-		const axioms = this.#axioms.page;
-		if (axioms === undefined) return;
-		const next =
-			e.key === "Escape"
-				? null
-				: lineAfterKey(
-						axioms.frames.map(({ name }) => name),
-						this.#line,
-						e.key,
-					);
-		if (next === undefined) return;
+		if (e.key !== "Escape" || this.#line === null) return;
 		e.preventDefault();
-		this.chooseLine(next);
+		this.chooseLine(null);
 	};
+
+	/** A line the keys reach is the reader's line. */
+	private onFocus = (e: FocusEvent): void => {
+		const name = e.target instanceof HTMLElement ? e.target.dataset.name : undefined;
+		if (name !== undefined && name !== this.#line) this.chooseLine(name);
+	};
+
+	/** The lines, each a column item. */
+	override items(): readonly HTMLElement[] {
+		return [...this.renderRoot.querySelectorAll<HTMLElement>("li[data-name]")];
+	}
 
 	/** The reader's line, or the first lit line, stays in view as it changes. */
 	protected override updated(changed: PropertyValues<this>): void {

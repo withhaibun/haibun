@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { graphAxioms } from "../../../derivations/graph-axioms.js";
-import { frameOfNode, lineAfterKey, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "./source-lines.js";
+import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "./source-lines.js";
 
 /** Two emails, the second a reply to the first, whose id holds quotes. */
 const [QUOTED, PLAIN] = ['say "hi"', "m2"];
@@ -21,23 +21,6 @@ const axioms = graphAxioms(
 	(_type, edge) => edge,
 );
 const [CLASS, QUOTED_LINE] = ["Class Email", `Individual ${QUOTED}`];
-
-describe("lineAfterKey", () => {
-	const names = ["n1", "p1", "e1"];
-	it.each([
-		["ArrowDown", "n1", "p1"],
-		["ArrowDown", "e1", "e1"],
-		["ArrowUp", "p1", "n1"],
-		["ArrowUp", "n1", "n1"],
-		["Home", "e1", "n1"],
-		["End", "n1", "e1"],
-	])("%s from %s moves to %s", (key, from, to) => expect(lineAfterKey(names, from, key)).toBe(to));
-	it("starts at the first line where a reader isn't on one, and leaves a key that doesn't move a reader", () => {
-		expect(lineAfterKey(names, null, "ArrowUp")).toBe("n1");
-		expect(lineAfterKey(names, "p1", "Enter")).toBeUndefined();
-		expect(lineAfterKey([], null, "ArrowDown")).toBeUndefined();
-	});
-});
 
 describe("what a line states to a reader", () => {
 	it("states a line's axioms in DL notation, the statement behind it, and the record that asserted it", () => {

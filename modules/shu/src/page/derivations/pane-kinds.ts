@@ -52,9 +52,9 @@ export type TPaneFlag = DesiredPane["flag"];
 export const PaneOpenSchema = z.object({ pane: DesiredPaneSchema, addToSelection: z.boolean() });
 export type TPaneOpen = z.infer<typeof PaneOpenSchema>;
 
-/** Whether a click adds the pane it opens beside the others: a click with a modifier does, and a plain click replaces the
+/** Whether a press or Enter adds the pane it opens beside the others: one with a modifier does, and a plain one replaces the
  *  panes to the right of the pane where it was made. */
-export const addsToSelection = (e?: MouseEvent): boolean => Boolean(e && (e.ctrlKey || e.shiftKey || e.metaKey));
+export const addsToSelection = (e?: Pick<MouseEvent, "ctrlKey" | "shiftKey" | "metaKey">): boolean => Boolean(e && (e.ctrlKey || e.shiftKey || e.metaKey));
 
 /** What a pane's kind reads from the catalog: the component a type's records open in, and a component's title. */
 export type TPaneContext = { recordComponent(type: string): string | undefined; componentTitle(tag: string): string };

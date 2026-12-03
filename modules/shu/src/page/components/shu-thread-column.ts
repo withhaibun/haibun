@@ -178,6 +178,20 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		(e: MouseEvent): void =>
 			openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: cardLabel, id } }, addsToSelection(e));
 
+	/** Enter on a focused card opens its record, as a press on it does. A key in a link the card holds stays with the link. */
+	private onCardKey =
+		(id: string, cardLabel: string) =>
+		(e: KeyboardEvent): void => {
+			if (e.key !== "Enter" || e.composedPath()[0] !== e.currentTarget) return;
+			e.preventDefault();
+			openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: cardLabel, id } }, addsToSelection(e));
+		};
+
+	/** The thread's cards, each a column item. */
+	override items(): readonly HTMLElement[] {
+		return [...this.renderRoot.querySelectorAll<HTMLElement>(".thread-card")];
+	}
+
 	/** The graph mode draws the thread in the site's graph presenter, mounted once and given the thread on each update. */
 	protected updated(): void {
 		const presenter = presenterIn(this, THREAD_GRAPH.slot);
@@ -266,7 +280,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		]);
 		const hasKnownContent = !!(sender || date || preview);
 		const extraFields = Object.entries(v).filter(([k, val]) => !isProjectionKey(k) && !shown.has(k) && val !== undefined && val !== null && val !== "");
-		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label} @click=${this.onCardClick(id, label)}>
+		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label} tabindex="-1" @click=${this.onCardClick(id, label)} @keydown=${this.onCardKey(id, label)}>
 			${label ? html`<span class="type-badge">${typeRef(label, SHU_TEST_IDS.THREAD.ITEM_TYPE)}</span>` : ""}
 			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, SHU_TEST_IDS.THREAD.SENDER) : isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-testid=${SHU_TEST_IDS.THREAD.EDITED} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
 			<div class="subject">${title}</div>

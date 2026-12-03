@@ -83,4 +83,11 @@ describe("a thread's edited record", () => {
 		const marks = [...(view.shadowRoot?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.THREAD.EDITED}"]`) ?? [])].map((mark) => mark.textContent);
 		expect(marks).toEqual([`edited ${EDITED}`]);
 	});
+
+	it("declares its cards as column items, each reached through the column's one tab stop", async () => {
+		const view = document.body.appendChild(new ShuThreadColumn());
+		view.openItems([{ id: "first", name: "first", "@type": NOTE }], NOTE);
+		await view.updateComplete;
+		expect(view.items().map((card) => [card.dataset.id, card.tabIndex])).toEqual([["first", -1]]);
+	});
 });

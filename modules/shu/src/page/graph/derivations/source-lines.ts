@@ -5,20 +5,12 @@
  */
 import type { TGraphAxioms, TFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { frameStating } from "@haibun/core/lib/records/derivations/axioms.js";
-import { indexAfterKey } from "../../derivations/item-steps.js";
 
 /** An edge the scene draws: its ends and its predicate, by the scene's ids. */
 type TDrawnEdge = { from: string; predicate: string; to: string };
 
 /** What a scene draws, by its ids. */
 export type TDrawn = { nodes: readonly string[]; edges: readonly TDrawnEdge[] };
-
-/** The line `key` moves a reader on `current` to, the first line where the reader isn't on one; undefined for a key that
- *  doesn't move a reader, or lines that don't hold one. */
-export function lineAfterKey(names: readonly string[], current: string | null, key: string): string | undefined {
-	const at = indexAfterKey(current === null ? -1 : names.indexOf(current), names.length, key);
-	return at === undefined ? undefined : names[at];
-}
 
 /** A line's axioms in DL notation, the statement behind it, and the record that asserted it where a record did, as a hover shows them. */
 export const provenanceOf = ({ dl, statement, assertedBy }: TFrame): string =>

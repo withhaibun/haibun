@@ -90,6 +90,29 @@ describe("shu-graph-source passages", () => {
 		pane.remove();
 	});
 
+	it("declares its lines as column items, chooses a line the keys reach, and lets a chosen line go by Escape before the strip takes it", async () => {
+		await getAvailableSteps();
+		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown>; items(): readonly HTMLElement[] };
+		pane.products = DERIVATION;
+		const line = await vi.waitFor(() => {
+			const [found] = pane.items();
+			if (found === undefined) throw new Error("the line isn't drawn yet");
+			return found;
+		});
+		expect(line.tabIndex, "a line is reached through the column's one tab stop").toBe(-1);
+		line.focus();
+		await vi.waitFor(() => expect(pane.items()[0]?.getAttribute("aria-current")).toBe("true"));
+		const escapeKey = () => new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true, cancelable: true });
+		const letGo = escapeKey();
+		pane.items()[0]?.dispatchEvent(letGo);
+		expect(letGo.defaultPrevented, "Escape lets the chosen line go").toBe(true);
+		await vi.waitFor(() => expect(pane.items()[0]?.hasAttribute("aria-current")).toBe(false));
+		const passed = escapeKey();
+		pane.items()[0]?.dispatchEvent(passed);
+		expect(passed.defaultPrevented, "where a line isn't chosen, Escape stays with the strip").toBe(false);
+		pane.remove();
+	});
+
 	it("keeps a refuted claim's reason open through evaluating it again", async () => {
 		await getAvailableSteps();
 		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
