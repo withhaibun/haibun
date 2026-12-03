@@ -13,8 +13,8 @@ import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE, entryOf } from "../../domains/current-subject.js";
 import { formatInstant, readerZone } from "../../derivations/time-format.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
-import type { TGraphEnginePacing, TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
-import type { TAframeScene } from "../adapters/frame-loop.js";
+import type { TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
+import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } from "../adapters/force-graph.js";
 import { configureLabelFonts, makeTroikaChip, makeTroikaText, spriteVisual, type ChipThree } from "./troika-label.js";
 import { FULL_BURN, GLOW_RAMP, BREATH_MS } from "../derivations/highlight.js";
 import { typeAvatar } from "../derivations/type-avatar.js";
@@ -221,6 +221,9 @@ function silenceAframeText(): void {
 }
 silenceAframeText();
 
+/** The object the library's A-Frame component sets on its entity each time the library laid out its data. */
+const FORCEGRAPH_OBJECT = "forcegraphGroup";
+
 const FOCUS_DIM = 0.25; // dimmed-but-readable: a focused node de-emphasises its surroundings without making them vanish
 
 // Per-kind opacity for each focus tier (see @haibun/shu/graph/focus-policy.ts). Only the line rests below full (LINK_OPACITY); the
@@ -231,44 +234,6 @@ const EDGE_LABEL_TIERS: KindTiers = { full: 1, dimmed: FOCUS_DIM, resting: 1 };
 const ENCLOSURE_FILL_TIERS: KindTiers = { full: ENCLOSURE_FILL_OPACITY, dimmed: ENCLOSURE_FILL_OPACITY * 0.3, resting: ENCLOSURE_FILL_OPACITY };
 const ENCLOSURE_EDGE_TIERS: KindTiers = { full: ENCLOSURE_EDGE_OPACITY, dimmed: FOCUS_DIM, resting: ENCLOSURE_EDGE_OPACITY };
 const ENCLOSURE_LABEL_TIERS: KindTiers = { full: 1, dimmed: FOCUS_DIM, resting: 1 };
-
-type Bbox = { x: [number, number]; y: [number, number]; z: [number, number] };
-
-/** The subset of the ForceGraphVR API the scene drives; exported so the host can type its delegated `graph` accessor. */
-export interface FGInstance {
-	graphData(data: { nodes: FGNode[]; links: FGLink[] }): FGInstance;
-	width(w: number): FGInstance;
-	height(h: number): FGInstance;
-	backgroundColor(color: string): FGInstance;
-	nodeLabel(fn: (n: FGNode) => string): FGInstance;
-	nodeThreeObject(fn: (n: FGNode) => unknown): FGInstance;
-	linkColor(fn: (l: FGLink) => string): FGInstance;
-	linkOpacity(o: number): FGInstance;
-	linkWidth(w: number | ((l: FGLink) => number)): FGInstance;
-	linkCurvature(c: number | ((l: FGLink) => number)): FGInstance;
-	linkThreeObjectExtend(v: boolean): FGInstance;
-	linkThreeObject(fn: (l: FGLink) => unknown): FGInstance;
-	linkPositionUpdate(fn: (obj: unknown, coords: { start: { x: number; y: number; z: number }; end: { x: number; y: number; z: number } }, link: FGLink) => void): FGInstance;
-	numDimensions(n: number): FGInstance;
-	warmupTicks(n: number): FGInstance;
-	cooldownTicks(n: number): FGInstance;
-	cooldownTime(ms: number): FGInstance;
-	onEngineStop(fn: () => void): FGInstance;
-	showNavInfo(v: boolean): FGInstance;
-	onNodeClick(fn: (n: FGNode, e?: MouseEvent) => void): FGInstance;
-	onNodeHover(fn: (n: FGNode | null, prev: FGNode | null) => void): FGInstance;
-	onLinkHover(fn: (l: FGLink | null, prev: FGLink | null) => void): FGInstance;
-	onLinkClick(fn: (l: FGLink) => void): FGInstance;
-	linkDirectionalParticleWidth(w: number): FGInstance;
-	linkDirectionalParticleColor(fn: (l: FGLink) => string): FGInstance;
-	emitParticle(l: FGLink): FGInstance;
-	linkDirectionalArrowLength(n: number): FGInstance;
-	linkDirectionalArrowColor(fn: (l: FGLink) => string): FGInstance;
-	linkDirectionalArrowRelPos(n: number): FGInstance;
-	d3Force(name: string, force?: unknown): { strength(s: number | (() => number)): unknown } | undefined | FGInstance;
-	d3ReheatSimulation(): FGInstance;
-	getGraphBbox(): Bbox | null;
-}
 
 const DEFAULT_MODEL: GraphSceneModel = {
 	quads: [],
@@ -293,27 +258,6 @@ const DEFAULT_CONFIG: GraphSceneConfig = {
 	prune: false,
 	readAsDocument: false,
 };
-
-/** The slice of the renderer this scene drives: its size, its pixel ratio, its canvas, and whether it is presenting in VR. */
-type TSceneRenderer = {
-	setSize(w: number, h: number, updateStyle: boolean): void;
-	getPixelRatio(): number;
-	domElement: HTMLCanvasElement;
-	xr?: { isPresenting?: boolean };
-	/** The WebGL context a drawn frame is measured on, and what the last frame drew. */
-	getContext?(): unknown;
-	info?: { render?: { calls: number } };
-	/** Release the WebGL context now rather than at collection. */
-	dispose?(): void;
-	forceContextLoss?(): void;
-};
-
-/** The a-scene element as A-Frame extends it: the renderer and camera it holds once loaded, and the events it emits. */
-/** The object the library's A-Frame component sets on its entity each time the library laid out its data. */
-const FORCEGRAPH_OBJECT = "forcegraphGroup";
-/** The library's A-Frame entity: its component, which holds the inner three-forcegraph instance, and its objects. */
-type TForcegraphElement = Element & { components?: { forcegraph?: { forceGraph?: TGraphEnginePacing } }; getObject3D(type: string): unknown };
-type TSceneElement = HTMLElement & TAframeScene & { renderer?: TSceneRenderer; camera?: TSceneCamera; emit(name: string, detail?: unknown, bubbles?: boolean): void };
 
 /** The compass's world axes, each with its label, and whether it is drawn in the accent colour: time lies along z. */
 const COMPASS_AXES = [
