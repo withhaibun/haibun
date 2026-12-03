@@ -30,15 +30,10 @@ export async function downloadStep(step: TRecordStep): Promise<void> {
 	saveFile(fileDataBlob(file), name);
 }
 
-/** Reads the file a record's content step provides, and returns an object URL where it is an image. */
+/** Reads the file a record's content step provides, and returns an object URL where it is an image. Throws the read's failure. */
 export async function loadStepImage(step: TRecordStep): Promise<string | undefined> {
-	try {
-		const params = step.params === undefined ? {} : step.params;
-		const { file } = await followCall(reads(step.method, params), step.summary, SentFileSchema);
-		const blob = fileDataBlob(file);
-		if (!isImageFormat(blob.type)) return undefined;
-		return URL.createObjectURL(blob);
-	} catch {
-		return undefined;
-	}
+	const params = step.params === undefined ? {} : step.params;
+	const { file } = await followCall(reads(step.method, params), step.summary, SentFileSchema);
+	const blob = fileDataBlob(file);
+	return isImageFormat(blob.type) ? URL.createObjectURL(blob) : undefined;
 }

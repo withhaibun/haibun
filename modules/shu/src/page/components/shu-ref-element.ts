@@ -24,6 +24,8 @@ import { hasCatalog } from "../controllers/catalog-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { SHU_LINK_CSS } from "./link-styles.js";
+import { reportToRun } from "../controllers/client-log-controller.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
 
 export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	/** A reference is part of the view that shows it, so it doesn't contribute to a conversation's context on its own. */
@@ -89,7 +91,11 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		const step = this.#contentStep(this.parsedRef());
 		if (step === undefined) return;
 		const { loadStepImage } = await import("../controllers/file-controller.js");
-		const url = await loadStepImage(step);
+		// A ref whose image isn't read stays a link, and the page reports why.
+		const url = await loadStepImage(step).catch((err: unknown) => {
+			reportToRun("warn", "shu-ref", `the image of ${this.linkTarget} wasn't read: ${errorDetail(err)}`);
+			return undefined;
+		});
 		if (url !== undefined) {
 			if (this.#blobUrl !== undefined) URL.revokeObjectURL(this.#blobUrl);
 			this.#blobUrl = url;
