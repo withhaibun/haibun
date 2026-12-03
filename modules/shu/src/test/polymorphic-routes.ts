@@ -4,3 +4,5 @@
 export const POLYMORPHIC_ROUTE = { entry: "/assets/page/page.js", bundle: "/assets/page/bundle.js" } as const;
 /** Where the page keeps the methods it called of its site, in order, for a test that reads which calls the page made. */
 export const DISPATCHED_KEY = "dispatched";
+/** The scope an embedded graph on the page keeps its settings under, which the page's box provides. */
+export const EMBEDDED_SCOPE = "embedded";

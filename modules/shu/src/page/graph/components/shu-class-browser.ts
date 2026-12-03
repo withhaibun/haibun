@@ -40,6 +40,7 @@ import { listRecords } from "../../controllers/read-controller.js";
 import "./shu-graph-filter.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
+import { provideGraphScope, type TGraphScope } from "../controllers/graph-scope.js";
 
 /** The product an embedding view hands the class browser: the type it fits the schema around, where it names one. */
 const FocusProductsSchema = z.looseObject({ focusType: z.string().optional() });
@@ -65,6 +66,8 @@ type VertexData = Record<string, unknown>;
 const BROWSER_CONFIG = { viewType: VIEW.force, flatten: false, grouped: true, groupBy: "type", zBasis: "valid", labelAsZ: false, nodeLabels: true, edgeLabels: true } as const;
 
 const FILTER_SCOPE = "class-browser";
+/** The class browser's graph scope: its own filter store and its own snapshot. */
+const BROWSER_SCOPE: TGraphScope = { persist: FILTER_SCOPE, snapshot: FILTER_SCOPE };
 
 // Composed statically and rendered through styleHtml: lit leaves bindings inside a <style> element uninterpolated,
 // so the shared view-head rules cannot be interpolated in the template itself.
@@ -110,19 +113,15 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 
 	constructor() {
 		super(BrowserStateSchema, BROWSER_INITIAL_STATE);
+		provideGraphScope(this, BROWSER_SCOPE);
 	}
 
-	/** The browser's chip choices persist under their own scope, never the main graph's shared filter store. */
-	protected override get filterPersistScope(): string {
-		return FILTER_SCOPE;
+	/** The browser's scope: its chip choices persist under their own store, never the main graph's, and its snapshot is its own, so
+	 *  the browser's fetches and chip choices never replace the main graph's data, and the main view's refetches never replace the
+	 *  schema shown here. Live observations still extend both. Its filter reads it from the browser, which provides it. */
+	protected override graphScope(): TGraphScope {
+		return BROWSER_SCOPE;
 	}
-
-	/** An independent snapshot: the browser's fetches and chip choices never replace the main graph's data, and the
-	 *  main view's refetches never replace the schema shown here. Live observations still extend both. */
-	protected override get snapshotScope(): string {
-		return FILTER_SCOPE;
-	}
-
 	/** Always fetch the full set (the schema is small): visibility is client-side, and a full request keeps the served
 	 *  schema pruned against complete evidence. */
 	protected override get narrowsRefetchToVisible(): boolean {
@@ -201,7 +200,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 					}
 				</div>
 			</div>
-			<shu-graph-filter class=${graphHidden ? "hidden" : ""} ?data-show-controls=${this.showControls} data-schema-only data-persist-scope=${FILTER_SCOPE}></shu-graph-filter>
+			<shu-graph-filter class=${graphHidden ? "hidden" : ""} ?data-show-controls=${this.showControls} data-schema-only></shu-graph-filter>
 			<!-- The scene is mounted only on a graph tab (not CSS-hidden) so its render loop never runs on a text tab. -->
 			${!graphHidden ? html`<div class="graph-area"><shu-graph-scene></shu-graph-scene></div>` : ""}
 			${mode === "context" ? html`<div class="context-view" data-testid=${SHU_TEST_IDS.CLASS_BROWSER.CONTEXT_VIEW}>${this.context === null ? "Loading context…" : this.context.read ? jsonTpl(this.context.value) : this.context.refusal}</div>` : ""}

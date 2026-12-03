@@ -26,12 +26,11 @@ export async function mountGraphPresenter(
 	catalog: () => TCatalog,
 	host: HTMLElement,
 	slot: string,
-	scope: string,
 	log: TClientLog,
 ): Promise<TGraphPresenter | undefined> {
 	const tag = graphPresenterTag(catalog());
 	if (tag === undefined) return undefined;
 	await loadDeclaredComponent(elements, catalog, tag, log);
 	if (mount.presenterIn(host, slot) !== undefined) return undefined;
-	return mount.mount(host, slot, tag, scope);
+	return mount.mount(host, slot, tag);
 }

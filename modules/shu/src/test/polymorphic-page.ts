@@ -42,15 +42,12 @@ type TBox = { width: number; height: number };
 /** The view's box on the page: fixed, so a test that resizes it has a known starting size. */
 export const BOX: TBox = { width: 1000, height: 700 };
 
-/** The scope an embedded graph on the page keeps its settings under. */
-const EMBEDDED_SCOPE = "embedded";
-
 /** The page, its view the page's main graph, or a graph a host embeds to draw its own data (`data-external`). The view's
  *  element is not in the page's own markup: the page's entry attaches it once the bundle has run, so the custom element is
  *  upgraded after the bundle has recorded its own URL, the way the app attaches a view it has loaded. */
 const pageWith = (external: boolean, box: TBox): string => `<!doctype html><html><head><meta charset="utf-8"><script type="module" src="${POLYMORPHIC_ROUTE.entry}"></script></head>
 <body style="margin:0">
-	<div id="box" ${external ? `data-external data-persist-scope="${EMBEDDED_SCOPE}"` : ""} style="position:fixed;left:0;top:0;width:${box.width}px;height:${box.height}px;"></div>
+	<div id="box" ${external ? "data-external" : ""} style="position:fixed;left:0;top:0;width:${box.width}px;height:${box.height}px;"></div>
 </body></html>`;
 
 export type TQuadFed = { subject: string; namedGraph: string; predicate: string; object: string; timestamp: number };

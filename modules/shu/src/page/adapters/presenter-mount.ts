@@ -10,12 +10,11 @@ export function browserPresenterMount(doc: Document): TPresenterMount {
 	};
 	return {
 		presenterIn,
-		mount: (host, slot, tag, scope) => {
+		mount: (host, slot, tag) => {
 			const presenter = doc.createElement(tag);
 			if (!isGraphPresenter(presenter)) throw new Error(`<${tag}> doesn't offer a graph presenter's methods; its bundle defines it before the view mounts it`);
 			presenter.slot = slot;
 			presenter.setAttribute("data-external", "");
-			presenter.dataset.persistScope = scope;
 			host.appendChild(presenter);
 			return presenter;
 		},

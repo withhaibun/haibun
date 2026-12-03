@@ -19,6 +19,7 @@ import { NODE_KIND, type TGraphNode } from "../domains/graph.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../test/applicable-steps-fixture.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { providedGraphScope } from "../../test/setup.js";
 
 /** The actuality from which a snapshot records its facts. */
 const ACTUALITY_FEATURE = "1790000000000-1";
@@ -76,7 +77,7 @@ describe("shu-domain-chain-view", () => {
 		expect(presenter.parentElement).toBe(view);
 		expect(view.shadowRoot?.querySelector(`slot[name="${GRAPH}"]`)).toBeTruthy();
 		expect(presenter.hasAttribute("data-external")).toBe(true);
-		expect(presenter.dataset.persistScope).toBe("domain-chain");
+		expect(providedGraphScope(presenter)?.persist, "the scope the host provides its presenter").toBe("domain-chain");
 		expect(presenter.quads.find((q) => q.subject === "vc")?.namedGraph, "a domain is drawn as its verdict").toBe(NODE_KIND.reachable);
 		expect(view.summarizeForContext(), "the chat context reads what the graph shows").toEqual(presenter.summarizeForContext());
 	});

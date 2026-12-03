@@ -25,6 +25,7 @@ import { pathNodeIds, projectGoalPaths } from "../derivations/project-goal-paths
 import { producingStepOf } from "../derivations/project-domain-chain.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
 import { mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
+import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { domainRef, factIdRef, stepRef } from "./shu-ref.js";
 import { openRef } from "./ref-navigation.js";
@@ -124,6 +125,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	constructor() {
 		const { goal, waypoint } = normalizeSelection(PageHash.hashParam(AFF_GOAL_PARAM), PageHash.hashParam(AFF_WAYPOINT_PARAM), undefined, undefined);
 		super(AffordancesPanelSchema, { openGoal: goal, openWaypoint: waypoint, explanationOpen: false, chainOpen: false, closedBindings: [] });
+		provideGraphScope(this, persistingUnder(GOAL_GRAPH_SCOPE));
 	}
 
 	protected override onConnected(): void {
@@ -535,7 +537,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 			this.goalGraphs.set(slot, graph);
 			const presenter = presenterIn(this, slot);
 			if (presenter) feedGoalGraph(presenter, graph);
-			else void mountGraphPresenter(this, slot, GOAL_GRAPH_SCOPE).then((mounted) => mounted && feedGoalGraph(mounted, graph));
+			else void mountGraphPresenter(this, slot).then((mounted) => mounted && feedGoalGraph(mounted, graph));
 		}
 		for (const presenter of Array.from(this.querySelectorAll<HTMLElement>(":scope > [data-external]"))) if (!this.goalGraphs.has(presenter.slot)) presenter.remove();
 

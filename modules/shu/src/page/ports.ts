@@ -87,8 +87,8 @@ export type TGraphPresenter = HTMLElement & {
 export type TPresenterMount = {
 	/** Returns the presenter `host` holds in `slot`, or undefined where it doesn't hold one. */
 	presenterIn(host: HTMLElement, slot: string): TGraphPresenter | undefined;
-	/** Mounts a presenter of `tag` in `host` at `slot`, with its settings under `scope`, and returns it. */
-	mount(host: HTMLElement, slot: string, tag: string, scope: string): TGraphPresenter;
+	/** Mounts a presenter of `tag` in `host` at `slot`, and returns it. The presenter reads its graph scope from the host. */
+	mount(host: HTMLElement, slot: string, tag: string): TGraphPresenter;
 };
 
 /** One occurrence a view recorded: its name, its value and attributes where it states them, and when it happened. */

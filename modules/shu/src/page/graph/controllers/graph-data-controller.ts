@@ -48,20 +48,20 @@ export function mergeIntoSnapshots(quads: readonly TQuad[]): void {
 export const pinSubjects = (subjects: Iterable<string>, scope: string): void => pageGraphSnapshots().pin(scope, subjects, fresh);
 
 export class GraphDataController {
-	/** `scope` names the snapshot the view reads: "" for the shared main graph, or a view's own. */
-	constructor(private readonly scope: string) {}
+	/** `scope` returns the snapshot the view reads, "" for the shared main graph or a view's own, at each read, since the view's graph scope arrives as the view connects. */
+	constructor(private readonly scope: () => string) {}
 
 	/** Read the scope's snapshot again, at `perTypeLimit`, of `types` or of every type. */
 	readSnapshot(perTypeLimit: number, types: readonly string[] | undefined): Promise<TGraphSnapshot> {
 		const scope = { steps: () => readSteps(registryScope()), conduit: pageConduit, served: servedGraph, held: cachedGraph, model, accessLevel: accessLevel() };
-		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope, perTypeLimit, types, again: true });
+		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, again: true });
 	}
 
 	/** Bring the neighbourhood of the record `label` `id` names into the snapshot, pinned, and return the types it touched. */
 	async expand(label: string, id: string): Promise<Set<string>> {
 		const [individual, incoming] = await Promise.all([readIndividual(label, id, accessLevel()), incomingEdges(label, id, { limit: INCOMING_LIMIT, offset: 0 })]);
 		const { quads, pinned, types } = neighbourhoodOf(label, id, individual, incoming, idOf, Date.now());
-		pinSubjects(pinned, this.scope);
+		pinSubjects(pinned, this.scope());
 		mergeIntoSnapshots(quads);
 		return types;
 	}

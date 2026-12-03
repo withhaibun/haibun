@@ -14,6 +14,6 @@ export const graphPresenterTag = (): string | undefined => presenterTagOf(presen
 /** Returns the presenter `host` holds in `slot`, or undefined where it doesn't hold one. */
 export const presenterIn = (host: HTMLElement, slot: string): TGraphPresenter | undefined => pagePresenterMount().presenterIn(host, slot);
 
-/** Mounts the site's graph presenter in `host` at `slot`, with its settings under `scope`. */
-export const mountGraphPresenter = (host: HTMLElement, slot: string, scope: string): Promise<TGraphPresenter | undefined> =>
-	mountIn(pagePresenterMount(), pageElements(), presenterCatalog, host, slot, scope, pageLog);
+/** Mounts the site's graph presenter in `host` at `slot`, under the graph scope `host` provides. */
+export const mountGraphPresenter = (host: HTMLElement, slot: string): Promise<TGraphPresenter | undefined> =>
+	mountIn(pagePresenterMount(), pageElements(), presenterCatalog, host, slot, pageLog);

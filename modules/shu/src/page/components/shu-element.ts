@@ -343,6 +343,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	// can never be silently skipped. A subclass that overrides any of these throws at construction (see #assertSealed).
 	connectedCallback(): void {
 		super.connectedCallback();
+		this.#preferences.connect();
 		const ariaFields = Object.entries((this.constructor as typeof ShuElement).attributeFields)
 			.filter(([attr]) => attr.startsWith(ARIA_ATTRIBUTE_PREFIX))
 			.map(([, field]) => field);

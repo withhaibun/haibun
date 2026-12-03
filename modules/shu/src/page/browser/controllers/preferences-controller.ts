@@ -35,7 +35,9 @@ export class PreferencesController implements ReactiveController {
 		host.addController(this);
 	}
 
-	hostConnected(): void {
+	/** Binds the element's stored fields once it is on the page, and restores them under its key. The element calls it after each of
+	 *  its controllers connected, so a key a controller reads, such as a scope a context provides, holds before the restore. */
+	connect(): void {
 		this.#connected = true;
 		if (this.#initialFields === undefined) this.#initialFields = this.stored.fields();
 		this.#bind();

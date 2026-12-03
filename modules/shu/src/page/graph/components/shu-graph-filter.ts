@@ -18,6 +18,7 @@
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
+import { consumeGraphScope, heldGraphScope } from "../controllers/graph-scope.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { shuBaseStyles, shuRowSeparated, SHU_ACCENT_CONTROL_CSS } from "../../components/styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
@@ -75,15 +76,6 @@ const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = {
 	showControls: false,
 };
 
-/** The persistence scope of the main graph's choices, which every host without its own `data-persist-scope` shares. */
-export const MAIN_GRAPH_SCOPE = "";
-
-/** The persistence scope an element states through `data-persist-scope`, or the main graph's where the attribute is absent. */
-export const persistScopeOf = (element: HTMLElement): string => {
-	const scope = element.dataset.persistScope;
-	return scope === undefined ? MAIN_GRAPH_SCOPE : scope;
-};
-
 export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** The instant this view shows, which is the page's time cursor or the moment `data-snapshot-time` states. */
@@ -113,16 +105,18 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	];
 
 	/** The hidden/limit choice persists across reloads (ShuElement.persistFields). The main graph's key is shared by every
-	 *  embedded filter of the main graph; a host whose choices must stay independent (a class browser scoped to the schema)
-	 *  sets `data-persist-scope`, giving its filter its own store. */
+	 *  embedded filter of the main graph; a host whose choices stay independent (a class browser scoped to the schema) provides
+	 *  its own graph scope, giving its filter its own store. */
 	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit", "recency", "recencyScope"] as const;
+	/** The graph scope the host above it provides. */
+	readonly #scope = consumeGraphScope(this);
 
 	protected override get persistKey(): string {
-		return persistScopeOf(this);
+		return heldGraphScope(this.#scope).persist;
 	}
 
 	/** Hosts read this before their first fetch so the persisted overrides apply on initial load (without a second round-trip).
-	 * Reads the same persistFields store the instance restores from (per `scope`, matching `data-persist-scope`). Hosts
+	 * Reads the same persistFields store the instance restores from (per `scope`, the persist scope its graph scope states). Hosts
 	 * combine these overrides with the instrumentation-default predicate via `effectiveHiddenTypes`: the default is
 	 * never persisted here. A field the store doesn't hold keeps its initial state; stored fields the schema refuses throw,
 	 * as the instance's own restore does. */

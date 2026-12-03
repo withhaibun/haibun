@@ -4,9 +4,12 @@
 // with an independent persistence scope. Chips are rendered by <shu-chip-group>, so a chip is one shadow deeper.
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { CLASS_LABEL, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { SHU_EVENT } from "../../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { describe, it, expect, beforeEach } from "vitest";
-import { MAIN_GRAPH_SCOPE, ShuGraphFilter } from "./shu-graph-filter.js";
+import "./shu-graph-filter.js";
+import type { ShuGraphFilter } from "./shu-graph-filter.js";
+import { MAIN_GRAPH_SCOPE, persistingUnder, provideGraphScope } from "../controllers/graph-scope.js";
+import { pagePreferences } from "../../browser/root.js";
 import { declareSpec } from "../../../test/catalog-fixture.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import "./shu-chip-group.js";
@@ -129,18 +132,18 @@ describe("shu-graph-filter host modes", () => {
 		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.SOLO}']`)).toBeNull();
 	});
 
-	it("a scoped host persists under its own key, never the shared one", () => {
-		// The static read is per scope: the shared store and the class browser's store are independent.
-		const shared = ShuGraphFilter.getPersistedFilter(MAIN_GRAPH_SCOPE);
-		const scoped = ShuGraphFilter.getPersistedFilter("class-browser");
-		expect(shared).toBeDefined();
-		expect(scoped).toBeDefined();
-		// Both start from the initial state here; the contract under test is that the keys differ (persistKey honors the scope).
-		const el = document.createElement("shu-graph-filter") as ShuGraphFilter;
-		el.dataset.persistScope = "class-browser";
-		expect((el as unknown as { persistKey: string }).persistKey).toBe("class-browser");
-		const plain = document.createElement("shu-graph-filter") as ShuGraphFilter;
+	it("persists under the graph scope its host provides, restored at its first connection, and under the main graph's without a provider", async () => {
+		pagePreferences().write(SHU_TAG.GRAPH_FILTER, "class-browser", () => ({ perTypeLimit: 7 }));
+		const host = document.body.appendChild(document.createElement("div"));
+		provideGraphScope(host, persistingUnder("class-browser"));
+		const scoped = host.appendChild(document.createElement(SHU_TAG.GRAPH_FILTER) as ShuGraphFilter);
+		await scoped.updateComplete;
+		expect((scoped as unknown as { persistKey: string }).persistKey).toBe("class-browser");
+		expect(scoped.state.perTypeLimit, "the value stored under the provided scope, restored as it connects").toBe(7);
+		const plain = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_FILTER) as ShuGraphFilter);
+		await plain.updateComplete;
 		expect((plain as unknown as { persistKey: string }).persistKey).toBe(MAIN_GRAPH_SCOPE);
+		expect(plain.state.perTypeLimit, "the main graph's store holds its own").not.toBe(7);
 	});
 });
 

@@ -19,6 +19,7 @@ import { getFieldRel, getValidTimeField, threadEdgesOfType } from "../controller
 import { fieldRef, recordRef, typeRef } from "./shu-ref.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
+import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
@@ -123,6 +124,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 
 	constructor() {
 		super(ThreadColumnSchema, { label: "", individualId: "", mode: "tree", depth: 2, showControls: false });
+		provideGraphScope(this, persistingUnder(THREAD_GRAPH.scope));
 	}
 
 	protected override onConnected(): void {
@@ -184,7 +186,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			return;
 		}
 		if (presenter) this.feedPresenter(presenter);
-		else void mountGraphPresenter(this, THREAD_GRAPH.slot, THREAD_GRAPH.scope).then((mounted) => mounted && this.feedPresenter(mounted));
+		else void mountGraphPresenter(this, THREAD_GRAPH.slot).then((mounted) => mounted && this.feedPresenter(mounted));
 	}
 
 	/** Give the presenter the thread, and the record the column is on as its active node. */

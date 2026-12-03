@@ -58,9 +58,9 @@ import type { TSettingsGroup } from "../../../domains/elements.js";
 import { type GraphSceneConfig, type GraphSceneModel, type GraphSceneChangedDetail, type RescheduleUpdate, type ShuGraphScene } from "./scene.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
 import { PaneOpenSchema, addsToSelection, type TPaneOpen } from "../../derivations/pane-kinds.js";
-import { persistScopeOf } from "./shu-graph-filter.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
+import "./shu-graph-filter.js";
 
 // A cursor move re-styles (depth re-place, positions pinned), fast, so it paints promptly. NOT the streamed-data
 // window (which would stack to ~1s); the base coalesces continuous scrubbing to this before it reaches onTimeCursorPaint.
@@ -212,13 +212,10 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.selectNode(record?.id ?? null);
 	});
 
-	/** The scope that holds its settings and filter choices: its host's (`data-persist-scope`), apart from the main
-	 *  graph's, or the main graph's own. */
+	/** The scope that holds its settings and filter choices: its host's graph scope, apart from the main graph's, or the main
+	 *  graph's own. */
 	protected override get persistKey(): string {
-		return persistScopeOf(this);
-	}
-	protected override get filterPersistScope(): string {
-		return this.persistKey;
+		return this.graphScope().persist;
 	}
 
 	/** Draw a host's complete graph. A host without cluster records for its types gives its quads alone, and each type
@@ -395,7 +392,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				</div>
 			</div>
 			${this.renderSettingsRow(open)}
-			<shu-graph-filter data-persist-scope=${this.persistKey} ?data-show-controls=${this.state.openSettings === "filters" || this.showControls}></shu-graph-filter>
+			<shu-graph-filter ?data-show-controls=${this.state.openSettings === "filters" || this.showControls}></shu-graph-filter>
 			<div class="graph-area"><shu-graph-scene></shu-graph-scene></div>
 			</div>
 		`;

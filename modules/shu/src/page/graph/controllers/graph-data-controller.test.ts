@@ -222,14 +222,14 @@ describe("the graph a page caches, without a server to query", () => {
 			{ subject: "c2", predicate: "content", object: "two", namedGraph: "Note", timestamp: 2 },
 		]);
 		installGraph(store);
-		const snapshot = await new GraphDataController("carried").readSnapshot(10, undefined);
+		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined);
 		expect(snapshot.quads.length, "the graph it caches").toBe(2);
 		expect(Array.isArray(snapshot.clusters), "clustered by the store, not by a captured response").toBe(true);
 	});
 
 	it("reports that the graph is not available when it doesn't cache one and a server doesn't respond", async () => {
 		installGraph(new QuadStore(newStoreChain()));
-		await expect(new GraphDataController("empty").readSnapshot(10, undefined)).rejects.toThrow();
+		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined)).rejects.toThrow();
 	});
 });
 

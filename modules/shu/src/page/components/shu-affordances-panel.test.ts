@@ -25,6 +25,7 @@ import { PANE_ATTACH } from "../controllers/pane-controller.js";
 import { ShuStepDefinition } from "./shu-step-definition.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { refOf } from "../derivations/markdown.js";
+import { providedGraphScope } from "../../test/setup.js";
 
 /** The step that reads the applicable steps, as the show steps step describes it. */
 const AFFORDANCES_STEP = {
@@ -225,7 +226,7 @@ describe("shu-affordances-panel", () => {
 		await applied(panel);
 		const presenter = await mountedPresenter(panel, "goal-graph-report");
 		expect(panel.shadowRoot?.querySelector('[data-testid="goal-graph-report"] slot[name="goal-graph-report"]'), "shown through the goal's slot").toBeTruthy();
-		expect(presenter.dataset.persistScope).toBe("goal-graph");
+		expect(providedGraphScope(presenter)?.persist, "the scope the host provides its presenter").toBe("goal-graph");
 		const step = "step:Issue.issueReport";
 		expect(
 			presenter.quads.some((q) => q.subject === step && typeof q.objectType === "string"),

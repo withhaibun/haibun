@@ -25,6 +25,7 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { DomainChainViewSchema } from "../../domains/schemas.js";
 import { NODE_KIND, nodeIn, type TGraph, type TGraphNode } from "../domains/graph.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
+import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
@@ -88,6 +89,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 
 	constructor() {
 		super(DomainChainViewSchema, { explanationOpen: false, findingsOpen: true });
+		provideGraphScope(this, persistingUnder(CHAIN_GRAPH.scope));
 	}
 
 	protected override onConnected(): void {
@@ -167,7 +169,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		this.graph = projectDomainChain(this.affordances);
 		const presenter = presenterIn(this, CHAIN_GRAPH.slot);
 		if (presenter) this.feed(presenter);
-		else void mountGraphPresenter(this, CHAIN_GRAPH.slot, CHAIN_GRAPH.scope).then((mounted) => mounted && this.feed(mounted));
+		else void mountGraphPresenter(this, CHAIN_GRAPH.slot).then((mounted) => mounted && this.feed(mounted));
 	}
 
 	/** Give the presenter the chain, and the node the address names as its active node. */

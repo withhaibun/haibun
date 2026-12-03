@@ -141,6 +141,8 @@ import { preferencesCookiePrefix } from "../page/adapters/prefs-cookie.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import type { TStatedContract } from "@haibun/core/lib/contract.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { ContextEvent } from "@lit/context";
+import { GraphScopeContext, type TGraphScope } from "../page/graph/controllers/graph-scope.js";
 
 type TShuTestConfig = {
 	/** Optional dispatch for in-test RPCs. Default throws on every call, naming the unconfigured method, tests opt in by supplying a function that returns wire results for the methods they exercise. */
@@ -555,4 +557,16 @@ export async function bodyRendered(column: HTMLElement & { updateComplete: Promi
 		if (column.shadowRoot?.querySelector('[data-testid="body-reading"]')) throw new Error("the column's body is reading");
 	});
 	await column.updateComplete;
+}
+
+/** Returns the graph scope the provider above `element` states to it, as a graph view under that provider reads it, or undefined
+ *  for an element without a provider above it. */
+export function providedGraphScope(element: Element): TGraphScope | undefined {
+	let provided: TGraphScope | undefined;
+	element.dispatchEvent(
+		new ContextEvent(GraphScopeContext, element, (scope) => {
+			provided = scope;
+		}),
+	);
+	return provided;
 }

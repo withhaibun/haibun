@@ -18,7 +18,8 @@ import { getRels, instrumentationTypes } from "../../controllers/catalog-control
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
-import { MAIN_GRAPH_SCOPE, ShuGraphFilter } from "./shu-graph-filter.js";
+import { ShuGraphFilter } from "./shu-graph-filter.js";
+import { consumeGraphScope, heldGraphScope, type TGraphScope } from "../controllers/graph-scope.js";
 import "./scene.js";
 import type { ShuGraphScene, GraphSceneModel } from "./scene.js";
 import { accessKeysOf, effectiveHiddenTypes, filterQuadsByAccess, parseRecencyPreset, RECENCY_ALL, type TRecencyFilter } from "../derivations/graph-filter.js";
@@ -96,23 +97,21 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	private recencyFilter: TRecencyFilter = { preset: RECENCY_ALL, scope: ACCESS_SCOPE.both };
 	private activeAccessKeys: ReadonlySet<string> | null = null;
 
-	/** The persistence scope of this view's filter choices: the main graph's shared store by default; a scoped host
-	 *  (a class browser) overrides with its own name and sets the same value as `data-persist-scope` on its filter. */
-	protected get filterPersistScope(): string {
-		return MAIN_GRAPH_SCOPE;
-	}
+	/** The graph scope the host above it provides. */
+	readonly #scope = consumeGraphScope(this);
 
-	/** The view's snapshot scope: "" (the shared main-graph snapshot) by default. A view with its own scope fetches and
-	 *  holds an independent snapshot: its refetches (chip toggles, per-type limit) never replace another scope's data,
-	 *  and another view's never replace its. Live SSE observations extend every scope. */
-	protected get snapshotScope(): string {
-		return "";
+	/** The view's graph scope: the store its filter choices persist under, and the snapshot it reads, as the host above it provides
+	 *  them, else the main graph's. A view with its own snapshot fetches and holds it apart: its refetches (chip toggles, per-type
+	 *  limit) never replace another scope's data, and another view's never replace its. Live SSE observations extend every scope.
+	 *  A view that provides a scope to its children states its own, since a provider ignores a request from its own host. */
+	protected graphScope(): TGraphScope {
+		return heldGraphScope(this.#scope);
 	}
 
 	// The shared fields, typed by the constraint: every subclass schema includes clusteredGraphStateShape.
 	/** The view's data: its scope's snapshot, a record's neighbourhood, and the count of the reads it started and settled.
 	 *  A subclass states its scope as a constant through its getter, which the initialiser reads. */
-	protected readonly data = new GraphDataController(this.snapshotScope);
+	protected readonly data = new GraphDataController(() => this.graphScope().snapshot);
 
 	protected get cgState(): TClusteredGraphState {
 		return this.state;
@@ -268,9 +267,9 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		}) as EventListener);
 
 		// One persistence source for the overrides + limit across every clustered view: the embedded <shu-graph-filter>,
-		// read per the view's declared scope (filterPersistScope) so a scoped host (a class browser, an embedded graph) never
+		// read per the view's graph scope (graphScope) so a scoped host (a class browser, an embedded graph) never
 		// shares the main graph's choices. hiddenGraphs is computed (defaults + overrides) as the data arrives.
-		const initial = ShuGraphFilter.getPersistedFilter(this.filterPersistScope);
+		const initial = ShuGraphFilter.getPersistedFilter(this.graphScope().persist);
 		this.filterOverrides = initial.overrides;
 		this.recencyFilter = initial.recency;
 		this.setGraphState({ hiddenPredicates: initial.hiddenPredicates });
@@ -387,7 +386,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 
 	/** Draw the scope's current snapshot, with the `extra` fields a caller sets beside it. */
 	protected syncFromSnapshot(extra?: Partial<TClusteredGraphState>): void {
-		const snap = currentSnapshot(this.snapshotScope);
+		const snap = currentSnapshot(this.graphScope().snapshot);
 		for (const c of snap.clusters) this.knownClusters.set(c.type, c);
 		// Recompute hiddenGraphs on every live SSE batch so a graph that FIRST appears mid-run (e.g. a new observation/*
 		// type from a web interaction) is classified the moment it streams in, not left visible until the next refetch.

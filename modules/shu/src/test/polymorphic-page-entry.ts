@@ -7,7 +7,8 @@
 import { declaringSteps, setupShuTest, stepsShown } from "./setup.js";
 import { GRAPH_READ_STEPS, catalogOf, domainsOf } from "./catalog-fixture.js";
 import { getAvailableSteps } from "../page/controllers/registry-controller.js";
-import { DISPATCHED_KEY, POLYMORPHIC_ROUTE } from "./polymorphic-routes.js";
+import { DISPATCHED_KEY, EMBEDDED_SCOPE, POLYMORPHIC_ROUTE } from "./polymorphic-routes.js";
+import { persistingUnder, provideGraphScope } from "../page/graph/controllers/graph-scope.js";
 
 /** The types the test's quads name (`quadsNamed`), each titled by its name. */
 const SPEC = { types: ["Email"], rels: { Email: { name: "name" } } };
@@ -38,7 +39,7 @@ const box = document.getElementById("box") as HTMLElement;
 const view = document.createElement("shu-polymorphic-graph-view");
 if (box.hasAttribute("data-external")) {
 	view.setAttribute("data-external", "");
-	view.setAttribute("data-persist-scope", box.getAttribute("data-persist-scope") ?? "");
+	provideGraphScope(box, persistingUnder(EMBEDDED_SCOPE));
 }
 view.style.cssText = "display:block;width:100%;height:100%";
 box.append(view);
