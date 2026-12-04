@@ -6,10 +6,10 @@
 			"actuality": {
 				"text": "mcp-server",
 				"status": "passed",
-				"tookMs": 900,
+				"tookMs": 1300,
 				"digest": {
 					"mcp-server": "daf6e204f7b8ff4106d4ebb9f642c90c190a1fff0872c55a4a1cf67722333692",
-					"modules/core/src": "8380dceb5d30bb6123517f861fab0bced60ee190d303f84f08ca6d1a6e5372d0",
+					"modules/core/src": "a32a952e8cd02aeab3c8b37844fd0ada00eef36beb756f45ddae271ec47cc6b2",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
@@ -22,7 +22,7 @@
 				"/features/mcp-client.feature.ts": {
 					"text": "The MCP server responds to an MCP client",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 1200,
 					"digest": {
 						"source": "b66c66b94c6d55b3907f66e6b6edec2cd47b63ee"
 					},
