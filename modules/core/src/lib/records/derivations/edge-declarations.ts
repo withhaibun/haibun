@@ -28,6 +28,8 @@ export type TEdgeDeclaration = {
 	readonly functional: boolean;
 	/** Whether the record's level may not be broader than the target's. */
 	readonly boundsLevel: boolean;
+	/** Whether only the principal the edge reaches may remove the record. */
+	readonly recallBy: boolean;
 	readonly observesActuality: boolean;
 };
 
@@ -55,10 +57,12 @@ export type TPartDeclaration = {
 /** Returns the edge declarations of a topology's edges, as a write reads them. A range of `Resource`, the root type, reaches a
  *  record of any type, which each target states. */
 export function edgeDeclarationsOf(
-	edges: Readonly<Record<string, { range: string | string[]; owns?: true; reference?: boolean; functional?: true; boundsLevel?: true; observesActuality?: true }>> | undefined,
+	edges:
+		| Readonly<Record<string, { range: string | string[]; owns?: true; reference?: boolean; functional?: true; boundsLevel?: true; recallBy?: true; observesActuality?: true }>>
+		| undefined,
 ): Record<string, TEdgeDeclaration> {
 	return Object.fromEntries(
-		Object.entries(edges === undefined ? {} : edges).map(([key, { range, owns, reference, functional, boundsLevel, observesActuality }]) => [
+		Object.entries(edges === undefined ? {} : edges).map(([key, { range, owns, reference, functional, boundsLevel, recallBy, observesActuality }]) => [
 			key,
 			{
 				ranges: [range].flat().includes(RESOURCE_LABEL) ? [] : [range].flat(),
@@ -66,6 +70,7 @@ export function edgeDeclarationsOf(
 				reference: reference === true,
 				functional: functional === true,
 				boundsLevel: boundsLevel === true,
+				recallBy: recallBy === true,
 				observesActuality: observesActuality === true,
 			},
 		]),

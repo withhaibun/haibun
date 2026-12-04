@@ -72,8 +72,8 @@ export const taggingDomainDefinition: TDomainDefinition = declareDomain({
 			// The tagged record, or a passage of it; a tagging isn't read more widely than what it tags.
 			[LinkRelations.TARGET.rel]: { rel: LinkRelations.TARGET.rel, range: RESOURCE_LABEL, functional: true, boundsLevel: true },
 			[LinkRelations.HAS_BODY.rel]: { rel: LinkRelations.HAS_BODY.rel, range: CONCEPT_LABEL, functional: true },
-			// Who tagged: a principal or an agent, whose record the store may not hold.
-			[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: RESOURCE_LABEL, reference: true, functional: true },
+			// Who tagged: a principal or an agent, whose record the store may not hold, and who alone removes the tagging.
+			[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: RESOURCE_LABEL, reference: true, functional: true, recallBy: true },
 		},
 	},
 });

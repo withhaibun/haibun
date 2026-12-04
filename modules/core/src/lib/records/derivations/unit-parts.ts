@@ -58,7 +58,7 @@ export const UNDECLARED_ID_FIELD = "id";
 
 /** The declaration of a vocabulary edge, which any type holds where a node states its targets as references: it reaches a record of
  *  the type each reference names, which the store may not hold. */
-const VOCABULARY_EDGE: TEdgeDeclaration = { ranges: [], owns: false, reference: true, functional: false, boundsLevel: false, observesActuality: false };
+const VOCABULARY_EDGE: TEdgeDeclaration = { ranges: [], owns: false, reference: true, functional: false, boundsLevel: false, recallBy: false, observesActuality: false };
 
 /** Returns the id an `@id` names: the id of the record IRI it states, or the id it states where it isn't a record IRI. */
 const namedId = (iri: unknown): unknown => recordOfIri(iri)?.id ?? iri;

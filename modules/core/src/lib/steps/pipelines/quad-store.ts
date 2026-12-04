@@ -8,6 +8,8 @@
  * store with a query engine behind it reads the same records from an index, and actuality too large to hold in memory
  * reads its records through such a store.
  */
+import { actingFor } from "../../domains/capability-context.js";
+import { recallRefusal } from "../../records/derivations/recall.js";
 import { levelBoundBreach, levelBreachRefusal } from "../../records/derivations/level-bounds.js";
 import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
@@ -487,6 +489,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const { label, id, edge } = removal;
 		this.refuseDerived(label);
 		this.observer?.wrote(label, id);
+		if (edge === undefined) await this.assertRecallable({ label, id });
 		const backing = this.storeFor(label);
 		if (backing) return await backing.remove(removal);
 		const held = [...this.quads.ofSubject(label, id)];
@@ -503,6 +506,17 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		this.assertWritesInAudience(this.ownedClosure({ label, id }));
 		if (audience !== undefined) this.assertHoldersInAudience({ label, id }, audience);
 		await this.removeOwning({ label, id });
+	}
+
+	/** Refuses the removal of a record its type attributes through an edge declared `recallBy`, for a caller other than the principal
+	 *  the edge reaches or the instance acting as itself. */
+	private async assertRecallable(name: TRecordName): Promise<void> {
+		const declaration = this.partDeclaration(name.label);
+		const rels = declaration === undefined ? [] : Object.entries(declaration.edges).flatMap(([rel, { recallBy }]) => (recallBy ? [rel] : []));
+		if (rels.length === 0) return;
+		const attributed = (await Promise.all(rels.map((rel) => this.query({ subject: name.id, predicate: rel, namedGraph: name.label })))).flat().map(({ object }) => String(object));
+		const refusal = recallRefusal(name, attributed, actingFor());
+		if (refusal !== undefined) throw new Error(refusal);
 	}
 
 	/** Returns `name` and each record of this store's own layer that it owns, transitively. */
