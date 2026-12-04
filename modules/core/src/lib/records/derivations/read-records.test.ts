@@ -3,22 +3,59 @@ import { cardPageRefusal, offeredLinksOf, readFromRecords, REACHED_EDGES_REFUSAL
 import { declaredTypes } from "../../test/declared-types.js";
 import { GraphQuerySchema, MAX_REACHED_EDGES } from "../../steps/domains/quad-types.js";
 import { MAX_CARD_PAGE_ROWS } from "../../steps/domains/card-projection.js";
+import { CALL_INVOKE, OfferedCallSchema } from "../../domains/index-view.js";
+import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
+import * as z from "zod";
+
+const OfferedCallsSchema = z.record(z.string(), OfferedCallSchema);
 
 const CALLS = {
 	approve: { method: "Stepper-approve", param: "request", summary: "Approve this request" },
 	deliver: { method: "Stepper-deliver", params: ["activity", "inbox"], summary: "Deliver again" },
+	remove: { method: "Stepper-delete", params: [], values: { label: "Like" }, summary: "Remove a like" },
 };
+/** The calls of library waypoints a record offers: a like the record fills, an emoji's reaction whose emoji a reader fills, and the
+ *  recall of a tagging, whose tagging a reader fills and whose time the press states. */
+const WAYPOINT_CALLS = {
+	like: { waypoint: "like {label} {id}", record: { label: "label", id: "id" }, summary: "Like this" },
+	react: { waypoint: "react {emoji} to {label} {id}", record: { label: "label", id: "id" }, summary: "React", invoke: CALL_INVOKE.inline },
+	recall: { waypoint: "recall tagging {id} at {at}", pressedAt: "at", summary: "Recall a tagging" },
+};
+const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
 
 describe("offeredLinksOf", () => {
-	it("offers a call that takes the record by its id, and a call whose params the record's fields hold", () => {
-		expect(offeredLinksOf(CALLS, "req-1", { activity: "a-1", inbox: "https://example.org/inbox" })).toEqual({
+	it("offers a call that takes the record by its id, a call whose params the record's fields hold, and a call's fixed values", () => {
+		expect(offeredLinksOf(CALLS, "Request", "req-1", { activity: "a-1", inbox: "https://example.org/inbox" })).toEqual({
 			approve: { method: "Stepper-approve", params: { request: { id: "req-1" } }, summary: "Approve this request" },
 			deliver: { method: "Stepper-deliver", params: { activity: "a-1", inbox: "https://example.org/inbox" }, summary: "Deliver again" },
+			remove: { method: "Stepper-delete", params: { label: "Like" }, summary: "Remove a like" },
 		});
 	});
 
 	it("doesn't offer a call whose params the record doesn't all hold", () => {
-		expect(Object.keys(offeredLinksOf(CALLS, "req-1", { activity: "a-1" }))).toEqual(["approve"]);
+		expect(Object.keys(offeredLinksOf(CALLS, "Request", "req-1", { activity: "a-1" }))).toEqual(["approve", "remove"]);
+	});
+
+	it("offers a waypoint's call through ensure, with the record's type and id in the head's placeholders, and the ones a page fills", () => {
+		expect(offeredLinksOf(OfferedCallsSchema.parse(WAYPOINT_CALLS), "Note", "n-1", {})).toEqual({
+			like: { method: WAYPOINT_ENSURE_METHOD, params: outcome(WAYPOINT_CALLS.like.waypoint, { label: "Note", id: "n-1" }), summary: "Like this", waypointFills: {} },
+			react: {
+				method: WAYPOINT_ENSURE_METHOD,
+				params: outcome(WAYPOINT_CALLS.react.waypoint, { label: "Note", id: "n-1" }),
+				summary: "React",
+				invoke: CALL_INVOKE.inline,
+				waypointFills: { input: "emoji" },
+			},
+			recall: { method: WAYPOINT_ENSURE_METHOD, params: outcome(WAYPOINT_CALLS.recall.waypoint, {}), summary: "Recall a tagging", waypointFills: { input: "id", pressedAt: "at" } },
+		});
+	});
+
+	it("refuses a waypoint's call that names a placeholder its head doesn't, names one twice, or leaves more than one open", () => {
+		const parsed = (call: Record<string, unknown>) => OfferedCallSchema.safeParse({ summary: "s", ...call }).error?.message;
+		expect(parsed({ waypoint: "like {label} {id}", record: { label: "type", id: "id" } })).toContain(`doesn't name type`);
+		expect(parsed({ waypoint: "like {label} {id}", record: { label: "label", id: "label" } })).toContain("names one placeholder for two");
+		expect(parsed({ waypoint: "react {emoji} to {label} {id}" })).toContain("leaves emoji, label, id open");
+		expect(parsed(WAYPOINT_CALLS.recall)).toBeUndefined();
 	});
 });
 

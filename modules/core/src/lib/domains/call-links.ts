@@ -6,6 +6,11 @@ import * as z from "zod";
 import { CALL_INVOKE, CallInvokeSchema, type TCallInvoke } from "./resources.js";
 import { describedWithContract, type TContractSentences } from "../steps/domains/contract.js";
 
+/** The placeholders of a link's waypoint call (`WAYPOINT_ENSURE_METHOD`) that a page fills: the one a reader or a count fills, and the
+ *  one that takes the time of the press, in ISO 8601. */
+export const WaypointFillsSchema = z.object({ input: z.string().min(1).optional(), pressedAt: z.string().min(1).optional() }).strict();
+export type TWaypointFills = z.infer<typeof WaypointFillsSchema>;
+
 /** A call a link names: the step it runs, by method, and the parameters it takes. A view's `next` is one, and so is the
  *  link a record offers to read it. */
 export const CallLinkSchema = z.object({
@@ -17,6 +22,8 @@ export const CallLinkSchema = z.object({
 	invoke: CallInvokeSchema.optional(),
 	/** Whether a record's card shows the call first. */
 	primary: z.literal(true).optional(),
+	/** Where the link calls a waypoint, the placeholders of its call that a page fills. */
+	waypointFills: WaypointFillsSchema.optional(),
 });
 export type TCallLink = z.infer<typeof CallLinkSchema>;
 

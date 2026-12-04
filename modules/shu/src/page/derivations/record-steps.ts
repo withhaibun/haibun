@@ -7,6 +7,7 @@ import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import type { TStepList } from "../machines/registry.js";
 import { stepNamed } from "./steps.js";
 import { isRead } from "@haibun/core/lib/domains/actions.js";
+import { WAYPOINT_OUTCOME_PARAM, WaypointCallSchema, type TWaypointCall } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
 /** Returns the verb phrase of a step: its pattern with the parameter that takes the record removed, and any remaining
  *  placeholders replaced with an ellipsis. Redundant leading type nouns matching `typeLabel` are removed. */
@@ -49,29 +50,84 @@ export const UNDECLARED_STEP = "the page doesn't hold this step's declaration";
 export const openParamsOf = (step: { paramDomains: Readonly<Record<string, string>> }, bound: Readonly<Record<string, unknown>>): string[] =>
 	Object.keys(step.paramDomains).filter((param) => !(param in bound));
 
-/** Returns the one input of `step` that `bound` leaves open, as a call filled in place fills it. Throws, naming `call`, where `bound`
- *  leaves another number of inputs open. */
-export function oneOpenParam(step: { paramDomains: Readonly<Record<string, string>> }, bound: Readonly<Record<string, unknown>>, call: string): string {
-	const open = openParamsOf(step, bound);
+/** A link a page follows to a step: its params, and the placeholders of its waypoint call a page fills, where it calls a waypoint. */
+type TFollowed = Pick<TCallLink, "params" | "waypointFills">;
+/** A step a link follows, by the inputs it declares. */
+type TFollowedStep = { paramDomains: Readonly<Record<string, string>> };
+
+/** Returns the waypoint call a link's params state under the `ensure` step's outcome. Throws, naming `call`, where they don't state one. */
+function waypointCallOf(link: TFollowed, call: string): TWaypointCall {
+	const parsed = WaypointCallSchema.safeParse(link.params?.[WAYPOINT_OUTCOME_PARAM]);
+	if (!parsed.success) throw new Error(`${call} fills a waypoint's call, and its link doesn't state the call under ${WAYPOINT_OUTCOME_PARAM}`);
+	return parsed.data;
+}
+
+/** Returns the inputs a reader or a count fills of the call `link` names to `step`: a waypoint call's open placeholder, or the inputs
+ *  of `step` the link's params don't fill. A waypoint call's time of the press isn't one, since the page states it. */
+export function openInputsOf(step: TFollowedStep, link: TFollowed): string[] {
+	const fills = link.waypointFills;
+	if (fills !== undefined) return fills.input === undefined ? [] : [fills.input];
+	return openParamsOf(step, link.params === undefined ? {} : link.params);
+}
+
+/** Returns the params of the call `link` names with the inputs `filled` states, and a waypoint call's time of the press taking
+ *  `pressed` in ISO 8601. A waypoint call takes them among its placeholders' values. */
+export function pressedParams(link: TFollowed, filled: Readonly<Record<string, string>>, pressed: Date, call: string): Record<string, unknown> {
+	const bound = link.params === undefined ? {} : link.params;
+	const fills = link.waypointFills;
+	if (fills === undefined) return { ...bound, ...filled };
+	const waypoint = waypointCallOf(link, call);
+	const at = fills.pressedAt === undefined ? {} : { [fills.pressedAt]: pressed.toISOString() };
+	return { ...bound, [WAYPOINT_OUTCOME_PARAM]: { waypoint: waypoint.waypoint, params: { ...waypoint.params, ...filled, ...at } } };
+}
+
+/**
+ * Returns the params of the call `link` names to `step`, pressed at `pressed`, with its one open input taking `value` (`pressedParams`).
+ * Throws, naming `call`, where `value` is stated and the call doesn't leave one input open, or `value` is absent and the call leaves an
+ * input open, since a press fills only the value it holds.
+ */
+export function filledCall(step: TFollowedStep, link: TFollowed, value: string | undefined, pressed: Date, call: string): Record<string, unknown> {
+	const open = openInputsOf(step, link);
+	const [input] = open;
+	const filling = value === undefined ? 0 : 1;
+	if (open.length !== filling) throw new Error(`${call} leaves ${open.length} inputs open where a press fills ${filling}`);
+	return pressedParams(link, input === undefined || value === undefined ? {} : { [input]: value }, pressed, call);
+}
+
+/** Returns the one input a reader fills in place of the call `link` names to `step`. Throws, naming `call`, where the call leaves
+ *  another number of inputs open. */
+export function oneOpenInput(step: TFollowedStep, link: TFollowed, call: string): string {
+	const open = openInputsOf(step, link);
 	const [input, ...others] = open;
 	if (input === undefined || others.length > 0) throw new Error(`${call} leaves ${open.length} inputs open where one is filled in place`);
 	return input;
 }
 
-/** Returns the link to `step` with the params `bound` fills, as a record of `label` offers it. */
-function stepLink(step: TStepList["steps"][number], bound: Record<string, unknown>, label: string, summary: string, kaname: boolean, invoke: TCallLink["invoke"]): TRecordStep {
+/** Returns the verb of the call `link` names to `step`, as a record of `label` offers it: a waypoint's head without the placeholders
+ *  the record and the press fill, or the step's pattern without the inputs the link fills. */
+function verbOf(step: TStepList["steps"][number], link: TFollowed, label: string): string {
+	const bound = link.params === undefined ? {} : link.params;
+	const fills = link.waypointFills;
+	if (fills === undefined) return stepVerb(step, Object.keys(bound), label);
+	const { waypoint, params } = waypointCallOf(link, `the waypoint call to ${step.method}`);
+	return stepVerb(waypoint, [...Object.keys(params), ...(fills.pressedAt === undefined ? [] : [fills.pressedAt])], label);
+}
+
+/** Returns the link to `step` that `link` names, as a record of `label` offers it. */
+function stepLink(step: TStepList["steps"][number], link: TFollowed, label: string, summary: string, kaname: boolean, invoke: TCallLink["invoke"]): TRecordStep {
 	const asks = isRead(step) ? STEP_ASKS.read : STEP_ASKS.act;
-	const unboundCount = openParamsOf(step, bound).length;
+	const unboundCount = openInputsOf(step, link).length;
 	return {
 		method: step.method,
-		params: bound,
-		verb: stepVerb(step, Object.keys(bound), label),
+		params: link.params === undefined ? {} : link.params,
+		verb: verbOf(step, link, label),
 		summary,
 		asks,
 		capability: step.capability,
 		...(kaname ? { kaname: true as const } : {}),
 		unboundCount,
 		invoke: invokeOf({ method: step.method, asks, unboundCount }, invoke),
+		...(link.waypointFills === undefined ? {} : { waypointFills: link.waypointFills }),
 	};
 }
 
@@ -115,9 +171,8 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 				continue;
 			}
 			seenMethods.add(step.method);
-			const bound = link.params === undefined ? {} : link.params;
 			result.push({
-				...stepLink(step, bound, label, link.summary ?? step.description, step.kaname === true, link.invoke),
+				...stepLink(step, link, label, link.summary ?? step.description, step.kaname === true, link.invoke),
 				rel,
 				...(link.primary === undefined ? {} : { primary: link.primary }),
 			});
@@ -160,7 +215,7 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 		if (Object.keys(bound).length === 0) continue;
 
 		seenMethods.add(step.method);
-		result.push(stepLink(step, bound, label, step.description, step.kaname === true && !anyRecord, undefined));
+		result.push(stepLink(step, { params: bound }, label, step.description, step.kaname === true && !anyRecord, undefined));
 	}
 
 	// A type's kaname steps lead, as the kaname contract states, then the steps the record's own links offer, then the rest.

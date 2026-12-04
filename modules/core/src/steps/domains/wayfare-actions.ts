@@ -1,5 +1,4 @@
-/** The stepper's name, with which its actions and its steps' methods begin. */
-export const WAYFARE_STEPPER = "WayfareStepper";
+import { WAYFARE_STEPPER } from "../../lib/steps/domains/waypoint-call.js";
 
 /** The actions a delegation names to let another party save a waypoint, run a saved waypoint's lines, and apply a waypoint,
  *  saved or stated, through a line that states its head. Each line of a waypoint requires its own action under the caller's

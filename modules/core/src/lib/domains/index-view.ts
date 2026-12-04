@@ -3,6 +3,7 @@
  * stepper adds these to a type another package declares through a domain augmentation.
  */
 import * as z from "zod";
+import { waypointPlaceholders } from "../steps/domains/waypoint-call.js";
 
 /** The layouts in which the index shows a type's records: rows of fields, a card for each record, or the cards threaded under the
  *  records to which they reply. */
@@ -37,24 +38,27 @@ export type TIndexView = z.infer<typeof IndexViewSchema>;
 export const ACTOR_BY_CALLER = "caller";
 
 /**
- * The records of type `fromLabel` whose `edgeRel` edges reach a record, which a card counts: grouped by the values of
- * `groupByProperty` where it names one, each group up to `MAX_TALLY_BUCKETS`. Where `actorEdgeRel` names the edge that attributes a
- * record to its actor, the tally states the caller's own record, by the actor `actorBy` resolves from the verified caller. `actLink`
- * and `undoLink` name the type's links that add and remove the caller's record: the act's open input takes `actValue`, or the group's
- * value where the tally groups, and the undo's open input takes the caller's own record.
+ * The records of type `fromLabel` whose `edgeRel` edges reach a record, which a card counts: grouped where `groupBy` names a property
+ * of `fromLabel`, by its values, or a functional edge of it, by the id of the record the edge reaches, each group up to
+ * `MAX_TALLY_BUCKETS`. Where `actorEdgeRel` names the edge that attributes a record to its actor, the tally states the caller's own
+ * record, by the actor `actorBy` resolves from the verified caller. `actLink` and `undoLink` name the type's links that add and remove
+ * the caller's record: the act's open input takes `actValue`, or the group's value where the tally groups, and the undo's open input
+ * takes the caller's own record. `assertTallies` holds each link to the input it takes.
  */
 export const IncomingTallySchema = /* @__PURE__ */ z
 	.object({
 		id: z.string().min(1),
 		fromLabel: z.string().min(1),
 		edgeRel: z.string().min(1),
-		groupByProperty: z.string().min(1).optional(),
+		// U-DECISION: a tally groups by a property or by a functional edge's target, so a Tagging groups by its concept (`hasBody`),
+		// which the store holds as an edge.
+		groupBy: z.string().min(1).optional(),
 		actorEdgeRel: z.string().min(1).optional(),
 		actorBy: z.string().min(1).optional(),
 		label: z.string().min(1),
 		glyph: z.string().min(1).max(4).optional(),
 		actLink: z.string().min(1).optional(),
-		/** The value the act link's open input takes, as a like's kind; a grouped tally's act takes its group's value. */
+		/** The value the act link's open input takes, as a like's kind, where the act takes one; a grouped tally's act takes its group's value. */
 		actValue: z.string().min(1).optional(),
 		undoLink: z.string().min(1).optional(),
 	})
@@ -67,8 +71,8 @@ export const IncomingTallySchema = /* @__PURE__ */ z
 		message: "a tally that names actorBy names the edge to its records' actor in actorEdgeRel",
 		path: ["actorEdgeRel"],
 	})
-	.refine((tally) => tally.actLink === undefined || tally.actValue !== undefined || tally.groupByProperty !== undefined, {
-		message: "a tally that names actLink states the value its act sends in actValue, or groups by the value its act sends",
+	.refine((tally) => tally.actValue === undefined || tally.groupBy === undefined, {
+		message: "a grouped tally's act sends its group's value, so the tally doesn't state actValue",
 		path: ["actValue"],
 	});
 export type TIncomingTally = z.infer<typeof IncomingTallySchema>;
@@ -89,11 +93,63 @@ export type TCallInvoke = z.infer<typeof CallInvokeSchema>;
 /** What an offered call states beside its step: how a page runs it, and whether a record's card shows it first. */
 const CallPresentationFields = { invoke: CallInvokeSchema.optional(), primary: z.literal(true).optional() };
 
+/** The parameters a call states with fixed values beside the ones the record fills, such as the type a typed delete takes. */
+// U-DECISION: a call fixes a parameter the record doesn't hold, so a typed delete of the caller's own Like states its type, and a
+// count's undo fills the id.
+const FixedValuesSchema = z.record(z.string(), z.string()).readonly().optional();
+
+/** The placeholders of a waypoint's head that take the record's type and its id, where the head names the record that offers the call. */
+const WaypointRecordSchema = z.object({ label: z.string().min(1).optional(), id: z.string().min(1).optional() }).strict();
+
+/** Returns why a waypoint's call is refused: it names a placeholder its head doesn't, names one placeholder twice, or leaves more than
+ *  one placeholder open, where a page fills one input. */
+function waypointOfferRefusals(call: { waypoint: string; record?: { label?: string; id?: string }; pressedAt?: string }): string[] {
+	const slots = waypointPlaceholders(call.waypoint);
+	const named = [call.record?.label, call.record?.id, call.pressedAt].filter((name): name is string => name !== undefined);
+	const unheld = named.filter((name) => !slots.includes(name));
+	const open = slots.filter((name) => !named.includes(name));
+	return [
+		...(unheld.length > 0 ? [`the waypoint "${call.waypoint}" doesn't name ${unheld.join(", ")}; name its placeholders ${slots.join(", ")}`] : []),
+		...(new Set(named).size < named.length ? [`the call of "${call.waypoint}" names one placeholder for two of the record, its id and the press's time`] : []),
+		...(open.length > 1 ? [`the call of "${call.waypoint}" leaves ${open.join(", ")} open, where a page fills one input; name the others in record or pressedAt`] : []),
+	];
+}
+
+/** A call of a library waypoint (`WAYPOINT_ENSURE_METHOD`): its head, the head's placeholders that take the record, and the placeholder
+ *  that takes the time of the press. The head's one other placeholder, where it names one, is the call's open input. */
+// U-DECISION: a waypoint's call names the head's placeholders that take the record, rather than reading `{label}` and `{id}` by their
+// names, since the recall's `{id}` names the caller's tagging, which the count's undo fills.
+const WaypointOfferSchema = z
+	.object({
+		waypoint: z.string().min(1),
+		record: WaypointRecordSchema.optional(),
+		pressedAt: z.string().min(1).optional(),
+		summary: z.string(),
+		changedBy: ChangedBySchema,
+		...CallPresentationFields,
+	})
+	.strict()
+	.superRefine((call, ctx) => {
+		for (const message of waypointOfferRefusals(call)) ctx.addIssue({ code: "custom", message });
+	});
+export type TWaypointOffer = z.infer<typeof WaypointOfferSchema>;
+
 export const OfferedCallSchema = z.union([
 	z.object({ method: z.string(), param: z.string(), summary: z.string(), changedBy: ChangedBySchema, ...CallPresentationFields }).strict(),
-	z.object({ method: z.string(), params: z.array(z.string()).readonly(), summary: z.string(), changedBy: ChangedBySchema, ...CallPresentationFields }).strict(),
+	z
+		.object({ method: z.string(), params: z.array(z.string()).readonly(), values: FixedValuesSchema, summary: z.string(), changedBy: ChangedBySchema, ...CallPresentationFields })
+		.strict(),
+	WaypointOfferSchema,
 ]);
 export type TOfferedCall = z.infer<typeof OfferedCallSchema>;
+
+/** Whether the offered call `call` calls a library waypoint, rather than a step by its method. */
+export const isWaypointOffer = (call: TOfferedCall): call is TWaypointOffer => "waypoint" in call;
+
+/** Returns the open input of the waypoint call `call`: the head's placeholder that doesn't take the record or the time of the press,
+ *  or undefined where the record and the press fill every placeholder. */
+export const waypointInputOf = (call: TWaypointOffer): string | undefined =>
+	waypointPlaceholders(call.waypoint).find((name) => name !== call.record?.label && name !== call.record?.id && name !== call.pressedAt);
 
 /** What a stepper adds to a type another package declares (`IStepperConcerns.augment`): the type's links, its tallies, and how its
  *  index shows it. Each is merged into the type's topology as actuality registers its domains. */

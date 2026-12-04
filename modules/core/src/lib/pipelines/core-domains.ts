@@ -76,14 +76,12 @@ import { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema 
 import { findFeatureStepsFromStatement } from "../actuality/pipelines/resolver.js";
 import { lineOfCall } from "../steps/derivations/named-vars.js";
 import { waypointCallLine } from "../steps/derivations/waypoint-head.js";
+import { WaypointCallSchema } from "../steps/domains/waypoint-call.js";
 import { declareDomain } from "../domains/declared-at.js";
 
 const statementSchema = z.string({ error: "statement label is required" }).min(1, "statement cannot be empty");
 /** A statement as a call states it: its step's method and the step's parameters. */
 const StatementCallSchema = z.object({ method: z.string().min(1), params: z.record(z.string(), z.unknown()) }).strict();
-/** A statement as a call of a waypoint states it: the waypoint's head and a value for each of its placeholders, which the instance
- *  quotes into the line, so a card's link to a library waypoint doesn't write the line itself. */
-const WaypointCallSchema = z.object({ waypoint: z.string().min(1), params: z.record(z.string(), z.string()) }).strict();
 
 /** The line of a call: its step's pattern with its parameters, each statement a parameter states as a call read as that call's
  *  line, so a call nests the calls of a statement's steps. Refuses a method actuality doesn't register. */

@@ -85,10 +85,11 @@ export { newStoreChain } from "./own-layer-store.js";
 /** Returns a record a read returns with the links of the calls its type offers, under `_links`, as a store that writes records
  *  attaches them. A reference, which doesn't hold the record's id field, doesn't offer a call. */
 function withOfferedLinks(vertex: Record<string, unknown>, declarations: TReadDeclarations): Record<string, unknown> {
-	const declaration = declarations.of(String(vertex[NODE_KEY.type]));
+	const label = String(vertex[NODE_KEY.type]);
+	const declaration = declarations.of(label);
 	const id = declaration === undefined ? undefined : vertex[declaration.id];
 	if (declaration?.links === undefined || id === undefined) return vertex;
-	const links = offeredLinksOf(declaration.links, id, vertex);
+	const links = offeredLinksOf(declaration.links, label, id, vertex);
 	return Object.keys(links).length === 0 ? vertex : { ...vertex, [HYPERMEDIA.LINKS]: links };
 }
 

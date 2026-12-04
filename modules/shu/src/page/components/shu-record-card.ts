@@ -1,7 +1,8 @@
 /**
  * <shu-record-card>: a record as the index shows it in a card or a thread, compactly: a line of who made it, where it is posted (titled
  * by the field that states it), its access and its time, then its headline with its body's excerpt beside it or a summary of its
- * fields, and the counts of the records that reach it. In a thread it states
+ * fields, and the counts of the records that reach it (`<shu-record-counts>`), which read the record's links through `RecordContext`, the
+ * record the card provides. In a thread it states
  * the records it threads under past its parent, and the control that collapses its replies. The slots come from `cardModel`, so the
  * card doesn't hold a rule of its own for any type.
  *
@@ -14,31 +15,27 @@
  */
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
-import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { originLink, recordRef } from "./shu-ref.js";
 import { accessLevelTpl } from "./shu-access-level.js";
 import { formatInstant, readerZone } from "../derivations/time-format.js";
-import type { TCardCount, TCardModel, TCardRef } from "../derivations/card-model.js";
-import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import { findStep } from "../controllers/registry-controller.js";
-import { oneOpenParam } from "../derivations/record-steps.js";
-import { pageMay } from "../controllers/authority-controller.js";
+import type { TCardModel, TCardRef } from "../derivations/card-model.js";
 import "./shu-record-steps.js";
-import "./shu-refusal.js";
+import "./shu-record-counts.js";
 import type { TParentEdge, TThreadRow } from "../derivations/spanning-forest.js";
-import { StepCallController } from "../controllers/step-call-controller.js";
+import { provideRecord } from "../controllers/record-context.js";
 
 /** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
 export const BRANCH_TOGGLE = "branch-toggle";
 
 /** The elements inside a card that follow their own target, so a press on one doesn't select the card's record. */
-const OWN_TARGETS = "a, button, input, textarea, select, summary, label, form, shu-ref, shu-record-steps, shu-step-caller";
+const OWN_TARGETS = "a, button, input, textarea, select, summary, label, form, shu-ref, shu-record-steps, shu-step-caller, shu-record-counts";
 
 /** A record's place in a thread, as its card shows it. */
 export type TCardPlace = Pick<
@@ -52,33 +49,6 @@ function slotTpl(slot: TCardRef | { text: string; origin?: string }): TemplateRe
 	if (slot.origin !== undefined && slot.text.startsWith(slot.origin))
 		return html`<a href=${slot.text} target="_blank" rel="noopener" @click=${(e: Event) => e.stopPropagation()}>${slot.text.replace(/^https?:\/\//, "")}</a>`;
 	return html`<span>${slot.text}</span>`;
-}
-
-/** The class of a count, marked held where the caller holds a record it counts. */
-const countClass = (held: boolean): string => (held ? "count held" : "count");
-
-/** Returns a count of a card, marked where the caller holds a record it counts. */
-const countTpl = (text: string, mine: boolean, testid: string): TemplateResult => html`<span class=${countClass(mine)} data-testid=${testid}>${text}</span>`;
-
-/** What a press on a count does: the call that removes the caller's record of it where the caller holds one, else the call that adds
- *  one, each with its one open input filled, and the action the call requires. */
-type TToggle = { method: string; params: Record<string, unknown>; capability: string };
-
-/** Returns the call a press on a count makes with `link`, its one open input taking `value`. Throws where the step leaves more than one
- *  input open, since a press doesn't fill another. */
-function toggleOf(link: TCallLink, value: string): TToggle {
-	const step = findStep(link.method);
-	if (step === undefined) throw new Error(`a card's count calls ${link.method}, which the page's steps don't hold`);
-	const bound = link.params === undefined ? {} : link.params;
-	const input = oneOpenParam(step, bound, `a card's count calls ${link.method}, which`);
-	return { method: link.method, params: { ...bound, [input]: value }, capability: step.capability };
-}
-
-/** Returns what a press on a count does: undo the caller's record `mineId` where it holds one and the count offers its undo, else add
- *  one with `value`, where the count offers its act. */
-function toggleFor(count: TCardCount, mineId: string | undefined, value: string | undefined): TToggle | undefined {
-	if (mineId !== undefined) return count.undo === undefined ? undefined : toggleOf(count.undo, mineId);
-	return count.act === undefined || value === undefined ? undefined : toggleOf(count.act.link, value);
 }
 
 /** Returns a record a thread edge reaches, as a link to it. */
@@ -123,7 +93,6 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			.card-footer button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
 			.card-footer button:hover { color: var(--shu-fg); text-decoration: underline; }
 			.card-footer shu-record-steps { flex-basis: 100%; }
-			.count.held { color: var(--shu-accent); font-weight: 600; }
 			.depth { color: var(--shu-fg-faded); }
 			.thread { display: flex; }
 			.rail { inline-size: var(--shu-space-5); flex: none; }
@@ -139,8 +108,18 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	/** The record's place in a thread, where the card shows a thread. */
 	@property({ attribute: false }) accessor place: TCardPlace | undefined = undefined;
 
+	/** The record the card shows, which its counts read. */
+	readonly #record = provideRecord(this);
+
 	constructor() {
 		super(EmptyStateSchema);
+	}
+
+	protected override willUpdate(changed: PropertyValues): void {
+		super.willUpdate(changed);
+		if (!changed.has("model")) return;
+		const model = this.model;
+		this.#record.setValue(model === undefined ? undefined : { address: model.address, links: model.links });
 	}
 
 	#onPress = (e: MouseEvent): void => {
@@ -246,30 +225,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		// A card that isn't selected shows the counts that hold a record; a selected card offers each count that takes a reader's record.
 		const held = this.selected ? model.counts : model.counts.filter((count) => count.total > 0);
 		const shown = place === undefined ? held : held.filter((count) => !count.threads);
-		// A selected card's counts are controls: a press adds the caller's record of the count, or removes it where the caller holds one.
-		const shownCount = (count: TCardCount, text: string, mineId: string | undefined, value: string | undefined, id: string) => {
-			const toggle = this.selected ? toggleFor(count, mineId, value) : undefined;
-			if (toggle === undefined) return countTpl(text, mineId !== undefined, id);
-			const allowed = pageMay(toggle.capability);
-			return html`<button
-				type="button"
-				class=${countClass(mineId !== undefined)}
-				data-testid=${id}
-				aria-pressed=${String(mineId !== undefined)}
-				${controlState(ARIA_PARTS.busy, this.#call.calling)}
-				?disabled=${this.#call.calling}
-				title=${allowed ? (mineId === undefined ? count.label : `Undo ${count.label}`) : `requires ${toggle.capability}`}
-				@click=${() => void this.#toggle(toggle)}
-			>${allowed ? nothing : html`<span aria-hidden="true">🔒</span>`}${text}</button>`;
-		};
-		const counts = shown.flatMap((count) =>
-			count.buckets === undefined
-				? [shownCount(count, `${count.glyph === undefined ? count.label : count.glyph} ${count.total}`, count.mineId, count.act?.value, cardCountTestId(count.id))]
-				: [
-						...count.buckets.map((bucket) => shownCount(count, `${bucket.key} ${bucket.count}`, bucket.mineId, bucket.key, cardCountTestId(count.id, bucket.key))),
-						...(count.saturated ? [countTpl(`+ ${count.label}`, false, cardCountTestId(count.id))] : []),
-					],
-		);
+		const counts = shown.length === 0 ? nothing : html`<shu-record-counts .counts=${shown} ?selected=${this.selected}></shu-record-counts>`;
 		const branch =
 			place === undefined || !place.hasChildren
 				? nothing
@@ -281,23 +237,8 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const steps = this.selected
 			? html`<shu-record-steps compact label=${model.address.persistedAs} record-id=${model.address.id} .links=${model.links}></shu-record-steps>`
 			: nothing;
-		const refusal = this.#call.refusal;
-		const refused = refusal === undefined ? nothing : html`<shu-refusal data-testid=${SHU_TEST_IDS.CARD.REFUSAL} .refusal=${refusal}></shu-refusal>`;
-		if (counts.length === 0 && branch === nothing && deeper === nothing && steps === nothing && refused === nothing) return nothing;
-		return html`<footer class="card-footer">${counts}${deeper}${branch}${steps}${refused}</footer>`;
-	}
-
-	/** The call a press on a count makes: under way, which disables the counts so a press doesn't make it twice, returned, or refused,
-	 *  which the card shows until the next press. */
-	readonly #call = new StepCallController(this);
-
-	/** Makes the call a press on a count makes, and states its success, after which the index reads its records again, or shows why
-	 *  the call was refused. */
-	async #toggle({ method, params }: TToggle): Promise<void> {
-		if (this.#call.calling) return;
-		await this.#call.call(method, params);
-		const returned = this.#call.returned;
-		if (returned !== undefined) this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: returned.result }));
+		if (counts === nothing && branch === nothing && deeper === nothing && steps === nothing) return nothing;
+		return html`<footer class="card-footer">${counts}${deeper}${branch}${steps}</footer>`;
 	}
 }
 

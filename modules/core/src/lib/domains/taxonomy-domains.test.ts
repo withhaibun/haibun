@@ -53,6 +53,21 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 		expect(await store.query({ subject: tagged, namedGraph: TAGGING_LABEL }), "the tagger's removal removes it").toEqual([]);
 	});
 
+	it("refuses a recall that states its time as text other than an ISO 8601 date and time", async () => {
+		const store = storeOfTags();
+		const note = await inTestStep("0.1", async () => {
+			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.public });
+			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, accessLevel: Access.opened, body: "the tagged note" });
+		});
+		const tagged = await as(TAGGER, () => store.create(tagging(note, Access.private)));
+		const removal = { label: TAGGING_LABEL, id: tagged };
+		const recallAt = async (at: string) =>
+			as("did:example:other", async () => store.update({ "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: at }, await store.versionOf(removal)));
+		await expect(recallAt('yesterday", "accessLevel": "public')).rejects.toThrow();
+		await recallAt(AT);
+		expect(await recordOf(store, TAGGING_LABEL, tagged)).toMatchObject({ invalidatedAtTime: AT });
+	});
+
 	it("attributes a tagging to the principal who writes it, and refuses one that states another principal", async () => {
 		const store = storeOfTags();
 		const note = await inTestStep("0.1", async () => {

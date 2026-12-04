@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
  * A selected card's counts are controls: a press adds the caller's record of a count where the caller doesn't hold one, and removes
- * it where the caller does, each through the record's link with its one open input filled. A count whose step the page doesn't hold
- * the action of is shown locked.
+ * it where the caller does, each through the record's link, which the card provides through RecordContext, with its one open input
+ * filled. A waypoint's call takes the value in its open placeholder, with the time of the press. A count whose step the page doesn't
+ * hold the action of is shown locked.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "./shu-record-card.js";
@@ -12,13 +13,19 @@ import { stepsShown, serveThePage, newPage, TestConduit } from "../../test/setup
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
-import { SHU_EVENT } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM, WaypointCallSchema } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
 const NOTE = "Note";
 const REACT = "Reactions-reactToNote";
 const UNDO = "Reactions-undoReaction";
-const ACTION = { react: "Reactions:react", undo: "Reactions:undo" };
+const ACTION = { react: "Reactions:react", undo: "Reactions:undo", ensure: "WayfareStepper:ensure" };
+/** The heads of the waypoints a Note's tags call: a tag, whose concept its group's value fills, and the recall of the caller's tagging. */
+const TAG = "tag {label} {id} as {concept}";
+const RECALL = "recall tagging {id} at {at}";
+/** A waypoint's call, as a link states it under the ensure step's outcome. */
+const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
 
 /** A Note's card with its likes, which the caller holds where `mine` names its like, and its emoji reactions by emoji. */
 const modelOf = (mine: string | undefined): TCardModel => ({
@@ -26,7 +33,12 @@ const modelOf = (mine: string | undefined): TCardModel => ({
 	summary: [],
 	threadParents: [],
 	threadParentsTruncated: false,
-	links: {},
+	links: {
+		react: { method: REACT, params: { note: { id: "n1" } } },
+		undo: { method: UNDO, params: {} },
+		tag: { method: WAYPOINT_ENSURE_METHOD, params: outcome(TAG, { label: NOTE, id: "n1" }), waypointFills: { input: "concept" } },
+		recallTag: { method: WAYPOINT_ENSURE_METHOD, params: outcome(RECALL, {}), waypointFills: { input: "id", pressedAt: "at" } },
+	},
 	counts: [
 		{
 			id: "likes",
@@ -38,8 +50,23 @@ const modelOf = (mine: string | undefined): TCardModel => ({
 			mine: mine !== undefined,
 			buckets: undefined,
 			...(mine === undefined ? {} : { mineId: mine }),
-			act: { link: { method: REACT, params: { note: { id: "n1" } } }, value: "like" },
-			undo: { method: UNDO, params: {} },
+			actLink: "react",
+			actValue: "like",
+			undoLink: "undo",
+		},
+		{
+			id: "tags",
+			threads: false,
+			label: "Tags",
+			total: 2,
+			saturated: false,
+			mine: true,
+			buckets: [
+				{ key: "urgent", count: 1, mineId: "tagging-3" },
+				{ key: "later", count: 1 },
+			],
+			actLink: "tag",
+			undoLink: "recallTag",
 		},
 	],
 });
@@ -84,6 +111,15 @@ describe("a selected card's counts", () => {
 					capability: ACTION.undo,
 					paramDomains: { reaction: "text" },
 				},
+				{
+					method: WAYPOINT_ENSURE_METHOD,
+					stepperName: "WayfareStepper",
+					stepName: "ensure",
+					pattern: "ensure {outcome}",
+					description: "Ensures a waypoint.",
+					capability: ACTION.ensure,
+					paramDomains: { outcome: "statement" },
+				},
 			],
 			{ "note-ref": { description: "A reference to a Note.", persistedAs: NOTE } },
 			catalogOf({ types: [NOTE] }),
@@ -100,7 +136,16 @@ describe("a selected card's counts", () => {
 		await card.updateComplete;
 		return card;
 	}
-	const likes = (card: ShuRecordCard) => card.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${cardCountTestId("likes")}"]`);
+	/** The counts of a card, which its counts element shows. */
+	const countsOf = (card: ShuRecordCard) => card.shadowRoot?.querySelector(SHU_TAG.RECORD_COUNTS)?.shadowRoot;
+	const counted = (card: ShuRecordCard, testId: string) => countsOf(card)?.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+	const likes = (card: ShuRecordCard) => counted(card, cardCountTestId("likes"));
+	/** Waits for a press's call and the updates of the card and its counts. */
+	const settled = async (card: ShuRecordCard) => {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await card.updateComplete;
+		await card.shadowRoot?.querySelector<ShuRecordCard>(SHU_TAG.RECORD_COUNTS)?.updateComplete;
+	};
 
 	it("shows the thread branch state without text arrow glyphs", async () => {
 		const card = await mount(modelOf(undefined), false);
@@ -131,7 +176,7 @@ describe("a selected card's counts", () => {
 		const succeeded: Event[] = [];
 		card.addEventListener(SHU_EVENT.STEP_SUCCESS, (e) => succeeded.push(e));
 		likes(card)?.click();
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await settled(card);
 		expect(followed).toEqual([{ method: REACT, params: { note: { id: "n1" }, kind: "like" } }]);
 		expect(succeeded).toHaveLength(1);
 	});
@@ -142,9 +187,8 @@ describe("a selected card's counts", () => {
 		const succeeded: Event[] = [];
 		card.addEventListener(SHU_EVENT.STEP_SUCCESS, (e) => succeeded.push(e));
 		likes(card)?.click();
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		await card.updateComplete;
-		expect(card.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.CARD.REFUSAL}"]`)?.shadowRoot?.textContent).toContain(refusing);
+		await settled(card);
+		expect(countsOf(card)?.querySelector(`[data-testid="${SHU_TEST_IDS.CARD.REFUSAL}"]`)?.shadowRoot?.textContent).toContain(refusing);
 		expect(succeeded).toHaveLength(0);
 	});
 
@@ -152,12 +196,26 @@ describe("a selected card's counts", () => {
 		const card = await mount(modelOf("like-7"), true);
 		expect(likes(card)?.getAttribute("aria-pressed")).toBe("true");
 		likes(card)?.click();
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await settled(card);
 		expect(followed).toEqual([{ method: UNDO, params: { reaction: "like-7" } }]);
 	});
 
+	it("tags the record with a group's concept through the waypoint's call, and recalls the caller's tagging at the time of the press", async () => {
+		const card = await mount(modelOf(undefined), true);
+		counted(card, cardCountTestId("tags", "later"))?.click();
+		await settled(card);
+		const pressed = new Date().toISOString();
+		counted(card, cardCountTestId("tags", "urgent"))?.click();
+		await settled(card);
+		const [tagged, recalled] = followed;
+		expect(tagged).toEqual({ method: WAYPOINT_ENSURE_METHOD, params: outcome(TAG, { label: NOTE, id: "n1", concept: "later" }) });
+		expect(recalled?.params).toEqual(outcome(RECALL, { id: "tagging-3", at: expect.any(String) }));
+		const { at } = WaypointCallSchema.parse(recalled?.params[WAYPOINT_OUTCOME_PARAM]).params;
+		expect(String(at) >= pressed, "the recall states the time of its press").toBe(true);
+	});
+
 	it("shows a count as text on a card that isn't selected, and locked where the page doesn't hold the step's action", async () => {
-		expect((await mount(modelOf(undefined), false)).shadowRoot?.querySelector(`button[data-testid="${cardCountTestId("likes")}"]`)).toBeNull();
+		expect(countsOf(await mount(modelOf(undefined), false))?.querySelector(`button[data-testid="${cardCountTestId("likes")}"]`)).toBeNull();
 		document.body.replaceChildren();
 		may = (action) => action !== ACTION.react;
 		const locked = likes(await mount(modelOf(undefined), true));
@@ -165,10 +223,19 @@ describe("a selected card's counts", () => {
 		expect(locked?.textContent).toContain("🔒");
 	});
 
+	it("shows a grouped count at 0, whose groups are empty, as text beside the counts a press acts on", async () => {
+		const none = modelOf(undefined);
+		const ungrouped = none.counts.flatMap((count) => (count.buckets === undefined ? [{ ...count, total: 0 }] : []));
+		const reactions = { id: "reactions", threads: false, label: "Reactions", total: 0, saturated: false, mine: false, buckets: undefined, actLink: "react" };
+		const card = await mount({ ...none, counts: [...ungrouped, reactions] }, true);
+		expect(likes(card)?.tagName, "the likes count stays a control").toBe("BUTTON");
+		expect(counted(card, cardCountTestId("reactions"))?.tagName, "a count without a value its call takes").toBe("SPAN");
+	});
+
 	it("offers a count of 0 a reader adds to on a selected card, and doesn't show it on a card that isn't selected", async () => {
 		const none = modelOf(undefined);
-		const atZero: TCardModel = { ...none, counts: none.counts.map((count) => ({ ...count, total: 0 })) };
-		expect(likes(await mount(atZero, false)), "a card that isn't selected").toBeNull();
+		const atZero: TCardModel = { ...none, counts: none.counts.flatMap((count) => (count.buckets === undefined ? [{ ...count, total: 0 }] : [])) };
+		expect(likes(await mount(atZero, false)), "a card that isn't selected").toBeUndefined();
 		document.body.replaceChildren();
 		expect(likes(await mount(atZero, true))?.textContent?.trim()).toBe("♥ 0");
 	});

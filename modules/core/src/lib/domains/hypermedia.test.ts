@@ -411,7 +411,14 @@ describe("a type's tallies", () => {
 	const LIKE = "Like";
 	const ids = { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel };
 	const own = { id: z.string(), generatedAtTime: z.string(), name: z.string() };
-	/** A Post that replies to a Post and offers a like, and a Like of a Post by an actor, with the tallies the case declares on the Post. */
+	/** The calls of library waypoints a Post offers: a like, an emoji's reaction, whose emoji is open, and the recall of a tagging. */
+	const WAYPOINT_LINKS = {
+		likeIt: { waypoint: "like {label} {id}", record: { label: "label", id: "id" }, summary: "Like", changedBy: [] },
+		reactTo: { waypoint: "react {emoji} to {label} {id}", record: { label: "label", id: "id" }, summary: "React", changedBy: [] },
+		recall: { waypoint: "recall tagging {id} at {at}", pressedAt: "at", summary: "Recall", changedBy: [] },
+	};
+	/** A Post that replies to a Post and offers a like and the calls of library waypoints, and a Like of a Post by an actor, with the
+	 *  tallies the case declares on the Post. */
 	const catalogOf = (incomingTallies: TIncomingTally[]) =>
 		buildConcernCatalog(
 			mapDefinitionsToDomains([
@@ -425,7 +432,7 @@ describe("a type's tallies", () => {
 						id: "id",
 						properties: ids,
 						edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: POST } },
-						links: { like: { method: "Likes-like", param: "post", summary: "Like", changedBy: [] } },
+						links: { like: { method: "Likes-like", param: "post", summary: "Like", changedBy: [] }, ...WAYPOINT_LINKS },
 						incomingTallies,
 					},
 				},
@@ -438,7 +445,7 @@ describe("a type's tallies", () => {
 						accessLevel: Access.private,
 						id: "id",
 						properties: ids,
-						edges: { object: { rel: LinkRelations.TARGET.rel, range: POST }, actor: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: "Actor" } },
+						edges: { object: { rel: LinkRelations.TARGET.rel, range: POST, functional: true }, actor: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: "Actor" } },
 					},
 				},
 			]),
@@ -448,7 +455,7 @@ describe("a type's tallies", () => {
 		fromLabel: LIKE,
 		edgeRel: LinkRelations.TARGET.rel,
 		label: "Likes",
-		groupByProperty: "name",
+		groupBy: "name",
 		actorEdgeRel: LinkRelations.ATTRIBUTED_TO.rel,
 		actorBy: "caller",
 		actLink: "like",
@@ -486,7 +493,9 @@ describe("a type's tallies", () => {
 	it("refuses a tally of a type, an edge, a group, an actor edge or a link the catalog doesn't hold, or a second tally of one id", () => {
 		expect(() => catalogOf([{ ...LIKES, fromLabel: "Boost" }])).toThrow("counts Boost records, a type the catalog doesn't hold");
 		expect(() => catalogOf([{ ...LIKES, edgeRel: LinkRelations.IN_REPLY_TO.rel }])).toThrow("Like doesn't declare an edge of it to Post");
-		expect(() => catalogOf([{ ...LIKES, groupByProperty: "colour" }])).toThrow("groups by colour, which isn't a property of Like");
+		expect(() => catalogOf([{ ...LIKES, groupBy: "colour" }])).toThrow("groups by colour, which isn't a property or a functional edge of Like");
+		expect(() => catalogOf([{ ...LIKES, groupBy: "actor" }]), "an edge that reaches more than one record").toThrow("groups by actor");
+		expect(() => catalogOf([{ ...LIKES, groupBy: "object" }]), "a functional edge").not.toThrow();
 		expect(() => catalogOf([{ ...LIKES, actorEdgeRel: LinkRelations.AUDIENCE.rel }])).toThrow(`names the actor edge ${LinkRelations.AUDIENCE.rel}`);
 		expect(() => catalogOf([{ ...LIKES, undoLink: "unlike" }])).toThrow("names the link unlike, which Post doesn't offer");
 		expect(() => catalogOf([LIKES, LIKES])).toThrow("has the id of another of its tallies");
@@ -495,6 +504,16 @@ describe("a type's tallies", () => {
 		expect(() => catalogOf([unlinked]), "who resolves the caller's actor, without the edge to it").toThrow(/actorEdgeRel/);
 		const { actorBy: _unstated, ...unattributed } = LIKES;
 		expect(() => catalogOf([unattributed]), "an actor edge without who resolves the caller's actor").toThrow(/actorBy/);
+	});
+
+	it("sends a value to an act whose call leaves an input open, and the caller's own record to an undo", () => {
+		const { groupBy: _grouped, ...ungrouped } = LIKES;
+		expect(() => catalogOf([{ ...ungrouped, actLink: "likeIt", undoLink: "recall" }]), "a like's waypoint, which the record fills").not.toThrow();
+		expect(() => catalogOf([{ ...LIKES, actLink: "reactTo" }]), "an emoji's reaction, which takes its group's emoji").not.toThrow();
+		expect(() => catalogOf([{ ...ungrouped, actLink: "likeIt", actValue: "like" }])).toThrow(`sends a value to the waypoint "like {label} {id}", whose call doesn't leave`);
+		expect(() => catalogOf([{ ...ungrouped, actLink: "reactTo" }])).toThrow(`doesn't send a value to the waypoint "react {emoji} to {label} {id}", whose call leaves`);
+		expect(() => catalogOf([{ ...ungrouped, actLink: "like" }]), "a step's call, whose open input takes the value").toThrow("states the value its act sends");
+		expect(() => catalogOf([{ ...LIKES, undoLink: "likeIt" }])).toThrow(`undoes through the waypoint "like {label} {id}", whose call doesn't leave an input open`);
 	});
 });
 

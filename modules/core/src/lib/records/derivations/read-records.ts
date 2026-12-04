@@ -55,6 +55,8 @@ import {
 	type THeldBy,
 	type TContentField,
 	type TOfferedCall,
+	waypointInputOf,
+	isWaypointOffer,
 	type TRecordKey,
 	type TRecordNamespace,
 	type TRegisteredDomain,
@@ -63,6 +65,7 @@ import {
 } from "../../domains/resources.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { recordIri } from "./record-iri.js";
+import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "../../steps/domains/card-projection.js";
 import { edgeDeclarationsOf, type TEdgeDeclaration } from "./edge-declarations.js";
 import { threadOrdered } from "./thread-order.js";
@@ -107,23 +110,41 @@ export type TReadDeclaration = {
 	nameFrom?: string;
 };
 
-/** Returns the params of a call a record of id `id` and fields `record` offers: the record by its id under the call's `param`, or
- *  under each of its `params` the record's field of that name. Returns undefined where the record doesn't hold one of the fields. */
-function offeredParams(call: TOfferedCall, id: unknown, record: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
+/** Returns the params of a call a record of type `label`, id `id` and fields `record` offers: the record by its id under the call's
+ *  `param`; under each of its `params` the record's field of that name, beside the values the call fixes; or a waypoint's call with the
+ *  record's type and id under the head's placeholders that take them. Returns undefined where the record doesn't hold one of the fields. */
+function offeredParams(call: TOfferedCall, label: string, id: unknown, record: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
 	if ("param" in call) return { [call.param]: { id } };
+	if (isWaypointOffer(call)) {
+		const named = [...(call.record?.label === undefined ? [] : [[call.record.label, label]]), ...(call.record?.id === undefined ? [] : [[call.record.id, String(id)]])];
+		return { [WAYPOINT_OUTCOME_PARAM]: { waypoint: call.waypoint, params: Object.fromEntries(named) } };
+	}
 	const held = call.params.flatMap((param) => (record[param] === undefined ? [] : [[param, record[param]] as const]));
-	return held.length === call.params.length ? Object.fromEntries(held) : undefined;
+	return held.length === call.params.length ? { ...call.values, ...Object.fromEntries(held) } : undefined;
 }
 
-/** Returns the links of the calls a record offers: under each call's rel, its step's method, its params as `offeredParams` reads
- *  them from the record, and what the call does. A record that doesn't hold a call's params doesn't offer it. A store that writes
- *  records attaches them to each record it reads, and a page's store holds them as the instance served them. */
-export const offeredLinksOf = (calls: Readonly<Record<string, TOfferedCall>>, id: unknown, record: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+/** Returns what a link to `call` states beside its step and params: how a page runs it, whether a card shows it first, and the
+ *  placeholders of a waypoint's call that a page fills. */
+function presentedOf(call: TOfferedCall): Record<string, unknown> {
+	const input = isWaypointOffer(call) ? waypointInputOf(call) : undefined;
+	const fills = isWaypointOffer(call) ? { ...(input === undefined ? {} : { input }), ...(call.pressedAt === undefined ? {} : { pressedAt: call.pressedAt }) } : undefined;
+	return {
+		...(call.invoke === undefined ? {} : { invoke: call.invoke }),
+		...(call.primary === undefined ? {} : { primary: call.primary }),
+		...(fills === undefined ? {} : { waypointFills: fills }),
+	};
+}
+
+/** Returns the links of the calls a record of type `label` offers: under each call's rel, its step's method, the `ensure` step's for a
+ *  waypoint's call, its params as `offeredParams` reads them from the record, and what the call does. A record that doesn't hold a
+ *  call's params doesn't offer it. A store that writes records attaches them to each record it reads, and a page's store holds them as
+ *  the instance served them. */
+export const offeredLinksOf = (calls: Readonly<Record<string, TOfferedCall>>, label: string, id: unknown, record: Readonly<Record<string, unknown>>): Record<string, unknown> =>
 	Object.fromEntries(
 		Object.entries(calls).flatMap(([rel, call]) => {
-			const params = offeredParams(call, id, record);
-			const presented = { ...(call.invoke === undefined ? {} : { invoke: call.invoke }), ...(call.primary === undefined ? {} : { primary: call.primary }) };
-			return params === undefined ? [] : [[rel, { method: call.method, params, summary: call.summary, ...presented }]];
+			const params = offeredParams(call, label, id, record);
+			const method = isWaypointOffer(call) ? WAYPOINT_ENSURE_METHOD : call.method;
+			return params === undefined ? [] : [[rel, { method, params, summary: call.summary, ...presentedOf(call) }]];
 		}),
 	);
 

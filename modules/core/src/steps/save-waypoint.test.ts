@@ -14,7 +14,8 @@ import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step
 import WayfareStepper from "./wayfare-stepper.js";
 import { SAVED_WAYPOINT_LABEL } from "../lib/domains/saved-waypoint.js";
 import AuthorityStepper from "./authority-stepper.js";
-import { WAYFARE_ACTIONS, WAYFARE_STEPPER } from "./domains/wayfare-actions.js";
+import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
+import { WAYFARE_STEPPER } from "../lib/steps/domains/waypoint-call.js";
 import { readAction, requiredAction } from "../lib/domains/actions.js";
 import { Access } from "../lib/domains/resources.js";
 import VariablesStepper from "./variables-stepper.js";

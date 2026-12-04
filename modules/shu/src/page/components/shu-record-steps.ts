@@ -24,6 +24,7 @@ import { acts, reads } from "../domains/links.js";
 import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
+import { pressedParams } from "../derivations/record-steps.js";
 import { refusalOf } from "../derivations/refusal.js";
 import { disclosure, SHU_SOFT_SELECTION_CSS, shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
@@ -36,6 +37,12 @@ import "./shu-step-caller.js";
 import "./shu-refusal.js";
 
 const MAX_PRIMARY = 3;
+
+// U-DECISION: a step the record's links offer is keyed by its rel, so the calls of several waypoints through `ensure` open, run and show
+// their state apart.
+/** Returns the key of a step a record offers: the rel of the link it follows, since several links follow one step, such as the calls of
+ *  waypoints through `ensure`, else its method. */
+const stepKeyOf = (step: TRecordStep): string => (step.rel === undefined ? step.method : step.rel);
 
 const seqPathOf = (res: unknown): number[] | undefined =>
 	typeof res === "object" && res !== null && "_seqPath" in res && Array.isArray((res as { _seqPath: unknown })._seqPath) ? (res as { _seqPath: number[] })._seqPath : undefined;
@@ -162,9 +169,10 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 
 	#renderStepButton(step: TRecordStep): TemplateResult {
 		const allowed = pageMay(step.capability);
-		const active = this.state.activeMethod === step.method;
+		const key = stepKeyOf(step);
+		const active = this.state.activeStep === key;
 		const tooltip = this.#titleOf(step, allowed);
-		const normalized = normalizeStepKey(step.method);
+		const normalized = normalizeStepKey(key);
 
 		return html`
 			<button
@@ -172,7 +180,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				class="record-step-btn entity-step ${step.asks} ${active ? "active" : ""}"
 				data-testid=${`${SHU_TEST_IDS.RECORD_STEPS.STEP}-${normalized}`}
 				data-step=${normalized}
-				${controlState(ARIA_PARTS.busy, this.#running.has(step.method))}
+				${controlState(ARIA_PARTS.busy, this.#running.has(key))}
 				title=${tooltip}
 				aria-label=${step.verb}
 				aria-description=${tooltip}
@@ -215,28 +223,26 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	readonly #running = new Set<string>();
 
 	async #choose(step: TRecordStep): Promise<void> {
-		if (this.#running.has(step.method)) {
+		const key = stepKeyOf(step);
+		if (this.#running.has(key)) {
 			this.setState({ outcome: { method: step.method, summary: `${step.verb} refused`, refusal: { error: `${step.verb} is still running` } } });
 			return;
 		}
 
-		// A step that runs at once on a press: a read the record fills, or a call that states it runs at once.
+		// A step that runs at once on a press: a read the record fills, or a call that states it runs at once, with the time of the press
+		// where it calls a waypoint that takes it.
 		if (step.invoke === CALL_INVOKE.direct) {
-			await this.#run(step, step.params === undefined ? {} : step.params);
+			await this.#run(step, pressedParams(step, {}, new Date(), `${step.verb}, run at once,`));
 			return;
 		}
 
-		// Toggle caller open/closed
-		if (this.state.activeMethod === step.method) {
-			this.setState({ activeMethod: undefined });
-		} else {
-			this.setState({ activeMethod: step.method });
-		}
+		this.setState({ activeStep: this.state.activeStep === key ? undefined : key });
 	}
 
 	/** Runs `step` with `params` in place, as a read or an act, and shows what it returned or why it was refused. */
 	async #run(step: TRecordStep, params: Record<string, unknown>): Promise<void> {
-		this.#running.add(step.method);
+		const key = stepKeyOf(step);
+		this.#running.add(key);
 		this.requestUpdate();
 		try {
 			// The record's step is any step, so the call keeps what it returns, which the result's handler reads by its shape.
@@ -245,9 +251,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			if (step.asks === STEP_ASKS.read) this.#handleReadResult(step, result);
 			else this.#onStepSuccess(step, result);
 		} catch (err: unknown) {
-			this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: `${step.verb} refused`, refusal: refusalOf(err) } });
+			this.setState({ activeStep: undefined, outcome: { method: step.method, summary: `${step.verb} refused`, refusal: refusalOf(err) } });
 		} finally {
-			this.#running.delete(step.method);
+			this.#running.delete(key);
 			this.requestUpdate();
 		}
 	}
@@ -269,15 +275,15 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		}
 
 		// A read isn't recorded in actuality, so its outcome doesn't name a step. The pane its products name presents them.
-		this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: step.verb } });
+		this.setState({ activeStep: undefined, outcome: { method: step.method, summary: step.verb } });
 		dispatchAffordanceFromResponse(result);
 	}
 
 	#renderCaller(steps: TRecordStep[]): TemplateResult | typeof nothing {
-		const activeMethod = this.state.activeMethod;
-		if (!activeMethod) return nothing;
+		const activeStep = this.state.activeStep;
+		if (!activeStep) return nothing;
 
-		const step = steps.find((s) => s.method === activeMethod);
+		const step = steps.find((s) => stepKeyOf(s) === activeStep);
 		if (!step) return nothing;
 
 		const params = step.params === undefined ? {} : step.params;
@@ -288,9 +294,10 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 					params=${JSON.stringify(params)}
 					?inline=${step.invoke === CALL_INVOKE.inline}
 					verb=${step.verb}
+					.fills=${step.waypointFills}
 					@step-success=${(e: CustomEvent<unknown>) => this.#onStepSuccess(step, e.detail)}
 					@step-error=${(e: CustomEvent<string>) => this.#onStepError(step, e.detail)}
-					@step-cancel=${() => this.setState({ activeMethod: undefined })}
+					@step-cancel=${() => this.setState({ activeStep: undefined })}
 				></shu-step-caller>
 			</div>
 		`;
@@ -298,7 +305,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 
 	#onStepSuccess(step: TRecordStep, result: unknown): void {
 		const path = step.asks === STEP_ASKS.read ? undefined : seqPathOf(result);
-		this.setState({ activeMethod: undefined, outcome: { method: step.method, summary: step.verb, path } });
+		this.setState({ activeStep: undefined, outcome: { method: step.method, summary: step.verb, path } });
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: result }));
 	}
 

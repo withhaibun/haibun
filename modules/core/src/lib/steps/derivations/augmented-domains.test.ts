@@ -42,6 +42,32 @@ describe("what a stepper adds to a type another package declares", () => {
 		expect(topologyOf(other === undefined ? [] : [other]).incomingTallies, "a type that isn't annotatable").toBeUndefined();
 	});
 
+	it("reaches a type two steppers both declare once", () => {
+		const content: TDomainDefinition = { ...POSTS, topology: { ...topologyOf([POSTS]), annotatable: true } };
+		const [post] = augmentedDomains([content, content], [{ stepperName: "Likes", augment: { [ANNOTATABLE]: { incomingTallies: [LIKES] } } }]);
+		expect(topologyOf(post === undefined ? [] : [post]).incomingTallies).toEqual([LIKES]);
+	});
+
+	it("holds an addition keyed by a type's label over an addition keyed ANNOTATABLE of the same link or tally, whichever stepper loads first", () => {
+		const content: TDomainDefinition = { ...POSTS, topology: { ...topologyOf([POSTS]), annotatable: true } };
+		const BOOKMARK = { method: "Marks-bookmark", param: "post", summary: "Bookmark", changedBy: [] };
+		const trait = { stepperName: "Annotations", augment: { [ANNOTATABLE]: { links: { like: LIKE, bookmark: BOOKMARK }, incomingTallies: [LIKES] } } };
+		const named = {
+			stepperName: "Federation",
+			augment: { [POST]: { links: { like: { ...LIKE, summary: "Like as the instance" } }, incomingTallies: [{ ...LIKES, label: "Boosts" }] } },
+		};
+		for (const order of [
+			[trait, named],
+			[named, trait],
+		]) {
+			const topology = topologyOf(augmentedDomains([content], order));
+			expect(topology.links?.like?.summary).toBe("Like as the instance");
+			expect(Object.keys(topology.links ?? {})).toEqual(["reply", "like", "bookmark"]);
+			expect(topology.incomingTallies?.map(({ label }) => label)).toEqual(["Boosts"]);
+		}
+		expect(() => augmentedDomains([content], [{ stepperName: "Annotations", augment: { [ANNOTATABLE]: { links: { reply: LIKE } } } }])).toThrow("claims the link reply");
+	});
+
 	it("merges its links, tallies and index into the type, and leaves the declaration it adds to as it was", () => {
 		const topology = topologyOf(
 			augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { [POST]: { links: { like: LIKE }, incomingTallies: [LIKES], index: { defaultLayout: "thread" } } } }]),

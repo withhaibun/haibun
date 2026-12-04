@@ -38,6 +38,7 @@ function onHostOf(ask: TStepDefinition, step: TStepDefinition): boolean {
 /** Returns the conversation of `targetType`, whose `converse` link is `link`, or undefined where the page doesn't hold the step it
  *  names or may not call it. Throws where the step doesn't take a question and return a response. */
 function conversationOf(list: TStepList, targetType: string, link: TOfferedCall): TConversation | undefined {
+	if (!("method" in link)) throw new Error(`${targetType}'s ${CONVERSATION_LINK} link calls the waypoint "${link.waypoint}", where it names a step that takes a question`);
 	const { method } = link;
 	const ask = list.steps.find((step) => step.method === method);
 	if (ask === undefined) return undefined;

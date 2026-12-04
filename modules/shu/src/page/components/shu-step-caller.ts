@@ -49,7 +49,8 @@ import { whyOfPathTpl } from "./why.js";
 import "./shu-refusal.js";
 import "./shu-record-steps.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
-import { oneOpenParam } from "../derivations/record-steps.js";
+import { filledCall, oneOpenInput } from "../derivations/record-steps.js";
+import type { TWaypointFills } from "@haibun/core/lib/domains/call-links.js";
 
 type TInputProperty = {
 	type?: string;
@@ -153,6 +154,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	@property({ type: Boolean }) accessor inline = false;
 	/** The step's verb, which names an inline form's input and its send control. */
 	@property() accessor verb = "";
+	/** Where the fixed parameters state a waypoint's call, the placeholders of the call the inline form and the press fill. */
+	@property({ attribute: false }) accessor fills: TWaypointFills | undefined = undefined;
 	/** The values its inputs start with, by parameter, each a term a statement gave it, which a reader changes before the call. */
 	@property({ attribute: false }) accessor values: Record<string, string> = {};
 	/** What the claim a reader typed checks, as the instance states it: its reasoning task, the entailment K ⊨ axiom, its
@@ -348,7 +351,12 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		// The schema is the one the server exposes through the step's definition, so the form states each field's cause before a call.
 		const fieldErrors = validateStepInput(params, schema as Parameters<typeof validateStepInput>[1]);
 		if (fieldErrors.length > 0) return this.#refuseInput(`invalid input: ${fieldErrors.map((e) => `${e.field} ${e.message}`).join("; ")}`, collectFieldErrors(fieldErrors));
-		await this.#call.call(desc.method, params);
+		await this.#send(desc.method, params);
+	}
+
+	/** Calls `method` with `params`, states what it returned or why it was refused, and reveals the form where it stays on the page. */
+	async #send(method: string, params: Record<string, unknown>): Promise<void> {
+		await this.#call.call(method, params);
 		const returned = this.#call.returned;
 		if (returned === undefined) {
 			const refusal = this.#call.refusal;
@@ -508,7 +516,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The step's one open input in place, a text field for a text input and else a line, with its send control and its cancel. */
 	#renderInline(desc: TStepDefinition): TemplateResult {
-		const name = oneOpenParam(desc, this.#fixed, `the call ${this.step}, filled in place,`);
+		const name = oneOpenInput(desc, this.#link, `the call ${this.step}, filled in place,`);
 		const field = this.#testId(STEP_FORM.INLINE_FIELD);
 		const busy = this.#call.calling;
 		return html`<form class="inline" @submit=${this.#onInlineSubmit} @keydown=${this.#onInlineKey}>
@@ -521,12 +529,25 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		</form>`;
 	}
 
-	/** Calls the step with what the reader typed in place; an input left blank doesn't call it. */
+	/** The link the form follows: its fixed parameters, and the placeholders of a waypoint's call it fills. */
+	get #link(): { params: Record<string, unknown>; waypointFills?: TWaypointFills } {
+		return { params: this.#fixed, ...(this.fills === undefined ? {} : { waypointFills: this.fills }) };
+	}
+
+	/** Calls the step with what the reader typed in place; an input left blank doesn't call it. A waypoint's call takes the value in its
+	 *  open placeholder, with the time of the press, through the one fill a card's count makes. */
 	#onInlineSubmit = (e: Event): void => {
 		e.preventDefault();
 		const values = this.#valuesOf(e.target as HTMLFormElement);
 		if (Object.values(values).every((value) => value.trim() === "")) return;
-		void this.callStep(values);
+		if (this.fills === undefined) {
+			void this.callStep(values);
+			return;
+		}
+		const desc = this.#definitionFor("a call filled in place");
+		const call = `the call ${this.step}, filled in place,`;
+		const value = values[oneOpenInput(desc, this.#link, call)];
+		void this.#send(desc.method, filledCall(desc, this.#link, value, new Date(), call));
 	};
 
 	/** Sends the inline form on Ctrl or Cmd with Enter, and closes it on Escape. */

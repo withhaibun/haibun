@@ -209,6 +209,8 @@ export const SHU_TAG = {
 	GRAPH_QUERY: "shu-graph-query",
 	RESULT_TABLE: "shu-result-table",
 	RECORD_CARD: "shu-record-card",
+	/** The counts of the records that reach a record, which its card shows and a selected card offers as controls. */
+	RECORD_COUNTS: "shu-record-counts",
 	/** How widely a record is shared, as one mark wherever a record's level shows. */
 	ACCESS_LEVEL: "shu-access-level",
 	RECORD_STREAM: "shu-record-stream",

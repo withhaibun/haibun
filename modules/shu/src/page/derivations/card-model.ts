@@ -27,9 +27,11 @@ export type TCardCount = {
 	buckets: NonNullable<TCardProjection["tallies"]>[string]["buckets"];
 	/** The caller's own record of an ungrouped tally, which its undo takes. */
 	mineId?: string;
-	/** The record's links that add and remove the caller's record of the tally, and the value its act sends where it doesn't group. */
-	act?: { link: TCallLink; value?: string };
-	undo?: TCallLink;
+	/** The rels of the record's links that add and remove the caller's record of the tally, where the record offers them, and the
+	 *  value its act sends where it doesn't group. A count's control reads the links from the record its view shows (`RecordContext`). */
+	actLink?: string;
+	actValue?: string;
+	undoLink?: string;
 };
 
 /** A record's card, slot by slot. */
@@ -62,22 +64,32 @@ const textOf = (value: unknown): string | undefined => (typeof value === "string
 /** The calls a record's `_links` states, by rel. */
 const CallLinksSchema = z.record(z.string(), CallLinkSchema);
 
+/** Returns the calls among the links a record's `_links` states: each link that names a step's method. A link to a record, such as a
+ *  record's `self`, isn't a call. */
+export function callsAmongLinksOf(record: Readonly<Record<string, unknown>>): Record<string, TCallLink> {
+	const stated = z.record(z.string(), z.unknown()).optional().parse(record._links);
+	return Object.fromEntries(
+		Object.entries(stated === undefined ? {} : stated).flatMap(([rel, link]) => {
+			const call = CallLinkSchema.safeParse(link);
+			return call.success ? [[rel, call.data]] : [];
+		}),
+	);
+}
+
 /** Returns the calls a record offers, which its `_links` states, or an empty set where the record doesn't state them. */
 function linksOf(record: Readonly<Record<string, unknown>>): Record<string, TCallLink> {
 	const stated = record._links;
 	return stated === undefined ? {} : CallLinksSchema.parse(stated);
 }
 
-/** Returns the link that adds the caller's record of `tally`, with the value it sends, where the record offers it. */
-function actOf(links: Readonly<Record<string, TCallLink>>, tally: TIncomingTally): Pick<TCardCount, "act"> {
-	const link = tally.actLink === undefined ? undefined : links[tally.actLink];
-	return link === undefined ? {} : { act: { link, ...(tally.actValue === undefined ? {} : { value: tally.actValue }) } };
-}
-
-/** Returns the link that removes the caller's record of `tally`, where the record offers it. */
-function undoOf(links: Readonly<Record<string, TCallLink>>, tally: TIncomingTally): Pick<TCardCount, "undo"> {
-	const link = tally.undoLink === undefined ? undefined : links[tally.undoLink];
-	return link === undefined ? {} : { undo: link };
+/** Returns the rels of the links that add and remove the caller's record of `tally`, each where the record offers it, and the value
+ *  the act sends. */
+function togglesOf(links: Readonly<Record<string, TCallLink>>, tally: TIncomingTally): Pick<TCardCount, "actLink" | "actValue" | "undoLink"> {
+	const offered = (rel: string | undefined): rel is string => rel !== undefined && links[rel] !== undefined;
+	return {
+		...(offered(tally.actLink) ? { actLink: tally.actLink, ...(tally.actValue === undefined ? {} : { actValue: tally.actValue }) } : {}),
+		...(offered(tally.undoLink) ? { undoLink: tally.undoLink } : {}),
+	};
 }
 
 /** Returns the card a record carries. Throws where the record doesn't carry one, since a card page states a card for each record. */
@@ -171,8 +183,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 				mine: counted.mineId !== undefined,
 				buckets: counted.buckets,
 				...(counted.mineId === undefined ? {} : { mineId: counted.mineId }),
-				...actOf(links, tally),
-				...undoOf(links, tally),
+				...togglesOf(links, tally),
 			},
 		];
 	});

@@ -14,8 +14,9 @@ import { CARD_KEY, type TCardProjection } from "@haibun/core/lib/steps/domains/c
 import "./shu-record-stream.js";
 import type { ShuRecordStream } from "./shu-record-stream.js";
 import type { ShuRecordCard } from "./shu-record-card.js";
+import type { ShuRecordCounts } from "./shu-record-counts.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
-import { SHU_EVENT } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { currentSubjectState, dispatchSubjectEvent } from "../controllers/subject-controller.js";
@@ -58,8 +59,14 @@ async function settle(stream: ShuRecordStream): Promise<void> {
 	await stream.updateComplete;
 	const column = stream.shadowRoot?.querySelector("shu-virtual-column") as (HTMLElement & { updateComplete?: Promise<unknown> }) | null;
 	if (column?.updateComplete) await column.updateComplete;
-	for (const card of cardsOf(stream)) await card.updateComplete;
+	for (const card of cardsOf(stream)) {
+		await card.updateComplete;
+		await countsOf(card)?.updateComplete;
+	}
 }
+
+/** The counts a card shows, through the element that renders them. */
+const countsOf = (card: ShuRecordCard): ShuRecordCounts | null | undefined => card.shadowRoot?.querySelector<ShuRecordCounts>(SHU_TAG.RECORD_COUNTS);
 
 const cardsOf = (stream: ShuRecordStream): ShuRecordCard[] => Array.from(stream.shadowRoot?.querySelectorAll("shu-record-card") ?? []) as ShuRecordCard[];
 /** Returns the id of each card the stream shows, in order, after the depth of its record in its thread. */
@@ -84,7 +91,11 @@ describe("the records of the index as cards and threads", () => {
 		const [first] = cardsOf(stream);
 		if (first === undefined) throw new Error("the stream shows the first card");
 		expect(within(first, `[data-testid="${SHU_TEST_IDS.CARD.BODY}"]`).textContent).toBe("the text of a");
-		expect(within(first, `[data-testid="${cardCountTestId(REPLY)}"]`).textContent?.trim()).toBe("Replies 2");
+		expect(
+			countsOf(first)
+				?.shadowRoot?.querySelector(`[data-testid="${cardCountTestId(REPLY)}"]`)
+				?.textContent?.trim(),
+		).toBe("Replies 2");
 	});
 
 	it("shows each group of a grouped tally by its value, and marks the group of the caller's own record", async () => {
@@ -101,7 +112,7 @@ describe("the records of the index as cards and threads", () => {
 		if (card === undefined) throw new Error("the stream shows the card");
 		// jsdom's attribute selector doesn't match an emoji, so each count is found by its test id.
 		const countOf = (key: string) => {
-			const found = Array.from(card.shadowRoot?.querySelectorAll(".count") ?? []).find((one) => one.getAttribute("data-testid") === cardCountTestId(REPLY, key));
+			const found = Array.from(countsOf(card)?.shadowRoot?.querySelectorAll(".count") ?? []).find((one) => one.getAttribute("data-testid") === cardCountTestId(REPLY, key));
 			if (found === undefined) throw new Error(`the card doesn't show the group ${key}`);
 			return found;
 		};

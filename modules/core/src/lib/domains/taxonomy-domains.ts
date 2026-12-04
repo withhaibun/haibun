@@ -46,7 +46,7 @@ export const TaggingSchema = PersistedVertexSchema.extend({
 	id: z.string(),
 	motivatedBy: z.literal(OA_TAGGING),
 	generatedAtTime: z.string(),
-	invalidatedAtTime: z.string().optional().describe("When a person recalled the agent's tagging, which the agent doesn't propose again."),
+	invalidatedAtTime: z.iso.datetime({ offset: true }).optional().describe("When a person recalled the agent's tagging, which the agent doesn't propose again."),
 	accessLevel: AccessLevelSchema,
 });
 

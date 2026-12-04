@@ -3,7 +3,9 @@
  * Fetches individual+edges via RPC on open. Renders once per navigation.
  * HATEOAS rel-based links, each addressing the pane it opens. Fully type-agnostic, driven by schema metadata.
  */
-import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { callsAmongLinksOf } from "../derivations/card-model.js";
+import { provideRecord } from "../controllers/record-context.js";
 import { jsonTpl, literalWithJson, RECORD_JSON } from "./json-disclosure.js";
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
 import { segmentedGroup } from "./segmented-group.js";
@@ -206,6 +208,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	private vertex: VertexData | null = null;
+	/** The record the column shows, which the controls inside it read. */
+	readonly #record = provideRecord(this);
+	/** The record `#record` last provided, so a render that shows the same record doesn't provide it again. */
+	#providedFrom: { vertex: VertexData | null; persistedAs: string; individualId: string } | undefined = undefined;
 	/** The body text the column shows, which a copy of the body takes. */
 	#copiedBody = "";
 
@@ -420,6 +426,18 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	override columnActions(): TColumnAction[] {
 		const steps = this.renderRoot.querySelector<ShuRecordSteps>(SHU_TAG.RECORD_STEPS);
 		return steps === null ? [] : steps.offers();
+	}
+
+	/** Provides the record the column shows, by its address and the calls it offers, where it shows one record. */
+	protected override willUpdate(changed: PropertyValues): void {
+		super.willUpdate(changed);
+		const { persistedAs, individualId } = this.state;
+		const vertex = this.vertex;
+		const from = this.#providedFrom;
+		if (from !== undefined && from.vertex === vertex && from.persistedAs === persistedAs && from.individualId === individualId) return;
+		this.#providedFrom = { vertex, persistedAs, individualId };
+		const shows = vertex !== null && persistedAs !== "" && individualId !== "" && persistedAs !== PRODUCTS_LABEL;
+		this.#record.setValue(shows ? { address: { persistedAs, id: individualId }, links: callsAmongLinksOf(vertex) } : undefined);
 	}
 
 	render(): TemplateResult {

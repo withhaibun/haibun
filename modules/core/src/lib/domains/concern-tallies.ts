@@ -2,7 +2,7 @@
  * The threads and tallies of a concern: the edges that thread a record under another of its type, the records a card counts, the
  * types whose changes change a card, and the checks of a type's tallies and index view against the catalog.
  */
-import { HAS_BODY_EDGE, INDEX_LAYOUT, isReplyEdge, isSubPropertyOf, RESOURCE_LABEL, type TIncomingTally } from "./resources.js";
+import { HAS_BODY_EDGE, INDEX_LAYOUT, isReplyEdge, isSubPropertyOf, RESOURCE_LABEL, isWaypointOffer, waypointInputOf, type TIncomingTally } from "./resources.js";
 import type { THypermediaConcern } from "./hypermedia.js";
 
 /** An outgoing edge of a concern, as the catalog states it. */
@@ -79,13 +79,31 @@ export function assertTallies(concern: THypermediaConcern, persisted: Readonly<R
 		if (from === undefined) throw new Error(`${where} counts ${tally.fromLabel} records, a type the catalog doesn't hold`);
 		if (tallyEdgesReaching(from, tally, concern.label).length === 0)
 			throw new Error(`${where} counts ${tally.fromLabel} records by ${tally.edgeRel}, and ${tally.fromLabel} doesn't declare an edge of it to ${concern.label}`);
-		if (tally.groupByProperty !== undefined && from.properties[tally.groupByProperty] === undefined)
-			throw new Error(`${where} groups by ${tally.groupByProperty}, which isn't a property of ${tally.fromLabel}`);
+		const groupEdge = tally.groupBy === undefined ? undefined : from.edges[tally.groupBy];
+		if (tally.groupBy !== undefined && from.properties[tally.groupBy] === undefined && groupEdge?.functional !== true)
+			throw new Error(`${where} groups by ${tally.groupBy}, which isn't a property or a functional edge of ${tally.fromLabel}`);
 		if (tally.actorEdgeRel !== undefined && tallyEdgesOf(from, { edgeRel: tally.actorEdgeRel }).length === 0)
 			throw new Error(`${where} names the actor edge ${tally.actorEdgeRel}, which ${tally.fromLabel} doesn't declare`);
 		const unoffered = [tally.actLink, tally.undoLink].filter((link): link is string => link !== undefined && concern.links[link] === undefined);
 		if (unoffered.length > 0) throw new Error(`${where} names the link ${unoffered.join(", ")}, which ${concern.label} doesn't offer`);
+		assertTallyInputs(where, concern, tally);
 	}
+}
+
+/** Throws where a tally's act link doesn't take the value the tally sends, or its undo link doesn't take the caller's own record. An
+ *  act sends `actValue`, or the group's value where the tally groups. A waypoint's call takes a value where its head leaves an input
+ *  open; another call's step takes the value in its open input, so a tally that names it states the value. */
+function assertTallyInputs(where: string, concern: Pick<THypermediaConcern, "links">, tally: TIncomingTally): void {
+	const act = tally.actLink === undefined ? undefined : concern.links[tally.actLink];
+	const sends = tally.actValue !== undefined || tally.groupBy !== undefined;
+	if (act !== undefined && isWaypointOffer(act) && sends !== (waypointInputOf(act) !== undefined))
+		throw new Error(
+			`${where} ${sends ? "sends a value to" : "doesn't send a value to"} the waypoint "${act.waypoint}", whose call ${sends ? "doesn't leave" : "leaves"} an input open`,
+		);
+	if (act !== undefined && !isWaypointOffer(act) && !sends) throw new Error(`${where} names actLink, and states the value its act sends in actValue, or groups by it`);
+	const undo = tally.undoLink === undefined ? undefined : concern.links[tally.undoLink];
+	if (undo !== undefined && isWaypointOffer(undo) && waypointInputOf(undo) === undefined)
+		throw new Error(`${where} undoes through the waypoint "${undo.waypoint}", whose call doesn't leave an input open for the caller's own record`);
 }
 
 /** Throws where the index declaration of the type `label` names a thread edge or a card slot the type doesn't declare, a thread edge

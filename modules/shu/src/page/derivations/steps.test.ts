@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { stepsShown } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
-import { recordSteps, stepVerb } from "./record-steps.js";
+import { filledCall, oneOpenInput, openInputsOf, pressedParams, recordSteps, stepVerb } from "./record-steps.js";
+import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 
 const PERMIT = "Permit";
@@ -57,6 +58,14 @@ const listed = stepsShown(
 			paramDomains: { label: "persisted-type", id: "record-id", text: "text" },
 		},
 		{ method: "Notes-listNotes", stepperName: "Notes", stepName: "listNotes", pattern: "list notes", description: "Lists the notes." },
+		{
+			method: WAYPOINT_ENSURE_METHOD,
+			stepperName: "WayfareStepper",
+			stepName: "ensure",
+			pattern: "ensure {outcome}",
+			description: "Ensures a waypoint.",
+			paramDomains: { outcome: "statement" },
+		},
 	],
 	{ "permit-ref": { description: "A reference to a permit.", persistedAs: PERMIT } },
 	catalog,
@@ -74,6 +83,50 @@ describe("the steps a viewport shows a record", () => {
 			["Permits-renewPermit", "renew until …", "act", false, 1, undefined],
 		]);
 		expect(steps[0]).toMatchObject({ params: { permit: { id: "permit-1" } }, summary: "Revokes a permit.", capability: "Permits:revokePermit" });
+	});
+});
+
+/** A waypoint's call, as a link states it under the ensure step's outcome. */
+const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
+/** The links of a Permit to library waypoints: a like the record fills, a tag whose concept a reader fills, and the recall of a tagging,
+ *  whose tagging a reader fills and whose time the press states. */
+const WAYPOINT_LINKS = {
+	like: { method: WAYPOINT_ENSURE_METHOD, params: outcome("like {label} {id}", { label: PERMIT, id: "permit-1" }), waypointFills: {}, invoke: "direct" as const },
+	tag: { method: WAYPOINT_ENSURE_METHOD, params: outcome("tag {label} {id} as {concept}", { label: PERMIT, id: "permit-1" }), waypointFills: { input: "concept" } },
+	recallTag: { method: WAYPOINT_ENSURE_METHOD, params: outcome("recall tagging {id} at {at}", {}), waypointFills: { input: "id", pressedAt: "at" } },
+};
+const ENSURE = { paramDomains: { outcome: "statement" } };
+const PRESSED = new Date("2026-12-04T10:00:00.000Z");
+
+describe("a record's links to waypoints", () => {
+	it("each follow ensure, named by the waypoint's verb, with the waypoint's open placeholder as its one input", () => {
+		const steps = recordSteps(list, PERMIT, "permit-1", WAYPOINT_LINKS).filter(({ rel }) => rel !== undefined);
+		expect(steps.map((s) => [s.rel, s.method, s.verb, s.unboundCount, s.invoke])).toEqual([
+			["like", WAYPOINT_ENSURE_METHOD, "like", 0, "direct"],
+			["recallTag", WAYPOINT_ENSURE_METHOD, "recall tagging …", 1, "form"],
+			["tag", WAYPOINT_ENSURE_METHOD, "tag as …", 1, "form"],
+		]);
+	});
+
+	it("fill the waypoint's open placeholder and the time of the press, and a step's open input, through one fill", () => {
+		expect(openInputsOf(ENSURE, WAYPOINT_LINKS.recallTag)).toEqual(["id"]);
+		expect(oneOpenInput(ENSURE, WAYPOINT_LINKS.tag, "a tag")).toBe("concept");
+		expect(filledCall(ENSURE, WAYPOINT_LINKS.tag, "urgent", PRESSED, "a tag")).toEqual(
+			outcome("tag {label} {id} as {concept}", { label: PERMIT, id: "permit-1", concept: "urgent" }),
+		);
+		expect(filledCall(ENSURE, WAYPOINT_LINKS.recallTag, "tagging-3", PRESSED, "a recall")).toEqual(
+			outcome("recall tagging {id} at {at}", { id: "tagging-3", at: PRESSED.toISOString() }),
+		);
+		expect(pressedParams(WAYPOINT_LINKS.like, {}, PRESSED, "a like")).toEqual(WAYPOINT_LINKS.like.params);
+		const renew = { paramDomains: { permit: "permit-ref", date: "date" } };
+		expect(filledCall(renew, { params: { permit: { id: "permit-1" } } }, "2027-01-01", PRESSED, "a renewal")).toEqual({ permit: { id: "permit-1" }, date: "2027-01-01" });
+	});
+
+	it("refuse a press whose value doesn't fit the inputs its call leaves open, and a waypoint link that doesn't state its call", () => {
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.like, "like", PRESSED, "a like")).toThrow("a like leaves 0 inputs open where a press fills 1");
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, undefined, PRESSED, "a tag")).toThrow("a tag leaves 1 inputs open where a press fills 0");
+		expect(() => oneOpenInput(ENSURE, WAYPOINT_LINKS.like, "a like")).toThrow("leaves 0 inputs open where one is filled in place");
+		expect(() => pressedParams({ params: {}, waypointFills: {} }, {}, PRESSED, "a like")).toThrow(`doesn't state the call under ${WAYPOINT_OUTCOME_PARAM}`);
 	});
 });
 

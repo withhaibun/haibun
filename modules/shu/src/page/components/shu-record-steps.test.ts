@@ -14,6 +14,8 @@ import { pageRegistry } from "../root.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_TEST_IDS, STEP_FORM, stepFormTestId } from "../../domains/test-ids.js";
 import { normalizeStepKey } from "../derivations/steps.js";
+import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 
 const PERMIT = "Permit";
 
@@ -73,6 +75,14 @@ describe("<shu-record-steps>", () => {
 					pattern: "note permit {permit} with {text}",
 					description: "Notes a permit.",
 					paramDomains: { permit: "permit-ref", text: "text" },
+				},
+				{
+					method: WAYPOINT_ENSURE_METHOD,
+					stepperName: "WayfareStepper",
+					stepName: "ensure",
+					pattern: "ensure {outcome}",
+					description: "Ensures a waypoint.",
+					paramDomains: { outcome: "statement" },
 				},
 				{
 					method: "Permits-inspectPermit",
@@ -151,7 +161,7 @@ describe("<shu-record-steps>", () => {
 
 	/** Mounts the steps of a permit whose record offers `links`, compact where `compact` holds, with a conduit that holds each
 	 *  call it follows. */
-	async function mountWith(links: Record<string, { method: string; params: Record<string, unknown>; invoke?: "direct" | "inline" }>, compact: boolean) {
+	async function mountWith(links: Record<string, TCallLink>, compact: boolean) {
 		const followed: Array<{ method: string; params: Record<string, unknown>; asks?: string }> = [];
 		installConduit(
 			new TestConduit((method, params, link) => {
@@ -197,6 +207,37 @@ describe("<shu-record-steps>", () => {
 			?.click();
 		await vi.waitFor(() => expect(followed).toHaveLength(1));
 		expect(followed).toEqual([{ method: "Permits-notePermit", params: { permit: { id: "permit-100" }, text: "renewed by hand" }, asks: "act" }]);
+	});
+
+	it("offers each link to a waypoint by its rel, though each follows ensure, and fills the open placeholder of the one pressed", async () => {
+		const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
+		const onPermit = { label: PERMIT, id: "permit-100" };
+		const { el, followed } = await mountWith(
+			{
+				like: { method: WAYPOINT_ENSURE_METHOD, params: outcome("like {label} {id}", onPermit), invoke: "direct", waypointFills: {} },
+				tag: { method: WAYPOINT_ENSURE_METHOD, params: outcome("tag {label} {id} as {concept}", onPermit), invoke: "inline", waypointFills: { input: "concept" } },
+			},
+			true,
+		);
+		el.shadowRoot?.querySelector<HTMLButtonElement>(`button[data-testid="${SHU_TEST_IDS.RECORD_STEPS.STEP}-tag"]`)?.click();
+		await el.updateComplete;
+		const inlineId = (part: string) => stepFormTestId(normalizeStepKey(WAYPOINT_ENSURE_METHOD), 0, part);
+		const field = await vi.waitFor(() => {
+			const shown = el.shadowRoot?.querySelector("shu-step-caller")?.shadowRoot?.querySelector<HTMLInputElement>(`input[data-testid="${inlineId(STEP_FORM.INLINE_FIELD)}"]`);
+			if (shown === null || shown === undefined) throw new Error("the tag's concept isn't shown in place");
+			return shown;
+		});
+		expect(field.name).toBe("concept");
+		field.value = "urgent";
+		field
+			.closest("form")
+			?.querySelector<HTMLButtonElement>(`[data-testid="${inlineId(STEP_FORM.INLINE_SEND)}"]`)
+			?.click();
+		await vi.waitFor(() => expect(followed).toHaveLength(1));
+		expect(followed).toEqual([{ method: WAYPOINT_ENSURE_METHOD, params: outcome("tag {label} {id} as {concept}", { ...onPermit, concept: "urgent" }), asks: "act" }]);
+		el.shadowRoot?.querySelector<HTMLButtonElement>(`button[data-testid="${SHU_TEST_IDS.RECORD_STEPS.STEP}-like"]`)?.click();
+		await vi.waitFor(() => expect(followed).toHaveLength(2));
+		expect(followed[1]).toEqual({ method: WAYPOINT_ENSURE_METHOD, params: outcome("like {label} {id}", onPermit), asks: "act" });
 	});
 
 	it("refuses a call that states it runs at once while an input remains open", async () => {

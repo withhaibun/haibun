@@ -8,11 +8,11 @@ import { Resolver, findFeatureStepsFromStatement } from "../lib/actuality/pipeli
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
 import type { TWaypointEntry } from "../lib/domains/goal-resolution.js";
-import { stepMethodName } from "../lib/steps/domains/step-method.js";
 import { phraseParts } from "../lib/steps/domains/phrase.js";
 import { waypointPattern } from "../lib/steps/domains/waypoint-pattern.js";
 import { refDomainKey } from "../lib/domains/domains.js";
-import { WAYFARE_ACTIONS, WAYFARE_STEPPER } from "./domains/wayfare-actions.js";
+import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
+import { WAYFARE_STEPPER, WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
@@ -31,8 +31,6 @@ const WAYPOINT_LINE = /^waypoint\s+(.+)$/i;
 const WAYPOINT_PROOF = " with ";
 /** The line that states a universal rule. */
 const UNIVERSAL_LINE = new RegExp(`^for every ${UNIVERSAL.source.slice(1)}`);
-/** The step that ensures a waypoint, which the affordances offer for each waypoint. */
-const ENSURE = stepMethodName(WAYFARE_STEPPER, "ensure");
 
 /** A wayfare's lines by their index: its `Wayfare:` line, the waypoint lines that state its rules, and its last line. */
 type TWayfareBlock = { start: number; waypoints: number[]; end: number };
@@ -217,7 +215,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		ensure: {
 			description:
 				"Proves a waypoint's head: where its proof doesn't hold, its wayfare runs and its proof is proved again, P ∨ (¬P ∧ [A]P). The record of the waypoint states each part of the proof.",
-			gwta: `ensure {outcome:${DOMAIN_STATEMENT}}`,
+			gwta: `ensure {${WAYPOINT_OUTCOME_PARAM}:${DOMAIN_STATEMENT}}`,
 			unique: true,
 			contract: { changes: [] },
 			reading: READING.ensure,
@@ -246,8 +244,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			waypoints.push({
 				outcome: head,
 				description,
-				method: ENSURE,
-				args: { outcome: head },
+				method: WAYPOINT_ENSURE_METHOD,
+				args: { [WAYPOINT_OUTCOME_PARAM]: head },
 				paramSlots,
 				proofStatements,
 				verdict,

@@ -214,6 +214,7 @@ export const RecordStepsStateSchema = z.object({
 	recordId: z.string(),
 	compact: z.boolean(),
 	moreOpen: z.boolean(),
-	activeMethod: z.string().optional(),
+	/** The step whose form is open, by the link it follows where it follows one, else by its method (`stepKeyOf`). */
+	activeStep: z.string().optional(),
 	outcome: RecordStepOutcomeSchema.optional(),
 });
