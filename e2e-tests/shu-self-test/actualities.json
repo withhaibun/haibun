@@ -7,10 +7,10 @@
 			"actuality": {
 				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
 				"status": "passed",
-				"tookMs": 39500,
+				"tookMs": 101500,
 				"digest": {
 					"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
-					"modules/core/src": "4690c2abf899a169f8efee1bb364e3b706a5c6e0d30a164ee7cc65f52387762b",
+					"modules/core/src": "e57974bd95a89f1a84b05b1fca79fa9a78172f4d6c7bde45742eb533c4fb02fe",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
@@ -27,7 +27,7 @@
 				"/features/shu-self-test.feature.ts": {
 					"text": "Shu SPA Self-Test",
 					"status": "passed",
-					"tookMs": 38500,
+					"tookMs": 99800,
 					"digest": {
 						"source": "2250df3e55c83778d437babe9eecacc280a05722"
 					},
@@ -43,33 +43,33 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796389375738-1.0.-1.404-default-application-json",
-						"Body:body-1796389375738-1.0.-1.404-result-text-plain",
-						"Body:body-1796389375738-1.0.-1.465-default-application-json",
-						"Body:body-1796389375738-1.0.-1.465.1-default-application-json",
-						"Body:body-1796389375738-1.0.-1.465.1.1-default-application-json",
-						"Body:body-1796389375738-1.0.-1.465.1.2-default-application-json",
-						"Body:body-1796389375738-1.0.-1.465.1.3-default-application-json",
-						"Body:body-1796389375738-1.0.-1.497-default-application-json",
-						"Body:body-1796389375738-1.0.-1.497-result-text-plain",
-						"Body:body-1796389375738-1.0.-1.601-default-application-json",
-						"Body:body-1796389375738-1.0.-1.601-result-text-plain",
-						"Body:body-ni:///sha-256;-VqcaanQ6-s_VC4YEakRgVYkj9yWQzxGB-QpppCQM8M-default-text-markdown",
-						"Body:body-ni:///sha-256;Gnk36SgAZFTq2w1dJ6PVr0gXDmE8HRs5chqsY99DRIU-default-text-markdown",
-						"Body:body-ni:///sha-256;mN8kVTXclz72F5qM0rpfoCCtnOB4RopG8YIeWifyQ04-default-text-markdown",
-						"Body:body-ni:///sha-256;mrwGqMgy6uUCNDIPjUeSPdrPN31pPUPnSF2jeL6eGcQ-default-text-markdown",
+						"Body:body-1796392331650-1.0.-1.1186-default-application-json",
+						"Body:body-1796392331650-1.0.-1.1186-result-text-plain",
+						"Body:body-1796392331650-1.0.-1.692-default-application-json",
+						"Body:body-1796392331650-1.0.-1.692-result-text-plain",
+						"Body:body-1796392331650-1.0.-1.828-default-application-json",
+						"Body:body-1796392331650-1.0.-1.828.1-default-application-json",
+						"Body:body-1796392331650-1.0.-1.828.1.1-default-application-json",
+						"Body:body-1796392331650-1.0.-1.828.1.2-default-application-json",
+						"Body:body-1796392331650-1.0.-1.828.1.3-default-application-json",
+						"Body:body-1796392331650-1.0.-1.919-default-application-json",
+						"Body:body-1796392331650-1.0.-1.919-result-text-plain",
+						"Body:body-ni:///sha-256;9DiJvM416Wfi7AIpLGPw2WPmGbvQT-rUNFvJNXF9uhk-default-text-markdown",
+						"Body:body-ni:///sha-256;J7yfC-v7Ww_I9AH0UeiGBJO_N6pFzcML4GsFLgs62D0-default-text-markdown",
+						"Body:body-ni:///sha-256;uMn6ZhVIyPEkQLdoZ53MOZng6WtXxBvn3AA3ozzXmBo-default-text-markdown",
+						"Body:body-ni:///sha-256;y-pAKEA71bnH8aHu44aTKehA8otQS3Brj0z2ZiPMMvg-default-text-markdown",
 						"Note",
-						"Note:ni:///sha-256;-VqcaanQ6-s_VC4YEakRgVYkj9yWQzxGB-QpppCQM8M",
-						"Note:ni:///sha-256;Gnk36SgAZFTq2w1dJ6PVr0gXDmE8HRs5chqsY99DRIU",
-						"Note:ni:///sha-256;mN8kVTXclz72F5qM0rpfoCCtnOB4RopG8YIeWifyQ04",
-						"Note:ni:///sha-256;mrwGqMgy6uUCNDIPjUeSPdrPN31pPUPnSF2jeL6eGcQ"
+						"Note:ni:///sha-256;9DiJvM416Wfi7AIpLGPw2WPmGbvQT-rUNFvJNXF9uhk",
+						"Note:ni:///sha-256;J7yfC-v7Ww_I9AH0UeiGBJO_N6pFzcML4GsFLgs62D0",
+						"Note:ni:///sha-256;uMn6ZhVIyPEkQLdoZ53MOZng6WtXxBvn3AA3ozzXmBo",
+						"Note:ni:///sha-256;y-pAKEA71bnH8aHu44aTKehA8otQS3Brj0z2ZiPMMvg"
 					],
 					"recorded": false
 				},
 				"/features/z-post.feature.ts": {
 					"text": "Verify Shu Standalone Output Doesn't Hold Secrets",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 200,
 					"digest": {
 						"source": "d6be4f2ef40645bc584355c54f9b617e7c38663a"
 					},

@@ -304,6 +304,14 @@ export function actingFor(): TActingFor | undefined {
 	return call?.principal ? { root: false, controller: call.principal } : undefined;
 }
 
+/** Runs `within` acting for `principal`, outside actuality's own call, holding what the call holds: a removal the store attributes then
+ *  admits only `principal`'s records, as a federated Undo removes only its sender's reaction. It narrows what the call may do. */
+export function runActingFor<T>(principal: string, within: () => T): T {
+	const call = inCall();
+	if (call === undefined) throw new Error(`acting for ${principal} narrows a call in progress, so it runs within a call`);
+	return runInCall({ ...call, outside: true, principal }, within);
+}
+
 /** Returns `call` with the writes its step's contract allows replaced by `writes`, as a step's call states them once its arguments
  *  are read. A call outside a step stays as it is. */
 export const writingIn = (call: TCallContext, writes: TStepWrites): TCallContext => (call.step === undefined ? call : { ...call, step: { ...call.step, writes } });

@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 import { recordChange, stepWrites } from "../steps/domains/contract.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
+	runActingFor,
+	actingFor,
 	callAsk,
 	actsAsItself,
 	callAudience,
@@ -325,5 +327,14 @@ describe("the call record", () => {
 		const source = readFileSync(new URL("./capability-context.ts", import.meta.url), "utf8");
 		expect(source.match(/new AsyncLocalStorage/g)).toHaveLength(1);
 		expectTypeOf<keyof DispatchContext>().toEqualTypeOf<"registry" | "world" | "steppers">();
+	});
+});
+
+describe("acting for a principal", () => {
+	it("narrows a call to the principal it states, holding what the call holds, and refuses outside a call", () => {
+		const held = [readAction(Access.private)];
+		const acting = runInCall(callerAt({ held, principal: undefined }), () => runActingFor("did:example:sender", () => [actingFor(), inCall()?.held]));
+		expect(acting).toEqual([{ root: false, controller: "did:example:sender" }, held]);
+		expect(() => runActingFor("did:example:sender", () => undefined)).toThrow("narrows a call in progress");
 	});
 });

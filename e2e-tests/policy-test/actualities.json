@@ -7,7 +7,12 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 100
+				"tookMs": 200,
+				"digest": {
+					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
+					"modules/core/src": "eefd01cd9c207f336f6c16e7aecdd14596c4af9d74ba71309292201bab8645e7",
+					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab"
+				}
 			},
 			"features": {
 				"/features/api/r_list.feature": {
@@ -25,7 +30,7 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 0,
+					"tookMs": 100,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
@@ -41,7 +46,12 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 400
+				"tookMs": 600,
+				"digest": {
+					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
+					"modules/core/src": "6345c8d3f2a6e701646ca6ea1f45b85bc0834f2454cce8198c465d5cf0bdad17",
+					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab"
+				}
 			},
 			"features": {
 				"/features/api/a_profile.feature": {
@@ -95,7 +105,7 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 200,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
@@ -123,7 +133,12 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 300
+				"tookMs": 200,
+				"digest": {
+					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
+					"modules/core/src": "6345c8d3f2a6e701646ca6ea1f45b85bc0834f2454cce8198c465d5cf0bdad17",
+					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab"
+				}
 			},
 			"features": {
 				"/features/api/r_list.feature": {

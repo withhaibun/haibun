@@ -1,0 +1,70 @@
+/**
+ * Reactions to a record (reactions-and-tags.md, design 3): a Like, which Mastodon shows as a favourite, and LitePub's EmojiReact, whose
+ * content states its emoji. A reaction is the ActivityStreams activity that makes it, named by its id: its actor reacts and its object is
+ * the record that receives it. A reaction isn't read more widely than its object, so a private reaction to a public record stays on the
+ * instance, and only its actor, or the instance acting as itself, removes it.
+ */
+import * as z from "zod";
+import { AS_LIKE, LITEPUB_EMOJI_REACT, NAMESPACE } from "./vocabularies.js";
+import { declareDomain } from "./declared-at.js";
+import { ACCESS_BROADEST_FIRST, AccessLevelSchema } from "./access-levels.js";
+import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
+import { EMOJI_REACT_LABEL, LIKE_LABEL } from "./record-labels.js";
+import { LinkRelations } from "./link-relations.js";
+import type { TDomainDefinition } from "./domain-definition.js";
+import type { TRecordType } from "../steps/domains/quad-types.js";
+
+/** The edges of a reaction: its actor, which reacts, and its object, the record that receives the reaction. */
+export const REACTION_EDGE = { actor: LinkRelations.AS_ACTOR.rel, object: LinkRelations.AS_OBJECT.rel } as const;
+
+export const ReactionSchema = PersistedVertexSchema.extend({
+	id: z.string().describe("The activity's id, which its Undo names"),
+	generatedAtTime: z.string(),
+	accessLevel: AccessLevelSchema,
+});
+/** One emoji, as Unicode recommends it for general interchange: a single pictograph, or a sequence such as a family, a flag or a keycap. */
+export const EMOJI = /^\p{RGI_Emoji}$/v;
+/** A custom emoji, as another server names it by its shortcode, such as `:blobcat:`. */
+const SHORTCODE = /^:[A-Za-z0-9_+-]{1,64}:$/;
+/** The emoji of an EmojiReact: one emoji, or a custom emoji's shortcode. Any other text is refused, so a count of reactions shows emoji
+ *  alone. */
+export const EmojiSchema = z.string().refine((content) => EMOJI.test(content) || SHORTCODE.test(content), "an EmojiReact states one emoji, or a custom emoji's :shortcode:");
+/** An EmojiReact, whose content states its emoji. */
+export const EmojiReactSchema = ReactionSchema.extend({ content: EmojiSchema.describe("The emoji the reaction states") });
+
+/** The type of the reaction `label`, whose activity's type is `type` and whose properties `properties` adds to its id and its time. */
+const reactionDomain = (label: string, type: string, schema: z.ZodType, properties: Record<string, string>, description: string): TDomainDefinition =>
+	declareDomain({
+		selectors: [`${label.toLowerCase()}-reaction`],
+		schema,
+		description,
+		topology: {
+			persistedAs: label,
+			// LitePub's vocabulary names EmojiReact, so each reaction's served @context binds it.
+			namespaces: { litepub: NAMESPACE.litepub },
+			type,
+			id: "id",
+			accessLevel: ACCESS_BROADEST_FIRST,
+			properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
+			edges: {
+				// The actor: a principal, or another server's actor, whose record the store may not hold, and who alone removes the reaction.
+				[REACTION_EDGE.actor]: { rel: LinkRelations.AS_ACTOR.rel, range: RESOURCE_LABEL, reference: true, functional: true, recallBy: true },
+				// The record reacted to, which bounds the reaction's level.
+				[REACTION_EDGE.object]: { rel: LinkRelations.AS_OBJECT.rel, range: RESOURCE_LABEL, functional: true, boundsLevel: true },
+			},
+		},
+	});
+
+export const likeDomainDefinition = reactionDomain(LIKE_LABEL, AS_LIKE, ReactionSchema, {}, "A Like: an actor likes a record, which Mastodon shows as a favourite.");
+export const emojiReactDomainDefinition = reactionDomain(
+	EMOJI_REACT_LABEL,
+	LITEPUB_EMOJI_REACT,
+	EmojiReactSchema,
+	{ content: LinkRelations.CONTENT.rel },
+	"An EmojiReact: an actor reacts to a record with the emoji its content states, as Pleroma and Misskey send it.",
+);
+
+/** A Like as a store reads it. */
+export const LikeRecord = { label: LIKE_LABEL, schema: ReactionSchema } satisfies TRecordType<z.ZodType>;
+/** An EmojiReact as a store reads it. */
+export const EmojiReactRecord = { label: EMOJI_REACT_LABEL, schema: EmojiReactSchema } satisfies TRecordType<z.ZodType>;

@@ -6,10 +6,10 @@
 			"actuality": {
 				"text": "AGENTS.md",
 				"status": "passed",
-				"tookMs": 4200,
+				"tookMs": 3900,
 				"digest": {
 					"AGENTS.md": "b5ea151fbdeb70c3cfb9abd4fb4f42fd51f41ac9215dea9f728238ab8a021c33",
-					"modules/core/src": "ff093c554be0475d26bdc1cab7b43ec62ddbbc5f939b74042ff021d4c9f71b55",
+					"modules/core/src": "48e5b3c9f386a36e0abaeff1d449ec595e65cd711d31b2a4aebe62b6a36e42ce",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
@@ -22,7 +22,7 @@
 				"/AGENTS.md": {
 					"text": "/AGENTS",
 					"status": "passed",
-					"tookMs": 4100,
+					"tookMs": 3900,
 					"steps": 392,
 					"used": {},
 					"generated": [],

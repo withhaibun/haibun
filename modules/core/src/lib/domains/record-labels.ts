@@ -27,6 +27,10 @@ export const CONCEPT_DOMAIN = "concept";
 export const TAGGING_LABEL = "Tagging";
 export const TAGGING_DOMAIN = "tagging";
 
+/** A reaction to a record: a Like, and an EmojiReact whose content states its emoji. `reaction-domains.ts` declares them. */
+export const LIKE_LABEL = "Like";
+export const EMOJI_REACT_LABEL = "EmojiReact";
+
 /** A Body holds opaque content of any kind, such as text or JSON, typed by `mediaType`. */
 export const BODY_LABEL = "Body";
 

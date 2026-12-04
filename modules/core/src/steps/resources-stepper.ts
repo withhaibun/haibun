@@ -29,6 +29,8 @@ import {
 	noteDomainDefinition,
 	conceptDomainDefinition,
 	taggingDomainDefinition,
+	likeDomainDefinition,
+	emojiReactDomainDefinition,
 	conversationRoot,
 	assertNoteGrounded,
 	TextQuoteSelectorSchema,
@@ -122,6 +124,8 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 			noteDomainDefinition,
 			conceptDomainDefinition,
 			taggingDomainDefinition,
+			likeDomainDefinition,
+			emojiReactDomainDefinition,
 			declareDomain({ selectors: [DOMAIN_CITATIONS_CHECKED], schema: CitationsCheckedSchema, description: "How many citations a check read" }),
 			declareDomain({
 				selectors: [DOMAIN_STATEMENTS],
