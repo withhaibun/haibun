@@ -6,25 +6,25 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 1800,
+				"tookMs": 1200,
 				"digest": {
 					"e2e-tests/capability": "99716ec7274e70cc355857d9840770386ba172817a788b1d2e7af6641901abe5",
 					"e2e-tests/src": "ce71621cebbf9224a50e97f16a27a7f57589fdfc5bffff41be14299cf7eb30cc",
 					"modules/cli/src": "0c9ff7234c97b8394a136a91ed91798a66f94af6cede63bfe388a500df5a59c3",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "9a2d1de57a7c9c8006d6fd4c466c15b21c26ee0b9565b7b8ee3155cccf35966c",
+					"modules/core/src": "ef54735ca15f6656e5639f03fc164ebfbf7fd825a0e1f4703064fcf991b61a96",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
 					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
 					"modules/out-junit/src": "83e36e75a7ee681d94d75e5cc7072577dee54479a8bffe4db5f0bebf9fd37230",
 					"modules/recorder/src": "6373a381a97eb743ca4acb53f7bb9d6e2a0c826384c1df518f327923378a9b96",
-					"modules/shu/src": "e5c838eb1d15ba6bc19811f1fa5e02ff2cf3a3294c9ce764346fb866bb6c8a52",
+					"modules/shu/src": "d48f0cfd1c781de31fcc0319f0683939fe3799224c7434f00f6aac353f40c7d4",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
 					"modules/web-accessibility-axe/src": "077d806e7559d7f4783324bc31541d1d704b9af53c1304c7f0ebfd46343f33de",
-					"modules/web-playwright/src": "41b67a049e4d76acb3bb9f54d27b5567a2de30a2f5b2e6aede809ff1d0d904dc",
+					"modules/web-playwright/src": "ac133663463efe25b790efc5d4788a07e518b453f5188c10c3dbc24693f3aa1c",
 					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
 					"modules/web-server-hono/src": "562bef0e8a13f1eca211fcc7578caa44ec6f2ac67b713239c2db0b3f1dd1c8ff",
 					"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4"
@@ -34,7 +34,7 @@
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 1700,
+					"tookMs": 1100,
 					"digest": {
 						"source": "de913d189b580b9a9372b45b0bfc3c85ceeff034"
 					},
@@ -43,12 +43,12 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796343335221-1.0.-1.10-default-application-json",
-						"Body:body-1796343335221-1.0.-1.10-result-text-plain",
-						"Body:body-1796343335221-1.0.-1.11-default-application-json",
-						"Body:body-1796343335221-1.0.-1.5-default-application-json",
-						"Body:body-1796343335221-1.0.-1.5-result-text-plain",
-						"Body:body-1796343335221-1.0.-1.7-default-application-json"
+						"Body:body-1796387834351-1.0.-1.10-default-application-json",
+						"Body:body-1796387834351-1.0.-1.10-result-text-plain",
+						"Body:body-1796387834351-1.0.-1.11-default-application-json",
+						"Body:body-1796387834351-1.0.-1.5-default-application-json",
+						"Body:body-1796387834351-1.0.-1.5-result-text-plain",
+						"Body:body-1796387834351-1.0.-1.7-default-application-json"
 					],
 					"recorded": false
 				}
