@@ -94,7 +94,7 @@ type EdgeData = { type: string; target: VertexData; direction?: "out" | "in" };
  *  element upgrades once its module loads, with the properties the column set on it. A single-file bundle holds the
  *  module, and reads it without a fetch. */
 /** The label of the control that picks which reading of a record's body shows. */
-const READING_LABEL = "Reading";
+const READING_LABEL = "Body readings";
 const annotatedBody = loadedOnFirstUse(() => import("./shu-annotated-body.js").then(() => undefined));
 
 /** The frame of a Class or Property record: its axioms in DL notation, one to a line, and then its Manchester syntax. A record of

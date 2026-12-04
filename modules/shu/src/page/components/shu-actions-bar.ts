@@ -6,6 +6,7 @@
  * UI extensions consumers declare for its slots, and the sync notice. The page strip holds the page's status, breadcrumb
  * and corner controls.
  */
+import { fieldLabel } from "../../domains/aria.js";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { classMap } from "lit-html/directives/class-map.js";
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
@@ -15,7 +16,7 @@ import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element
 import { ActionsBarSteps } from "./actions-bar-steps.js";
 import { ActionsBarQuery } from "./actions-bar-query.js";
 import { ACTIONS_BAR_STYLES } from "./actions-bar-styles.js";
-import { CONTROL_LABEL, SHU_EVENT, ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG, CONVERSATION_PARAM } from "../../domains/elements.js";
+import { SHU_EVENT, ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG, CONVERSATION_PARAM } from "../../domains/elements.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE } from "../domains/current-subject.js";
@@ -243,7 +244,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	private modeToggleTemplate(hasAsk: boolean, slot?: string): TemplateResult {
 		return html`<select
 			class="mode-select"
-			aria-label=${CONTROL_LABEL.mode}
+			aria-label=${fieldLabel(ActionsBarSchema.shape.mode)}
 			slot=${slot ?? nothing}
 			data-testid=${`${this.testIdPrefix}mode-select`}
 			@change=${this.onModeChange}

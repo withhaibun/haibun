@@ -12,6 +12,8 @@
  *   row-click: { individualId, label, ctrlKey }
  *   branch-toggle: { individualId }
  */
+import { ARIA_PARTS } from "../../domains/aria.js";
+import { controlState } from "./accessible-attributes.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
@@ -254,7 +256,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				class=${countClass(mineId !== undefined)}
 				data-testid=${id}
 				aria-pressed=${String(mineId !== undefined)}
-				aria-busy=${String(this.#call.calling)}
+				${controlState(ARIA_PARTS.busy, this.#call.calling)}
 				?disabled=${this.#call.calling}
 				title=${allowed ? (mineId === undefined ? count.label : `Undo ${count.label}`) : `requires ${toggle.capability}`}
 				@click=${() => void this.#toggle(toggle)}
@@ -271,7 +273,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const branch =
 			place === undefined || !place.hasChildren
 				? nothing
-				: html`<button type="button" class="shu-disclosure-marker" data-testid="${SHU_TEST_IDS.CARD.BRANCH}-${model.address.id}" aria-expanded=${!place.collapsed} @click=${this.#toggleBranch}>
+				: html`<button type="button" class="shu-disclosure-marker" data-testid="${SHU_TEST_IDS.CARD.BRANCH}-${model.address.id}" ${controlState(ARIA_PARTS.expanded, !place.collapsed)} @click=${this.#toggleBranch}>
 						${place.descendantCount} ${place.descendantCount === 1 ? "reply" : "replies"}${place.collapsed ? " hidden" : ""}
 					</button>`;
 		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;

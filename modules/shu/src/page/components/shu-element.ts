@@ -32,6 +32,8 @@
  * resolve their children) override `createRenderRoot()` to return `this`.
  */
 
+import { ARIA_PARTS } from "../../domains/aria.js";
+import { controlState } from "./accessible-attributes.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { html, nothing, LitElement, type TemplateResult } from "lit";
@@ -617,7 +619,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		const actions = SHU_TAP_ACTIONS.filter((action) => this.isTapActionApplied(action));
 		if (actions.length === 0) return nothing;
 		return html`<span class="tap-undo-group">${actions.map(
-			(action) => html`<button class="pane-icon tap-undo" type="button" aria-pressed="true" data-tap-undo=${action} data-testid=${tapUndoTestId(action)}
+			(action) => html`<button class="pane-icon tap-undo" type="button" ${controlState(ARIA_PARTS.pressed, true)} data-tap-undo=${action} data-testid=${tapUndoTestId(action)}
 				title=${tapUndoLabel(action)} aria-label=${tapUndoLabel(action)} @click=${(e: Event) => {
 					e.stopPropagation();
 					this.applyTapAction(action);

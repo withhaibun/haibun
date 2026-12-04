@@ -4,6 +4,10 @@
  * controls. The corner controls hold the read access level, actuality's time and playback,
  * and the settings.
  */
+import { ARIA_PARTS } from "../../domains/aria.js";
+import { fieldLabel } from "../../domains/aria.js";
+import { ViewQuerySchema } from "../domains/view-query.js";
+import { controlState } from "./accessible-attributes.js";
 import { html, type CSSResultGroup, type TemplateResult } from "lit";
 import * as z from "zod";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
@@ -14,7 +18,7 @@ import { FootprintController } from "./footprint.js";
 import { loadSlotExtensions } from "./slot-extensions.js";
 import { SignalController } from "../controllers/signal-controller.js";
 import { activePane, dockedPane, pageContext, pageStatus, pageTrail, pageTypes, stripPanes } from "../controllers/page-cell-controller.js";
-import { CONTROL_LABEL, PAGE_STRIP_FOOTPRINT, PERMISSIONS_SLOT, SEARCH_SLOT, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { PAGE_STRIP_FOOTPRINT, PERMISSIONS_SLOT, SEARCH_SLOT, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { isOffline } from "../controllers/hydration-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
@@ -151,11 +155,11 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 		const prefix = this.testIdPrefix;
 		return html`<div class="page-strip">
 			${this.#corners.popoverTemplate()}
-			<button class="pane-icon dock-toggle" ?disabled=${!docked} aria-expanded=${docked?.open ?? false} aria-label=${docked?.open ? "Close the docked pane" : "Open the docked pane"}
+			<button class="pane-icon dock-toggle" ?disabled=${!docked} ${controlState(ARIA_PARTS.expanded, docked?.open ?? false)} aria-label=${docked?.open ? "Close the docked pane" : "Open the docked pane"}
 				data-testid=${`${prefix}dock-toggle`} @click=${this.#onDockToggle}>${docked?.open ? "▾" : "▴"}</button>
 			${this.#corners.statusTemplate()}
 			<shu-breadcrumb
-				><shu-combobox slot=${SEARCH_SLOT} class="type-select" testid=${`${prefix}type-select`} label=${CONTROL_LABEL.type} placeholder="type..." .options=${this.#types.state.options}
+				><shu-combobox slot=${SEARCH_SLOT} class="type-select" testid=${`${prefix}type-select`} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#types.state.options}
 					.value=${this.#types.state.selected} .shown=${this.#trail.state} @combo-change=${this.#onTypeChange}
 					@click=${(e: Event) => e.stopPropagation()}></shu-combobox
 			></shu-breadcrumb>

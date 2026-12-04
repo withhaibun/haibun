@@ -84,7 +84,7 @@ export const TurnEnvelopeSchema = z
 		viewLd: z.array(z.record(z.string(), z.unknown())),
 		/** The tool calls the turn may chain, within the most the server that runs it allows. */
 		maxToolCalls: z.number().int().min(0).optional(),
-		session: z.string().optional(),
+		session: z.string().optional().describe("Session"),
 		inReplyTo: z.string().optional(),
 		/** The delegation the asker signed to the turn's key: what the turn may do, which an ask from a key carries. */
 		delegation: z.record(z.string(), z.unknown()).optional(),

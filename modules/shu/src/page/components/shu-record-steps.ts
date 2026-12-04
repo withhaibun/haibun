@@ -6,6 +6,8 @@
  * act or step with remaining inputs expands into <shu-step-caller> in place. Outcomes remain beside the record until
  * dismissed or replaced.
  */
+import { ARIA_PARTS } from "../../domains/aria.js";
+import { controlState } from "./accessible-attributes.js";
 import * as z from "zod";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
@@ -170,7 +172,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				class="record-step-btn entity-step ${step.asks} ${active ? "active" : ""}"
 				data-testid=${`${SHU_TEST_IDS.RECORD_STEPS.STEP}-${normalized}`}
 				data-step=${normalized}
-				aria-busy=${String(this.#running.has(step.method))}
+				${controlState(ARIA_PARTS.busy, this.#running.has(step.method))}
 				title=${tooltip}
 				aria-label=${step.verb}
 				aria-description=${tooltip}

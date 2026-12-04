@@ -23,8 +23,8 @@ export type TAccessQueryLevel = z.infer<typeof AccessQueryLevelSchema>;
 
 /** The query-owned hash params, each validated; `null` means absent. */
 export const ViewQuerySchema = z.object({
-	label: z.string().min(1).nullable().default(null),
-	q: z.string().min(1).nullable().default(null),
+	label: z.string().min(1).nullable().default(null).describe("Type"),
+	q: z.string().min(1).nullable().default(null).describe("Search"),
 	sort: z.string().min(1).nullable().default(null),
 	order: SortOrderSchema.default("desc"),
 	offset: z.number().int().nonnegative().default(0),

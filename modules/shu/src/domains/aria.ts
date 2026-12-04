@@ -13,8 +13,11 @@ export const ARIA_PART = {
 	selected: "aria-selected",
 	current: "aria-current",
 	checked: "aria-checked",
+	busy: "aria-busy",
 } as const;
 export type TAriaPart = keyof typeof ARIA_PART;
+/** Each accessible part, by its name, as a control's binding names it. */
+export const ARIA_PARTS = Object.fromEntries(Object.keys(ARIA_PART).map((part) => [part, part])) as { [P in TAriaPart]: P };
 const AriaPartSchema = z.enum(Object.keys(ARIA_PART) as [TAriaPart, ...TAriaPart[]]);
 
 /** Where a field's accessible part stands: on the element itself, or on the control inside it that sets the field. */

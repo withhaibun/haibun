@@ -3,7 +3,8 @@
  * one writer of a control's label and state, which `ShuElement.controlOf(field)` binds.
  */
 import { nothing } from "lit";
-import { Directive, directive, PartType, type ElementPart, type PartInfo } from "lit/directive.js";
+import { Directive, directive, PartType, type DirectiveResult, type ElementPart, type PartInfo } from "lit/directive.js";
+import { ARIA_PART, type TAriaPart } from "../../domains/aria.js";
 
 class AccessibleAttributes extends Directive {
 	constructor(part: PartInfo) {
@@ -23,3 +24,8 @@ class AccessibleAttributes extends Directive {
 
 /** Sets `attributes` on its element. */
 export const accessibleAttributes = directive(AccessibleAttributes);
+
+/** The accessible state of a control whose state a page-wide cell or a view's model holds, where the element's schema doesn't: its
+ *  part, as `active` states it, and its label where its own text doesn't name it. */
+export const controlState = (part: TAriaPart, active: boolean, label?: string): DirectiveResult =>
+	accessibleAttributes({ [ARIA_PART[part]]: String(active), ...(label === undefined ? {} : { [ARIA_PART.label]: label }) });

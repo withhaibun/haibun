@@ -3,6 +3,8 @@
  * authority a reader holds, the time offset with actuality's playback, and the full text of the page's status. One corner
  * is open at a time. The popover floats in the top layer above the strip, so it doesn't cover a docked pane's input line.
  */
+import { ARIA_PARTS } from "../../domains/aria.js";
+import { controlState } from "./accessible-attributes.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
 import { AccessQueryLevelSchema, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
@@ -330,7 +332,7 @@ export class PageStripCorners implements ReactiveController {
 
 	/** The status on the strip, shown while there is one, which opens its full text. */
 	statusTemplate(): TemplateResult {
-		return html`<button class="status-area" style=${this.#status ? "" : "display:none"} aria-expanded=${this.#open === CORNER.STATUS}
+		return html`<button class="status-area" style=${this.#status ? "" : "display:none"} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.STATUS)}
 			title="what this shows, in full" data-testid=${`${this.#deps.testIdPrefix()}status`} @click=${this.toggle(CORNER.STATUS)}>${this.#status}</button>`;
 	}
 
@@ -351,18 +353,18 @@ export class PageStripCorners implements ReactiveController {
 				expanded: this.#open === CORNER.SETTINGS,
 				press: this.toggleSettings,
 			})}
-			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" aria-label=${`Access ${level} +${holds}+${principals}`} aria-expanded=${this.#open === CORNER.ACCESS}
+			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" aria-label=${`Access ${level} +${holds}+${principals}`} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
 				title=${`read access ${level}; ${holds} actions held, ${principals} principals${awaiting > 0 ? `; ${awaiting} awaiting your decision` : ""}`}
 				data-testid=${`${prefix}access-indicator`} @click=${this.toggle(CORNER.ACCESS)}>${level}
 				${awaiting > 0 ? html`<span class="awaiting-count" title=${`${awaiting} awaiting your decision`}>${awaiting}</span>` : nothing}</button>
 
-			<button class="pane-icon corner-toggle time-offset" aria-label=${`Open the log at ${this.#timeOffset}`} aria-expanded=${this.#open === CORNER.PLAYBACK}
+			<button class="pane-icon corner-toggle time-offset" aria-label=${`Open the log at ${this.#timeOffset}`} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
 				title="where actuality is; opens the log, whose rail is where you move it from"
 				data-testid=${`${prefix}time-offset`} @click=${this.onTimeOffsetClick}>${this.#timeOffset}</button>
 
 			<span class="tap-actions" data-tap-toolbar>
-				<button class="pane-icon corner-toggle tap-actions-toggle" aria-label=${TAP_ACTIONS_LABEL} title=${TAP_ACTIONS_LABEL} aria-expanded=${this.#open === CORNER.TAP_ACTIONS}
-					aria-pressed=${primed !== null} data-testid=${SHU_TEST_IDS.TAP_ACTIONS.DRAWER} @click=${this.toggle(CORNER.TAP_ACTIONS)}>${primed === null ? TAP_ACTIONS_DRAWER_ICON : SHU_TAP_ACTION_ICONS[primed]}</button>
+				<button class="pane-icon corner-toggle tap-actions-toggle" aria-label=${TAP_ACTIONS_LABEL} title=${TAP_ACTIONS_LABEL} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.TAP_ACTIONS)}
+					${controlState(ARIA_PARTS.pressed, primed !== null)} data-testid=${SHU_TEST_IDS.TAP_ACTIONS.DRAWER} @click=${this.toggle(CORNER.TAP_ACTIONS)}>${primed === null ? TAP_ACTIONS_DRAWER_ICON : SHU_TAP_ACTION_ICONS[primed]}</button>
 				${
 					primed === null
 						? nothing
@@ -391,7 +393,7 @@ export class PageStripCorners implements ReactiveController {
 				const applied = columnTarget?.target instanceof ShuElement ? columnTarget.target.isTapActionApplied(action) : active?.isTapActionApplied(action);
 				const named = applied ? `Undo ${label}` : label;
 				if (column) return iconToggle({ id: testId, glyph: SHU_TAP_ACTION_ICONS[action], title: named, on: applied === true, press: () => this.#applyColumnAction(action) });
-				return html`<button class="pane-icon tap-action-btn" aria-label=${named} title=${`${named} (${TAP_ACTION_EVENT.TOGGLE} → ${TAP_ACTION_EFFECT_EVENT[action]})`} aria-pressed=${primed === action} data-testid=${testId}
+				return html`<button class="pane-icon tap-action-btn" aria-label=${named} title=${`${named} (${TAP_ACTION_EVENT.TOGGLE} → ${TAP_ACTION_EFFECT_EVENT[action]})`} ${controlState(ARIA_PARTS.pressed, primed === action)} data-testid=${testId}
 					@click=${(e: Event) => {
 						e.stopPropagation();
 						getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.TOGGLE, action });

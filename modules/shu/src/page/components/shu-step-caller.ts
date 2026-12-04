@@ -11,6 +11,8 @@
  *     placeholders, such as a waypoint's head, shows as its sentence with an input for each placeholder, and the call
  *     states the statement with each input's term.
  */
+import { ARIA_PARTS } from "../../domains/aria.js";
+import { controlState } from "./accessible-attributes.js";
 import { describedWithContract } from "@haibun/core/lib/contract.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -514,7 +516,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			${this.#fieldError(name, name)}
 			<div class="inline-controls">
 				<button type="button" @click=${this.#cancel}>Cancel</button>
-				<button type="submit" data-testid=${this.#testId(STEP_FORM.INLINE_SEND)} ?disabled=${busy} aria-busy=${String(busy)}>${this.verb}</button>
+				<button type="submit" data-testid=${this.#testId(STEP_FORM.INLINE_SEND)} ?disabled=${busy} ${controlState(ARIA_PARTS.busy, busy)}>${this.verb}</button>
 			</div>
 		</form>`;
 	}

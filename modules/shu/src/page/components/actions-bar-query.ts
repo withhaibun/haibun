@@ -4,11 +4,13 @@
  * makes announces the search the bar now describes as a filter change, which the query runs. The trail label names what
  * the search is about, for the bar's breadcrumb.
  */
+import { fieldLabel } from "../../domains/aria.js";
+import { ViewQuerySchema } from "../domains/view-query.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { html, type ReactiveController, type TemplateResult } from "lit";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { allOf, manchesterOf, hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
-import { CONTROL_LABEL, SHU_EVENT, SHU_TAG, NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG, NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { getSelectValues, hasSelectValues, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { domainOptions, StepsChangedController } from "../controllers/registry-controller.js";
@@ -174,7 +176,7 @@ export class ActionsBarQuery implements ReactiveController {
 		const prefix = this.#deps.testIdPrefix();
 		return html`<div class="filter-bar">
 			${modeToggle}
-			<input type="text" class="text-search" data-testid=${`${prefix}text-search`} aria-label=${CONTROL_LABEL.search} placeholder="search..." @input=${this.#onTextInput} @blur=${this.#onTextBlur} />
+			<input type="text" class="text-search" data-testid=${`${prefix}text-search`} aria-label=${fieldLabel(ViewQuerySchema.shape.q)} placeholder="search..." @input=${this.#onTextInput} @blur=${this.#onTextBlur} />
 		</div>`;
 	}
 

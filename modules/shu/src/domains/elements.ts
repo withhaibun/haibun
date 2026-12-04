@@ -80,10 +80,6 @@ export const screenshotLabel = (position: number | string): string => `Screensho
  *  doesn't apply to it. */
 export const THREAD_ORDER_STATED = "Threads by their latest reply, newest first";
 
-/** The accessible names of the controls of the actions bar and the ask pane, which a reader's assistive technology states in place
- *  of each control's placeholder. */
-export const CONTROL_LABEL = { mode: "Mode", search: "Search", type: "Type", session: "Session", model: "Model", toolCalls: "Tool calls" } as const;
-
 /** The title and accessible name of the frame that shows a record's body, which a reader's assistive technology states. */
 export const BODY_FRAME_TITLE = "The record's body";
 

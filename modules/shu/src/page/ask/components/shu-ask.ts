@@ -5,6 +5,8 @@
  * activity history renders the transcript from them into this element's transcript slot. This element doesn't hold either, so
  * the bar removes it when it closes and the conversation continues.
  */
+import { fieldLabel } from "../../../domains/aria.js";
+import { TurnEnvelopeSchema } from "@haibun/core/lib/conversation/domains/conversation.js";
 import type { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import * as z from "zod";
@@ -62,7 +64,7 @@ import {
 } from "../controllers/conversation-controller.js";
 import { pageMay } from "../../controllers/authority-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { CONTROL_LABEL, runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
+import { runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -136,10 +138,15 @@ function readAsDataUrl(file: Blob): Promise<string> {
  *  The view hash addresses the conversation, so the chat doesn't store it. */
 const ChatSchema = z.object({
 	/** The model the reader chose; unset until the reader or the catalog names one. */
-	model: z.string().optional(),
-	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(TOOL_LIMIT_MAX),
+	model: z.string().optional().describe("Model"),
+	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(TOOL_LIMIT_MAX).describe("Tool calls"),
 	showControls: z.boolean(),
 });
+
+/** The labels of the chat's controls, each its field's description: a question's session, the model, and the tool calls. */
+const SESSION_LABEL = fieldLabel(TurnEnvelopeSchema.shape.session);
+const MODEL_LABEL = fieldLabel(ChatSchema.shape.model);
+const TOOL_CALLS_LABEL = fieldLabel(ChatSchema.shape.toolLimit);
 
 /** Size a text input to the lines it holds. */
 function fitToText(input: HTMLTextAreaElement): void {
@@ -561,19 +568,19 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  join, the model that responds to them, how many tool calls a turn chains, and what a turn sends about the records. */
 	private settingsTemplate(conversation: TConversationState): TemplateResult {
 		return html`
-			<shu-field label=${CONTROL_LABEL.session}>
-				<shu-combobox class="session-select" testid=${`${this.testIdPrefix}session-select`} label=${CONTROL_LABEL.session} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
+			<shu-field label=${SESSION_LABEL}>
+				<shu-combobox class="session-select" testid=${`${this.testIdPrefix}session-select`} label=${SESSION_LABEL} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
 			</shu-field>
 				${
 					this.#models.length > 0
-						? html`<shu-field label=${CONTROL_LABEL.model}><shu-combobox class="model-select" testid=${`${this.testIdPrefix}model-select`} label=${CONTROL_LABEL.model} placeholder="model..." .options=${this.#models.map((m) => ({ value: m.id, label: m.displayName || m.id }))} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
+						? html`<shu-field label=${MODEL_LABEL}><shu-combobox class="model-select" testid=${`${this.testIdPrefix}model-select`} label=${MODEL_LABEL} placeholder="model..." .options=${this.#models.map((m) => ({ value: m.id, label: m.displayName || m.id }))} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
 						: this.#catalog.completed
 							? html`<span data-testid=${`${this.testIdPrefix}no-models`}>Actuality doesn't hold a model.</span>`
 							: nothing
 				}
 				${this.providersWithoutTemplate()}
-				<shu-field label=${CONTROL_LABEL.toolCalls} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails, and 0 doesn't offer the model a tool.">
-					<input class="tool-limit" type="number" aria-label=${CONTROL_LABEL.toolCalls} min=${TOOL_LIMIT_MIN} max=${TOOL_LIMIT_MAX} step="1" .value=${String(this.state.toolLimit)} data-testid=${`${this.testIdPrefix}tool-limit`} @change=${this.onToolLimitChange}>
+				<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails, and 0 doesn't offer the model a tool.">
+					<input class="tool-limit" type="number" aria-label=${TOOL_CALLS_LABEL} min=${TOOL_LIMIT_MIN} max=${TOOL_LIMIT_MAX} step="1" .value=${String(this.state.toolLimit)} data-testid=${`${this.testIdPrefix}tool-limit`} @change=${this.onToolLimitChange}>
 				</shu-field>
 		`;
 	}
