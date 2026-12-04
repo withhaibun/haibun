@@ -1,0 +1,79 @@
+/**
+ * Recallable tags (reactions-and-tags.md, design 1): a `Concept` (`skos:Concept`) names a tag, and a `Tagging` (an `oa:Annotation`
+ * motivated by `oa:tagging`) tags a record, or a passage of one, with a concept. A tagging never changes the record it tags, so a tag
+ * is authored, filtered and recalled on its own, and it isn't read more widely than the record it tags.
+ */
+import * as z from "zod";
+import { OA_ANNOTATION, OA_TAGGING, PROV_ENTITY, SKOS_CONCEPT } from "./vocabularies.js";
+import { declareDomain } from "./declared-at.js";
+import { ACCESS_BROADEST_FIRST, AccessLevelSchema } from "./access-levels.js";
+import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
+import { CONCEPT_DOMAIN, CONCEPT_LABEL, TAGGING_DOMAIN, TAGGING_LABEL } from "./record-labels.js";
+import { LinkRelations } from "./link-relations.js";
+import type { TDomainDefinition } from "./domain-definition.js";
+
+/** A concept: its slug, which is its id, its preferred label, and the concept of another scheme it matches exactly, where one does. */
+export const ConceptSchema = PersistedVertexSchema.extend({
+	id: z.string().min(1).describe("The concept's slug, which its address names."),
+	prefLabel: z.string().min(1).describe("The concept's preferred label."),
+	exactMatch: z.string().optional().describe("The IRI of a concept of another scheme that this one matches exactly."),
+	generatedAtTime: z.string(),
+	accessLevel: AccessLevelSchema,
+});
+
+export const conceptDomainDefinition: TDomainDefinition = declareDomain({
+	selectors: [CONCEPT_DOMAIN],
+	schema: ConceptSchema,
+	description: "A tag's concept: a preferred label that names it, a broader concept it narrows, and a concept of another scheme it matches.",
+	topology: {
+		persistedAs: CONCEPT_LABEL,
+		type: SKOS_CONCEPT,
+		id: "id",
+		accessLevel: ACCESS_BROADEST_FIRST,
+		properties: {
+			id: LinkRelations.IDENTIFIER.rel,
+			prefLabel: LinkRelations.PREF_LABEL.rel,
+			exactMatch: LinkRelations.EXACT_MATCH.rel,
+			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+		},
+		edges: { [LinkRelations.BROADER.rel]: { rel: LinkRelations.BROADER.rel, range: CONCEPT_LABEL, reference: true, functional: true } },
+		displayLabel: "prefLabel",
+	},
+});
+
+/** A tagging: why it was made, `oa:tagging`, when, and when a person recalled it where it was an agent's proposal. */
+export const TaggingSchema = PersistedVertexSchema.extend({
+	id: z.string(),
+	motivatedBy: z.literal(OA_TAGGING),
+	generatedAtTime: z.string(),
+	invalidatedAtTime: z.string().optional().describe("When a person recalled the agent's tagging, which the agent doesn't propose again."),
+	accessLevel: AccessLevelSchema,
+});
+
+export const taggingDomainDefinition: TDomainDefinition = declareDomain({
+	selectors: [TAGGING_DOMAIN],
+	schema: TaggingSchema,
+	description: "An annotation that tags a record, or a passage of one, with a concept, attributed to whoever tagged it.",
+	topology: {
+		persistedAs: TAGGING_LABEL,
+		type: OA_ANNOTATION,
+		subClassOf: [PROV_ENTITY],
+		id: "id",
+		accessLevel: ACCESS_BROADEST_FIRST,
+		// One tagging for each tagger, record and concept.
+		keys: [{ address: [LinkRelations.TARGET.rel, LinkRelations.HAS_BODY.rel, LinkRelations.ATTRIBUTED_TO.rel] }],
+		properties: {
+			id: LinkRelations.IDENTIFIER.rel,
+			motivatedBy: LinkRelations.MOTIVATED_BY.rel,
+			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+			invalidatedAtTime: LinkRelations.INVALIDATED_AT_TIME.rel,
+		},
+		edges: {
+			// The tagged record, or a passage of it; a tagging isn't read more widely than what it tags.
+			[LinkRelations.TARGET.rel]: { rel: LinkRelations.TARGET.rel, range: RESOURCE_LABEL, functional: true, boundsLevel: true },
+			[LinkRelations.HAS_BODY.rel]: { rel: LinkRelations.HAS_BODY.rel, range: CONCEPT_LABEL, functional: true },
+			// Who tagged: a principal or an agent, whose record the store may not hold.
+			[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: RESOURCE_LABEL, reference: true, functional: true },
+		},
+	},
+});

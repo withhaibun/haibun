@@ -30,6 +30,11 @@ import {
 	EARL_OUTCOME_PROPERTY,
 	OA_EXACT,
 	OA_HAS_BODY,
+	OA_MOTIVATED_BY,
+	PROV_INVALIDATED_AT_TIME,
+	SKOS_BROADER,
+	SKOS_EXACT_MATCH,
+	SKOS_PREF_LABEL,
 	OA_HAS_SELECTOR,
 	OA_HAS_SOURCE,
 	OA_HAS_TARGET,
@@ -172,6 +177,16 @@ export const LinkRelations = {
 	UPDATED: { rel: "updated", uri: AS_UPDATED, range: REL_RANGE.literal },
 	CONTENT: { rel: "content", uri: AS_CONTENT, range: REL_RANGE.literal, presentation: PRESENTATION.body },
 	HAS_BODY: { rel: "hasBody", uri: OA_HAS_BODY, range: REL_RANGE.iri, presentation: PRESENTATION.body },
+	/** Why an annotation was made, as Web Annotation's motivations name it, such as `oa:tagging`. */
+	MOTIVATED_BY: { rel: "motivatedBy", uri: OA_MOTIVATED_BY, range: REL_RANGE.iri },
+	/** A concept's preferred label, which names it and makes its slug. */
+	PREF_LABEL: { rel: "prefLabel", uri: SKOS_PREF_LABEL, range: REL_RANGE.literal },
+	/** The broader concept a concept narrows. */
+	BROADER: { rel: "broader", uri: SKOS_BROADER, range: REL_RANGE.iri },
+	/** A concept of another scheme that a concept matches exactly. */
+	EXACT_MATCH: { rel: "exactMatch", uri: SKOS_EXACT_MATCH, range: REL_RANGE.iri },
+	/** When a record stopped holding, as a recalled agent proposal does, which a reader keeps and doesn't repeat. */
+	INVALIDATED_AT_TIME: { rel: "invalidatedAtTime", uri: PROV_INVALIDATED_AT_TIME, range: REL_RANGE.literal },
 	TARGET: { rel: "hasTarget", uri: OA_HAS_TARGET, range: REL_RANGE.iri },
 	MEDIA_TYPE: { rel: "mediaType", uri: AS_MEDIA_TYPE, range: REL_RANGE.literal },
 	/** The SHA-256 of a Body's forms, which an anchor into the Body's record states as the text it quoted. */

@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { querySurface, REACHED_BY } from "../domains/hypermedia.js";
 import { QuadStore, newStoreChain } from "../steps/pipelines/quad-store.js";
 import type { TStoreLevels } from "../steps/ports.js";
+import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
 import {
 	Access,
 	contentFieldsOf,
@@ -144,6 +145,9 @@ export const TEST_LEVELS: TStoreLevels = {
 	currentStep: testCurrentStep,
 	recordTime: () => new Date().toISOString(),
 };
+
+/** A test store's levels where each type is written at any level, as a type that declares every level is. */
+export const OPEN_TEST_LEVELS: TStoreLevels = { ...TEST_LEVELS, declared: (type) => ({ type, levels: ACCESS_BROADEST_FIRST }) };
 
 /** Returns an in-memory store that reads the records of the types `types` names. */
 export function storeDeclaring(types: Record<string, TDeclaredType>, levels?: TStoreLevels): QuadStore {

@@ -12,7 +12,7 @@
  *   - domain-topology.ts: TPropertyDef, TEdgeDef and THypermediaTopology, the shape of a node-type declaration
  *   - index-view.ts: how the index shows a type's records and the calls a record offers
  *   - domain-definition.ts: TDomainDefinition and TRegisteredDomain, how steppers register a domain
- *   - note-domain.ts, principal-record.ts, web-annotation.ts, record-history.ts: the schemas of core's record types
+ *   - note-domain.ts, taxonomy-domains.ts, principal-record.ts, web-annotation.ts, record-history.ts: the schemas of core's record types
  *   - discourse-writes.ts: the writes of notes and annotations over a quad store
  *
  * The model follows JSON-LD, ActivityStreams and RDF. A node label is a local handle. `type` is the RDF class URI that
@@ -29,6 +29,7 @@ export * from "./domain-topology.js";
 export * from "./index-view.js";
 export * from "./domain-definition.js";
 export * from "./note-domain.js";
+export * from "./taxonomy-domains.js";
 export * from "./principal-record.js";
 export * from "./web-annotation.js";
 export * from "./record-history.js";

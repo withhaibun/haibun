@@ -27,6 +27,8 @@ import {
 	TEXT_QUOTE_SELECTOR_LABEL,
 	ANNOTATION_NOTE_DOMAIN,
 	noteDomainDefinition,
+	conceptDomainDefinition,
+	taggingDomainDefinition,
 	conversationRoot,
 	assertNoteGrounded,
 	TextQuoteSelectorSchema,
@@ -118,6 +120,8 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 			bodyDomainDefinition,
 			revisionDomainDefinition,
 			noteDomainDefinition,
+			conceptDomainDefinition,
+			taggingDomainDefinition,
 			declareDomain({ selectors: [DOMAIN_CITATIONS_CHECKED], schema: CitationsCheckedSchema, description: "How many citations a check read" }),
 			declareDomain({
 				selectors: [DOMAIN_STATEMENTS],

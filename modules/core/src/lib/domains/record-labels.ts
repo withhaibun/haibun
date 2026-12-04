@@ -20,6 +20,13 @@ export const SPECIFIC_RESOURCE_LABEL = "SpecificResource";
 export const TEXT_QUOTE_SELECTOR_LABEL = "TextQuoteSelector";
 export const FRAGMENT_SELECTOR_LABEL = "FragmentSelector";
 
+/** A tag's concept (`skos:Concept`) and the annotation that tags a record with it (`oa:Annotation` motivated by `oa:tagging`).
+ *  `taxonomy-domains.ts` declares their schemas and topologies. */
+export const CONCEPT_LABEL = "Concept";
+export const CONCEPT_DOMAIN = "concept";
+export const TAGGING_LABEL = "Tagging";
+export const TAGGING_DOMAIN = "tagging";
+
 /** A Body holds opaque content of any kind, such as text or JSON, typed by `mediaType`. */
 export const BODY_LABEL = "Body";
 
