@@ -144,6 +144,7 @@ export const TEST_LEVELS: TStoreLevels = {
 	stepWrites: writesInFlight,
 	currentStep: testCurrentStep,
 	recordTime: () => new Date().toISOString(),
+	instancePrincipal: () => undefined,
 };
 
 /** A test store's levels where each type is written at any level, as a type that declares every level is. */

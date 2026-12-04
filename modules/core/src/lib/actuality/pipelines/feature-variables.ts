@@ -35,6 +35,7 @@ import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
 import { quadObservation, SHARED_GRAPH, type TGraphQuery } from "../../steps/domains/quad-types.js";
 import { recordOfCurie, referenceTo } from "../../records/domains/unit.js";
+import { actingPrincipal } from "../../pipelines/principal.js";
 import { listed, listQueries, queriedFields, type TListItem, type TListStage } from "../../domains/lists.js";
 import type { TFeatureEffects } from "../domains/feature-trace.js";
 
@@ -128,6 +129,7 @@ export class FeatureVariables {
 			stepWrites: writesInFlight,
 			currentStep: () => stepRecordInFlight(actualityFeatureOf(this.world.tag)),
 			recordTime: () => recordTime(this.world),
+			instancePrincipal: () => actingPrincipal(this.world),
 		};
 	}
 

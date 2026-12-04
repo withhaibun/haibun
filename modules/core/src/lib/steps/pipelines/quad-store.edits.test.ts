@@ -36,6 +36,7 @@ const levelsAt = (clock: TEditClock): TStoreLevels => ({
 	stepWrites: outsideStep,
 	currentStep: outsideStep,
 	recordTime: () => clock.now,
+	instancePrincipal: () => undefined,
 });
 
 describeStoreEdits("in memory, with levels", (domains, clock) => new QuadStore(newStoreChain(), levelsAt(clock), () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE)));

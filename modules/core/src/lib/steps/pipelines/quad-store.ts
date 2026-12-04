@@ -9,7 +9,7 @@
  * reads its records through such a store.
  */
 import { actingFor } from "../../domains/capability-context.js";
-import { recallRefusal } from "../../records/derivations/recall.js";
+import { attributedNode, reattributionRefusal, recallRefusal, recallRelsOf, writerOf } from "../../records/derivations/recall.js";
 import { levelBoundBreach, levelBreachRefusal } from "../../records/derivations/level-bounds.js";
 import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
@@ -351,12 +351,32 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** The unit a verb writes from a node, with its bodies. Throws where a part is of a type whose records this store derives. */
 	private unitOf(verb: TWriteVerb, node: TNode, version: TReadVersion | undefined): TUnitParts {
-		const unit = withBodies(unitParts(verb, node, version, this.partDeclaration, this.levels?.currentStep()), this.partDeclaration);
+		const unit = withBodies(unitParts(verb, this.attributed(verb, node), version, this.partDeclaration, this.levels?.currentStep()), this.partDeclaration);
 		for (const part of unit.parts) {
 			this.refuseDerived(part.label);
 			this.observer?.wrote(part.label, part.id);
 		}
 		return unit;
+	}
+
+	/** Returns `node` attributed to its writer through each edge its type declares `recallBy`, before its key derives its id. A store
+	 *  without levels holds a copy of what a site served, as the site attributed it. */
+	private attributed(verb: TWriteVerb, node: TNode): TNode {
+		const { levels } = this;
+		if (levels === undefined) return node;
+		return attributedNode(node, verb, this.partDeclaration(node["@type"])?.edges, writerOf(actingFor(), levels.instancePrincipal));
+	}
+
+	/** Refuses a write that changes who a held record of `parts` is attributed to, for a caller the recall's rule refuses. */
+	private assertAttributionsKept(parts: readonly { part: TPart; held: boolean }[]): void {
+		for (const { part, held } of parts) {
+			const rels = held ? recallRelsOf(this.partDeclaration(part.label)?.edges) : [];
+			if (rels.length === 0) continue;
+			const heldIds = [...this.quads.ofSubject(part.label, part.id)].filter(({ predicate }) => rels.includes(predicate)).map(({ object }) => String(object));
+			const written = part.edges.filter(({ rel }) => rels.includes(rel)).map(({ id }) => id);
+			const refusal = reattributionRefusal(part, heldIds, written, actingFor());
+			if (refusal !== undefined) throw new Error(refusal);
+		}
 	}
 
 	/**
@@ -392,6 +412,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			({ part }) => this.writtenLevelOf(part),
 		);
 		this.assertOpensOutsideAudiences(parts);
+		this.assertAttributionsKept(parts);
 		if (this.levels)
 			assertWritesWithin(
 				parts.map(({ part }) => this.partChanges(part)),
@@ -510,7 +531,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const { label, id, edge } = removal;
 		this.refuseDerived(label);
 		this.observer?.wrote(label, id);
-		if (edge === undefined) await this.assertRecallable({ label, id });
+		// Removing the edge that names whoever made a record would leave it unattributed, which any caller removes, so it is a recall too.
+		if (edge === undefined || recallRelsOf(this.partDeclaration(label)?.edges).includes(edge.rel)) await this.assertRecallable({ label, id });
 		const backing = this.storeFor(label);
 		if (backing) return await backing.remove(removal);
 		const held = [...this.quads.ofSubject(label, id)];
@@ -532,8 +554,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Refuses the removal of a record its type attributes through an edge declared `recallBy`, for a caller other than the principal
 	 *  the edge reaches or the instance acting as itself. */
 	private async assertRecallable(name: TRecordName): Promise<void> {
-		const declaration = this.partDeclaration(name.label);
-		const rels = declaration === undefined ? [] : Object.entries(declaration.edges).flatMap(([rel, { recallBy }]) => (recallBy ? [rel] : []));
+		const rels = recallRelsOf(this.partDeclaration(name.label)?.edges);
 		if (rels.length === 0) return;
 		const attributed = (await Promise.all(rels.map((rel) => this.query({ subject: name.id, predicate: rel, namedGraph: name.label })))).flat().map(({ object }) => String(object));
 		const refusal = recallRefusal(name, attributed, actingFor());
