@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { Access, LinkRelations, isPersisted, type TDomainDefinition, type TIncomingTally } from "../../domains/resources.js";
+import { ANNOTATABLE, Access, LinkRelations, isPersisted, type TDomainDefinition, type TIncomingTally } from "../../domains/resources.js";
 import { actorResolversOf, assertActorResolvers, augmentedDomains } from "./augmented-domains.js";
 
 const POST = "Post";
@@ -34,6 +34,14 @@ const topologyOf = (definitions: TDomainDefinition[]) => {
 };
 
 describe("what a stepper adds to a type another package declares", () => {
+	it("adds an augmentation keyed ANNOTATABLE to each type whose topology states annotatable, and leaves the others", () => {
+		const plumbing: TDomainDefinition = { ...POSTS, selectors: ["plumbing"], topology: { ...topologyOf([POSTS]), persistedAs: "Plumbing", links: undefined } };
+		const content: TDomainDefinition = { ...POSTS, topology: { ...topologyOf([POSTS]), annotatable: true } };
+		const [post, other] = augmentedDomains([content, plumbing], [{ stepperName: "Likes", augment: { [ANNOTATABLE]: { incomingTallies: [LIKES] } } }]);
+		expect(topologyOf(post === undefined ? [] : [post]).incomingTallies, "an annotatable type").toEqual([LIKES]);
+		expect(topologyOf(other === undefined ? [] : [other]).incomingTallies, "a type that isn't annotatable").toBeUndefined();
+	});
+
 	it("merges its links, tallies and index into the type, and leaves the declaration it adds to as it was", () => {
 		const topology = topologyOf(
 			augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { [POST]: { links: { like: LIKE }, incomingTallies: [LIKES], index: { defaultLayout: "thread" } } } }]),

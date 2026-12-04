@@ -2,9 +2,9 @@
  * The domains of an actuality with what each stepper adds to the types other packages declare (`IStepperConcerns.augment`): links,
  * tallies and how the index shows a type. A package declares a type without naming a downstream type, and a downstream stepper adds
  * its links and tallies to it. Each addition is refused where it names a type actuality doesn't declare, or where two sources claim
- * one link, one tally or two layouts of one type.
+ * one link, one tally or two layouts of one type. An addition keyed `ANNOTATABLE` reaches every type whose topology states `annotatable`.
  */
-import { ACTOR_BY_CALLER, isPersisted, type TDomainAugmentation, type TDomainDefinition, type TIncomingTally, type TIndexView } from "../../domains/resources.js";
+import { ACTOR_BY_CALLER, ANNOTATABLE, isPersisted, type TDomainAugmentation, type TDomainDefinition, type TIncomingTally, type TIndexView } from "../../domains/resources.js";
 import type { TActorResolver } from "../domains/stepper.js";
 import { canonicalJson } from "../../domains/content-address.js";
 
@@ -14,8 +14,13 @@ export type TStepperAugment = { stepperName: string; augment: Readonly<Record<st
 /** Returns `definitions` with each stepper's additions merged into the topology of the type each names. */
 export function augmentedDomains(definitions: readonly TDomainDefinition[], augments: readonly TStepperAugment[]): TDomainDefinition[] {
 	const merged = [...definitions];
+	// The types an augmentation keyed ANNOTATABLE reaches: each that its topology states annotatable.
+	const annotatable = definitions.flatMap(({ topology }) => (isPersisted(topology) && topology.annotatable === true ? [topology.persistedAs] : []));
 	for (const { stepperName, augment } of augments) {
-		for (const [label, addition] of Object.entries(augment)) {
+		const additions = Object.entries(augment).flatMap(([key, addition]) =>
+			key === ANNOTATABLE ? annotatable.map((label) => [label, addition] as const) : [[key, addition] as const],
+		);
+		for (const [label, addition] of additions) {
 			const at = merged.findIndex(({ topology }) => isPersisted(topology) && topology.persistedAs === label);
 			const found = merged[at];
 			if (found === undefined || !isPersisted(found.topology)) throw new Error(`${stepperName} adds to the type ${label}, which the loaded steppers don't declare`);
