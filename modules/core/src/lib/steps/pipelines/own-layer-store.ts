@@ -138,7 +138,7 @@ export abstract class OwnLayerStore {
 	}
 
 	/** Returns the level of the record `name` that this store's own layer holds, or undefined where it doesn't hold the record. */
-	private heldLevelOf({ label, id }: TRecordName): AccessLevel | undefined {
+	protected heldLevelOf({ label, id }: TRecordName): AccessLevel | undefined {
 		const [held] = this.quads.ofSubject(label, id);
 		return held?.accessLevel;
 	}

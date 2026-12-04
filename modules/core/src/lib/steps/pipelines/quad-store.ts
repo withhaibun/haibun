@@ -8,6 +8,7 @@
  * store with a query engine behind it reads the same records from an index, and actuality too large to hold in memory
  * reads its records through such a store.
  */
+import { levelBoundBreach, levelBreachRefusal } from "../../records/derivations/level-bounds.js";
 import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
 import { schemaRecord } from "../../domains/json-text.js";
@@ -31,7 +32,7 @@ import {
 } from "../domains/quad-types.js";
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { STORE_WIDE, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
-import { Access, AccessLevelSchema, AccessQuery, HELD_BY, LinkRelations, withinAccess, type AccessQueryLevel } from "../../domains/resources.js";
+import { Access, AccessLevelSchema, AccessQuery, HELD_BY, LinkRelations, withinAccess, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies, withOwnerLevels } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
@@ -348,6 +349,10 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		}
 		// A target a backing store holds is read there, so a unit whose targets this layer holds is applied without an await.
 		for (const edge of this.unheldTargets(unit)) if ((await this.storeFor(edge.label)?.versionOf(edge)) === null) unheldTarget(unit.record, edge);
+		if (this.levels) {
+			const breach = await levelBoundBreach(unit.parts, (name) => this.boundingLevelOf(unit.parts, name));
+			if (breach !== undefined) throw new Error(levelBreachRefusal(breach));
+		}
 		const recordPart = unit.parts.find(({ label, id }) => label === unit.record.label && id === unit.record.id);
 		const sets = this.declarations?.().of(unit.record.label)?.unique;
 		const taken = () =>
@@ -402,6 +407,16 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			.filter((edge) => edge.target !== EDGE_TARGET.reference && !parts.some(({ label, id }) => label === edge.label && id === edge.id) && !this.holds(edge));
 		for (const edge of unheld) if (this.storeFor(edge.label) === undefined) unheldTarget(record, edge);
 		return unheld;
+	}
+
+	/** Returns the level of `name` as a write's level bound reads it: the level the write gives a part it writes, the level this store's
+	 *  own layer holds it at, or the level a backing store holds it at; undefined where a store doesn't hold it. */
+	private async boundingLevelOf(parts: readonly TPart[], name: TRecordName): Promise<AccessLevel | undefined> {
+		const written = parts.find(({ label, id }) => label === name.label && id === name.id);
+		if (written !== undefined) return this.writtenLevelOf(written);
+		if (this.holds(name)) return this.heldLevelOf(name);
+		const held = await this.storeFor(name.label)?.get(name.id, LinkRelations.ACCESS_LEVEL.rel, name.label);
+		return held === undefined || held === null ? undefined : AccessLevelSchema.parse(held);
 	}
 
 	/** Returns the version of a record's fields: in the backing store of its type, or in this store's own layer. */

@@ -8,13 +8,15 @@ type TEdgeTarget = (typeof EDGE_TARGET)[keyof typeof EDGE_TARGET];
 
 /** How a write states an edge it reaches through a declaration: whether its target is held or a reference, and whether the edge
  *  replaces the record's earlier edges of its relation. Every store reads it from the edge's declaration. */
-export type TEdgeWrite = { readonly target: TEdgeTarget; readonly replaces: boolean };
+export type TEdgeWrite = { readonly target: TEdgeTarget; readonly replaces: boolean; readonly boundsLevel?: true };
 
 /** Returns how a write states an edge its type declares: an edge declared `reference` reaches a record the store may not hold,
- *  another reaches a held record, and an edge declared `functional` replaces the record's edge to any other. */
-export const edgeWriteOf = ({ reference, functional }: Pick<TEdgeDeclaration, "reference" | "functional">): TEdgeWrite => ({
+ *  another reaches a held record, an edge declared `functional` replaces the record's edge to any other, and an edge declared
+ *  `boundsLevel` bounds the record's level by its target's. */
+export const edgeWriteOf = ({ reference, functional, boundsLevel }: Pick<TEdgeDeclaration, "reference" | "functional"> & { boundsLevel?: boolean }): TEdgeWrite => ({
 	target: reference ? EDGE_TARGET.reference : EDGE_TARGET.held,
 	replaces: functional,
+	...(boundsLevel === true ? { boundsLevel: true } : {}),
 });
 
 /** What a write reads of an edge's declaration: the types it reaches, whether it owns its target, reaches a record the store may
@@ -24,6 +26,8 @@ export type TEdgeDeclaration = {
 	readonly owns: boolean;
 	readonly reference: boolean;
 	readonly functional: boolean;
+	/** Whether the record's level may not be broader than the target's. */
+	readonly boundsLevel: boolean;
 	readonly observesActuality: boolean;
 };
 
@@ -51,16 +55,17 @@ export type TPartDeclaration = {
 /** Returns the edge declarations of a topology's edges, as a write reads them. A range of `Resource`, the root type, reaches a
  *  record of any type, which each target states. */
 export function edgeDeclarationsOf(
-	edges: Readonly<Record<string, { range: string | string[]; owns?: true; reference?: boolean; functional?: true; observesActuality?: true }>> | undefined,
+	edges: Readonly<Record<string, { range: string | string[]; owns?: true; reference?: boolean; functional?: true; boundsLevel?: true; observesActuality?: true }>> | undefined,
 ): Record<string, TEdgeDeclaration> {
 	return Object.fromEntries(
-		Object.entries(edges === undefined ? {} : edges).map(([key, { range, owns, reference, functional, observesActuality }]) => [
+		Object.entries(edges === undefined ? {} : edges).map(([key, { range, owns, reference, functional, boundsLevel, observesActuality }]) => [
 			key,
 			{
 				ranges: [range].flat().includes(RESOURCE_LABEL) ? [] : [range].flat(),
 				owns: owns === true,
 				reference: reference === true,
 				functional: functional === true,
+				boundsLevel: boundsLevel === true,
 				observesActuality: observesActuality === true,
 			},
 		]),

@@ -11,14 +11,16 @@ import { recordOf } from "../../records/pipelines/record-reads.js";
 import { ChangedSinceRead, referenceTo, WRITE_VERB, type TUnitWrite } from "../../records/domains/unit.js";
 import { newStoreChain, QuadStore } from "./quad-store.js";
 import { declaredTypes, inTestStep, storeDeclaring, storeOfDomains, TEST_LEVELS } from "../../test/declared-types.js";
-import type { IQuadStore } from "../ports.js";
+import type { IQuadStore, TStoreLevels } from "../ports.js";
+import { ACCESS_BROADEST_FIRST, type AccessLevel } from "../../domains/access-levels.js";
 
 const NOTE = "Note";
-const edge = (ranges: string[], kind: { owns?: true; functional?: true; reference?: true } = {}) => ({
+const edge = (ranges: string[], kind: { owns?: true; functional?: true; reference?: true; boundsLevel?: true } = {}) => ({
 	ranges,
 	owns: kind.owns === true,
 	reference: kind.reference === true,
 	functional: kind.functional === true,
+	boundsLevel: kind.boundsLevel === true,
 	observesActuality: false,
 });
 /** Notes, each of which may reach other notes through `about`, one note through `in`, one note the store may not hold through
@@ -29,6 +31,8 @@ const NOTES = {
 	},
 };
 const noteStore = (): QuadStore => storeDeclaring(NOTES);
+/** A test store's levels where a type is written at any level, as the Note type declares it. */
+const OPEN_LEVELS: TStoreLevels = { ...TEST_LEVELS, declared: (type) => ({ type, levels: ACCESS_BROADEST_FIRST }) };
 /** Writes the notes `ids` names, which a test's edges reach. */
 const notesHeld = async (store: QuadStore, ...ids: string[]) => {
 	for (const id of ids) await store.merge({ "@type": NOTE, id });
@@ -51,6 +55,23 @@ describe("a unit the in-memory store writes", () => {
 			accessLevel: Access.private,
 		});
 		expect(await recordOf(store, NOTE_LABEL, id), "the record doesn't hold the text as a field").not.toHaveProperty("body");
+	});
+
+	it("refuses a note read more widely than the record it targets, and writes one read as narrowly or more narrowly", async () => {
+		const store = storeOfDomains([noteDomainDefinition, bodyDomainDefinition], OPEN_LEVELS);
+		const note = (body: string, accessLevel: AccessLevel, target?: string) => ({
+			"@type": NOTE_LABEL,
+			author: "did:example:a",
+			accessLevel,
+			body,
+			...(target === undefined ? {} : { [LinkRelations.TARGET.rel]: referenceTo(NOTE_LABEL, target) }),
+		});
+		await inTestStep("0.1", async () => {
+			const target = await store.create(note("the subject", Access.opened));
+			const narrow = await store.create(note("a private remark", Access.private, target));
+			expect(await edgesOf(store, NOTE_LABEL, narrow, LinkRelations.TARGET.rel)).toEqual([[target, NOTE_LABEL]]);
+			await expect(store.create(note("a public remark", Access.public, target))).rejects.toThrow("read more widely than");
+		});
 	});
 
 	it("writes the edges of a node that names a record the store doesn't hold by its id alone, without the provenance of a record", async () => {

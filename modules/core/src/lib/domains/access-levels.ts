@@ -41,6 +41,10 @@ const ACCESS_BREADTH: Record<AccessLevel, number> = { public: 0, opened: 1, priv
 /** Every level, broadest first. */
 export const ACCESS_BROADEST_FIRST = (Object.keys(ACCESS_BREADTH) as AccessLevel[]).sort((a, b) => ACCESS_BREADTH[b] - ACCESS_BREADTH[a]);
 
+/** Whether a record at `level` is read by readers a record at `than` isn't: a public record reaches every reader that an opened
+ *  one does and more, and an opened one reaches more than a private one. */
+export const readMoreWidely = (level: AccessLevel, than: AccessLevel): boolean => ACCESS_BREADTH[level] < ACCESS_BREADTH[than];
+
 /** Returns the narrower of the level in force and a requested level. It applies when code inside a scope requests a level of its own. */
 export function narrowerAccess(inForce: AccessLevel, asked: AccessLevel): AccessLevel {
 	return ACCESS_BREADTH[asked] < ACCESS_BREADTH[inForce] ? asked : inForce;

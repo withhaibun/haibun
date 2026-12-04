@@ -115,6 +115,9 @@ export type TEdgeDef = {
 	/** Set where a record reaches at most one target by the edge (`owl:FunctionalProperty`), so a write of the edge replaces the
 	 *  record's edge to any other. */
 	functional?: true;
+	/** Set where the record's access level may not be broader than the target's, as a tag, a reaction or a note on a record is
+	 *  bounded by that record: a store refuses a write whose level is broader than a target's, or whose target it can't read. */
+	boundsLevel?: true;
 	/** Set where the edge records what actuality did, as the host an observed request reached does, and not a feature's data. A
 	 *  step's contract doesn't list a write of it, since actuality writes it while any step is in progress. */
 	observesActuality?: true;

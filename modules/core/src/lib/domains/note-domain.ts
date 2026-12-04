@@ -118,8 +118,9 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		// record that responds, as the addressee is. The property with the same rel remains because author is a sort
 		// and filter column. The store may not hold the author's record, as an external principal's isn't written.
 		[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: RESOURCE_LABEL, reference: true },
-		// The note's subject: any Resource, such as an entity or another Note in a thread.
-		[LinkRelations.TARGET.rel]: { rel: LinkRelations.TARGET.rel, range: RESOURCE_LABEL },
+		// The note's subject: any Resource, such as an entity or another Note in a thread. A note isn't read more widely than its
+		// subject, so a private note on a public record writes, and a public note on a private record is refused.
+		[LinkRelations.TARGET.rel]: { rel: LinkRelations.TARGET.rel, range: RESOURCE_LABEL, boundsLevel: true },
 		// The note's addressee (as:to, the rel an email's recipients carry). A question addresses the agent expected
 		// to respond. A response addresses the person who asked. A decision addresses the party that requested it. This
 		// edge and attributedTo let a view read a discourse as messages between agents. oa:hasTarget holds the

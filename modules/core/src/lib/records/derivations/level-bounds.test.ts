@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { Access } from "../../domains/resources.js";
+import type { AccessLevel } from "../../domains/access-levels.js";
+import { EDGE_TARGET } from "./edge-declarations.js";
+import { levelBoundBreach, levelBreachRefusal } from "./level-bounds.js";
+import type { TPart } from "./unit-parts.js";
+
+const TARGET = { label: "Email", id: "e1" };
+const tagging = (boundsLevel: boolean): TPart => ({
+	label: "Tagging",
+	id: "t1",
+	fields: {},
+	edges: [{ rel: "hasTarget", ...TARGET, target: EDGE_TARGET.held, replaces: true, ...(boundsLevel ? { boundsLevel: true } : {}) }],
+});
+const levels = (tag: AccessLevel, target: AccessLevel | undefined) => (name: { label: string }) => Promise.resolve(name.label === "Tagging" ? tag : target);
+
+describe("the bound a record's level takes from its bounding edge's target", () => {
+	it("writes a record read as narrowly as its target or more narrowly, and refuses one read more widely", async () => {
+		expect(await levelBoundBreach([tagging(true)], levels(Access.private, Access.public))).toBeUndefined();
+		expect(await levelBoundBreach([tagging(true)], levels(Access.opened, Access.opened))).toBeUndefined();
+		const breach = await levelBoundBreach([tagging(true)], levels(Access.public, Access.private));
+		expect(breach).toMatchObject({ part: { label: "Tagging", id: "t1" }, level: Access.public, target: Access.private });
+		expect(breach && levelBreachRefusal(breach)).toContain("read more widely than Email");
+	});
+
+	it("refuses a record whose target's level can't be read, and leaves an edge that doesn't bound its record", async () => {
+		expect(await levelBoundBreach([tagging(true)], levels(Access.private, undefined))).toMatchObject({ target: undefined });
+		expect(await levelBoundBreach([tagging(false)], levels(Access.public, Access.private))).toBeUndefined();
+	});
+});

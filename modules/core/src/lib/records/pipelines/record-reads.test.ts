@@ -14,11 +14,11 @@ const store = () =>
 	storeDeclaring({
 		[NOTE]: {
 			edges: {
-				hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, observesActuality: false },
-				target: { ranges: [RESOURCE], owns: true, reference: false, functional: false, observesActuality: false },
+				hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, boundsLevel: false, observesActuality: false },
+				target: { ranges: [RESOURCE], owns: true, reference: false, functional: false, boundsLevel: false, observesActuality: false },
 			},
 		},
-		[RESOURCE]: { edges: { hasSelector: { ranges: [SELECTOR], owns: true, reference: false, functional: false, observesActuality: false } } },
+		[RESOURCE]: { edges: { hasSelector: { ranges: [SELECTOR], owns: true, reference: false, functional: false, boundsLevel: false, observesActuality: false } } },
 		[SELECTOR]: {},
 		[BODY]: {},
 	});
@@ -152,7 +152,7 @@ describe("requireRecord", () => {
 describe("bodiesByMediaType", () => {
 	it("reads the units of the named records in one read, and returns each text by the id the record's type identifies it by", async () => {
 		const held = storeDeclaring({
-			[MESSAGE]: { id: "messageKey", edges: { hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, observesActuality: false } } },
+			[MESSAGE]: { id: "messageKey", edges: { hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, boundsLevel: false, observesActuality: false } } },
 			[BODY]: {},
 		});
 		for (const key of ["k-1", "k-2"])
