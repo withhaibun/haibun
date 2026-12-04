@@ -646,15 +646,21 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const limit = query.limit === undefined ? ACCESS_RING_CAPACITY : query.limit;
 		const accessLevel = query.accessLevel === undefined ? AccessQuery.all : query.accessLevel;
 		const entries = await this.recentAccess({ limit, since, scope, accessLevel });
-		const vertices = entries.map((entry, idx) => ({
-			"@type": STORE_ACCESS_LABEL,
-			[STORE_ACCESS_FIELD.id]: `${entry.kind}:${entry.label}:${entry.id}:${entry.at}:${idx}`,
-			[STORE_ACCESS_FIELD.accessKind]: entry.kind,
-			[STORE_ACCESS_FIELD.accessedLabel]: entry.label,
-			[STORE_ACCESS_FIELD.accessedId]: entry.id,
-			[STORE_ACCESS_FIELD.generatedAtTime]: new Date(entry.at).toISOString(),
-			[STORE_ACCESS_FIELD.accessLevel]: entry.accessLevel,
-		}));
+		const { declarations } = this;
+		const vertices = entries.map((entry, idx) => {
+			const id = `${entry.kind}:${entry.label}:${entry.id}:${entry.at}:${idx}`;
+			// A store that names its records states each access's record IRI, as it states every record's, so a reader names it.
+			return {
+				...(declarations === undefined ? {} : { "@id": declarations().idOf({ label: STORE_ACCESS_LABEL, id, fields: {}, edges: [], level: entry.accessLevel }) }),
+				"@type": STORE_ACCESS_LABEL,
+				[STORE_ACCESS_FIELD.id]: id,
+				[STORE_ACCESS_FIELD.accessKind]: entry.kind,
+				[STORE_ACCESS_FIELD.accessedLabel]: entry.label,
+				[STORE_ACCESS_FIELD.accessedId]: entry.id,
+				[STORE_ACCESS_FIELD.generatedAtTime]: new Date(entry.at).toISOString(),
+				[STORE_ACCESS_FIELD.accessLevel]: entry.accessLevel,
+			};
+		});
 		return { vertices, total: vertices.length, saturated: false, order: [] };
 	}
 
