@@ -17,6 +17,7 @@ import { adapterAssertionFindings, codeKindFindings, privateImportFindings, test
 import { defaultFindings } from "./default-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
+import { duplicateBlockFindings, duplicateSchemaNameFindings } from "./duplication-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
@@ -305,6 +306,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("names each term a file writes more than once through a constant, apart from what repeated-terms.baseline.json records", async () => {
 				const fix = "declare the term once as a constant, in the domain that holds the concept, and name it through the constant";
 				await expectWithinBaseline({ baselineFile: baseline("repeated-terms"), found: repeatedTermFindings(sources), testFile, fix, ...scopedOpt });
+			});
+
+			it("doesn't duplicate a code block of 8 or more lines across or within its files", () => {
+				expect(described(duplicateBlockFindings(sources)), "extract the repeated lines into one shared helper or data table").toEqual([]);
+			});
+
+			it("exports each *Schema under one name across its files", () => {
+				expect(described(duplicateSchemaNameFindings(sources)), "reuse the existing schema, or give a distinct concept its own schema name").toEqual([]);
 			});
 
 			it("reaches step dispatch and a step's action only through the logic engine's prover, apart from what one-path.baseline.json records", async () => {

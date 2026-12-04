@@ -1,8 +1,8 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BaselineFileSchema, countFindings, expectWithinBaseline, type TFound } from "./baseline.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BaselineFileSchema, countFindings, expectWithinBaseline, type TFound, warnWithinBaseline } from "./baseline.js";
 
 const TEST_FILE = "scripts/rule.test.ts";
 const FIX = "fix the finding";
@@ -63,5 +63,25 @@ describe("findings held to a baseline", () => {
 	it("matches haibun-core-baseline.schema.json, so an editor checks a baseline file as readBaseline reads it", async () => {
 		const schema = `${JSON.stringify(BaselineFileSchema.toJSONSchema({ target: "draft-2020-12" }), null, 2)}\n`;
 		await expect(schema).toMatchFileSnapshot("../../../haibun-core-baseline.schema.json");
+	});
+});
+
+describe("findings warned against a baseline", () => {
+	it("warn without failing when a count exceeds its record, leaving the record unchanged", () => {
+		const exceeded = { ...RECORDED, "b.ts": { [IMPORTS]: 1 } };
+		record(exceeded);
+		const warn = vi.fn();
+		warnWithinBaseline({ baselineFile: baselineFile(), found: FOUND, fix: FIX, warn });
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn.mock.calls[0]?.[0]).toMatch(/Warning: these counts exceed what[\s\S]*b\.ts: imports a view 1 -> 2\n {4}b\.ts:7\n {4}b\.ts:9/);
+		expect(JSON.parse(readFileSync(baselineFile(), "utf-8"))).toEqual(exceeded);
+	});
+
+	it("do not warn or fail when counts match or fall below their record", () => {
+		record(RECORDED);
+		const warn = vi.fn();
+		warnWithinBaseline({ baselineFile: baselineFile(), found: FOUND, fix: FIX, warn });
+		warnWithinBaseline({ baselineFile: baselineFile(), found: FOUND.slice(0, 1), fix: FIX, warn });
+		expect(warn).not.toHaveBeenCalled();
 	});
 });

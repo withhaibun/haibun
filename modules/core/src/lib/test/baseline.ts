@@ -21,18 +21,27 @@ export const BaselineFileSchema = z.object({ [SCHEMA_KEY]: z.string().optional()
  *  parallel run than a unit test's default. */
 export const REPOSITORY_SCAN_MS = 30_000;
 
-/** The findings a check holds to its baseline: counted already, or each found at its line, which a count that exceeds its
- *  record lists. */
-type TBaselineCheck = {
+type TBaselineInput = {
 	/** The JSON file that records the findings. */
 	baselineFile: string;
-	/** The test file by its path from the repository root, which an update runs. */
-	testFile: string;
 	/** What removes a finding the record doesn't hold. */
 	fix: string;
+} & ({ findings: TFindings } | { found: readonly TFound[] });
+
+/** The findings a check holds to its baseline: counted already, or each found at its line, which a count that exceeds its
+ *  record lists. */
+type TBaselineCheck = TBaselineInput & {
+	/** The test file by its path from the repository root, which an update runs. */
+	testFile: string;
 	/** When set, only files in this set were scanned: fail on exceeding counts and skip the full-repository snapshot check. */
 	scopedFiles?: ReadonlySet<string>;
-} & ({ findings: TFindings } | { found: readonly TFound[] });
+};
+
+/** The findings a check warns on against its baseline without failing or updating a snapshot. */
+type TBaselineWarning = TBaselineInput & {
+	/** Receives the formatted warning when a count exceeds its record. */
+	warn: (message: string) => void;
+};
 type TDifference = { file: string; finding: string; found: number; recorded: number };
 
 /** The command that writes a test's baseline with the findings that remain. */
@@ -85,13 +94,18 @@ export function readBaseline(baselineFile: string): TFindings {
 	return readBaselineRecord(baselineFile).findings;
 }
 
+function resolveBaseline(check: TBaselineInput): { sites: readonly TFound[]; findings: TFindings; previous: { findings: TFindings; schema?: string } | undefined } {
+	const sites = "found" in check ? check.found : [];
+	const findings = "found" in check ? countFindings(check.found) : check.findings;
+	const previous = existsSync(check.baselineFile) ? readBaselineRecord(check.baselineFile) : undefined;
+	return { sites, findings, previous };
+}
+
 /** Fails where a count exceeds its record in the baseline file, and otherwise holds the file as a file snapshot of the counts: a lower
  *  count fails as a snapshot that differs does, until an update writes it, and an update writes a baseline that doesn't exist. */
 export async function expectWithinBaseline(check: TBaselineCheck): Promise<void> {
 	const { baselineFile, testFile, fix, scopedFiles } = check;
-	const sites = "found" in check ? check.found : [];
-	const findings = "found" in check ? countFindings(check.found) : check.findings;
-	const previous = existsSync(baselineFile) ? readBaselineRecord(baselineFile) : undefined;
+	const { sites, findings, previous } = resolveBaseline(check);
 	const exceeding = previous === undefined ? [] : differences(findings, previous.findings, "exceeds");
 	if (exceeding.length > 0)
 		throw new Error([`These counts exceed what ${baselineFile} records. Fix each: ${fix}.`, ...exceeding.flatMap((over) => exceedingLines(over, sites))].join("\n"));
@@ -101,6 +115,17 @@ export async function expectWithinBaseline(check: TBaselineCheck): Promise<void>
 	await expect(`${JSON.stringify(written, null, "\t")}\n`, `the counts are lower than ${baselineFile} records: write them with ${lowerCommand(testFile)}`).toMatchFileSnapshot(
 		baselineFile,
 	);
+}
+
+/** Warns where a count exceeds its record in the baseline file without failing or comparing lower counts against a snapshot. */
+export function warnWithinBaseline(check: TBaselineWarning): void {
+	const { baselineFile, fix, warn } = check;
+	const { sites, findings, previous } = resolveBaseline(check);
+	if (previous === undefined) return;
+	const exceeding = differences(findings, previous.findings, "exceeds");
+	if (exceeding.length > 0) {
+		warn([`Warning: these counts exceed what ${baselineFile} records (${fix}):`, ...exceeding.flatMap((over) => exceedingLines(over, sites))].join("\n"));
+	}
 }
 
 /** Findings counted by file, from each finding's file and name. */
