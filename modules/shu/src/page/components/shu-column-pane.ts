@@ -31,7 +31,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { INDEX_PANE_KEY } from "../../domains/elements.js";
-import { SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure } from "./styles.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER } from "../domains/settings.js";
 import { startPointerDrag } from "./pointer-drag.js";
@@ -47,6 +47,8 @@ import { jsonTpl } from "./json-disclosure.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle", DRAGGING: "dragging" } as const;
 /** What a drag along the right edge of a pane whose view scrolls on a rail does, chosen by its first movement's axis. */
+/** What a view's inspection states of a view that doesn't summarize. */
+const NO_SUMMARY = "This view doesn't summarize what it shows.";
 const EDGE_DRAG = { RESIZE: "resize", SEEK: "seek" } as const;
 type TEdgeDrag = (typeof EDGE_DRAG)[keyof typeof EDGE_DRAG];
 const TEST_ID = { SPINE: SHU_TEST_IDS.COLUMN_PANE.SPINE, BROWSER_COLUMN: SHU_TEST_IDS.COLUMN_BROWSER.COLUMN } as const;
@@ -492,12 +494,22 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		</section>`;
 	}
 
-	/** What the pane's view states of itself (review X6): its state's schema, its summary, and a control that explains the records it
-	 *  presents in the logic view, where it presents them (L2). */
+	/** The view's summary as opening its disclosure read it: undefined until it is read, and null for a view that doesn't summarize. */
+	#summary: TLinkedData | null | undefined = undefined;
+
+	/** What the pane's view states of itself (review X6): its state's schema and its summary, each closed until the reader opens it,
+	 *  and a control that explains the records it presents in the logic view, where it presents them (L2). The summary is read as its
+	 *  disclosure opens, as a turn reads it on demand, never on a render. */
 	private viewInspection(view: ShuElement<z.ZodObject>): TemplateResult {
-		const summary = view.summarizeForContext();
-		return html`<dt>Schema</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.SCHEMA}>${jsonTpl(view.stateSchema())}</dd>
-			${summary === null ? nothing : html`<dt>Summary</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.SUMMARY}>${jsonTpl(summary)}</dd>`}
+		const summary = this.#summary;
+		const readSummary = (open: boolean): void => {
+			if (!open || summary !== undefined) return;
+			this.#summary = view.summarizeForContext();
+			this.requestUpdate();
+		};
+		const read = summary === undefined ? html`` : summary === null ? html`${NO_SUMMARY}` : jsonTpl(summary);
+		return html`<dt>Schema</dt><dd>${disclosure(SHU_TEST_IDS.COLUMN_PANE.SCHEMA, "fields", jsonTpl(view.stateSchema()), false)}</dd>
+			<dt>Summary</dt><dd>${disclosure(SHU_TEST_IDS.COLUMN_PANE.SUMMARY, "linked data", read, summary !== undefined, { onToggle: readSummary })}</dd>
 			${view.acceptsTapAction(TapActionSchema.enum.inspect) ? html`<dt>Logic view</dt><dd><button type="button" data-testid=${SHU_TEST_IDS.COLUMN_PANE.EXPLAIN} @click=${() => view.applyTapAction(TapActionSchema.enum.inspect)}>Explain</button></dd>` : nothing}`;
 	}
 

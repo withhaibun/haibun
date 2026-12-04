@@ -104,6 +104,19 @@ describe("shu-column-pane tap actions", () => {
 				expect(view.hasAttribute(SHU_ATTR.SHOW_DETAILS)).toBe(true);
 				expect(declaration()?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SCHEMA}"]`)?.textContent, "the view's state schema").toContain("showControls");
 				expect(declaration()?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.EXPLAIN}"]`), "the explain control is offered for a view that presents records").toBeNull();
+				const summarize = vi.spyOn(view, "summarizeForContext");
+				const summary = declaration()?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SUMMARY}"]`);
+				expect(
+					[declaration()?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SCHEMA}"]`)?.open, summary?.open],
+					"schema and summary start closed",
+				).toEqual([false, false]);
+				await nextFrame(pane);
+				expect(summarize, "a render doesn't read the summary").not.toHaveBeenCalled();
+				if (summary === null || summary === undefined) throw new Error("the inspection offers the summary");
+				summary.open = true;
+				summary.dispatchEvent(new Event("toggle"));
+				await nextFrame(pane);
+				expect(summarize, "opening the summary reads it once").toHaveBeenCalledOnce();
 				pane.applyTapAction("inspect");
 				await nextFrame(pane);
 				expect(declaration()).toBeNull();

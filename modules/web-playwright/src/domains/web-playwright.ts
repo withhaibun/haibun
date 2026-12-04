@@ -55,7 +55,8 @@ export const DOMAIN_PAGE_TEST_ID = "page-test-id";
 export const DOMAIN_PAGE_LABEL = "page-label";
 export const DOMAIN_PAGE_PLACEHOLDER = "page-placeholder";
 export const DOMAIN_PAGE_ROLE = "page-role";
-const DOMAIN_PAGE_TITLE = "page-title";
+/** An element by its title, located by `getByTitle`, which a matching target finds by a glob. */
+export const DOMAIN_PAGE_TITLE = "page-title";
 const DOMAIN_PAGE_ALT_TEXT = "page-alt-text";
 /** Text a page shows, located by `getByText` with an exact match. */
 export const DOMAIN_PAGE_TEXT = "page-text";
