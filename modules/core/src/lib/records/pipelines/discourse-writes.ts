@@ -5,11 +5,8 @@
  */
 import { fromJsonText } from "../../domains/json-text.js";
 import {
-	BODY_LABEL,
-	BodySchema,
 	NOTE_LABEL,
 	LinkRelations,
-	withinAccess,
 	type AccessLevel,
 	statedLevel,
 	READING_LABEL,
@@ -32,7 +29,7 @@ import type { TLinkVocabulary, TTypedLinkFact } from "../../domains/typed-links.
 import { recordOf, type TRecordReader } from "./record-reads.js";
 import { anchorSourceOf, quotedBodiesOf } from "./anchor-digests.js";
 import type { IQuadStore } from "../../steps/ports.js";
-import { callWriteLevel, runWritingAt } from "../../domains/capability-context.js";
+import { runWritingAt } from "../../domains/capability-context.js";
 import { referenceTo } from "../domains/unit.js";
 
 /** The store a reading writes and reads: the discourse writes and the read of records. */
@@ -159,17 +156,6 @@ export async function createNote(
 	return noteId;
 }
 
-/** Refuses a note at `level` that quotes `source`, a Body held at a narrower level, since its anchor would carry the Body's passage to
- *  readers the Body doesn't reach. */
-async function assertQuotedWithin(store: Pick<IQuadStore, "readRecord">, source: TAnchorSource, level: AccessLevel): Promise<void> {
-	const held = await store.readRecord({ label: BODY_LABEL, schema: BodySchema }, source.id);
-	if (held === undefined) throw new Error(`the Body ${source.id} an annotation quotes isn't held, so its level isn't read`);
-	if (!withinAccess(held.accessLevel, level))
-		throw new Error(
-			`an annotation at ${level} quotes the Body ${source.id}, which is ${held.accessLevel}: its anchor would carry the passage further than the Body reaches. Write the annotation at ${held.accessLevel}, or narrower`,
-		);
-}
-
 /** The audience edge of a note posted in `audience` as a reply to the record `label` `id`: the edge of the annotated record, which is
  *  posted in that audience, so the note is posted beside the record. Refuses an audience other than the record's. */
 async function audienceOfAnnotated(
@@ -222,9 +208,6 @@ export async function writeAnnotation(
 	const part = { exact: a.exact, ...(a.prefix === undefined ? {} : { prefix: a.prefix }), ...(a.suffix === undefined ? {} : { suffix: a.suffix }) };
 	const bodies = await quotedBodiesOf(store, a);
 	const sources = [part, ...(a.links === undefined ? [] : a.links)].map((quoted) => anchorSourceOf(a, bodies, quoted, a.quoted));
-	// A note written at a level its call states (`at access {level}, …`) doesn't carry a passage further than its Body reaches.
-	const level = callWriteLevel();
-	if (level !== undefined) for (const source of sources) await assertQuotedWithin(store, source, level);
 	const [source, ...linked] = sources;
 	if (source === undefined) throw new Error(`the annotation of ${a.label} "${a.id}" doesn't state the passage it anchors`);
 	const { specificResourceId } = await anchorPart(store, source, part, { label: textName(a.text) });

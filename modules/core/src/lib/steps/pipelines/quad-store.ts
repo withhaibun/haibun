@@ -58,6 +58,7 @@ import {
 	type TUnitWritten,
 	type TWriteVerb,
 	unitRefusal,
+	type TUnitRefused,
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import { errorDetail } from "../../domains/util.js";
@@ -288,19 +289,41 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Writes each unit through its verb, in their order, and returns how each ended. Each consecutive run of units one backing store
 	 *  holds is written through that store's writeMany, in one transaction where the store offers one. A unit of this store's own
 	 *  layer is written after the units before it. */
-	writeMany(units: readonly TUnitWrite[]): Promise<TUnitWritten[]> {
-		return writeRouted(units.map((write) => this.writeRouteOf(write)));
+	async writeMany(units: readonly TUnitWrite[]): Promise<TUnitWritten[]> {
+		const planned = units.map((write) => this.plannedUnitOf(write));
+		// A unit's target may be written by an earlier unit of the batch, so each bound reads the levels the batch writes first.
+		const batch = planned.flatMap((plan) => ("unit" in plan ? plan.unit.parts : []));
+		return writeRouted(await Promise.all(planned.map((plan) => this.writeRouteOf(plan, batch))));
+	}
+
+	/** A unit of a batch as this store writes it, or why this store refuses it. */
+	private plannedUnitOf(write: TUnitWrite): { write: TUnitWrite; unit: TUnitParts } | { refused: TUnitRefused } {
+		try {
+			return { write, unit: this.unitOf(write.verb, write.node, write.verb === WRITE_VERB.update ? write.version : undefined) };
+		} catch (caught) {
+			return { refused: unitRefusal(caught, errorDetail(caught)) };
+		}
 	}
 
 	/** A unit of a batch with the backing store that holds it, or this store's own write of it, or why this store refuses it. */
-	private writeRouteOf(write: TUnitWrite): TRoutedUnit {
+	private async writeRouteOf(plan: { write: TUnitWrite; unit: TUnitParts } | { refused: TUnitRefused }, batch: readonly TPart[]): Promise<TRoutedUnit> {
+		if ("refused" in plan) return plan;
+		const { write, unit } = plan;
 		try {
-			const unit = this.unitOf(write.verb, write.node, write.verb === WRITE_VERB.update ? write.version : undefined);
+			await this.refuseLevelBreach(unit.parts, batch);
 			const backing = this.backingOf(unit);
 			return backing === undefined ? { own: () => this.writeOwn(unit) } : { write, through: backing };
 		} catch (caught) {
 			return { refused: unitRefusal(caught, errorDetail(caught)) };
 		}
+	}
+
+	/** Refuses a part of `parts` read more widely than a record its bounding edge reaches, reading the level of a record `written`
+	 *  holds as that write states it. A store without levels holds what was served, and doesn't bound it. */
+	private async refuseLevelBreach(parts: readonly TPart[], written: readonly TPart[]): Promise<void> {
+		if (!this.levels) return;
+		const breach = await levelBoundBreach(parts, (name) => this.boundingLevelOf(written, name));
+		if (breach !== undefined) throw new Error(levelBreachRefusal(breach));
 	}
 
 	/** Makes each removal, one after another, and returns how each ended. */
@@ -320,6 +343,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Writes the unit a verb writes from a node: through the one backing store of its parts, or into this store's own layer. */
 	private async writeUnit(verb: TWriteVerb, node: TNode, version: TReadVersion | undefined, through: (store: IQuadStore) => Promise<string>): Promise<string> {
 		const unit = this.unitOf(verb, node, version);
+		// A record's level bound holds in every store that writes it, so it is read before the unit reaches a backing store.
+		await this.refuseLevelBreach(unit.parts, unit.parts);
 		const backing = this.backingOf(unit);
 		return backing === undefined ? await this.writeOwn(unit) : await through(backing);
 	}
@@ -351,10 +376,6 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		}
 		// A target a backing store holds is read there, so a unit whose targets this layer holds is applied without an await.
 		for (const edge of this.unheldTargets(unit)) if ((await this.storeFor(edge.label)?.versionOf(edge)) === null) unheldTarget(unit.record, edge);
-		if (this.levels) {
-			const breach = await levelBoundBreach(unit.parts, (name) => this.boundingLevelOf(unit.parts, name));
-			if (breach !== undefined) throw new Error(levelBreachRefusal(breach));
-		}
 		const recordPart = unit.parts.find(({ label, id }) => label === unit.record.label && id === unit.record.id);
 		const sets = this.declarations?.().of(unit.record.label)?.unique;
 		const taken = () =>

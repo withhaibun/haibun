@@ -161,8 +161,9 @@ export const specificResourceDomainDefinition: TDomainDefinition = declareDomain
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, label: LinkRelations.LABEL.rel, [SOURCE_DIGEST]: LinkRelations.SOURCE_DIGEST.rel },
 		edges: {
-			// An anchor quotes the text of a Body the store holds, whose digest it states.
-			hasSource: { rel: LinkRelations.HAS_SOURCE.rel, range: BODY_LABEL },
+			// An anchor quotes the text of a Body the store holds, whose digest it states. It isn't read more widely than the Body, which
+			// its record's level holds, so the store bounds an annotation's passage by the record it quotes.
+			hasSource: { rel: LinkRelations.HAS_SOURCE.rel, range: BODY_LABEL, boundsLevel: true },
 			hasSelector: { rel: LinkRelations.HAS_SELECTOR.rel, range: [TEXT_QUOTE_SELECTOR_LABEL, FRAGMENT_SELECTOR_LABEL], owns: true },
 			wasGeneratedBy: GENERATED_BY_READING,
 		},

@@ -23,8 +23,10 @@ describe("the bound a record's level takes from its bounding edge's target", () 
 		expect(breach && levelBreachRefusal(breach)).toContain("read more widely than Email");
 	});
 
-	it("refuses a record whose target's level can't be read, and leaves an edge that doesn't bound its record", async () => {
-		expect(await levelBoundBreach([tagging(true)], levels(Access.private, undefined))).toMatchObject({ target: undefined });
+	it("refuses a record whose reference's level can't be read, leaves an unheld target to the write's check of its targets, and leaves an edge that doesn't bound its record", async () => {
+		const referenced: TPart = { ...tagging(true), edges: tagging(true).edges.map((edge) => ({ ...edge, target: EDGE_TARGET.reference })) };
+		expect(await levelBoundBreach([referenced], levels(Access.private, undefined))).toMatchObject({ target: undefined });
+		expect(await levelBoundBreach([tagging(true)], levels(Access.private, undefined))).toBeUndefined();
 		expect(await levelBoundBreach([tagging(false)], levels(Access.public, Access.private))).toBeUndefined();
 	});
 });

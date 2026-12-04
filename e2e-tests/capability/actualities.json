@@ -6,13 +6,13 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 1200,
+				"tookMs": 1400,
 				"digest": {
 					"e2e-tests/capability": "99716ec7274e70cc355857d9840770386ba172817a788b1d2e7af6641901abe5",
 					"e2e-tests/src": "ce71621cebbf9224a50e97f16a27a7f57589fdfc5bffff41be14299cf7eb30cc",
 					"modules/cli/src": "0c9ff7234c97b8394a136a91ed91798a66f94af6cede63bfe388a500df5a59c3",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "ef54735ca15f6656e5639f03fc164ebfbf7fd825a0e1f4703064fcf991b61a96",
+					"modules/core/src": "25fd3a34efa56c2f86af3f180d8928f2d5c7f2a99aaec9c2c7c061e86d7b750d",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
 					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
@@ -34,7 +34,7 @@
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 1200,
 					"digest": {
 						"source": "de913d189b580b9a9372b45b0bfc3c85ceeff034"
 					},
@@ -43,12 +43,12 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796387834351-1.0.-1.10-default-application-json",
-						"Body:body-1796387834351-1.0.-1.10-result-text-plain",
-						"Body:body-1796387834351-1.0.-1.11-default-application-json",
-						"Body:body-1796387834351-1.0.-1.5-default-application-json",
-						"Body:body-1796387834351-1.0.-1.5-result-text-plain",
-						"Body:body-1796387834351-1.0.-1.7-default-application-json"
+						"Body:body-1796388967152-1.0.-1.10-default-application-json",
+						"Body:body-1796388967152-1.0.-1.10-result-text-plain",
+						"Body:body-1796388967152-1.0.-1.11-default-application-json",
+						"Body:body-1796388967152-1.0.-1.5-default-application-json",
+						"Body:body-1796388967152-1.0.-1.5-result-text-plain",
+						"Body:body-1796388967152-1.0.-1.7-default-application-json"
 					],
 					"recorded": false
 				}

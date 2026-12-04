@@ -586,7 +586,11 @@ describe("Web Annotation domain definitions", () => {
 		if (!isPersisted(t)) throw new Error("specificResourceDomainDefinition must declare a persisted topology");
 		expect(t.persistedAs).toBe(SPECIFIC_RESOURCE_LABEL);
 		expect(t.type).toBe(OA_SPECIFIC_RESOURCE);
-		expect(t.edges?.hasSource, "the Body the store holds, whose text the anchor quotes").toEqual({ rel: LinkRelations.HAS_SOURCE.rel, range: BODY_LABEL });
+		expect(t.edges?.hasSource, "the Body the store holds, whose text the anchor quotes, which bounds the anchor's level").toEqual({
+			rel: LinkRelations.HAS_SOURCE.rel,
+			range: BODY_LABEL,
+			boundsLevel: true,
+		});
 		expect(t.edges?.hasSelector, "a passage it quotes, or a fragment of its media, which it owns").toEqual({
 			rel: LinkRelations.HAS_SELECTOR.rel,
 			range: [TEXT_QUOTE_SELECTOR_LABEL, FRAGMENT_SELECTOR_LABEL],
@@ -815,9 +819,9 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		expect((await recordOf(leveled, NOTE_LABEL, noteId))?.accessLevel).toBe(Access.opened);
 		expect((await recordOf(leveled, SPECIFIC_RESOURCE_LABEL, specificResourceId))?.accessLevel).toBe(Access.opened);
 		await expect(
-			atLevel(Access.public, () => writeAnnotation(leveled, noLinkVocabulary, written, note)),
+			atLevel(Access.public, () => writeAnnotation(leveled, noLinkVocabulary, written, { ...note, text: "A public remark on the passage." })),
 			"a public note of an opened Body",
-		).rejects.toThrow("further than the Body reaches");
+		).rejects.toThrow("read more widely than");
 	});
 
 	it("posts a reply in the audience of the Note it annotates where it states that audience, and refuses another audience", async () => {
