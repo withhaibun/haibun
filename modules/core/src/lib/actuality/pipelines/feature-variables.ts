@@ -333,7 +333,10 @@ export class FeatureVariables {
 		let lookupTerm = input.term;
 		if (lookupTerm.startsWith("{") && lookupTerm.endsWith("}")) lookupTerm = lookupTerm.slice(1, -1);
 
-		if (!input.origin || (input.domain && this.world.domains[input.domain]?.written)) {
+		const declared = input.domain === undefined ? undefined : this.world.domains[input.domain];
+		// A written domain takes its term as the line writes it, apart from a variable it reads by its backticked name.
+		const takesTerm = declared?.written === true && !(declared.readsVariable === true && input.origin === Origin.var);
+		if (!input.origin || takesTerm) {
 			resolved.value = input.domain !== undefined && this.world.domains[input.domain]?.filled ? await this.filledName(input.term, featureStep) : input.term;
 			resolved.domain = input.domain;
 		} else if (input.origin === Origin.env) {

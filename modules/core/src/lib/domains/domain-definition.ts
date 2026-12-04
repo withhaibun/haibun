@@ -78,6 +78,9 @@ export type TDomainDefinition = {
 	names?: (term: string) => boolean;
 	/** Whether its value is the term its line writes and not a variable or an environment value the term names. */
 	written?: boolean;
+	/** Whether a written domain reads the value of a variable its line names in backticks, as a composed record's data is read, while a
+	 *  bare or a quoted term stays the term its line writes. */
+	readsVariable?: true;
 	/** Whether a parameter of this domain takes a value of any domain unchanged, as a string, a variable's value and a waypoint's
 	 *  argument do, so the value isn't coerced or refused. */
 	takesAny?: boolean;

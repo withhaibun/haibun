@@ -43,6 +43,10 @@ type TAttributingEdges = Readonly<Record<string, Pick<TEdgeDeclaration, "ranges"
 /** What a write's attribution reads of a type's declaration: the field that identifies a record, and its edges. */
 type TAttributingDeclaration = { readonly id: string; readonly edges: TAttributingEdges };
 
+/** Whether `node` names its record by its id, so it writes a record the store may hold rather than one its write creates. */
+export const namesItsRecord = (node: TNode, declaration: { readonly id: string } | undefined): boolean =>
+	(declaration !== undefined && node[declaration.id] !== undefined) || node[NODE_KEY.id] !== undefined;
+
 /** Returns the edges of `edges` that name whoever made the record, each with what it reaches. */
 const attributingOf = (edges: TAttributingEdges | undefined) => (edges === undefined ? [] : Object.entries(edges).filter(([, { recallBy }]) => recallBy));
 
@@ -70,7 +74,7 @@ export function attributedNode(node: TNode, verb: TWriteVerb, declaration: TAttr
 			`a ${label} attributes its writer through ${rel}, which this write states as ${stated.join(", ")}, so ${caller} doesn't write it. Leave ${rel} out, and the store states its writer`,
 		);
 	}
-	const namesRecord = (declaration !== undefined && node[declaration.id] !== undefined) || node[NODE_KEY.id] !== undefined;
+	const namesRecord = namesItsRecord(node, declaration);
 	const absent = verb === WRITE_VERB.update || namesRecord ? [] : attributing.filter(([rel]) => referencedIds(node[rel]).length === 0);
 	const { principal } = writer;
 	const stated = principal === undefined ? [] : absent.filter(([, { ranges }]) => reachesPrincipal(ranges));
