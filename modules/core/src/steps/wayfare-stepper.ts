@@ -3,13 +3,14 @@ import { AStepper, IHasCycles, TFeatureStep, IStepperCycles, CycleWhen, READING,
 import { runSteppers, type TWorld } from "../lib/actuality/domains/world.js";
 import { OK } from "../lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
-import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE, DOMAIN_UNIVERSAL, DOMAIN_WAYPOINT_ARGUMENT, UNIVERSAL } from "../lib/domains/domains.js";
+import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE, DOMAIN_UNIVERSAL, UNIVERSAL } from "../lib/domains/domains.js";
 import { Resolver, findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
 import type { TWaypointEntry } from "../lib/domains/goal-resolution.js";
 import { stepMethodName } from "../lib/steps/domains/step-method.js";
 import { phraseParts } from "../lib/steps/domains/phrase.js";
+import { waypointPattern } from "../lib/steps/domains/waypoint-pattern.js";
 import { refDomainKey } from "../lib/domains/domains.js";
 import { WAYFARE_ACTIONS, WAYFARE_STEPPER } from "./domains/wayfare-actions.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
@@ -64,7 +65,7 @@ function wayfareBlocks(lines: readonly string[]): TWayfareBlock[] {
 /** A waypoint's head as written, and its pattern, in which each placeholder that
  *  doesn't name a domain takes a waypoint argument. */
 function headOf(head: string): Pick<TWaypointRule, "head" | "pattern"> {
-	return { head, pattern: head.replace(/\{([^}:]+)\}/g, (_, name: string) => `{${name}: ${DOMAIN_WAYPOINT_ARGUMENT}}`) };
+	return { head, pattern: waypointPattern(head) };
 }
 
 /**

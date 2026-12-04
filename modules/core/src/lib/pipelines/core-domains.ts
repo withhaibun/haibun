@@ -75,11 +75,15 @@ import {
 import { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema } from "../domains/value-schemas.js";
 import { findFeatureStepsFromStatement } from "../actuality/pipelines/resolver.js";
 import { lineOfCall } from "../steps/derivations/named-vars.js";
+import { waypointCallLine } from "../steps/derivations/waypoint-head.js";
 import { declareDomain } from "../domains/declared-at.js";
 
 const statementSchema = z.string({ error: "statement label is required" }).min(1, "statement cannot be empty");
 /** A statement as a call states it: its step's method and the step's parameters. */
 const StatementCallSchema = z.object({ method: z.string().min(1), params: z.record(z.string(), z.unknown()) }).strict();
+/** A statement as a call of a waypoint states it: the waypoint's head and a value for each of its placeholders, which the instance
+ *  quotes into the line, so a card's link to a library waypoint doesn't write the line itself. */
+const WaypointCallSchema = z.object({ waypoint: z.string().min(1), params: z.record(z.string(), z.string()) }).strict();
 
 /** The line of a call: its step's pattern with its parameters, each statement a parameter states as a call read as that call's
  *  line, so a call nests the calls of a statement's steps. Refuses a method actuality doesn't register. */
@@ -97,6 +101,13 @@ function callLine(world: TWorld, { method, params }: z.infer<typeof StatementCal
 		}
 	}
 	return lineOfCall(tool.descriptor.pattern, stated);
+}
+
+/** Returns the line a call states, or adds the call's refusal as the parse's issue. */
+function lineOrIssue(line: string | { refused: string }, ctx: z.RefinementCtx): string {
+	if (typeof line === "string") return line;
+	ctx.addIssue({ code: "custom", message: line.refused });
+	return z.NEVER;
 }
 
 /** The Domain type, whose records core derives from the declarations, so the type states `heldBy: declarations`. */
@@ -326,18 +337,15 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({
 		selectors: [DOMAIN_STATEMENT],
 		// A caller over a transport states a statement as a call: the method of its step and the step's parameters, which read as
-		// the step's line. A list combinator's caller states the read it lists that way.
+		// the step's line, or a waypoint's head and its values, which the instance quotes into the waypoint's line. A list
+		// combinator's caller states the read it lists that way.
 		schema: z.union([
 			statementSchema,
-			StatementCallSchema.transform((call, ctx) => {
-				const line = callLine(world, call);
-				if (typeof line === "string") return line;
-				ctx.addIssue({ code: "custom", message: line.refused });
-				return z.NEVER;
-			}),
+			StatementCallSchema.transform((call, ctx) => lineOrIssue(callLine(world, call), ctx)),
+			WaypointCallSchema.transform(({ waypoint, params }, ctx) => lineOrIssue(waypointCallLine(waypoint, params), ctx)),
 		]),
 		written: true,
-		description: "A reference to another Haibun statement: its line, or a call of its step by method and parameters.",
+		description: "A reference to another Haibun statement: its line, a call of its step by method and parameters, or a call of a waypoint by its head and values.",
 		coerce: (proto: TStepValue, site?: TCoercionSite) => {
 			if (site === undefined) throw new Error("a statement is coerced at the step it fills, and this coercion doesn't state the seqPath and the steppers of one");
 			return findFeatureStepsFromStatement(statementSchema.parse(proto.value), site.steppers, world, site.path, [...site.seqPath, 0]);
