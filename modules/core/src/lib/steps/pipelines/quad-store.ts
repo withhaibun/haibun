@@ -9,7 +9,7 @@
  * reads its records through such a store.
  */
 import { actingFor } from "../../domains/capability-context.js";
-import { attributedNode, reattributionRefusal, recallRefusal, recallRelsOf, writerOf } from "../../records/derivations/recall.js";
+import { attributedNode, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
 import { levelBoundBreach, levelBreachRefusal } from "../../records/derivations/level-bounds.js";
 import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
@@ -364,17 +364,33 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private attributed(verb: TWriteVerb, node: TNode): TNode {
 		const { levels } = this;
 		if (levels === undefined) return node;
-		return attributedNode(node, verb, this.partDeclaration(node["@type"])?.edges, writerOf(actingFor(), levels.instancePrincipal));
+		return attributedNode(node, verb, this.partDeclaration(node["@type"]), writerOf(actingFor(), levels.instancePrincipal));
 	}
 
-	/** Refuses a write that changes who a held record of `parts` is attributed to, for a caller the recall's rule refuses. */
+	/** Refuses a write that changes who a held record of `parts` is attributed to, for a caller the recall's rule refuses, and a new record
+	 *  that doesn't name its maker. A store without levels holds a copy of what a site served, as the site attributed it. */
 	private assertAttributionsKept(parts: readonly { part: TPart; held: boolean }[]): void {
+		const { levels } = this;
+		if (levels === undefined) return;
 		for (const { part, held } of parts) {
-			const rels = held ? recallRelsOf(this.partDeclaration(part.label)?.edges) : [];
+			const edges = this.partDeclaration(part.label)?.edges;
+			const rels = recallRelsOf(edges);
 			if (rels.length === 0) continue;
-			const heldIds = [...this.quads.ofSubject(part.label, part.id)].filter(({ predicate }) => rels.includes(predicate)).map(({ object }) => String(object));
-			const written = part.edges.filter(({ rel }) => rels.includes(rel)).map(({ id }) => id);
-			const refusal = reattributionRefusal(part, heldIds, written, actingFor());
+			const written = part.edges.filter(({ rel }) => rels.includes(rel));
+			const heldIds = held ? [...this.quads.ofSubject(part.label, part.id)].filter(({ predicate }) => rels.includes(predicate)).map(({ object }) => String(object)) : [];
+			const refusal = held
+				? reattributionRefusal(
+						part,
+						heldIds,
+						written.map(({ id }) => id),
+						actingFor(),
+					)
+				: unattributedRefusal(
+						part,
+						edges,
+						written.map(({ rel }) => rel),
+						writerOf(actingFor(), levels.instancePrincipal),
+					);
 			if (refusal !== undefined) throw new Error(refusal);
 		}
 	}

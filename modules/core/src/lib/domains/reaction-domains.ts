@@ -3,6 +3,10 @@
  * content states its emoji. A reaction is the ActivityStreams activity that makes it, named by its id: its actor reacts and its object is
  * the record that receives it. A reaction isn't read more widely than its object, so a private reaction to a public record stays on the
  * instance, and only its actor, or the instance acting as itself, removes it.
+ *
+ * A reaction another server sent states its activity's id in `sameAs`, which names the record, so the record keeps the id its Undo names.
+ * A reaction made here is named by its object, its actor and what it states beside them, such as an EmojiReact's emoji, so an actor
+ * reacts to a record once in each way, and a library waypoint writes it without naming an id.
  */
 import * as z from "zod";
 import { AS_LIKE, LITEPUB_EMOJI_REACT, NAMESPACE } from "./vocabularies.js";
@@ -18,7 +22,8 @@ import type { TRecordType } from "../steps/domains/quad-types.js";
 export const REACTION_EDGE = { actor: LinkRelations.AS_ACTOR.rel, object: LinkRelations.AS_OBJECT.rel } as const;
 
 export const ReactionSchema = PersistedVertexSchema.extend({
-	id: z.string().describe("The activity's id, which its Undo names"),
+	id: z.string().describe("The reaction's id: the activity's, which its Undo names, or the one its object, its actor and its content derive"),
+	sameAs: z.string().optional().describe("The id of the activity another server sent, which names the reaction"),
 	generatedAtTime: z.string(),
 	accessLevel: AccessLevelSchema,
 });
@@ -32,7 +37,8 @@ export const EmojiSchema = z.string().refine((content) => EMOJI.test(content) ||
 /** An EmojiReact, whose content states its emoji. */
 export const EmojiReactSchema = ReactionSchema.extend({ content: EmojiSchema.describe("The emoji the reaction states") });
 
-/** The type of the reaction `label`, whose activity's type is `type` and whose properties `properties` adds to its id and its time. */
+/** The type of the reaction `label`, whose activity's type is `type` and whose properties `properties` adds to its id and its time and to
+ *  the key that names a reaction made here. */
 const reactionDomain = (label: string, type: string, schema: z.ZodType, properties: Record<string, string>, description: string): TDomainDefinition =>
 	declareDomain({
 		selectors: [`${label.toLowerCase()}-reaction`],
@@ -45,7 +51,8 @@ const reactionDomain = (label: string, type: string, schema: z.ZodType, properti
 			type,
 			id: "id",
 			accessLevel: ACCESS_BROADEST_FIRST,
-			properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
+			properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, sameAs: LinkRelations.SAME_AS.rel, ...properties },
+			keys: [{ inverseFunctional: LinkRelations.SAME_AS.rel }, { address: [REACTION_EDGE.object, REACTION_EDGE.actor, ...Object.keys(properties)] }],
 			edges: {
 				// The actor: a principal, or another server's actor, whose record the store may not hold, and who alone removes the reaction.
 				[REACTION_EDGE.actor]: { rel: LinkRelations.AS_ACTOR.rel, range: RESOURCE_LABEL, reference: true, functional: true, recallBy: true },

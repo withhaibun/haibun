@@ -7,9 +7,9 @@
 			"actuality": {
 				"text": "modules/shu/tests-profile, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 17700,
+				"tookMs": 13800,
 				"digest": {
-					"modules/core/src": "8451ad0d812414c501193d47b0555f44b2ab0972fda7dd25167aaefb50ac973e",
+					"modules/core/src": "25c89ac18a15af0cb00014a1ee0a7e8d31b754907fe09932c998ee4fab320cc5",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
@@ -27,7 +27,7 @@
 				"/features/b-reading-a-cached-actuality.feature.ts": {
 					"text": "Reading an actuality this device holds",
 					"status": "passed",
-					"tookMs": 3900,
+					"tookMs": 3300,
 					"digest": {
 						"source": "4ac6e32b3d4dbc78accf50f8897a649b04d8181e"
 					},
@@ -41,7 +41,7 @@
 				"/features/c-reading-a-report.feature.ts": {
 					"text": "Reading a report of this actuality",
 					"status": "passed",
-					"tookMs": 2300,
+					"tookMs": 2000,
 					"digest": {
 						"source": "cc4b6cef7d60768afe1b79684b37f14a6246e6d2"
 					},
@@ -56,7 +56,7 @@
 				"/features/d-two-origins.feature.ts": {
 					"text": "What a reader holds is held per address",
 					"status": "passed",
-					"tookMs": 4000,
+					"tookMs": 2800,
 					"digest": {
 						"source": "d51f8ccde26aea4d9654ee17a5e12824bbc9c88b"
 					},
@@ -70,7 +70,7 @@
 				"/features/e-deleting-an-actuality.feature.ts": {
 					"text": "Deleting an actuality this device holds",
 					"status": "passed",
-					"tookMs": 5100,
+					"tookMs": 3600,
 					"digest": {
 						"source": "dc75c564ad9618ccaadf00361510776d2880970d"
 					},
@@ -88,9 +88,9 @@
 			"actuality": {
 				"text": "modules/shu/tests-profile, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 4500,
+				"tookMs": 3000,
 				"digest": {
-					"modules/core/src": "8451ad0d812414c501193d47b0555f44b2ab0972fda7dd25167aaefb50ac973e",
+					"modules/core/src": "25c89ac18a15af0cb00014a1ee0a7e8d31b754907fe09932c998ee4fab320cc5",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
 					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
@@ -108,7 +108,7 @@
 				"/features/a-an-actuality-to-come-back-to.feature.ts": {
 					"text": "An actuality to come back to",
 					"status": "passed",
-					"tookMs": 3200,
+					"tookMs": 2100,
 					"digest": {
 						"source": "9bf2fe422be985aef8ef46200d7858f5de731d17"
 					},

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attributedNode, reattributionRefusal, recallRefusal, writerOf } from "./recall.js";
+import { attributedNode, reattributionRefusal, recallRefusal, unattributedRefusal, writerOf } from "./recall.js";
 import { referencedIds, referenceTo, WRITE_VERB } from "../domains/unit.js";
 import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 
@@ -23,27 +23,38 @@ describe("who a write is attributed to", () => {
 	const REL = "attributedTo";
 	/** An edge to any record, whose declaration's ranges are empty. */
 	const EDGES = { [REL]: { ranges: [], recallBy: true } };
+	const DECLARED = { id: "id", edges: EDGES };
 	/** An edge that names an actor of another server, which a principal isn't. */
-	const ACTOR_EDGES = { [REL]: { ranges: ["PersonActor"], recallBy: true } };
-	const node = { "@type": TAG.label, id: TAG.id };
+	const ACTOR_DECLARED = { id: "id", edges: { [REL]: { ranges: ["PersonActor"], recallBy: true } } };
+	/** A node of a record its write creates, whose id the store derives. */
+	const node = { "@type": TAG.label };
 	const reader = writerOf({ root: false, controller: READER }, () => undefined);
 	const instance = writerOf({ root: true }, () => "did:example:instance");
 
 	it("states the writer where a create or a merge leaves the attribution out, and leaves an update's as the record holds it", () => {
-		expect(referencedIds(attributedNode(node, WRITE_VERB.create, EDGES, reader)[REL])).toEqual([READER]);
-		expect(referencedIds(attributedNode(node, WRITE_VERB.merge, EDGES, instance)[REL]), "the instance acting as itself is its own principal").toEqual(["did:example:instance"]);
-		expect(attributedNode(node, WRITE_VERB.update, EDGES, reader)).toEqual(node);
+		expect(referencedIds(attributedNode(node, WRITE_VERB.create, DECLARED, reader)[REL])).toEqual([READER]);
+		expect(referencedIds(attributedNode(node, WRITE_VERB.merge, DECLARED, instance)[REL]), "the instance acting as itself is its own principal").toEqual(["did:example:instance"]);
+		expect(attributedNode(node, WRITE_VERB.update, DECLARED, reader)).toEqual(node);
+		const named = { ...node, id: TAG.id };
+		expect(attributedNode(named, WRITE_VERB.merge, DECLARED, reader), "a node that names its record by its id writes the record the store may hold").toEqual(named);
+	});
+
+	it("refuses a new record that doesn't name its maker where its edge reaches a principal, apart from the instance acting as itself", () => {
+		expect(unattributedRefusal(TAG, EDGES, [], reader)).toContain("Leave its id out");
+		expect(unattributedRefusal(TAG, EDGES, [REL], reader)).toBeUndefined();
+		expect(unattributedRefusal(TAG, EDGES, [], instance)).toBeUndefined();
+		expect(unattributedRefusal(TAG, ACTOR_DECLARED.edges, [], reader), "the instance's federation names another server's actor").toBeUndefined();
 	});
 
 	it("refuses a write that states another principal, apart from the instance acting as itself, and a caller that didn't prove a key", () => {
 		const other = { ...node, [REL]: referenceTo(PRINCIPAL_LABEL, "did:example:other") };
-		expect(() => attributedNode(other, WRITE_VERB.create, EDGES, reader)).toThrow("doesn't write it");
-		expect(attributedNode(other, WRITE_VERB.create, EDGES, instance)).toEqual(other);
+		expect(() => attributedNode(other, WRITE_VERB.create, DECLARED, reader)).toThrow("doesn't write it");
+		expect(attributedNode(other, WRITE_VERB.create, DECLARED, instance)).toEqual(other);
 		expect(() =>
 			attributedNode(
 				node,
 				WRITE_VERB.create,
-				EDGES,
+				DECLARED,
 				writerOf(undefined, () => undefined),
 			),
 		).toThrow("proved its key");
@@ -51,7 +62,7 @@ describe("who a write is attributed to", () => {
 			attributedNode(
 				node,
 				WRITE_VERB.create,
-				EDGES,
+				DECLARED,
 				writerOf({ root: true }, () => undefined),
 			),
 			"an instance without a principal writes it unattributed",
@@ -59,8 +70,8 @@ describe("who a write is attributed to", () => {
 	});
 
 	it("leaves out an edge that reaches another server's actor, which the instance writes as stated and another caller states itself", () => {
-		expect(attributedNode(node, WRITE_VERB.create, ACTOR_EDGES, instance)).toEqual(node);
-		expect(() => attributedNode(node, WRITE_VERB.create, ACTOR_EDGES, reader)).toThrow("write it as the actor the edge names");
+		expect(attributedNode(node, WRITE_VERB.create, ACTOR_DECLARED, instance)).toEqual(node);
+		expect(() => attributedNode(node, WRITE_VERB.create, ACTOR_DECLARED, reader)).toThrow("write it as the actor the edge names");
 	});
 
 	it("refuses a change of who made a held record to a caller the recall's rule refuses", () => {
