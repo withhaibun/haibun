@@ -82,7 +82,6 @@ export const NOTE_CONTEXT_MEDIA = MEDIA_TYPE.plain;
 
 export const NOTE_TOPOLOGY: THypermediaTopology = {
 	persistedAs: NOTE_LABEL,
-	annotatable: true,
 	// A note is an ActivityStreams Note, which a federated message is, so a Note another server sends reads as a Note.
 	type: AS_NOTE,
 	// A note is written at its author's read ceiling, or at the level it states, which can be any level.

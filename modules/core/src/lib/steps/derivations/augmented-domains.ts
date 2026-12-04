@@ -2,9 +2,10 @@
  * The domains of an actuality with what each stepper adds to the types other packages declare (`IStepperConcerns.augment`): links,
  * tallies and how the index shows a type. A package declares a type without naming a downstream type, and a downstream stepper adds
  * its links and tallies to it. Each addition is refused where it names a type actuality doesn't declare, or where two sources claim
- * one link, one tally or two layouts of one type. An addition keyed `ANNOTATABLE` reaches every type whose topology states `annotatable`,
+ * one link, one tally or two layouts of one type. An addition keyed `ANNOTATABLE` reaches every type a reader annotates (`annotatableTypes`),
  * apart from a link or a tally an addition keyed by the type's label adds.
  */
+import { annotatableTypes } from "../../domains/annotatable.js";
 import { ACTOR_BY_CALLER, ANNOTATABLE, isPersisted, type TDomainAugmentation, type TDomainDefinition, type TIncomingTally, type TIndexView } from "../../domains/resources.js";
 import type { TActorResolver } from "../domains/stepper.js";
 import { canonicalJson } from "../../domains/content-address.js";
@@ -25,9 +26,8 @@ type TClaimed = { links: Set<string>; tallies: Set<string> };
 // annotations still reach a Note.
 export function augmentedDomains(definitions: readonly TDomainDefinition[], augments: readonly TStepperAugment[]): TDomainDefinition[] {
 	const merged = [...definitions];
-	// The types an augmentation keyed ANNOTATABLE reaches: each that its topology states annotatable.
-	// A type two steppers both declare, as core's Note and the graph's record types do, is reached once.
-	const annotatable = [...new Set(definitions.flatMap(({ topology }) => (isPersisted(topology) && topology.annotatable === true ? [topology.persistedAs] : [])))];
+	// The types an augmentation keyed ANNOTATABLE reaches: each a reader annotates, as the declarations state it.
+	const annotatable = annotatableTypes(definitions);
 	const claimed = new Map<string, TClaimed>();
 	const merge = (stepperName: string, label: string, addition: TDomainAugmentation): void => {
 		const at = merged.findIndex(({ topology }) => isPersisted(topology) && topology.persistedAs === label);

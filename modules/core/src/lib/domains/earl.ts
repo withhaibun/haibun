@@ -140,6 +140,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		description: "Where in a subject a test result applies, as a W3C Pointer.",
 		topology: {
 			persistedAs: EARL_LABEL.pointer,
+			plumbing: true,
 			observesActuality: true,
 			accessLevel: ACCESS_BROADEST_FIRST,
 			type: PTR_POINTER,
@@ -154,6 +155,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		description: "The result of a test: its outcome, where in the subject it applies, and what the assertor states about it.",
 		topology: {
 			persistedAs: EARL_LABEL.testResult,
+			plumbing: true,
 			observesActuality: true,
 			accessLevel: ACCESS_BROADEST_FIRST,
 			type: EARL_TEST_RESULT,

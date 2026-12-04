@@ -82,6 +82,7 @@ export const bodyDomainDefinition: TDomainDefinition = declareDomain({
 	description: "The full content of another record, such as a message's text or a document's data. It is stored beside the record, so large content loads only when opened.",
 	topology: {
 		persistedAs: BODY_LABEL,
+		plumbing: true,
 		// A Body is held at the level of the record that owns it, which can be any level.
 		accessLevel: ACCESS_BROADEST_FIRST,
 		id: "id",
@@ -114,6 +115,7 @@ export const textQuoteSelectorDomainDefinition: TDomainDefinition = declareDomai
 	description: "The quoted text that anchors an annotation at one place inside a document, with optional surrounding text that disambiguates the match.",
 	topology: {
 		persistedAs: TEXT_QUOTE_SELECTOR_LABEL,
+		plumbing: true,
 		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Note's.
 		accessLevel: ACCESS_BROADEST_FIRST,
 		type: OA_TEXT_QUOTE_SELECTOR,
@@ -136,6 +138,7 @@ export const fragmentSelectorDomainDefinition: TDomainDefinition = declareDomain
 	description: "The fragment of a document's or media's address that locates a part of it: a PDF's page, a span of audio or video, a region of an image.",
 	topology: {
 		persistedAs: FRAGMENT_SELECTOR_LABEL,
+		plumbing: true,
 		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Note's.
 		accessLevel: ACCESS_BROADEST_FIRST,
 		type: OA_FRAGMENT_SELECTOR,

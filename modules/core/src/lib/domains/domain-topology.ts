@@ -221,6 +221,9 @@ export type THypermediaTopology = {
 	 * its records. A view hides it until a reader shows it. Absent means a feature's data.
 	 */
 	instrumentation?: boolean;
+	/** Set where the type's records are what a protocol or a store keeps to do its work, which a person doesn't read for itself, as a
+	 *  Body that holds a record's text or a key a session keeps is. A reader doesn't react to or tag them (`annotatableTypes`). */
+	plumbing?: true;
 	/**
 	 * Set where the type's records record what actuality did, and not a feature's data: a step's record, a fact it asserts, a
 	 * variable it sets, a message it logs and an HTTP exchange observed on the network. Actuality writes them while any step is
@@ -303,14 +306,9 @@ export type THypermediaTopology = {
 	/** The records of other types whose edges reach a record of the type, which a card counts beside the record. The index counts
 	 *  the replies of a type that threads (`threadEdgesOf`) where a tally doesn't count them. */
 	incomingTallies?: TIncomingTally[];
-	/** Set where the type's records are content a reader reacts to and tags, as an email, a file, a web page, a note or an extracted
-	 *  relation is: an augmentation keyed `ANNOTATABLE` reaches each such type, so a stepper adds its reactions and tags once. A type
-	 *  that is plumbing, such as a Body, an anchor or a reaction itself, doesn't state it. */
-	// U-DECISION: an opt-in trait on the topology (reactions-and-tags choice 2), read by the augmentation, rather than an opt-out list.
-	annotatable?: true;
 };
 
-/** The key of an augmentation that reaches every type whose topology states `annotatable`. */
+/** The key of an augmentation that reaches every type a reader annotates (`annotatableTypes`). */
 export const ANNOTATABLE = "*annotatable";
 
 /** How a type keeps its edits (`THypermediaTopology.edits`): each earlier state kept as a Revision, or replaced. */
