@@ -153,10 +153,13 @@ const unheldField = (list: TList, field: string, combinator: string): { refused:
 		? { refused: `the list's items don't hold ${field}; ${combinator} a field they hold: ${[...new Set(list.items.flatMap(Object.keys))].sort().join(", ")}` }
 		: undefined;
 
+/** The comparison that names a concept, which holds for a field that reaches the concept, a narrower one or an exact match of either. */
+export const CONCEPT_COMPARISON = "falls under";
 /** The comparisons `whose` keeps an item by, as a line states them, each with the store's operator it compares by: matches holds
- *  the text without regard to case, is equals it, is one of equals one of the comma-separated values, and is more than and is less
- *  than order by it, numbers by size and any other value by its text. The longer comparisons come before is, which begins them. */
-const FIELD_COMPARISONS = { matches: "contains", "is more than": "gt", "is less than": "lt", "is one of": "in", is: "eq" } as const;
+ *  the text without regard to case, is equals it, is one of equals one of the comma-separated values, falls under equals a concept
+ *  or a concept that falls under it, and is more than and is less than order by it, numbers by size and any other value by its text.
+ *  The longer comparisons come before is, which begins them. */
+const FIELD_COMPARISONS = { matches: "contains", "is more than": "gt", "is less than": "lt", "is one of": "in", [CONCEPT_COMPARISON]: "in", is: "eq" } as const;
 const COMPARED_BY = new RegExp(`^(${Object.keys(FIELD_COMPARISONS).join("|")}) (.+)$`);
 const QUOTED = /^"(.*)"$/;
 /** A field's comparison with a value: the store's operator and the value. */
@@ -168,6 +171,8 @@ const FieldComparisonSchema = z.object({
 	values: z.array(z.string()).optional(),
 	/** Set where the comparison names whoever calls the step, whose principal the step reads as it runs (`callerComparison`). */
 	caller: z.literal(true).optional(),
+	/** Set where the comparison names a concept, which the step expands as it runs to the concepts that fall under it (`conceptComparison`). */
+	concept: z.literal(true).optional(),
 });
 export type TFieldComparison = z.infer<typeof FieldComparisonSchema>;
 /** Reads a comparison as a line states it, such as `is more than 3` or `matches "Ada"`, into its operator and value. */
@@ -182,6 +187,8 @@ export const fieldComparisonSchema = z.preprocess((written, ctx) => {
 	const operator = FIELD_COMPARISONS[comparison as keyof typeof FIELD_COMPARISONS];
 	if (operator === FIELD_COMPARISONS.is && value === CALLER_TERM) return { operator, value: "", caller: true };
 	const unquoted = QUOTED.exec(value)?.[1] ?? value;
+	// U-DECISION (reactions-and-tags step 6): `falls under` names one concept, which compares as itself until the step expands it.
+	if (comparison === CONCEPT_COMPARISON) return { operator, value: unquoted, values: [unquoted], concept: true };
 	return operator === FIELD_COMPARISONS["is one of"] ? { operator, value: unquoted, values: actionList(unquoted) } : { operator, value: unquoted };
 }, FieldComparisonSchema);
 

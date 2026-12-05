@@ -77,6 +77,7 @@ import {
 import { runAsOf, runAtStore, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { writingPrincipal } from "../lib/pipelines/principal.js";
+import { conceptComparison } from "../lib/pipelines/concepts.js";
 import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 
@@ -170,7 +171,12 @@ class Haibun extends AStepper implements IHasCycles {
 	private listCombinator<const P extends string>(
 		gwta: P,
 		description: string,
-		stage: { transformsList(values: TArgsOf<P>): TListing; listQuery?(values: TArgsOf<P>): TListQuery; precludes?: string[] },
+		stage: {
+			transformsList(values: TArgsOf<P>): TListing;
+			listQuery?(values: TArgsOf<P>): TListQuery;
+			resolvesValues?(values: TArgsOf<P>): Promise<TArgsOf<P>>;
+			precludes?: string[];
+		},
 	) {
 		return {
 			readsAt: Access.public,
@@ -251,10 +257,15 @@ class Haibun extends AStepper implements IHasCycles {
 		),
 		whose: this.listCombinator(
 			`whose {field: ${DOMAIN_TEXT}} {comparison: ${DOMAIN_FIELD_COMPARISON}}, {statement: ${DOMAIN_STATEMENT}}`,
-			"Keeps the items of the statement's list whose value of a field, or of a field path such as record.hasBody, compares with a value, and counts them: matches holds the text without regard to case, is equals it, and is more than and is less than order by it, numbers by size and any other value by its text.",
+			"Keeps the items of the statement's list whose value of a field, or of a field path such as record.hasBody, compares with a value, and counts them: matches holds the text without regard to case, is equals it, falls under equals a concept, a narrower concept or an exact match of either, and is more than and is less than order by it, numbers by size and any other value by its text.",
 			{
-				transformsList: ({ field, comparison }) => whoseItems(field, callerComparison(comparison, writingPrincipal(this.getWorld()))),
-				listQuery: ({ field, comparison }) => whoseQuery(field, callerComparison(comparison, writingPrincipal(this.getWorld()))),
+				// U-DECISION (reactions-and-tags step 6): the step resolves the caller and expands a concept as it runs, so a store's read compares the field with their ids.
+				resolvesValues: async (values) => ({
+					...values,
+					comparison: await conceptComparison(this.getWorld().shared.getStore(), callerComparison(values.comparison, writingPrincipal(this.getWorld()))),
+				}),
+				transformsList: ({ field, comparison }) => whoseItems(field, comparison),
+				listQuery: ({ field, comparison }) => whoseQuery(field, comparison),
 			},
 		),
 		exactly: this.listCombinator(

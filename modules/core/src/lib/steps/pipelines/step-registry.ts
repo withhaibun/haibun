@@ -250,7 +250,8 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			const read = await argumentsOf(featureStep, world, runSteppers(world));
 			// A parameter that doesn't read is refused with the step, the parameter and the cause, which its refusal states.
 			if ("refused" in read) return actionNotOK(read.refused);
-			const own = stepDef.transformsList === undefined ? [] : [{ listing: stepDef.transformsList(read.args), query: stepDef.listQuery?.(read.args) }];
+			const values = stepDef.resolvesValues === undefined ? read.args : await stepDef.resolvesValues(read.args);
+			const own = stepDef.transformsList === undefined ? [] : [{ listing: stepDef.transformsList(values), query: stepDef.listQuery?.(values) }];
 			const stages = featureStep.listings === undefined ? own : [...own, ...featureStep.listings];
 			const call = stages.length === 0 ? { args: read.args, stages } : listedCall(world, stepDef, read.args, stages);
 			if ("refused" in call) return actionNotOK(call.refused);

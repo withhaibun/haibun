@@ -91,6 +91,21 @@ describe("the combinators that keep items by a field's value", () => {
 		expect(whoseQuery("maker", callerComparison(caller, "did:example:bea")).filters).toEqual([{ predicate: "maker", operator: "eq", value: "did:example:bea" }]);
 	});
 
+	it("read a concept that a field falls under as one value until the step expands it", () => {
+		const tagged = {
+			...records,
+			items: [
+				{ name: "Ada", hasBody: { "@id": "Concept:baking" } },
+				{ name: "Bea", hasBody: { "@id": "Concept:sourdough" } },
+			],
+		};
+		const concept = comparing('falls under "baking"');
+		expect(concept).toEqual({ operator: "in", value: "baking", values: ["baking"], concept: true });
+		expect(names(whoseItems("hasBody", concept)(tagged)), "the concept itself").toEqual(["Ada"]);
+		expect(names(whoseItems("hasBody", { ...concept, values: ["baking", "sourdough"] })(tagged)), "the concepts it expands to").toEqual(["Ada", "Bea"]);
+		expect(whoseQuery("hasBody", concept).filters).toEqual([{ predicate: "hasBody", operator: "in", value: "baking", values: ["baking"] }]);
+	});
+
 	it("read a field path as the field of the value an item holds, which a store's read doesn't compare, a reference by its id, and refuse a path the items don't hold", () => {
 		const annotations = {
 			...records,
@@ -129,7 +144,7 @@ describe("the combinators that keep items by a field's value", () => {
 		expect(comparing("is more than 3")).toEqual({ operator: "gt", value: "3" });
 		expect(comparing('is "is less than"'), "is begins the longer comparisons, which a value may hold").toEqual({ operator: "eq", value: "is less than" });
 		expect(fieldComparisonSchema.safeParse("holds 3").error?.issues[0]?.message).toBe(
-			'"holds 3" isn\'t a comparison: state matches, is more than, is less than, is one of, is, then the value',
+			'"holds 3" isn\'t a comparison: state matches, is more than, is less than, is one of, falls under, is, then the value',
 		);
 	});
 

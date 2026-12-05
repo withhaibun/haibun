@@ -473,7 +473,9 @@ step's line.
 - `whose {field} {comparison}, {statement}` keeps the items whose value of a field compares with a value: `matches` holds the
   text without regard to case, `is` equals it, and `is more than` and `is less than` order by it, numbers by size and any other
   value by its text, as `variable … is less than` does; a read that takes a list query compares each but `matches` at its source,
-  such as `whose "folder" is "INBOX", list Email`. `limited to {count} per {field}, {statement}` keeps the first items of each
+  such as `whose "folder" is "INBOX", list Email`. `falls under {concept}` equals the concept, a concept whose chain of broader
+  concepts (`skos:broader`) reaches it, or a concept that matches one of those exactly (`skos:exactMatch`), which the step reads
+  from the store's concepts as it runs, up to `MAX_EXPANDED_CONCEPTS`, such as `whose "hasBody" falls under "baking", list "Tagging"`. `limited to {count} per {field}, {statement}` keeps the first items of each
   value of a field
 - `exactly {count}, {statement}` and `at least {count}, {statement}` return the list where it holds that many items, and are
   refused with the count it holds otherwise, so `until` waits for a count

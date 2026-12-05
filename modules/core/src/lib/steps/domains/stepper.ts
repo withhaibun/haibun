@@ -241,6 +241,10 @@ type TStepperStepBase = TStepReads & {
 	 * doesn't return a declared list, and the listing's refusal.
 	 */
 	transformsList?(values: TStepArgs): TListing;
+	/** For a list combinator, its line's values as its listing reads them, which it reads from what the world holds as the step runs,
+	 *  such as the principal a caller comparison names or the concepts that fall under a concept comparison's concept. Dispatch calls it before
+	 *  `transformsList` and `listQuery`, and passes them the values it returns. */
+	resolvesValues?(values: TStepArgs): Promise<TStepArgs>;
 	/** For a list combinator, the order, offset or limit its listing states, which a read that takes a list query applies at
 	 *  its source in its place. */
 	listQuery?(values: TStepArgs): TListQuery;
