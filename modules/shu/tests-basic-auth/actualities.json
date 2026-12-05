@@ -7,16 +7,16 @@
 			"actuality": {
 				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
 				"status": "passed",
-				"tookMs": 2800,
+				"tookMs": 3400,
 				"digest": {
-					"sources": "01a7ee804ffd14b6dcbe934dbca11809c6dae7dbab7ef2c4f94596c1a35c9a72"
+					"sources": "3bf5ededcf6c269b00cd0ad255562041557f649eef7de67e9d95ea1f2252d482"
 				}
 			},
 			"features": {
 				"/features/behind-basic-auth.feature.ts": {
 					"text": "A page behind basic auth",
 					"status": "passed",
-					"tookMs": 1800,
+					"tookMs": 2300,
 					"digest": {
 						"source": "4a8db24058b08777fddf1cec87d6eb4f1dc4b004"
 					},
@@ -36,10 +36,10 @@
 						"LogicStepper": "a722df7073cf7d8664e2cf1d203ede0a2c1d8032c92b4ec2b1255970416913e7",
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
 						"WayfareStepper": "ad2acb6e9868d7908b9b9bc7fa159a2c48898f65f4fe8ebe143436f7563835ce",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
-						"WebPlaywright": "e4d0cced9835e88ea1046995db6ffb801a1a2740a4df4cba8fba33f2fd871584",
-						"ShuStepper": "af9eec27fd8349e2e8d2d284d2f640c9fa3d5506679299ba8582cb75f7cddc78",
-						"MonitorStepper": "c2ec8f990f8def45996a8fc95f44dc579513970688941c6386664da7a7b2308e",
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
+						"WebPlaywright": "5e22fa0ec471f828eb0b034f5280e9a7b21af94b057c0590634395f0dc48f56a",
+						"ShuStepper": "76a04f3dd18dea57962b2d3720e998c7c98003e677bf5714af94e01920252219",
+						"MonitorStepper": "6ffb1dc5c411e3961c887d140fce5f5fa21ed53c9aa9536858517d294fbde8cd",
 						"GraphSourceStepper": "fbd0d980299b589ab3fd42f8f966ce38e6a1b90c86a6e455e5446829d1164d7c"
 					},
 					"used": {

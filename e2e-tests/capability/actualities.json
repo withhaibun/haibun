@@ -6,16 +6,16 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 1000,
+				"tookMs": 700,
 				"digest": {
-					"sources": "5ede6db2c69dd7eac52e3cd866407091aba859c4eba7a88a68d134b324159129"
+					"sources": "2bb9c8a57ed983f372d6d121012b1403fdd7f744ff00bc0c9a3812131a7362a9"
 				}
 			},
 			"features": {
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 600,
 					"digest": {
 						"source": "30a06a45ed9e236f9cf974645c3b048f7c66ea76"
 					},
@@ -44,11 +44,11 @@
 						"VariablesStepper": "e70a62e47124b403d0238257e89c70fde875109bc6fed5b651520ba4d3cf3304",
 						"LogicStepper": "a722df7073cf7d8664e2cf1d203ede0a2c1d8032c92b4ec2b1255970416913e7",
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
 						"AuthorityStepper": "542c0e7d41d16194d57ca8f5dea815d39547ac3e0d94d60201767a9d96d0faea",
 						"FakeAuthorityStepper": "cbeaaa5b27e4295abea7fc3c8acd303e3ae6201c0a40f5302ec09173e23c759e",
-						"TestServer": "55d0e8f5919d093757ad4bdd5608b66768ba31f85cb20e9d728214e3ac792258",
-						"McpStepper": "27e22f468036475f5b24a8cb1a80e35df52130272ae5c8296374b43f5124b472"
+						"TestServer": "194fc4164a125cace9bee0e7dce971eabf719ac03e7d98d3517dbb69841a65dd",
+						"McpStepper": "9ae06855095da07e2cffc097999556609a36f6389d2680be382f5251e8391430"
 					},
 					"used": {
 						"SavedWaypoint": ""
@@ -56,12 +56,12 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796495994166-1.0.-1.10-default-application-json",
-						"Body:body-1796495994166-1.0.-1.10-result-text-plain",
-						"Body:body-1796495994166-1.0.-1.11-default-application-json",
-						"Body:body-1796495994166-1.0.-1.5-default-application-json",
-						"Body:body-1796495994166-1.0.-1.5-result-text-plain",
-						"Body:body-1796495994166-1.0.-1.7-default-application-json"
+						"Body:body-1796498137212-1.0.-1.10-default-application-json",
+						"Body:body-1796498137212-1.0.-1.10-result-text-plain",
+						"Body:body-1796498137212-1.0.-1.11-default-application-json",
+						"Body:body-1796498137212-1.0.-1.5-default-application-json",
+						"Body:body-1796498137212-1.0.-1.5-result-text-plain",
+						"Body:body-1796498137212-1.0.-1.7-default-application-json"
 					],
 					"recorded": false
 				}

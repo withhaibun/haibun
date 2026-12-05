@@ -103,9 +103,9 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 65900,
+				"tookMs": 64300,
 				"digest": {
-					"sources": "af7f883fbebe3b96edf58096f4c8bbc954284384da284020890cea53204b28c4"
+					"sources": "74d8b4f13ed7e8cab63f06cb86fb72eca7491f1c72af72c89c4ba5f8c82db23a"
 				}
 			},
 			"features": {
@@ -152,7 +152,7 @@
 				"/features/02-authority.feature.ts": {
 					"text": "Capabilities authorize every call",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 1600,
 					"digest": {
 						"source": "3085c7ea13c70f1f2c9ac85aa04e2d6dad946ad4"
 					},
@@ -183,23 +183,25 @@
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
 						"AuthorityStepper": "542c0e7d41d16194d57ca8f5dea815d39547ac3e0d94d60201767a9d96d0faea",
 						"FakeAuthorityStepper": "cbeaaa5b27e4295abea7fc3c8acd303e3ae6201c0a40f5302ec09173e23c759e",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
-						"TestServer": "55d0e8f5919d093757ad4bdd5608b66768ba31f85cb20e9d728214e3ac792258"
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
+						"TestServer": "194fc4164a125cace9bee0e7dce971eabf719ac03e7d98d3517dbb69841a65dd"
 					},
-					"used": {},
+					"used": {
+						"SavedWaypoint": ""
+					},
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796496000571-2.0.-1.3-default-application-json",
-						"Body:body-1796496000571-2.0.-1.3-result-text-plain",
-						"Body:body-1796496000571-2.0.-1.5-default-application-json"
+						"Body:body-1796498140554-1.0.-1.3-default-application-json",
+						"Body:body-1796498140554-1.0.-1.3-result-text-plain",
+						"Body:body-1796498140554-1.0.-1.5-default-application-json"
 					],
 					"recorded": false
 				},
 				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 700,
 					"digest": {
 						"source": "2ded7d51641d32dd98d655895ed15ef398f26001"
 					},
@@ -285,7 +287,7 @@
 				"/features/05-goals.feature.ts": {
 					"text": "Goals over producer rules",
 					"status": "passed",
-					"tookMs": 2000,
+					"tookMs": 2600,
 					"digest": {
 						"source": "532edf27c6b848934a0145c0f43d01aacef1992f"
 					},
@@ -319,17 +321,17 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796496000571-5.0.5.2.7.1.1-default-application-json",
-						"Body:body-1796496000571-5.0.5.2.7.1.1-result-text-plain",
+						"Body:body-1796498140554-4.0.4.2.7.1.1-default-application-json",
+						"Body:body-1796498140554-4.0.4.2.7.1.1-result-text-plain",
 						"Plan",
-						"Plan:1796496000571-5.0.5.2.3.1"
+						"Plan:1796498140554-4.0.4.2.3.1"
 					],
 					"recorded": true
 				},
 				"/features/06-world-and-products.feature.ts": {
 					"text": "The world's data and a step's products",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 800,
 					"digest": {
 						"source": "9991db477cb396f74d9da126d436310fcf64a470"
 					},
@@ -370,7 +372,7 @@
 				"/features/07-records.feature.ts": {
 					"text": "Records, events and actualities",
 					"status": "passed",
-					"tookMs": 2600,
+					"tookMs": 2700,
 					"digest": {
 						"source": "acdb47f554657d0329dfe2ed18f85c2059255f4e"
 					},
@@ -400,8 +402,8 @@
 						"LogicStepper": "a722df7073cf7d8664e2cf1d203ede0a2c1d8032c92b4ec2b1255970416913e7",
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
 						"WayfareStepper": "ad2acb6e9868d7908b9b9bc7fa159a2c48898f65f4fe8ebe143436f7563835ce",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
-						"TestServer": "55d0e8f5919d093757ad4bdd5608b66768ba31f85cb20e9d728214e3ac792258"
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
+						"TestServer": "194fc4164a125cace9bee0e7dce971eabf719ac03e7d98d3517dbb69841a65dd"
 					},
 					"used": {},
 					"generated": [],
@@ -439,7 +441,7 @@
 						"VariablesStepper": "e70a62e47124b403d0238257e89c70fde875109bc6fed5b651520ba4d3cf3304",
 						"LogicStepper": "a722df7073cf7d8664e2cf1d203ede0a2c1d8032c92b4ec2b1255970416913e7",
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
-						"TestServer": "55d0e8f5919d093757ad4bdd5608b66768ba31f85cb20e9d728214e3ac792258"
+						"TestServer": "194fc4164a125cace9bee0e7dce971eabf719ac03e7d98d3517dbb69841a65dd"
 					},
 					"used": {},
 					"generated": [],
@@ -448,7 +450,7 @@
 				"/features/09-surfaces.feature.ts": {
 					"text": "One path for every surface",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1400,
 					"digest": {
 						"source": "0f0abf79cda5db9a8c65a9ca4b9cd237e32885ad"
 					},
@@ -479,23 +481,23 @@
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
 						"WayfareStepper": "ad2acb6e9868d7908b9b9bc7fa159a2c48898f65f4fe8ebe143436f7563835ce",
 						"FakeAuthorityStepper": "cbeaaa5b27e4295abea7fc3c8acd303e3ae6201c0a40f5302ec09173e23c759e",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
-						"McpStepper": "27e22f468036475f5b24a8cb1a80e35df52130272ae5c8296374b43f5124b472",
-						"TestServer": "55d0e8f5919d093757ad4bdd5608b66768ba31f85cb20e9d728214e3ac792258"
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
+						"McpStepper": "9ae06855095da07e2cffc097999556609a36f6389d2680be382f5251e8391430",
+						"TestServer": "194fc4164a125cace9bee0e7dce971eabf719ac03e7d98d3517dbb69841a65dd"
 					},
 					"used": {},
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796496000571-9.0.-1.9-default-application-json",
-						"Body:body-1796496000571-9.0.-1.9-result-text-plain"
+						"Body:body-1796498140554-8.0.-1.9-default-application-json",
+						"Body:body-1796498140554-8.0.-1.9-result-text-plain"
 					],
 					"recorded": false
 				},
 				"/features/10-cli.feature.ts": {
 					"text": "The command line",
 					"status": "passed",
-					"tookMs": 4100,
+					"tookMs": 5000,
 					"digest": {
 						"source": "abcc7c0d7075882aa211338ba091a5c18b9bc4e7"
 					},
@@ -532,17 +534,17 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796496000571-10.0.-1.10-default-application-json",
-						"Body:body-1796496000571-10.0.-1.10-result-text-plain",
-						"Body:body-1796496000571-10.0.-1.11-default-application-json",
-						"Body:body-1796496000571-10.0.-1.11-result-text-plain",
-						"Body:body-1796496000571-10.0.-1.12-default-application-json",
-						"Body:body-1796496000571-10.0.-1.13-default-application-json",
-						"Body:body-1796496000571-10.0.-1.13-result-text-plain",
-						"Body:body-1796496000571-10.0.-1.14-default-application-json",
-						"Body:body-1796496000571-10.0.-1.14-result-text-plain",
-						"Body:body-1796496000571-10.0.-1.15-default-application-json",
-						"Body:body-1796496000571-10.0.-1.15-result-text-plain",
+						"Body:body-1796498140554-9.0.-1.10-default-application-json",
+						"Body:body-1796498140554-9.0.-1.10-result-text-plain",
+						"Body:body-1796498140554-9.0.-1.11-default-application-json",
+						"Body:body-1796498140554-9.0.-1.11-result-text-plain",
+						"Body:body-1796498140554-9.0.-1.12-default-application-json",
+						"Body:body-1796498140554-9.0.-1.13-default-application-json",
+						"Body:body-1796498140554-9.0.-1.13-result-text-plain",
+						"Body:body-1796498140554-9.0.-1.14-default-application-json",
+						"Body:body-1796498140554-9.0.-1.14-result-text-plain",
+						"Body:body-1796498140554-9.0.-1.15-default-application-json",
+						"Body:body-1796498140554-9.0.-1.15-result-text-plain",
 						"Principal",
 						"Principal:agent:test-runner"
 					],
@@ -551,7 +553,7 @@
 				"/features/11-performance.feature.ts": {
 					"text": "Performance",
 					"status": "passed",
-					"tookMs": 200,
+					"tookMs": 100,
 					"digest": {
 						"source": "c50db82d1d98ccb1a5189b3c0769bc16b790da34"
 					},
@@ -630,7 +632,7 @@
 				"/features/13-conjunctions.feature.ts": {
 					"text": "Conjunctions",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 300,
 					"digest": {
 						"source": "c675445c1638f94fe86b7b42f3d0c99f285da10e"
 					},
@@ -667,7 +669,7 @@
 				"/features/14-model-loop.feature.ts": {
 					"text": "A model proposes lines and the engine proves them",
 					"status": "passed",
-					"tookMs": 300,
+					"tookMs": 200,
 					"digest": {
 						"source": "eac2298de8afbb60d75d1bbcd8301061da8697f0"
 					},
@@ -705,7 +707,7 @@
 				"/features/15-combined-statements.feature.ts": {
 					"text": "Combined statements",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 800,
 					"digest": {
 						"source": "05a988e8abbed453c5436e16f6df263507369f7d"
 					},
@@ -743,7 +745,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 48100,
+					"tookMs": 45600,
 					"digest": {
 						"source": "6c09e9d2a63efff6eca2ea998c8751aa332fb9b7"
 					},

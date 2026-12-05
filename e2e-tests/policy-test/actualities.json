@@ -7,10 +7,7 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 100,
-				"digest": {
-					"sources": "c2609225cec17561e003275ad30dae4acd8b83b45757406cc1789a6b37c1fe4d"
-				}
+				"tookMs": 100
 			},
 			"features": {
 				"/features/api/r_list.feature": {
@@ -57,10 +54,7 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 100,
-				"digest": {
-					"sources": "c8edb55144431ce812af11bc35d994655fc90f84d6eb14fb6ee9312c83900134"
-				}
+				"tookMs": 100
 			},
 			"features": {
 				"/features/api/a_profile.feature": {
@@ -179,10 +173,7 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 100,
-				"digest": {
-					"sources": "c8edb55144431ce812af11bc35d994655fc90f84d6eb14fb6ee9312c83900134"
-				}
+				"tookMs": 100
 			},
 			"features": {
 				"/features/api/r_list.feature": {

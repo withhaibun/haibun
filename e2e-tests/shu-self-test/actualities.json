@@ -7,16 +7,16 @@
 			"actuality": {
 				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
 				"status": "passed",
-				"tookMs": 81200,
+				"tookMs": 83900,
 				"digest": {
-					"sources": "dc14b167bb416dedab1d4c3909f2b917773ecff0fe1601000fae3dafb38f6845"
+					"sources": "c85ebf171c90640a9b0c0bff9f12cee4d0586fb4c4ad4a978ce7b00a4d7a8295"
 				}
 			},
 			"features": {
 				"/features/shu-self-test.feature.ts": {
 					"text": "Shu SPA Self-Test",
 					"status": "passed",
-					"tookMs": 79800,
+					"tookMs": 82500,
 					"digest": {
 						"source": "b0a93cd5dd878c268b8e9c06822dd54389728a2e"
 					},
@@ -39,10 +39,10 @@
 						"LogicStepper": "a722df7073cf7d8664e2cf1d203ede0a2c1d8032c92b4ec2b1255970416913e7",
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
 						"WayfareStepper": "ad2acb6e9868d7908b9b9bc7fa159a2c48898f65f4fe8ebe143436f7563835ce",
-						"WebPlaywright": "e4d0cced9835e88ea1046995db6ffb801a1a2740a4df4cba8fba33f2fd871584",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
-						"ShuStepper": "af9eec27fd8349e2e8d2d284d2f640c9fa3d5506679299ba8582cb75f7cddc78",
-						"MonitorStepper": "c2ec8f990f8def45996a8fc95f44dc579513970688941c6386664da7a7b2308e",
+						"WebPlaywright": "5e22fa0ec471f828eb0b034f5280e9a7b21af94b057c0590634395f0dc48f56a",
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
+						"ShuStepper": "76a04f3dd18dea57962b2d3720e998c7c98003e677bf5714af94e01920252219",
+						"MonitorStepper": "6ffb1dc5c411e3961c887d140fce5f5fa21ed53c9aa9536858517d294fbde8cd",
 						"GraphSourceStepper": "fbd0d980299b589ab3fd42f8f966ce38e6a1b90c86a6e455e5446829d1164d7c",
 						"ClientCacheStepper": "7aa74baddbe3ade6c5d1cfaf1b04deef8110cd26e98a639759b35931aa0371d1"
 					},
@@ -57,26 +57,26 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796495994023-1.0.-1.437-default-application-json",
-						"Body:body-1796495994023-1.0.-1.437-result-text-plain",
-						"Body:body-1796495994023-1.0.-1.480-default-application-json",
-						"Body:body-1796495994023-1.0.-1.480.1-default-application-json",
-						"Body:body-1796495994023-1.0.-1.480.1.1-default-application-json",
-						"Body:body-1796495994023-1.0.-1.480.1.2-default-application-json",
-						"Body:body-1796495994023-1.0.-1.480.1.3-default-application-json",
-						"Body:body-1796495994023-1.0.-1.503-default-application-json",
-						"Body:body-1796495994023-1.0.-1.503-result-text-plain",
-						"Body:body-1796495994023-1.0.-1.574-default-application-json",
-						"Body:body-1796495994023-1.0.-1.574-result-text-plain",
-						"Body:body-ni:///sha-256;G686xPHyC3XIjpUmAEXJARVNOuM-rxcgVxQJ6GUwI2c-default-text-markdown",
-						"Body:body-ni:///sha-256;NQdA75oU5OXWUy5oouY_wUuxH_R66-gt3ypplUcvDxc-default-text-markdown",
-						"Body:body-ni:///sha-256;bjTo4NLJtJ8HqjmdWKMmVS23iVjmPLJ9xSRnou9ihmg-default-text-markdown",
-						"Body:body-ni:///sha-256;zVUeCT739zVlviDVlrLy5ULda5UzrJqMXECdd_SDMEQ-default-text-markdown",
+						"Body:body-1796498137110-1.0.-1.1043-default-application-json",
+						"Body:body-1796498137110-1.0.-1.1043-result-text-plain",
+						"Body:body-1796498137110-1.0.-1.553-default-application-json",
+						"Body:body-1796498137110-1.0.-1.553-result-text-plain",
+						"Body:body-1796498137110-1.0.-1.733-default-application-json",
+						"Body:body-1796498137110-1.0.-1.733.1-default-application-json",
+						"Body:body-1796498137110-1.0.-1.733.1.1-default-application-json",
+						"Body:body-1796498137110-1.0.-1.733.1.2-default-application-json",
+						"Body:body-1796498137110-1.0.-1.733.1.3-default-application-json",
+						"Body:body-1796498137110-1.0.-1.795-default-application-json",
+						"Body:body-1796498137110-1.0.-1.795-result-text-plain",
+						"Body:body-ni:///sha-256;3WMOAtV3qF4fRl9jheHHe7UYcB7H8kU_3e6uMLhSF2s-default-text-markdown",
+						"Body:body-ni:///sha-256;IXbkq3-3njfuVaZ8ClzQlMM7JrMohzHtWNWKM9OCqaQ-default-text-markdown",
+						"Body:body-ni:///sha-256;SeZkS1krVukgghJg3O6eschkBNgo2X34j1IrE1i5ONU-default-text-markdown",
+						"Body:body-ni:///sha-256;eucvibfAuq6kjUxfcCZ7HfF0A2hjbK2K3oA3HIt-OXA-default-text-markdown",
 						"Note",
-						"Note:ni:///sha-256;G686xPHyC3XIjpUmAEXJARVNOuM-rxcgVxQJ6GUwI2c",
-						"Note:ni:///sha-256;NQdA75oU5OXWUy5oouY_wUuxH_R66-gt3ypplUcvDxc",
-						"Note:ni:///sha-256;bjTo4NLJtJ8HqjmdWKMmVS23iVjmPLJ9xSRnou9ihmg",
-						"Note:ni:///sha-256;zVUeCT739zVlviDVlrLy5ULda5UzrJqMXECdd_SDMEQ"
+						"Note:ni:///sha-256;3WMOAtV3qF4fRl9jheHHe7UYcB7H8kU_3e6uMLhSF2s",
+						"Note:ni:///sha-256;IXbkq3-3njfuVaZ8ClzQlMM7JrMohzHtWNWKM9OCqaQ",
+						"Note:ni:///sha-256;SeZkS1krVukgghJg3O6eschkBNgo2X34j1IrE1i5ONU",
+						"Note:ni:///sha-256;eucvibfAuq6kjUxfcCZ7HfF0A2hjbK2K3oA3HIt-OXA"
 					],
 					"recorded": false
 				},

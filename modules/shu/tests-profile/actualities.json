@@ -7,16 +7,16 @@
 			"actuality": {
 				"text": "modules/shu/tests-profile, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 15300,
+				"tookMs": 16800,
 				"digest": {
-					"sources": "7ed327dc0ec7843f0d643c0578cdf255402cb6d35cbddf59e6edb25f23a501a1"
+					"sources": "6c865b80d9950921f6ab8d567350ad72f3daf377cd6e1978ecf9611a5a084403"
 				}
 			},
 			"features": {
 				"/features/b-reading-a-cached-actuality.feature.ts": {
 					"text": "Reading an actuality this device holds",
 					"status": "passed",
-					"tookMs": 3300,
+					"tookMs": 3400,
 					"digest": {
 						"source": "4ac6e32b3d4dbc78accf50f8897a649b04d8181e"
 					},
@@ -36,10 +36,10 @@
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"VariablesStepper": "e70a62e47124b403d0238257e89c70fde875109bc6fed5b651520ba4d3cf3304",
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
-						"WebPlaywright": "e4d0cced9835e88ea1046995db6ffb801a1a2740a4df4cba8fba33f2fd871584",
-						"ShuStepper": "af9eec27fd8349e2e8d2d284d2f640c9fa3d5506679299ba8582cb75f7cddc78",
-						"MonitorStepper": "c2ec8f990f8def45996a8fc95f44dc579513970688941c6386664da7a7b2308e",
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
+						"WebPlaywright": "5e22fa0ec471f828eb0b034f5280e9a7b21af94b057c0590634395f0dc48f56a",
+						"ShuStepper": "76a04f3dd18dea57962b2d3720e998c7c98003e677bf5714af94e01920252219",
+						"MonitorStepper": "6ffb1dc5c411e3961c887d140fce5f5fa21ed53c9aa9536858517d294fbde8cd",
 						"GraphSourceStepper": "fbd0d980299b589ab3fd42f8f966ce38e6a1b90c86a6e455e5446829d1164d7c",
 						"ClientCacheStepper": "7aa74baddbe3ade6c5d1cfaf1b04deef8110cd26e98a639759b35931aa0371d1"
 					},
@@ -53,7 +53,7 @@
 				"/features/c-reading-a-report.feature.ts": {
 					"text": "Reading a report of this actuality",
 					"status": "passed",
-					"tookMs": 2000,
+					"tookMs": 2600,
 					"digest": {
 						"source": "cc4b6cef7d60768afe1b79684b37f14a6246e6d2"
 					},
@@ -75,10 +75,10 @@
 						"LogicStepper": "a722df7073cf7d8664e2cf1d203ede0a2c1d8032c92b4ec2b1255970416913e7",
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
 						"WayfareStepper": "ad2acb6e9868d7908b9b9bc7fa159a2c48898f65f4fe8ebe143436f7563835ce",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
-						"WebPlaywright": "e4d0cced9835e88ea1046995db6ffb801a1a2740a4df4cba8fba33f2fd871584",
-						"ShuStepper": "af9eec27fd8349e2e8d2d284d2f640c9fa3d5506679299ba8582cb75f7cddc78",
-						"MonitorStepper": "c2ec8f990f8def45996a8fc95f44dc579513970688941c6386664da7a7b2308e",
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
+						"WebPlaywright": "5e22fa0ec471f828eb0b034f5280e9a7b21af94b057c0590634395f0dc48f56a",
+						"ShuStepper": "76a04f3dd18dea57962b2d3720e998c7c98003e677bf5714af94e01920252219",
+						"MonitorStepper": "6ffb1dc5c411e3961c887d140fce5f5fa21ed53c9aa9536858517d294fbde8cd",
 						"GraphSourceStepper": "fbd0d980299b589ab3fd42f8f966ce38e6a1b90c86a6e455e5446829d1164d7c",
 						"ClientCacheStepper": "7aa74baddbe3ade6c5d1cfaf1b04deef8110cd26e98a639759b35931aa0371d1"
 					},
@@ -92,7 +92,7 @@
 				"/features/d-two-origins.feature.ts": {
 					"text": "What a reader holds is held per address",
 					"status": "passed",
-					"tookMs": 2800,
+					"tookMs": 3600,
 					"digest": {
 						"source": "620c411190c38b1b39da6f763c8bc24af9888e94"
 					},
@@ -113,10 +113,10 @@
 						"VariablesStepper": "e70a62e47124b403d0238257e89c70fde875109bc6fed5b651520ba4d3cf3304",
 						"LogicStepper": "a722df7073cf7d8664e2cf1d203ede0a2c1d8032c92b4ec2b1255970416913e7",
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
-						"WebPlaywright": "e4d0cced9835e88ea1046995db6ffb801a1a2740a4df4cba8fba33f2fd871584",
-						"ShuStepper": "af9eec27fd8349e2e8d2d284d2f640c9fa3d5506679299ba8582cb75f7cddc78",
-						"MonitorStepper": "c2ec8f990f8def45996a8fc95f44dc579513970688941c6386664da7a7b2308e",
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
+						"WebPlaywright": "5e22fa0ec471f828eb0b034f5280e9a7b21af94b057c0590634395f0dc48f56a",
+						"ShuStepper": "76a04f3dd18dea57962b2d3720e998c7c98003e677bf5714af94e01920252219",
+						"MonitorStepper": "6ffb1dc5c411e3961c887d140fce5f5fa21ed53c9aa9536858517d294fbde8cd",
 						"GraphSourceStepper": "fbd0d980299b589ab3fd42f8f966ce38e6a1b90c86a6e455e5446829d1164d7c",
 						"ClientCacheStepper": "7aa74baddbe3ade6c5d1cfaf1b04deef8110cd26e98a639759b35931aa0371d1"
 					},
@@ -129,7 +129,7 @@
 				"/features/e-deleting-an-actuality.feature.ts": {
 					"text": "Deleting an actuality this device holds",
 					"status": "passed",
-					"tookMs": 4800,
+					"tookMs": 4500,
 					"digest": {
 						"source": "c3399dd0f0c0ec8effc376a766c765eef66b8bfc"
 					},
@@ -150,10 +150,10 @@
 						"VariablesStepper": "e70a62e47124b403d0238257e89c70fde875109bc6fed5b651520ba4d3cf3304",
 						"LogicStepper": "a722df7073cf7d8664e2cf1d203ede0a2c1d8032c92b4ec2b1255970416913e7",
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
-						"WebPlaywright": "e4d0cced9835e88ea1046995db6ffb801a1a2740a4df4cba8fba33f2fd871584",
-						"ShuStepper": "af9eec27fd8349e2e8d2d284d2f640c9fa3d5506679299ba8582cb75f7cddc78",
-						"MonitorStepper": "c2ec8f990f8def45996a8fc95f44dc579513970688941c6386664da7a7b2308e",
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
+						"WebPlaywright": "5e22fa0ec471f828eb0b034f5280e9a7b21af94b057c0590634395f0dc48f56a",
+						"ShuStepper": "76a04f3dd18dea57962b2d3720e998c7c98003e677bf5714af94e01920252219",
+						"MonitorStepper": "6ffb1dc5c411e3961c887d140fce5f5fa21ed53c9aa9536858517d294fbde8cd",
 						"GraphSourceStepper": "fbd0d980299b589ab3fd42f8f966ce38e6a1b90c86a6e455e5446829d1164d7c",
 						"ClientCacheStepper": "7aa74baddbe3ade6c5d1cfaf1b04deef8110cd26e98a639759b35931aa0371d1"
 					},
@@ -170,16 +170,16 @@
 			"actuality": {
 				"text": "modules/shu/tests-profile, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 3200,
+				"tookMs": 3400,
 				"digest": {
-					"sources": "7ed327dc0ec7843f0d643c0578cdf255402cb6d35cbddf59e6edb25f23a501a1"
+					"sources": "6c865b80d9950921f6ab8d567350ad72f3daf377cd6e1978ecf9611a5a084403"
 				}
 			},
 			"features": {
 				"/features/a-an-actuality-to-come-back-to.feature.ts": {
 					"text": "An actuality to come back to",
 					"status": "passed",
-					"tookMs": 2100,
+					"tookMs": 2300,
 					"digest": {
 						"source": "9bf2fe422be985aef8ef46200d7858f5de731d17"
 					},
@@ -199,10 +199,10 @@
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"VariablesStepper": "e70a62e47124b403d0238257e89c70fde875109bc6fed5b651520ba4d3cf3304",
 						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22",
-						"WebServerStepper": "08bbd649f02381a429854477c3ee6fac4902734c205ff3d9935315200764e204",
-						"WebPlaywright": "e4d0cced9835e88ea1046995db6ffb801a1a2740a4df4cba8fba33f2fd871584",
-						"ShuStepper": "af9eec27fd8349e2e8d2d284d2f640c9fa3d5506679299ba8582cb75f7cddc78",
-						"MonitorStepper": "c2ec8f990f8def45996a8fc95f44dc579513970688941c6386664da7a7b2308e",
+						"WebServerStepper": "37792db8f3167d9beeb61f23e99a857215b50c3a84d86ce22b1398daaac15857",
+						"WebPlaywright": "5e22fa0ec471f828eb0b034f5280e9a7b21af94b057c0590634395f0dc48f56a",
+						"ShuStepper": "76a04f3dd18dea57962b2d3720e998c7c98003e677bf5714af94e01920252219",
+						"MonitorStepper": "6ffb1dc5c411e3961c887d140fce5f5fa21ed53c9aa9536858517d294fbde8cd",
 						"GraphSourceStepper": "fbd0d980299b589ab3fd42f8f966ce38e6a1b90c86a6e455e5446829d1164d7c",
 						"ClientCacheStepper": "7aa74baddbe3ade6c5d1cfaf1b04deef8110cd26e98a639759b35931aa0371d1"
 					},

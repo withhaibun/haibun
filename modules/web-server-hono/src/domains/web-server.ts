@@ -159,6 +159,17 @@ export const isLoopback = (host: string): boolean => host === "localhost" || hos
 /** An IPv4 address within 127.0.0.0/8. */
 const IPV4_LOOPBACK = /^127(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
+/** Whether `url` addresses the server that listens on `server.port` and is reached at `server.origins`: its origin is one of those
+ *  origins, or its host is a loopback address and its port is the server's port. A URL that doesn't parse, or a loopback URL that
+ *  omits its port, isn't read as addressing the server. */
+// U-DECISION: a loopback address at the server's port addresses the server whatever loopback name it uses, so 127.0.0.1 and localhost are
+// one server; a URL that omits its port isn't read as addressing it, so a URL without a port is treated as another host.
+export function addressesServer(url: string, server: { origins: readonly string[]; port: number }): boolean {
+	if (!URL.canParse(url)) return false;
+	const { origin, hostname, port } = new URL(url);
+	return server.origins.includes(origin) || (isLoopback(hostname) && port === String(server.port));
+}
+
 /** The header a caller presenting proven authority carries, rather than a secret to be looked up. */
 export const PRESENTED_AUTHORITY_HEADER = "capability-invocation";
 
