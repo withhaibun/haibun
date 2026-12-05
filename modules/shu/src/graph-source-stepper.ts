@@ -23,7 +23,7 @@ import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } fr
 import { clusteredQuads, federate, graphAxiomsOf, logicOf, recordWithFrame, selectValues, servingSite } from "./pipelines/graph-source.js";
 import { DOMAIN_LOGIC_VIEW, FramedIndividualSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import { ShownAxiomsSchema, ViewShownSchema } from "./domains/graph-view.js";
-import { SHU_TAG } from "./domains/elements.js";
+import { LOGIC_VIEW, SHU_TAG } from "./domains/elements.js";
 import { POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
 import { openPeerGraphSource } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -128,7 +128,7 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 		list: listOf(ShownAxiomsSchema, "frames"),
 		// The axioms open in a pane of their own, which reads the view they state again in another format. The graph view's
 		// bundle defines the pane, as a graph view opens it.
-		ui: { component: SHU_TAG.GRAPH_SOURCE, js: POLYMORPHIC_VIEW_JS, summary: "Axioms" },
+		ui: { component: SHU_TAG.GRAPH_SOURCE, js: POLYMORPHIC_VIEW_JS, summary: LOGIC_VIEW.name },
 		description:
 			"The axioms of what a view shows: a frame for each class, property and individual, in Manchester syntax and DL notation, with the statement and the record behind each, beside the graph view or the records they state",
 	}),

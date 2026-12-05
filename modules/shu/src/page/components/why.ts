@@ -7,13 +7,15 @@ import { html, nothing, type TemplateResult } from "lit";
 import { formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { LOGIC_VIEW, logicViewLabel } from "../../domains/elements.js";
 import { openAxiomsPane } from "./axioms-pane.js";
 
 /** A control that opens why the step whose record is `step` holds or was refused: the axioms pane reads the derivation actuality
  *  recorded for the step and shows its records as frames, beside the pane that holds the control. */
 export function whyTpl(step: string): TemplateResult {
-	const open = (e: Event) => e.target && openAxiomsPane(e.target, `why ${step}`, { step });
-	return html`<button type="button" data-testid=${SHU_TEST_IDS.WHY} title=${`open the proof actuality recorded for ${step}`} @click=${open}>Show why</button>`;
+	const open = (e: Event) => e.target && openAxiomsPane(e.target, logicViewLabel(step), { step });
+	const title = `${LOGIC_VIEW.explain} the proof actuality recorded for ${step}, in the ${LOGIC_VIEW.name}`;
+	return html`<button type="button" data-testid=${SHU_TEST_IDS.WHY} title=${title} @click=${open}>${LOGIC_VIEW.explain}</button>`;
 }
 
 /** The control that opens why the step at `path` within the actuality feature the page reads holds or was refused. Before the page

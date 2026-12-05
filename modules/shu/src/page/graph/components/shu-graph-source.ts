@@ -16,7 +16,7 @@
 import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import * as z from "zod";
 import { FRAME_KIND, GraphAxiomsSchema, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
-import { RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
+import { LOGIC_VIEW, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { graphSourceLineTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { GraphViewSchema, PresentedRecordsSchema, ViewAxiomsProductsSchema, type TPresentedRecords } from "../../../domains/graph-view.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
@@ -282,7 +282,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			</div>
 			${this.#selection ? html`<p data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_DECLARATION}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
 			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal} .readAgain=${() => void this.readPassages(axioms.frames)}></shu-refusal>`}
-			<ol data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.LINES} aria-label=${`the graph as ${format.label}`} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
+			<ol data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.LINES} aria-label=${`${LOGIC_VIEW.name}: the axioms in ${format.label}`} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
 				${axioms.frames.map(
 					(frame) =>
 						html`<li tabindex="-1" data-testid=${graphSourceLineTestId(frame.name)} data-name=${frame.name} aria-current=${frame.name === line ? "true" : nothing} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
@@ -304,7 +304,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		const evaluated = this.#evaluated.get(frame.name);
 		const evaluate = () => void this.evaluate(frame.name, claim);
 		if (evaluated === undefined)
-			return html` <button type="button" data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE} title=${`evaluate the claim of ${frame.name}`} @click=${evaluate}>evaluate</button>`;
+			return html` <button type="button" data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE} title=${`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`} @click=${evaluate}>${LOGIC_VIEW.evaluate}</button>`;
 		if ("running" in evaluated) return html` <span class="status">${this.#status.holds("evaluating…")}</span>`;
 		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal} .readAgain=${evaluate}></shu-refusal>`;
 		const { verdict, refusal } = evaluated.value;

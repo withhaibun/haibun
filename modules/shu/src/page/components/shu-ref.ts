@@ -13,7 +13,6 @@ import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
-import { statedTotal, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { ICON_STEP_COMPLETED } from "@haibun/core/lib/domains/protocol.js";
 import { refLabel, renderRef, stepPathRef, type TRef } from "../derivations/markdown.js";
 import { whyOfPathTpl } from "./why.js";
@@ -34,9 +33,8 @@ export const refTpl = (ref: TRef, text?: string, testId?: string): TemplateResul
 /** A type, as a link to its pane. */
 export const typeRef = (label: string, testId?: string): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: label } }, label, testId);
 
-/** A count, as a link to what it counts: a count that stopped at its ceiling reads as a floor. */
-export const countRef = (counted: TCounted, href: string, testId?: string): TemplateResult =>
-	html`<a class="count" href=${href} data-testid=${testId ?? nothing}>${statedTotal(counted)}</a>`;
+/** A count, stated in words with its unit (`statedRecords`), as a link to what it counts. */
+export const countRef = (stated: string, href: string, testId?: string): TemplateResult => html`<a class="count" href=${href} data-testid=${testId ?? nothing}>${stated}</a>`;
 
 /** A record, by its address, as a link to its view. */
 export const recordRef = (address: TIndividualAddress, text?: string, testId?: string): TemplateResult =>

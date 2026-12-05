@@ -1,10 +1,10 @@
 /** Controls the tap action machine and its signals for views, and the copy a tap applies. */
 import { pageTapAction } from "../root.js";
 import { copyText } from "../../browser/controllers/clipboard-controller.js";
-import { COPY_RESULT, TAP_ACTION_EVENT, type TCopyResult, type TTapActionEvent, type TTapActionState } from "../../machines/tap-action.js";
+import { COPY_RESULT, TAP_ACTION_EVENT, TAP_ACTION_RUNS, type TCopyResult, type TTapActionEvent, type TTapActionState } from "../../machines/tap-action.js";
 import type { Machine } from "@haibun/core/lib/machines/machine.js";
 
-export { COPY_RESULT, TAP_ACTION_EVENT, type TCopyResult, type TTapActionEvent, type TTapActionState };
+export { COPY_RESULT, TAP_ACTION_EVENT, TAP_ACTION_RUNS, type TCopyResult, type TTapActionEvent, type TTapActionState };
 
 export const getPageTapAction = (): Machine<TTapActionState, TTapActionEvent> => pageTapAction();
 

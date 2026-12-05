@@ -26,7 +26,7 @@
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData, type TTapActions, type TAnyShuElement } from "./shu-element.js";
-import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, COLUMN_ACTIONS_ICON, DRAG_THRESHOLD_PX, TapActionSchema } from "../../domains/elements.js";
+import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, COLUMN_ACTIONS_ICON, DRAG_THRESHOLD_PX, TapActionSchema, LOGIC_VIEW } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
@@ -526,7 +526,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		const onSchemaToggle = (schemaOpen: boolean): void => this.setState({ schemaOpen });
 		return html`<dt>Schema</dt><dd>${disclosure(SHU_TEST_IDS.COLUMN_PANE.SCHEMA, "fields", jsonTpl(view.stateSchema()), this.state.schemaOpen, { onToggle: onSchemaToggle })}</dd>
 			<dt>Summary</dt><dd>${disclosure(SHU_TEST_IDS.COLUMN_PANE.SUMMARY, "linked data", read, summary !== undefined, { onToggle: readSummary })}</dd>
-			${view.acceptsTapAction(TapActionSchema.enum.inspect) ? html`<dt>Logic view</dt><dd><button type="button" data-testid=${SHU_TEST_IDS.COLUMN_PANE.EXPLAIN} @click=${() => view.applyTapAction(TapActionSchema.enum.inspect)}>Explain</button></dd>` : nothing}`;
+			${view.acceptsTapAction(TapActionSchema.enum.inspect) ? html`<dt>${LOGIC_VIEW.name}</dt><dd><button type="button" data-testid=${SHU_TEST_IDS.COLUMN_PANE.EXPLAIN} @click=${() => view.applyTapAction(TapActionSchema.enum.inspect)}>${LOGIC_VIEW.explain}</button></dd>` : nothing}`;
 	}
 
 	/** A control the pane's view offers, which takes its own clicks. The rest of the strip opens the pane. */

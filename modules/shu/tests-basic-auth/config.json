@@ -3,6 +3,7 @@
 	"bases": [".", "@haibun/web-playwright/waypoints"],
 	"extends": "@haibun/cli/config.base.json",
 	"steppers": [
+		"wayfare-stepper",
 		"@haibun/web-server-hono/web-server-stepper",
 		"@haibun/web-playwright/web-playwright",
 		"@haibun/storage-fs/storage-fs",

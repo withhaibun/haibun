@@ -1,0 +1,12 @@
+{
+	"$schema": "../../../../node_modules/@haibun/core/haibun-core-baseline.schema.json",
+	"modules/shu/src/page/controllers/read-controller.ts": {
+		"calls the step getRelated by a name the view writes": 1
+	},
+	"modules/shu/src/page/graph/controllers/graph-data-controller.ts": {
+		"calls the step graphQuery by a name the view writes": 1
+	},
+	"modules/shu/src/page/graph/controllers/scenes-controller.ts": {
+		"calls the step createTyped by a name the view writes": 1
+	}
+}

@@ -21,7 +21,7 @@ import { refOf, type TRef } from "../derivations/markdown.js";
 import { requestPane, showsPane } from "../controllers/pane-controller.js";
 import { SHU_EVENT, SHU_TAP_ACTION_ICONS, TAP_ACTIONS_DRAWER_ICON, type TTapAction } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import { getPageTapAction, TAP_ACTION_EVENT, type TCopyResult } from "../controllers/tap-action-controller.js";
+import { getPageTapAction, TAP_ACTION_EVENT, TAP_ACTION_RUNS, type TCopyResult } from "../controllers/tap-action-controller.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
 import { applyTapTarget, findTapTarget, ShuElement, type TColumnAction } from "./shu-element.js";
@@ -45,15 +45,10 @@ const TAP_ACTION_BUTTONS: ReadonlyArray<{ action: TTapAction; label: string; tes
 	{ action: "copy", label: "Copy", testId: SHU_TEST_IDS.TAP_ACTIONS.COPY },
 	{ action: "inspect", label: "Inspect", testId: SHU_TEST_IDS.TAP_ACTIONS.INSPECT },
 ];
-const TAP_ACTION_EFFECT_EVENT: Readonly<Record<TTapAction, string>> = {
-	close: SHU_EVENT.COLUMN_CLOSE,
-	minimize: SHU_EVENT.COLUMN_MINIMIZE,
-	maximize: SHU_EVENT.COLUMN_MAXIMIZE,
-	settings: SHU_EVENT.STATE_CHANGE,
-	pin: SHU_EVENT.STATE_CHANGE,
-	position: SHU_EVENT.COLUMN_DOCK,
-	copy: TAP_ACTION_EVENT.COPIED,
-	inspect: SHU_EVENT.STATE_CHANGE,
+/** The title of a tap action's control: its name, the event that applies it, and the step whose products it presents, where it names one. */
+const tapActionTitle = (named: string, action: TTapAction): string => {
+	const { event, step } = TAP_ACTION_RUNS[action];
+	return `${named} (${TAP_ACTION_EVENT.TOGGLE} → ${event}${step === undefined ? "" : `, ${step}`})`;
 };
 /** What the toolbar's notice states after a copy. */
 const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", empty: "The view didn't hold text to copy", refused: "The clipboard didn't take the text" };
@@ -397,7 +392,7 @@ export class PageStripCorners implements ReactiveController {
 				const applied = columnTarget?.target instanceof ShuElement ? columnTarget.target.isTapActionApplied(action) : active?.isTapActionApplied(action);
 				const named = applied ? `Undo ${label}` : label;
 				if (column) return iconToggle({ id: testId, glyph: SHU_TAP_ACTION_ICONS[action], title: named, on: applied === true, press: () => this.#applyColumnAction(action) });
-				return html`<button class="pane-icon tap-action-btn" aria-label=${named} title=${`${named} (${TAP_ACTION_EVENT.TOGGLE} → ${TAP_ACTION_EFFECT_EVENT[action]})`} ${controlState(ARIA_PARTS.pressed, primed === action)} data-testid=${testId}
+				return html`<button class="pane-icon tap-action-btn" aria-label=${named} title=${tapActionTitle(named, action)} ${controlState(ARIA_PARTS.pressed, primed === action)} data-testid=${testId}
 					@click=${(e: Event) => {
 						e.stopPropagation();
 						getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.TOGGLE, action });

@@ -17,7 +17,7 @@ import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { join } from "lit/directives/join.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { MAX_PAGE_ROWS, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PAGE_ROWS, statedRecords, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -255,7 +255,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 					<shu-virtual-column .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)}></shu-virtual-column>
 				</div>
 			</div>
-			${stated.total > 0 ? html`<span class="result-total">${countRef(stated, this.#collectionHref(), "query-total")}</span>` : ""}
+			${stated.total > 0 ? html`<span class="result-total">${countRef(statedRecords(stated), this.#collectionHref(), "query-total")}</span>` : ""}
 		`;
 	}
 

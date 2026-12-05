@@ -64,7 +64,7 @@ test("keeps every control of the head and the graph below it in place while the 
 	const before = await placed();
 	const omitted = 12_345;
 	const clusters = [cluster("Email", MANY_IDS, omitted, {}), cluster(SEQ_PATH_LABEL, [STEP], 0, { [STEP]: STEP_LINE })];
-	await show([...MANY, ...STEPS], clusters, `${omitted} omitted`);
+	await show([...MANY, ...STEPS], clusters, `${omitted} records omitted`);
 	expect(await mounted.page.locator(`${VIEW} #polymorphic-step`).textContent(), "the graph states its latest step").toBe(STEP_LINE);
 	expect(await placed()).toEqual(before);
 	expect(mounted.errors()).toEqual([]);

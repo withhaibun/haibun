@@ -77,7 +77,7 @@ describe("shu-result-table", () => {
 		el.setResults(rows(7));
 		await settle(el);
 		const total = el.shadowRoot?.querySelector('[data-testid="query-total"]');
-		expect((total?.textContent ?? "").trim()).toBe("7");
+		expect((total?.textContent ?? "").trim()).toBe("7 records");
 		expect(total?.getAttribute("href"), "the total links what it counts").toBe(COLLECTION);
 	});
 
@@ -191,7 +191,7 @@ describe("shu-result-table", () => {
 		el.setSource(src);
 		await settle(el);
 		expect(q(el, ".clickable-row")).toHaveLength(3);
-		expect((el.shadowRoot?.querySelector('[data-testid="query-total"]')?.textContent ?? "").trim()).toBe("3");
+		expect((el.shadowRoot?.querySelector('[data-testid="query-total"]')?.textContent ?? "").trim()).toBe("3 records");
 	});
 
 	it("re-renders when the external source appends (a live re-query)", async () => {

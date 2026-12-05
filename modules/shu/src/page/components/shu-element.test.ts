@@ -603,7 +603,9 @@ describe("findTapTarget", () => {
 		const opened: TPaneOpen[] = [];
 		presenting.addEventListener(SHU_EVENT.PANE_OPEN, (e) => opened.push((e as CustomEvent<TPaneOpen>).detail));
 		applyTapTarget([presenting], presenting, "inspect");
-		expect(opened).toEqual([{ pane: { paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: "explain", data: { records } }, addToSelection: false }]);
+		expect(opened).toEqual([
+			{ pane: { paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: "logic view: explain what the view presents", data: { records } }, addToSelection: false },
+		]);
 	});
 
 	it("makes an accepting view focusable while an action is primed and applies it with Enter", () => {

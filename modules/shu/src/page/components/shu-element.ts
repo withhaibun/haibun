@@ -40,7 +40,18 @@ import { html, nothing, LitElement, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SignalWatcher } from "@lit-labs/signals";
 import * as z from "zod";
-import { SHU_TAG, SHU_ATTR, SHU_EVENT, SPINE_SLOT, SHU_TAP_ACTIONS, SHU_TAP_ACTION_ICONS, TapActionSchema, tapUndoLabel, type TTapAction } from "../../domains/elements.js";
+import {
+	SHU_TAG,
+	SHU_ATTR,
+	SHU_EVENT,
+	SPINE_SLOT,
+	SHU_TAP_ACTIONS,
+	SHU_TAP_ACTION_ICONS,
+	TapActionSchema,
+	logicViewLabel,
+	tapUndoLabel,
+	type TTapAction,
+} from "../../domains/elements.js";
 import { tapUndoTestId } from "../../domains/test-ids.js";
 import { copyToClipboard, getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
@@ -658,7 +669,7 @@ function describeStateWrite(partial: object): string {
 }
 
 /** The label of the logic view an element's inspection opens, which explains the records it presents. */
-const EXPLAIN_LABEL = "explain";
+const EXPLAIN_LABEL = logicViewLabel("what the view presents");
 
 /** Coerce an attribute to its schema's type: explicit ARIA Boolean text, presence-based HTML Boolean, number or string. */
 function coerceAttribute(attribute: string, fieldSchema: z.ZodTypeAny, val: string): unknown {

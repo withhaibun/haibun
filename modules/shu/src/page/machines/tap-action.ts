@@ -2,7 +2,7 @@
  * The tap action machine: holds the action primed from the toolbar, or null when idle, whether Shift is keeping it primed
  * across repeated clicks, and what the last copy did.
  */
-import type { TTapAction } from "../../domains/elements.js";
+import { RPC_METHOD, SHU_EVENT, type TTapAction } from "../../domains/elements.js";
 
 /** What a copy did: the clipboard holds the text, the target didn't hold any, or the clipboard didn't take it. */
 export const COPY_RESULT = { copied: "copied", empty: "empty", refused: "refused" } as const;
@@ -11,6 +11,25 @@ export type TCopyResult = (typeof COPY_RESULT)[keyof typeof COPY_RESULT];
 export type TTapActionState = { primed: TTapAction | null; copied: TCopyResult | null; keepWhileShift: boolean };
 
 export const TAP_ACTION_EVENT = { TOGGLE: "toggle", APPLY: "apply", RELEASE_SHIFT: "release-shift", CLEAR: "clear", COPIED: "copied" } as const;
+
+/** What a tap action runs (A1): the page event that applies it, and the step whose products it presents, where it presents a step's
+ *  products. An action without a step changes only how the page presents a pane, which the address and the reader's preferences hold. */
+export type TTapActionRun = { event: string; step?: string };
+
+// U-DECISION (A1): a tap action other than inspect doesn't write or read a record, so it states the page event that applies it in place
+// of a step; inspect states the step its logic view reads.
+/** What each tap action runs. Inspect opens the logic view of the records a view presents, which reads their axioms through the
+ *  step it names, and each other action changes the presentation of its pane. */
+export const TAP_ACTION_RUNS: Readonly<Record<TTapAction, TTapActionRun>> = {
+	close: { event: SHU_EVENT.COLUMN_CLOSE },
+	minimize: { event: SHU_EVENT.COLUMN_MINIMIZE },
+	maximize: { event: SHU_EVENT.COLUMN_MAXIMIZE },
+	settings: { event: SHU_EVENT.STATE_CHANGE },
+	pin: { event: SHU_EVENT.STATE_CHANGE },
+	position: { event: SHU_EVENT.COLUMN_DOCK },
+	copy: { event: TAP_ACTION_EVENT.COPIED },
+	inspect: { event: SHU_EVENT.PANE_OPEN, step: RPC_METHOD.SHOW_AXIOMS },
+};
 
 export type TTapActionEvent =
 	| { type: typeof TAP_ACTION_EVENT.TOGGLE; action: TTapAction }

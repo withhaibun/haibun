@@ -49,6 +49,17 @@ export const countedTo = (total: number, ceiling: number): TCounted => ({ total,
 /** A count as a reader is told it: "or more" where the count stopped at its ceiling, since a stopped count is a floor. */
 export const statedTotal = ({ total, saturated }: TCounted): string => (saturated ? `${total} or more` : String(total));
 
+/** The unit a count of records states, by how many it counts. */
+export const RECORD_UNIT = { one: "record", many: "records" } as const;
+
+/** A count of records as a reader is told it, in words with its unit: "1 record", "40 records", "200 or more records", and, where
+ *  `shown` names fewer records than the count, how many of them a view shows: "3 of 40 records" (A9). */
+export const statedRecords = (counted: TCounted, shown?: number): string => {
+	const unit = counted.total === 1 && !counted.saturated ? RECORD_UNIT.one : RECORD_UNIT.many;
+	const total = `${statedTotal(counted)} ${unit}`;
+	return shown === undefined || (shown >= counted.total && !counted.saturated) ? total : `${shown} of ${total}`;
+};
+
 /** The most rows a store returns for one page read. A store reads each page in one statement. The largest page a client
  *  reads is a run's window of 10,000 records of one type. A client reads a longer span as several pages. */
 export const MAX_PAGE_ROWS = 10_000;

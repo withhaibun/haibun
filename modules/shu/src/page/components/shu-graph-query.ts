@@ -21,7 +21,17 @@ import { defineElement, loadedOnFirstUse } from "../controllers/element-controll
 import { openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
-import { CountedSchema, MAX_PAGE_ROWS, THREAD_ORDER, cardReadsOf, counted, viewCollection, type TCounted, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import {
+	CountedSchema,
+	MAX_PAGE_ROWS,
+	THREAD_ORDER,
+	cardReadsOf,
+	counted,
+	statedRecords,
+	viewCollection,
+	type TCounted,
+	type THypermediaConcern,
+} from "@haibun/core/lib/domains/hypermedia.js";
 import { QueryViewSchema } from "../../domains/schemas.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
@@ -634,7 +644,10 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const control = (text: string) => html`<button type="button" class="summary-control" @click=${this.#openSettings}>${text}</button>`;
 		// U-DECISION: the access the summary states is of the records the index read, its first page, which the count bounds.
 		const access = this.#counted.total === 0 ? [] : [accessScopeText(this.#accessScope)];
-		const count = countRef(this.#counted, viewQuery.hashWith({ offset: 0 }));
+		// U-DECISION: a page in thread order holds whole threads and isn't windowed, so the summary states how many of the counted
+		// records it shows ("3 of 40 records"); a windowed layout reads each row as the reader reaches it, so it states the count alone.
+		const shown = this.#reading?.threaded === true ? this.results.length : undefined;
+		const count = countRef(statedRecords(this.#counted, shown), viewQuery.hashWith({ offset: 0 }));
 		return html`<div class="index-summary" data-testid=${SHU_TEST_IDS.QUERY.SUMMARY}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, count])}</div>`;
 	}
 

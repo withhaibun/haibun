@@ -13,7 +13,7 @@ import { viewQuery } from "../controllers/view-query-controller.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
-import { counted, countedTo, statedTotal } from "@haibun/core/lib/domains/hypermedia.js";
+import { counted, countedTo, statedRecords } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** A count stops at this ceiling and reports a floor. */
 const CEILING = 1_000;
@@ -79,7 +79,7 @@ describe("the index's spine summary", () => {
 		searching("#?label=Person");
 		publish("shu-graph-query", { total: stopped });
 		await summary.updateComplete;
-		expect(summary.shadowRoot?.querySelector(".count")?.textContent).toBe(statedTotal(stopped));
+		expect(summary.shadowRoot?.querySelector(".count")?.textContent).toBe(statedRecords(stopped));
 	});
 
 	it("does not take another column's count as the index's", async () => {
@@ -132,6 +132,6 @@ describe("a spine view while its column is open", () => {
 		pane.setMinimized(true);
 		await pane.updateComplete;
 		await summary.updateComplete;
-		expect(summary.shadowRoot?.querySelector(".count")?.textContent, "collapsed, it shows what it received while it was open").toBe("42");
+		expect(summary.shadowRoot?.querySelector(".count")?.textContent, "collapsed, it shows what it received while it was open").toBe("42 records");
 	});
 });

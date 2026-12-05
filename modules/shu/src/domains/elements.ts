@@ -62,6 +62,15 @@ export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pi
 export const TapActionSchema = z.enum(SHU_TAP_ACTIONS);
 export type TTapAction = z.infer<typeof TapActionSchema>;
 
+// U-DECISION (A9, L6): labels, titles and accessible names state "logic view", "explain" and "evaluate"; waypoint heads such as
+// `show the DL view of graph` and core's AXIOMS_COMPONENT keep their names, since renaming them changes features and core (W's).
+/** The one name of the surface that states the axioms of what a view presents and the proof of a step (L6, A9), and the names of
+ *  the two actions a reader takes on it. A label, a title and an accessible name state these words, and keep `frame` and `axiom`
+ *  as the names of its parts. */
+export const LOGIC_VIEW = { name: "logic view", explain: "explain", evaluate: "evaluate" } as const;
+/** The label of a logic view's pane: the surface's name and what it explains. */
+export const logicViewLabel = (subject: string): string => `${LOGIC_VIEW.name}: ${LOGIC_VIEW.explain} ${subject}`;
+
 /** The accessible name of the control that runs a refused call of `step` with the page's key, which names the step, so a reader
  *  with several refused calls tells their controls apart. */
 export const runRefusedLabel = (step: string): string => `Run ${step} with this page's key`;

@@ -3,8 +3,8 @@ import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
-import { statedTotal, type TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
-import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
+import { statedRecords, type TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
+import { LOGIC_VIEW, logicViewLabel, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { acts } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
@@ -20,7 +20,7 @@ const TIME_CURSOR_KEY = "time-cursor";
 /** What the status line states of what the graph shows: its nodes, its edges and their types, what it omits, and the nodes
  *  that prune removes where prune is set. */
 function countsText(c: GraphSceneChangedDetail["counts"], prune: boolean): string {
-	const omitted = c.omitted.total > 0 ? [`${statedTotal(c.omitted)} omitted`] : [];
+	const omitted = c.omitted.total > 0 ? [`${statedRecords(c.omitted)} omitted`] : [];
 	const pruned = prune ? [`${c.pruned} pruned`] : [];
 	return [`${c.nodes} nodes`, `${c.edges} edges (${c.relTypes} ${c.relTypes === 1 ? "type" : "types"})`, ...omitted, ...pruned].join(" · ");
 }
@@ -375,7 +375,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 										{
 											id: POLYMORPHIC_IDS.DL,
 											glyph: "⊑",
-											title: "DL: each node and edge with the axioms the ontology states of it, entailed types marked ⊨",
+											title: `${LOGIC_VIEW.name} in the graph: each node and edge with the axioms the ontology states of it, entailed types marked ⊨`,
 											on: this.state.dl,
 											onToggle: (on: boolean) => this.setOption({ dl: on }),
 										},
@@ -384,7 +384,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 						settings: { openGroup: open, idFor: (group) => POLYMORPHIC_IDS.SETTINGS[group], onGroup: (group) => this.openGroup(group) },
 					})}
 				</div>
-				${this.usesExternalData ? "" : html`<button type="button" data-testid=${POLYMORPHIC_IDS.AXIOMS} title="axioms: the graph as text, in a pane of its own" @click=${(e: MouseEvent) => void this.openAxioms(undefined, addsToSelection(e))}>¶</button>`}
+				${this.usesExternalData ? "" : html`<button type="button" data-testid=${POLYMORPHIC_IDS.AXIOMS} title=${`${LOGIC_VIEW.name}: ${LOGIC_VIEW.explain} the graph in a pane of its own, as the axioms of what it shows`} @click=${(e: MouseEvent) => void this.openAxioms(undefined, addsToSelection(e))}>¶</button>`}
 				<div class="view-status">
 					${this.#axioms.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => this.readAxioms()}></shu-refusal>` })}
 					<span id="polymorphic-counts">${this.counts === null ? "" : countsText(this.counts, this.state.prune)}</span>
@@ -628,7 +628,10 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		const axioms = this.#axioms.page;
 		if (axioms === undefined) return;
 		const data: TGraphSourcePane = { ...axioms, ...(line === undefined ? {} : { line }), ...(selection === undefined ? {} : { selection }) };
-		const detail: TPaneOpen = PaneOpenSchema.parse({ pane: { paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: `axioms (${AXIOMS_FORMAT.label})`, data }, addToSelection });
+		const detail: TPaneOpen = PaneOpenSchema.parse({
+			pane: { paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: logicViewLabel(`the graph (${AXIOMS_FORMAT.label})`), data },
+			addToSelection,
+		});
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_OPEN, { detail, bubbles: true, composed: true }));
 	}
 

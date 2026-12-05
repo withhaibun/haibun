@@ -18,7 +18,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { getConcernCatalog, getSelectValues, hasCatalog, hasSelectValues } from "../controllers/catalog-controller.js";
-import { CountedSchema, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { CountedSchema, statedRecords, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { countRef, typeRef } from "./shu-ref.js";
 import { resolveLayout } from "../derivations/index-layout.js";
 import { indexOrder, orderText, subSearchesOf } from "../derivations/index-query.js";
@@ -106,7 +106,7 @@ export class ShuIndexSummary extends ShuElement<typeof EmptyStateSchema> {
 		// before it states what is in it, and still shows what it is before any search has been made.
 		const parts = [INDEX_NAME, ...summaryParts(viewQuery.current, (text) => text)];
 		return html`<span data-testid=${SHU_TEST_IDS.INDEX_SUMMARY.ROOT}
-			>${joinedParts(parts)}${this.found === null ? nothing : html` · ${countRef(this.found, viewQuery.hashWith({ offset: 0 }))}`}</span
+			>${joinedParts(parts)}${this.found === null ? nothing : html` · ${countRef(statedRecords(this.found), viewQuery.hashWith({ offset: 0 }))}`}</span
 		>`;
 	}
 }
