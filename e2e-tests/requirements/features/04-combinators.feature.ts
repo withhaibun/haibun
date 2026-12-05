@@ -35,7 +35,7 @@ export const features: TKirejiExport = {
 		"Essential. Source: logic-stepper.ts:120.",
 		'ordered set of Count is ["zero", "one", "two"]',
 		'set tally as Count to "zero"',
-		'whenever variable tally is less than "two", increment tally',
+		'whenever variable tally is less than "two", set tally to the value after tally',
 		'variable tally is "two"',
 
 		scenario({ scenario: "A negation holds over a refuted statement, and the unknown holds over a statement that is unknown" }),

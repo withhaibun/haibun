@@ -32,6 +32,7 @@ import {
 	DOMAIN_TEXT,
 	DOMAIN_VARIABLE_NAME,
 	DOMAIN_VARIABLE_VALUE,
+	DOMAIN_VALUE_TERM,
 	DOMAIN_TEMPLATE,
 	DOMAIN_HYPERMEDIA_DECLARATION,
 	DOMAIN_LINK,
@@ -199,46 +200,6 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				return actionOK();
 			},
 		},
-		increment: {
-			contract: { changes: [] },
-			gwta: `increment {what: ${DOMAIN_VARIABLE_NAME}}`,
-			description:
-				"Advances the variable to the value its domain's order puts next, staying at the last, or adds one where the value is a number. It refuses where the variable isn't set, its value isn't a member of its ordered set, or its value isn't a number.",
-			action: async ({ what: term }, featureStep) => {
-				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep);
-				const presentVal = resolved.value;
-				const effectiveDomain = resolved.domain;
-
-				if (presentVal === undefined) {
-					return actionNotOK(`the variable ${term} isn't set; set it before this step reads it`);
-				}
-
-				// A variable of an ordered set advances to the value its order puts next, and stays at the last.
-				const registered = this.getWorld().domains[normalizeDomainKey(effectiveDomain)];
-				if (registered?.comparator !== undefined && registered.values !== undefined) {
-					const at = registered.values.indexOf(String(presentVal));
-					if (at === -1) return actionNotOK(`${term} has value "${String(presentVal)}" which is not in domain values`);
-					const next = registered.values[at + 1];
-					if (next !== undefined) await this.getWorld().shared.set({ term, value: next, domain: effectiveDomain, origin: Origin.var }, provenanceFromFeatureStep(featureStep));
-					return OK;
-				}
-
-				// Fallback: numeric increment
-				const numVal = Number(presentVal);
-				if (isNaN(numVal)) {
-					return actionNotOK(`cannot increment non-numeric variable ${term} with value "${String(presentVal)}"`);
-				}
-				const newNum = numVal + 1;
-				await this.getWorld().shared.set({ term, value: String(newNum), domain: effectiveDomain, origin: Origin.var }, provenanceFromFeatureStep(featureStep));
-				this.getWorld().eventLogger.log(featureStep, "info", `incremented ${term} to ${newNum}`, {
-					variable: term,
-					oldValue: presentVal,
-					newValue: newNum,
-					operation: "increment",
-				});
-				return OK;
-			},
-		},
 		showVars: {
 			gwta: "show vars",
 			description: "Returns every feature variable and its value.",
@@ -251,9 +212,9 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		set: {
 			contract: { changes: [] },
-			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {value: ${DOMAIN_VARIABLE_VALUE}}`,
+			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {value: ${DOMAIN_VALUE_TERM}}`,
 			description:
-				"Sets the variable to the value, keeping the domain it already holds, and for a `set empty` line passes where the variable is already set. It refuses where the domain rejects the value.",
+				"Sets the variable to the value, or to the value a value term computes: x + n or x - n over numbers and variables, or the value after x, the next member of x's ordered set, which stays at the last member. The variable keeps the domain it already holds, and for a `set empty` line passes where the variable is already set. It refuses where a variable the term reads isn't set, a value it adds isn't a number, a value isn't a member of its ordered set, or the domain rejects the value.",
 			action: async ({ what: term, value }, featureStep) => {
 				const skip = await shouldSkipEmpty(featureStep, term, this.getWorld().shared);
 				if (skip) return skip;

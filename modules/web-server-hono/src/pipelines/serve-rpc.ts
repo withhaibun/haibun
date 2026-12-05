@@ -8,7 +8,7 @@ import { LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/doma
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { TRACE_RECORD, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import type { AStepper } from "@haibun/core/lib/astepper.js";
 import {
@@ -25,7 +25,7 @@ import {
 import { runWithRequestContext, requestBaseIri } from "@haibun/core/lib/request-context.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { runRegistry, type StepRegistry } from "@haibun/core/lib/step-registry.js";
-import { audienceRefused, isRead, mayCall } from "@haibun/core/lib/domains/actions.js";
+import { isRead, mayCall } from "@haibun/core/lib/domains/actions.js";
 import { activeSitePrincipal, allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
 import { SERVING } from "@haibun/core/lib/domains/serving.js";
 import { streamContext } from "@haibun/core/lib/step-stream-context.js";
@@ -65,7 +65,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		// The path and the envelope can each state an audience beside the capability's. The envelope states one for a confined caller on
 		// another instance, and states `ask` for a model's turn there, which the call's posts are checked against.
 		const proved = boundaryCaller(verifier, authority, [audience, msg.audience], msg.ask);
-		if (audienceRefused(proved)) return authorityRefusal(`${method}: ${proved.refused}`);
+		if (isRefusal(proved)) return authorityRefusal(`${method}: ${proved.refused}`);
 		// A reader's call that replies to a question names one the reader asked, so a call doesn't attach itself to another's turn.
 		const refusedReply = msg.askedIn === undefined ? undefined : await refusedReplyTo(world, proved, msg.askedIn);
 		if (refusedReply !== undefined) return callFailed(method, refusedReply);

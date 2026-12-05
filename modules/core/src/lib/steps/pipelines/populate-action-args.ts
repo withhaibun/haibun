@@ -4,9 +4,11 @@
  */
 import { coercionSite, type AStepper, type TFeatureStep } from "../domains/stepper.js";
 import type { TWorld } from "../../actuality/domains/world.js";
-import type { TStepArgs, TStepValue } from "../../domains/protocol.js";
-import { DOMAIN_VARIABLE_VALUE, domainParts, isPrimitiveDomain, paramDomainKey, registeredDomain } from "../../domains/domains.js";
-import { errorDetail } from "../../domains/util.js";
+import { Origin, type TStepArgs, type TStepValue } from "../../domains/protocol.js";
+import { DOMAIN_VALUE_TERM, STEP_VALUE_DOMAINS, domainParts, isPrimitiveDomain, paramDomainKey, registeredDomain } from "../../domains/domains.js";
+import { errorDetail, isRefusal } from "../../domains/util.js";
+import { valueTerm } from "../domains/statement-ast.js";
+import { valueOfTerm } from "./value-terms.js";
 
 /** One parameter read: its name, the domain it takes, and its resolved value coerced to that domain. */
 type TParam = { name: string; takes: string; read: TStepValue };
@@ -15,9 +17,15 @@ type TParamsRead = { params: TParam[] } | { refused: string };
 /** What a read of a step's arguments returns: the arguments, or the refusal of the first parameter that doesn't read. */
 type TArgumentsRead = { args: TStepArgs } | { refused: string };
 
-/** Resolves a term's value, or states why it doesn't resolve. */
+/** Resolves a term's value, or states why it doesn't resolve. An unquoted value of a value term's domain that states a value term is
+ *  the value the term computes. */
 async function resolvedOf(inStep: string, actionVal: TStepValue, featureStep: TFeatureStep, world: TWorld, steppers: AStepper[]): Promise<TStepValue | { refused: string }> {
 	if (actionVal.value !== undefined) return actionVal;
+	const computes = paramDomainKey(actionVal.domain) === DOMAIN_VALUE_TERM && actionVal.origin === Origin.defined ? valueTerm(actionVal.term) : undefined;
+	if (computes !== undefined) {
+		const computed = await valueOfTerm(computes, actionVal.term, { world, featureStep, steppers });
+		return isRefusal(computed) ? { refused: `${inStep} refuses ${actionVal.term}: ${computed.refused}` } : computed;
+	}
 	try {
 		return await world.shared.resolveVariable(actionVal, featureStep, steppers, { secure: true });
 	} catch (e) {
@@ -58,7 +66,7 @@ export async function argumentsOf(featureStep: TFeatureStep, world: TWorld, step
 	const read = await readParams(featureStep, world, steppers);
 	if ("refused" in read) return read;
 	return {
-		args: Object.fromEntries(read.params.map(({ name, takes, read: value }) => [name, domainParts(takes).length > 1 || takes === DOMAIN_VARIABLE_VALUE ? value : value.value])),
+		args: Object.fromEntries(read.params.map(({ name, takes, read: value }) => [name, domainParts(takes).length > 1 || STEP_VALUE_DOMAINS.includes(takes) ? value : value.value])),
 	};
 }
 

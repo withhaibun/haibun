@@ -22,6 +22,7 @@ import { boundValue, type TListItem } from "@haibun/core/lib/domains/lists.js";
 import type { TProver } from "@haibun/core/lib/actuality/ports.js";
 import { findFeatureStepsFromStatement } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { argumentsOf } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
+import { StatementStepsSchema } from "@haibun/core/lib/steps/derivations/tool-validation.js";
 import { VERDICT, verdictOf, type TActionResult, type TContractRefusal, type TStepArgs, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { refusalCarried, type TRemedy } from "@haibun/core/lib/rpc-wire.js";
@@ -145,6 +146,15 @@ class Proof {
 		return statedAt(findFeatureStepsFromStatement(text, this.ctx.steppers, this.ctx.world, step.source?.path, [...step.seqPath, 0]), step.source);
 	}
 
+	// U-DECISION: each statement a call's input states reads the steps its value dispatched to as the input was validated, a line's as a
+	// waypoint call's, so a reading proves the steps a call's action would receive.
+	/** The steps a statement parameter of a step states: the steps a call's value dispatched as the call's input was validated, such as
+	 *  a waypoint call's, or otherwise the resolved steps of its line. */
+	private statedSteps(step: TFeatureStep, name: string): TFeatureStep[] {
+		const dispatched = StatementStepsSchema.safeParse(step.action.stepValuesMap?.[name]?.value);
+		return dispatched.success ? statedAt(dispatched.data, step.source) : this.statementSteps(writtenTerm(step, name), step);
+	}
+
 	private async listOf(steps: TFeatureStep[]): Promise<string> {
 		return list(await Promise.all(steps.map((step) => this.termOf(step))));
 	}
@@ -168,7 +178,7 @@ class Proof {
 			return `${reading}(${this.add({ step })}, ${list(parts)})`;
 		}
 		const what = reading === READING.some || reading === READING.every ? writtenTerm(step, "what") : undefined;
-		const statements = await Promise.all(statementParams(declared).map((name) => this.listOf(this.statementSteps(writtenTerm(step, name), step))));
+		const statements = await Promise.all(statementParams(declared).map((name) => this.listOf(this.statedSteps(step, name))));
 		return `${reading}(${[this.add({ step, what }), ...statements].join(", ")})`;
 	}
 

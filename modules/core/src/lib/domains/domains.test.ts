@@ -73,14 +73,17 @@ describe("domains", () => {
 		expect(value).toBe(4);
 	});
 
-	it("increment number and compare with is", async () => {
-		const feature = { path: "/features/d.feature", content: "set counter as number to 0\nincrement counter\nvariable counter is 1" };
+	it("sets a number to its sum and compares it with is", async () => {
+		const feature = { path: "/features/d.feature", content: "set counter as number to 0\nset counter to counter + 1\nvariable counter is 1" };
 		const res = await passWithDefaults([feature], steppers);
 		expect(res.ok).toBe(true);
 	});
 
-	it("whenever loop increment and compare with is", async () => {
-		const feature = { path: "/features/d.feature", content: "set counter as number to 0\nwhenever variable counter is less than 3, increment counter\nvariable counter is 3" };
+	it("sets a number to its sum while whenever's condition holds, and compares it with is", async () => {
+		const feature = {
+			path: "/features/d.feature",
+			content: "set counter as number to 0\nwhenever variable counter is less than 3, set counter to counter + 1\nvariable counter is 3",
+		};
 		const res = await passWithDefaults([feature], steppers);
 		expect(res.ok).toBe(true);
 	});

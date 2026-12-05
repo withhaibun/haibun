@@ -83,6 +83,18 @@ describe("a line's statement", () => {
 		expect(parse(`ensure ${TABLE}`).args[0]?.expr).toEqual({ kind: EXPR.statement, statement: { functor: TABLE, args: [], options: [] } });
 	});
 
+	it("holds set's sum, difference and next value as value terms, which render back as the line", async () => {
+		const { world, steppers, parse } = await parsing();
+		const setTo = (line: string) => parse(line).args[1]?.expr;
+		const total = { kind: EXPR.term, text: "earlier.total" };
+		expect(setTo("set bound to earlier.total + 2")).toEqual({ kind: EXPR.arithmetic, operator: "sum", left: total, right: { kind: EXPR.literal, text: "2" } });
+		expect(setTo("set bound to bound - step + 1")).toMatchObject({ operator: "sum", left: { kind: EXPR.arithmetic, operator: "difference" } });
+		expect(setTo("set phase to the value after phase")).toEqual({ kind: EXPR.next, value: { kind: EXPR.term, text: "phase" } });
+		expect(setTo('set bound to "earlier.total + 2"')).toEqual({ kind: EXPR.literal, text: "earlier.total + 2" });
+		for (const line of ["set bound to earlier.total + 2", "set bound to bound - step + 1", "set phase to the value after phase"])
+			expect(lineOfAst(world, steppers, StatementAstSchema.parse(parse(line))), line).toBe(line);
+	});
+
 	it("keeps the options a line states, so a line that states an option and one that leaves it out differ", async () => {
 		const { world, steppers, parse } = await parsing();
 		const [empty, plain] = [parse('set empty laid to "yes"'), parse('set laid to "yes"')];

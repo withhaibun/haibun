@@ -17,7 +17,8 @@ import { allocateCallPath } from "@haibun/core/lib/domains/host-id.js";
 import { callerAt, mayRun, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { notARead } from "../domains/web-server.js";
-import { audienceRefused, isRead, narrowedAudience } from "@haibun/core/lib/domains/actions.js";
+import { isRead, narrowedAudience } from "@haibun/core/lib/domains/actions.js";
+import { isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { z } from "zod";
 import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
 import type { TCaveat } from "@haibun/core/lib/domains/caveats.js";
@@ -48,7 +49,7 @@ export function boundaryCaller(
 	const { allowedAction, held, principal, refused, restsOn } = authority;
 	if (refused !== undefined) return { refused };
 	const confined = narrowedAudience(authority.audience, ...audiences);
-	if (audienceRefused(confined)) return confined;
+	if (isRefusal(confined)) return confined;
 	return {
 		capabilityAction: allowedAction,
 		held,

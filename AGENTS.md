@@ -142,13 +142,13 @@ Haibun enforces **soundness** by preventing invalid states. A variable cannot ho
     set count as number to 0
     set config as json to {"enabled": true}
 
-#### Incrementing 
+#### Next values and sums
 
 Ordered sets enable state machines and efficient waypoint checks.
 
     ordered set of statuses is ["draft", "review", "published"]
     set doc_status as statuses to "draft"
-    increment doc_status
+    set doc_status to the value after doc_status
     variable doc_status is "review"
 
 ##### Comparisons
@@ -244,7 +244,7 @@ Logic steps enable dependant workflows and limited conditional behavior.
 ### Loops
 
     set counter as number to 0
-    whenever variable counter is less than 3, increment counter
+    whenever variable counter is less than 3, set counter to counter + 1
     variable counter is 3
 
 ### Quantifiers
@@ -423,7 +423,7 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
     set ticket as Ticket states to "open"
 
     Wayfare: Process ticket
-    whenever variable ticket is less than "closed", increment ticket
+    whenever variable ticket is less than "closed", set ticket to the value after ticket
     waypoint Ticket is closed with variable ticket is "closed"
 
     ensure Ticket is closed
@@ -457,12 +457,12 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
     set Document stage as Approval stages to "draft"
 
     Wayfare: Approve document
-    whenever variable Document stage is less than "approved", increment Document stage
+    whenever variable Document stage is less than "approved", set Document stage to the value after Document stage
     waypoint Document is at least reviewed with variable Document stage is more than "draft"
 
     Checks for minimum required state (at least "reviewed"), not exact state.
 
-    ensure Document is at least reviewed ;; wayfare increments to "approved", proof passes
+    ensure Document is at least reviewed ;; the wayfare sets the stage to "approved", and the proof passes
     variable Document stage is "approved" ;; verify the wayfare ran to completion
 
 ### Pattern 3: Parameterized workflows
@@ -485,7 +485,7 @@ A talent agency can have different types of clients, including artists and venue
     waypoint Engaged {name} with variable {name}/signed exists
     
     Wayfare: Foster a client
-    increment {name}/{concern}
+    set {name}/{concern} to the value after {name}/{concern}
     waypoint {name} is past negotiating on {concern} with variable {name}/{concern} is more than "negotiating"
     
     ensure Engaged "Theatre Z"

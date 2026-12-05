@@ -7,16 +7,16 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 35800,
+				"tookMs": 36900,
 				"digest": {
 					"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 					"e2e-tests/src": "82c2ac05c9919050bbb81d87889ae072fe7efeb50b518a6861860b4d8e83b0e3",
 					"modules/cli/src": "2b1299379639dfd629766c34cb3ae3912bb64d4e75d9f629a0df7ad13b3b6bad",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "6941fff4774247dd7a4248a2d9e0b5a2a3e06771f1d01942967008e72e66e98b",
+					"modules/core/src": "bd78de71e0a26f2ced7a996fac0b231779bc77eb7b2a55b9392348439c3794dc",
 					"modules/core/waypoints": "87c2e53aa23c9e9dbe75a07a5039be2f94f34ba86f56595208bb62cf506df378",
 					"modules/domain-storage/src": "fa39e9c8152a89ac03738ed2d227c691ee07e71747f1b5d5a63ca13d920fb1cf",
-					"modules/logic/src": "9b80321e7c27df13fa6430e9074606fcf90ed019feae217156a0166b149c47b9",
+					"modules/logic/src": "598d3ecafc7346b2d823f6f86bd13d481d4ef70f8c8b26d17e1bc731adc574b2",
 					"modules/logic/waypoints": "a1be893537a9375430db811ea1015ffa83d7129e9fa199578c715086f521ba9a",
 					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
 					"modules/monitor-tui/src": "b4fcdad0e001f3ae7e709fd8be80a61144021ac25be4f5c63dfc294112a362df",
@@ -28,14 +28,14 @@
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
 					"modules/web-accessibility-axe/src": "82d3181a68f6fe105c8d0ce105d43e021b953ebc83bacc0e8b50dd19d93e47a5",
 					"modules/web-playwright/src": "139048e8cc9dc029fb70b7829478c77cabbb17e85ea2fef36d632ac161f74ae2",
-					"modules/web-server-hono/src": "137eea8a600499a8f002d82e0d911d662017c1708b975cd0a8d8f5f88c4f6be9"
+					"modules/web-server-hono/src": "f14e94fc18a71e1ee644b679f2a651d8c7a5245644508d5518fdd5fb3d88d939"
 				}
 			},
 			"features": {
 				"/features/01-prose-and-steps.feature.ts": {
 					"text": "Prose and steps",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 500,
 					"digest": {
 						"source": "d63f49f04ed6e8f2eee493ae728cd941769612aa"
 					},
@@ -56,9 +56,9 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796464599364-2.0.-1.3-default-application-json",
-						"Body:body-1796464599364-2.0.-1.3-result-text-plain",
-						"Body:body-1796464599364-2.0.-1.5-default-application-json"
+						"Body:body-1796475048010-2.0.-1.3-default-application-json",
+						"Body:body-1796475048010-2.0.-1.3-result-text-plain",
+						"Body:body-1796475048010-2.0.-1.5-default-application-json"
 					],
 					"recorded": false
 				},
@@ -67,7 +67,7 @@
 					"status": "passed",
 					"tookMs": 300,
 					"digest": {
-						"source": "565ffe879963e7582c4d5dee226b314e9c382a44"
+						"source": "2ded7d51641d32dd98d655895ed15ef398f26001"
 					},
 					"steps": 65,
 					"used": {
@@ -85,7 +85,7 @@
 					"status": "passed",
 					"tookMs": 200,
 					"digest": {
-						"source": "5d01dcddc17c0e9356f7301b518c9ba88b95c0d1"
+						"source": "9689a818885469d64d3cb28eb706915c90bb4af9"
 					},
 					"steps": 62,
 					"used": {},
@@ -95,7 +95,7 @@
 				"/features/05-goals.feature.ts": {
 					"text": "Goals over producer rules",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1300,
 					"digest": {
 						"source": "532edf27c6b848934a0145c0f43d01aacef1992f"
 					},
@@ -106,17 +106,17 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796464599364-5.0.5.2.7.1.1-default-application-json",
-						"Body:body-1796464599364-5.0.5.2.7.1.1-result-text-plain",
+						"Body:body-1796475048010-5.0.5.2.7.1.1-default-application-json",
+						"Body:body-1796475048010-5.0.5.2.7.1.1-result-text-plain",
 						"Plan",
-						"Plan:1796464599364-5.0.5.2.3.1"
+						"Plan:1796475048010-5.0.5.2.3.1"
 					],
 					"recorded": false
 				},
 				"/features/06-world-and-products.feature.ts": {
 					"text": "The world's data and a step's products",
 					"status": "passed",
-					"tookMs": 300,
+					"tookMs": 400,
 					"digest": {
 						"source": "9991db477cb396f74d9da126d436310fcf64a470"
 					},
@@ -152,7 +152,7 @@
 				"/features/09-surfaces.feature.ts": {
 					"text": "One path for every surface",
 					"status": "passed",
-					"tookMs": 500,
+					"tookMs": 600,
 					"digest": {
 						"source": "0f0abf79cda5db9a8c65a9ca4b9cd237e32885ad"
 					},
@@ -161,8 +161,8 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796464599364-9.0.-1.9-default-application-json",
-						"Body:body-1796464599364-9.0.-1.9-result-text-plain"
+						"Body:body-1796475048010-9.0.-1.9-default-application-json",
+						"Body:body-1796475048010-9.0.-1.9-result-text-plain"
 					],
 					"recorded": false
 				},
@@ -178,11 +178,11 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796464599364-10.0.-1.10-default-application-json",
-						"Body:body-1796464599364-10.0.-1.10-result-text-plain",
-						"Body:body-1796464599364-10.0.-1.11-default-application-json",
-						"Body:body-1796464599364-10.0.-1.11-result-text-plain",
-						"Body:body-1796464599364-10.0.-1.12-default-application-json",
+						"Body:body-1796475048010-10.0.-1.10-default-application-json",
+						"Body:body-1796475048010-10.0.-1.10-result-text-plain",
+						"Body:body-1796475048010-10.0.-1.11-default-application-json",
+						"Body:body-1796475048010-10.0.-1.11-result-text-plain",
+						"Body:body-1796475048010-10.0.-1.12-default-application-json",
 						"Principal",
 						"Principal:agent:test-runner"
 					],
@@ -251,7 +251,7 @@
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 28600,
+					"tookMs": 29600,
 					"digest": {
 						"source": "d627b47d19c49f382b25ae1f1f3c7c01ca2be561"
 					},

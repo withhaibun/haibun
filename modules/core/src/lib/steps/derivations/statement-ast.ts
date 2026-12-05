@@ -2,18 +2,23 @@
  * A statement from a resolved line's values, and the canonical line a statement renders as (`astToLine`). A line parses to its
  * statement through the pattern of the step it resolves to, and the statement renders through the same pattern, so a line
  * renders as written where it states its values as the canonical line states them. A value of a statement's domain is a nested
- * statement, a value of a domain that holds a list of statements is each of them, and a value of `whose`'s comparison is its
- * operator and the compared value.
+ * statement, a value of a domain that holds a list of statements is each of them, a value of `whose`'s comparison is its
+ * operator and the compared value, and an unquoted value of a value term's domain that states a sum, a difference or the value
+ * after a variable is that value term.
  */
-import { DOMAIN_FIELD_COMPARISON, DOMAIN_STATEMENT } from "../../domains/domains.js";
+import { DOMAIN_FIELD_COMPARISON, DOMAIN_STATEMENT, DOMAIN_VALUE_TERM } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
 import { Origin, type TStepValue } from "../../domains/protocol.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { phraseParts } from "../domains/phrase.js";
 import type { TFeatureStep, TStepComparison } from "../domains/stepper.js";
 import {
+	ARITHMETIC_SYMBOL,
 	EXPR,
+	isNumberText,
+	NEXT_VALUE_WORDS,
 	notComparison,
+	valueTerm,
 	WHOSE_OPERATOR,
 	whoseComparison,
 	type TComparisonOperator,
@@ -21,7 +26,7 @@ import {
 	type TFieldComparisonPhrase,
 	type TStatementAst,
 } from "../domains/statement-ast.js";
-import { literalTerm, renderStepLine } from "./named-vars.js";
+import { literalTerm, namedInterpolation, renderStepLine } from "./named-vars.js";
 
 type TDomains = Readonly<Record<string, TRegisteredDomain>>;
 /** Parses a nested line to its statement. */
@@ -113,6 +118,8 @@ function exprOf(value: TStepValue, part: string, domains: TDomains, parse: TPars
 	if (part === DOMAIN_STATEMENT && lines !== undefined) return { kind: EXPR.statement, statement: parse(value.term) };
 	if (lines !== undefined) return { kind: EXPR.statements, statements: lines.map(parse) };
 	if (part === DOMAIN_FIELD_COMPARISON) return comparisonOf(value.term);
+	const computed = part === DOMAIN_VALUE_TERM && value.origin === Origin.defined ? valueTerm(value.term) : undefined;
+	if (computed !== undefined) return computed;
 	return { kind: isLiteral(value, domains) ? EXPR.literal : EXPR.term, text: value.term };
 }
 
@@ -132,11 +139,32 @@ export function astOfValues({ functor, values, options, compares }: TStated, pat
 	};
 }
 
+/** The values a statement's arguments give the placeholders of `pattern`, each a quoted literal, as a line that quotes each value
+ *  states them. Throws for an argument that isn't a literal or a placeholder the pattern doesn't name, since a call states each value
+ *  of a placeholder as a literal. */
+export function quotedValuesOf({ args }: TStatementAst, pattern: string): Record<string, TStepValue> {
+	const { stepValuesMap } = namedInterpolation(pattern);
+	return Object.fromEntries(
+		args.map(({ name, expr }) => {
+			const placeholder = stepValuesMap?.[name];
+			if (placeholder === undefined) throw new Error(`the pattern \`${pattern}\` doesn't name {${name}}; state a value for each of its placeholders`);
+			if (expr.kind !== EXPR.literal) throw new Error(`{${name}} states a ${expr.kind}, and a call states each value as a literal`);
+			return [name, { ...placeholder, term: expr.text, origin: Origin.quoted }];
+		}),
+	);
+}
+
 /** An operator's phrase, as `whose` states it. Throws for an operator that `whose` doesn't state. */
 function whosePhrase(operator: TComparisonOperator): TFieldComparisonPhrase {
 	const phrase = WHOSE_PHRASE.get(operator);
 	if (phrase === undefined) throw new Error(`whose doesn't compare by ${operator}. State one of ${Object.keys(WHOSE_OPERATOR).join(", ")}.`);
 	return phrase;
+}
+
+/** The text an operand of a value term renders as: a number as written, other literal text quoted, and a term or a value term as it is. */
+function operandLine(expr: TExpr, patternOf: TPatternOf, domains: TDomains): string {
+	if (expr.kind === EXPR.literal) return isNumberText(expr.text) ? expr.text : literalTerm(expr.text, undefined);
+	return exprLine(expr, undefined, patternOf, domains);
 }
 
 /** The text an expression renders as for a part of `domain`: a literal of a domain that isn't written as it stands is quoted, a
@@ -147,6 +175,8 @@ function exprLine(expr: TExpr, domain: string | undefined, patternOf: TPatternOf
 	if (expr.kind === EXPR.term) return expr.text;
 	if (expr.kind === EXPR.statement) return astToLine(expr.statement, patternOf, domains);
 	if (expr.kind === EXPR.statements) return expr.statements.map((one) => astToLine(one, patternOf, domains)).join(STATEMENT_SEPARATOR);
+	if (expr.kind === EXPR.arithmetic) return `${operandLine(expr.left, patternOf, domains)} ${ARITHMETIC_SYMBOL[expr.operator]} ${operandLine(expr.right, patternOf, domains)}`;
+	if (expr.kind === EXPR.next) return `${NEXT_VALUE_WORDS} ${operandLine(expr.value, patternOf, domains)}`;
 	if (domain !== DOMAIN_FIELD_COMPARISON) return exprLine(expr.value, domain, patternOf, domains);
 	return `${whosePhrase(expr.operator)} ${exprLine(expr.value, undefined, patternOf, domains)}`;
 }
@@ -164,6 +194,8 @@ export function sameExpr(a: TExpr, b: TExpr): boolean {
 	if (a.kind === EXPR.statement) return b.kind === EXPR.statement && sameStatement(a.statement, b.statement);
 	if (a.kind === EXPR.statements)
 		return b.kind === EXPR.statements && a.statements.length === b.statements.length && a.statements.every((one, at) => sameStatement(one, itemAt(b.statements, at)));
+	if (a.kind === EXPR.arithmetic) return b.kind === EXPR.arithmetic && a.operator === b.operator && sameExpr(a.left, b.left) && sameExpr(a.right, b.right);
+	if (a.kind === EXPR.next) return b.kind === EXPR.next && sameExpr(a.value, b.value);
 	return b.kind === EXPR.comparison && a.operator === b.operator && sameExpr(a.value, b.value);
 }
 

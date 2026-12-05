@@ -18,7 +18,7 @@ ${FEATURE_HEADING.wayfare}: Setup test
 set verifyCount as number to 1
 waypoint Test is ready with variable verifyCount is 1
 
-after every VariablesStepper, increment counter
+after every VariablesStepper, set counter to counter + 1
 
 ensure Test is ready
 variable verifyCount is 1
@@ -28,7 +28,7 @@ variable verifyCount is 1
 		const result = await passWithDefaults([feature], [Haibun, WayfareStepper, VariablesStepper, LogicStepper]);
 		expect(result.ok).toBe(true);
 		// counter increments for: set counter, set verifyCount (wayfare), the proof's read of verifyCount
-		// But NOT for the increment itself (same actionName filter)
+		// But NOT for the hook's own set (same actionName filter)
 	});
 
 	it("after every hook triggers while an ensure outcome's substeps run", async () => {
@@ -39,7 +39,7 @@ set counter as number to 0
 waypoint Is ready with variable counter exists
 
 set hookCount as number to 0
-after every VariablesStepper, increment hookCount
+after every VariablesStepper, set hookCount to hookCount + 1
 
 ensure Is ready`,
 		};

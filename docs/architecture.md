@@ -150,7 +150,7 @@ For `every request in http-trace is variable request.status is less than 400`:
 
 ### A line's statement
 
-A resolved line parses to its statement (`StatementAst`, `modules/core/src/lib/steps/domains/statement-ast.ts`): the predicate its step proves, the head of the waypoint it applies or the step's method, and each argument by its pattern's placeholder in the pattern's order. An argument is an expression (`TExpr`): a literal the line states, a term the line resolves such as a variable's name, a nested statement, a list of statements, or a comparison whose operator is a store filter's. `whose`'s phrases, a variable's comparison steps (each declares the operator its pattern states through `compares`), an in-place property's checks and a class expression's facets read that one operator set. A statement also holds each option its line states: an optional group of the pattern without a placeholder, such as `empty` in `set( empty)? {what} to {value}`, so `set empty x to "1"` and `set x to "1"` state different statements. A waypoint line and a universal rule's line read as the rule they state through the patterns of the steps that state them: a waypoint's head ends at the line's first unquoted `with`, and a universal rule's head is the last statement of its list. `astToLine` renders a statement as its one canonical line through the same pattern, so a line renders as written where it states its values canonically, and a line, a call a transport carries and a contract's sentence state one step where their statements are equal (`modules/core/src/lib/steps/pipelines/statement-asts.ts`).
+A resolved line parses to its statement (`StatementAst`, `modules/core/src/lib/steps/domains/statement-ast.ts`): the predicate its step proves, the head of the waypoint it applies or the step's method, and each argument by its pattern's placeholder in the pattern's order. An argument is an expression (`TExpr`): a literal the line states, a term the line resolves such as a variable's name, a nested statement, a list of statements, or a comparison whose operator is a store filter's. `whose`'s phrases, a variable's comparison steps (each declares the operator its pattern states through `compares`), an in-place property's checks and a class expression's facets read that one operator set. A statement also holds each option its line states: an optional group of the pattern without a placeholder, such as `empty` in `set( empty)? {what} to {value}`, so `set empty x to "1"` and `set x to "1"` state different statements. A waypoint line and a universal rule's line read as the rule they state through the patterns of the steps that state them: a waypoint's head ends at the line's first unquoted `with`, and a universal rule's head is the last statement of its list. `astToLine` renders a statement as its one canonical line through the same pattern, so a line renders as written where it states its values canonically, and a line, a call a transport carries and a contract's sentence state one step where their statements are equal (`modules/core/src/lib/steps/pipelines/statement-asts.ts`). A call of a waypoint by its head and its values dispatches from its statement: the statement domain's value carries the call's statement and the line it renders as, the statement reaches the step that holds the waypoint's rule with each value as its placeholder's literal, and the line is the line the call's record holds (`featureStepOfStatement`, `modules/core/src/lib/actuality/pipelines/resolver.ts`).
 
 ### Waypoint Resolution
 
@@ -341,10 +341,13 @@ not set response as json to {woops  ;; would fail: malformed json
 
 A domain's membership, `{value} is in {domain}`, is the predicate `member_of(V, D)`. Ordered domains enable comparisons and
 state transitions, often useful for waypoints, and a comparison reads the order the declaration states, `precedes(D, A, B)`.
+`set {what} to {value}` reads two value terms in its value: `x + n` and `x - n` over numbers and variables, and `the value after x`,
+the member of x's ordered set after its value, which stays at the last member. A term refuses where a variable it reads isn't set,
+a value it adds isn't a number, or a value isn't a member of its ordered set.
 ```
 ordered set of Request status is ["queued", "loading", "complete", "error"]
 set api_state as Request status to "queued"
-increment api_state
+set api_state to the value after api_state
 variable api_state is "loading"
 variable api_state is less than "complete"
 ```
@@ -507,7 +510,7 @@ whose components the views picker lists.
 | Stepper | Example Steps |
 |---------|---------------|
 | Haibun | `Backgrounds: name`, `Feature:`, `Scenario:`, `Pending scenario:`, `until statement within duration` |
-| VariablesStepper | `set var to "value"`, `variable var is "value"`, `set of domain is [values]`, `{value} is in {domain}`, `variable var is less than "value"`, `matches {var} with "pattern"`, `increment var` |
+| VariablesStepper | `set var to "value"`, `variable var is "value"`, `set of domain is [values]`, `{value} is in {domain}`, `variable var is less than "value"`, `matches {var} with "pattern"`, `set var to var + 1`, `set var to the value after var` |
 | WayfareStepper | `Wayfare: name`, `waypoint Label with proof`, `ensure outcome`, `for every {x: domain} where body, head`, `after every StepperName, statement` |
 | LogicStepper | `not that statement`, `unknown whether statement`, `where condition, action`, `every x in domain is statement`, `some x in domain is statement`, `resolve goal`, `ensure "goal"`, `plan goal`, `advance plan plan with args`, `show the applicable steps` (with the chain's lint findings) |
 | DebuggerStepper | `debug step by step`; debugger commands: `step`, `continue`, `retry`, `next`, `fail`; `DEBUG_STEPPERS` names the steppers it pauses before as actuality starts |

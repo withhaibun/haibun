@@ -7,14 +7,40 @@
  * state different statements.
  *
  * An argument is an expression (`TExpr`): a literal the line states, a term the line resolves such as a variable's name, a nested
- * statement, a list of statements, or a comparison. A comparison's operator is the one set of operators a store's filter
- * compares by, onto which `whose`'s phrases, a variable's comparisons and a class expression's facets each map.
+ * statement, a list of statements, a comparison, or a value term that computes a value: a sum or a difference of numbers and
+ * variables, or the value after a variable's value in its ordered set. A comparison's operator is the one set of operators a store's
+ * filter compares by, onto which `whose`'s phrases, a variable's comparisons and a class expression's facets each map.
  */
 import * as z from "zod";
 import { FILTER_OPERATORS } from "./quad-types.js";
 
 /** The kinds of an expression. */
-export const EXPR = { literal: "literal", term: "term", statement: "statement", statements: "statements", comparison: "comparison" } as const;
+export const EXPR = {
+	literal: "literal",
+	term: "term",
+	statement: "statement",
+	statements: "statements",
+	comparison: "comparison",
+	arithmetic: "arithmetic",
+	next: "next",
+} as const;
+
+// U-DECISION: an arithmetic operator is named by the N3 math builtin that computes it, and the value after a term by the `next` link
+// relation, so a statement's N3 export states each through a vocabulary term.
+/** The symbol a line writes for each operator of an arithmetic term. An operator's name is the N3 math builtin that computes it. */
+export const ARITHMETIC_SYMBOL = { sum: "+", difference: "-" } as const;
+export type TArithmeticOperator = keyof typeof ARITHMETIC_SYMBOL;
+/** Each arithmetic operator, by the symbol a line writes. */
+const OPERATOR_OF_SYMBOL = new Map<string, TArithmeticOperator>(Object.entries(ARITHMETIC_SYMBOL).map(([operator, symbol]) => [symbol, operator as TArithmeticOperator]));
+/** The words that open a term of the next member of an ordered set, such as `the value after phase`. */
+export const NEXT_VALUE_WORDS = "the value after";
+/** An arithmetic term: its left operand, its symbol and its right operand. The left operand reads to the last symbol, so a sum of
+ *  three operands reads from left to right. */
+const ARITHMETIC = /^(.+) ([+-]) (.+)$/;
+/** A term of the next member of an ordered set: the words, then the operand. */
+const NEXT_VALUE = new RegExp(`^${NEXT_VALUE_WORDS} (.+)$`);
+/** A number as a line writes it. */
+const NUMBER = /^-?\d+(\.\d+)?$/;
 
 // U-DECISION: a comparison's operators are a store filter's operators, to which `whose`, a variable's comparisons and a class
 // expression's facets already map, and the operator of `falls under`, which holds for a concept and each narrower concept. The
@@ -76,7 +102,38 @@ export type TExpr =
 	| { kind: typeof EXPR.term; text: string }
 	| { kind: typeof EXPR.statement; statement: TStatementAst }
 	| { kind: typeof EXPR.statements; statements: TStatementAst[] }
-	| { kind: typeof EXPR.comparison; operator: TComparisonOperator; value: TExpr };
+	| { kind: typeof EXPR.comparison; operator: TComparisonOperator; value: TExpr }
+	| { kind: typeof EXPR.arithmetic; operator: TArithmeticOperator; left: TExpr; right: TExpr }
+	| { kind: typeof EXPR.next; value: TExpr };
+
+/** A value term's expression: an arithmetic term or a term of the next member of an ordered set. */
+export type TValueTermExpr = Extract<TExpr, { kind: typeof EXPR.arithmetic | typeof EXPR.next }>;
+
+/** An operand of a value term: a quoted or numeric literal, a value term, or a term that names a variable. */
+const operandOf = (written: string): TExpr => {
+	const quoted = QUOTED.exec(written)?.[1];
+	if (quoted !== undefined) return { kind: EXPR.literal, text: quoted };
+	if (NUMBER.test(written)) return { kind: EXPR.literal, text: written };
+	const term = valueTerm(written);
+	return term === undefined ? { kind: EXPR.term, text: written } : term;
+};
+
+/** The value term a line's unquoted value states: `x + n` and `x - n` over numbers and variables, or `the value after x`. Undefined
+ *  where the text doesn't state one. */
+export function valueTerm(written: string): TValueTermExpr | undefined {
+	const text = written.trim();
+	const summed = ARITHMETIC.exec(text);
+	if (summed !== null) {
+		const [, left, symbol, right] = summed;
+		const operator = symbol === undefined ? undefined : OPERATOR_OF_SYMBOL.get(symbol);
+		if (left !== undefined && operator !== undefined && right !== undefined) return { kind: EXPR.arithmetic, operator, left: operandOf(left), right: operandOf(right) };
+	}
+	const after = NEXT_VALUE.exec(text)?.[1];
+	return after === undefined ? undefined : { kind: EXPR.next, value: operandOf(after) };
+}
+
+/** Whether a literal operand states a number, which a line writes without quotes. */
+export const isNumberText = (text: string): boolean => NUMBER.test(text);
 
 /** An argument of a statement: the placeholder of its pattern it fills, and its expression. */
 export type TStatementArg = { name: string; expr: TExpr };
@@ -90,6 +147,8 @@ export const ExprSchema: z.ZodType<TExpr> = z.lazy(() =>
 		z.object({ kind: z.literal(EXPR.statement), statement: StatementAstSchema }).strict(),
 		z.object({ kind: z.literal(EXPR.statements), statements: z.array(StatementAstSchema).min(1) }).strict(),
 		z.object({ kind: z.literal(EXPR.comparison), operator: z.enum(COMPARISON_OPERATORS), value: ExprSchema }).strict(),
+		z.object({ kind: z.literal(EXPR.arithmetic), operator: z.enum(Object.keys(ARITHMETIC_SYMBOL) as TArithmeticOperator[]), left: ExprSchema, right: ExprSchema }).strict(),
+		z.object({ kind: z.literal(EXPR.next), value: ExprSchema }).strict(),
 	]),
 );
 

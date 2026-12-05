@@ -6,7 +6,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { WEB_SERVER } from "./int/web-server.feature.ts";
 
 const { wayfare, ensure } = withAction(new WayfareStepper());
-const { set, compose, increment } = withAction(new VariablesStepper());
+const { set, compose } = withAction(new VariablesStepper());
 
 /** The web server route that serves the pages. */
 export const PAGES_ROUTE = "/static";
@@ -31,7 +31,7 @@ export const backgrounds: TKirejiExport = {
 
 		wayfare({ wayfare: "Navigate to any site page" }),
 		ensure({ outcome: knowsTheSitePages }),
-		increment({ what: pagesVisited }),
+		set({ what: pagesVisited, value: `${pagesVisited} + 1` }),
 		"go to the {page} webpage",
 		"waypoint Navigate to {page} with variable BrowserPage:0.uri is {page}",
 		`↑ Parameterized outcome - use with: ensure Navigate to mainUrl, ensure Navigate to haibunUrl.`,

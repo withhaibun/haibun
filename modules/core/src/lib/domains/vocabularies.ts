@@ -32,6 +32,8 @@ export const NAMESPACE = {
 	earl: "http://www.w3.org/ns/earl#",
 	ptr: "http://www.w3.org/2009/pointers#",
 	otel: "https://opentelemetry.io/schemas/",
+	/** The XHTML vocabulary, whose terms name the link relations IANA registers, `next` among them. */
+	xhv: "http://www.w3.org/1999/xhtml/vocab#",
 	/** LitePub's extensions of ActivityStreams, which Pleroma and Misskey state: an emoji reaction among them. */
 	litepub: "http://litepub.social/ns#",
 } as const;
@@ -58,7 +60,9 @@ export const OWL = /* @__PURE__ */ termsIn("owl", [
 ]);
 export const XSD = /* @__PURE__ */ termsIn("xsd", ["string", "dateTime", "date", "integer", "decimal", "boolean"]);
 export const LOG = /* @__PURE__ */ termsIn("log", ["includes", "notIncludes", "implies", "equalTo"]);
-export const MATH = /* @__PURE__ */ termsIn("math", ["greaterThan", "lessThan", "notLessThan", "notGreaterThan"]);
+export const MATH = /* @__PURE__ */ termsIn("math", ["greaterThan", "lessThan", "notLessThan", "notGreaterThan", "sum", "difference"]);
+/** The link relations a statement's value term names: `next`, the member after a value in its series. */
+export const XHV = /* @__PURE__ */ termsIn("xhv", ["next"]);
 export const STRING = /* @__PURE__ */ termsIn("string", [
 	"matches",
 	"scrape",

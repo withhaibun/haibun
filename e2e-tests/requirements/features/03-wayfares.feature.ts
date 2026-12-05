@@ -14,7 +14,7 @@ export const features: TKirejiExport = {
 		"Essential, for features and saved waypoints. Source: wayfare-stepper.ts:269.",
 		'set runs to "0"',
 		wayfareHeading("Count a run"),
-		"increment runs",
+		"set runs to runs + 1",
 		'waypoint Runs are counted with variable runs is "1"',
 		"ensure Runs are counted",
 		"ensure Runs are counted",

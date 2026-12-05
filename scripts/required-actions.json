@@ -141,7 +141,6 @@
 	"VariablesStepper.defineOpenSet": "VariablesStepper:defineOpenSet",
 	"VariablesStepper.defineValuesSet": "VariablesStepper:defineValuesSet",
 	"VariablesStepper.exists": "Read:private",
-	"VariablesStepper.increment": "VariablesStepper:increment",
 	"VariablesStepper.is": "Read:private",
 	"VariablesStepper.isIn": "Read:private",
 	"VariablesStepper.isLessThan": "Read:private",

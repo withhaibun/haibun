@@ -15,6 +15,9 @@ export function ellipsize(s: string, max: number): string {
 	return s.length > max ? `${s.slice(0, max - 1)}\u2026` : s;
 }
 
+/** Whether a read is a refusal, which states why the read was refused. */
+export const isRefusal = <T>(read: T | { refused: string }): read is { refused: string } => typeof read === "object" && read !== null && "refused" in read;
+
 /** Returns the term of the value at `key` in the step's stepValuesMap. Returns undefined where stepValuesMap doesn't contain `key`. */
 export function getStepTerm(featureStep: TFeatureStep, key: string): string | undefined {
 	return featureStep?.action?.stepValuesMap?.[key]?.term;

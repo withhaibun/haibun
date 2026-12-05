@@ -21,7 +21,6 @@ import {
 	capabilityAllows,
 	EVERY_ACTION,
 	audienceFields,
-	audienceRefused,
 	lackedAction,
 	narrowedAudience,
 	readAction,
@@ -31,6 +30,7 @@ import {
 	type TCalled,
 } from "./actions.js";
 import { RestsOnSchema, type TActingFor, type TRestsOn } from "./authority-types.js";
+import { isRefusal } from "./util.js";
 import type { THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
 import { RefusedCall, refusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
@@ -424,7 +424,7 @@ export function writeBound(): TAccessBound {
  *  presented inside a call reaches at most as far as the call. */
 export function confinedCall(call: TCallContext | undefined, audience: string | undefined): TCallContext | { refused: string } {
 	const narrowed = narrowedAudience(call?.readScope?.audience, audience);
-	if (audienceRefused(narrowed)) return narrowed;
+	if (isRefusal(narrowed)) return narrowed;
 	const scope = call?.readScope;
 	return narrowed.audience === undefined ? { ...call } : { ...call, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), audience: narrowed.audience } };
 }

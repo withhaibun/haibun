@@ -8,7 +8,7 @@
  */
 import { DataFactory, type NamedNode, type Quad } from "n3";
 import { OUTCOME_OF_VERDICT } from "@haibun/core/lib/domains/earl.js";
-import { COMPARISON_NAMESPACE, EARL, LOG, NAMESPACE, PREDICATE_NAMESPACE, PROOF_NAMESPACE, PROOF_TERMS, RDF } from "@haibun/core/lib/domains/vocabularies.js";
+import { COMPARISON_NAMESPACE, EARL, LOG, MATH, NAMESPACE, PREDICATE_NAMESPACE, PROOF_NAMESPACE, PROOF_TERMS, RDF, XHV } from "@haibun/core/lib/domains/vocabularies.js";
 import { EXPR, type TExpr, type TStatementAst } from "@haibun/core/lib/steps/domains/statement-ast.js";
 import type { TBinding, TProofExport } from "../domains/logic.js";
 import { pattern, patternText, quadsText, ruleText, type TN3List, type TN3Part, type TN3Pattern } from "./n3.js";
@@ -34,11 +34,14 @@ export const passedAt = (path: readonly number[]): TN3Pattern => pattern(positio
 // U-DECISION: a term and a literal argument both state their text, since a term's value is read as its node opens and the part's
 // bindings state the values it read.
 /** An argument as N3: a literal or a term as its text, a nested statement as the list of its predicate and its arguments, a list of
- *  statements as the list of each, and a comparison as the list of its operator and its value. */
+ *  statements as the list of each, a comparison as the list of its operator and its value, an arithmetic term as the list of its N3
+ *  math builtin and its operands, and the value after a term as the list of the `next` link relation and the term. */
 function exprPart(expr: TExpr): TN3Part {
 	if (expr.kind === EXPR.literal || expr.kind === EXPR.term) return literal(expr.text);
 	if (expr.kind === EXPR.statement) return { list: [predicateOf(expr.statement.functor), argumentsOf(expr.statement)] };
 	if (expr.kind === EXPR.statements) return { list: expr.statements.map((one) => ({ list: [predicateOf(one.functor), argumentsOf(one)] })) };
+	if (expr.kind === EXPR.arithmetic) return { list: [namedNode(MATH[expr.operator]), exprPart(expr.left), exprPart(expr.right)] };
+	if (expr.kind === EXPR.next) return { list: [namedNode(XHV.next), exprPart(expr.value)] };
 	return { list: [namedNode(`${COMPARISON_NAMESPACE}${expr.operator}`), exprPart(expr.value)] };
 }
 

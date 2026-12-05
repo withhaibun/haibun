@@ -18,6 +18,7 @@ import { lineOfCall, mapInputToStepValues } from "../derivations/named-vars.js";
 import { validateToolInput } from "../derivations/tool-validation.js";
 import { actionNotOK } from "../../domains/util.js";
 import { DOMAIN_STATEMENT, registeredDomain } from "../../domains/domains.js";
+import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { proveClaimed, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
@@ -50,7 +51,7 @@ export const statedLines = (tool: StepTool, input: Record<string, unknown>, worl
 	Object.fromEntries(
 		Object.entries(input).map(([key, value]) =>
 			tool.paramDomainKeys.get(key) === DOMAIN_STATEMENT && typeof value !== "string"
-				? [key, registeredDomain(world.domains, DOMAIN_STATEMENT, key).schema.parse(value)]
+				? [key, lineOfStatementValue(StatementValueSchema.parse(registeredDomain(world.domains, DOMAIN_STATEMENT, key).schema.parse(value)))]
 				: [key, value],
 		),
 	);

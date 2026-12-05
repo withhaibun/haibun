@@ -18,7 +18,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import type { AStepper } from "@haibun/core/lib/astepper.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import { answeredFor } from "@haibun/core/lib/call-step.js";
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { statesObject, stepsInstructions, toolDefinition } from "@haibun/core/lib/step-discovery.js";
@@ -26,7 +26,6 @@ import { callerAt, runInCall, shownTo } from "@haibun/core/lib/domains/capabilit
 import { ACTUALITY_HEADER, actualityRefusal, refusalSaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.js";
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
-import { audienceRefused } from "@haibun/core/lib/domains/actions.js";
 import { boundaryCaller, calledStep, recordedRefusal, type TCaller } from "./dispatch-call.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
 import { refuseInvocation } from "./capability-verifier.js";
@@ -120,7 +119,7 @@ export function serveMcp(parts: TMcpParts): void {
 		// started inside a step of actuality, and a caller doesn't hold what that step held.
 		const body = c.req.method === "POST" ? await c.req.raw.clone().text() : undefined;
 		const caller = boundaryCaller(verifier, await verifier.authorityOf({ method: c.req.method, url: c.req.url, headers: c.req.header(), body }), []);
-		if (audienceRefused(caller)) return refuseInvocation(c, caller.refused);
+		if (isRefusal(caller)) return refuseInvocation(c, caller.refused);
 		// A call that states the actuality it reads is held to it, as a follower of the event stream is; one that doesn't
 		// state it is served, so a client whose configuration names its headers isn't refused after a restart.
 		const otherActuality = actualityRefusal(c.req.header(ACTUALITY_HEADER), world.runtime.actualityId);

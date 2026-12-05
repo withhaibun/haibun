@@ -7,12 +7,12 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 78900,
+				"tookMs": 79700,
 				"digest": {
 					"modules/cli/src": "1a64c05584edc2ad246a9a2127fc2022632f3d8f364a3e9170aac22d67511a66",
-					"modules/core/src": "12a6dbba73bf2948e09c4d8387180618accac6f9bc28408aaf2e0e193b321380",
+					"modules/core/src": "cc550e54d9c9a3ebcd56ee7b5aa72e153517cf5475344971a8ed58835c7209e3",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "9b80321e7c27df13fa6430e9074606fcf90ed019feae217156a0166b149c47b9",
+					"modules/logic/src": "598d3ecafc7346b2d823f6f86bd13d481d4ef70f8c8b26d17e1bc731adc574b2",
 					"modules/monitor-tui/src": "b4fcdad0e001f3ae7e709fd8be80a61144021ac25be4f5c63dfc294112a362df",
 					"modules/shu/src": "4257d90ee3b8a621791d258b1fe80807ec8ca7800a8717a1bde7e8e9436f3ca5",
 					"modules/shu/tests": "17361bd0ee7a533c08a23bcf2a2166b60ace5704d9aa4963bddbecb358fccceb",
@@ -21,14 +21,14 @@
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/web-playwright/src": "f7e8761718776e5e25c47ea5c945de436bbbe845cc02e6ea0d3521ac7a8b4d89",
 					"modules/web-playwright/waypoints": "c861437f97fdd9f9249adba4d866b7c51d9b0014b55686889c2764869f19fc1b",
-					"modules/web-server-hono/src": "e26dcffa1a9752aa9050a6f9a0986e57952458ecede11cbcbbf6476e1b8eb444"
+					"modules/web-server-hono/src": "77fe58f89490162761673f1df0699e7acdc38bf4e143a3aa5700b3903d320514"
 				}
 			},
 			"features": {
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 3600,
+					"tookMs": 3700,
 					"digest": {
 						"source": "fda1a75191a647e7a7b97d54b092919ad96ec782"
 					},
@@ -42,7 +42,7 @@
 				"/features/federate.feature.ts": {
 					"text": "Federated graph reads from a sibling instance",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 1000,
 					"digest": {
 						"source": "184e53fb0ceed046dd83dc1b32c757ebdd59a3df"
 					},
@@ -70,11 +70,11 @@
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 67900,
+					"tookMs": 68600,
 					"digest": {
 						"source": "236b742b0da3a645a55c1331f965d68c3a56577b"
 					},
-					"steps": 2124,
+					"steps": 2126,
 					"used": {
 						"Principal": "",
 						"Class": "",
@@ -83,11 +83,11 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796464663432-4.0.-1.104-default-application-json",
-						"Body:body-1796464663432-4.0.-1.104-result-text-plain",
-						"Body:body-1796464663432-4.0.-1.46-default-application-json",
-						"Body:body-1796464663432-4.0.-1.49-default-application-json",
-						"Body:body-1796464663432-4.0.-1.49-result-text-plain"
+						"Body:body-1796475115784-4.0.-1.104-default-application-json",
+						"Body:body-1796475115784-4.0.-1.104-result-text-plain",
+						"Body:body-1796475115784-4.0.-1.46-default-application-json",
+						"Body:body-1796475115784-4.0.-1.49-default-application-json",
+						"Body:body-1796475115784-4.0.-1.49-result-text-plain"
 					],
 					"recorded": false
 				},
@@ -114,7 +114,7 @@
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 1700,
+					"tookMs": 1600,
 					"digest": {
 						"source": "843239a9f7cc5a7e55b5ce11b4b5c581299fb771"
 					},

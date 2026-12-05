@@ -26,8 +26,8 @@ export const features: TKirejiExport = {
 		wayfareHeading("Do work"),
 		showVar({ what: "effort" }),
 		`whenever not that variable ${effort} exists, set ${effort} as number to 0`,
-		`increment ${effort}`,
-		`increment ${phase}`,
+		`set ${effort} to ${effort} + 1`,
+		`set ${phase} to the value after ${phase}`,
 		`waypoint Do work`,
 	],
 };

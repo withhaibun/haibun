@@ -98,7 +98,7 @@ set {name}/popular as client status to "negotiating"
 waypoint Engaged {name} with variable {name}/signed exists
 
 ${FEATURE_HEADING.wayfare}: Foster a client
-increment {name}/{concern}
+set {name}/{concern} to the value after {name}/{concern}
 waypoint {name} is past negotiating on {concern} with variable {name}/{concern} is more than "negotiating"
 
 Scenario: Dynamic domains

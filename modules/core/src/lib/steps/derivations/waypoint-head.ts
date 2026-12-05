@@ -1,8 +1,8 @@
 /**
- * A waypoint call's statement and the line it renders as. A caller over a transport states a
- * waypoint call as the head and its values. The instance builds the call's statement, with each value a literal, and renders the
- * statement as the waypoint's line, so a value never writes a line's syntax: a value holding a control character is refused, and the
- * rendered line must parse back as the same statement.
+ * A waypoint call's statement and the line it renders as. A caller over a transport states a waypoint call as the head and its values.
+ * The instance builds the call's statement, with each value a literal, which dispatch reads, and renders the statement as the waypoint's
+ * line, which the call's record holds. A value holding a control character is refused, and the rendered line must parse back as the same
+ * statement, so the record's line states the call that ran.
  * U-DECISION: a line quotes and reads a quoted term as every line does, which lines that quote JSON rely on, so a value whose escapes or
  * quotes read back as other values, such as one that states the head's own words between quotes, is refused rather than misread.
  */
@@ -10,15 +10,13 @@ import type { TRegisteredDomain } from "../../domains/resources.js";
 import { phraseParts } from "../domains/phrase.js";
 import { EXPR, type TStatementAst } from "../domains/statement-ast.js";
 import { waypointPattern } from "../domains/waypoint-pattern.js";
+import type { TWaypointCallStatement } from "../domains/statement-value.js";
 import { phraseMatch } from "./named-vars.js";
 import { itemAt } from "../../domains/item-at.js";
 import { astOfValues, astToLine, sameExpr, sameStatement } from "./statement-ast.js";
 
 /** A control character, which a line's value doesn't hold: a line ends at a newline, and the others aren't text a reader sees. */
 const CONTROL = /\p{Cc}/u;
-
-/** A waypoint call's statement and the line it renders as. */
-export type TWaypointCallStatement = { statement: TStatementAst; line: string };
 
 /** A waypoint's arguments are values, which don't nest a statement. */
 const unnested = (line: string): TStatementAst => {

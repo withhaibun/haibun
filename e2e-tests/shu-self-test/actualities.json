@@ -74,12 +74,12 @@
 			"actuality": {
 				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
 				"status": "passed",
-				"tookMs": 39600,
+				"tookMs": 42000,
 				"digest": {
 					"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
-					"modules/core/src": "d06eea844530350152c5a1f54bda5c315aaf555dafb03ead3030e37fc5298ce6",
+					"modules/core/src": "7de69ab6b539b9d84af9cc2338d6cb33071505b972dcb603b3565de7c682182c",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "9b80321e7c27df13fa6430e9074606fcf90ed019feae217156a0166b149c47b9",
+					"modules/logic/src": "598d3ecafc7346b2d823f6f86bd13d481d4ef70f8c8b26d17e1bc731adc574b2",
 					"modules/monitor-tui/src": "b4fcdad0e001f3ae7e709fd8be80a61144021ac25be4f5c63dfc294112a362df",
 					"modules/shu/src": "4257d90ee3b8a621791d258b1fe80807ec8ca7800a8717a1bde7e8e9436f3ca5",
 					"modules/shu/waypoints": "9df2822fb94dad1472c60768e41214e810dd6838fbed5b7f70b25d043e32263e",
@@ -87,14 +87,14 @@
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/web-playwright/src": "f7e8761718776e5e25c47ea5c945de436bbbe845cc02e6ea0d3521ac7a8b4d89",
 					"modules/web-playwright/waypoints": "c861437f97fdd9f9249adba4d866b7c51d9b0014b55686889c2764869f19fc1b",
-					"modules/web-server-hono/src": "e26dcffa1a9752aa9050a6f9a0986e57952458ecede11cbcbbf6476e1b8eb444"
+					"modules/web-server-hono/src": "77fe58f89490162761673f1df0699e7acdc38bf4e143a3aa5700b3903d320514"
 				}
 			},
 			"features": {
 				"/features/shu-self-test.feature.ts": {
 					"text": "Shu SPA Self-Test",
 					"status": "passed",
-					"tookMs": 38600,
+					"tookMs": 41000,
 					"digest": {
 						"source": "b0a93cd5dd878c268b8e9c06822dd54389728a2e"
 					},
@@ -110,26 +110,26 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796464596250-1.0.-1.417-default-application-json",
-						"Body:body-1796464596250-1.0.-1.417-result-text-plain",
-						"Body:body-1796464596250-1.0.-1.508-default-application-json",
-						"Body:body-1796464596250-1.0.-1.508.1-default-application-json",
-						"Body:body-1796464596250-1.0.-1.508.1.1-default-application-json",
-						"Body:body-1796464596250-1.0.-1.508.1.2-default-application-json",
-						"Body:body-1796464596250-1.0.-1.508.1.3-default-application-json",
-						"Body:body-1796464596250-1.0.-1.529-default-application-json",
-						"Body:body-1796464596250-1.0.-1.529-result-text-plain",
-						"Body:body-1796464596250-1.0.-1.659-default-application-json",
-						"Body:body-1796464596250-1.0.-1.659-result-text-plain",
-						"Body:body-ni:///sha-256;DTCfM0ciCfEaHy0rwcx19PopDlF3BX5re1rXu28ico0-default-text-markdown",
-						"Body:body-ni:///sha-256;bLwLBSY87mQSFyVLfaNwYcKKwlgG-5UIMMpUBRThYtE-default-text-markdown",
-						"Body:body-ni:///sha-256;jN3yLCC8C74I5tKHwMHNyQvzn7Nx0yKHIVmhbkPOjYU-default-text-markdown",
-						"Body:body-ni:///sha-256;p6DHX74X7HKdddklbGY99LzTYM7831As_ml0qQv_Prc-default-text-markdown",
+						"Body:body-1796475044717-1.0.-1.323-default-application-json",
+						"Body:body-1796475044717-1.0.-1.323-result-text-plain",
+						"Body:body-1796475044717-1.0.-1.349-default-application-json",
+						"Body:body-1796475044717-1.0.-1.349.1-default-application-json",
+						"Body:body-1796475044717-1.0.-1.349.1.1-default-application-json",
+						"Body:body-1796475044717-1.0.-1.349.1.2-default-application-json",
+						"Body:body-1796475044717-1.0.-1.349.1.3-default-application-json",
+						"Body:body-1796475044717-1.0.-1.357-default-application-json",
+						"Body:body-1796475044717-1.0.-1.357-result-text-plain",
+						"Body:body-1796475044717-1.0.-1.397-default-application-json",
+						"Body:body-1796475044717-1.0.-1.397-result-text-plain",
+						"Body:body-ni:///sha-256;D81xpD2rwIctc3n38wlFeYa4g5me5NzcALogZHOgOiY-default-text-markdown",
+						"Body:body-ni:///sha-256;H1vDElcilQFmqs-gO-Vg5csZ4-VSESIebD71MkferO0-default-text-markdown",
+						"Body:body-ni:///sha-256;R1Z_h3IPZuEbcF_ju5Q31tmdqLqus_V7pVQ4R9IqWfQ-default-text-markdown",
+						"Body:body-ni:///sha-256;mHyGz4u-H0mWv9y-F-2rFwcZ1Lr_TK03YL78flo2S1w-default-text-markdown",
 						"Note",
-						"Note:ni:///sha-256;DTCfM0ciCfEaHy0rwcx19PopDlF3BX5re1rXu28ico0",
-						"Note:ni:///sha-256;bLwLBSY87mQSFyVLfaNwYcKKwlgG-5UIMMpUBRThYtE",
-						"Note:ni:///sha-256;jN3yLCC8C74I5tKHwMHNyQvzn7Nx0yKHIVmhbkPOjYU",
-						"Note:ni:///sha-256;p6DHX74X7HKdddklbGY99LzTYM7831As_ml0qQv_Prc"
+						"Note:ni:///sha-256;D81xpD2rwIctc3n38wlFeYa4g5me5NzcALogZHOgOiY",
+						"Note:ni:///sha-256;H1vDElcilQFmqs-gO-Vg5csZ4-VSESIebD71MkferO0",
+						"Note:ni:///sha-256;R1Z_h3IPZuEbcF_ju5Q31tmdqLqus_V7pVQ4R9IqWfQ",
+						"Note:ni:///sha-256;mHyGz4u-H0mWv9y-F-2rFwcZ1Lr_TK03YL78flo2S1w"
 					],
 					"recorded": false
 				},

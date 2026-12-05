@@ -4,14 +4,14 @@ import { fromJsonText } from "../lib/domains/json-text.js";
 import { persistPrincipalIndividual } from "../lib/domains/principal-individual.js";
 import { proverOf, type TWorld } from "../lib/actuality/domains/world.js";
 import { AStepper, READING, type IHasCycles, type IStepperCycles, type TStepContext, type TEndFeature, declareSteps } from "../lib/steps/domains/stepper.js";
-import { actionNotOK, actionOKWithProducts } from "../lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts, isRefusal } from "../lib/domains/util.js";
 import { counted, CountedFields } from "../lib/domains/hypermedia.js";
 import { SessionAuthority } from "../lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, type IAuthority } from "../lib/domains/authority-types.js";
 import { DOMAIN_ACTIONS, DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
 import { actingFor, confinedCall, inCall, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
-import { AUTHORITY_CAPABILITIES, audienceRefused, delegatedActions, permissionOf, readAction, witnessOf } from "../lib/domains/actions.js";
+import { AUTHORITY_CAPABILITIES, delegatedActions, permissionOf, readAction, witnessOf } from "../lib/domains/actions.js";
 import { activeSitePrincipal, SITE_DID_PREFIX } from "../lib/domains/host-id.js";
 import { Access, PRINCIPAL_LABEL } from "../lib/domains/resources.js";
 import { principalDomainDefinition } from "../lib/domains/resource-domains.js";
@@ -206,7 +206,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		const principal = verified.principal ?? capability.controller;
 		// A capability over one audience confines the statements' reads to that audience. The enclosing call's audience also applies.
 		const confined = confinedCall(inCall(), verified.audience);
-		if (audienceRefused(confined)) return { refused: `holding capability: ${confined.refused}` };
+		if (isRefusal(confined)) return { refused: `holding capability: ${confined.refused}` };
 		return <T>(run: () => Promise<T>) =>
 			runInCall({ ...confined, capabilityAction: allowed, held: allowed, outside: true, principal, restsOn: verified.restsOn, step: undefined }, run);
 	}

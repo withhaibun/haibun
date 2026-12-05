@@ -19,6 +19,8 @@ import { itemAt } from "../../domains/item-at.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
 import { heldPerEntries, heldPerSteps } from "../../steps/derivations/held-per-entries.js";
 import { declaredSteps } from "../../steps/derivations/predicate-registry.js";
+import { quotedValuesOf } from "../../steps/derivations/statement-ast.js";
+import type { TWaypointCallStatement } from "../../steps/domains/statement-value.js";
 import { expandLine } from "../../domains/features.js";
 
 /** Matches a line written as a sentence. A sentence starts with a capital letter and ends with `.`, `!`, `?`, `:` or `;`. */
@@ -421,18 +423,41 @@ export function findFeatureStepsFromStatement(statement: string, steppers: AStep
 	return featureSteps;
 }
 
-/** The feature step a line resolves to at `seqPath`, or, where it doesn't resolve to one step, a Resolver error step. The registry
- *  doesn't hold that step, and its action returns the resolution's error. */
+/** The feature step a line resolves to at `seqPath`, or, where it doesn't resolve to one step, a Resolver error step. */
 export function featureStepOfLine(resolver: Resolver, line: string, source: TFeatureStep["source"], seqPath: number[]): TFeatureStep {
 	try {
 		return { source, in: line, seqPath, action: resolver.findSingleStepAction(line) };
 	} catch (e) {
-		const why = errorDetail(e);
-		return {
-			source,
-			in: line,
-			seqPath,
-			action: { ...UNRESOLVED_STEP, step: { description: why, action: async () => actionNotOK(`"${line}" doesn't resolve to a step: ${why}`) } },
-		};
+		return unresolvedStep(line, source, seqPath, errorDetail(e));
 	}
+}
+
+/** The Resolver error step of a line that doesn't resolve to one step. The registry doesn't hold that step, and its action returns
+ *  the resolution's error. */
+function unresolvedStep(line: string, source: TFeatureStep["source"], seqPath: number[], why: string): TFeatureStep {
+	return { source, in: line, seqPath, action: { ...UNRESOLVED_STEP, step: { description: why, action: async () => actionNotOK(`"${line}" doesn't resolve to a step: ${why}`) } } };
+}
+
+// U-DECISION: a call names its waypoint by the head the waypoint states, as an offer and the affordances state it, so a statement reaches
+// the rule whose head is its functor, and a head that one rule in scope doesn't state is refused.
+/** The feature step a waypoint call's statement dispatches to at `seqPath`: the step that holds the rule whose head is the statement's
+ *  functor, with each placeholder given the statement's argument, so a call's values don't pass through a parse of its line. The
+ *  call's line is the step's line. A statement whose functor isn't the head of one rule in scope is a Resolver error step. */
+export function featureStepOfStatement({ statement, line }: TWaypointCallStatement, steppers: AStepper[], base: string | undefined, seqPath: number[]): TFeatureStep {
+	const source = { path: base === undefined ? WITHOUT_SOURCE : base };
+	const applying = declaredSteps(steppers).flatMap(({ stepperName, actionName, step }) =>
+		step.rules === undefined || step.reading === undefined
+			? []
+			: step.rules().flatMap((rule) => (rule.head === statement.functor ? [{ stepperName, actionName, step, rule }] : [])),
+	);
+	const [one] = applying;
+	if (one === undefined || applying.length > 1)
+		return unresolvedStep(line, source, seqPath, `${applying.length} waypoints in scope state the head "${statement.functor}"; state a call of one waypoint's head`);
+	const { stepperName, actionName, step, rule } = one;
+	return {
+		source,
+		in: line,
+		seqPath,
+		action: { stepperName, actionName, step: { ...step, rule }, stepValuesMap: quotedValuesOf(statement, rule.pattern), options: [...statement.options] },
+	};
 }

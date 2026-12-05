@@ -189,9 +189,6 @@ export const widenedInAudience = (label: string, id: string, level: AccessLevel)
 export const heldOutsideAudience = (label: string, id: string, audience: string): string =>
 	`a private record outside ${audience} holds an edge to ${label} "${id}". A call confined to an audience removes a record only where each record that holds an edge to it is in that audience. Make the call without the audience`;
 
-/** Whether `narrowed` is a refusal. */
-export const audienceRefused = <T extends object>(narrowed: T | { refused: string }): narrowed is { refused: string } => "refused" in narrowed;
-
 /** Returns the one audience that `audiences` state, such as a call's path, capability and envelope, as fields of a read scope. Returns
  *  a refusal when they state two. A call reads the private records of one audience at most. */
 export function narrowedAudience(...audiences: ReadonlyArray<string | undefined>): TNarrowedAudience {

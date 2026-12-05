@@ -98,6 +98,11 @@ export const DOMAIN_STEP_METHOD = "step-method";
 export const DOMAIN_LINK_REL = "link-rel";
 /** A value a variable holds or is given, of whatever domain the variable's is, which that domain reads. */
 export const DOMAIN_VARIABLE_VALUE = "variable-value";
+/** A value a variable is set to, as a variable-value is, or a value term that computes it from variables: `x + n`, `x - n` or
+ *  `the value after x`. */
+export const DOMAIN_VALUE_TERM = "value-term";
+/** The domains whose parameter a step receives as the resolved TStepValue, since the step reads the value's domain. */
+export const STEP_VALUE_DOMAINS: readonly string[] = [DOMAIN_VARIABLE_VALUE, DOMAIN_VALUE_TERM];
 /** Text whose `#{name}` places a composition fills from variables, as the line writes it. */
 export const DOMAIN_TEMPLATE = "template";
 /** A declared type's hypermedia declaration, as the line writes it: its JSON-LD @context, or prose naming its fields. */
@@ -161,6 +166,7 @@ export interface DomainTypes {
 	[DOMAIN_JSON_OBJECT]: z.output<typeof JsonObjectTextSchema>;
 	[DOMAIN_STATEMENT]: TFeatureStep[];
 	[DOMAIN_VARIABLE_VALUE]: TStepValue;
+	[DOMAIN_VALUE_TERM]: TStepValue;
 }
 
 /** The domains a domain key names: itself, or each part of a union. */

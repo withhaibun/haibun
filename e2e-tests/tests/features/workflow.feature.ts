@@ -13,7 +13,7 @@ const { feature, scenario } = withAction(new Haibun());
 export const features: TKirejiExport = {
 	workflow: [
 		feature({ feature: "Workflow" }),
-		`This feature uses ordered domains, waypoints (proofs) and wayfares. The background Do work wayfare increments an effort counter and advances the release phase by one value. An ensure statement attempts the proof first and runs the wayfare only when the proof fails.`,
+		`This feature uses ordered domains, waypoints (proofs) and wayfares. The background Do work wayfare adds one to an effort counter and sets the release phase to the value after it. An ensure statement attempts the proof first and runs the wayfare only when the proof fails.`,
 
 		`ordered set of ${Release_domain} is ["concept" "plan" "dev" "prod"]`,
 		setAs({ what: "phase", domain: Release_domain, value: '"concept"' }),
@@ -22,7 +22,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Promote to dev using Do work" }),
 
 		ensure({ outcome: `${Release_at} "dev"` }),
-		"Promoting from concept to plan to dev increments the effort twice.",
+		"Promoting from concept to plan to dev adds one to the effort twice.",
 		is({ what: effort, value: '"2"' }),
 
 		`Ensuring an earlier phase doesn't add effort.`,
@@ -34,7 +34,7 @@ export const features: TKirejiExport = {
 		"Reach 'prod' by ensuring release is at prod.",
 		scenario({ scenario: "Promote to prod using Do work" }),
 		ensure({ outcome: `${Release_at} "prod"` }),
-		"Promoting to prod increments the effort to 3.",
+		"Promoting to prod adds one to the effort, which is then 3.",
 		is({ what: effort, value: '"3"' }),
 
 		scenario({ scenario: "Check final phase variable" }),

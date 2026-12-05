@@ -1,12 +1,13 @@
 /**
  * The engine's readings conform to N3: a proof exports as typed N3, each part an EARL assertion of its node's statement, each
  * call's result with its outcome and each node as the rules of its reading, and EYE derives from the export exactly the nodes the
- * engine proved passed, beside the calls the export states passed. A part states the bindings it was proved under.
+ * engine proved passed, beside the calls the export states passed. A part states the bindings it was proved under, and a statement's
+ * value term states its N3 math builtin or the `next` link relation.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { EFFECT } from "../domains/logic.js";
-import { EARL, NAMESPACE, PROOF_NAMESPACE, PROOF_TERMS, RDF } from "@haibun/core/lib/domains/vocabularies.js";
+import { EARL, MATH, NAMESPACE, PROOF_NAMESPACE, PROOF_TERMS, RDF, XHV } from "@haibun/core/lib/domains/vocabularies.js";
 import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { EXPR, type TStatementAst } from "@haibun/core/lib/steps/domains/statement-ast.js";
 import { passedAt, proofN3 } from "../derivations/proof-n3.js";
@@ -111,5 +112,20 @@ describe("the engine's readings in N3", () => {
 			"who",
 			"Alice",
 		]);
+	});
+
+	it("states a value term as the list of its N3 math builtin or the next link relation and its operands", () => {
+		const phase = { kind: EXPR.term, text: "phase" } as const;
+		const statement: TStatementAst = {
+			functor: "Test-stepn1",
+			args: [
+				{ name: "sum", expr: { kind: EXPR.arithmetic, operator: "sum", left: { kind: EXPR.term, text: "bound" }, right: { kind: EXPR.literal, text: "2" } } },
+				{ name: "after", expr: { kind: EXPR.next, value: phase } },
+			],
+			options: [],
+		};
+		const n3 = proofN3({ parts: [{ path: [1], node: "n1", verdict: VERDICT.proved, bindings: [] }], rules: [] }, new Map([["n1", statement]]));
+		const firsts = quadsOf(n3).flatMap(({ predicate, object }) => (predicate.value === RDF.first ? [object.value] : []));
+		expect(firsts).toEqual(expect.arrayContaining([MATH.sum, XHV.next, "bound", "2", "phase"]));
 	});
 });
