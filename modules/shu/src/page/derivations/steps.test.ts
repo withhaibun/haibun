@@ -94,12 +94,17 @@ const WAYPOINT_LINKS = {
 	like: { method: WAYPOINT_ENSURE_METHOD, params: outcome("like {label} {id}", { label: PERMIT, id: "permit-1" }), waypointFills: {}, invoke: "direct" as const },
 	tag: { method: WAYPOINT_ENSURE_METHOD, params: outcome("tag {label} {id} as {concept}", { label: PERMIT, id: "permit-1" }), waypointFills: { input: "concept" } },
 	recallTag: { method: WAYPOINT_ENSURE_METHOD, params: outcome("recall tagging {id} at {at}", {}), waypointFills: { input: "id", pressedAt: "at" } },
+	tagPassage: {
+		method: WAYPOINT_ENSURE_METHOD,
+		params: outcome("tag passage {exact} of {label} {id} as {concept}", { label: PERMIT, id: "permit-1" }),
+		waypointFills: { input: "concept", selection: "exact" },
+	},
 };
 const ENSURE = { paramDomains: { outcome: "statement" } };
 const PRESSED = new Date("2026-12-04T10:00:00.000Z");
 
 describe("a record's links to waypoints", () => {
-	it("each follow ensure, named by the waypoint's verb, with the waypoint's open placeholder as its one input", () => {
+	it("each follow ensure, named by the waypoint's verb, with the waypoint's open placeholder as its one input, apart from a passage's, which a reader selects in the text", () => {
 		const steps = recordSteps(list, PERMIT, "permit-1", WAYPOINT_LINKS).filter(({ rel }) => rel !== undefined);
 		expect(steps.map((s) => [s.rel, s.method, s.verb, s.unboundCount, s.invoke])).toEqual([
 			["like", WAYPOINT_ENSURE_METHOD, "like", 0, "direct"],
@@ -118,6 +123,9 @@ describe("a record's links to waypoints", () => {
 			outcome("recall tagging {id} at {at}", { id: "tagging-3", at: PRESSED.toISOString() }),
 		);
 		expect(pressedParams(WAYPOINT_LINKS.like, {}, PRESSED, "a like")).toEqual(WAYPOINT_LINKS.like.params);
+		expect(filledCall(ENSURE, WAYPOINT_LINKS.tagPassage, "urgent", PRESSED, "a passage's tag", "the passage")).toEqual(
+			outcome("tag passage {exact} of {label} {id} as {concept}", { label: PERMIT, id: "permit-1", concept: "urgent", exact: "the passage" }),
+		);
 		const renew = { paramDomains: { permit: "permit-ref", date: "date" } };
 		expect(filledCall(renew, { params: { permit: { id: "permit-1" } } }, "2027-01-01", PRESSED, "a renewal")).toEqual({ permit: { id: "permit-1" }, date: "2027-01-01" });
 	});
@@ -127,6 +135,8 @@ describe("a record's links to waypoints", () => {
 		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, undefined, PRESSED, "a tag")).toThrow("a tag leaves 1 inputs open where a press fills 0");
 		expect(() => oneOpenInput(ENSURE, WAYPOINT_LINKS.like, "a like")).toThrow("leaves 0 inputs open where one is filled in place");
 		expect(() => pressedParams({ params: {}, waypointFills: {} }, {}, PRESSED, "a like")).toThrow(`doesn't state the call under ${WAYPOINT_OUTCOME_PARAM}`);
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tagPassage, "urgent", PRESSED, "a passage's tag")).toThrow("takes a selected passage, and the press doesn't state one");
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, "urgent", PRESSED, "a tag", "a passage")).toThrow("doesn't take a selected passage, and the press states one");
 	});
 });
 

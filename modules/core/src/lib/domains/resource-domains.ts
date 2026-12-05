@@ -233,40 +233,56 @@ export const sceneDomainDefinition: TDomainDefinition = declareDomain({
 	},
 });
 
+/** The passage of a record an annotation quotes, and the Body its writer showed, where it showed one. */
+const AnnotatedPassageSchema = z.object({
+	label: z.string().describe("The persisted type of the annotated individual."),
+	id: z.string().describe("The annotated individual's id."),
+	exact: z.string(),
+	prefix: z.string().optional(),
+	suffix: z.string().optional(),
+	quoted: z
+		.object({ id: z.string(), digest: z.string() })
+		.optional()
+		.describe(
+			"The Body the writer showed, with its digest as it showed it, which the store compares with the Body it holds. A note written by reference reads the Body the store holds.",
+		),
+});
+
+/** A note on a passage: its text, the period it describes, the passages it cross-references and the audience that reads it. */
+const PassageNoteSchema = AnnotatedPassageSchema.extend({
+	text: z.string().describe("The note's body."),
+	at: z
+		.string()
+		.optional()
+		.describe(
+			"The start (ISO) of the period the note describes, such as a milestone's week. It is stored as startedAtTime, so time-placed views place the note there. The record's own generatedAtTime holds the write time.",
+		),
+	until: z
+		.string()
+		.optional()
+		.describe("The end (ISO) of the period the note describes, stored as endedAtTime. Time-placed views read a note with `at` and `until` as an interval."),
+	links: z.array(QuoteAnchorSchema).optional().describe("Further passages in the same document that this note cross-references. Each renders as a followable link."),
+	audience: z
+		.string()
+		.optional()
+		.describe(
+			"The audience, such as a group, the note is posted in: the one the annotated record is posted in, so the note reaches that audience's readers as a reply in it. A note that doesn't state one stays with its author.",
+		),
+});
+
+/** A tag of a passage: the concept that tags it, which the store holds. */
+export const PassageTaggingSchema = AnnotatedPassageSchema.extend({
+	concept: z.string().min(1).describe("The id of the Concept that tags the passage, which the store holds."),
+}).strict();
+export type TPassageTagging = z.infer<typeof PassageTaggingSchema>;
+
+// U-DECISION: a passage tagging is the annotate act's value with a concept in place of a note's text, since a W3C Web Annotation's body is a
+// note's text, or a concept where the annotation is motivated by tagging. The anchor of a passage states the digest of the Body that quotes
+// it, which a waypoint's lines don't compute, so the one act that anchors a passage writes both.
 const AnnotationNoteSchema = z
-	.object({
-		label: z.string().describe("The persisted type of the annotated individual."),
-		id: z.string().describe("The annotated individual's id."),
-		exact: z.string(),
-		prefix: z.string().optional(),
-		suffix: z.string().optional(),
-		text: z.string().describe("The note's body."),
-		at: z
-			.string()
-			.optional()
-			.describe(
-				"The start (ISO) of the period the note describes, such as a milestone's week. It is stored as startedAtTime, so time-placed views place the note there. The record's own generatedAtTime holds the write time.",
-			),
-		until: z
-			.string()
-			.optional()
-			.describe("The end (ISO) of the period the note describes, stored as endedAtTime. Time-placed views read a note with `at` and `until` as an interval."),
-		links: z.array(QuoteAnchorSchema).optional().describe("Further passages in the same document that this note cross-references. Each renders as a followable link."),
-		audience: z
-			.string()
-			.optional()
-			.describe(
-				"The audience, such as a group, the note is posted in: the one the annotated record is posted in, so the note reaches that audience's readers as a reply in it. A note that doesn't state one stays with its author.",
-			),
-		quoted: z
-			.object({ id: z.string(), digest: z.string() })
-			.optional()
-			.describe(
-				"The Body the writer showed, with its digest as it showed it, which the store compares with the Body it holds. A note written by reference reads the Body the store holds.",
-			),
-	})
+	.union([PassageNoteSchema, PassageTaggingSchema])
 	.describe(
-		"The full shape of one W3C Web Annotation: the anchored passage, the note, its time and any cross-referenced passages. Each prose annotate form binds a part of this shape, and this composite carries all of it.",
+		"The full shape of one W3C Web Annotation: the anchored passage, and a note with its time and any cross-referenced passages, or a concept that tags the passage. Each prose annotate form binds a part of this shape, and this composite carries all of it.",
 	);
 type TAnnotationNote = z.infer<typeof AnnotationNoteSchema>;
 declare module "./domains.js" {
@@ -277,5 +293,5 @@ declare module "./domains.js" {
 export const annotationNoteDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [ANNOTATION_NOTE_DOMAIN],
 	schema: fromJsonText(AnnotationNoteSchema),
-	description: "A complete annotation act as one value: passage, note, time, and cross-reference links.",
+	description: "A complete annotation act as one value: the passage, and a note with its time and cross-reference links, or a concept that tags the passage.",
 });

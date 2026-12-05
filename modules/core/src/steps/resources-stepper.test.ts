@@ -4,7 +4,18 @@ import Haibun from "./haibun-stepper.js";
 import { getDefaultWorld, getTestWorldWithOptions, testWithWorld } from "../lib/test/lib.js";
 import { inTestStep } from "../lib/test/declared-types.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
-import { Access, AnnotationListSchema, BODY_LABEL, LinkRelations, NOTE_LABEL, READING_LABEL, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "../lib/domains/resources.js";
+import {
+	Access,
+	AnnotationListSchema,
+	BODY_LABEL,
+	CONCEPT_LABEL,
+	LinkRelations,
+	NOTE_LABEL,
+	READING_LABEL,
+	SEQ_PATH_LABEL,
+	SPECIFIC_RESOURCE_LABEL,
+	TAGGING_LABEL,
+} from "../lib/domains/resources.js";
 import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 import { setPrincipal } from "../lib/pipelines/principal.js";
 import { type TWorld } from "../lib/actuality/domains/world.js";
@@ -134,6 +145,31 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 			{ type: NOTE_LABEL, rel: LinkRelations.TARGET.rel, total: 3 },
 			{ type: NOTE_LABEL, rel: LinkRelations.LINKS_TO.rel, total: 1 },
 		]);
+	});
+
+	it("tags a passage with a concept at the record's level, attributed to the caller, and reads the tagging back with the passage it quotes", async () => {
+		const world = await worldHoldingPassage();
+		setPrincipal(world, "did:site:0");
+		await world.shared.getStore().merge({ "@type": CONCEPT_LABEL, id: "craft", prefLabel: "craft", accessLevel: Access.public });
+		const tagging = JSON.stringify({ label: BODY_LABEL, id: "practice", exact: "Boatbuilding", concept: "craft" });
+		const held = `at least 1, whose "type" is "${TAGGING_LABEL}", whose "exact" is "Boatbuilding", whose "record.hasBody" is "craft", whose "record.attributedTo" is the caller`;
+		const feature = [`annotate note ${tagging}`, `annotate note ${tagging}`, `${held}, get annotations for ${BODY_LABEL} "practice"`];
+		const ran = await testWithWorld(world, feature.join("\n"), [Haibun, ResourcesStepper, LogicStepper]);
+		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
+		const [written, again] = itemAt(ran.featureResults, 0).stepResults.map(({ products }) => products);
+		expect(written).toMatchObject({ taggingId: expect.any(String), specificResourceId: expect.any(String) });
+		expect(again?.taggingId, "a reader tags a passage with a concept once").toBe(written?.taggingId);
+		const read = AnnotationListSchema.parse(itemAt(ran.featureResults, 0).stepResults.at(-1)?.products);
+		expect(read.annotations.map(({ type, rel, record }) => ({ type, rel, level: record.accessLevel }))).toEqual([
+			{ type: TAGGING_LABEL, rel: LinkRelations.TARGET.rel, level: Access.public },
+		]);
+	});
+
+	it("refuses a tag of a passage of a record the store doesn't hold", async () => {
+		const world = await worldHoldingPassage();
+		const tagging = JSON.stringify({ label: BODY_LABEL, id: "elsewhere", exact: "Boatbuilding", concept: "craft" });
+		const ran = await testWithWorld(world, `annotate note ${tagging}`, [Haibun, ResourcesStepper, LogicStepper]);
+		expect(ran.failure?.error.message).toMatch(`the tag of a passage of ${BODY_LABEL} "elsewhere" names a record the store doesn't hold`);
 	});
 
 	it("reads each record that links to a passage by a relation its type declares, a step's citation beside a note, with each kind", async () => {

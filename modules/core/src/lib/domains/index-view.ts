@@ -101,22 +101,30 @@ const FixedValuesSchema = z.record(z.string(), z.string()).readonly().optional()
 /** The placeholders of a waypoint's head that take the record's type and its id, where the head names the record that offers the call. */
 const WaypointRecordSchema = z.object({ label: z.string().min(1).optional(), id: z.string().min(1).optional() }).strict();
 
+/** The placeholders of a waypoint's call that the record, the press and a reader's selection fill. */
+type TFilledPlaceholders = { record?: { label?: string; id?: string }; pressedAt?: string; selection?: string };
+
+/** Returns the placeholders of a waypoint's call that the record, the press and a reader's selection fill. */
+const filledPlaceholders = (call: TFilledPlaceholders): string[] =>
+	[call.record?.label, call.record?.id, call.pressedAt, call.selection].filter((name): name is string => name !== undefined);
+
 /** Returns why a waypoint's call is refused: it names a placeholder its head doesn't, names one placeholder twice, or leaves more than
  *  one placeholder open, where a page fills one input. */
-function waypointOfferRefusals(call: { waypoint: string; record?: { label?: string; id?: string }; pressedAt?: string }): string[] {
+function waypointOfferRefusals(call: TFilledPlaceholders & { waypoint: string }): string[] {
 	const slots = waypointPlaceholders(call.waypoint);
-	const named = [call.record?.label, call.record?.id, call.pressedAt].filter((name): name is string => name !== undefined);
+	const named = filledPlaceholders(call);
 	const unheld = named.filter((name) => !slots.includes(name));
 	const open = slots.filter((name) => !named.includes(name));
 	return [
 		...(unheld.length > 0 ? [`the waypoint "${call.waypoint}" doesn't name ${unheld.join(", ")}; name its placeholders ${slots.join(", ")}`] : []),
-		...(new Set(named).size < named.length ? [`the call of "${call.waypoint}" names one placeholder for two of the record, its id and the press's time`] : []),
-		...(open.length > 1 ? [`the call of "${call.waypoint}" leaves ${open.join(", ")} open, where a page fills one input; name the others in record or pressedAt`] : []),
+		...(new Set(named).size < named.length ? [`the call of "${call.waypoint}" names one placeholder for two of the record, its id, the press's time and the selection`] : []),
+		...(open.length > 1 ? [`the call of "${call.waypoint}" leaves ${open.join(", ")} open, where a page fills one input; name the others in record, pressedAt or selection`] : []),
 	];
 }
 
-/** A call of a library waypoint (`WAYPOINT_ENSURE_METHOD`): its head, the head's placeholders that take the record, and the placeholder
- *  that takes the time of the press. The head's one other placeholder, where it names one, is the call's open input. */
+/** A call of a library waypoint (`WAYPOINT_ENSURE_METHOD`): its head, the head's placeholders that take the record, the placeholder
+ *  that takes the time of the press, and the placeholder that takes a passage a reader selects. The head's one other placeholder, where
+ *  it names one, is the call's open input. */
 // U-DECISION: a waypoint's call names the head's placeholders that take the record, rather than reading `{label}` and `{id}` by their
 // names, since the recall's `{id}` names the caller's tagging, which the count's undo fills.
 const WaypointOfferSchema = z
@@ -124,6 +132,8 @@ const WaypointOfferSchema = z
 		waypoint: z.string().min(1),
 		record: WaypointRecordSchema.optional(),
 		pressedAt: z.string().min(1).optional(),
+		/** The placeholder that takes the passage a reader selects in the record's text, where the call annotates a passage of it. */
+		selection: z.string().min(1).optional(),
 		summary: z.string(),
 		changedBy: ChangedBySchema,
 		...CallPresentationFields,
@@ -146,10 +156,12 @@ export type TOfferedCall = z.infer<typeof OfferedCallSchema>;
 /** Whether the offered call `call` calls a library waypoint, rather than a step by its method. */
 export const isWaypointOffer = (call: TOfferedCall): call is TWaypointOffer => "waypoint" in call;
 
-/** Returns the open input of the waypoint call `call`: the head's placeholder that doesn't take the record or the time of the press,
- *  or undefined where the record and the press fill every placeholder. */
-export const waypointInputOf = (call: TWaypointOffer): string | undefined =>
-	waypointPlaceholders(call.waypoint).find((name) => name !== call.record?.label && name !== call.record?.id && name !== call.pressedAt);
+/** Returns the open input of the waypoint call `call`: the head's placeholder that doesn't take the record, the time of the press or
+ *  a reader's selection, or undefined where they fill every placeholder. */
+export const waypointInputOf = (call: TWaypointOffer): string | undefined => {
+	const filled = filledPlaceholders(call);
+	return waypointPlaceholders(call.waypoint).find((name) => !filled.includes(name));
+};
 
 /** What a stepper adds to a type another package declares (`IStepperConcerns.augment`): the type's links, its tallies, and how its
  *  index shows it. Each is merged into the type's topology as actuality registers its domains. */

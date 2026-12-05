@@ -11,6 +11,7 @@ import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { CONCEPT_DOMAIN, CONCEPT_LABEL, TAGGING_DOMAIN, TAGGING_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
 import type { TDomainDefinition } from "./domain-definition.js";
+import type { TRecordType } from "../steps/domains/quad-types.js";
 
 /** A concept: its slug, which is its id, its preferred label, and the concept of another scheme it matches exactly, where one does. */
 export const ConceptSchema = PersistedVertexSchema.extend({
@@ -20,6 +21,7 @@ export const ConceptSchema = PersistedVertexSchema.extend({
 	generatedAtTime: z.string(),
 	accessLevel: AccessLevelSchema,
 });
+export type TConcept = z.infer<typeof ConceptSchema>;
 
 export const conceptDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [CONCEPT_DOMAIN],
@@ -77,3 +79,8 @@ export const taggingDomainDefinition: TDomainDefinition = declareDomain({
 		},
 	},
 });
+
+/** A concept as a store reads it. */
+export const ConceptRecord = { label: CONCEPT_LABEL, schema: ConceptSchema } satisfies TRecordType<z.ZodType>;
+/** A tagging as a store reads it. */
+export const TaggingRecord = { label: TAGGING_LABEL, schema: TaggingSchema } satisfies TRecordType<z.ZodType>;

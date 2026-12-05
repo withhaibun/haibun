@@ -18,6 +18,7 @@ import { actionNotOK, actionOKWithProducts } from "../lib/domains/util.js";
 import { requirePrincipal } from "../lib/pipelines/principal.js";
 import {
 	NOTE_LABEL,
+	TAGGING_LABEL,
 	FRAGMENT_SELECTOR_LABEL,
 	READING_LABEL,
 	SEQ_PATH_LABEL,
@@ -57,7 +58,7 @@ import {
 } from "../lib/domains/resource-domains.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { readAnnotations } from "../lib/records/pipelines/annotation-reads.js";
-import { createNote, readProseLinks, writeAnnotation } from "../lib/records/pipelines/discourse-writes.js";
+import { createNote, readProseLinks, writeAnnotation, writeTagging } from "../lib/records/pipelines/discourse-writes.js";
 import { DOMAIN_LINK_REL, DOMAIN_RECORD_ID, DOMAIN_TEXT, linkVocabularyFor } from "../lib/domains/domains.js";
 import { actualityFeatureOf, formatRecordName } from "../lib/actuality/domains/seq-path.js";
 import { stepRecordWriting } from "../lib/actuality/domains/step-in-flight.js";
@@ -77,6 +78,9 @@ const DISCOURSE_CHANGES = [
 	recordChange(TEXT_QUOTE_SELECTOR_LABEL),
 	recordChange(FRAGMENT_SELECTOR_LABEL),
 ];
+
+/** The records an annotate step that takes the annotation as one value writes: a note's records, or a tagging of a passage. */
+const ANNOTATION_CHANGES = [...DISCOURSE_CHANGES, recordChange(TAGGING_LABEL)] as const;
 
 /** Describes an anchored passage for a message: the quote, and the recorded words before and after it. */
 function describeAnchor(selector: TQuoteAnchor): string {
@@ -108,12 +112,11 @@ const DOMAIN_NOTE_CREATED = "note-created";
 const DOMAIN_ANNOTATION_CREATED = "annotation-created";
 const CitationsCheckedSchema = z.object({ checked: z.number() });
 const NoteCreatedSchema = z.object({ noteId: z.string(), contextRoot: z.string() });
-const AnnotationCreatedSchema = z.object({
-	noteId: z.string(),
-	specificResourceId: z.string(),
-	linkedSpecificResourceIds: z.array(z.string()).optional(),
-	contextRoot: z.string(),
-});
+/** An annotation a step anchored: a note, with the passages it links, or a tagging of the passage. */
+const AnnotationCreatedSchema = z.union([
+	z.object({ noteId: z.string(), specificResourceId: z.string(), linkedSpecificResourceIds: z.array(z.string()).optional(), contextRoot: z.string() }),
+	z.object({ taggingId: z.string(), specificResourceId: z.string(), contextRoot: z.string() }),
+]);
 
 const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 	beforeStep: (beforeStep) => stepper.readFeatureProse(beforeStep),
@@ -183,11 +186,11 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		return { author: requirePrincipal(world), step: stepRecordWriting(actualityFeatureOf(world.tag), "A note") };
 	}
 
-	/** Writes the annotation of every `annotate` step, resolves its conversation root, and returns both. Each step only
-	 *  shapes the passage and link argument. The principal, store and threading are the same for each step. */
-	private async runAnnotate(a: Parameters<typeof writeAnnotation>[3]) {
+	/** Writes the annotation of every `annotate` step, a note or a tagging of a passage, resolves its conversation root, and returns
+	 *  both. Each step only shapes the passage and link argument. The principal, store and threading are the same for each step. */
+	private async runAnnotate(a: Parameters<typeof writeAnnotation>[3] | Parameters<typeof writeTagging>[1]) {
 		const store = this.getWorld().shared.getStore();
-		const written = await writeAnnotation(store, this.linkVocabulary, this.noteWriter(), a);
+		const written = "concept" in a ? await writeTagging(store, a) : await writeAnnotation(store, this.linkVocabulary, this.noteWriter(), a);
 		const contextRoot = await conversationRoot(store, a.id);
 		return actionOKWithProducts({ ...written, contextRoot });
 	}
@@ -291,8 +294,8 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			// time-placed views (gantt) show it at that time. Each link renders as a cross-reference a reader can follow in the document.
 			gwta: `annotate note {data: ${ANNOTATION_NOTE_DOMAIN}}`,
 			description:
-				"Writes an annotation from the note value, which states the anchored passage, the body, the period, and the cross-referenced passages in one value. It returns the note's id, the anchor's specific resource, the linked passages, and the record's conversation root.",
-			contract: { products: DOMAIN_ANNOTATION_CREATED, changes: DISCOURSE_CHANGES },
+				"Writes an annotation from the note value, which states the anchored passage and either the body, the period and the cross-referenced passages, or a concept that tags the passage, at the record's level, in one value. It returns the note's or the tagging's id, the anchor's specific resource, the linked passages, and the record's conversation root.",
+			contract: { products: DOMAIN_ANNOTATION_CREATED, changes: ANNOTATION_CHANGES },
 			action: async ({ data }) => this.runAnnotate(data),
 		},
 		annotations: {

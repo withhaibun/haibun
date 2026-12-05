@@ -6,7 +6,17 @@
 import { ANCHOR_STATE, anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
 import type { TTextRange } from "@haibun/core/lib/domains/quote-anchor.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { SPECIFIC_RESOURCE_LABEL, annotationKey, type TAnchorSource, type TAnnotationView, type TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
+import {
+	LinkRelations,
+	SPECIFIC_RESOURCE_LABEL,
+	TAGGING_LABEL,
+	annotationKey,
+	type TAnchorSource,
+	type TAnnotationView,
+	type TIncomingTally,
+	type TQuoteAnchor,
+} from "@haibun/core/lib/domains/resources.js";
+import { referencedId } from "@haibun/core/lib/records/domains/unit.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 
@@ -90,3 +100,21 @@ export function literalOf(quads: TQuad[], predicate: string): string | undefined
 /** Returns the address of a note's anchor, the record that states the passage it quotes, the Body it quotes and the digest of the
  *  Body as it quoted it. */
 export const anchorOf = (note: TAnnotationView): TIndividualAddress => ({ persistedAs: SPECIFIC_RESOURCE_LABEL, id: note.specificResourceId });
+
+/** Returns the annotations that hold: each but one whose record states when it stopped holding (`prov:invalidatedAtTime`), as a reader's
+ *  recall of another reader's tagging states it. */
+export const heldAnnotations = (annotations: readonly TAnnotationView[]): TAnnotationView[] =>
+	annotations.filter(({ record }) => record[LinkRelations.INVALIDATED_AT_TIME.rel] === undefined);
+
+/** Returns the id of the Concept a Tagging tags its passage with, where its record states it, or undefined for an annotation of another
+ *  type. A store states the edge as a reference, a list of one reference, or the concept's id. */
+export function taggedConcept({ type, record }: Pick<TAnnotationView, "type" | "record">): string | undefined {
+	if (type !== TAGGING_LABEL) return undefined;
+	const [concept] = [record[LinkRelations.HAS_BODY.rel]].flat().map(referencedId);
+	return typeof concept === "string" ? concept : undefined;
+}
+
+/** Returns the rel of the record's link that recalls its annotation of `type`: the undo of the record type's tally that counts records of
+ *  `type`, where the type declares one. */
+export const recallRelOf = (tallies: readonly TIncomingTally[], type: string): string | undefined =>
+	tallies.find((tally) => tally.fromLabel === type && tally.undoLink !== undefined)?.undoLink;

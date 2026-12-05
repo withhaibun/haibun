@@ -91,6 +91,20 @@ describe("the combinators that keep items by a field's value", () => {
 		expect(whoseQuery("maker", callerComparison(caller, "did:example:bea")).filters).toEqual([{ predicate: "maker", operator: "eq", value: "did:example:bea" }]);
 	});
 
+	it("read a field path as the field of the value an item holds, which a store's read doesn't compare, a reference by its id, and refuse a path the items don't hold", () => {
+		const annotations = {
+			...records,
+			items: [
+				{ name: "Ada", record: { hasBody: [{ "@id": "Concept:verified" }], attributedTo: "did:example:ada" } },
+				{ name: "Bea", record: { hasBody: "disputed" } },
+			],
+		};
+		expect(names(whoseItems("record.hasBody", comparing('is "verified"'))(annotations)), "a reference compares by the id it reaches").toEqual(["Ada"]);
+		expect(names(whoseItems("record.attributedTo", callerComparison(comparing("is the caller"), "did:example:ada"))(annotations))).toEqual(["Ada"]);
+		expect(whoseQuery("record.hasBody", comparing('is "verified"')), "the path is compared as the items hold it").toEqual({});
+		expect(names(whoseItems("record.motivatedBy", comparing("is tagging"))(annotations))).toContain("the list's items don't hold record.motivatedBy");
+	});
+
 	it("keep the items whose value of a field holds a text, without regard to case, count them, and refuse a field the items don't hold", () => {
 		expect(names(whoseItems("role", comparing("matches DANC"))(records))).toEqual(["Bea"]);
 		expect(names(whoseItems("name", comparing('matches "a"'))(records)), "a value is read as text").toEqual(["Ada", "Bea"]);

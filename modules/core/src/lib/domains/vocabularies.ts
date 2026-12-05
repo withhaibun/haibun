@@ -120,6 +120,8 @@ export const AS_LIKE = "as:Like" as const;
 /** An activity by which its actor reacts to its object with an emoji, which its `content` states. */
 export const LITEPUB_EMOJI_REACT = "litepub:EmojiReact" as const;
 export const AS_GROUP = "as:Group" as const;
+/** A hashtag an object states in its `tag`, which Mastodon's context binds and Fediverse servers index by its name. */
+export const AS_HASHTAG = "as:Hashtag" as const;
 export const AS_IN_REPLY_TO = "as:inReplyTo" as const;
 /** An offer to join a group, which its invitee redeems. */
 export const AS_INVITE = "as:Invite" as const;
@@ -293,8 +295,9 @@ export const SEC_CAPABILITY_PROPERTY = "sec:capability" as const;
 export const SEC_CONTROLLER = "sec:Controller" as const;
 export const SEC_CONTROLLER_PROPERTY = "sec:controller" as const;
 export const SEC_DATA_INTEGRITY_PROOF = "sec:DataIntegrityProof" as const;
-/** The terms the ActivityStreams 2.0 context binds that an activity's JSON states as a `type`, unprefixed under that context: the
- *  activities a federation sends and receives, and the objects they carry. */
+/** The terms that an activity's JSON states as a `type`, unprefixed under the ActivityStreams 2.0 context or a context the activity
+ *  states beside it, as LitePub's EmojiReact and Mastodon's Hashtag: the activities a federation sends and receives, and the objects
+ *  they carry. */
 export const AS_TERM = {
 	create: "Create",
 	update: "Update",
@@ -315,6 +318,7 @@ export const AS_TERM = {
 	person: "Person",
 	application: "Application",
 	service: "Service",
+	hashtag: "Hashtag",
 } as const;
 
 /** The Data Integrity context document that W3C Verifiable Credential Data Integrity 1.0 and FEP-8b32 state, and the compact terms it

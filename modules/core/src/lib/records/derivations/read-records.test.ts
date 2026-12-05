@@ -56,6 +56,21 @@ describe("offeredLinksOf", () => {
 		expect(parsed({ waypoint: "like {label} {id}", record: { label: "label", id: "label" } })).toContain("names one placeholder for two");
 		expect(parsed({ waypoint: "react {emoji} to {label} {id}" })).toContain("leaves emoji, label, id open");
 		expect(parsed(WAYPOINT_CALLS.recall)).toBeUndefined();
+		expect(parsed({ waypoint: "tag passage {exact} of {label} {id} as {concept}", record: { label: "label", id: "id" }, selection: "label" })).toContain(
+			"names one placeholder for two",
+		);
+	});
+
+	it("offers a waypoint's call whose passage a reader selects, leaving the one placeholder a reader fills open", () => {
+		const tagPassage = { waypoint: "tag passage {exact} of {label} {id} as {concept}", record: { label: "label", id: "id" }, selection: "exact", summary: "Tag a passage" };
+		expect(offeredLinksOf(OfferedCallsSchema.parse({ tagPassage }), "Note", "n-1", {})).toEqual({
+			tagPassage: {
+				method: WAYPOINT_ENSURE_METHOD,
+				params: outcome(tagPassage.waypoint, { label: "Note", id: "n-1" }),
+				summary: "Tag a passage",
+				waypointFills: { input: "concept", selection: "exact" },
+			},
+		});
 	});
 });
 

@@ -8,7 +8,10 @@
  * MARGIN RAIL beside the text, its card vertically aligned to its highlight. Hovering or clicking a highlight
  * selects its card and vice-versa. A linking annotation's card carries a "go to" that scrolls to the section it
  * cross-references. Selecting a passage offers an "Annotate" affordance that writes a new note through the same RPC
- * gate as every step-write, showing an optimistic card until the reload brings the stored one.
+ * gate as every step-write, showing an optimistic card until the reload brings the stored one, and each call the record offers on a
+ * passage a reader selects (`waypointFills.selection`), such as a tag of the passage with a concept, with its one input filled in place.
+ * A tagging's card is a chip of its concept with the recall the record offers for its type's records (the undo of the tally that counts
+ * them), and a tagging that states when it stopped holding isn't shown.
  *
  * Light DOM (createRenderRoot → this): the annotator's positioned highlight layer and this component's own scoped
  * `<style>` share one scope, so highlights are styled wherever the component is mounted (including nested in a
@@ -34,8 +37,10 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { AnnotatedBodySchema } from "../../domains/schemas.js";
 import type { TAnnotationDraft } from "../domains/entity.js";
 import {
+	CONCEPT_LABEL,
 	type TAnchorSource,
 	type TAnnotationView,
+	type TIncomingTally,
 	annotationAuthor,
 	annotationKey,
 	annotationListOf,
@@ -43,7 +48,17 @@ import {
 	principalAddress,
 	type TQuoteAnchor,
 } from "@haibun/core/lib/domains/resources.js";
-import { anchorOf, annotationKindKey, type TNotesIn, type TW3CTextAnnotation, notesIn, toW3CAnnotations } from "../derivations/annotations.js";
+import {
+	anchorOf,
+	annotationKindKey,
+	heldAnnotations,
+	recallRelOf,
+	taggedConcept,
+	type TNotesIn,
+	type TW3CTextAnnotation,
+	notesIn,
+	toW3CAnnotations,
+} from "../derivations/annotations.js";
 import { ANCHOR_STATE, locateQuoteOffsets, type TTextRange } from "@haibun/core/lib/domains/quote-anchor.js";
 import { recordRef } from "./shu-ref.js";
 import "./shu-scrollbar.js";
@@ -54,12 +69,20 @@ import { revealInDocument } from "./reveal.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { renderContentHtml, refSanitizeOptions } from "../derivations/markdown-render.js";
-import { classIriOf, getIdField, getPropertyOrder, getRels, getTitledBy, hasCatalog, refContext } from "../controllers/catalog-controller.js";
+import { classIriOf, getConcernCatalog, getIdField, getPropertyOrder, getRels, getTitledBy, hasCatalog, refContext } from "../controllers/catalog-controller.js";
 import { extractFieldEntries, titleFields } from "../controllers/record-controller.js";
 import { instanceLabel } from "../derivations/record-fields.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import { AS_DOCUMENT, AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
 import { SHU_METADATA_CSS } from "./styles.js";
+import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import { consumeRecord } from "../controllers/record-context.js";
+import { StepCallController } from "../controllers/step-call-controller.js";
+import { findStep, StepsChangedController } from "../controllers/registry-controller.js";
+import { pageMay } from "../controllers/authority-controller.js";
+import { refreshAnnotations } from "../controllers/entity-controller.js";
+import { filledCall } from "../derivations/record-steps.js";
+import "./shu-refusal.js";
 
 /** How long a quoted passage stays marked after the view reveals it, and the name of that delay. */
 /** The class of the passage the body shows selected. */
@@ -146,11 +169,24 @@ const ANNOTATED_BODY_STYLE = `
 		shu-annotated-body .annotation-card { position: static; margin-bottom: ${CARD_GAP}px; }
 	}
 	shu-annotated-body .annotation-compose { position: absolute; margin-top: var(--shu-space-1); z-index: 3; }
+	shu-annotated-body .annotation-affordances { position: absolute; display: flex; gap: var(--shu-space-1); z-index: 3; }
+	shu-annotated-body .annotation-affordances .annotation-add { position: static; }
+	shu-annotated-body .annotation-tag { display: inline-flex; align-items: center; gap: var(--shu-space-1); padding: 0 var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); }
+	shu-annotated-body .annotation-tag button { font: inherit; color: var(--shu-fg-muted); background: none; border: none; padding: 0; cursor: pointer; min-height: var(--shu-control-target); }
 	shu-annotated-body .annotation-compose input { width: 30ch; min-height: var(--shu-control-target); box-sizing: border-box; padding: var(--shu-space-1) var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-sm); background: var(--shu-bg-elevated); color: var(--shu-fg); box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); }
 `;
 
 /** A body's inline HTML, sanitized with its references' attributes and without a remote load. */
 const sanitizeInlineBody = (dirty: string): TSafeHtml => sanitizedInlineHtml(dirty, STYLED_REF_SANITIZE);
+
+/** A link of the record the view offers as a control: the link, what following it does, and the action its step requires. */
+type TOfferedControl = { link: TCallLink; summary: string; capability: string };
+
+/** Returns `link` as a control, where it states what it does and the page holds its step. */
+function controlOf(link: TCallLink): TOfferedControl | undefined {
+	const step = findStep(link.method);
+	return step === undefined || link.summary === undefined ? undefined : { link, summary: link.summary, capability: step.capability };
+}
 
 /** A note card ready to place: the annotation, the top its passage requires (aligned to the highlight), and the top at
  *  which it is finally drawn (pushed down so it never covers the card above, see the measured restack in `updated`). */
@@ -168,7 +204,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	/** The document body as an as:Document, with any anchored web annotations (their quote, note, author, and links). */
 	summarizeForContext(): TLinkedData | null {
 		if (!this.content) return null;
-		const annotations = this.annotations
+		const annotations = heldAnnotations(this.annotations)
 			.filter((a) => this.#kindVisible(a))
 			.map((a) => {
 				const author = annotationAuthor(a);
@@ -225,8 +261,17 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	private pendingMount?: number;
 	/** The passage the reader has selected to annotate, once the "Annotate" affordance is offered; null when idle or drafting. */
 	@state() private accessor draft: DraftSelection | null = null;
-	/** True while the note-input popup for the current draft is open. */
+	/** True while the input for the current draft is open. */
 	@state() private accessor drafting = false;
+	/** The rel of the record's call on a passage whose one input the open draft fills, or undefined while it is a note. */
+	@state() private accessor draftCall: string | undefined = undefined;
+	/** The record the view's host shows, whose links offer the calls on a passage and the recall of a tagging. */
+	readonly #record = consumeRecord(this);
+	/** A call the view makes through a link of the record: under way, which disables its controls, returned, or refused, which the view
+	 *  shows until the next call. */
+	readonly #call = new StepCallController(this);
+	/** Renders again as the page reads its steps, by which a link's control names its call. */
+	readonly #steps = new StepsChangedController(this, () => this.requestUpdate());
 	/** Optimistic annotations just authored here, shown immediately while the write and reload are in flight. Cleared when
 	 *  the reloaded `annotations` property arrives (which then carries the real ones). */
 	@state() private accessor pending: TAnnotationView[] = [];
@@ -333,7 +378,8 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		if (this.contentSignature() !== this.mountedSignature && this.content.length > HEAVY_CONTENT_CHARS) this.ready = false;
 		// The notes split by their state once for each change of them, which each highlight, card and rail mark reads.
 		if (changed.has("annotations") || changed.has("quoted")) {
-			this.#held = this.quoted === null ? { current: [], stale: [] } : notesIn(this.annotations, this.quoted);
+			this.#holding = heldAnnotations(this.annotations);
+			this.#held = this.quoted === null ? { current: [], stale: [] } : notesIn(this.#holding, this.quoted);
 			this.#staleIds = new Set(this.#held.stale.map(annotationKey));
 		}
 	}
@@ -569,8 +615,10 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	}
 
 	private onDraftKeydown(e: KeyboardEvent): void {
-		if (e.key === "Enter") void this.createDraft((e.target as HTMLInputElement).value);
-		else if (e.key === "Escape") {
+		if (e.key === "Enter") {
+			const value = (e.target as HTMLInputElement).value;
+			void (this.draftCall === undefined ? this.createDraft(value) : this.#callOnPassage(this.draftCall, value));
+		} else if (e.key === "Escape") {
 			this.drafting = false;
 			this.draft = null;
 		}
@@ -626,6 +674,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			<style>${ANNOTATED_BODY_STYLE}</style>
 			${this.anchoredCount > 0 ? html`<span data-testid="annotation-highlight" hidden></span>` : html``}
 			${this.renderKinds()}
+			${this.#renderRefusal()}
 			<div class="annotated-body-row">
 			<div class="annotated-scroll"><div class="annotated-layout">
 				<div class="annotated-content" data-testid="annotated-content"></div>
@@ -646,7 +695,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 						>
 							<div class="annotation-card-quote">“${a.exact}”</div>
 							${this.#staleIds.has(annotationKey(a)) ? this.modifiedMark(a) : nothing}
-							${this.renderRecord(a)}
+							${this.#renderAnnotating(a)}
 							${a.body ? html`<div class="annotation-card-body">${safeHTML(sanitizeInlineBody(renderContentHtml(a.body, MEDIA_TYPE.markdown, refContext)))}</div>` : html``}
 							${cardAuthor(a)}
 							${(a.links ?? []).map(
@@ -698,7 +747,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	}
 
 	private renderKinds(): TemplateResult | typeof nothing {
-		const { kinds } = annotationListOf([...this.annotations, ...this.pending]);
+		const { kinds } = annotationListOf([...this.#holding, ...this.pending]);
 		if (!this.show || kinds.length === 0) return nothing;
 		return html`<fieldset class="annotation-kinds" data-testid="annotation-kinds">
 			<legend>Annotations</legend>
@@ -749,6 +798,8 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		return [...this.#held.current, ...this.#held.stale, ...this.pending].filter((annotation) => this.#kindVisible(annotation));
 	}
 
+	/** The annotations that hold (`heldAnnotations`), as `willUpdate` reads them from `annotations`. */
+	#holding: TAnnotationView[] = [];
 	/** The notes of the Body the view shows, by their state, and the notes of the stale ones, as `willUpdate` splits them. */
 	#held: TNotesIn = { current: [], stale: [] };
 	#staleIds: ReadonlySet<string> = new Set();
@@ -777,23 +828,114 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		</section>`;
 	}
 
-	/** The authoring affordance, floating over the content at the selection: an "Annotate" button once a selection is
-	 *  offered, then a note input. Positioned at the selection's own x/y (not in the rail), so it appears in the same place
-	 *  whether or not the document already has annotations. Present only when the body holds its individual (sourceLabel). */
+	/** The authoring affordances, floating over the content at the selection: an "Annotate" button and a button for each call the record
+	 *  offers on a selected passage, once a selection is offered, then the input the chosen one fills. Positioned at the selection's own
+	 *  x/y (not in the rail), so they appear in the same place whether or not the document already has annotations. Present only when
+	 *  the body holds its individual (sourceLabel). */
 	private renderAuthoring(): TemplateResult {
 		if (!this.draft || !this.sourceLabel || this.quoted === null) return html``;
 		const pos = `top: ${Math.round(this.draft.top)}px; left: ${Math.round(this.draft.left)}px`;
 		if (this.drafting) {
+			const input = this.draftCall === undefined ? undefined : this.#passageCalls().find(([rel]) => rel === this.draftCall)?.[1].link.waypointFills?.input;
 			return html`<div class="annotation-compose" data-testid="annotation-compose" style="${pos}">
-				<input type="text" data-testid="annotation-compose-input" placeholder="Add a note…" @keydown=${this.onDraftKeydown} @blur=${() => {
+				<input type="text" data-testid="annotation-compose-input" placeholder=${input === undefined ? "Add a note…" : `${input}…`} @keydown=${this.onDraftKeydown} @blur=${() => {
 					this.drafting = false;
 				}} />
 			</div>`;
 		}
-		return html`<button class="annotation-add" data-testid="annotation-add" style="${pos}" @mousedown=${(e: Event) => {
+		const compose = (draftCall: string | undefined) => (e: Event) => {
 			e.preventDefault();
+			this.draftCall = draftCall;
 			this.drafting = true;
-		}}>＋ Annotate</button>`;
+		};
+		return html`<div class="annotation-affordances" style="${pos}">
+			<button class="annotation-add" data-testid="annotation-add" @mousedown=${compose(undefined)}>＋ Annotate</button>
+			${this.#passageCalls().map(
+				([rel, { summary, capability }]) => html`<button
+					class="annotation-add"
+					data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_PASSAGE_CALL}
+					data-rel=${rel}
+					title=${pageMay(capability) ? summary : `requires ${capability}`}
+					?disabled=${this.#call.calling}
+					@mousedown=${compose(rel)}
+				>${pageMay(capability) ? "＋" : "🔒"} ${summary}</button>`,
+			)}
+		</div>`;
+	}
+
+	/** The calls the record offers on a passage a reader selects, by their rels: each that states what it does, as a control does, and
+	 *  whose step the page holds, with the action it requires. */
+	#passageCalls(): [string, TOfferedControl][] {
+		const links = this.#record.value?.links;
+		return Object.entries(links === undefined ? {} : links).flatMap(([rel, link]): [string, TOfferedControl][] => {
+			const control = link.waypointFills?.selection === undefined ? undefined : controlOf(link);
+			return control === undefined ? [] : [[rel, control]];
+		});
+	}
+
+	/** Calls the record's call on a passage that `rel` names with the draft's passage and the value the reader wrote, then reads the
+	 *  record's annotations again so what it wrote shows anchored. */
+	async #callOnPassage(rel: string, value: string): Promise<void> {
+		const { draft } = this;
+		const call = this.#passageCalls().find(([held]) => held === rel);
+		if (!draft || !value.trim() || call === undefined) return;
+		this.drafting = false;
+		this.draft = null;
+		this.rootSelection()?.removeAllRanges();
+		await this.#follow(call[1].link, value, draft.exact);
+	}
+
+	/** Follows `link` with its one open input taking `value`, and its selection taking `selected` where it takes one, then reads the
+	 *  record's annotations again. A refusal shows until the next call. */
+	async #follow(link: TCallLink, value: string, selected?: string): Promise<void> {
+		const step = findStep(link.method);
+		if (step === undefined || this.#call.calling) return;
+		await this.#call.call(link.method, filledCall(step, link, value, new Date(), `<shu-annotated-body> calls ${link.method}, which`, selected));
+		if (this.#call.returned !== undefined) await refreshAnnotations(this.sourceLabel, this.sourceId);
+	}
+
+	/** What a card shows of the record of an annotation: a tagging's chip, or the record's type, title and fields. */
+	#renderAnnotating(annotation: TAnnotationView): TemplateResult | typeof nothing {
+		const concept = taggedConcept(annotation);
+		return concept === undefined ? this.renderRecord(annotation) : this.#tagChip(annotation, concept);
+	}
+
+	/** A tagging's chip: its concept, which opens the Concept, and the recall the record offers for its type's records, which recalls the
+	 *  tagging whoever tagged the passage, as the recall removes the caller's own and states when another reader's stopped holding. */
+	#tagChip(tagging: TAnnotationView, concept: string): TemplateResult {
+		const rel = recallRelOf(this.#talliesOfSource(), tagging.type);
+		const links = this.#record.value?.links;
+		const link = rel === undefined || links === undefined ? undefined : links[rel];
+		const recall = link === undefined ? undefined : controlOf(link);
+		return html`<div class="annotation-tag" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_TAG}>
+			${recordRef({ persistedAs: CONCEPT_LABEL, id: concept }, concept)}
+			${
+				recall === undefined
+					? nothing
+					: html`<button
+						type="button"
+						data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_TAG_RECALL}
+						title=${pageMay(recall.capability) ? recall.summary : `requires ${recall.capability}`}
+						?disabled=${this.#call.calling}
+						@click=${(e: Event) => {
+							e.stopPropagation();
+							void this.#follow(recall.link, tagging.id);
+						}}
+					>${pageMay(recall.capability) ? "✕" : "🔒"}</button>`
+			}
+		</div>`;
+	}
+
+	/** The tallies the type of the record whose body the view shows declares, or an empty list where the page doesn't hold the type's concern. */
+	#talliesOfSource(): readonly TIncomingTally[] {
+		const concern = hasCatalog() ? getConcernCatalog().persisted[this.sourceLabel] : undefined;
+		return concern === undefined ? [] : concern.incomingTallies;
+	}
+
+	/** Why the view's last call through a link of the record was refused, shown until the next call. */
+	#renderRefusal(): TemplateResult | typeof nothing {
+		const refusal = this.#call.refusal;
+		return refusal === undefined ? nothing : html`<shu-refusal data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_REFUSAL} .refusal=${refusal}></shu-refusal>`;
 	}
 }
 

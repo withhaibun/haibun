@@ -175,6 +175,13 @@ export const SHU_TEST_IDS = {
 		/** A note card's mark that the text changed after the note quoted it, and its link to the note's anchor. */
 		ANNOTATION_CARD_MODIFIED: "annotation-card-modified",
 		ANNOTATION_CARD_DETAILS: "annotation-card-details",
+		/** A call the record offers on a passage a reader selects in the annotated body, such as a tag of the passage, by its rel. */
+		ANNOTATION_PASSAGE_CALL: "annotation-passage-call",
+		/** A tagging's chip in the annotated body's rail, and its recall. */
+		ANNOTATION_TAG: "annotation-tag",
+		ANNOTATION_TAG_RECALL: "annotation-tag-recall",
+		/** Why the annotated body's call through a link of its record was refused. */
+		ANNOTATION_REFUSAL: "annotation-refusal",
 		ENTITY_CONTROLS: "entity-controls",
 		FROM_STORE: "entity-from-store",
 	},

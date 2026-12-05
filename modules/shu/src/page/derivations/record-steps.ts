@@ -70,28 +70,35 @@ export function openInputsOf(step: TFollowedStep, link: TFollowed): string[] {
 	return openParamsOf(step, link.params === undefined ? {} : link.params);
 }
 
-/** Returns the params of the call `link` names with the inputs `filled` states, and a waypoint call's time of the press taking
- *  `pressed` in ISO 8601. A waypoint call takes them among its placeholders' values. */
-export function pressedParams(link: TFollowed, filled: Readonly<Record<string, string>>, pressed: Date, call: string): Record<string, unknown> {
+/** Returns the params of the call `link` names with the inputs `filled` states, a waypoint call's time of the press taking `pressed` in
+ *  ISO 8601, and its selection taking the passage `selected` a reader selected. A waypoint call takes them among its placeholders' values.
+ *  Throws, naming `call`, where the call takes a selected passage and the press doesn't state one, or the press states one the call
+ *  doesn't take. */
+export function pressedParams(link: TFollowed, filled: Readonly<Record<string, string>>, pressed: Date, call: string, selected?: string): Record<string, unknown> {
 	const bound = link.params === undefined ? {} : link.params;
 	const fills = link.waypointFills;
+	const selection = fills === undefined ? undefined : fills.selection;
+	const takes = selection === undefined ? "doesn't take a selected passage, and the press states one" : "takes a selected passage, and the press doesn't state one";
+	if ((selection === undefined) !== (selected === undefined)) throw new Error(`${call} ${takes}`);
 	if (fills === undefined) return { ...bound, ...filled };
 	const waypoint = waypointCallOf(link, call);
 	const at = fills.pressedAt === undefined ? {} : { [fills.pressedAt]: pressed.toISOString() };
-	return { ...bound, [WAYPOINT_OUTCOME_PARAM]: { waypoint: waypoint.waypoint, params: { ...waypoint.params, ...filled, ...at } } };
+	const passage = selection === undefined || selected === undefined ? {} : { [selection]: selected };
+	return { ...bound, [WAYPOINT_OUTCOME_PARAM]: { waypoint: waypoint.waypoint, params: { ...waypoint.params, ...filled, ...at, ...passage } } };
 }
 
 /**
- * Returns the params of the call `link` names to `step`, pressed at `pressed`, with its one open input taking `value` (`pressedParams`).
+ * Returns the params of the call `link` names to `step`, pressed at `pressed`, with its one open input taking `value` and its selection the
+ * passage `selected`, where it takes one (`pressedParams`).
  * Throws, naming `call`, where `value` is stated and the call doesn't leave one input open, or `value` is absent and the call leaves an
  * input open, since a press fills only the value it holds.
  */
-export function filledCall(step: TFollowedStep, link: TFollowed, value: string | undefined, pressed: Date, call: string): Record<string, unknown> {
+export function filledCall(step: TFollowedStep, link: TFollowed, value: string | undefined, pressed: Date, call: string, selected?: string): Record<string, unknown> {
 	const open = openInputsOf(step, link);
 	const [input] = open;
 	const filling = value === undefined ? 0 : 1;
 	if (open.length !== filling) throw new Error(`${call} leaves ${open.length} inputs open where a press fills ${filling}`);
-	return pressedParams(link, input === undefined || value === undefined ? {} : { [input]: value }, pressed, call);
+	return pressedParams(link, input === undefined || value === undefined ? {} : { [input]: value }, pressed, call, selected);
 }
 
 /** Returns the one input a reader fills in place of the call `link` names to `step`. Throws, naming `call`, where the call leaves
@@ -163,6 +170,8 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 		for (const [rel, link] of Object.entries(recordLinks)) {
 			if (rel === "self" || rel === "collection" || rel === "describes") continue;
 			if (!link.method) continue;
+			// A call that takes a passage a reader selects is offered where the reader selects it, in the record's text.
+			if (link.waypointFills?.selection !== undefined) continue;
 			// A step the caller may not call is offered from its declaration, locked by the action it requires.
 			const step = stepNamed(list, link.method) ?? list.declared.find((declared) => declared.method === link.method);
 			if (!step) {

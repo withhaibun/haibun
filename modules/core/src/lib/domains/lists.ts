@@ -10,6 +10,7 @@ import { CountedSchema } from "./hypermedia.js";
 import { compareByOrder, satisfies, type TSearchCondition } from "../steps/domains/quad-types.js";
 import { actionList } from "./actions.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
+import { referencedId } from "../records/domains/unit.js";
 
 /** An item of a list. */
 export type TListItem = Record<string, unknown>;
@@ -129,9 +130,26 @@ export const boundTo = (step: TFeatureStep, variable: string, item: TListItem): 
 	boundItems: { ...step.boundItems, [variable]: item },
 });
 
+/** What separates the names of a field path, such as `record.hasBody`, which names a field of the value an item holds. */
+const FIELD_PATH = ".";
+
+/** Returns whether an item holds `field`: its own field of that name, or the field a path names. */
+const holds = (item: TListItem, field: string): boolean => field in item || heldAt(item, field) !== undefined;
+
+/** Returns the value an item holds at `field`: its own field of that name, or, for a path such as `record.hasBody`, the field `hasBody`
+ *  of the value it holds as `record`. An annotation list's items state their record as `record`. */
+const heldAt = (item: TListItem, field: string): unknown =>
+	field in item
+		? item[field]
+		: field.split(FIELD_PATH).reduce<unknown>((held, name) => (typeof held === "object" && held !== null && name in held ? (held as TListItem)[name] : undefined), item);
+
+/** The values a field's value compares by: each value of a field that holds several, and the id of the record a reference names, as a
+ *  store's read compares an edge by the id it reaches. */
+const comparedValues = (held: unknown): unknown[] => (Array.isArray(held) ? held : [held]).map(referencedId);
+
 /** The refusal of a field the list's items don't hold, naming the fields they hold, where the list holds an item. */
 const unheldField = (list: TList, field: string, combinator: string): { refused: string } | undefined =>
-	list.items.length > 0 && !list.items.some((item) => field in item)
+	list.items.length > 0 && !list.items.some((item) => holds(item, field))
 		? { refused: `the list's items don't hold ${field}; ${combinator} a field they hold: ${[...new Set(list.items.flatMap(Object.keys))].sort().join(", ")}` }
 		: undefined;
 
@@ -167,9 +185,10 @@ export const fieldComparisonSchema = z.preprocess((written, ctx) => {
 	return operator === FIELD_COMPARISONS["is one of"] ? { operator, value: unquoted, values: actionList(unquoted) } : { operator, value: unquoted };
 }, FieldComparisonSchema);
 
-/** The query of a comparison a store's read compares as `whose` does: each but matches, which `whose` compares without regard to case. */
+/** The query of a comparison a store's read compares as `whose` does: each but matches, which `whose` compares without regard to case,
+ *  and a comparison of a field path, which `whose` reads from the items. */
 export const whoseQuery = (field: string, { operator, value, values }: TFieldComparison): TListQuery =>
-	operator === FIELD_COMPARISONS.matches ? {} : { filters: [{ predicate: field, operator, value, ...(values === undefined ? {} : { values }) }] };
+	operator === FIELD_COMPARISONS.matches || field.includes(FIELD_PATH) ? {} : { filters: [{ predicate: field, operator, value, ...(values === undefined ? {} : { values }) }] };
 
 /** Returns `comparison` with the caller it names as `principal`, the principal to whom the store attributes a write by the caller. For a caller
  *  that didn't prove a key, the comparison states the empty id, which a record's schema refuses, so it keeps an empty list. A
@@ -187,7 +206,7 @@ export const whoseItems =
 			operator === FIELD_COMPARISONS.matches
 				? held !== undefined && held !== null && containsText([String(held)], value)
 				: satisfies(held, { predicate: field, operator, value, ...(values === undefined ? {} : { values }) });
-		const items = list.items.filter((item) => kept(item[field]));
+		const items = list.items.filter((item) => comparedValues(heldAt(item, field)).some(kept));
 		return { ...list, items, total: items.length };
 	};
 

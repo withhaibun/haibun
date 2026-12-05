@@ -64,6 +64,12 @@ export function referencedName(value: unknown): TRecordName | undefined {
 	return keys.length === 1 && keys[0] === NODE_KEY.id ? recordOfCurie((value as TReference)[NODE_KEY.id]) : undefined;
 }
 
+/** Returns the id of the record `value` references, or `value` where it isn't a reference, as a store compares an edge by the id it reaches. */
+export function referencedId(value: unknown): unknown {
+	const named = referencedName(value);
+	return named === undefined ? value : named.id;
+}
+
 /** What `remove` removes: the record a name names with what it owns, or its edge of a relation to the record `to` names, which
  *  keeps both records. */
 export type TRemoval = TRecordName & { readonly edge?: { readonly rel: string; readonly to: TRecordName } };

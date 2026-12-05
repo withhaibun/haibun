@@ -251,7 +251,7 @@ class Haibun extends AStepper implements IHasCycles {
 		),
 		whose: this.listCombinator(
 			`whose {field: ${DOMAIN_TEXT}} {comparison: ${DOMAIN_FIELD_COMPARISON}}, {statement: ${DOMAIN_STATEMENT}}`,
-			"Keeps the items of the statement's list whose value of a field compares with a value, and counts them: matches holds the text without regard to case, is equals it, and is more than and is less than order by it, numbers by size and any other value by its text.",
+			"Keeps the items of the statement's list whose value of a field, or of a field path such as record.hasBody, compares with a value, and counts them: matches holds the text without regard to case, is equals it, and is more than and is less than order by it, numbers by size and any other value by its text.",
 			{
 				transformsList: ({ field, comparison }) => whoseItems(field, callerComparison(comparison, writingPrincipal(this.getWorld()))),
 				listQuery: ({ field, comparison }) => whoseQuery(field, callerComparison(comparison, writingPrincipal(this.getWorld()))),

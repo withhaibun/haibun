@@ -1,7 +1,7 @@
-import { LinkRelations, noteAnnotation, type TAnnotationView, type TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, TAGGING_LABEL, noteAnnotation, type TAnnotationView, type TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { notesIn, toW3CAnnotations } from "./annotations.js";
+import { heldAnnotations, notesIn, recallRelOf, taggedConcept, toW3CAnnotations } from "./annotations.js";
 import { alignTexts, renderedQuote } from "./text-alignment.js";
 
 /** Places a quote in `text`, a text that renders as itself. */
@@ -70,5 +70,32 @@ describe("notesIn, the notes of the Body a view shows", () => {
 			stale.map(({ id }) => id),
 			"the Body changed after the note quoted it",
 		).toEqual(["c-2"]);
+	});
+});
+
+describe("a passage's taggings", () => {
+	const tagging = (record: Record<string, unknown>) => view({ type: TAGGING_LABEL, id: "t1", rel: LinkRelations.TARGET.rel, record });
+
+	it("name the concept each tags with, as a store states the edge, and an annotation of another type doesn't name one", () => {
+		expect(taggedConcept(tagging({ hasBody: [{ "@id": "Concept:verified" }] })), "a list of one reference").toBe("verified");
+		expect(taggedConcept(tagging({ hasBody: { "@id": "Concept:verified" } })), "a reference").toBe("verified");
+		expect(taggedConcept(tagging({ hasBody: "verified" })), "the concept's id").toBe("verified");
+		expect(taggedConcept(tagging({})), "a record that doesn't state its concept").toBeUndefined();
+		expect(taggedConcept(view({ record: { hasBody: "b1" } })), "a note's body isn't a concept").toBeUndefined();
+	});
+
+	it("leave out a tagging that states when it stopped holding, and keep each other annotation", () => {
+		const recalled = tagging({ hasBody: "verified", invalidatedAtTime: "2026-12-04T12:00:00.000Z" });
+		const held = tagging({ hasBody: "reviewed" });
+		expect(heldAnnotations([view({}), recalled, held])).toEqual([view({}), held]);
+	});
+
+	it("recall through the undo of the tally that counts the type's records, where the record's type declares one", () => {
+		const tallies = [
+			{ id: "likes", fromLabel: "Like", edgeRel: "object", label: "Likes", undoLink: "unlike" },
+			{ id: "tags", fromLabel: TAGGING_LABEL, edgeRel: LinkRelations.TARGET.rel, label: "Tags", undoLink: "recallTag" },
+		];
+		expect(recallRelOf(tallies, TAGGING_LABEL)).toBe("recallTag");
+		expect(recallRelOf(tallies, "Note"), "a type that a tally doesn't count").toBeUndefined();
 	});
 });
