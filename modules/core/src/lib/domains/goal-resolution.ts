@@ -12,6 +12,9 @@ import { ActionSchema } from "./actions.js";
 import { StepMethodSchema } from "../steps/domains/step-method.js";
 import { ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
 import { declareDomain } from "./declared-at.js";
+import { SourceLinkSchema } from "./source-link.js";
+import { LEVEL_STATUS } from "../actuality/domains/level-status.js";
+import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
 
 export const DOMAIN_GOAL_RESOLUTION = "goal-resolution";
 export const DOMAIN_APPLICABLE_STEPS = "applicable-steps";
@@ -99,29 +102,57 @@ export type TForwardAffordance = z.infer<typeof ForwardSchema>;
 const CompositeRangesSchema = z.record(z.string(), z.record(z.string(), z.string()));
 export type TCompositeRanges = z.infer<typeof CompositeRangesSchema>;
 
-/** A waypoint a stepper offers, with the verdict its proof gives now and why where it isn't proved, its description, the step that
- *  ensures it and the arguments it takes. */
-const WaypointEntrySchema = z
-	.object({
-		outcome: z.string(),
-		description: z.string(),
-		method: z.string(),
-		args: z.record(z.string(), z.string()),
-		paramSlots: z.array(z.string()),
-		proofStatements: z.array(z.string()),
-		verdict: z.enum(VERDICT),
-		error: z.string().optional(),
-		source: z.object({ path: z.string(), lineNumber: z.number().optional() }).strict(),
-		isBackground: z.boolean(),
-	})
-	.strict();
+/** A waypoint a stepper offers: its outcome, its description, the step that ensures it and the arguments it takes, the lines of its
+ *  proof and of its wayfare, where it is stated, the features of this actuality that use it and that establish it, and the verdict its
+ *  proof gives now, with its cause where it isn't proved. */
+const waypointEntry = {
+	outcome: z.string(),
+	description: z.string(),
+	method: z.string(),
+	args: z.record(z.string(), z.string()),
+	paramSlots: z.array(z.string()),
+	proofStatements: z.array(z.string()),
+	wayfareStatements: z.array(z.string()),
+	source: z.object({ path: z.string(), lineNumber: z.number().optional() }).strict(),
+	isBackground: z.boolean(),
+	usedBy: z.array(z.string()),
+	establishedBy: z.array(z.string()),
+};
+const WaypointEntrySchema = z.discriminatedUnion("verdict", [
+	z.object({ ...waypointEntry, verdict: z.literal(VERDICT.proved) }).strict(),
+	z.object({ ...waypointEntry, verdict: z.enum([VERDICT.refuted, VERDICT.unknown, VERDICT.contradiction]), cause: z.string() }).strict(),
+]);
 export type TWaypointEntry = z.infer<typeof WaypointEntrySchema>;
 
-/** A stepper that contributes waypoint entries to the affordances. */
+/** Where a feature's status is read: its level in this actuality, once the level ends; the trace the last recorded actuality states of
+ *  it, which `actualities.json` holds; or neither, where the feature has no recorded verdict. */
+export const FEATURE_EVIDENCE = { actuality: "actuality", trace: "trace", none: "none" } as const;
+
+/** A feature of this actuality: its path and its name, its status and where the status is read, the outcome of each waypoint it uses (`prov:used`)
+ *  and of each it establishes (`hbn:establishes`), and the source link of its file, null where a package doesn't hold the file, as for a
+ *  feature a caller sends as text. */
+const FeatureEntrySchema = z
+	.object({
+		path: z.string(),
+		name: z.string(),
+		status: z.enum(LEVEL_STATUS),
+		evidence: z.enum(FEATURE_EVIDENCE),
+		uses: z.array(z.string()),
+		establishes: z.array(z.string()),
+		declaration: SourceLinkSchema.nullable(),
+	})
+	.strict();
+export type TFeatureEntry = z.infer<typeof FeatureEntrySchema>;
+
+/** A stepper that contributes waypoint entries, feature entries and the chain lint's findings to the affordances. */
 export interface ProvidesWaypoints {
 	waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]>;
 	/** The proof of each waypoint whose rule applies, by its outcome and its lines as stated, which a check reads without proving. */
 	waypointRules(): readonly TWaypointRule[];
+	/** Each feature of this actuality, with its status and the waypoints it uses and establishes. */
+	featureEntries(): TFeatureEntry[];
+	/** The chain lint's findings over `features` and the rules of every scope. */
+	chainFindings(features: readonly TFeatureEntry[]): TLintFinding[];
 }
 export const providesWaypoints = <T>(s: T): s is T & ProvidesWaypoints => typeof (s as { waypointEntries?: unknown })?.waypointEntries === "function";
 
@@ -144,17 +175,27 @@ export const LINT_FINDING = {
 	IMPURE_PROOF: "impure-proof",
 	/** A feature ensures a waypoint it names at run time, so the waypoints it reaches can't be read before it runs. */
 	UNREACHED_WAYPOINT: "unreached-waypoint",
+	/** A feature uses a waypoint that doesn't state a wayfare, and no feature of this actuality establishes it. */
+	UNESTABLISHED_WAYPOINT: "unestablished-waypoint",
+	/** A feature states a waypoint, and no feature of this actuality uses it. */
+	UNUSED_WAYPOINT: "unused-waypoint",
+	/** A feature of this actuality has no recorded verdict: its level hasn't ended, and the last recorded actuality doesn't trace it. */
+	FEATURE_WITHOUT_EVIDENCE: "feature-without-evidence",
 } as const;
+/** A finding of the step graph's lint, or of the chain's, whose remedy opens the declaration it names, or is null where a package doesn't
+ *  hold the declaration's file, as for a feature or a waypoint a caller sends as text. */
 export const LintFindingSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(LINT_FINDING.UNSUPPLIED_STEP), stepperName: z.string(), stepName: z.string(), inputDomain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNREACHABLE_DOMAIN), domain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNPRODUCED_DOMAIN), domain: DomainKeySchema }).strict(),
-	z.object({ kind: z.literal(LINT_FINDING.IMPURE_PROOF), waypoint: z.string(), line: z.string() }).strict(),
+	z.object({ kind: z.literal(LINT_FINDING.IMPURE_PROOF), waypoint: z.string(), line: z.string(), remedy: OpenDeclarationSchema.nullable() }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNREACHED_WAYPOINT), feature: z.string(), line: z.string() }).strict(),
+	z.object({ kind: z.literal(LINT_FINDING.UNESTABLISHED_WAYPOINT), waypoint: z.string(), usedBy: z.array(z.string()), remedy: OpenDeclarationSchema.nullable() }).strict(),
+	z.object({ kind: z.literal(LINT_FINDING.UNUSED_WAYPOINT), waypoint: z.string(), remedy: OpenDeclarationSchema.nullable() }).strict(),
+	z.object({ kind: z.literal(LINT_FINDING.FEATURE_WITHOUT_EVIDENCE), feature: z.string(), remedy: OpenDeclarationSchema.nullable() }).strict(),
 ]);
 export type TLintFinding = z.infer<typeof LintFindingSchema>;
 
-/** A finding as one line: its kind, then the step or domain it names. */
 /** What fixes each kind of finding. */
 export const LINT_FINDING_FIX: Record<TLintFinding["kind"], string> = {
 	[LINT_FINDING.UNSUPPLIED_STEP]: "declare the step that produces the domain",
@@ -162,17 +203,30 @@ export const LINT_FINDING_FIX: Record<TLintFinding["kind"], string> = {
 	[LINT_FINDING.UNPRODUCED_DOMAIN]: "declare the step that produces the domain",
 	[LINT_FINDING.IMPURE_PROOF]: "rewrite the proof to read, and move what the line changes into the waypoint's wayfare",
 	[LINT_FINDING.UNREACHED_WAYPOINT]: "state the waypoint's outcome in the line, with its arguments as variables where they vary",
+	[LINT_FINDING.UNESTABLISHED_WAYPOINT]: "state a wayfare that makes the waypoint hold, or a feature that establishes it",
+	[LINT_FINDING.UNUSED_WAYPOINT]: "use the waypoint in a feature, or remove it",
+	[LINT_FINDING.FEATURE_WITHOUT_EVIDENCE]: "run the feature, so its verdict is recorded",
 };
 
+/** An `impure-proof` finding as one line: the waypoint and the line of its proof that isn't a read. */
+export const impureProofSaid = (waypoint: string, line: string): string => `${LINT_FINDING.IMPURE_PROOF} ${waypoint} runs ${line}`;
+
+/** A finding as one line: its kind, then the step, domain, waypoint or feature it names. */
 export function lintFindingLine(finding: TLintFinding): string {
 	if (finding.kind === LINT_FINDING.UNSUPPLIED_STEP) return `${finding.kind} ${finding.stepperName}.${finding.stepName} consumes ${finding.inputDomain}`;
-	if (finding.kind === LINT_FINDING.IMPURE_PROOF) return `${finding.kind} ${finding.waypoint} runs ${finding.line}`;
+	if (finding.kind === LINT_FINDING.IMPURE_PROOF) return impureProofSaid(finding.waypoint, finding.line);
 	if (finding.kind === LINT_FINDING.UNREACHED_WAYPOINT) return `${finding.kind} ${finding.feature} ensures ${finding.line}`;
+	if (finding.kind === LINT_FINDING.UNESTABLISHED_WAYPOINT) return `${finding.kind} ${finding.waypoint} used by ${finding.usedBy.join(", ")}`;
+	if (finding.kind === LINT_FINDING.UNUSED_WAYPOINT) return `${finding.kind} ${finding.waypoint}`;
+	if (finding.kind === LINT_FINDING.FEATURE_WITHOUT_EVIDENCE) return `${finding.kind} ${finding.feature}`;
 	return `${finding.kind} ${finding.domain}`;
 }
 
-/** The affordances: the snapshot, the waypoints, and the step graph's lint findings, the ways the steps' chain is incomplete. */
-export const ApplicableStepsSchema = z.object({ ...snapshot, waypoints: z.array(WaypointEntrySchema), findings: z.array(LintFindingSchema) }).strict();
+/** The affordances: the snapshot, the waypoints, the features of this actuality, and the lint findings of the step graph and of the
+ *  chain of features and waypoints, the ways the chain is incomplete. */
+export const ApplicableStepsSchema = z
+	.object({ ...snapshot, waypoints: z.array(WaypointEntrySchema), features: z.array(FeatureEntrySchema), findings: z.array(LintFindingSchema) })
+	.strict();
 export type TApplicableSteps = z.infer<typeof ApplicableStepsSchema>;
 /** The affordances as a reader reads them from the products of the step that shows them. */
 export const ShownApplicableStepsSchema = shownIn(ApplicableStepsSchema);

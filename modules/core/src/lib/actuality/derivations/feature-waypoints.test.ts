@@ -65,6 +65,7 @@ describe("a feature's waypoints", () => {
 	it("uses what it ensures and what an outcome alone applies, closed over the proofs they name, and ends where an outcome repeats", async () => {
 		const found = await reached(["ensure The house is ready", "Ring"].join("\n"));
 		expect(found.uses.sort()).toEqual(["Ring", "The door is open", "The house is ready"]);
+		expect(found.outcomes.sort(), "the outcome of each waypoint it uses").toEqual(["Ring", "The door is open", "The house is ready"]);
 		expect(found.unreached).toEqual([]);
 	});
 
@@ -83,7 +84,7 @@ describe("a feature's waypoints", () => {
 	});
 
 	it("states its relations as quads of the waypoint terms", () => {
-		expect(featureWaypointQuads(FEATURE, { uses: ["A"], defines: ["B"], establishes: [], unreached: [] }, 1)).toEqual([
+		expect(featureWaypointQuads(FEATURE, { uses: ["A"], outcomes: ["A"], defines: ["B"], establishes: [], unreached: [] }, 1)).toEqual([
 			{ subject: FEATURE, predicate: WAYPOINT_TERMS.uses, object: "A", namedGraph: FEATURE_WAYPOINTS_GRAPH, timestamp: 1 },
 			{ subject: FEATURE, predicate: WAYPOINT_TERMS.defines, object: "B", namedGraph: FEATURE_WAYPOINTS_GRAPH, timestamp: 1 },
 		]);

@@ -367,7 +367,8 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 						)
 					: ""
 			}
-			${w.error ? html`<div class="wp-error">${w.error}</div>` : ""}
+			${w.usedBy.length > 0 ? html`<div class="wp-used">used by ${w.usedBy.join(", ")}</div>` : ""}
+			${w.verdict === VERDICT.proved ? "" : html`<div class="wp-error">${w.cause}</div>`}
 			<button class="wp-run" type="button" data-testid=${`waypoint-${w.outcome}-run`} ${labelledAs(`Ensure ${w.outcome}`)} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>
 		</div>`;
 	}
@@ -411,7 +412,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		.path-label { font-weight: 600; color: var(--shu-info); }
 		.start-path, .wp-run { background: var(--shu-info); color: var(--shu-info-fg); border: 0; }
 		.start-path:hover, .wp-run:hover { filter: brightness(1.1); }
-		.bindings, .wp-description, .wp-slots, .wp-proof { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
+		.bindings, .wp-description, .wp-slots, .wp-proof, .wp-used { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
 		.binding-fact { background: var(--shu-bg-success-soft); color: var(--shu-success); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); }
 		.binding-arg, .wp-pending .wp-state { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
 		.binding-composite { background: var(--shu-pred-soft); color: var(--shu-pred); }

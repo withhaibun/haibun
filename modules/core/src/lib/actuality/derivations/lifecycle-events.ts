@@ -2,7 +2,7 @@
  * The lifecycle events of actuality's levels: the actuality, a feature, a scenario and a step, each at its start and
  * its end. Each is the move the actuality machine takes and the event the stream carries, built here once.
  */
-import { LifecycleEvent, STATUS, stepLevel, type TLifecycleEvent, type TStepEnd, LIFECYCLE_STAGE } from "../../domains/protocol.js";
+import { LifecycleEvent, STATUS, stepLevel, type TLifecycleEvent, type TStepEnd, type TVerdict, LIFECYCLE_STAGE } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { isSecretName } from "../../steps/domains/secrets.js";
 import { errorDetail } from "../../domains/util.js";
@@ -63,18 +63,19 @@ const stepFields = (featureStep: TFeatureStep, called: TStepCalled, timestamp: n
 export const stepStartEvent = (featureStep: TFeatureStep, called: TStepCalled, isAsync: boolean, timestamp: number): TLifecycleEvent =>
 	LifecycleEvent.parse({ ...stepFields(featureStep, called, timestamp), stage: "start", status: STATUS.running, isAsync });
 
-/** A step's end: how it ended, why where it failed, and the products it retains. The event leaves out the error field
+/** A step's end: how it ended, its verdict, why where it failed, and the products it retains. The event leaves out the error field
  *  where the step didn't fail, so a view doesn't show an error. */
 export const stepEndEvent = (
 	featureStep: TFeatureStep,
 	called: TStepCalled,
-	ended: { status: TStepEnd; error: string | Error | undefined; products: Record<string, unknown> | undefined },
+	ended: { status: TStepEnd; verdict: TVerdict; error: string | Error | undefined; products: Record<string, unknown> | undefined },
 	timestamp: number,
 ): TLifecycleEvent =>
 	LifecycleEvent.parse({
 		...stepFields(featureStep, called, timestamp),
 		stage: "end",
 		status: ended.status,
+		verdict: ended.verdict,
 		error: ended.error === undefined ? undefined : errorDetail(ended.error),
 		products: ended.products,
 	});

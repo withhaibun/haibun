@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { OBSCURED_VALUE } from "../../steps/domains/secrets.js";
-import { STATUS } from "../../domains/protocol.js";
+import { STATUS, VERDICT } from "../../domains/protocol.js";
 import { actualityEvent, featureEvent, scenarioEvent, stepEndEvent, stepStartEvent } from "./lifecycle-events.js";
 
 // The step is partial, so it is cast through unknown to TFeatureStep.
@@ -18,7 +18,7 @@ describe("a step's lifecycle events", () => {
 		};
 		for (const event of [
 			stepStartEvent(featureStep, called(values), false, 1),
-			stepEndEvent(featureStep, called(values), { status: STATUS.completed, error: undefined, products: undefined }, 2),
+			stepEndEvent(featureStep, called(values), { status: STATUS.completed, verdict: VERDICT.proved, error: undefined, products: undefined }, 2),
 		]) {
 			expect(valuesOf(event)).toEqual({ password: { ...values.password, value: OBSCURED_VALUE }, username: values.username });
 		}
@@ -30,9 +30,20 @@ describe("a step's lifecycle events", () => {
 	});
 
 	it("state the error of a step that failed, and don't state one for a step that completed, so a view doesn't show one", () => {
-		const failed = stepEndEvent(featureStep, called(undefined), { status: STATUS.failed, error: new Error("the variable isn't set"), products: undefined }, 2);
-		const completed = stepEndEvent(featureStep, called(undefined), { status: STATUS.completed, error: undefined, products: undefined }, 2);
-		expect(failed).toMatchObject({ id: "1.1.1", stage: "end", status: STATUS.failed, error: "the variable isn't set" });
+		const failed = stepEndEvent(
+			featureStep,
+			called(undefined),
+			{ status: STATUS.failed, verdict: VERDICT.unknown, error: new Error("the variable isn't set"), products: undefined },
+			2,
+		);
+		const completed = stepEndEvent(featureStep, called(undefined), { status: STATUS.completed, verdict: VERDICT.proved, error: undefined, products: undefined }, 2);
+		expect(failed, "a failed step states its verdict, so an unknown line reads apart from a refuted one").toMatchObject({
+			id: "1.1.1",
+			stage: "end",
+			status: STATUS.failed,
+			verdict: VERDICT.unknown,
+			error: "the variable isn't set",
+		});
 		expect((completed as { error?: unknown }).error).toBeUndefined();
 	});
 });

@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuDomainChainView } from "./shu-domain-chain-view.js";
 import * as PageHash from "../controllers/hash-controller.js";
-import { AFFORDANCE_PARAM, RPC_METHOD, SHU_TAG } from "../../domains/elements.js";
+import { AFFORDANCE_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { DOMAIN_APPLICABLE_STEPS, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
@@ -22,6 +22,8 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { providedGraphScope, stepsShown } from "../../test/setup.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { OPEN_DECLARATION } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { sourceLinkSaid } from "@haibun/core/lib/domains/source-link.js";
 
 /** The actuality from which a snapshot records its facts. */
 const ACTUALITY_FEATURE = "1790000000000-1";
@@ -207,6 +209,43 @@ describe("shu-domain-chain-view", () => {
 			[REF_DENOTES.type, { domain: "order" }],
 			[REF_DENOTES.type, { domain: "dead" }],
 		]);
+	});
+
+	it("lists a chain finding with a link that opens the declaration it names", async () => {
+		const view = mount();
+		const source = { package: "@haibun/example", path: "features/a.feature.ts", line: 3, href: "https://example.org/features/a.feature.ts#L3" };
+		view.products = snapshot({ findings: [{ kind: LINT_FINDING.UNUSED_WAYPOINT, waypoint: "Made", remedy: { do: OPEN_DECLARATION, source } }] });
+		await view.updateComplete;
+		const link = view.shadowRoot?.querySelector<HTMLAnchorElement>(`[data-testid="${SHU_TEST_IDS.DOMAIN_CHAIN.FINDING}"] [data-testid="${SHU_TEST_IDS.DOMAIN_CHAIN.DECLARATION}"]`);
+		expect(link?.href).toBe(source.href);
+		expect(link?.textContent).toBe(sourceLinkSaid(source));
+	});
+
+	it("opens the node its presenter states, and stops the click at the chain, so the panel that holds the chain doesn't read it", async () => {
+		const view = mount();
+		view.products = mkSnap(1);
+		await view.updateComplete;
+		const presenter = await mountedPresenter(view, GRAPH);
+		const opened = followPaneRequests();
+		let reachedHost = false;
+		const onHost = () => {
+			reachedHost = true;
+		};
+		document.body.addEventListener(SHU_EVENT.GRAPH_NODE_CLICK, onHost);
+		presenter.dispatchEvent(new CustomEvent(SHU_EVENT.GRAPH_NODE_CLICK, { detail: { nodeId: "d0" }, bubbles: true, composed: true }));
+		expect(deepLink(AFFORDANCE_PARAM.GOAL)).toBe("d0");
+		expect(reachedHost).toBe(false);
+		document.body.removeEventListener(SHU_EVENT.GRAPH_NODE_CLICK, onHost);
+		opened.stop();
+	});
+
+	it("routes a feature's node click to its declaration, in a tab of its own", () => {
+		const view = mount();
+		const declaration = { package: "@haibun/example", path: "features/a.feature.ts", line: 1, href: "https://example.org/features/a.feature.ts#L1" };
+		const open = vi.spyOn(window, "open").mockReturnValue(null);
+		view.routeNodeClick(chainNode({ id: "feature:/features/a.feature.ts#A", declaration }));
+		expect(open).toHaveBeenCalledWith(declaration.href, "_blank", "noopener");
+		open.mockRestore();
 	});
 
 	it("routes a fact-instance node click to the step that produced it, a field's fact included, without writing a goal deep link", () => {

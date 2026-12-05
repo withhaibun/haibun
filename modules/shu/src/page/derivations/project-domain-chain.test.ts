@@ -1,7 +1,11 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect } from "vitest";
 import { SOURCE_DOMAIN } from "@haibun/core/lib/domains/goal-resolution.js";
-import { projectDomainChain, waypointNodeId, factNodeId, type TAffordancesSnapshot } from "./project-domain-chain.js";
+import { projectDomainChain, waypointNodeId, factNodeId, featureNodeId, type TAffordancesSnapshot } from "./project-domain-chain.js";
+import { FEATURE_EVIDENCE } from "@haibun/core/lib/domains/goal-resolution.js";
+import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
+import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
+import { EDGE_KIND, featureNodeKind, waypointNodeKind } from "../domains/graph.js";
 import { graphToQuads } from "./graph-quads.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 
@@ -11,6 +15,7 @@ const d = (key: string) => DomainKeySchema.parse(key);
 describe("projectDomainChain", () => {
 	it("maps the proved verdict to the satisfied node kind", () => {
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
 			goals: [{ domain: d("b"), resolution: { verdict: "proved" } }],
@@ -22,6 +27,7 @@ describe("projectDomainChain", () => {
 
 	it("maps the unknown verdict, which a plan would prove, to the `reachable` node kind", () => {
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: false }],
 			goals: [{ domain: d("b"), resolution: { verdict: "unknown" } }],
@@ -32,6 +38,7 @@ describe("projectDomainChain", () => {
 
 	it("introduces the sentinel source domain when any step doesn't have an input domain", () => {
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [], outputDomains: [d("b")], readyToRun: true }],
 			goals: [],
@@ -44,6 +51,7 @@ describe("projectDomainChain", () => {
 
 	it("emits synthetic field nodes and edges from composites map (topology.ranges)", () => {
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "issue", inputDomains: [d("order")], outputDomains: [d("fulfilled-order")], readyToRun: true }],
 			goals: [],
@@ -61,6 +69,7 @@ describe("projectDomainChain", () => {
 
 	it("holds a node for every domain an edge ends at, including a composite that a step doesn't take or return, so the scene draws each edge", () => {
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
 			goals: [],
@@ -74,6 +83,7 @@ describe("projectDomainChain", () => {
 
 	it("marks a ready step's edge apart from a blocked one", () => {
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [
 				{ stepperName: "A", stepName: "a", inputDomains: [d("x")], outputDomains: [d("y")], readyToRun: true },
@@ -88,6 +98,7 @@ describe("projectDomainChain", () => {
 
 	it("deep-links every non-source domain node to the affordances panel", () => {
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
 			goals: [{ domain: d("b"), resolution: { verdict: "unknown" } }],
@@ -99,6 +110,7 @@ describe("projectDomainChain", () => {
 
 	it("exposes a unique producer via invokes so callers can dispatch directly", () => {
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "Greeter", stepName: "createGreeting", inputDomains: [d("name")], outputDomains: [d("greeting")], readyToRun: true }],
 			goals: [],
@@ -111,6 +123,7 @@ describe("projectDomainChain", () => {
 
 	it("does not set invokes on a domain produced by multiple steps (ambiguous), but still deep-links", () => {
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [
 				{ stepperName: "A", stepName: "a", inputDomains: [], outputDomains: [d("x")], readyToRun: true },
@@ -130,6 +143,7 @@ describe("projectDomainChain", () => {
 		// if it relied on `goals[]` alone. `satisfiedDomains` is the unfiltered set from
 		// the facts; the chain view colours by that.
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			forward: [{ stepperName: "Cred", stepName: "createIssuer", inputDomains: [], outputDomains: [d("maker-vertex")], readyToRun: true }],
 			goals: [],
 			satisfiedDomains: [d("maker-vertex")],
@@ -142,6 +156,7 @@ describe("projectDomainChain", () => {
 		// A created issuer surfaces as a specific instance node (its factId) in the
 		// chain, not just the green domain blob.
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			forward: [{ stepperName: "Cred", stepName: "createIssuer", inputDomains: [], outputDomains: [d("maker-vertex")], readyToRun: true }],
 			goals: [],
 			satisfiedDomains: [d("maker-vertex")],
@@ -159,6 +174,7 @@ describe("projectDomainChain", () => {
 		// into the projection: the projection returns the same kinds regardless of which
 		// node is open, preserving each node's base resolver verdict colour.
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
 			goals: [{ domain: d("b"), resolution: { verdict: "unknown" } }],
@@ -169,8 +185,9 @@ describe("projectDomainChain", () => {
 		expect(b?.kind).not.toBe("current");
 	});
 
-	it("merges waypoints into nodes, ensured where their proof holds", () => {
+	it("merges waypoints into nodes of the kind their verdict gives them", () => {
 		const snap: TAffordancesSnapshot = {
+			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "Cred", stepName: "issue", inputDomains: [], outputDomains: [d("vc")], readyToRun: true }],
 			goals: [{ domain: d("vc"), resolution: { verdict: "unknown" } }],
@@ -182,9 +199,39 @@ describe("projectDomainChain", () => {
 		const g = projectDomainChain(snap);
 		const pending = g.nodes.find((n) => n.id === waypointNodeId("VC issued"));
 		const ensured = g.nodes.find((n) => n.id === waypointNodeId("Logged in as admin"));
-		expect(pending?.kind).toBe("waypoint-pending");
+		expect(pending?.kind).toBe(waypointNodeKind(VERDICT.unknown));
 		expect(pending?.link?.href).toBe("#?col=shu-affordances-panel&aff-waypoint=VC+issued");
 		expect(pending?.invokes).toEqual({ stepperName: "WayfareStepper", stepName: "VC issued" });
-		expect(ensured?.kind).toBe("waypoint-ensured");
+		expect(ensured?.kind).toBe(waypointNodeKind(VERDICT.proved));
+	});
+
+	it("draws each feature of the kind its status gives it, with its declaration, and an edge to each drawn waypoint it uses and establishes", () => {
+		const declaration = { package: "@haibun/example", path: "features/a.feature.ts", line: 1, href: "https://example.org/features/a.feature.ts#L1" };
+		const used = { path: "/features/a.feature.ts", name: "A", evidence: FEATURE_EVIDENCE.trace, uses: ["Ready", "Elsewhere"], establishes: ["Made"], declaration };
+		const snap: TAffordancesSnapshot = {
+			features: [{ ...used, status: LEVEL_STATUS.completed }],
+			satisfiedDomains: [],
+			forward: [],
+			goals: [],
+			waypoints: [
+				{ outcome: "Ready", method: "WayfareStepper-ensure", verdict: VERDICT.proved },
+				{ outcome: "Made", method: "WayfareStepper-ensure", verdict: VERDICT.refuted },
+			],
+		};
+		const g = projectDomainChain(snap);
+		const id = featureNodeId(used.path, used.name);
+		expect(g.nodes.find((n) => n.id === id)).toEqual({ id, label: "feature: A", kind: featureNodeKind(LEVEL_STATUS.completed), declaration });
+		expect(
+			g.edges.filter((e) => e.from === id),
+			"a waypoint the chain doesn't draw doesn't take an edge",
+		).toEqual([
+			{ from: id, to: waypointNodeId("Ready"), kind: EDGE_KIND.uses, rel: WAYPOINT_TERMS.uses },
+			{ from: id, to: waypointNodeId("Made"), kind: EDGE_KIND.establishes, rel: WAYPOINT_TERMS.establishes },
+		]);
+		expect(
+			graphToQuads(g)
+				.quads.filter((q) => q.subject === id && q.predicate === WAYPOINT_TERMS.uses)
+				.map((q) => q.object),
+		).toEqual([waypointNodeId("Ready")]);
 	});
 });

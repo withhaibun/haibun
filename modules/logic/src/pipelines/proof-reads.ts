@@ -5,9 +5,12 @@
  * and the line.
  */
 import { isRead } from "@haibun/core/lib/domains/actions.js";
-import { LINT_FINDING, LINT_FINDING_FIX, lintFindingLine, type ProvidesWaypoints, type TLintFinding } from "@haibun/core/lib/domains/goal-resolution.js";
+import { LINT_FINDING, LINT_FINDING_FIX, impureProofSaid, type ProvidesWaypoints, type TLintFinding } from "@haibun/core/lib/domains/goal-resolution.js";
+import { ruleDeclaration } from "@haibun/core/lib/actuality/derivations/chain-lint.js";
+import { rulesRemedy, type TLinkLine } from "@haibun/core/lib/actuality/derivations/feature-waypoints.js";
+import type { TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { findFeatureStepsFromStatement, UNRESOLVED_STEP } from "@haibun/core/lib/actuality/pipelines/resolver.js";
-import type { AStepper, TParsedStep } from "@haibun/core/lib/steps/domains/stepper.js";
+import type { AStepper, TParsedStep, TWaypointRule } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 
 /** Resolves a line of a proof, from the path of the feature that states it where it states one. */
@@ -37,21 +40,39 @@ export function unreadLines(steps: readonly TParsedStep[], resolve: TResolveLine
 	});
 }
 
-/** The `impure-proof` finding of each line that isn't a read in the proof of a waypoint `providers` offer. */
-export function impureProofs(providers: readonly ProvidesWaypoints[], steppers: AStepper[], world: TWorld): TLintFinding[] {
+/** A line of a waypoint's proof that isn't a read, with the rule whose proof states it. */
+export type TUnreadLine = { rule: TWaypointRule; line: string };
+
+/** Each line that isn't a read in the proof of a waypoint `providers` offer, with its rule. */
+export function impureProofLines(providers: readonly ProvidesWaypoints[], steppers: AStepper[], world: TWorld): TUnreadLine[] {
+	const resolve = (statement: string, path?: string) => findFeatureStepsFromStatement(statement, steppers, world, path, [0]);
 	return providers.flatMap((provider) =>
-		provider.waypointRules().flatMap(({ outcome, proof }) => {
-			const resolve = (statement: string, path?: string) => findFeatureStepsFromStatement(statement, steppers, world, path, [0]);
+		provider.waypointRules().flatMap((rule) => {
 			const lines = unreadLines(
-				proof.flatMap((line) => resolve(line.in, line.source.path)),
+				rule.proof.flatMap((line) => resolve(line.in, line.source.path)),
 				resolve,
-				new Set([outcome]),
+				new Set([rule.outcome]),
 			);
-			return [...new Set(lines)].map((line) => ({ kind: LINT_FINDING.IMPURE_PROOF, waypoint: outcome, line }));
+			return [...new Set(lines)].map((line) => ({ rule, line }));
 		}),
 	);
 }
 
-/** Why a run whose waypoints state `impure` proof lines doesn't start: each finding, and what fixes it. */
-export const impureProofsRefusal = (impure: readonly TLintFinding[]): string =>
-	[`a waypoint's proof is read before its wayfare runs, so each line of it reads; ${LINT_FINDING_FIX[LINT_FINDING.IMPURE_PROOF]}:`, ...impure.map(lintFindingLine)].join("\n  ");
+/** An `impure-proof` finding. */
+type TImpureProof = Extract<TLintFinding, { kind: typeof LINT_FINDING.IMPURE_PROOF }>;
+
+/** The `impure-proof` finding of each of `lines`, with the remedy that opens its waypoint's declaration through `link`. */
+export const impureProofs = (lines: readonly TUnreadLine[], link: TLinkLine): TImpureProof[] =>
+	lines.map(({ rule, line }) => ({ kind: LINT_FINDING.IMPURE_PROOF, waypoint: rule.outcome, line, remedy: ruleDeclaration(rule, link) }));
+
+/** The refusal of an actuality whose waypoints state `lines` of their proofs that don't read, which doesn't start: each line, what
+ *  fixes it, and the remedy that opens the first declaration of their waypoints that `link` links. */
+export function impureProofsRefusal(lines: readonly TUnreadLine[], link: TLinkLine): TRpcRefusal {
+	const stated = lines.map(({ rule, line }) => impureProofSaid(rule.outcome, line));
+	const error = [`a waypoint's proof is read before its wayfare runs, so each line of it reads; ${LINT_FINDING_FIX[LINT_FINDING.IMPURE_PROOF]}:`, ...stated].join("\n  ");
+	const remedy = rulesRemedy(
+		lines.map(({ rule }) => rule),
+		link,
+	);
+	return remedy === undefined ? { error } : { error, remedy };
+}

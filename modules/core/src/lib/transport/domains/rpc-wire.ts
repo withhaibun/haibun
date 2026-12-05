@@ -101,6 +101,9 @@ export const PROVE_KEY = { do: "prove-key" } as const;
 
 /** The remedy that opens the source of a refused declaration, such as a waypoint whose proof applies itself again. */
 export const OPEN_DECLARATION = "open-declaration";
+/** The remedy that opens the file and line of a declaration through its source link. */
+export const OpenDeclarationSchema = z.object({ do: z.literal(OPEN_DECLARATION), source: SourceLinkSchema });
+export type TOpenDeclaration = z.infer<typeof OpenDeclarationSchema>;
 
 /** Why a call that doesn't prove a key is refused: the proof the call lacked. The remedy's detail states why the refusal names
  *  only that. */
@@ -126,7 +129,7 @@ export const RemedySchema = z.discriminatedUnion("do", [
 	z.object({ do: z.literal("request"), action: z.string().min(1) }),
 	z.object({ do: z.literal(PROVE_KEY.do) }),
 	z.object({ do: z.literal("open"), ref: z.object({ kind: z.string().min(1), target: z.record(z.string(), z.unknown()) }) }),
-	z.object({ do: z.literal(OPEN_DECLARATION), source: SourceLinkSchema }),
+	OpenDeclarationSchema,
 	z.object({ do: z.literal(REMEDY.call), step: z.string().min(1) }),
 	z.object({ do: z.literal(REMEDY.edit), field: z.string().min(1) }),
 ]);

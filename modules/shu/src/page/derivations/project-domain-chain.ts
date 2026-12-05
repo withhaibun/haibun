@@ -15,12 +15,16 @@
  *   - ready      →  inputs satisfied; bold arrow
  *   - blocked    →  inputs unsatisfied; dashed arrow
  * The forward steps are those the caller may call, so the capability a step requires doesn't mark its edge.
+ *
+ * A waypoint's node is of the kind its verdict gives it. A feature of this actuality is a node of the kind its status gives it, with a
+ * `uses` edge (`prov:used`) to each waypoint it uses and an `establishes` edge (`hbn:establishes`) to each it establishes.
  */
 import { AFFORDANCE_PARAM, SHU_TAG } from "../../domains/elements.js";
 import { hashWithColumns } from "./address.js";
-import { SOURCE_DOMAIN, type TCompositeRanges, type TForwardAffordance, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import { SOURCE_DOMAIN, type TCompositeRanges, type TFeatureEntry, type TForwardAffordance, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { EDGE_KIND, NODE_KIND, type TGraph, type TGraphEdge, type TGraphNode } from "../domains/graph.js";
+import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
+import { EDGE_KIND, NODE_KIND, featureNodeKind, waypointNodeKind, type TGraph, type TGraphEdge, type TGraphNode } from "../domains/graph.js";
 import { producingStepRecord } from "@haibun/core/lib/seq-path.js";
 import { stepLabelOf } from "./steps.js";
 
@@ -53,6 +57,8 @@ export type TAffordancesSnapshot = {
 	composites?: TCompositeRanges;
 	/** Registered WayfareStepper waypoints, merged into the graph as nodes. */
 	waypoints?: TWaypointSnapshot[];
+	/** The features of this actuality, each a node with its edges to the waypoints it uses and establishes. */
+	features: TFeatureEntry[];
 	/**
 	 * Every domain that currently has at least one asserted fact. Sourced
 	 * unfiltered from the facts, distinct from `goals[]` which the
@@ -79,6 +85,9 @@ export function factNodeId(factId: string): string {
 export function waypointNodeId(outcome: string): string {
 	return `waypoint:${outcome}`;
 }
+
+/** Id of the node of a feature, by its path and its name, since a kireji file's keys are features that share its path. */
+export const featureNodeId = (path: string, name: string): string => `feature:${path}#${name}`;
 
 /**
  * Id used for the sentinel "no-preconditions" source node.
@@ -186,14 +195,33 @@ export function projectDomainChain(a: TAffordancesSnapshot): TGraph {
 		}
 	}
 
-	// Waypoint nodes: registered WayfareStepper outcomes, ensured where their proof holds now.
+	// Waypoint nodes: registered WayfareStepper outcomes, of the kind their verdict gives them.
+	const drawn = new Set<string>();
 	if (Array.isArray(a.waypoints)) {
 		for (const w of a.waypoints) {
 			const id = waypointNodeId(w.outcome);
-			const kind = w.verdict === VERDICT.proved ? NODE_KIND.waypointEnsured : NODE_KIND.waypointPending;
 			const [stepperName, stepName] = w.method.includes("-") ? [w.method.slice(0, w.method.indexOf("-")), w.method.slice(w.method.indexOf("-") + 1)] : [w.method, w.method];
-			nodes.push({ id, label: `waypoint: ${w.outcome}`, kind, link: { href: applicableStepsAt(AFFORDANCE_PARAM.WAYPOINT, w.outcome) }, invokes: { stepperName, stepName } });
+			nodes.push({
+				id,
+				label: `waypoint: ${w.outcome}`,
+				kind: waypointNodeKind(w.verdict),
+				link: { href: applicableStepsAt(AFFORDANCE_PARAM.WAYPOINT, w.outcome) },
+				invokes: { stepperName, stepName },
+			});
+			drawn.add(w.outcome);
 		}
+	}
+
+	// Feature nodes, which open their declaration where a package holds the feature's file. A waypoint whose rule applies in another
+	// feature's scope isn't a node here, so a feature's edge ends only at a waypoint the chain draws.
+	for (const f of a.features) {
+		const id = featureNodeId(f.path, f.name);
+		nodes.push({ id, label: `feature: ${f.name}`, kind: featureNodeKind(f.status), ...(f.declaration === null ? {} : { declaration: f.declaration }) });
+		const related = [
+			[EDGE_KIND.uses, WAYPOINT_TERMS.uses, f.uses],
+			[EDGE_KIND.establishes, WAYPOINT_TERMS.establishes, f.establishes],
+		] as const;
+		for (const [kind, rel, outcomes] of related) for (const outcome of outcomes.filter((one) => drawn.has(one))) edges.push({ from: id, to: waypointNodeId(outcome), kind, rel });
 	}
 
 	// APG annotation pass, tag every schema edge with the plans that

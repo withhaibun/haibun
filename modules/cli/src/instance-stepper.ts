@@ -50,8 +50,9 @@ import { actualityEnded, transition, type TActuality, type TActualityMove } from
 import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
-import { admitOpening, inCall, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
+import { admitOpening, inCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { recordedOutcome, signInOf } from "./pipelines/run-conditions.js";
+import { runSubjectOf, writeFeatureAssertion, writeRunSubject, writeWaypointAssertions, type TRunSubject } from "./pipelines/run-records.js";
 import {
 	INSTANCE_DOMAIN,
 	INSTANCE_PORT_ENV,
@@ -76,6 +77,7 @@ import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
+import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 
 const READY_POLL_MS = 300;
 /** How long a launched instance or run has to respond to action.begin as ready, where its BEGIN_WITHIN_MS option doesn't state it. */
@@ -94,8 +96,9 @@ const isRefused = (launched: TLaunched): launched is { refused: string } => "ref
 const launchResult = (launched: TLaunched) => (isRefused(launched) ? actionNotOK(launched.refused) : actionOKWithProducts(launched));
 /** A supervised run: the child, its output tail, the outcome accrued from its events, its exit code, and the callbacks
  *  waiting for its features to finish. `ended` is null until the child exits. `naming` names the records of the levels of
- *  the child's actuality, `stated` holds what the actuality's record states of how it started, `levels` the records of
- *  its levels, and `writing` the writes of those records in the order of the moves. */
+ *  the child's actuality, `stated` holds what the actuality's record states of how it started, `subject` is the config the
+ *  run's EARL assertions name, `levels` the records of its levels, and `writing` the writes of those records and assertions in
+ *  the order of the moves. */
 export type TRun = {
 	child: ChildProcess;
 	tail: RunTail;
@@ -104,6 +107,7 @@ export type TRun = {
 	waiters: Array<() => void>;
 	naming: TLevelNaming;
 	stated: TStepRecord;
+	subject: TRunSubject;
 	levels: TLevelRecords;
 	writing: Promise<unknown>;
 };
@@ -236,7 +240,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		if (!held) throw new Error(`${doing}: this process didn't launch an instance on port ${port}`);
 		return held;
 	}
-	/** getConcerns declares the instance and run domains. endFeature terminates every child and releases the sign-ins when the feature closes. */
+	/** getConcerns declares the instance and run domains, and EARL's, whose assertions state a run's results. endFeature terminates every child and releases the sign-ins when the feature closes. */
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
@@ -249,6 +253,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				}),
 				...instanceDomainDefinitions,
 				...runDomainDefinitions,
+				...earlDomainDefinitions,
 			],
 		}),
 		endFeature: async (endFeature?: TEndFeature) => {
@@ -427,8 +432,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const { held } = started;
 		// The child's streams close after it exits, so its last output is read, and the records of its last moves written, once they close.
 		if (held.child.exitCode === null && held.child.signalCode === null) await new Promise((resolve) => held.child.once("close", resolve));
-		await held.writing;
 		this.runs.delete(label);
+		try {
+			await held.writing;
+		} catch (e) {
+			console.error(`${label} ${CHECK_NO} this process didn't write the records of its run: ${errorDetail(e)}`);
+			return 1;
+		}
 		const ended = held.ended === null ? EXIT_SIGNALLED : held.ended;
 		// A run's log is its monitor's, which a run that writes its events may leave out, so its outcome is stated from its events.
 		const { features, failures } = held.outcome.actuality;
@@ -476,6 +486,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			...(ask === undefined ? {} : { [SEQ_PATH_EDGE.askedIn]: ask }),
 			...(standing ? { [SEQ_PATH_FIELD.ranOn]: localOrigin(port) } : {}),
 		};
+		const subject = runSubjectOf(config);
 		const held: TRun = {
 			child,
 			tail: new RunTail(RUN_TAIL_CHARS),
@@ -484,9 +495,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			waiters: [],
 			naming,
 			stated,
+			subject,
 			levels: new Map(),
 			writing: Promise.resolve(),
 		};
+		this.thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject));
 		const take = (data: Buffer): void => this.take(held, data.toString());
 		child.stdout?.on("data", take);
 		child.stderr?.on("data", take);
@@ -526,19 +539,31 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	}
 
 	/** Reads a chunk of a run's output: it keeps the chunk in its tail, moves its machine, writes the records of the levels
-	 *  the chunk moved, and wakes its waiters where the chunk ended its actuality, whether or not it keeps serving. */
+	 *  the chunk moved and the assertions of the waypoints its lines reached, and wakes its waiters where the chunk ended its
+	 *  actuality, whether or not it keeps serving. */
 	protected take(held: TRun, text: string): void {
 		held.tail.append(text);
 		const wasFinished = actualityEnded(held.outcome.actuality);
-		for (const moved of readRunOutput(held.outcome, text)) this.writeLevel(held, moved);
+		const { moved, reached } = readRunOutput(held.outcome, text);
+		for (const level of moved) this.writeLevel(held, level);
+		if (reached.length > 0) this.thenWrite(held, () => writeWaypointAssertions(this.getWorld().shared.getStore(), held.subject, held.naming, reached));
 		if (!wasFinished && actualityEnded(held.outcome.actuality)) for (const wake of held.waiters.splice(0)) wake();
 	}
 
-	/** Writes the record of the actuality level that a run's move started or ended into this process's store, after the
-	 *  records of the moves before it. A read of a run awaits the writes, so a write that fails fails the read with its cause. */
+	/** Writes the record of the actuality level that a run's move started or ended into this process's store, and, where it
+	 *  ended a feature, the assertion of how the feature ended, after the records of the moves before it. A read of a run awaits
+	 *  the writes, so a write that fails fails the read with its cause. */
 	private writeLevel(held: TRun, moved: TLevelMoved): void {
 		const stated = moved.move.type === EVENT_TYPE.actuality ? held.stated : undefined;
-		held.writing = held.writing.then(() => writeLevelRecord(this.getWorld().shared.getStore(), held.levels, moved, held.naming, stated));
+		const store = this.getWorld().shared.getStore();
+		this.thenWrite(held, async () => writeFeatureAssertion(store, held.subject, moved, await writeLevelRecord(store, held.levels, moved, held.naming, stated)));
+	}
+
+	/** Writes after the earlier writes of `held`, as the instance's own act (`runAsInstance`), whatever the caller that started it holds. A read of a run awaits its writes and fails with the first that failed, and the writes
+	 *  after a failed one don't run. The rejection is held as handled until that read, which may come after a later chunk of its output. */
+	private thenWrite(held: TRun, write: () => Promise<unknown>): void {
+		held.writing = held.writing.then(() => runAsInstance(write));
+		held.writing.catch(() => undefined);
 	}
 
 	/** Ends as stopped each level of a run's actuality that hasn't ended, innermost first, so the records of a stopped

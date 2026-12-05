@@ -88,7 +88,12 @@ export class FeatureVariables {
 	 *  and `secretTexts` read this map. */
 	private readonly secretValues = new Map<string, unknown>();
 
-	constructor(private world: TWorld) {
+	/** `layer` holds the default store's own quads, such as the file a suite's supervisor opens, whose records outlive its process.
+	 *  Without it, the store holds them in memory. */
+	constructor(
+		private world: TWorld,
+		layer?: IQuadLayer,
+	) {
 		// The predecessor's backing routing and federated peers are shared by reference, never copied: a registration
 		// anywhere in the chain is visible to every store in it, and its owner's unregister removes it from all at once.
 		const prev = world.shared?.getStore();
@@ -102,6 +107,7 @@ export class FeatureVariables {
 				() => world.runtime.records,
 				(message) => world.eventLogger.warn(message),
 			),
+			layer,
 		);
 		prevStore?.carryNonVariableQuadsTo(this.store);
 		const effects = world.runtime.featureEffects;

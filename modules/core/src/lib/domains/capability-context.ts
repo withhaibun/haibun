@@ -288,6 +288,12 @@ export function runAuthorizedWith<T>(capability: TActions, within: () => Promise
  *  state is the instance's own act. A statement that narrows the authority for part of a feature states the narrower one. */
 export const RUN_AUTHORITY = [EVERY_ACTION];
 
+/** Runs `within` as the instance's own act, in a call of its own that holds `RUN_AUTHORITY`, apart from the call in progress. A supervisor
+ *  writes the records of a run it started this way, since the records state what the run did, not what the caller that started it may do. */
+export function runAsInstance<T>(within: () => T): T {
+	return runInCall({ capabilityAction: RUN_AUTHORITY, held: RUN_AUTHORITY }, within);
+}
+
 /** Returns what a listing of steps shows the calling step. That is what the caller it acts for holds, else what its own
  *  caller holds. */
 export function shownTo(): TActions {

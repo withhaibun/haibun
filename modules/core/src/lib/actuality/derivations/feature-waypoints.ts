@@ -20,8 +20,9 @@ import { READING, ruleStatedAt, type TParsedStep, type TWaypointRule } from "../
 /** Resolves a statement to its parsed steps, from the path of the feature that states it where it states one. */
 export type TResolveStatement = (statement: string, path?: string) => readonly TParsedStep[];
 
-/** The waypoints a feature reaches, each by its key, and each line whose waypoint is built at run time. */
-export type TFeatureWaypoints = { uses: string[]; defines: string[]; establishes: string[]; unreached: string[] };
+/** The waypoints a feature reaches, each by its key, the outcome of each waypoint it uses, and each line whose waypoint is built at
+ *  run time. */
+export type TFeatureWaypoints = { uses: string[]; outcomes: string[]; defines: string[]; establishes: string[]; unreached: string[] };
 
 /** The named graph of the relations of features to waypoints. */
 export const FEATURE_WAYPOINTS_GRAPH = "FeatureWaypoints";
@@ -60,6 +61,7 @@ export function featureWaypoints(path: string, steps: readonly TParsedStep[], ru
 	const stated = rules.filter(({ source }) => source.path === path);
 	return {
 		uses: [...uses],
+		outcomes: [...followed],
 		defines: stated.map(({ outcome }) => outcome),
 		establishes: stated.filter(({ wayfare }) => wayfare.length === 0).map(({ outcome }) => outcome),
 		unreached: [...unreached],
@@ -101,7 +103,7 @@ export type TLinkLine = (line: TDeclaredLine) => TSourceLink | undefined;
 // saved waypoints alone opens the collection that lists them.
 /** The remedy of a refusal of `rules`: the source link of the first rule whose line `link` links, the collection of saved waypoints
  *  where only a saved rule is among them, or undefined where `link` doesn't link a rule's line. */
-function cycleRemedy(rules: readonly TWaypointRule[], link: TLinkLine): TRemedy | undefined {
+export function rulesRemedy(rules: readonly TWaypointRule[], link: TLinkLine): TRemedy | undefined {
 	for (const { source } of rules) {
 		const linked = source.lineNumber === undefined ? undefined : link({ path: source.path, lineNumber: source.lineNumber });
 		if (linked !== undefined) return { do: OPEN_DECLARATION, source: linked };
@@ -114,7 +116,7 @@ function cycleRemedy(rules: readonly TWaypointRule[], link: TLinkLine): TRemedy 
 export function waypointCycleRefusal(cycles: readonly (readonly TWaypointRule[])[], link: TLinkLine): TRpcRefusal {
 	const stated = cycles.map((cycle) => [...cycle, itemAt(cycle, 0)].map((rule) => `"${rule.outcome}" (${ruleStatedAt(rule)})`).join(" applies "));
 	const error = `Waypoint cycle: ${stated.join("; ")}. Proving a waypoint of a cycle applies it again below itself. Remove the line of a proof or a wayfare that applies the next waypoint, or state the lines both waypoints read as a waypoint of their own.`;
-	const remedy = cycleRemedy(cycles.flat(), link);
+	const remedy = rulesRemedy(cycles.flat(), link);
 	return remedy === undefined ? { error } : { error, remedy };
 }
 

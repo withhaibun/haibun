@@ -1,8 +1,8 @@
 /**
  * The ports of the cli: the file system it reads configurations, policies and environment files through, the source of the
  * features it runs, the steppers it loads, a group's actualities file, the processes a supervisor starts, and the clock,
- * prompter and event sink of the actuality it runs, the run of each config of a suite, the watch of its event loop, and
- * the hosts a supervisor calls.
+ * prompter and event sink of the actuality it runs, the run of each config of a suite and the store of its records, the watch of
+ * its event loop, and the hosts a supervisor calls.
  */
 import type { TResolveOrigin } from "@haibun/core/lib/domains/declared-at.js";
 import type { TGrants } from "./domains/permission.js";
@@ -12,7 +12,7 @@ import type { getSteppers, TFileSystem } from "@haibun/core/lib/adapters/workspa
 import type { TClock, TFeatureSource } from "@haibun/core/lib/actuality/ports.js";
 import type { TStepperEntry } from "@haibun/core/lib/actuality/domains/actuality.js";
 import type { IPrompter } from "@haibun/core/lib/prompts/ports.js";
-import type { TEventSink } from "@haibun/core/lib/steps/ports.js";
+import type { IQuadLayer, TEventSink } from "@haibun/core/lib/steps/ports.js";
 import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js";
 import type { THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import type { TRemoteSteps } from "@haibun/core/lib/transport/ports.js";
@@ -51,6 +51,7 @@ export type TCliPorts = {
 	prompter: IPrompter;
 	events: TEventSink;
 	suite: TSuite;
+	suiteRecords: TSuiteRecordsStore;
 	eventLoop: typeof watchEventLoop;
 	permission: TPermission;
 };
@@ -73,6 +74,9 @@ export type TSuiteRun = (args: readonly string[], cwd: string, label: string) =>
 /** The lanes of a suite's configs: how many run at once on this host, and each option that the steppers a config lists declare as a
  *  port, with the port a stepper listens on where the option is unset. */
 export type TSuite = { concurrency: number; portOptions(steppers: readonly TStepperEntry[]): Promise<TDeclaredPort[]> };
+
+/** Opens the store of a suite's records at the file `file`, which outlives the suite, holding at most `quads` quads. */
+export type TSuiteRecordsStore = (file: string, quads: number) => IQuadLayer;
 
 /** The hosts a supervisor calls: one handshake attempt with an instance, and the steps of a host, each call signed through `sign`. */
 export type THosts = { begin(origin: string): Promise<THandshake>; steps(origin: string, sign: TRequestSigner): TRemoteSteps };

@@ -1,0 +1,80 @@
+/**
+ * The chain lint over the features of an actuality and the waypoints they reach (the waypoint roadmap's L6). A feature uses a waypoint
+ * whose outcome one of its lines applies, and establishes a waypoint whose rule it states without a wayfare. Three rules read those
+ * relations and each feature's recorded verdict: `unestablished-waypoint`, `unused-waypoint` and `feature-without-evidence`. Each
+ * finding carries the remedy that opens the source link of the declaration it names where a package holds its file. The rules
+ * `waypoint-cycle` and `impure-proof` refuse the rules as they load (`refuseWaypointCycles`, logic's `impureProofLines`), and the
+ * affordances state `impure-proof` as a finding as well.
+ */
+import { FEATURE_EVIDENCE, LINT_FINDING, type TFeatureEntry, type TLintFinding } from "../../domains/goal-resolution.js";
+import { OPEN_DECLARATION, type TOpenDeclaration } from "../../transport/domains/rpc-wire.js";
+import type { TWaypointRule } from "../../steps/domains/stepper.js";
+import type { TSourceLink } from "../../domains/source-link.js";
+import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";
+import type { TFeatureTrace } from "../domains/feature-trace.js";
+import type { TFeatureWaypoints, TLinkLine } from "./feature-waypoints.js";
+
+/** A feature's level in this actuality: its status, and whether the status ends the level. */
+type TFeatureLevel = { status: TLevelStatus; ended: boolean };
+
+// U-DECISION: a level that ended in this actuality states the verdict before the last recorded trace does, since it is newer.
+/** A feature as the chain reads it, by its path and its name, with the waypoints it reaches, the status of its level in this actuality
+ *  where it started, its trace in the last recorded actuality where one states it, and the source link of its file, or null where a
+ *  package doesn't hold it. A level that ended states the verdict; else the trace states it, completed where it passed and failed where
+ *  it didn't; else the feature has no recorded verdict, and its status is its level's, pending where it hasn't started. */
+export function featureEntry(
+	{ path, name }: { path: string; name: string },
+	{ outcomes, establishes }: TFeatureWaypoints,
+	level: TFeatureLevel | undefined,
+	trace: TFeatureTrace | undefined,
+	declaration: TSourceLink | null,
+): TFeatureEntry {
+	const reached = { path, name, uses: outcomes, establishes, declaration };
+	if (level?.ended === true) return { ...reached, status: level.status, evidence: FEATURE_EVIDENCE.actuality };
+	if (trace !== undefined) return { ...reached, status: trace.passed ? LEVEL_STATUS.completed : LEVEL_STATUS.failed, evidence: FEATURE_EVIDENCE.trace };
+	return { ...reached, status: level === undefined ? LEVEL_STATUS.pending : level.status, evidence: FEATURE_EVIDENCE.none };
+}
+
+/** The path of each feature of `features` whose relation `of` names `outcome`. */
+const featuresWith = (features: readonly TFeatureEntry[], of: "uses" | "establishes", outcome: string): string[] =>
+	features.filter((feature) => feature[of].includes(outcome)).map(({ path }) => path);
+
+/** The path of each feature of `features` that uses the waypoint whose outcome is `outcome`. */
+export const usersOf = (features: readonly TFeatureEntry[], outcome: string): string[] => featuresWith(features, "uses", outcome);
+
+/** The path of each feature of `features` that establishes the waypoint whose outcome is `outcome`. */
+export const establishersOf = (features: readonly TFeatureEntry[], outcome: string): string[] => featuresWith(features, "establishes", outcome);
+
+// U-DECISION: a finding's remedy and a feature's declaration are null where a package doesn't hold the file, as for a feature or a waypoint
+// a caller sends as text, which `lineLocation` doesn't link, so the field is required and states the absence by name.
+/** The remedy that opens `source`, a declaration's source link, or null where it is null. */
+export const declarationRemedy = (source: TSourceLink | null): TOpenDeclaration | null => (source === null ? null : { do: OPEN_DECLARATION, source });
+
+/** The remedy that opens the line that states `rule`, which `link` links, or null where the rule doesn't state its line, as a saved
+ *  waypoint doesn't, or `link` doesn't link it, as for a waypoint a caller sends as text. */
+export function ruleDeclaration(rule: TWaypointRule, link: TLinkLine): TOpenDeclaration | null {
+	const { path, lineNumber } = rule.source;
+	const source = lineNumber === undefined ? undefined : link({ path, lineNumber });
+	return declarationRemedy(source === undefined ? null : source);
+}
+
+// U-DECISION: `unused-waypoint` reads the waypoints a feature states, since a library's waypoints and the saved ones serve features of
+// other configs, so one config that doesn't use one of them states nothing about it. `unestablished-waypoint` reads a waypoint without a
+// wayfare, since a waypoint's wayfare establishes it where its proof doesn't hold.
+/** The findings of the chain lint over `features` and `rules`, the rules of every scope, each with the remedy that opens its declaration
+ *  through `link`. */
+export function chainFindings(features: readonly TFeatureEntry[], rules: readonly TWaypointRule[], link: TLinkLine): TLintFinding[] {
+	const waypoints = rules.filter(({ after }) => after === undefined);
+	const unestablished = waypoints.flatMap((rule): TLintFinding[] => {
+		const usedBy = usersOf(features, rule.outcome);
+		if (rule.wayfare.length > 0 || usedBy.length === 0 || establishersOf(features, rule.outcome).length > 0) return [];
+		return [{ kind: LINT_FINDING.UNESTABLISHED_WAYPOINT, waypoint: rule.outcome, usedBy, remedy: ruleDeclaration(rule, link) }];
+	});
+	const unused = waypoints
+		.filter((rule) => rule.scope !== undefined && usersOf(features, rule.outcome).length === 0)
+		.map((rule): TLintFinding => ({ kind: LINT_FINDING.UNUSED_WAYPOINT, waypoint: rule.outcome, remedy: ruleDeclaration(rule, link) }));
+	const unevidenced = features
+		.filter(({ evidence }) => evidence === FEATURE_EVIDENCE.none)
+		.map(({ path, declaration }): TLintFinding => ({ kind: LINT_FINDING.FEATURE_WITHOUT_EVIDENCE, feature: path, remedy: declarationRemedy(declaration) }));
+	return [...unestablished, ...unused, ...unevidenced];
+}

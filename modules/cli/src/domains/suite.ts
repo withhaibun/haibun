@@ -1,7 +1,8 @@
 /**
  * A suite: a JSON file whose `configs` lists configs in the order they run, each a directory that holds its config.json or a
- * config's .json file, by its path from the suite's directory. A suite is the one place that selects configs, so a config that
- * needs a service or a model runs where a person names it, and a suite that CI runs leaves it out.
+ * config's .json file, by its path from the suite's directory, and whose `records` states the store its supervisor writes. A suite
+ * is the one place that selects configs, so a config that needs a service or a model runs where a person names it, and a suite that
+ * CI runs leaves it out.
  */
 import * as z from "zod";
 
@@ -11,7 +12,20 @@ export const OPTION_LIST = "--list";
 /** The key whose presence makes a JSON file a suite. Any other JSON file a command line names first is a config. */
 export const SUITE_KEY = "configs";
 
-export const SuiteSchema = z.object({ $schema: z.string().optional(), description: z.string().optional(), [SUITE_KEY]: z.array(z.string()).min(1) });
+/** Where a suite's supervisor writes the records of each config's run: its store's file, by its path from the suite's directory, and the
+ *  most quads the store holds, above which it refuses a write. A later suite opens the same file, so it holds what each earlier suite wrote. */
+export const SuiteRecordsSchema = z.object({
+	store: z.string().min(1).describe("The file of the store, by its path from the suite's directory"),
+	quads: z.number().int().positive().describe("The most quads the store holds; a write above it is refused"),
+});
+export type TSuiteRecords = z.infer<typeof SuiteRecordsSchema>;
+
+export const SuiteSchema = z.object({
+	$schema: z.string().optional(),
+	description: z.string().optional(),
+	[SUITE_KEY]: z.array(z.string()).min(1),
+	records: SuiteRecordsSchema.describe("Where the suite's supervisor writes the records of each config's run"),
+});
 
 /** The configs of a suite that run one after another, in the order the suite lists them, the ports they open, and the directories
  *  their configs state they write beside their own (`writes`), such as a test group a feature runs. A suite runs its lanes at once.

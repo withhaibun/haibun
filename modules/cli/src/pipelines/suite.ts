@@ -9,15 +9,19 @@ import path from "node:path";
 import * as z from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CLI } from "../domains/help.js";
-import { lanesCollide, OPTION_LIST, SUITE_KEY, SuiteSchema, type TLane } from "../domains/suite.js";
+import { lanesCollide, OPTION_LIST, SUITE_KEY, SuiteSchema, type TLane, type TSuiteRecords } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
 import { configFileFrom, getConfigFromBase, locatedBases, namedConfig } from "./specl.js";
 import { offsetPorts } from "../domains/listening-ports.js";
 
-/** Returns the configs the suite `file` lists, each by its path from the working directory, or undefined where `file` is a config:
- *  a file that isn't JSON, or a JSON file without a `configs` key. Throws where the file doesn't parse, where its `configs` isn't a
- *  list of paths, or where a listed path doesn't name a config. */
-export function suiteConfigs(file: string, fs: TConfigFiles): string[] | undefined {
+/** A suite as a run reads it: each config it lists and the file of its records' store, each by its path from the working directory, and the
+ *  most quads that store holds. */
+export type TSuiteRead = { configs: string[]; records: TSuiteRecords };
+
+/** Returns the suite `file` states, or undefined where `file` is a config: a file that isn't JSON, or a JSON file without a `configs` key.
+ *  Throws where the file doesn't parse, where it doesn't state its configs and records as SuiteSchema states, or where a listed path
+ *  doesn't name a config. */
+export function suiteOf(file: string, fs: TConfigFiles): TSuiteRead | undefined {
 	if (!file.endsWith(".json")) return undefined;
 	let read: unknown;
 	try {
@@ -27,11 +31,12 @@ export function suiteConfigs(file: string, fs: TConfigFiles): string[] | undefin
 	}
 	if (typeof read !== "object" || read === null || !Object.hasOwn(read, SUITE_KEY)) return undefined;
 	const parsed = SuiteSchema.safeParse(read);
-	if (!parsed.success) throw new Error(`the suite ${file} states "${SUITE_KEY}", which isn't a list of configs: ${z.prettifyError(parsed.error)}`);
+	if (!parsed.success) throw new Error(`the suite ${file} states "${SUITE_KEY}", and doesn't state a suite as its schema does: ${z.prettifyError(parsed.error)}`);
 	const configs = parsed.data.configs.map((config) => path.join(path.dirname(file), config));
 	const unnamed = configs.filter((config) => namedConfig(config, fs) === undefined);
 	if (unnamed.length > 0) throw new Error(`the suite ${file} lists ${unnamed.join(", ")}, which doesn't name a config: name a directory with config.json, or a .json config.`);
-	return configs;
+	const { store, quads } = parsed.data.records;
+	return { configs, records: { store: path.join(path.dirname(file), store), quads } };
 }
 
 /** Returns each directory's configs as a lane, in the order the suite lists them, with the ports they listen on: each port option that
@@ -154,7 +159,7 @@ export async function runSuite(
 /** Returns the config file of each config the suite `file` lists, by its path from the working directory, as a run reads it. Throws
  *  where `file` isn't a suite. */
 export function suiteConfigFiles(file: string, fs: TConfigFiles): string[] {
-	const configs = suiteConfigs(file, fs);
-	if (configs === undefined) throw new Error(`${file} isn't a suite: it doesn't state "${SUITE_KEY}". Name a suite.`);
-	return configs.map((config) => configFileFrom([config], fs));
+	const suite = suiteOf(file, fs);
+	if (suite === undefined) throw new Error(`${file} isn't a suite: it doesn't state "${SUITE_KEY}". Name a suite.`);
+	return suite.configs.map((config) => configFileFrom([config], fs));
 }

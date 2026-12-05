@@ -344,8 +344,8 @@ describe("following a test run", () => {
 describe("what a test run reports", () => {
 	const OUTPUT = [
 		"Haibun Monitor: /features/one.feature.ts",
-		'{"id":"0.1.1.1","timestamp":1,"kind":"lifecycle","stage":"end","status":"completed","type":"step","in":"set answer to ready"}',
-		'{"id":"0.1.1.2","timestamp":2,"kind":"lifecycle","stage":"end","status":"failed","type":"step","in":"variable answer is other","error":"answer is ready, not other"}',
+		'{"id":"0.1.1.1","timestamp":1,"kind":"lifecycle","stage":"end","status":"completed","verdict":"proved","type":"step","in":"set answer to ready"}',
+		'{"id":"0.1.1.2","timestamp":2,"kind":"lifecycle","stage":"end","status":"failed","verdict":"refuted","type":"step","in":"variable answer is other","error":"answer is ready, not other"}',
 		'{"id":"log.1","kind":"log","level":"info","message":"shu standalone report: file:///tmp/capture/featn-1/shu.html"}',
 		'{"id":"actuality","timestamp":3,"kind":"lifecycle","stage":"end","status":"failed","type":"actuality"}',
 		"not json {",
@@ -394,8 +394,8 @@ describe("examining a finished test run", () => {
 		h.supervisor.output = [
 			'{"id":"feat-1","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"feature"}',
 			'{"id":"feat-1","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"feature"}',
-			'{"id":"0.1.1.1","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","type":"step","in":"a step"}',
-			'{"id":"0.1.1.2","timestamp":3,"kind":"lifecycle","stage":"end","status":"failed","type":"step","in":"another","error":"it logged no"}',
+			'{"id":"0.1.1.1","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","verdict":"proved","type":"step","in":"a step"}',
+			'{"id":"0.1.1.2","timestamp":3,"kind":"lifecycle","stage":"end","status":"failed","verdict":"refuted","type":"step","in":"another","error":"it logged no"}',
 			'{"id":"feat-1","timestamp":4,"kind":"lifecycle","stage":"end","status":"failed","type":"feature"}',
 			'{"id":"actuality","timestamp":5,"kind":"lifecycle","stage":"end","status":"failed","type":"actuality"}',
 		].join("\n");

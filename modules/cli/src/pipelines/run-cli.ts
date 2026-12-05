@@ -23,6 +23,7 @@ import { BaseOptions, processBaseEnvToOptionsAndErrors } from "../domains/base-o
 import { declaredPorts, offsetPorts } from "../domains/listening-ports.js";
 import { getDefaultTag } from "@haibun/core/lib/domains/ttag.js";
 import { Runner } from "@haibun/core/lib/pipelines/runner.js";
+import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { FeatureVariables, secretsOf } from "@haibun/core/lib/feature-variables.js";
 import { Prompter } from "@haibun/core/lib/prompts/pipelines/prompter.js";
 import { getCoreDomains } from "@haibun/core/lib/pipelines/core-domains.js";
@@ -34,10 +35,11 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { getConfigFromBase, locatedBases } from "./specl.js";
 import { resolvedSiteKey, SUPERVISOR_STEPPER, unreadInherited } from "../domains/run.js";
 import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/event-loop.js";
-import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
+import type { TCliPorts, TConfigFiles } from "../ports.js";
+import type { IQuadLayer } from "@haibun/core/lib/steps/ports.js";
 import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
 import { OPTION_LIST } from "../domains/suite.js";
-import { runSuite, suiteConfigs } from "./suite.js";
+import { runSuite, suiteOf, type TSuiteRead } from "./suite.js";
 import {
 	commandOf,
 	heldStatus,
@@ -73,14 +75,14 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	const line = commandOf(args, started, ports.fs);
 	const { parsed, direct, runDir, configBases } = line;
 	if (direct !== undefined) {
-		let suite: string[] | undefined;
+		let suite: TSuiteRead | undefined;
 		try {
-			suite = suiteConfigs(direct, ports.fs);
+			suite = suiteOf(direct, ports.fs);
 		} catch (e) {
 			console.error(`\n${CHECK_NO} ${errorDetail(e)}`);
 			return 1;
 		}
-		if (suite !== undefined) return await runSuite(String(parsed.params[0]), suite, args, started, shell, ports, await suiteSupervisor(shell, ports));
+		if (suite !== undefined) return await supervisedSuite(String(parsed.params[0]), suite, args, started, shell, ports);
 	}
 	if (parsed.list) {
 		console.error(`\n${CHECK_NO} ${OPTION_LIST} prints the configs a suite lists. Name a suite, a JSON file that states "configs".`);
@@ -145,7 +147,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		if (siteKey !== undefined) env[HAIBUN_SITE_KEY_ENV] = resolvedSiteKey(siteKey, protoOptions.moduleOptions);
 		holdEnvironment(env);
 
-		world = getCliWorld(protoOptions, bases, ports);
+		world = getCliWorld(protoOptions, bases, ports, undefined);
 		pr.world = world;
 		// A process states the permissions it holds, so its log shows what it may read, write and start (review C6).
 		world.eventLogger.info(`this process holds Node's permissions ${ports.permission.stated().join(" ")}`);
@@ -230,14 +232,23 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 /** Whether a stepper supervises the runs of a suite's configs. */
 const supervisesSuites = (stepper: AStepper | undefined): stepper is InstanceStepper => stepper !== undefined && "runToEnd" in stepper;
 
-/** Returns the supervised run of each config of a suite: a run that the supervisor stepper, loaded as a config loads a stepper, starts in
- *  this process with the shell's environment `shell`, so the records of each config's levels are written in the store of this process's world. */
-async function suiteSupervisor(shell: NodeJS.ProcessEnv, ports: TCliPorts): Promise<TSuiteRun> {
+/** Runs each config of the suite `suite` names as `runSuite` does, each a run that the supervisor stepper, loaded as a config loads a
+ *  stepper, starts in this process with the shell's environment `shell`. The supervisor's world holds its records in the store the suite
+ *  states, so the records of each config's run are in that file once the suite ends, and the file is closed. */
+async function supervisedSuite(named: string, suite: TSuiteRead, args: readonly string[], started: string, shell: NodeJS.ProcessEnv, ports: TCliPorts): Promise<number> {
 	const [supervisor] = createSteppers(await ports.steppers([SUPERVISOR_STEPPER]));
 	if (!supervisesSuites(supervisor)) throw new Error(`${SUPERVISOR_STEPPER} doesn't supervise a suite's runs; restore its build`);
-	// U-DECISION: the supervisor's world takes the default options, since the shell's options are the options of the runs it starts.
-	await supervisor.setWorld(getCliWorld(processBaseEnvToOptionsAndErrors({}, getDefaultOptions()), [], ports), [supervisor]);
-	return (args, cwd, label) => supervisor.runToEnd(args, cwd, label, shell);
+	const records = ports.suiteRecords(suite.records.store, suite.records.quads);
+	try {
+		// U-DECISION: the supervisor's world takes the default options, since the shell's options are the options of the runs it starts.
+		const world = getCliWorld(processBaseEnvToOptionsAndErrors({}, getDefaultOptions()), [], ports, records);
+		await supervisor.setWorld(world, [supervisor]);
+		// The supervisor's store reads the types its records hold, which its concerns declare.
+		addStepperConcerns(world, [supervisor]);
+		return await runSuite(named, suite.configs, args, started, shell, ports, (runArgs, cwd, label) => supervisor.runToEnd(runArgs, cwd, label, shell));
+	} finally {
+		records.close?.();
+	}
 }
 
 /** Removes each path a config's direct run clears, by its path from the config's directory, where a direct run starts. Throws for a
@@ -351,7 +362,7 @@ async function reported(executorResult: TExecutorResult, world: TWorld, protoOpt
 	return executorResult.ok ? 0 : 1;
 }
 
-function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts): TWorld {
+function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts, records: IQuadLayer | undefined): TWorld {
 	const { KEY: keyIn } = protoOptions.options;
 	const tag = getDefaultTag();
 	Timer.key = keyIn || Timer.key;
@@ -375,7 +386,7 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 		bases,
 	};
 	world.eventLogger = new EventLogger(secretsOf(world), ports.events, protoOptions.options[NDJSON] === true);
-	const shared = new FeatureVariables(world as TWorld);
+	const shared = new FeatureVariables(world as TWorld, records);
 	world.shared = shared;
 	const fullWorld = world as TWorld;
 	fullWorld.domains = getCoreDomains(fullWorld);

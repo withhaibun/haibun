@@ -5,7 +5,7 @@ import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
+import { AFFORDANCE_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
 import { cacheSectionOpen, configuredServiceHost, createStepUI, normalizeStepKey, openCacheSection, registerTestIds, stateIs, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES, STEP_FORM } from "@haibun/shu/domains/test-ids.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -17,6 +17,11 @@ import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
+import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
+import { featureNodeId, waypointNodeId } from "@haibun/shu/page/derivations/project-domain-chain.js";
+import { waypointNodeKind } from "@haibun/shu/page/domains/graph.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 
 const wp = new WebPlaywright();
 const { click, gotoPage, reloadPage, inElement, setValue } = withAction(wp);
@@ -29,6 +34,12 @@ const { enterStepMode, passesStepForm, chooseGraphLabel, collapseActionsBar } = 
 const host = configuredServiceHost();
 const IDS = SHU_TEST_IDS;
 const q = (text: string): string => `"${text}"`;
+/** This feature's name, its node and the node of the waypoint that reads a node of a graph in the domain chain. */
+const SELF_TEST = "Shu SPA Self-Test";
+const SELF_TEST_NODE = featureNodeId("/features/shu-self-test.feature.ts", SELF_TEST);
+const LISTS_NODE = waypointNodeId(views.graphListsNode("{view}", "{id}"));
+/** The outcome of the waypoint this feature states, which the page ensures. */
+const GREETED = "Greeted {who}";
 /** A line that waits for the element with the test id to attach. A bare test id locates by test id, which waits until it is
  *  attached; a selector would wait until it is visible. */
 const waitId = (id: string): string => page.waitFor(id);
@@ -44,7 +55,7 @@ const textIs = (id: string, text: string): string[] => [`set ${id} as ${DOMAIN_P
 const textMatches = (id: string, glob: string): string[] => [`set ${id} as ${DOMAIN_PAGE_TEST_ID} to "${id}"`, `matches ${id}.text with "${glob}"`];
 /** Every open virtualized column has its own rail. This tag scopes a press on a rail to the document column. */
 /** The test id of this feature's heading block in the document. The document builds the same id from the feature name with headingAnchor. */
-const FEATURE_HEADING = `${SHU_TEST_IDS.DOCUMENT.HEADING}${headingAnchor("Shu SPA Self-Test")}`;
+const FEATURE_HEADING = `${SHU_TEST_IDS.DOCUMENT.HEADING}${headingAnchor(SELF_TEST)}`;
 /** Client cache view test IDs for the log-level run source. */
 const CACHE_LOG_CACHED = `${SHU_TEST_IDS.CLIENT_CACHE.SOURCE}log-cached`;
 const CACHE_LOG_EVENTS = `${SHU_TEST_IDS.CLIENT_CACHE.SOURCE}log-events`;
@@ -72,8 +83,8 @@ const FRAGMENT = "ISECRET";
 export const SECRETS = { FRAGMENT, TEST_PASSWORD: `${FRAGMENT}_shu_test` };
 
 export const features: TKirejiExport = {
-	"Shu SPA Self-Test": [
-		feature({ feature: "Shu SPA Self-Test" }),
+	[SELF_TEST]: [
+		feature({ feature: SELF_TEST }),
 
 		"This feature drives the shu SPA in a browser through the steps a person takes. It opens the views, uses the affordances, resolves goals, reloads the page and checks that the reload restores the views. Each scenario states the behaviour it checks. A reader can follow the system from the scenarios without reading the implementation.",
 		"The document view renders actuality's events and embeds each step's screenshot in the step's row. The next step takes a screenshot after each WebPlaywright step.",
@@ -175,7 +186,7 @@ export const features: TKirejiExport = {
 		"A waypoint's outcome can hold a placeholder. The waypoint's Ensure opens the ensure form with the outcome as a sentence and an input for the placeholder. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value.",
 		wayfareHeading("Greet someone"),
 		"set greeted to {who}",
-		"waypoint Greeted {who} with variable greeted is {who}",
+		`waypoint ${GREETED} with variable greeted is {who}`,
 		"The reader puts the actions bar away, so the waypoints it would cover stand clear, opens the panel's list of waypoints, which its summary leads, and presses the waypoint's Ensure.",
 		...collapseActionsBar,
 		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`[data-testid="${IDS.AFFORDANCES.WAYPOINTS}"] > summary`) }),
@@ -203,6 +214,19 @@ export const features: TKirejiExport = {
 		"The graph view draws the domain chain, so the chain holds the graph view's controls. The layout group opens in the chain as it does on the main graph. It offers each view type, including the layered top-down and left-right views.",
 		inElement({ container: IDS.DOMAIN_CHAIN.ROOT, what: `click ${IDS.POLYMORPHIC_VIEW.SETTINGS.layout}` }),
 		inElement({ container: IDS.DOMAIN_CHAIN.ROOT, what: waitId(IDS.POLYMORPHIC_VIEW.VIEW_TYPE) }),
+
+		scenario({ scenario: "The domain chain draws the features of this actuality and the waypoints they use" }),
+
+		"The chain draws each feature of this actuality as a node whose type is its status, with a prov:used edge to each waypoint the feature uses. This feature reads the chain through shu's view waypoints, so its node has an edge to the waypoint that reads a node of a graph. That waypoint takes arguments, so its proof leaves it unknown until a line binds them, and its node's type states the verdict. A feature's node opens its declaration, and a waypoint's node opens the affordances panel at the waypoint, which states its proof and the features that use it.",
+		views.graphListsNode(IDS.DOMAIN_CHAIN.ROOT, q(SELF_TEST_NODE)),
+		views.graphNodeReads(IDS.DOMAIN_CHAIN.ROOT, q(SELF_TEST_NODE), q(`feature: ${SELF_TEST}`)),
+		views.graphListsNode(IDS.DOMAIN_CHAIN.ROOT, q(LISTS_NODE)),
+		views.graphNodeCarries(IDS.DOMAIN_CHAIN.ROOT, q(LISTS_NODE), q(waypointNodeKind(VERDICT.unknown))),
+		views.graphReadsEdge(IDS.DOMAIN_CHAIN.ROOT, q(WAYPOINT_TERMS.uses)),
+		views.openGraphNode(IDS.DOMAIN_CHAIN.ROOT, q(LISTS_NODE)),
+		`matches BrowserPage:0.uri with "*${AFFORDANCE_PARAM.WAYPOINT}=*"`,
+		"The chain lists its lint's findings beside the graph, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
+		views.showsRowContaining(IDS.DOMAIN_CHAIN.ROOT, q(`no feature uses ${GREETED}`)),
 
 		scenario({ scenario: "Goal resolution: `resolve` leaves a registered domain that a step doesn't return unknown" }),
 

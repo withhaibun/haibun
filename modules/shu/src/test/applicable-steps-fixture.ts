@@ -21,6 +21,7 @@ export const offeredSteps = (actuality: string, offered: Partial<TOffered> = {})
 	satisfiedFacts: {},
 	composites: {},
 	waypoints: [],
+	features: [],
 	forward: [],
 	goals: [],
 	...offered,

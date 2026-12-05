@@ -12,6 +12,8 @@ export type TSqliteQuadLayerOptions = {
 	wal: boolean;
 	/** Open in read-only mode, refusing all mutations. */
 	readOnly: boolean;
+	/** The most quads the database holds. A write of a quad it doesn't hold, once it holds this many, is refused. */
+	bound: number;
 };
 
 const QuadRowSchema = z.object({
@@ -24,6 +26,7 @@ const QuadRowSchema = z.object({
 	timestamp: z.number(),
 });
 const GraphRowSchema = z.object({ named_graph: z.string() });
+const HeldRowSchema = z.object({ held: z.number() });
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS quads (
@@ -71,8 +74,12 @@ export class SqliteQuadLayer implements IQuadLayer {
 	readonly #opts: TSqliteQuadLayerOptions;
 	#txDepth = 0;
 	#closed = false;
+	/** The quads the database holds, counted as it opens and kept as quads are added and deleted. */
+	#held: number;
 
 	readonly #insertStmt: StatementSync | undefined;
+	readonly #heldStmt: StatementSync;
+	readonly #countStmt: StatementSync;
 	readonly #deleteStmt: StatementSync | undefined;
 	readonly #selectAllStmt: StatementSync;
 	readonly #selectGraphsStmt: StatementSync;
@@ -83,6 +90,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 	readonly #selectByGraphPredicateStmt: StatementSync;
 
 	constructor(opts: TSqliteQuadLayerOptions) {
+		if (!Number.isInteger(opts.bound) || opts.bound < 1) throw new Error(`the store at ${opts.path} states a bound of ${opts.bound} quads; state a whole number above 0`);
 		this.#opts = opts;
 		this.#db = new DatabaseSync(opts.path, { readOnly: opts.readOnly });
 		if (!opts.readOnly) {
@@ -100,6 +108,9 @@ export class SqliteQuadLayer implements IQuadLayer {
 			);
 			this.#deleteStmt = this.#db.prepare("DELETE FROM quads WHERE named_graph = ? AND subject = ? AND predicate = ? AND object_json = ?");
 		}
+		this.#heldStmt = this.#db.prepare("SELECT 1 FROM quads WHERE named_graph = ? AND subject = ? AND predicate = ? AND object_json = ?");
+		this.#countStmt = this.#db.prepare("SELECT COUNT(*) AS held FROM quads");
+		this.#held = this.#count();
 		this.#selectAllStmt = this.#db.prepare("SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads ORDER BY rowid ASC");
 		this.#selectGraphsStmt = this.#db.prepare("SELECT DISTINCT named_graph FROM quads");
 		this.#selectByGraphStmt = this.#db.prepare(
@@ -119,6 +130,11 @@ export class SqliteQuadLayer implements IQuadLayer {
 		);
 	}
 
+	/** Returns the number of quads the database holds. */
+	#count(): number {
+		return HeldRowSchema.parse(this.#countStmt.get()).held;
+	}
+
 	/** Human-readable summary of the store's backing path and durability mode. */
 	describe(): string {
 		const mode = this.#opts.readOnly ? ", read-only" : this.#opts.wal && this.#opts.path !== MEMORY_PATH ? ", WAL" : "";
@@ -133,23 +149,25 @@ export class SqliteQuadLayer implements IQuadLayer {
 		for (const row of this.#selectAllStmt.all()) yield rowToQuad(row);
 	}
 
+	/** Adds a quad, or replaces the one held under its graph, subject, predicate and object. Throws where the quad is new and the
+	 *  database holds its bound. */
 	add(quad: TQuad): void {
 		this.assertWritable();
+		const object = JSON.stringify(quad.object);
+		const isNew = this.#heldStmt.get(quad.namedGraph, quad.subject, quad.predicate, object) === undefined;
+		if (isNew && this.#held >= this.#opts.bound)
+			throw new Error(
+				`the store at ${this.#opts.path} holds ${this.#held} quads, its stated bound, so it refuses a write of ${quad.subject}. Remove the store's file to start an empty one, or raise its bound where it is stated`,
+			);
 		const level = quad.accessLevel === undefined ? Access.private : quad.accessLevel;
-		this.#insertStmt?.run(
-			quad.namedGraph,
-			quad.subject,
-			quad.predicate,
-			JSON.stringify(quad.object),
-			quad.objectType === undefined ? null : quad.objectType,
-			level,
-			quad.timestamp,
-		);
+		this.#insertStmt?.run(quad.namedGraph, quad.subject, quad.predicate, object, quad.objectType === undefined ? null : quad.objectType, level, quad.timestamp);
+		if (isNew) this.#held++;
 	}
 
 	delete(quad: TQuad): void {
 		this.assertWritable();
-		this.#deleteStmt?.run(quad.namedGraph, quad.subject, quad.predicate, JSON.stringify(quad.object));
+		const deleted = this.#deleteStmt?.run(quad.namedGraph, quad.subject, quad.predicate, JSON.stringify(quad.object));
+		if (deleted !== undefined) this.#held -= Number(deleted.changes);
 	}
 
 	graphs(): string[] {
@@ -186,6 +204,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 	clear(): void {
 		this.assertWritable();
 		this.#db.exec("DELETE FROM quads");
+		this.#held = 0;
 	}
 
 	transact<T>(fn: () => T): T {
@@ -199,6 +218,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 			return result;
 		} catch (err) {
 			this.#db.exec("ROLLBACK");
+			this.#held = this.#count();
 			throw err;
 		} finally {
 			this.#txDepth--;

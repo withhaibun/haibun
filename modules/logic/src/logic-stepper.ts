@@ -27,7 +27,9 @@ import {
 	goalDomainDefinitions,
 	providesWaypoints,
 } from "@haibun/core/lib/domains/goal-resolution.js";
-import { impureProofs, impureProofsRefusal } from "./pipelines/proof-reads.js";
+import { impureProofLines, impureProofsRefusal } from "./pipelines/proof-reads.js";
+import { declaredLineLink } from "@haibun/core/lib/actuality/pipelines/waypoint-cycles.js";
+import { RefusedCall } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { stepMembers } from "./pipelines/reads.js";
 import { applicableStepsAt, ensured, planAdvanced, planBegun, resolved, type TGoalScope } from "./pipelines/goals.js";
 import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
@@ -100,8 +102,9 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		startActuality: () => {
 			const declared = getStepperOption(this, "VOCABULARIES", this.getWorld().moduleOptions);
 			if (declared !== undefined) declareVocabularies(declared.split(",").map((prefix) => vocabularyEntry(prefix.trim()).prefix));
-			const impure = impureProofs(this.steppers.filter(providesWaypoints), this.steppers, this.getWorld());
-			if (impure.length > 0) throw new Error(impureProofsRefusal(impure));
+			const world = this.getWorld();
+			const impure = impureProofLines(this.steppers.filter(providesWaypoints), this.steppers, world);
+			if (impure.length > 0) throw new RefusedCall(impureProofsRefusal(impure, declaredLineLink(world)));
 		},
 		getConcerns: () => ({
 			domains: [

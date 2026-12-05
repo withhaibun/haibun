@@ -6,7 +6,8 @@
  * its calls asserted. Its plan is proved again at each call, from the facts that hold then.
  */
 import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
-import { impureProofs } from "./proof-reads.js";
+import { impureProofLines, impureProofs } from "./proof-reads.js";
+import { declaredLineLink } from "@haibun/core/lib/actuality/pipelines/waypoint-cycles.js";
 import type { TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { nextSeqPath, proveStep, type DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { validatedFeatureStep } from "@haibun/core/lib/steps/pipelines/call-step.js";
@@ -244,13 +245,15 @@ async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined
 	};
 }
 
-/** The affordances over the facts that held at `asOf` where it is stated, with each stepper's waypoints where it isn't. */
+/** The affordances over the facts that held at `asOf` where it is stated, with each stepper's waypoints, the features of this actuality and the chain lint's findings where it isn't. */
 export async function applicableStepsAt(scope: TGoalScope, parent: TFeatureStep, asOf: readonly number[] | undefined): Promise<TActionResult> {
 	const waypointers = asOf === undefined ? scope.ctx.steppers.filter(providesWaypoints) : [];
 	const waypoints = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
+	const features = waypointers.flatMap((stepper) => stepper.featureEntries());
 	const linted = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
-	const findings = [...linted, ...impureProofs(waypointers, scope.ctx.steppers, scope.ctx.world)];
-	return actionOKWithProducts(ApplicableStepsSchema.parse({ ...(await snapshotOf(scope, asOf)), waypoints, findings }));
+	const impure = impureProofs(impureProofLines(waypointers, scope.ctx.steppers, scope.ctx.world), declaredLineLink(scope.ctx.world));
+	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features))];
+	return actionOKWithProducts(ApplicableStepsSchema.parse({ ...(await snapshotOf(scope, asOf)), waypoints, features, findings }));
 }
 
 /** The step graph's lint findings, as the reasoner derives them from the steps' signatures and the domains. */

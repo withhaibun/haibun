@@ -5,7 +5,10 @@ import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { fileSystem } from "../adapters/processes.js";
 import { SuiteSchema } from "../domains/suite.js";
 import type { TSuite, TSuiteRun } from "../ports.js";
-import { runSuite, suiteConfigFiles, suiteConfigs } from "./suite.js";
+import { runSuite, suiteConfigFiles, suiteOf } from "./suite.js";
+
+/** Where each suite of these tests states its records. */
+const RECORDS = { store: "capture/records.sqlite", quads: 1_000 };
 
 /** A directory that holds a suite of two configs, `tests` by its directory and `profile/config-reopened.json` by its file, and a config. */
 function aSuite(configs: unknown = ["tests", "profile/config-reopened.json"]): string {
@@ -14,7 +17,7 @@ function aSuite(configs: unknown = ["tests", "profile/config-reopened.json"]): s
 	mkdirSync(join(root, "profile"));
 	writeFileSync(join(root, "tests", "config.json"), JSON.stringify({ steppers: [] }));
 	writeFileSync(join(root, "profile", "config-reopened.json"), JSON.stringify({ steppers: [], filter: ["b-"] }));
-	writeFileSync(join(root, "e2e.json"), JSON.stringify({ configs }));
+	writeFileSync(join(root, "e2e.json"), JSON.stringify({ records: RECORDS, configs }));
 	return root;
 }
 
@@ -62,17 +65,23 @@ function configsWithPorts(ports: Record<string, number | undefined>): string {
 describe("a suite", () => {
 	it("is a JSON file that states configs, each by its path from the suite's directory, and any other file a command names first is a config", () => {
 		const root = aSuite();
-		expect(suiteConfigs(join(root, "e2e.json"), fileSystem)).toEqual([join(root, "tests"), join(root, "profile/config-reopened.json")]);
-		expect(suiteConfigs(join(root, "tests", "config.json"), fileSystem)).toBeUndefined();
-		expect(suiteConfigs(join(root, "tests"), fileSystem)).toBeUndefined();
+		expect(suiteOf(join(root, "e2e.json"), fileSystem)).toEqual({
+			configs: [join(root, "tests"), join(root, "profile/config-reopened.json")],
+			records: { store: join(root, RECORDS.store), quads: RECORDS.quads },
+		});
+		expect(suiteOf(join(root, "tests", "config.json"), fileSystem)).toBeUndefined();
+		expect(suiteOf(join(root, "tests"), fileSystem)).toBeUndefined();
 		expect(suiteConfigFiles(join(root, "e2e.json"), fileSystem)).toEqual([join(root, "tests/config.json"), join(root, "profile/config-reopened.json")]);
 		expect(() => suiteConfigFiles(join(root, "tests", "config.json"), fileSystem)).toThrow(/isn't a suite/);
 	});
 
-	it("refuses configs that aren't a list of paths, and a path that doesn't name a config", () => {
-		expect(() => suiteConfigs(join(aSuite("tests"), "e2e.json"), fileSystem)).toThrow(/states "configs", which isn't a list of configs/);
-		expect(() => suiteConfigs(join(aSuite([]), "e2e.json"), fileSystem)).toThrow(/isn't a list of configs/);
-		expect(() => suiteConfigs(join(aSuite(["tests", "absent"]), "e2e.json"), fileSystem)).toThrow(/lists .*absent, which doesn't name a config/);
+	it("refuses configs that aren't a list of paths, a suite that doesn't state its records' store and bound, and a path that doesn't name a config", () => {
+		const unrecorded = aSuite();
+		writeFileSync(join(unrecorded, "e2e.json"), JSON.stringify({ configs: ["tests"] }));
+		expect(() => suiteOf(join(unrecorded, "e2e.json"), fileSystem)).toThrow(/records/);
+		expect(() => suiteOf(join(aSuite("tests"), "e2e.json"), fileSystem)).toThrow(/states "configs", and doesn't state a suite as its schema does/);
+		expect(() => suiteOf(join(aSuite([]), "e2e.json"), fileSystem)).toThrow(/doesn't state a suite as its schema does/);
+		expect(() => suiteOf(join(aSuite(["tests", "absent"]), "e2e.json"), fileSystem)).toThrow(/lists .*absent, which doesn't name a config/);
 	});
 
 	it("runs each config with the filter and options the command gives, from the command's directory", async () => {
@@ -197,7 +206,7 @@ describe("a suite", () => {
 		info.mockRestore();
 	});
 
-	it("matches haibun-cli-suite.schema.json, so an editor checks a suite file as suiteConfigs reads it", async () => {
+	it("matches haibun-cli-suite.schema.json, so an editor checks a suite file as suiteOf reads it", async () => {
 		const schema = `${JSON.stringify(SuiteSchema.toJSONSchema({ target: "draft-2020-12" }), null, 2)}\n`;
 		await expect(schema).toMatchFileSnapshot("../../haibun-cli-suite.schema.json");
 	});

@@ -16,6 +16,7 @@ import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 import * as actualities from "./adapters/actualities.js";
 import { fileSystem, processes } from "./adapters/processes.js";
 import { permission, suiteLanes } from "./adapters/suite.js";
+import { suiteRecordsStore } from "./adapters/suite-records.js";
 import { dockerContainers } from "./adapters/docker-containers.js";
 import type { TCliPorts, TContainerPorts, THosts, TSupervisorPorts } from "./ports.js";
 import path from "node:path";
@@ -28,7 +29,7 @@ const BEGIN_TIMEOUT_MS = 1_500;
 export const instanceSignIns = { hold: (origin: string, user: TBasicAuthUser): void => holdSignIn(origin, user), release: (origin: string): void => releaseSignIn(origin) };
 
 /** What a run of the cli reads and writes through: this process's file system, features, steppers, clock, console, events, a
- *  run of each config of a suite, and the event loop. */
+ *  run of each config of a suite and the store of its records, and the event loop. */
 export const cliPorts = (): TCliPorts => ({
 	fs: fileSystem,
 	features: featureSource(),
@@ -39,6 +40,7 @@ export const cliPorts = (): TCliPorts => ({
 	prompter: consolePrompter(),
 	events: eventSink(),
 	suite: suiteLanes,
+	suiteRecords: suiteRecordsStore,
 	eventLoop: watchEventLoop,
 	permission,
 });

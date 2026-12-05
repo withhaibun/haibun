@@ -14,10 +14,33 @@
       "items": {
         "type": "string"
       }
+    },
+    "records": {
+      "type": "object",
+      "properties": {
+        "store": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The file of the store, by its path from the suite's directory"
+        },
+        "quads": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The most quads the store holds; a write above it is refused"
+        }
+      },
+      "required": [
+        "store",
+        "quads"
+      ],
+      "additionalProperties": false,
+      "description": "Where the suite's supervisor writes the records of each config's run"
     }
   },
   "required": [
-    "configs"
+    "configs",
+    "records"
   ],
   "additionalProperties": false
 }

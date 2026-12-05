@@ -1,9 +1,11 @@
-/** Saves a file a view offers, for a view's save or download control, and opens one a browser shows in a tab of its own. */
+/** Saves a file a view offers, for a view's save or download control, and opens one a browser shows in a tab of its own, or the
+ *  source of a declaration. */
 import { MEDIA_TYPE, isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
 import type { TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { reads } from "../domains/links.js";
 import { followCall } from "./read-controller.js";
+import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 
 /** Saves `content` as a file named `name`, typed as bytes, so the browser saves it rather than opening it. */
 export function saveFile(content: BlobPart, name: string): void {
@@ -21,6 +23,12 @@ export function saveFile(content: BlobPart, name: string): void {
 export function showFile(content: Blob, name: string, fragment: string | undefined): void {
 	if (!navigator.userActivation.isActive) throw new Error(`the browser opens a tab for ${name} only shortly after a click, and reading the file took longer; follow it again`);
 	window.open(`${URL.createObjectURL(content)}${fragment === undefined ? "" : `#${fragment}`}`, "_blank", "noopener");
+}
+
+/** Opens the file and line of a declaration through its source link in a tab of its own, without a reference to this page (noopener),
+ *  as a link of `sourceRef` opens it. */
+export function openDeclaration(source: TSourceLink): void {
+	window.open(source.href, "_blank", "noopener");
 }
 
 /** Reads the file a record's content step provides, and saves it through the browser. */

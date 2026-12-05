@@ -7,7 +7,7 @@ import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_T
 import { Resolver, featureStepOfLine, findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
-import type { TWaypointEntry } from "../lib/domains/goal-resolution.js";
+import type { TFeatureEntry, TLintFinding, TWaypointEntry } from "../lib/domains/goal-resolution.js";
 import { phraseParts } from "../lib/steps/domains/phrase.js";
 import { UNIVERSAL_PATTERN, WAYPOINT_LABEL_PATTERN, WAYPOINT_WITH_PROOF_PATTERN, waypointPattern, type TWaypointDeclared } from "../lib/steps/domains/waypoint-pattern.js";
 import { universalDeclared, waypointDeclared } from "../lib/steps/pipelines/statement-asts.js";
@@ -21,6 +21,7 @@ import { packageOf } from "./root.js";
 import { FEATURE_HEADING, FEATURE_HEADING_LINE, WAYFARE_HEADING_LINE } from "../lib/domains/feature-headings.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { refuseWaypointCycles } from "../lib/actuality/pipelines/waypoint-cycles.js";
+import { chainLint, featureEntries, featureReach, waypointRelations, type TFeatureReach } from "../lib/actuality/pipelines/feature-chain.js";
 
 /** The source path a saved waypoint holds where the step that saves it doesn't have a source path. */
 const SAVED_WAYPOINT_SOURCE = "a saved waypoint";
@@ -81,11 +82,20 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	/** Whether the saved waypoints' rules are stated. The first feature's start states them from their records, and a waypoint
 	 *  saved after that states its rule as it is saved. */
 	private savedStated = false;
+	// U-DECISION: the stepper holds the relations for this actuality, and the affordances read them, since the store that outlives an
+	// actuality (P1) isn't built; `featureWaypointQuads` writes them as quads once it is.
+	/** Each feature of this actuality as it loaded, with the waypoints it reaches. */
+	private reached: TFeatureReach[] = [];
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({ domains: [savedWaypointDomainDefinition] }),
-		// Each feature's and each background's rules are stated as the features resolve, so their cycles are refused before actuality starts.
-		startActuality: () => this.refuseCycles(),
+		// Each feature's and each background's rules are stated as the features resolve, so their cycles are refused before actuality
+		// starts, and the waypoints each feature reaches are read once there.
+		startActuality: (features) => {
+			this.refuseCycles();
+			const resolve = this.lineResolve();
+			this.reached = features.map((feature) => this.inScopeOf(feature.path, () => featureReach(feature, this.waypointRules(), resolve)));
+		},
 		// States each saved waypoint's rule from its record once, as the first feature starts, so a read of every record doesn't
 		// grow each later feature's start with the records the store holds. A store opens as its feature starts, so this cycle
 		// runs last.
@@ -228,29 +238,40 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	});
 
 	/** Returns the waypoints whose rules apply, for the affordances snapshot (the ProvidesWaypoints capability), each with the
-	 *  verdict its proof gives now, which this step proves beneath itself without running a wayfare. */
+	 *  features of this actuality that use and establish it, and the verdict its proof gives now, which this step proves beneath
+	 *  itself without running a wayfare. */
 	async waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]> {
 		const ctx = stepperContext(this.getWorld(), this.steppers);
+		const features = this.featureEntries();
 		const waypoints: TWaypointEntry[] = [];
 		for (const rule of this.waypointRules()) {
-			const paramSlots = phraseParts(rule.pattern).map(({ name }) => name);
-			const { verdict, why } = await proveWaypoint(ctx, featureStep, rule);
 			const { outcome, description, source } = rule;
-			const proofStatements = rule.proof.map((line) => line.in);
-			waypoints.push({
-				outcome: outcome,
+			const entry = {
+				outcome,
 				description,
 				method: WAYPOINT_ENSURE_METHOD,
 				args: { [WAYPOINT_OUTCOME_PARAM]: outcome },
-				paramSlots,
-				proofStatements,
-				verdict,
-				...(why === undefined ? {} : { error: why }),
+				paramSlots: phraseParts(rule.pattern).map(({ name }) => name),
+				proofStatements: rule.proof.map((line) => line.in),
+				wayfareStatements: rule.wayfare.map((line) => line.in),
 				source,
 				isBackground: rule.scope === undefined,
-			});
+				...waypointRelations(features, outcome),
+			};
+			waypoints.push({ ...entry, ...(await proveWaypoint(ctx, featureStep, rule)) });
 		}
 		return waypoints;
+	}
+
+	/** Returns each feature of this actuality with its status, where its status is read, the waypoints it uses and establishes, and the
+	 *  source link of its file where a package holds it. */
+	featureEntries(): TFeatureEntry[] {
+		return featureEntries(this.getWorld(), this.reached);
+	}
+
+	/** Returns the chain lint's findings over `features` and the waypoint rules of every scope. */
+	chainFindings(features: readonly TFeatureEntry[]): TLintFinding[] {
+		return chainLint(this.getWorld(), features, this.rules);
 	}
 
 	/** The rule of each waypoint that applies: its outcome, its proof and its wayfare as its lines state them, and where it is stated. */
@@ -377,17 +398,24 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	 *  feature's rules are read with that feature's. */
 	private refuseCycles(): void {
 		const world = this.getWorld();
-		// Each line of a proof or a wayfare resolves to one step without expanding backgrounds, so the check runs where actuality
-		// doesn't hold backgrounds, as the language server's actuality doesn't.
-		const resolver = new Resolver(this.steppers, []);
-		const resolve = (statement: string, path?: string) => [featureStepOfLine(resolver, statement, path === undefined ? undefined : { path }, [0])];
+		const resolve = this.lineResolve();
 		const scoped = [...new Set(this.rules.flatMap(({ scope }) => (scope === undefined ? [] : [scope])))];
+		for (const feature of scoped.length === 0 ? [this.feature] : scoped) this.inScopeOf(feature, () => refuseWaypointCycles(this.waypointRules(), resolve, world));
+	}
+
+	/** Resolves each line of a proof or a wayfare to one step without expanding backgrounds, so a check runs where actuality doesn't
+	 *  hold backgrounds, as the language server's actuality doesn't. */
+	private lineResolve() {
+		const resolver = new Resolver(this.steppers, []);
+		return (statement: string, path?: string) => [featureStepOfLine(resolver, statement, path === undefined ? undefined : { path }, [0])];
+	}
+
+	/** Returns what `read` returns with the rules of the feature at `path` in scope. The feature that resolves is in scope again after. */
+	private inScopeOf<T>(path: string, read: () => T): T {
 		const resolving = this.feature;
+		this.feature = path;
 		try {
-			for (const feature of scoped.length === 0 ? [resolving] : scoped) {
-				this.feature = feature;
-				refuseWaypointCycles(this.waypointRules(), resolve, world);
-			}
+			return read();
 		} finally {
 			this.feature = resolving;
 		}

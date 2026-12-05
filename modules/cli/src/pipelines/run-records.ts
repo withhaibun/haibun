@@ -1,0 +1,53 @@
+/**
+ * Writes the records a supervisor holds of a config's run beside the records of its levels: the config as the EARL test subject, an EARL
+ * assertion of how each feature ended, made by the feature's level record, and an EARL assertion of each waypoint a line reached, made by
+ * the record of that line in the child's actuality. Each assertion is written through the one EARL writer, `writeEachEarlAssertions`.
+ */
+import { pathToFileURL } from "node:url";
+import * as z from "zod";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
+import { writeEachEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
+import { parseSeqPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-path.js";
+import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import type { TLevelMoved } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
+import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
+import { configSubject, FEATURE_ENDS, featureAssertions, waypointAssertions, type TWaypointReached } from "../derivations/run-assertions.js";
+
+/** The test subject of a run of the config file `config`: the config by its file's URL. */
+export type TRunSubject = ReturnType<typeof configSubject>;
+
+/** Returns the test subject of a run of the config file `config`, by its absolute path. */
+export const runSubjectOf = (config: string): TRunSubject => configSubject(pathToFileURL(config).href);
+
+/** Writes the record of the config a run executes, as the test subject each of its assertions names. */
+export const writeRunSubject = async (store: IQuadStore, subject: TRunSubject): Promise<void> => void (await store.merge({ "@type": EARL_LABEL.testSubject, ...subject }));
+
+/** A feature's level record, as an assertion names the feature: its id, the feature's path, and its heading, which is the feature's name. */
+const FeatureLevelSchema = z.object({ [SEQ_PATH_FIELD.id]: z.string(), [SEQ_PATH_FIELD.path]: z.string(), [SEQ_PATH_FIELD.stepText]: z.string() });
+
+/** Writes the assertion of how a feature ended where `moved` ends a feature, made by `written`, the feature's level record, which names
+ *  the feature. Throws where the record doesn't state its path and name, or the end doesn't state how the feature ended. */
+export async function writeFeatureAssertion(store: IQuadStore, subject: TRunSubject, { move }: TLevelMoved, written: TStepRecord | undefined): Promise<void> {
+	if (move.type !== EVENT_TYPE.feature || move.stage !== LIFECYCLE_STAGE.end || written === undefined) return;
+	const level = FeatureLevelSchema.safeParse(written);
+	const status = z.enum(FEATURE_ENDS).safeParse(move.status);
+	if (!level.success || !status.success) throw new Error(`the end of feature ${move.id} doesn't state the feature's path and name, and how it ended`);
+	const { [SEQ_PATH_FIELD.id]: record, [SEQ_PATH_FIELD.path]: path, [SEQ_PATH_FIELD.stepText]: name } = level.data;
+	await writeEachEarlAssertions(store, [featureAssertions(subject, { record, path, name, status: status.data })]);
+}
+
+/** Writes the assertion of each waypoint a line of a run reached, made by the record of that line in the actuality `naming` names. */
+export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSubject, naming: TLevelNaming, reached: readonly TWaypointReached[]): Promise<void> {
+	if (reached.length === 0) return;
+	const recordOf = (seqPath: string): string => {
+		const path = parseSeqPath(seqPath);
+		const featureNum = path?.[1];
+		if (path === null || featureNum === undefined) throw new Error(`the line ${seqPath} reached a waypoint, and its seqPath doesn't state its feature`);
+		return stepRecordOf({ key: naming.key, featureNum }, path);
+	};
+	await writeEachEarlAssertions(
+		store,
+		reached.map((one) => waypointAssertions(subject, one, recordOf(one.seqPath))),
+	);
+}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ShuAffordancesPanel } from "./shu-affordances-panel.js";
 import { installConduit, pagePreferences } from "../root.js";
@@ -367,12 +367,16 @@ describe("shu-affordances-panel", () => {
 			outcome: "deliver-report",
 			description: "Deliver the report",
 			verdict: VERDICT.unknown,
+			cause: "the waypoint states a wayfare alone, so its verdict is read where it runs",
 			method: "Acts-ensure",
 			args: {},
 			paramSlots: [],
 			proofStatements: [],
+			wayfareStatements: ["deliver the report"],
 			source: { path: "acts.feature.ts" },
 			isBackground: false,
+			usedBy: ["/features/acts.feature.ts"],
+			establishedBy: [],
 		};
 		installConduit(new TestConduit(async () => ({})));
 		const panel = new ShuAffordancesPanel();
@@ -381,19 +385,24 @@ describe("shu-affordances-panel", () => {
 		await applied(panel);
 		expect(panel.shadowRoot?.querySelector('[data-testid="affordances-waypoints"]')).toBeTruthy();
 		expect(panel.shadowRoot?.querySelector('[data-testid="waypoint-deliver-report"] .wp-description')?.textContent, "its description").toBe("Deliver the report");
+		expect(panel.shadowRoot?.querySelector('[data-testid="waypoint-deliver-report"] .wp-used')?.textContent, "the features that use it").toBe("used by /features/acts.feature.ts");
+		expect(panel.shadowRoot?.querySelector('[data-testid="waypoint-deliver-report"] .wp-error')?.textContent, "the cause of its verdict").toBe(wp.cause);
 	});
 
 	it("leads with a summary of the waypoints, holds their list one activation away, each proof behind its own disclosure and each Ensure named by its waypoint", async () => {
-		const wp = (outcome: string, verdict: TVerdict) => ({
+		const wp = (outcome: string, verdict: typeof VERDICT.proved | typeof VERDICT.unknown) => ({
 			outcome,
 			description: `the ${outcome}`,
-			verdict,
+			...(verdict === VERDICT.proved ? { verdict } : { verdict, cause: `${outcome} doesn't hold` }),
 			method: "Acts-ensure",
 			args: {},
 			paramSlots: [],
 			proofStatements: [`${outcome} holds`],
+			wayfareStatements: [],
 			source: { path: "acts.feature.ts" },
 			isBackground: false,
+			usedBy: [],
+			establishedBy: [],
 		});
 		installConduit(new TestConduit(async () => ({})));
 		const panel = new ShuAffordancesPanel();

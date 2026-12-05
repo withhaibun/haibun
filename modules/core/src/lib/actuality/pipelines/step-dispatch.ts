@@ -226,7 +226,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// A refused call ends as failed with the refusal, so its record states why it didn't run, and the refusal reaches the caller.
 	if (refusal !== undefined) {
 		if (started) {
-			await moveActuality(world, stepEndEvent(stated, called, { status: STATUS.failed, error: refusal.message, products: undefined }, world.clock.now()));
+			await moveActuality(world, stepEndEvent(stated, called, { status: STATUS.failed, verdict: VERDICT.refuted, error: refusal.message, products: undefined }, world.clock.now()));
 			await writeStepEnd(world, started, { status: RECORDED_STATUS.failed, verdict: VERDICT.refuted, error: refusal.message });
 		}
 		throw refusal;
@@ -285,13 +285,13 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	const ended: TStepEnd = ok ? STATUS.completed : streamContext.getStore()?.signal.aborted ? STATUS.stopped : STATUS.failed;
 	if (!started) throw new Error(`${action.stepperName}.${action.actionName} ended without the record its start writes`);
 	const error = actionResult.ok ? undefined : actionResult.errorMessage;
+	const verdict = verdictOf(actionResult);
 	await moveActuality(
 		world,
-		stepEndEvent(stated, called, { status: ended, error, products: retainedProducts(actionResult.products, productsRetained(world, action.step)) }, world.clock.now()),
+		stepEndEvent(stated, called, { status: ended, verdict, error, products: retainedProducts(actionResult.products, productsRetained(world, action.step)) }, world.clock.now()),
 	);
 	// A call a transport carries states what it read back, since its caller reads the result and not a line.
 	const result = featureStep.programmatic === true && actionResult.products !== undefined ? { result: resultText(actionResult.products) } : {};
-	const verdict = verdictOf(actionResult);
 	await writeStepEnd(world, started, {
 		status: RECORDED_STATUS[ended],
 		verdict,

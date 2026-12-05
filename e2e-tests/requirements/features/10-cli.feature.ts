@@ -23,5 +23,9 @@ export const features: TKirejiExport = {
 		"wait until the test run ends within 120 seconds",
 		"set examined from examine the test run",
 		"variable examined.features is 1",
+
+		scenario({ scenario: "A supervised run's results are EARL assertions in the supervisor's store" }),
+		"Essential, for the persisted proof graph (P1). The supervisor writes an assertion of how each feature of a run ended, with the feature as its test case and the config as its subject. Source: run-records.ts and run-assertions.ts.",
+		'some Assertion and test some (TestCase and name value "/features/second")',
 	],
 };

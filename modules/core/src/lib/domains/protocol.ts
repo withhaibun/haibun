@@ -584,7 +584,7 @@ const FeatureEvent = LifecycleEventCommon.extend({
 
 const ScenarioEvent = LifecycleEventCommon.extend({ type: z.literal(EVENT_TYPE.scenario), scenarioName: z.string().describe("Scenario name"), featurePath: z.string().optional() });
 
-const StepEvent = LifecycleEventCommon.extend({
+const StepEventCommon = LifecycleEventCommon.extend({
 	type: z.literal(EVENT_TYPE.step),
 	in: z.string().describe("The step's line"),
 	lineNumber: z.number().optional(),
@@ -595,6 +595,10 @@ const StepEvent = LifecycleEventCommon.extend({
 	isAsync: z.boolean().optional(),
 	featurePath: z.string().optional(),
 });
+const StepStartEvent = StepEventCommon.extend({ stage: z.literal(LIFECYCLE_STAGE.start) });
+/** A step's end states the verdict its record states, so a reader of the events keeps an unknown line apart from a refuted one. */
+export const StepEndEvent = StepEventCommon.extend({ stage: z.literal(LIFECYCLE_STAGE.end), verdict: z.enum(VERDICT).describe("The step's verdict, as its record states it") });
+const StepEvent = z.union([StepStartEvent, StepEndEvent]);
 
 // The actuality's events
 const GenericLifecycleEvent = LifecycleEventCommon.extend({
@@ -739,6 +743,7 @@ export const HaibunEvent = z.union([LifecycleEvent, LogEvent, ArtifactEvent, Con
 
 export type TLifecycleEvent = z.infer<typeof LifecycleEvent>;
 export type TStepEvent = z.infer<typeof StepEvent>;
+export type TStepEndEvent = z.infer<typeof StepEndEvent>;
 export type TLogEvent = z.infer<typeof LogEvent>;
 export type TArtifactEvent = z.infer<typeof ArtifactEvent>;
 export type TJsonArtifact = z.infer<typeof JsonArtifact>;

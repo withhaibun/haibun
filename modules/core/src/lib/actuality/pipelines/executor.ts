@@ -73,7 +73,7 @@ function attachTransportsToRegistry(steppers: AStepper[], registry: StepRegistry
 }
 
 /** A feature's name: the per-feature key of a kireji split, or else its file's basename without its extensions. */
-const featureNameOf = (feature: TResolvedFeature): string => feature.name || basename(feature.path).replace(/\..*$/, "");
+export const featureNameOf = (feature: TResolvedFeature): string => feature.name || basename(feature.path).replace(/\..*$/, "");
 
 /** How a level ends: with `status`, or completed where it passed and failed where it didn't. */
 const endWith = (status: TLevelEnd) => ({ stage: "end", status }) as const;

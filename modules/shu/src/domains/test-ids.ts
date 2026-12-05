@@ -446,6 +446,8 @@ export const SHU_TEST_IDS = {
 		/** What the affordances' lint found, and each finding. */
 		FINDINGS: "domain-chain-findings",
 		FINDING: "domain-chain-finding",
+		/** A finding's link to the declaration it names. */
+		DECLARATION: "domain-chain-declaration",
 	},
 } as const;
 

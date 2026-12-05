@@ -37,7 +37,7 @@ describe("named stores and at store combinator", () => {
 			TEST_LEVELS,
 			() => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE),
 			undefined,
-			new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false }),
+			new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false, bound: 1_000 }),
 		);
 		await archive.create({ "@type": PRINCIPAL_LABEL, id: "did:example:arch-1", accessLevel: Access.private });
 

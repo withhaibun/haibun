@@ -90,6 +90,8 @@ export const PROOF_NAMESPACE = "urn:haibun:proof#";
 export const PREDICATE_NAMESPACE = "urn:haibun:predicate:";
 /** The namespace of the operator of a comparison a statement states, by the operator's name. */
 export const COMPARISON_NAMESPACE = "urn:haibun:comparison:";
+/** The namespace of a waypoint as an EARL test case, by its outcome, which every config that reaches the waypoint names alike. */
+export const WAYPOINT_NAMESPACE = "urn:haibun:waypoint:";
 /** The terms of a proof's N3 export that EARL doesn't name: a part's binding, the node whose variable or arguments it binds, and an
  *  argument's name. */
 export const PROOF_TERMS = { binding: `${PROOF_NAMESPACE}binding`, node: `${PROOF_NAMESPACE}node`, argument: `${PROOF_NAMESPACE}argument` } as const;

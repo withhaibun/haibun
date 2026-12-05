@@ -26,10 +26,6 @@ const config: THaibunConfig = {
 					include: ["modules/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
 					exclude: [...EXCLUDE, ...INTEGRATION_TESTS, RULES_TESTS],
 					testTimeout: UNIT_TEST_TIMEOUT_MS,
-					// U-DECISION: worker threads start each of the ~490 unit files faster than forked processes, so the project ends
-					// in 20 s rather than 24 s on a 20-core host. Each worker thread holds its own copy of process.env, and no unit test changes the
-					// working directory, which a worker thread can't.
-					pool: "threads",
 					sequence: { groupOrder: 1 },
 				},
 			},

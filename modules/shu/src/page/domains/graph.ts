@@ -12,6 +12,10 @@
  * that include it, in `edge.paths`.
  */
 
+import type { TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import type { TLevelStatus } from "@haibun/core/lib/actuality/domains/level-status.js";
+import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
+
 /** The built-in kinds that style a node. */
 export const NODE_KIND = {
 	default: "default",
@@ -23,12 +27,18 @@ export const NODE_KIND = {
 	field: "field",
 	factInstance: "fact-instance",
 	resource: "resource",
-	waypointEnsured: "waypoint-ensured",
-	waypointPending: "waypoint-pending",
 } as const;
 
-/** The built-in kinds that style an edge. */
-export const EDGE_KIND = { default: "default", ready: "ready", blocked: "blocked", context: "context", reply: "reply" } as const;
+// U-DECISION: a node's kind is its type in the scene and in its filter's chips, so a feature's status and a waypoint's verdict are part of
+// the kind, as `feature-<status>` and `waypoint-<verdict>`, and a reader shows and hides each.
+/** The kind of a waypoint's node, which states the verdict its proof gives now. */
+export const waypointNodeKind = (verdict: TVerdict): string => `waypoint-${verdict}`;
+/** The kind of a feature's node, which states its status as the levels of actuality state it. */
+export const featureNodeKind = (status: TLevelStatus): string => `feature-${status}`;
+
+/** The built-in kinds that style an edge. A feature's `uses` edge ends at each waypoint it uses (`prov:used`), and its `establishes`
+ *  edge at each waypoint it establishes (`hbn:establishes`). */
+export const EDGE_KIND = { default: "default", ready: "ready", blocked: "blocked", context: "context", reply: "reply", uses: "uses", establishes: "establishes" } as const;
 
 export type TGraphNode = {
 	/** Unique within the graph. */
@@ -54,6 +64,8 @@ export type TGraphNode = {
 	 * consumer opens the record of the step at that seqPath.
 	 */
 	wasGeneratedBy?: { factId: string; domain?: string };
+	/** The source link of the declaration this node stands for, such as a feature's file, which the consumer opens. */
+	declaration?: TSourceLink;
 };
 
 export type TGraphEdge = {

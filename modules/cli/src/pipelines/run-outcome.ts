@@ -12,7 +12,8 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ActualityMoveSchema, INITIAL_ACTUALITY, transition, type TActuality } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelMoved } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { failureText } from "@haibun/core/lib/actuality/derivations/step-records.js";
-import { EVENT_KIND, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
+import { EVENT_KIND, EVENT_TYPE, LifecycleEvent } from "@haibun/core/lib/domains/protocol.js";
+import { type TApplying, type TWaypointReached, withStepEvent } from "../derivations/run-assertions.js";
 
 /**
  * One event from a supervised run's output, as the fields a reader of its outcome reads.
@@ -48,25 +49,30 @@ export function runEvents(output: string): TRunEvent[] {
 }
 
 /**
- * What a supervised run has emitted so far: the state the actuality machine reaches over its events, and its report path. A
- * run that InstanceStepper starts emits events because `runEnvironment` sets NDJSON output. The report is the path in the
- * latest HTML artifact event, or the last HTML file URL in the output. `pending` holds the line a read ended within.
+ * What a supervised run has emitted so far: the state the actuality machine reaches over its events, the lines open that apply a
+ * waypoint's rule, and its report path. A run that InstanceStepper starts emits events because `runEnvironment` sets NDJSON output. The
+ * report is the path in the latest HTML artifact event, or the last HTML file URL in the output. `pending` holds the line a read ended within.
  */
-export type TRunOutcome = { actuality: TActuality; report?: string; pending: string };
+export type TRunOutcome = { actuality: TActuality; applying: TApplying; report?: string; pending: string };
 
-export const emptyOutcome = (): TRunOutcome => ({ actuality: INITIAL_ACTUALITY, pending: "" });
+export const emptyOutcome = (): TRunOutcome => ({ actuality: INITIAL_ACTUALITY, applying: new Map(), pending: "" });
+
+/** What a chunk of a run's output moved: each level above a step that the machine moved, and each waypoint a line reached. */
+export type TRunRead = { moved: TLevelMoved[]; reached: TWaypointReached[] };
 
 /** The first step of a run's actuality that failed as the actuality's own failure, as its id, its text and why it failed. */
 export const firstFailure = ({ failures }: TActuality): string | undefined => (failures[0] === undefined ? undefined : failureText(failures[0]));
 
 /**
- * Reads a chunk of a run's output into its outcome, and returns each move of a level above a step that the machine took.
+ * Reads a chunk of a run's output into its outcome, and returns each move of a level above a step that the machine took, and each
+ * waypoint a line reached.
  *
  * A read usually ends mid-line. The unfinished line is held in `pending` and joined to the next read. Without
  * `pending`, an event that spans two reads would be dropped without an error.
  */
-export function readRunOutput(outcome: TRunOutcome, output: string): TLevelMoved[] {
+export function readRunOutput(outcome: TRunOutcome, output: string): TRunRead {
 	const moved: TLevelMoved[] = [];
+	const reached: TWaypointReached[] = [];
 	const lines = (outcome.pending + output).split("\n");
 	// A split returns at least one part, and its last part is the line the read ended within.
 	outcome.pending = itemAt(lines, lines.length - 1);
@@ -77,6 +83,13 @@ export function readRunOutput(outcome: TRunOutcome, output: string): TLevelMoved
 		// and the machine holds the feature once.
 		const move = ActualityMoveSchema.safeParse(event);
 		if (!move.success) continue;
+		if (move.data.type === EVENT_TYPE.step) {
+			const step = LifecycleEvent.parse(event);
+			if (step.type !== EVENT_TYPE.step) throw new Error(`a run's step event ${move.data.id} doesn't parse as a step's event`);
+			const read = withStepEvent(outcome.applying, step);
+			outcome.applying = read.applying;
+			if (read.reached !== undefined) reached.push(read.reached);
+		}
 		const after = transition(outcome.actuality, move.data);
 		if (after !== outcome.actuality && move.data.type !== EVENT_TYPE.step) {
 			if (event.timestamp === undefined)
@@ -90,5 +103,5 @@ export function readRunOutput(outcome: TRunOutcome, output: string): TLevelMoved
 	const announced = output.match(/(file:\/\/\S+\.html)/g);
 	const report = announced?.at(-1);
 	if (report) outcome.report = report;
-	return moved;
+	return { moved, reached };
 }

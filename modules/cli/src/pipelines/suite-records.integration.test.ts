@@ -1,0 +1,129 @@
+/**
+ * Tests that a suite's supervisor writes the records of each config's run into the store its suite states: the SeqPath records of the
+ * run's levels, the config as the EARL test subject, and an EARL assertion of each feature and each waypoint the run reached. A later
+ * suite opens the same file, so a reader of the file after the suites end reads the records of each.
+ */
+import { execFileSync } from "node:child_process";
+import { EventEmitter } from "node:events";
+import nodeFS from "node:fs";
+import path from "node:path";
+import { PassThrough } from "node:stream";
+import { pathToFileURL } from "node:url";
+import type { ChildProcess } from "node:child_process";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
+import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
+import { registerDomains } from "@haibun/core/lib/domains/domains.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import { STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
+import { SqliteQuadLayer } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
+import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
+import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
+import InstanceStepper from "../instance-stepper.js";
+import { cliPorts, supervisorPorts } from "../root.js";
+import { runCli } from "./run-cli.js";
+
+/** Where the suite of these tests states its records, by the path from its directory, and the most quads the store holds. */
+const RECORDS = { store: "capture/suite-records.sqlite", quads: 10_000 };
+const FEATURE = "/features/a.feature";
+
+/** A line of a run's output that states one event, as a run that writes its events emits it. */
+const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1_700_000_000_000, ...fields })}\n`;
+const stepAt = (id: string, line: string, stepperName: string, actionName: string) => ({ id, type: "step", in: line, stepperName, actionName });
+
+/** The events of a run of one feature whose one scenario reaches a waypoint, whose proof is refuted, then holds once its wayfare ran. */
+const RUN_OF_A_WAYPOINT = [
+	event({ id: "actuality", type: "actuality", stage: "start", status: STATUS.running, in: "." }),
+	event({ id: "feat-1", type: "feature", stage: "start", status: STATUS.running, featurePath: FEATURE, featureName: "/features/a" }),
+	event({ id: "feat-1.scen-1", type: "scenario", stage: "start", status: STATUS.running, scenarioName: "ensure" }),
+	event({ ...stepAt("0.1.1.2", "Runs are counted", WAYFARE_STEPPER, READING.apply), stage: "start", status: STATUS.running }),
+	event({ ...stepAt("0.1.1.2.1", 'variable runs is "1"', "VariablesStepper", "is"), stage: "end", status: STATUS.failed, verdict: VERDICT.refuted, error: "runs is 0" }),
+	event({ ...stepAt("0.1.1.2.2", "set runs to runs + 1", "VariablesStepper", "set"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
+	event({ ...stepAt("0.1.1.2.3", 'variable runs is "1"', "VariablesStepper", "is"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
+	event({ ...stepAt("0.1.1.2", "Runs are counted", WAYFARE_STEPPER, READING.apply), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
+	event({ id: "feat-1.scen-1", type: "scenario", stage: "end", status: STATUS.completed, scenarioName: "ensure" }),
+	event({ id: "feat-1", type: "feature", stage: "end", status: STATUS.completed, featurePath: FEATURE, featureName: "/features/a" }),
+	event({ id: "actuality", type: "actuality", stage: "end", status: STATUS.completed }),
+].join("");
+
+/** A directory under git that holds a config of one feature, and a suite of that config that states its records' store. */
+function aSuite(): { suite: string; config: string; store: string } {
+	const dir = testTempDir("haibun-suite-records-");
+	execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
+	const group = path.join(dir, "tests");
+	nodeFS.mkdirSync(path.join(group, "features"), { recursive: true });
+	nodeFS.writeFileSync(path.join(group, "config.json"), JSON.stringify({ steppers: [] }));
+	nodeFS.writeFileSync(path.join(group, `.${FEATURE}`), "Feature: a\n");
+	const suite = path.join(dir, "e2e.json");
+	nodeFS.writeFileSync(suite, JSON.stringify({ records: RECORDS, configs: ["tests"] }));
+	return { suite, config: path.join(group, "config.json"), store: path.join(dir, RECORDS.store) };
+}
+
+/** Runs the suite `suite` through the cli, as `haibun-cli e2e.json` does, with a supervisor whose child of each config writes the events of
+ *  RUN_OF_A_WAYPOINT and exits 0. */
+async function runTheSuite(suite: string): Promise<number> {
+	vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
+		const [stdout, stderr] = [new PassThrough(), new PassThrough()];
+		const child = Object.assign(new EventEmitter(), { stdout, stderr, exitCode: null, signalCode: null }) as unknown as ChildProcess;
+		setImmediate(() => {
+			stdout.end(RUN_OF_A_WAYPOINT);
+			stderr.end();
+			child.emit("exit", 0);
+			stdout.once("close", () => setImmediate(() => child.emit("close", 0)));
+		});
+		return child;
+	});
+	vi.spyOn(supervisorPorts.processes, "print").mockImplementation(() => undefined);
+	vi.spyOn(console, "info").mockImplementation(() => undefined);
+	const ports = { ...cliPorts(), steppers: () => Promise.resolve([InstanceStepper]) };
+	return await runCli([suite], {}, ports);
+}
+
+/** Reads the records of each type `labels` names from the store's file, opened read-only once the suites that wrote it ended. */
+async function recordsIn(store: string, labels: readonly string[]): Promise<Record<string, Record<string, unknown>[]>> {
+	const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS.quads });
+	const world = getDefaultWorld({});
+	registerDomains(world, [earlDomainDefinitions]);
+	const read = new FeatureVariables(world, layer).getStore();
+	const records = Object.fromEntries(await Promise.all(labels.map(async (label) => [label, await readUpTo(read, { label }, MAX_PAGE_ROWS)] as const)));
+	layer.close();
+	return records;
+}
+
+describe("a suite's records", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it("are in the store its suite states once each suite ends: each run's levels, its config, and how each feature and waypoint it reached held", async () => {
+		const { suite, config, store } = aSuite();
+		expect(await runTheSuite(suite)).toBe(0);
+		expect(await runTheSuite(suite), "a later suite opens the same store").toBe(0);
+		const records = await recordsIn(store, [SEQ_PATH_LABEL, EARL_LABEL.testSubject, EARL_LABEL.testCase, EARL_LABEL.assertion, EARL_LABEL.testResult]);
+		const configUrl = pathToFileURL(config).href;
+		expect(
+			records[EARL_LABEL.testSubject]?.map(({ id }) => id),
+			"the config is one subject, which each suite's run names",
+		).toEqual([configUrl]);
+		expect(
+			records[SEQ_PATH_LABEL]?.filter(({ actualityLevel }) => actualityLevel === "actuality"),
+			"each suite's run holds its actuality",
+		).toHaveLength(2);
+		expect(records[EARL_LABEL.testCase]?.map(({ id }) => id).sort()).toEqual([`${configUrl}#${FEATURE}`, "urn:haibun:waypoint:Runs%20are%20counted"]);
+		expect(records[EARL_LABEL.assertion], "each suite's run asserts its feature and its waypoint").toHaveLength(4);
+		const results = records[EARL_LABEL.testResult]?.map(({ outcome, info }) => ({ outcome, info }));
+		expect(results).toContainEqual({ outcome: EARL_OUTCOME.passed, info: '✗ variable runs is "1"\n✓ set runs to runs + 1\n✓ variable runs is "1"' });
+		expect(results?.filter(({ outcome }) => outcome === EARL_OUTCOME.passed)).toHaveLength(4);
+	});
+
+	it("refuse a write once the store holds its stated bound, and the suite fails, stating the store and its bound", async () => {
+		const { suite } = aSuite();
+		nodeFS.writeFileSync(suite, JSON.stringify({ records: { ...RECORDS, quads: 10 }, configs: ["tests"] }));
+		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		expect(await runTheSuite(suite)).toBe(1);
+		expect(said.mock.calls.flat().join("\n")).toMatch(/holds 10 quads, its stated bound/);
+	});
+});

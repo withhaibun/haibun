@@ -2,13 +2,14 @@
  * ShuDomainChainView: the domain chain, drawn by the site's graph presenter.
  *
  * Projects the affordances snapshot (`projectDomainChain`): domains, waypoints and asserted facts as nodes of the kind
- * their goal verdict gives them, and the steps between them as edges labelled by the step. The presenter draws it with
+ * their goal verdict gives them, the steps between them as edges labelled by the step, and the features of this actuality as
+ * nodes of the kind their status gives them, with edges to the waypoints they use and establish. The presenter draws it with
  * the graph's own controls (fit, follow, prune, reading, layout, filters), mounted in light DOM and shown through a slot.
- * A node opens what it names: a fact the step that produced it, a domain or waypoint the affordances panel at it. The
- * affordances panel holds the view and gives it the affordances it reads; the view owns the deep-link selection and lists the
- * affordances' lint findings.
+ * A node opens what it names: a fact the step that produced it, a domain or waypoint the affordances panel at it, and a feature
+ * its declaration. The affordances panel holds the view and gives it the affordances it reads; the view owns the deep-link
+ * selection and lists the affordances' lint findings, each with the declaration it names.
  */
-import { html, css, unsafeCSS, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import { producingStepOf, projectDomainChain, waypointNodeId, type TAffordancesSnapshot } from "../derivations/project-domain-chain.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
@@ -16,7 +17,9 @@ import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG, SHU_VIEW_TITLE, VIEW_READING_LABE
 import { defineElement } from "../controllers/element-controller.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { deepLinkOf, followDeepLink, openRef, paneHref } from "./ref-navigation.js";
-import { domainRef, stepRef } from "./shu-ref.js";
+import { domainRef, sourceRef, stepRef } from "./shu-ref.js";
+import { openDeclaration } from "../controllers/file-controller.js";
+import type { TOpenDeclaration } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { LINT_FINDING, ShownApplicableStepsSchema, type TLintFinding } from "@haibun/core/lib/domains/goal-resolution.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
@@ -35,6 +38,10 @@ import { LoadController } from "../controllers/load-controller.js";
 import { applicableSteps } from "../controllers/read-controller.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { loadRenders } from "./load-renders.js";
+
+/** A finding's link to the declaration it names, where a package holds the declaration's file. */
+const declarationTpl = (remedy: TOpenDeclaration | null): TemplateResult | typeof nothing =>
+	remedy === null ? nothing : html`: ${sourceRef(remedy.source, SHU_TEST_IDS.DOMAIN_CHAIN.DECLARATION)}`;
 
 /** Where the chain's graph is placed in the view, which is also the test id it is found by, and the scope it keeps its
  *  settings under. */
@@ -141,9 +148,15 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 			case LINT_FINDING.UNPRODUCED_DOMAIN:
 				return html`a step takes ${domainRef(f.domain)}, and the steps don't return it`;
 			case LINT_FINDING.IMPURE_PROOF:
-				return html`the proof of ${f.waypoint} runs ${f.line}, which changes what it reads`;
+				return html`the proof of ${f.waypoint} runs ${f.line}, which changes what it reads${declarationTpl(f.remedy)}`;
 			case LINT_FINDING.UNREACHED_WAYPOINT:
 				return html`${f.feature} ensures ${f.line}, whose waypoint is named at run time`;
+			case LINT_FINDING.UNESTABLISHED_WAYPOINT:
+				return html`${f.usedBy.join(", ")} uses ${f.waypoint}, which doesn't state a wayfare, and no feature establishes it${declarationTpl(f.remedy)}`;
+			case LINT_FINDING.UNUSED_WAYPOINT:
+				return html`no feature uses ${f.waypoint}${declarationTpl(f.remedy)}`;
+			case LINT_FINDING.FEATURE_WITHOUT_EVIDENCE:
+				return html`${f.feature} has no recorded verdict${declarationTpl(f.remedy)}`;
 		}
 	}
 
@@ -158,9 +171,9 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 			${disclosure(
 				SHU_TEST_IDS.DOMAIN_CHAIN.READING,
 				VIEW_READING_LABEL,
-				html`<p>Domains, waypoints and asserted facts are nodes; the steps that take and return them are edges, labelled by the step. A ⚷ on a step means it needs a capability that has not been granted.</p>
-				<p>A node's type is its verdict: satisfied, a fact exists; reachable, a path reaches it; unreachable or refused, the resolver's findings. The filter's type chips show and hide each verdict, and its property chips each step.</p>
-				<p>Open a domain or waypoint to see it in the affordances panel. Open a fact instance to see the step that produced it.</p>`,
+				html`<p>Domains, waypoints, asserted facts and the features of this actuality are nodes; the steps that take and return them are edges, labelled by the step. A feature's edges connect it to the waypoints it uses (prov:used) and establishes (hbn:establishes). A ⚷ on a step means it needs a capability that has not been granted.</p>
+				<p>A node's type is its verdict: satisfied, a fact exists; reachable, a path reaches it; unreachable or refused, the resolver's findings. A waypoint's type is the verdict its proof gives now, and a feature's is its status in this actuality or in the last recorded one. The filter's type chips show and hide each verdict, and its property chips each step.</p>
+				<p>Open a domain or waypoint to see it in the affordances panel. Open a fact instance to see the step that produced it. Open a feature to see its declaration.</p>`,
 				this.state.explanationOpen,
 				{ onToggle: (explanationOpen) => this.setState({ explanationOpen }) },
 			)}
@@ -210,14 +223,23 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		return goal ? goal : waypoint ? waypointNodeId(waypoint) : null;
 	}
 
-	/** A node the reader opened in the graph opens what it names. */
+	/** A node the reader opened in the graph opens what it names. The click stops at the chain, so the affordances panel that holds the
+	 *  chain doesn't read the node as one of its goal graphs'. */
 	private onNodeClick(e: Event): void {
+		e.stopPropagation();
 		const { nodeId } = (e as CustomEvent<TPresenterNodeClick>).detail;
 		this.routeNodeClick(nodeIn(this.graph, nodeId, "the chain graph"));
 	}
 
 	/** Click router for a graph node. Public for testability. */
 	routeNodeClick(node: TGraphNode): void {
+		// U-DECISION: a feature's node opens its file's declaration in a tab of its own, as a finding's source link does, since the
+		// page doesn't show a feature's source; a waypoint's node opens the affordances panel, which states its proof and its users.
+		// A feature's node opens its declaration.
+		if (node.declaration !== undefined) {
+			openDeclaration(node.declaration);
+			return;
+		}
 		// A fact-instance node opens the step that produced the fact.
 		const step = node.kind === NODE_KIND.factInstance ? producingStepOf(node) : undefined;
 		if (step !== undefined) {

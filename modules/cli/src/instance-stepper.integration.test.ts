@@ -28,11 +28,14 @@ import { processBaseEnvToOptionsAndErrors } from "./domains/base-options.js";
 import { recordActuality, verificationOf } from "./adapters/actualities.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome } from "./pipelines/run-outcome.js";
+import { runSubjectOf } from "./pipelines/run-records.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { ACTUALITY_LEVELS, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
@@ -105,6 +108,7 @@ class SupervisorWithHeldRun extends InstanceStepper {
 			waiters: [],
 			naming: HELD_NAMING,
 			stated: {},
+			subject: runSubjectOf("/held/config.json"),
 			levels: new Map(),
 			writing: Promise.resolve(),
 		};
@@ -128,7 +132,10 @@ const read = async (stepper: InstanceStepper, run: string, cursor: number) =>
 	(await (stepper.steps.readRun.action as (a: { run: string; cursor: number }) => Promise<TRead>)({ run, cursor })) as TRead;
 const stepper = () => {
 	const supervisor = new SupervisorWithHeldRun();
-	void supervisor.setWorld(getDefaultWorld(), []);
+	const world = getDefaultWorld();
+	void supervisor.setWorld(world, []);
+	// The supervisor's store reads the types its records hold, which its concerns declare, as a run of features registers them.
+	addStepperConcerns(world, [supervisor]);
 	return supervisor;
 };
 
@@ -496,7 +503,7 @@ describe("the records of a run's levels", () => {
 		const { say } = s.hold("a-run");
 		say(event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
 		say(event({ id: "feat-1", type: "feature", stage: "start", status: "running", featurePath: "/features/a.feature", featureName: "a" }));
-		say(event({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", in: "a step", error: "it failed" }));
+		say(event({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" }));
 		say(event({ id: "feat-1", type: "feature", stage: "end", status: "failed", featurePath: "/features/a.feature", featureName: "a" }));
 		say(event({ id: "feat-2", type: "feature", stage: "start", status: "running", featurePath: "/features/b.feature", featureName: "b" }));
 		say(event({ id: "feat-2.scen-1", type: "scenario", stage: "start", status: "running", scenarioName: "first" }));
@@ -511,6 +518,8 @@ describe("the records of a run's levels", () => {
 			[`${key}-2.0.2.0`, "b", RECORDED_STATUS.stopped, `${key}-0`, undefined],
 			[`${key}-2.0.2.1`, "first", RECORDED_STATUS.stopped, `${key}-2.0.2.0`, undefined],
 		]);
+		const results = await readUpTo(s.getWorld().shared.getStore(), { label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
+		expect(results.map(({ outcome }) => outcome).sort(), "each feature's end is asserted, a stopped one as cantTell").toEqual([EARL_OUTCOME.cantTell, EARL_OUTCOME.failed]);
 	});
 });
 
@@ -551,7 +560,7 @@ describe("launching an instance", () => {
 	it("refuses a child whose step fails before it serves, naming the step and its message, without waiting for a deadline", async () => {
 		const { started, say } = launching(notListening);
 		say(STARTED);
-		say({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", in: "index the files in t", error: "t doesn't exist" });
+		say({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "index the files in t", error: "t doesn't exist" });
 		expect((await started).errorMessage).toContain("failed before it served, at 0.1.0.1: index the files in t (t doesn't exist)");
 	});
 
