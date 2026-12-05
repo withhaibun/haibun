@@ -7,7 +7,7 @@
  */
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { html, css, type TemplateResult } from "lit";
+import { html, css, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
@@ -21,6 +21,7 @@ import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { actionRef, recordRef, stepRef } from "./shu-ref.js";
 import { loadRenders } from "./load-renders.js";
+import { pageKeyControl } from "./shu-refusal.js";
 
 const StateSchema = z.object({ action: ActionSchema.or(z.literal("")) });
 
@@ -31,9 +32,11 @@ const IDS = SHU_TEST_IDS.ACTION_COLUMN;
 type TAllows = ({ allowed: TStepDefinition[] } | { requiring: TStepDefinition[] }) & { holder: THolder };
 
 /** Who holds an action here: this page's key, with the delegation of the action to it where the page may read it, or, where the
- *  key doesn't hold it, a control that copies the action to request from a key that delegates it. */
+ *  key doesn't hold it, a control that copies the action to request from a key that delegates it, and the control that opens the
+ *  page's key to hand to that key's holder. */
 export function holderTpl(action: TAction, { holds, delegation }: THolder): TemplateResult {
-	if (!holds) return html`<p data-testid=${IDS.HOLDS} data-copy=${action}>This page's key doesn't hold ${actionRef(action)}. Request it from a key that delegates it.</p>`;
+	if (!holds)
+		return html`<p data-testid=${IDS.HOLDS} data-copy=${action}>This page's key doesn't hold ${actionRef(action)}. Request it from a key that delegates it. ${pageKeyControl(nothing)}</p>`;
 	if (delegation === undefined) return html`<p data-testid=${IDS.HOLDS}>This page's key holds ${actionRef(action)}.</p>`;
 	return html`<p data-testid=${IDS.HOLDS}>This page's key holds ${actionRef(action)}, delegated by ${recordRef(delegation, "its delegation")}.</p>`;
 }

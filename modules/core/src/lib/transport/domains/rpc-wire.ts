@@ -41,7 +41,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 13;
+export const RPC_PROTOCOL = 14;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -94,17 +94,23 @@ type TRpcRequest = z.infer<TRpcRequestSchema>;
 export const HandshakeSchema = z.object({ protocol: z.literal(RPC_PROTOCOL), hostId: z.number(), site: z.string().min(1), actualityId: ActualityIdSchema, serving: z.boolean() });
 export type THandshake = z.infer<typeof HandshakeSchema>;
 
+/** The remedy of a call that doesn't prove a key holding this instance's delegation. */
+export const PROVE_KEY = { do: "prove-key" } as const;
+
 /** What the person can do about a refused call or a refused step. A page offers each remedy as a control. `sign-in` holds
  *  the URL of the site where the person signs in. That site responded in front of the instance. `reload` names what the
  *  caller reads again: the client, the actuality or the authority. A client older than the instance reloads itself. A
  *  caller that read an earlier actuality reads the instance's actuality again. A caller whose presented authority failed
  *  verification reads what its key holds again. Authority that was revoked or has lapsed fails verification. `request`
- *  names the action a caller lacks, which it requests from a key that delegates it. `open` names a reference to open in
- *  place of what was refused, such as the collection of a type whose record actuality doesn't hold. */
+ *  names the action a caller lacks, which it requests from a key that delegates it. `prove-key` is the remedy of a call that
+ *  doesn't prove a key holding this instance's delegation: the caller presents a key that a holder delegated to, and the
+ *  remedy doesn't name an action, so it reads the same whether the step exists. `open` names a reference to open in place of
+ *  what was refused, such as the collection of a type whose record actuality doesn't hold. */
 export const RemedySchema = z.discriminatedUnion("do", [
 	z.object({ do: z.literal("sign-in"), at: z.url() }),
 	z.object({ do: z.literal("reload"), what: z.enum(["client", "actuality", "authority"]) }),
 	z.object({ do: z.literal("request"), action: z.string().min(1) }),
+	z.object({ do: z.literal(PROVE_KEY.do) }),
 	z.object({ do: z.literal("open"), ref: z.object({ kind: z.string().min(1), target: z.record(z.string(), z.unknown()) }) }),
 ]);
 export type TRemedy = z.infer<typeof RemedySchema>;
@@ -169,10 +175,12 @@ export type TRpcRefusal = z.infer<typeof RpcRefusalSchema>;
 /** A host's response to a call: its body, or its refusal. */
 type TRpcAnswer = { kind: "answered"; body: unknown } | ({ kind: "refused" } & TRpcRefusal);
 
-/** Formats a remedy as text for a place that can't offer it as a control, such as a log. */
-function remedySaid(remedy: TRemedy): string {
+/** Formats a remedy as text: a place that can't offer it as a control states it so, and a control discloses it as its detail. */
+export function remedySaid(remedy: TRemedy): string {
 	if (remedy.do === "sign-in") return `sign in at ${remedy.at}`;
 	if (remedy.do === "request") return `request ${remedy.action} from a key that delegates it`;
+	if (remedy.do === PROVE_KEY.do)
+		return "sign the call with a key that holds this instance's delegation. A refusal of a call without that proof leaves out whether the step exists and the action it requires";
 	if (remedy.do === "open") return `open the ${remedy.ref.kind} ${JSON.stringify(remedy.ref.target)}`;
 	return remedy.what === "client" ? "reload the client" : `read the ${remedy.what} again`;
 }

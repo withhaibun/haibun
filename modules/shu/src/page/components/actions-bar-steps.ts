@@ -7,7 +7,7 @@
  */
 import { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
-import { RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { RPC_METHOD, SHU_EVENT, SHU_TAG, STEP_INPUT_PLACEHOLDER } from "../../domains/elements.js";
 import { prettifyGwta, VALIDATE_STEP_METHOD, waypointMark, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { contractLines, contractProducts } from "@haibun/core/lib/contract.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
@@ -173,7 +173,7 @@ export class ActionsBarSteps implements ReactiveController {
 		const resolved = await callStep(VALIDATE_STEP_METHOD, { text }, "resolve a typed statement", StepValidationSchema);
 		if (!resolved.ok) return this.#refuse(resolved.refusal);
 		const validation = resolved.value;
-		if (!validation.valid) return this.#refuse({ error: validation.error });
+		if (!validation.valid) return this.#refuse({ error: validation.error, ...(validation.remedy === undefined ? {} : { remedy: validation.remedy }) });
 		this.pick(validation.method, { values: validation.values, entailment: validation.entailment });
 	}
 
@@ -191,7 +191,7 @@ export class ActionsBarSteps implements ReactiveController {
 			this.#steps.length > 0
 				? html`<shu-combobox class="step-combo"
 					testid=${`${this.#deps.testIdPrefix()}step-select`}
-					placeholder="type a step or a statement"
+					placeholder=${STEP_INPUT_PLACEHOLDER}
 					.options=${this.#options()}
 					.value=${this.#chosen}
 					.accepts=${true}

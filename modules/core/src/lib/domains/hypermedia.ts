@@ -22,8 +22,10 @@ import {
 	getRelRange,
 	HAIBUN_NS,
 	IncomingTallySchema,
+	AccessLevelSchema,
 	IndexViewSchema,
 	isPersisted,
+	levelsOf,
 	LinkRelations,
 	OfferedCallSchema,
 	PersistedVertexSchema,
@@ -260,6 +262,9 @@ const HypermediaConcernSchema = z.object({
 	sortable: z.array(z.string()),
 	/** The order of a read that doesn't state one: the type's default sort field, descending. */
 	defaultOrder: z.object({ field: z.string(), order: z.enum(SORT_ORDER) }).strict(),
+	/** The levels at which the type declares its records (`levelsOf`): the one level each record is expected to state, or each level
+	 *  a record may state. A view derives the access it expects of a record from them. */
+	accessLevels: z.array(AccessLevelSchema).min(1),
 	/** The field carrying the type's VALID time, when the thing happened in the world (an email's received time, a
 	 *  file's own date; the declared defaultSort), as distinct from generatedAtTime, its INDEXED time. Every time-aware
 	 *  consumer reads this one derivation, so an individual places by its own time unless a reader requests indexed time. */
@@ -389,6 +394,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>):
 			queryable: queryableFields({ schema: domain.schema, topology }),
 			sortable: sortableFields({ schema: domain.schema, topology }),
 			defaultOrder: { field: sortFieldOf(topology), order: DEFAULT_SORT_ORDER },
+			accessLevels: [...levelsOf(topology)],
 			validTimeField: sortFieldOf(topology),
 			declared: !!domain.ui?.declared,
 			instrumentation: topology.instrumentation === true,

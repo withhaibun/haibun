@@ -1,13 +1,9 @@
 /**
  * <shu-page-strip> renders the strip along the bottom of the page, under whatever is docked. It holds the control that
- * opens and closes the docked pane, the page's status, the breadcrumb of the search and the columns, and the corner
+ * opens and closes the docked pane, the page's status, the breadcrumb of the search, which states what it found, and the columns, and the corner
  * controls. The corner controls hold the read access level, actuality's time and playback,
  * and the settings.
  */
-import { ARIA_PARTS } from "../../domains/aria.js";
-import { fieldLabel } from "../../domains/aria.js";
-import { ViewQuerySchema } from "../domains/view-query.js";
-import { controlState } from "./accessible-attributes.js";
 import { html, type CSSResultGroup, type TemplateResult } from "lit";
 import * as z from "zod";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
@@ -17,19 +13,19 @@ import { PageStripCorners } from "./page-strip-corners.js";
 import { FootprintController } from "./footprint.js";
 import { loadSlotExtensions } from "./slot-extensions.js";
 import { SignalController } from "../controllers/signal-controller.js";
-import { activePane, dockedPane, pageContext, pageStatus, pageTrail, pageTypes, stripPanes } from "../controllers/page-cell-controller.js";
-import { PAGE_STRIP_FOOTPRINT, PERMISSIONS_SLOT, SEARCH_SLOT, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { activePane, dockedPane, pageContext, pageStatus, pageTrail, stripPanes } from "../controllers/page-cell-controller.js";
+import { PAGE_STRIP_FOOTPRINT, PERMISSIONS_SLOT, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { isOffline } from "../controllers/hydration-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { PAGE_STRIP_STYLES } from "./page-strip-styles.js";
+import { iconToggle } from "./styles.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import "./shu-breadcrumb.js";
-import "./shu-combobox.js";
 
 export const PageStripSchema = z.object({});
 
@@ -67,8 +63,6 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 	#activePane = new SignalController(this, activePane, () => this.#updateBreadcrumb());
 	#docked = new SignalController(this, dockedPane, () => undefined);
 	#status = new SignalController(this, pageStatus, (status) => this.#corners.setStatus(status));
-	/** The types the page searches, as the search states them. The strip offers them beside what the search found. */
-	#types = new SignalController(this, pageTypes, () => undefined);
 	/** The strip's height, which a docked pane stands above. */
 	#footprint = new FootprintController(this, PAGE_STRIP_FOOTPRINT, () => this.offsetHeight);
 
@@ -137,12 +131,6 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 		return docked ? Math.min(top, docked.getBoundingClientRect().top) : top;
 	}
 
-	/** States the type a reader chose on the document. The search reads it wherever the actions bar stands. */
-	#onTypeChange = (e: CustomEvent): void => {
-		const key = e.detail?.value;
-		if (key) this.dispatchEvent(new CustomEvent(SHU_EVENT.TYPE_CHOOSE, { detail: { key }, bubbles: true, composed: true }));
-	};
-
 	#onDockToggle = (): void => {
 		const pane = this.#dockedPaneElement();
 		if (!pane) return;
@@ -150,19 +138,19 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 		else pane.open();
 	};
 
+	// U-DECISION: the Index settings hold the type control; the breadcrumb's search entry states the type and the count as text.
 	render(): TemplateResult {
 		const docked = this.#docked.state;
 		const prefix = this.testIdPrefix;
+		const open = docked?.open === true;
+		// U-DECISION: the dock toggle is the shared icon control (review U6), so its expanded state and tooltip read as every other drawer's.
+		const title = open ? "Close the docked pane" : "Open the docked pane";
+		const dockToggle = iconToggle({ id: `${prefix}dock-toggle`, glyph: open ? "▾" : "▴", title, expanded: open, disabled: !docked, press: this.#onDockToggle });
 		return html`<div class="page-strip">
 			${this.#corners.popoverTemplate()}
-			<button class="pane-icon dock-toggle" ?disabled=${!docked} ${controlState(ARIA_PARTS.expanded, docked?.open ?? false)} aria-label=${docked?.open ? "Close the docked pane" : "Open the docked pane"}
-				data-testid=${`${prefix}dock-toggle`} @click=${this.#onDockToggle}>${docked?.open ? "▾" : "▴"}</button>
+			${dockToggle}
 			${this.#corners.statusTemplate()}
-			<shu-breadcrumb
-				><shu-combobox slot=${SEARCH_SLOT} class="type-select" testid=${`${prefix}type-select`} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#types.state.options}
-					.value=${this.#types.state.selected} .shown=${this.#trail.state} @combo-change=${this.#onTypeChange}
-					@click=${(e: Event) => e.stopPropagation()}></shu-combobox
-			></shu-breadcrumb>
+			<shu-breadcrumb></shu-breadcrumb>
 			${this.#corners.controlsTemplate()}
 		</div>`;
 	}

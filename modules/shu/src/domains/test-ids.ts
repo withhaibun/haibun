@@ -65,6 +65,8 @@ export const SHU_TEST_IDS = {
 		MODE_SELECT: "app-mode-select",
 		MODEL_SELECT: "app-model-select",
 		TYPE_SELECT: "app-type-select",
+		/** A sub-search of the index's type, by its field after it: `app-select-{field}`, and each value as `app-select-{field}-option-{value}`. */
+		SUB_SEARCH: "app-select",
 		TEXT_SEARCH: "app-text-search",
 		/** The class expression a search runs, which a reader writes. */
 		EXPRESSION: "app-expression",
@@ -109,6 +111,12 @@ export const SHU_TEST_IDS = {
 		LAYOUT: "query-layout",
 		/** The cards or the threads of the index, which a card or thread layout shows in place of the table. */
 		STREAM: "query-stream",
+		/** The line above the index's records that states its type, sub-searches, order, access and count. */
+		SUMMARY: "query-summary",
+		/** The field the index orders its records by, in its settings. */
+		SORT: "query-sort",
+		/** The direction the index orders its records in, in its settings: `query-order-{asc|desc}` for each choice. */
+		ORDER: "query-order",
 	},
 	/** How widely a record is shared, as each view that shows a record's level marks it. */
 	ACCESS_LEVEL: "access-level",

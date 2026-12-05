@@ -9,7 +9,7 @@ import { RemedySchema, RpcRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
 const PageRemedySchema = z.union([RemedySchema, z.object({ do: z.literal("read-again") })]);
 export type TPageRemedy = z.infer<typeof PageRemedySchema>;
 
-const PageRefusalSchema = RpcRefusalSchema.extend({ remedy: PageRemedySchema.optional() });
+export const PageRefusalSchema = RpcRefusalSchema.extend({ remedy: PageRemedySchema.optional() });
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 
 /** The remedy of a read that didn't reach the site. */

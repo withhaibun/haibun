@@ -10,6 +10,7 @@ import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-sta
 import { ContextQuerySchema } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { CLIENT_CACHE_SECTION } from "./elements.js";
 import { aria } from "./aria.js";
+import { PageRefusalSchema } from "../page/domains/refusal.js";
 
 // --- Combobox ---
 
@@ -92,6 +93,8 @@ export const ColumnPaneSchema = z.object({
 	pinned: z.boolean(),
 	// The pane shows its details: its declaration, and what its view states of its subject beyond its reading.
 	details: z.boolean(),
+	// Whether the details' Schema disclosure is open, which the pane keeps across a reload.
+	schemaOpen: z.boolean(),
 	// Free-form: the pane strip writes the component tag for component panes; CSS only matches the well-known values.
 	columnType: z.string(),
 });
@@ -121,9 +124,6 @@ export const AnnotatedBodySchema = z.object({ hiddenKinds: z.array(z.string()) }
 /** A filter column's listing: the records of a type whose property holds a value, or whose edges reach the record
  *  `incoming` names, as the `filter-incoming` pane addresses it. */
 export const FilterColumnSchema = z.object({ persistedAs: z.string().optional(), property: z.string().optional(), value: z.string().optional(), incoming: z.string().optional() });
-
-/** The type a reader chooses to search, as the page strip states it. */
-export const TypeChoiceSchema = z.object({ key: z.string().min(1) });
 
 // --- Breadcrumb ---
 
@@ -201,12 +201,7 @@ export const ActionsBarSchema = z.object({ mode: z.enum(BAR_MODES).describe("Mod
 // --- Record steps ---
 
 /** The outcome of a step run in place beside a record. */
-const RecordStepOutcomeSchema = z.object({
-	method: z.string().min(1),
-	summary: z.string(),
-	path: z.array(z.number()).optional(),
-	refusal: z.object({ error: z.string(), remedy: z.unknown().optional() }).optional(),
-});
+const RecordStepOutcomeSchema = z.object({ method: z.string().min(1), summary: z.string(), path: z.array(z.number()).optional(), refusal: PageRefusalSchema.optional() });
 
 /** What `<shu-record-steps>` holds of its record and the step it runs in place. */
 export const RecordStepsStateSchema = z.object({

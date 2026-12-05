@@ -66,6 +66,8 @@ const COLUMN_ACTION_GROUPS = [
 	{ asks: STEP_ASKS.read, legend: "Reads" },
 ] as const;
 const CLICK_AWAY = "click-away";
+/** The test id of the access indicator, after the strip's prefix. */
+const ACCESS_INDICATOR = "access-indicator";
 const TAP_ACTIONS_LABEL = "Tap actions";
 const POPOVER_GAP = 4;
 
@@ -210,6 +212,8 @@ export class PageStripCorners implements ReactiveController {
 	}
 
 	hostUpdated(): void {
+		// A remedy opens the authority panel from elsewhere in the page, so the panel shows above its own indicator.
+		if (this.#open === CORNER.ACCESS && this.#trigger === null && this.#host.isConnected) return this.#show(this.#accessIndicator());
 		if (this.#open !== CORNER.COLUMN_ACTIONS) return;
 		const pane = this.#deps.activePane();
 		if (pane === null) return this.close();
@@ -355,7 +359,7 @@ export class PageStripCorners implements ReactiveController {
 			})}
 			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" aria-label=${`Access ${level} +${holds}+${principals}`} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
 				title=${`read access ${level}; ${holds} actions held, ${principals} principals${awaiting > 0 ? `; ${awaiting} awaiting your decision` : ""}`}
-				data-testid=${`${prefix}access-indicator`} @click=${this.toggle(CORNER.ACCESS)}>${level}
+				data-testid=${`${prefix}${ACCESS_INDICATOR}`} @click=${this.toggle(CORNER.ACCESS)}>${level}
 				${awaiting > 0 ? html`<span class="awaiting-count" title=${`${awaiting} awaiting your decision`}>${awaiting}</span>` : nothing}</button>
 
 			<button class="pane-icon corner-toggle time-offset" aria-label=${`Open the log at ${this.#timeOffset}`} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
@@ -459,6 +463,13 @@ export class PageStripCorners implements ReactiveController {
 		this.#awaiting = awaiting;
 		this.#host.requestUpdate();
 	};
+
+	/** The access indicator, above which the authority panel opens. Throws before the strip renders it. */
+	#accessIndicator(): HTMLElement {
+		const indicator = this.#host.renderRoot.querySelector<HTMLElement>(`[data-testid="${this.#deps.testIdPrefix()}${ACCESS_INDICATOR}"]`);
+		if (indicator === null) throw new Error("The authority panel opens above the access indicator, which the page strip doesn't render");
+		return indicator;
+	}
 
 	/** The popover the corners share, once rendered. */
 	#popover(): HTMLElement | null {

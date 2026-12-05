@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { THREAD_ORDER } from "@haibun/core/lib/domains/hypermedia.js";
+import { ViewQuerySchema } from "../domains/view-query.js";
+import { INDEX_ORDER, indexOrder, queryOfType, searchExpression, subSearchesOf } from "./index-query.js";
+
+const FIELDS = ["folder", "account"];
+const query = (fields: Record<string, unknown>) => ViewQuerySchema.parse(fields);
+/** A type that declares a folder, a subject and a sender edge, and orders by its received time. */
+const EMAIL = {
+	label: "Email",
+	properties: { folder: { term: "folder", rel: "groupedAs" }, subject: { term: "subject", rel: "name" } },
+	edges: { from: { term: "from", rel: "attributedTo", targets: ["Person"] } },
+	sortable: ["generatedAtTime", "receivedAt"],
+	defaultOrder: { field: "receivedAt", order: "desc" as const },
+};
+/** A type that declares a subject alone. */
+const NOTE = { ...EMAIL, label: "Note", properties: { subject: EMAIL.properties.subject }, edges: {}, sortable: ["generatedAtTime"] };
+
+describe("the sub-searches of the index's class expression", () => {
+	it("reads each field's value restriction as a sub-search, and the rest as the expression a reader wrote", () => {
+		const x = searchExpression({ folder: "INBOX", account: "" }, 'subject value "Minutes"');
+		expect(x).toBe('(subject value "Minutes") and (folder value "INBOX")');
+		expect(subSearchesOf(x, FIELDS)).toEqual({ selected: { folder: "INBOX" }, written: 'subject value "Minutes"' });
+	});
+
+	it("round-trips several sub-searches without a written expression", () => {
+		const x = searchExpression({ folder: "INBOX", account: "me" }, undefined);
+		expect(subSearchesOf(x, FIELDS)).toEqual({ selected: { folder: "INBOX", account: "me" }, written: undefined });
+		expect(searchExpression({}, "  ")).toBeNull();
+	});
+
+	it("keeps an expression that doesn't parse as written, so the instance refuses it with its cause", () => {
+		expect(subSearchesOf("folder value", FIELDS)).toEqual({ selected: {}, written: "folder value" });
+	});
+});
+
+describe("a change of the index's type", () => {
+	it("keeps the conjuncts and the sort the new type declares, and clears the rest", () => {
+		const x = searchExpression({ folder: "INBOX" }, 'subject value "Minutes"');
+		expect(queryOfType(query({ label: "Email", x, sort: "receivedAt", offset: 40, layout: "cards" }), NOTE)).toEqual({
+			label: "Note",
+			offset: 0,
+			layout: null,
+			sort: null,
+			x: 'subject value "Minutes"',
+		});
+		expect(queryOfType(query({ label: "Note", sort: "generatedAtTime" }), EMAIL).sort).toBe("generatedAtTime");
+	});
+});
+
+describe("the order of the index", () => {
+	it("orders by the sort the address names, else the type's default order, in the address's direction", () => {
+		expect(indexOrder(query({}), EMAIL, "cards")).toEqual({ kind: INDEX_ORDER.field, field: "receivedAt", order: "desc" });
+		expect(indexOrder(query({ sort: "generatedAtTime", order: "asc" }), EMAIL, "table")).toEqual({ kind: INDEX_ORDER.field, field: "generatedAtTime", order: "asc" });
+	});
+
+	it("states the thread layout's fixed order, and a search's order by match", () => {
+		expect(indexOrder(query({ order: "asc" }), EMAIL, "thread")).toEqual({ kind: INDEX_ORDER.thread, field: THREAD_ORDER });
+		expect(indexOrder(query({ q: "minutes" }), EMAIL, "table")).toEqual({ kind: INDEX_ORDER.ranked });
+	});
+});

@@ -32,7 +32,7 @@ import { rowAfterKey, virtualColumnCss, type ShuVirtualColumn } from "./shu-virt
 import { arrayWindowedSource, residentRows, statedCountOf, type WindowedSource } from "../derivations/windowed-source.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { countRef, fieldRef, recordRef } from "./shu-ref.js";
-import { accessLevelTpl } from "./shu-access-level.js";
+import { recordAccessTpl } from "./shu-access-level.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { idOf, isVisibleKey, recordTime } from "../controllers/record-controller.js";
 import { persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
@@ -287,7 +287,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			>
 			${this.#props.map((p, j) => {
 				const testId = j === 0 ? (index === 0 ? "query-row-first" : "query-row") : "";
-				const level = p === LinkRelations.ACCESS_LEVEL.rel ? accessLevelTpl(v[p]) : undefined;
+				const level = p === LinkRelations.ACCESS_LEVEL.rel ? recordAccessTpl(vlabel ?? this.persistedAs, v) : undefined;
 				if (level !== undefined) return html`<span class="td" data-testid=${testId}>${level}</span>`;
 				const value = this.#cellValue(v[p], vlabel ?? this.persistedAs, p);
 				return html`<span class="td" title=${value.text} data-testid=${testId}>${value.content}</span>`;

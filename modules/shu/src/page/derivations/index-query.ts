@@ -1,0 +1,99 @@
+/**
+ * The index's query as its settings and its summary state it: the sub-searches its class expression holds, the query a change of
+ * type leaves, and the order of its records. The address holds one class expression (`x`), so a sub-search is a `value`
+ * restriction of a field among the expression's conjuncts, and a reload restores it from the address alone.
+ */
+import { allOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
+import { namesOf, parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
+import { THREAD_ORDER, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TViewQuery } from "../domains/view-query.js";
+import { THREAD_ORDER_STATED } from "../../domains/elements.js";
+
+/** The sub-searches a class expression holds, by field, and the rest of the expression, which a reader wrote. */
+export type TSubSearches = { selected: Record<string, string>; written: string | undefined };
+
+/** How the index orders its records: by a field in a direction, by thread, or by how well each matches a search. */
+export const INDEX_ORDER = { field: "field", thread: "thread", ranked: "ranked" } as const;
+export type TIndexOrder =
+	| { kind: typeof INDEX_ORDER.field; field: string; order: TViewQuery["order"] }
+	| { kind: typeof INDEX_ORDER.thread; field: typeof THREAD_ORDER }
+	| { kind: typeof INDEX_ORDER.ranked };
+
+/** How a summary writes each direction of a field's order. */
+export const ORDER_DIRECTION = { asc: "ascending", desc: "descending" } as const;
+/** The text of the order of a search, which ranks its records by how well each matches. */
+export const RANKED_ORDER = "by match";
+
+/** Returns the index's order as a summary writes it. */
+export const orderText = (order: TIndexOrder): string =>
+	order.kind === INDEX_ORDER.field ? `${order.field} ${ORDER_DIRECTION[order.order]}` : order.kind === INDEX_ORDER.thread ? THREAD_ORDER_STATED : RANKED_ORDER;
+
+/** Returns the conjuncts of an expression: the parts of each `and` it holds at its top, else the expression itself. */
+const conjunctsOf = (expression: TClassExpression): TClassExpression[] => ("and" in expression ? expression.and.flatMap(conjunctsOf) : [expression]);
+
+/** Returns the conjuncts of the expression `x` states, or undefined where it doesn't parse, which the instance refuses with its cause. */
+function parsedConjuncts(x: string): TClassExpression[] | undefined {
+	try {
+		return conjunctsOf(parseClassExpression(x));
+	} catch {
+		return undefined;
+	}
+}
+
+/** Returns the field and value of a conjunct that restricts a field to a text value, which a sub-search selects. */
+const restrictionOf = (part: TClassExpression): { field: string; value: string } | undefined =>
+	"literal" in part && !part.inverse && part.literal.datatype === undefined ? { field: part.property, value: part.literal.lexical } : undefined;
+
+/** Returns the expression of `parts`, or undefined where there isn't a part. */
+const expressionOf = (parts: readonly TClassExpression[]): string | undefined => (parts.length === 0 ? undefined : manchesterOf(allOf(parts)));
+
+// U-DECISION: a sub-search is a `value` restriction among the conjuncts of the address's one class expression (`x`), so the address,
+// a reload and a recorded search hold it without another query parameter, and the instance reads it as any expression.
+/** Returns the sub-searches of `fields` that the expression `x` holds, the first restriction of each field, and the rest of it. */
+export function subSearchesOf(x: string | null, fields: readonly string[]): TSubSearches {
+	if (x === null) return { selected: {}, written: undefined };
+	const parts = parsedConjuncts(x);
+	if (parts === undefined) return { selected: {}, written: x };
+	const selected: Record<string, string> = {};
+	const rest = parts.filter((part) => {
+		const restriction = restrictionOf(part);
+		if (restriction === undefined || !fields.includes(restriction.field) || restriction.field in selected) return true;
+		selected[restriction.field] = restriction.value;
+		return false;
+	});
+	return { selected, written: expressionOf(rest) };
+}
+
+/** Returns the class expression a search runs: the expression a reader wrote, and a `value` restriction for each sub-search with a
+ *  value; null where both are empty. */
+export function searchExpression(selected: Readonly<Record<string, string>>, written: string | undefined): string | null {
+	const restrictions = Object.entries(selected).flatMap(([field, value]) => (value === "" ? [] : [hasValue(field, value)]));
+	const text = written?.trim();
+	const parts = [...(text ? [text] : []), ...(restrictions.length === 0 ? [] : [manchesterOf(allOf(restrictions))])];
+	if (parts.length === 0) return null;
+	if (parts.length === 1) return itemAt(parts, 0);
+	return parts.map((part) => `(${part})`).join(" and ");
+}
+
+// U-DECISION: a change of type keeps each conjunct and the sort the new type declares, and clears the rest; the layout returns to
+// the new type's own, and the direction stays.
+/** Returns the query a change of type to `concern`'s type leaves: the type, the first page, the type's own layout, the sort where
+ *  the type declares it as sortable, and each conjunct of the expression whose properties the type declares. */
+export function queryOfType(query: TViewQuery, concern: Pick<THypermediaConcern, "label" | "properties" | "edges" | "sortable">): Partial<TViewQuery> {
+	const declared = new Set([...Object.keys(concern.properties), ...Object.keys(concern.edges)]);
+	const parts = query.x === null ? [] : parsedConjuncts(query.x);
+	const kept = parts === undefined ? [] : parts.filter((part) => namesOf(part).properties.every((property) => declared.has(property)));
+	const sort = query.sort !== null && concern.sortable.includes(query.sort) ? query.sort : null;
+	const x = expressionOf(kept);
+	return { label: concern.label, offset: 0, layout: null, sort, x: x === undefined ? null : x };
+}
+
+/** Returns the order the index reads its records in: by match where a search names text, by thread in the thread layout, else by
+ *  the sort the address names, or the type's default order, in the address's direction. */
+export function indexOrder(query: Pick<TViewQuery, "q" | "sort" | "order">, concern: Pick<THypermediaConcern, "defaultOrder"> | undefined, layout: TIndexLayout): TIndexOrder {
+	if (query.q !== null || concern === undefined) return { kind: INDEX_ORDER.ranked };
+	if (layout === INDEX_LAYOUT.thread) return { kind: INDEX_ORDER.thread, field: THREAD_ORDER };
+	return { kind: INDEX_ORDER.field, field: query.sort === null ? concern.defaultOrder.field : query.sort, order: query.order };
+}

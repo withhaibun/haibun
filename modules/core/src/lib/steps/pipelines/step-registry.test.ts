@@ -8,7 +8,7 @@ import { stepDefinitions, stepSummaries, steppersOf } from "./discover-steps.js"
 import { hostScopedMethodName } from "../domains/step-method.js";
 import { AStepper, type TFeatureStep } from "../domains/stepper.js";
 import { StatedRefusalError, actionNotOK, actionOK } from "../../domains/util.js";
-import { RefusedCall } from "../../transport/domains/rpc-wire.js";
+import { PROVE_KEY, RefusedCall, refusalSaid } from "../../transport/domains/rpc-wire.js";
 import { typeCollectionRemedy } from "../../domains/typed-links.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import type { TWorld } from "../../actuality/domains/world.js";
@@ -267,9 +267,12 @@ describe("what the manifest states about a domain", () => {
 });
 
 describe("the refusal a caller from outside actuality receives", () => {
-	it("states only that a caller without a proven key may not make the call, whether the step exists or not", () => {
-		expect(refusal("Pool-drain", "Pool:drain", undefined).error).toBe(refusal("Pool-nowhere", undefined, undefined).error.replace("Pool-nowhere", "Pool-drain"));
-		expect(JSON.stringify(refusal("Pool-drain", "Pool:drain", undefined)), "and doesn't name an action the caller could request").not.toContain("Pool:drain");
+	it("states only the proof a caller without a proven key lacks, with proving a key as its remedy, whether the step exists or not", () => {
+		const registered = refusal("Pool-drain", "Pool:drain", undefined);
+		const unregistered = refusal("Pool-nowhere", undefined, undefined);
+		expect(registered).toEqual({ error: "Pool-drain: the call doesn't prove a key that holds this instance's delegation", remedy: PROVE_KEY });
+		expect(refusalSaid(registered), "the refusal and its remedy's detail").toBe(refusalSaid(unregistered).replace("Pool-nowhere", "Pool-drain"));
+		expect(refusalSaid(registered), "and doesn't name an action the caller could request").not.toContain("Pool:drain");
 	});
 
 	it("names the action a caller with a proven key lacks with its request as the remedy, or states that the step doesn't exist", () => {

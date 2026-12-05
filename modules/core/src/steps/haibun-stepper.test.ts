@@ -16,6 +16,7 @@ import { STEPS_CHANGED, type THaibunEvent } from "../lib/domains/protocol.js";
 import { readStepDefinitions, readStepSummaries, SHOW_STEPS_LINE, SHOW_STEPS_METHOD, type TStepSummaries } from "../lib/steps/domains/step-discovery.js";
 import type { TStepResult } from "../lib/domains/protocol.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
+import { requiredAction } from "../lib/domains/actions.js";
 import { callWriteLevel, inCall, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
 import { Access } from "../lib/domains/resources.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
@@ -332,14 +333,25 @@ describe("show steps", () => {
 		});
 	});
 
-	it("treats a line naming a step its caller doesn't hold as one that doesn't name a step, so validating doesn't map a step it may not call", () => {
+	it("treats a line naming a step its unproven caller doesn't hold as one that doesn't name a step, so validating doesn't map a step it may not call", () => {
 		const steppers = [new TestSteps()];
-		expect(validateStep("passes", steppers, RUN_AUTHORITY)).toMatchObject({ valid: true });
-		expect(validateStep("passes", steppers, ["Read:public"]), "a step it doesn't hold").toEqual({ valid: false, error: '"passes" doesn\'t match a step' });
-		expect(validateStep("no step reads this", steppers, ["Read:public"]), "treated as a line that doesn't name a step").toEqual({
+		expect(validateStep("passes", steppers, RUN_AUTHORITY, true)).toMatchObject({ valid: true });
+		expect(validateStep("passes", steppers, ["Read:public"], false), "a step it doesn't hold").toEqual({ valid: false, error: '"passes" doesn\'t match a step' });
+		expect(validateStep("no step reads this", steppers, ["Read:public"], false), "treated as a line that doesn't name a step").toEqual({
 			valid: false,
 			error: '"no step reads this" doesn\'t match a step',
 		});
+	});
+
+	it("names the action a proven caller lacks for the one step a line states, and states a line that doesn't name a step alike for a proven and an unproven caller", () => {
+		const steppers = [new TestSteps()];
+		const action = requiredAction("TestSteps", "passes", new TestSteps().steps.passes);
+		expect(validateStep("passes", steppers, ["Read:public"], true)).toEqual({
+			valid: false,
+			error: `"passes" states a step that requires ${action}, which the caller doesn't hold`,
+			lacks: action,
+		});
+		expect(validateStep("no step reads this", steppers, ["Read:public"], true)).toEqual(validateStep("no step reads this", steppers, ["Read:public"], false));
 	});
 });
 

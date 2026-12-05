@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "./shu-refusal.js"; // the module defines the element
-import { requestSaid, type ShuRefusal } from "./shu-refusal.js";
+import type { ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
 import { newPage } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
+import { PROVE_KEY, remedySaid } from "@haibun/core/lib/rpc-wire.js";
+import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
+import { pageDrawer } from "../controllers/page-cell-controller.js";
+import { PAGE_DRAWER } from "../domains/settings.js";
 
 /** A refusal view showing `refusal`, given `readAgain`. */
 async function shown(refusal: TPageRefusal, readAgain?: () => void): Promise<ShuRefusal> {
@@ -67,17 +71,43 @@ describe("<shu-refusal>", () => {
 		expect(() => (view as unknown as { render(): unknown }).render()).toThrow("<shu-refusal> offers a read again, and isn't given the read");
 	});
 
-	it("offers a reference as a link to what it names", async () => {
+	it("offers a reference as a link to what it names, through the reference component", async () => {
 		const remedy = remedyOf(await shown({ error: "read the type first", remedy: { do: "open", ref: { kind: "domain", target: { domain: "Email" } } } }));
-		expect(remedy?.tagName).toBe("A");
-		expect(remedy?.getAttribute("href")).toBe("#?col=type%3AEmail");
-		expect(remedy?.textContent).toBe("Open Email");
+		expect(remedy?.tagName).toBe(SHU_TAG.REF.toUpperCase());
+		expect([remedy?.getAttribute("kind"), remedy?.getAttribute("linkTarget"), remedy?.textContent]).toEqual(["domain", JSON.stringify({ domain: "Email" }), "Open Email"]);
 	});
 
-	it("offers the action a refused call lacks, with a control that copies it", async () => {
-		const view = await shown({ error: "Pool-drain: capability Pool:drain required", remedy: { do: "request", action: "Pool:drain" } });
-		expect(remedyOf(view)?.textContent).toBe(requestSaid("Pool:drain"));
-		const copyTargets = [...(view.shadowRoot?.querySelectorAll("[data-copy]") ?? [])].map((el) => el.getAttribute("data-copy"));
-		expect(copyTargets, "the cause, then the action").toEqual(["Pool-drain: capability Pool:drain required", "Pool:drain"]);
+	it("offers the action a refused call lacks as a link to the action's pane, and discloses the remedy in words", async () => {
+		const remedy = { do: "request", action: "Pool:drain" } as const;
+		const view = await shown({ error: "Pool-drain: capability Pool:drain required", remedy });
+		const link = remedyOf(view);
+		expect([link?.tagName, link?.getAttribute("kind"), link?.getAttribute("linkTarget"), link?.textContent]).toEqual([
+			SHU_TAG.REF.toUpperCase(),
+			"action",
+			JSON.stringify({ action: "Pool:drain" }),
+			"Request Pool:drain",
+		]);
+		expect(view.shadowRoot?.querySelector("details")?.textContent).toContain(remedySaid(remedy));
+	});
+
+	it("offers a caller that doesn't prove a key the control that opens the page's key, alike for a registered and an unregistered step", async () => {
+		pageDrawer.set(null);
+		const registered = await shown(gateRefusal("Pool-drain", "Pool:drain", undefined));
+		const unregistered = await shown(gateRefusal("Pool-nowhere", undefined, undefined));
+		expect(registered.refusal?.remedy).toEqual(PROVE_KEY);
+		const detailOf = (view: ShuRefusal) => view.shadowRoot?.querySelector("details")?.textContent;
+		expect(detailOf(registered), "the detail doesn't name the action the step requires").toBe(detailOf(unregistered));
+		expect(registered.shadowRoot?.textContent).not.toContain("Pool:drain");
+		const control = remedyOf(registered);
+		expect(control?.tagName).toBe("BUTTON");
+		control?.click();
+		expect(pageDrawer.get()).toBe(PAGE_DRAWER.ACCESS);
+	});
+
+	it("discloses the statement that refused the call, and doesn't offer a detail for a cause alone or a read again", async () => {
+		const statement = { statement: "didn't capability is revoked", verdict: VERDICT.refuted, decidedBy: "cap revoked true", remedy: "delegate again" };
+		expect((await shown({ error: "refused", statement })).shadowRoot?.querySelector("details")?.textContent).toContain("determined by cap revoked true: delegate again");
+		expect((await shown({ error: "the record isn't held here" })).shadowRoot?.querySelector("details")).toBeNull();
+		expect((await shown({ error: "the site didn't respond", remedy: { do: "read-again" } }, () => undefined)).shadowRoot?.querySelector("details")).toBeNull();
 	});
 });

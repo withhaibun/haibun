@@ -300,6 +300,12 @@ describe("shu-affordances-panel", () => {
 		expect(composite).toBeTruthy();
 		if (!composite) throw new Error("unreachable");
 		expect(composite.open).toBe(true);
+		const fieldTypes = [...composite.querySelectorAll(".composite-fields .field-domain")];
+		expect(
+			fieldTypes.map((type) => type.querySelector(SHU_TAG.REF)?.getAttribute("text")),
+			"a field's domain links its view; a primitive's type is text",
+		).toEqual(["issuer-vertex", undefined]);
+		expect(fieldTypes[1]?.textContent).toContain("string");
 		composite.open = false;
 		composite.dispatchEvent(new Event("toggle"));
 		panel.products = snapshot({

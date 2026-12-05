@@ -9,7 +9,7 @@ import { html, css, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { BreadcrumbSchema } from "../../domains/schemas.js";
-import { SEARCH_SLOT, SHU_TAG, NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
+import { SHU_TAG, NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 
 class ShuBreadcrumb extends ShuElement<typeof BreadcrumbSchema> {
@@ -20,7 +20,7 @@ class ShuBreadcrumb extends ShuElement<typeof BreadcrumbSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		// The search's entry holds a control, which takes the width its text needs rather than the width left over.
+		// The search's entry takes the width its text needs rather than the width left over.
 		css`
 			:host { display: flex; align-items: center; gap: 0; overflow: hidden; min-width: 0; flex: 1; }
 			.crumb { cursor: pointer; color: var(--shu-fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; padding: var(--shu-space-1) var(--shu-space-2); border-radius: var(--shu-radius); }
@@ -82,9 +82,8 @@ class ShuBreadcrumb extends ShuElement<typeof BreadcrumbSchema> {
 	render(): TemplateResult {
 		const { queryLabel, columns, activeIndex, hasSync } = this.state;
 		const crumbs = [queryLabel, ...columns.map((c) => c.replace(/^Email:/, ""))];
-		// The search's entry holds what its holder puts in it, a control that shows the search and changes it, and shows the
-		// search itself where its holder leaves the entry empty.
-		return html`${crumbs.map((label, i) => html`${i > 0 ? html`<span class="crumb-sep">›</span>` : ""}<span class=${i === activeIndex ? "crumb active" : "crumb"} data-index=${i} title=${label} @click=${this.onCrumb(i)}>${i === 0 && hasSync ? html`<button class="sync-btn" title="New data available, click to refresh" @click=${this.onSync}>⟳</button>` : ""}${i === 0 ? html`<slot name=${SEARCH_SLOT}>${label}</slot>` : label}</span>`)}`;
+		// The search's entry states the type the search reads and what it found.
+		return html`${crumbs.map((label, i) => html`${i > 0 ? html`<span class="crumb-sep">›</span>` : ""}<span class=${i === activeIndex ? "crumb active" : "crumb"} data-index=${i} title=${label} @click=${this.onCrumb(i)}>${i === 0 && hasSync ? html`<button class="sync-btn" title="New data available, click to refresh" @click=${this.onSync}>⟳</button>` : ""}${label}</span>`)}`;
 	}
 }
 

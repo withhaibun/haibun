@@ -5,7 +5,7 @@ import { SharedCell } from "../adapters/shared-cell.js";
 import { pagePinned } from "../adapters/page-held.js";
 import { INITIAL_SUBJECT, transition as subjectTransition, type TSubjectEvent, type TSubjectState } from "../machines/current-subject.js";
 import { INITIAL_TAP_ACTION, tapActionTransition, type TTapActionEvent, type TTapActionState } from "../machines/tap-action.js";
-import type { TDockedPane, TPageTypes, TStripPane } from "../domains/page-state.js";
+import type { TDockedPane, TStripPane } from "../domains/page-state.js";
 import type { TPageContext } from "../../domains/schemas.js";
 import type { TEmbeddedPageView } from "../../domains/embedding.js";
 import type { TPageDrawer } from "../domains/settings.js";
@@ -27,7 +27,6 @@ declare global {
 		pageContext: TPageContext | null;
 		pageDrawer: TPageDrawer | null;
 		dockedPane: TDockedPane | null;
-		pageTypes: TPageTypes;
 		pageTrail: string;
 		pageStatus: string;
 		selectValues: Readonly<Record<string, Record<string, string[]>>>;
@@ -54,9 +53,6 @@ export const pageDrawer = new SharedCell("pageDrawer", null);
 
 /** The pane docked along the bottom of the page, or null while the dock is empty. */
 export const dockedPane = new SharedCell("dockedPane", null);
-
-/** The types the page searches and the one selected now. */
-export const pageTypes = new SharedCell("pageTypes", { options: [], selected: "" });
 
 /** What the page's breadcrumb names first. */
 export const pageTrail = new SharedCell("pageTrail", NOTHING_SELECTED_LABEL);

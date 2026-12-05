@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "./shu-record-card.js";
 import type { ShuRecordCard } from "./shu-record-card.js";
 import type { TCardModel } from "../derivations/card-model.js";
+import { expectedAccess, recordAccess } from "../derivations/access.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { stepsShown, serveThePage, newPage, TestConduit } from "../../test/setup.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
@@ -30,6 +32,7 @@ const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOI
 /** A Note's card with its likes, which the caller holds where `mine` names its like, and its emoji reactions by emoji. */
 const modelOf = (mine: string | undefined): TCardModel => ({
 	address: { persistedAs: NOTE, id: "n1" },
+	access: recordAccess(Access.public, expectedAccess([Access.private, Access.public])),
 	summary: [],
 	threadParents: [],
 	threadParentsTruncated: false,
@@ -138,6 +141,15 @@ describe("a selected card's counts", () => {
 	}
 	/** The counts of a card, which its counts element shows. */
 	const countsOf = (card: ShuRecordCard) => card.shadowRoot?.querySelector(SHU_TAG.RECORD_COUNTS)?.shadowRoot;
+
+	it("marks a level its type permits where its scope holds more than one level, and not where the scope states one level", async () => {
+		const card = await mount(modelOf(undefined), false);
+		const mark = () => card.shadowRoot?.querySelector(SHU_TAG.ACCESS_LEVEL);
+		expect(mark(), "the scope states the one level").toBeNull();
+		card.mixedAccess = true;
+		await card.updateComplete;
+		expect(mark()).not.toBeNull();
+	});
 	const counted = (card: ShuRecordCard, testId: string) => countsOf(card)?.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 	const likes = (card: ShuRecordCard) => counted(card, cardCountTestId("likes"));
 	/** Waits for a press's call and the updates of the card and its counts. */

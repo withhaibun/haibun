@@ -72,7 +72,7 @@ import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { verdictStatusTpl } from "./verdict-status.js";
 import { utf8ToBase64, refsInContent } from "../derivations/markdown.js";
 import { recordRef, refTpl } from "./shu-ref.js";
-import { accessLevelTpl } from "./shu-access-level.js";
+import { recordAccessTpl } from "./shu-access-level.js";
 import { buildBodyIframeDoc } from "../derivations/body-frame.js";
 import { idOf, instanceLabel, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields, recordTime } from "../controllers/record-controller.js";
 import { isReferenceEdge, isReferenceList, referenceOf } from "../derivations/record-fields.js";
@@ -541,8 +541,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			),
 		];
 		const titled = titles.map((k) => html`<h2 class="entity-title" data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${copyTextOf(fields[k])}</h2>`);
-		// The record's level marks its header, beside its title, so a reader sees how widely it is shared before reading it.
-		const level = accessLevelTpl(this.vertex?.[LinkRelations.ACCESS_LEVEL.rel]);
+		// The record's level marks its header, beside its title, so a reader sees how widely it is shared before reading it, and
+		// whether that is the level its type declares.
+		const level = this.vertex === null ? undefined : recordAccessTpl(persistedAs, this.vertex);
 		const template = html`${level === undefined ? titled : html`<div class="entity-title-row">${titled}${level}</div>`}${
 			lines.length === 0 ? nothing : html`<dl class="entity-heading" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_HEADING}>${lines}</dl>`
 		}`;
@@ -608,7 +609,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			const keys = Object.keys(itemAt(items, 0)).filter((key) => isVisibleKey(key));
 			// An item that names its type and identity is a record, and its row opens it.
 			const records = items.some((item) => typeof item["@type"] === "string" && typeof item["@id"] === "string");
-			const cell = (val: unknown): string => (typeof val === "object" && val !== null ? JSON.stringify(val) : String(val ?? ""));
+			// U-DECISION: an item's value that names a record links it through recordRef, as a field's value does; a literal object
+			// stays its JSON text, since it isn't a resource of its own.
+			const cell = (val: unknown): TShown => {
+				const reference = referenceOf(val);
+				if (reference !== undefined) return recordRef({ persistedAs: reference.name.label, id: reference.name.id });
+				return typeof val === "object" && val !== null ? JSON.stringify(val) : String(val ?? "");
+			};
 			const recordCell = (item: Record<string, unknown>): TShown =>
 				linkTpl(typeof item["@type"] === "string" ? refHref({ kind: REF_DENOTES.individual, target: { persistedAs: item["@type"], id: idOf(item) } }) : undefined, idOf(item));
 			const rows = items.map((item) => html`<tr>${records ? html`<td>${recordCell(item)}</td>` : nothing}${keys.map((key) => html`<td>${cell(item[key])}</td>`)}</tr>`);
@@ -809,11 +816,14 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.setState({ showAnnotations: show, annotateMode: show && held === 0 });
 	}
 
-	/** Presents products about the open record: the record's annotations show in its body, which enters authoring where
-	 *  its annotations are empty. */
+	/** Presents products about the open record: the annotations the record's annotations step returned show in its body, which
+	 *  enters authoring where they are empty. */
 	presentAbout(products: Record<string, unknown>): void {
 		if (products[HYPERMEDIA.TYPE] !== DOMAIN_ANNOTATIONS) throw new Error(`<shu-entity-column> doesn't present ${String(products[HYPERMEDIA.TYPE])} about its record`);
-		this.toggleAnnotationGutter(true, AnnotationListSchema.parse(productData(products)).annotations.length);
+		// U-DECISION: the step's annotations replace the list the column read as it opened. The step read them last, so a press of
+		// Get annotations refreshes the notes shown; the entity controller's next view replaces them again from the same store.
+		this.annotationsList = AnnotationListSchema.parse(productData(products)).annotations;
+		this.toggleAnnotationGutter(true, this.annotationsList.length);
 	}
 
 	/** The body area. A text body (markdown / plain) that carries annotations, with the gutter on (the default when any
@@ -895,7 +905,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 				: recordRef({ persistedAs: reference.name.label, id: reference.name.id });
 		}
 		const label = this.state.persistedAs;
-		const level = (getFieldRel(label, propertyName) ?? propertyName) === LinkRelations.ACCESS_LEVEL.rel ? accessLevelTpl(value) : undefined;
+		const level = (getFieldRel(label, propertyName) ?? propertyName) === LinkRelations.ACCESS_LEVEL.rel && this.vertex !== null ? recordAccessTpl(label, this.vertex) : undefined;
 		if (level !== undefined) return level;
 		if (propertyName === getIdField(label)) return linkTpl(refHref({ kind: REF_DENOTES.individual, target: { persistedAs: label, id: value } }), value);
 		if (rangeOf(label, propertyName) === "iri" || getQueryableFields(label).includes(propertyName)) return this.valueLink(value, propertyName);

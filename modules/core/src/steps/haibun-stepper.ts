@@ -74,7 +74,7 @@ import {
 	type TListing,
 	type TListQuery,
 } from "../lib/domains/lists.js";
-import { runAsOf, runAtStore, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
+import { actingFor, runAsOf, runAtStore, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { writingPrincipal } from "../lib/pipelines/principal.js";
 import { conceptComparison } from "../lib/pipelines/concepts.js";
@@ -336,12 +336,13 @@ class Haibun extends AStepper implements IHasCycles {
 				"Whether a line resolves to exactly one of the steps the caller may call, and which method that step is, with the reading of each value whose domain states one and, for a claim, the reasoning task, the axiom in OWL 2 functional and Manchester syntax and the entailment in DL notation; otherwise why the line doesn't resolve to one of them or resolves to more than one.",
 			contract: { read: true, products: DOMAIN_STEP_VALIDATION },
 			action: ({ text }) => {
-				const validation = validateStep(text, this.steppers, shownTo());
+				const validation = validateStep(text, this.steppers, shownTo(), actingFor() !== undefined);
 				const domains = this.getWorld().domains;
 				if ("error" in validation) {
 					const complete = validation.refused === undefined ? undefined : domains[validation.refused.domain]?.completions;
 					const completions = complete === undefined || validation.refused === undefined ? [] : complete(validation.refused.term);
-					return actionOKWithProducts({ valid: false, error: validation.error, completions });
+					const remedy = validation.lacks === undefined ? {} : { remedy: { do: "request", action: validation.lacks } as const };
+					return actionOKWithProducts({ valid: false, error: validation.error, completions, ...remedy });
 				}
 				const { stepperName, actionName, stepValuesMap, step } = validation.action;
 				const stated = stepValuesMap === undefined ? [] : Object.entries(stepValuesMap);

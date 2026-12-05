@@ -3,13 +3,14 @@
  * its access, its time, its headline, its body's excerpt or a summary of its fields, and its tallies. Each slot reads what the type
  * declares, so a card doesn't take a component's own rule for any type.
  */
-import { Access, LinkRelations, type TIncomingTally } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, type TIncomingTally } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
 import { CallLinkSchema, tallyEdgesOf, talliesOf, threadEdgesOf, type TCallLink, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_ACTOR_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
 import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { accessOf, type TRecordAccess } from "./access.js";
 
 /** A record a slot names: its address, its title, and the origin of its web address where it has one. */
 export type TCardRef = { address: TIndividualAddress; text: string; origin?: string };
@@ -40,7 +41,8 @@ export type TCardModel = {
 	actor?: TCardRef | { text: string; origin?: string };
 	/** Where the record is posted, with the field that states it, which the card states as its title. */
 	scope?: TSlot;
-	access?: typeof Access.private | typeof Access.opened;
+	/** The record's access against its type's declared levels, which a card marks where its scope doesn't state it (`marksRecord`). */
+	access: TRecordAccess;
 	time?: { iso: string; edited: boolean };
 	headline?: string;
 	body?: { text: string; truncated: boolean };
@@ -141,7 +143,6 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 	if (id === undefined) throw new Error(`a ${concern.label} record of a card page doesn't state its ${concern.idField}`);
 	const actor = slotOf(concern, record, card, slots?.actor, CARD_ACTOR_RELS);
 	const scope = slotOf(concern, record, card, slots?.scope, CARD_SCOPE_RELS);
-	const level = record[LinkRelations.ACCESS_LEVEL.rel];
 	const at = textOf(record[concern.validTimeField]);
 	const updatedField = Object.entries(concern.properties).find(([, property]) => property.rel === LinkRelations.UPDATED.rel)?.[0];
 	const updated = updatedField === undefined ? undefined : textOf(record[updatedField]);
@@ -191,7 +192,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 		address: { persistedAs: concern.label, id },
 		...(actor === undefined ? {} : { actor: actor.shown }),
 		...(scope === undefined ? {} : { scope }),
-		...(level === Access.private || level === Access.opened ? { access: level } : {}),
+		access: accessOf(concern, record),
 		...(at === undefined ? {} : { time: { iso: at, edited: updated !== undefined && updated !== at } }),
 		...(headline === undefined ? {} : { headline }),
 		...(card.body === undefined ? {} : { body: { text: card.body.text, truncated: card.body.truncated } }),

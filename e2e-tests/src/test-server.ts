@@ -19,7 +19,7 @@ import { createDynamicAuthMiddleware, authSchemes, type TSchemeType, type AuthSc
 import { AStepper, type TStepperSteps } from "@haibun/core/lib/astepper.js";
 import { FakeInvoker, DOMAIN_FAKE_HOLDER } from "@haibun/core/lib/test/fake-authority.js";
 import { TEST_DOMAIN, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
-import { REFUSED_CALL_STATUS, REFUSED_INVOCATION, RPC_PROTOCOL } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSED_CALL_STATUS, REFUSED_INVOCATION, RPC_PROTOCOL, refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { z } from "zod";
 import { holds, parameter, PRODUCTS, RELATION_NAMESPACE, type TRelation } from "@haibun/core/lib/steps/domains/contract.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -320,10 +320,10 @@ class TestServer extends AStepper {
 		mcpRefused: {
 			gwta: `mcp call to {url: ${DOMAIN_LINK}} with tool {toolName: ${DOMAIN_STEP_METHOD}} without a capability invocation is refused`,
 			description:
-				"Calls the tool of the MCP endpoint at the URL without a capability invocation, and proves that the response's tool result is an error that holds the refusal's error text.",
+				"Calls the tool of the MCP endpoint at the URL without a capability invocation, and proves that the response's tool result is an error that holds the refusal's error and its remedy as text.",
 			action: async ({ url, toolName }) => {
 				const response = await mcpCallTool(String(url), String(toolName));
-				const expected = refusal(String(toolName), undefined, undefined).error;
+				const expected = refusalSaid(refusal(String(toolName), undefined, undefined));
 				return mcpToolResult(response).isError && mcpText(response) === expected ? actionOK() : actionNotOK(`Expected "${expected}", got ${JSON.stringify(response)}`);
 			},
 		},
@@ -352,14 +352,15 @@ class TestServer extends AStepper {
 		rpcRefused: {
 			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} without a capability invocation is refused`,
 			description:
-				"Calls the method over RPC at the URL without a capability invocation, and proves that the response refuses the call with the refused call's status and the refusal's error.",
+				"Calls the method over RPC at the URL without a capability invocation, and proves that the response refuses the call with the refused call's status, the refusal's error and its remedy.",
 			action: async ({ url, method }) => {
 				const response = await post(String(url), await rpcCall(String(url), "rpc-refused", String(method)), undefined);
-				const error = ((await response.json()) as { error?: unknown }).error;
-				const expected = refusal(String(method), undefined, undefined).error;
-				return response.status === REFUSED_CALL_STATUS && error === expected
+				const { error, remedy } = (await response.json()) as { error?: unknown; remedy?: unknown };
+				const refused = JSON.stringify({ error, remedy });
+				const expected = JSON.stringify(refusal(String(method), undefined, undefined));
+				return response.status === REFUSED_CALL_STATUS && refused === expected
 					? actionOK()
-					: actionNotOK(`Expected status ${REFUSED_CALL_STATUS} with "${expected}", got ${response.status} ${String(error)}`);
+					: actionNotOK(`Expected status ${REFUSED_CALL_STATUS} with ${expected}, got ${response.status} ${refused}`);
 			},
 		},
 		rpcAllowedSigned: {

@@ -1,31 +1,66 @@
 /**
- * <shu-index-summary>: what the index is showing, in one line, for the spine to which it collapses.
+ * <shu-index-summary>: what the index is showing, in one line: the type, the sub-searches that are set, the text, the expression a
+ * reader wrote, the order, and how many it found. The index shows it above its records, outside its settings, and its spine shows
+ * it where the index collapses, so a reader sees which search produced what is behind the strip.
  *
- * The index is a search: a type, some text, a class expression, an access level, and a number of results. Collapsed,
- * the strip doesn't have room for the results, but there is room to state which search they came from and how many there are, so
- * the strip still states what is behind it.
- *
- * The search itself is the shared `viewQuery`, read in render: ShuElement is a SignalWatcher, so reading it there
- * subscribes this view to it and the strip follows the search without receiving it. The count is not part of
- * the query, it is what the index found, so that one number comes from the context the index already publishes for
- * the actions bar. Other columns publish that context too, about their own subject, which is why the source is
- * checked rather than the event alone.
+ * The search itself is the shared `viewQuery`, read in render: ShuElement is a SignalWatcher, so reading it there subscribes this
+ * view to it and the line follows the search without receiving it. The count and the access of the records aren't part of the
+ * query: they are what the index found, which come from the context the index already publishes for the actions bar. Other columns
+ * publish that context too, about their own subject, which is why the source is checked rather than the event alone.
  */
-import { html, css, type TemplateResult } from "lit";
+import { html, css, nothing, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
+import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import { describeSearch } from "./shu-search-summary.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
+import { getConcernCatalog, getSelectValues, hasCatalog, hasSelectValues } from "../controllers/catalog-controller.js";
 import { CountedSchema, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
-import { countRef } from "./shu-ref.js";
+import { countRef, typeRef } from "./shu-ref.js";
+import { resolveLayout } from "../derivations/index-layout.js";
+import { indexOrder, orderText, subSearchesOf } from "../derivations/index-query.js";
+import type { TAccessScope } from "../derivations/access.js";
+import type { TViewQuery } from "../domains/view-query.js";
 
 /** What the strip shows the column is. The index pane doesn't carry a label, and an open index doesn't show a header, so the strip
  *  would otherwise be the only column that does not show what it is. */
 const INDEX_NAME = "Index";
+
+/** Returns the access of the index's records as the summary writes it: their one level, else the count of each level, and the count
+ *  of anomalies where there are any. */
+export function accessScopeText(scope: TAccessScope): string {
+	const levels = scope.ordinary === undefined ? Object.entries(scope.counts).map(([level, count]) => `${level} ${count}`) : [scope.ordinary];
+	return [...levels, ...(scope.anomalies === 0 ? [] : [`⚠ ${scope.anomalies} unexpected`])].join(", ");
+}
+
+/** The fields whose sub-searches the page holds values of, for the type `label`. */
+export const subSearchFields = (label: string): string[] => (hasSelectValues(label) ? Object.keys(getSelectValues(label)) : []);
+
+/** What the index found, which the summary states after the search: the count, and the access of the records the index holds. */
+export type TIndexFound = { total: TCounted; access?: TAccessScope };
+
+/** Returns the parts of the summary of `query`: the type as a link to it, each sub-search, the text, the written expression, the order
+ *  and a read scope other than every level. `control` renders a part that a setting changes, so it opens that setting. */
+export function summaryParts(query: TViewQuery, control: (text: string) => TemplateResult | string): Array<TemplateResult | string> {
+	const label = query.label;
+	const concern = label !== null && hasCatalog() ? getConcernCatalog().persisted[label] : undefined;
+	const { selected, written } = subSearchesOf(query.x, label === null ? [] : subSearchFields(label));
+	const layout = resolveLayout(query.layout, concern);
+	return [
+		...(label === null ? [] : [typeRef(label)]),
+		...Object.entries(selected).map(([field, value]) => control(`${field}: ${value}`)),
+		...(query.q === null ? [] : [`"${query.q}"`]),
+		...(written === undefined ? [] : [control(written)]),
+		...(concern === undefined || !layout.ok ? [] : [control(orderText(indexOrder(query, concern, layout.layout)))]),
+		...(query.access === AccessQuery.all ? [] : [query.access]),
+	];
+}
+
+/** Returns the parts joined by the summary's separator. */
+export const joinedParts = (parts: ReadonlyArray<TemplateResult | string>): TemplateResult => html`${parts.map((part, at) => html`${at === 0 ? "" : " · "}${part}`)}`;
 
 export class ShuIndexSummary extends ShuElement<typeof EmptyStateSchema> {
 	/** A one-line reading of a view the model can already read in full when the index is open. */
@@ -69,9 +104,9 @@ export class ShuIndexSummary extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		// Which column, then which search, then how many it found, in that order, so the strip states what it is
 		// before it states what is in it, and still shows what it is before any search has been made.
-		const said = [INDEX_NAME, describeSearch(viewQuery.current)].filter(Boolean).join(" · ");
+		const parts = [INDEX_NAME, ...summaryParts(viewQuery.current, (text) => text)];
 		return html`<span data-testid=${SHU_TEST_IDS.INDEX_SUMMARY.ROOT}
-			>${said}${this.found === null ? "" : html` · ${countRef(this.found, viewQuery.hashWith({ offset: 0 }))}`}</span
+			>${joinedParts(parts)}${this.found === null ? nothing : html` · ${countRef(this.found, viewQuery.hashWith({ offset: 0 }))}`}</span
 		>`;
 	}
 }

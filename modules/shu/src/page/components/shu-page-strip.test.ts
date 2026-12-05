@@ -12,10 +12,10 @@ import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuPageStrip } from "./shu-page-strip.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-breadcrumb.js";
-import "./shu-combobox.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import { activePane, dockedPane, pageContext, pageStatus, pageTrail, pageTypes, stripPanes } from "../controllers/page-cell-controller.js";
+import { activePane, dockedPane, pageContext, pageDrawer, pageStatus, pageTrail, stripPanes } from "../controllers/page-cell-controller.js";
+import { openAuthority } from "../controllers/remedy-controller.js";
 import { carryAnActuality, setupShuTest, storeFields } from "../../test/setup.js";
 
 provideLayout();
@@ -73,7 +73,6 @@ describe("the page strip", () => {
 		stripPanes.set([]);
 		activePane.set(null);
 		dockedPane.set(null);
-		pageTypes.set({ options: [], selected: "" });
 	});
 	afterEach(() => teardown());
 
@@ -93,28 +92,12 @@ describe("the page strip", () => {
 		expect(trailOf(strip).activeIndex, "and the one the reader is on, counted from the query").toBe(2);
 	});
 
-	it("offers the types the search states, beside what the search found, and states the one a reader chooses", async () => {
+	it("states the search and what it found in the breadcrumb's search entry, without a type control", async () => {
 		const strip = await mountStrip();
 		pageTrail.set("Email: 3");
-		pageTypes.set({
-			options: [
-				{ value: "email-domain", label: "Email" },
-				{ value: "file-domain", label: "File" },
-			],
-			selected: "email-domain",
-		});
 		await strip.updateComplete;
-		// The combobox holds its own test id inside its root, so the strip's control is addressed by its class here.
-		const types = strip.shadowRoot?.querySelector(".type-select") as HTMLElement & { options: Array<{ value: string }>; value: string; shown: string };
-		expect(types.getAttribute("testid"), "a feature addresses it by the page's type select").toBe(`${PREFIX}type-select`);
-		expect(types.getAttribute("slot"), "it stands in the breadcrumb's search entry, the entry that shows what the search found").toBe("search");
-		expect(types.shown, "and shows the search and its count").toBe("Email: 3");
-		expect(types.options.map((o) => o.value)).toEqual(["email-domain", "file-domain"]);
-		expect(types.value, "the type the search reads").toBe("email-domain");
-		const chosen = vi.fn();
-		document.addEventListener(SHU_EVENT.TYPE_CHOOSE, (e) => chosen((e as CustomEvent).detail), { once: true });
-		types.dispatchEvent(new CustomEvent("combo-change", { detail: { value: "file-domain" }, bubbles: true, composed: true }));
-		expect(chosen).toHaveBeenCalledWith({ key: "file-domain" });
+		expect(strip.shadowRoot?.querySelector(SHU_TAG.COMBOBOX), "the Index settings hold the type").toBeNull();
+		expect(trailOf(strip).queryLabel, "the search and its count").toBe("Email: 3");
 	});
 
 	it("shows the page's status", async () => {
@@ -159,7 +142,13 @@ describe("the page strip", () => {
 		control(strip, SHU_TEST_IDS.APP.DOCK_TOGGLE).click();
 		await settled(pane, strip);
 		expect(pane.isCollapsed, "the toggle opens the docked pane").toBe(false);
-		control(strip, SHU_TEST_IDS.APP.DOCK_TOGGLE).click();
+		const toggle = control(strip, SHU_TEST_IDS.APP.DOCK_TOGGLE);
+		expect([toggle.classList.contains("pane-icon"), toggle.getAttribute(SHU_ATTR.ARIA_EXPANDED), toggle.title], "the shared icon control").toEqual([
+			true,
+			"true",
+			"Close the docked pane",
+		]);
+		toggle.click();
 		await settled(pane, strip);
 		expect(pane.isCollapsed, "and closes it").toBe(true);
 	});
@@ -179,5 +168,19 @@ describe("the page strip", () => {
 		expect(asked).toHaveBeenCalledWith({ asked: true, readLevel: Access.public });
 		await strip.updateComplete;
 		expect(control(strip, `${PREFIX}access-indicator`).textContent, "the indicator shows the level requested").toContain(Access.public);
+	});
+
+	it("opens the authority panel above the access indicator where a remedy opens it from elsewhere in the page", async () => {
+		pageDrawer.set(null);
+		const strip = await mountStrip();
+		const popover = strip.shadowRoot?.querySelector<HTMLElement>(".corner-popover") as HTMLElement;
+		const shown = vi.fn();
+		popover.showPopover = shown;
+		openAuthority();
+		await strip.updateComplete;
+		expect(control(strip, `${PREFIX}access-indicator`).getAttribute(SHU_ATTR.ARIA_EXPANDED)).toBe("true");
+		expect(strip.shadowRoot?.querySelector(`[data-testid="${PREFIX}permissions"]`), "the panel lists what holds here").not.toBeNull();
+		expect(shown).toHaveBeenCalledOnce();
+		pageDrawer.set(null);
 	});
 });

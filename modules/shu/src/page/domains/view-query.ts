@@ -25,14 +25,14 @@ export type TAccessQueryLevel = z.infer<typeof AccessQueryLevelSchema>;
 export const ViewQuerySchema = z.object({
 	label: z.string().min(1).nullable().default(null).describe("Type"),
 	q: z.string().min(1).nullable().default(null).describe("Search"),
-	sort: z.string().min(1).nullable().default(null),
-	order: SortOrderSchema.default("desc"),
+	sort: z.string().min(1).nullable().default(null).describe("Order by"),
+	order: SortOrderSchema.default("desc").describe("Direction"),
 	offset: z.number().int().nonnegative().default(0),
 	access: AccessQueryLevelSchema.default(AccessQuery.all),
 	/** The class expression the records are members of, in Manchester syntax, which the instance reads. */
-	x: z.string().min(1).nullable().default(null),
+	x: z.string().min(1).nullable().default(null).describe("Class expression"),
 	/** The layout the reader chose for the index. Null shows the type's declared layout. */
-	layout: IndexLayoutSchema.nullable().default(null),
+	layout: IndexLayoutSchema.nullable().default(null).describe("Layout"),
 });
 export type TViewQuery = z.infer<typeof ViewQuerySchema>;
 

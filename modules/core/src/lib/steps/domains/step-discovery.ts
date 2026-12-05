@@ -15,6 +15,7 @@ import { StepMethodSchema, type TStepMethod } from "./step-method.js";
 import { DomainKeySchema } from "../../domains/domains.js";
 import { Access, AccessLevelSchema } from "../../domains/resources.js";
 import { EntailmentSchema } from "../../records/domains/claim.js";
+import { RemedySchema } from "../../transport/domains/rpc-wire.js";
 import { contractLines, StepContractSchema } from "./contract.js";
 import { SourceLinkSchema, type TSourceLink } from "../../domains/source-link.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
@@ -41,7 +42,8 @@ export const SHOW_STEPS_ACTION = readAction(Access.public);
 export const VALIDATE_STEP_METHOD = "Haibun-validateStep" as TStepMethod;
 
 /** Whether a line resolves to one step: the method of that step, each of its parameters' terms as the line states them, the
- *  reading of each term whose domain states one and, for a claim, what it checks; or why the line doesn't resolve to exactly one. */
+ *  reading of each term whose domain states one and, for a claim, what it checks; or why the line doesn't resolve to exactly one,
+ *  with the request of the action a proven caller lacks where the line states one step that caller may not call. */
 export const StepValidationSchema = z.discriminatedUnion("valid", [
 	z.object({
 		valid: z.literal(true),
@@ -50,7 +52,7 @@ export const StepValidationSchema = z.discriminatedUnion("valid", [
 		readings: z.record(z.string(), z.string()),
 		entailment: EntailmentSchema.optional(),
 	}),
-	z.object({ valid: z.literal(false), error: z.string(), completions: z.array(z.string()) }),
+	z.object({ valid: z.literal(false), error: z.string(), completions: z.array(z.string()), remedy: RemedySchema.optional() }),
 ]);
 
 /** The product domains of the reads of actuality's declarations. Each holds a list, which the list combinators read. */

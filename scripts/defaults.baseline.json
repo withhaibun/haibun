@@ -97,11 +97,6 @@
 	"modules/recorder/src/recorder-stepper.ts": {
 		"fills an absent value with a constant through ??": 1
 	},
-	"modules/shu/src/page/components/actions-bar-query.ts": {
-		"fills a falsy value with a constant through ||": 1,
-		"fills an absent value with a constant through ??": 6,
-		"states a parameter's default value": 3
-	},
 	"modules/shu/src/page/components/actions-bar-steps.ts": {
 		"fills an absent value with a constant through ??": 1
 	},
@@ -174,7 +169,7 @@
 	},
 	"modules/shu/src/page/components/shu-graph-query.ts": {
 		"fills a falsy value with a constant through ||": 1,
-		"fills an absent value with a constant through ??": 2,
+		"fills an absent value with a constant through ??": 1,
 		"states a parameter's default value": 1
 	},
 	"modules/shu/src/page/components/shu-monitor-column.ts": {
@@ -182,8 +177,7 @@
 		"fills an absent value with a constant through ??": 5
 	},
 	"modules/shu/src/page/components/shu-page-strip.ts": {
-		"fills a falsy value with a constant through ||": 1,
-		"fills an absent value with a constant through ??": 1
+		"fills a falsy value with a constant through ||": 1
 	},
 	"modules/shu/src/page/components/shu-result-table.ts": {
 		"fills a falsy value with a constant through ||": 1,

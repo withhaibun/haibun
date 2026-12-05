@@ -128,6 +128,12 @@ export const openCacheSection = (section: TClientCacheSection): TKirejiStep[] =>
 };
 
 const IDS = SHU_TEST_IDS;
+/** The name of the locator of the index's Column actions, which show while the index is the active pane. */
+const INDEX_COLUMN_ACTIONS = "index-column-actions";
+/** The name of the locator of the index's summary that shows: above its records while it is open, else on its spine. */
+const INDEX_SUMMARY_SHOWN = "index-summary-shown";
+/** The test ids of the index's two summaries. */
+const SUMMARIES = [SHU_TEST_IDS.QUERY.SUMMARY, SHU_TEST_IDS.INDEX_SUMMARY.ROOT];
 
 /** The transcript's message that is the nth of those matching `match` (a `CHAT_MESSAGE_MATCH`), counted from the first. */
 const nthChatMessage = (match: string, n: number): string => `${SHU_TAG.CHAT_MESSAGE}:nth-child(${n} of ${match})`;
@@ -228,19 +234,35 @@ export function createStepUI(wp: WebPlaywright) {
 	 *  is already here. */
 	const enterSearchMode: TKirejiStep[] = [...expandActionsBar, selectionOption({ option: '"Search"', field: IDS.APP.MODE_SELECT }), waitFor({ target: IDS.APP.TEXT_SEARCH })];
 
-	/** Show the settings of the view in the actions pane, which the settings tap action holds: the primed press lands on
-	 *  the pane's header, where its messages don't cover it. `marker` is a control those settings hold, which states whether
-	 *  they are shown. Idempotent: the priming is skipped where the marker is already on the page. */
-	const showPaneSettings = (marker: string): TKirejiStep[] => [
-		...actionsPaneAttached,
-		...tapAction(IDS.TAP_ACTIONS.SETTINGS, `where didn't has test id "${marker}", `),
-		`where didn't has test id "${marker}", in ${PANES.ACTIONS}, click ${IDS.COLUMN_BROWSER.COLUMN}`,
-		waitFor({ target: marker }),
+	/** Show the Index settings, which hold the type, its sub-searches, the class expression, the layout and the order. Column actions
+	 *  stand on the active pane alone, and the index doesn't show a title until it reads a type, so a press on its summary, above its
+	 *  records or on its spine, activates and opens it where its Column actions don't show; each press is skipped where the settings
+	 *  already show. */
+	const unlessIndexSettings = `where didn't has test id "${IDS.QUERY.SETTINGS}", `;
+	const showIndexSettings: TKirejiStep[] = [
+		...registerTestIds([PANES.QUERY, IDS.COLUMN_PANE.ACTIONS, IDS.TAP_ACTIONS.SETTINGS, IDS.QUERY.SETTINGS]),
+		setAs({ what: INDEX_COLUMN_ACTIONS, domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`[data-testid="${PANES.QUERY}"] [data-testid="${IDS.COLUMN_PANE.ACTIONS}"]`) }),
+		setAs({
+			what: INDEX_SUMMARY_SHOWN,
+			domain: DOMAIN_PAGE_LOCATOR,
+			value: JSON.stringify(SUMMARIES.map((id) => `[data-testid="${PANES.QUERY}"] [data-testid="${id}"]:visible`).join(", ")),
+		}),
+		`where didn't variable ${INDEX_COLUMN_ACTIONS}.count is more than "0", click ${INDEX_SUMMARY_SHOWN}`,
+		`${unlessIndexSettings}in ${PANES.QUERY}, click ${IDS.COLUMN_PANE.ACTIONS}`,
+		`${unlessIndexSettings}click ${IDS.TAP_ACTIONS.SETTINGS}`,
+		waitFor({ target: IDS.QUERY.SETTINGS }),
 	];
 
-	/** Show the search's filters: the values each field holds, and the class expression a reader writes, which runs
-	 *  them. */
-	const showSearchFilters: TKirejiStep[] = [...enterSearchMode, ...showPaneSettings(IDS.APP.EXPRESSION)];
+	/** Hide the Index settings through the index's Undo Settings, where they show, and wait until they are gone. */
+	const hideIndexSettings: TKirejiStep[] = [
+		...registerTestIds([PANES.QUERY, tapUndoTestId("settings"), IDS.QUERY.SETTINGS]),
+		`where has test id "${IDS.QUERY.SETTINGS}", in ${PANES.QUERY}, click ${tapUndoTestId("settings")}`,
+		`wait until ${IDS.QUERY.SETTINGS} is gone`,
+	];
+
+	/** Show the search's filters, which the Index settings hold: the values each field holds, and the class expression a reader
+	 *  writes. */
+	const showSearchFilters: TKirejiStep[] = [...showIndexSettings, waitFor({ target: IDS.APP.EXPRESSION })];
 
 	/** Expand the actions-bar and switch to Ask mode. Symmetric to enterStepMode. */
 	const enterAskMode: TKirejiStep[] = [...expandActionsBar, selectionOption({ option: '"Ask"', field: IDS.APP.MODE_SELECT }), waitFor({ target: IDS.APP.CHAT_INPUT })];
@@ -407,13 +429,13 @@ export function createStepUI(wp: WebPlaywright) {
 		];
 	}
 
-	/** Pick a node type from the type combobox: the graph-wide instance of the combobox pick. */
+	/** Pick the type the index reads from the type control of its settings, which close again after the pick. */
 	function selectGraphLabel(label: string): TKirejiStep[] {
-		return pickFromCombobox(IDS.APP.TYPE_SELECT, label);
+		return [...showIndexSettings, ...pickFromCombobox(IDS.APP.TYPE_SELECT, label), ...hideIndexSettings];
 	}
 
-	/** Pick the type the page searches, which stands on the page strip, and open the bar in Search mode, where the text to
-	 *  search that type for stands. */
+	/** Pick the type the page searches, which the Index settings hold, and open the bar in Search mode, where the text to search that
+	 *  type for stands. */
 	function chooseGraphLabel(label: string): TKirejiStep[] {
 		return [...selectGraphLabel(label), ...enterSearchMode];
 	}
@@ -422,6 +444,8 @@ export function createStepUI(wp: WebPlaywright) {
 		enterStepMode,
 		enterSearchMode,
 		showSearchFilters,
+		showIndexSettings,
+		hideIndexSettings,
 		enterAskMode,
 		showChatSettings,
 		expandActionsBar,

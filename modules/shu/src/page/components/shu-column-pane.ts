@@ -122,7 +122,9 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		:host([collapsed][has-spine]) .pane-header { flex: 0 0 auto; }
 		.pane-spine { flex: 0 0 auto; min-height: 0; overflow: hidden; display: flex; justify-content: center; }
 		:host([has-spine]) .pane-spine { flex: 1; }
-		.pane-declaration { flex: 0 0 auto; padding: var(--shu-space-2) var(--shu-space-3); border-bottom: var(--shu-border-w) solid var(--shu-border); }
+		/* U-DECISION: the details take at most half the pane and scroll within it, so an open disclosure, such as a view's Schema, leaves
+		   the view and its head controls in reach rather than pushing them out of the pane, which clips what doesn't fit. */
+		.pane-declaration { flex: 0 1 auto; min-height: 0; max-height: 50%; overflow-y: auto; padding: var(--shu-space-2) var(--shu-space-3); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 		.pane-declaration dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-3); margin: 0; }
 		.pane-declaration dt { color: var(--shu-fg-muted); }
 		.pane-declaration dd { margin: 0; overflow-wrap: anywhere; }
@@ -196,7 +198,18 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	];
 
 	constructor() {
-		super(ColumnPaneSchema, { label: "", active: false, minimized: false, maximized: false, docked: false, closable: true, pinned: false, details: false, columnType: "query" });
+		super(ColumnPaneSchema, {
+			label: "",
+			active: false,
+			minimized: false,
+			maximized: false,
+			docked: false,
+			closable: true,
+			pinned: false,
+			details: false,
+			schemaOpen: false,
+			columnType: "query",
+		});
 		provideColumnPane(this);
 	}
 
@@ -210,8 +223,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		docked: "docked",
 	};
 
-	/** Width, user-minimize, pin and details are kept per column across reloads (ShuElement.persistFields), keyed by the column's identity; `pinned` is a bidirectional attributeField, so restoring it re-asserts the `pinned` attribute the pane strip's prune reads. Maximize is deliberately not kept: the URL hash alone holds it. */
-	static persistFields = ["width", "height", "minimized", "pinned", "details"] as const;
+	/** Width, user-minimize, pin, details and the Schema disclosure are kept per column across reloads (ShuElement.persistFields), keyed by the column's identity; `pinned` is a bidirectional attributeField, so restoring it re-asserts the `pinned` attribute the pane strip's prune reads. Maximize is deliberately not kept: the URL hash alone holds it. */
+	static persistFields = ["width", "height", "minimized", "pinned", "details", "schemaOpen"] as const;
 
 	/** A pane's persistence identity is its column key (assigned before attach by the pane strip; "query" for the root pane). A pane without one doesn't persist. */
 	protected override get persistKey(): string | null {
@@ -508,7 +521,10 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			this.requestUpdate();
 		};
 		const read = summary === undefined ? html`` : summary === null ? html`${NO_SUMMARY}` : jsonTpl(summary);
-		return html`<dt>Schema</dt><dd>${disclosure(SHU_TEST_IDS.COLUMN_PANE.SCHEMA, "fields", jsonTpl(view.stateSchema()), false)}</dd>
+		// U-DECISION: the pane holds the Schema disclosure's open state among its persisted fields, as it holds its details. The
+		// Summary disclosure isn't persisted: its content is a read taken as it opens, and a reload reads it again on the next opening.
+		const onSchemaToggle = (schemaOpen: boolean): void => this.setState({ schemaOpen });
+		return html`<dt>Schema</dt><dd>${disclosure(SHU_TEST_IDS.COLUMN_PANE.SCHEMA, "fields", jsonTpl(view.stateSchema()), this.state.schemaOpen, { onToggle: onSchemaToggle })}</dd>
 			<dt>Summary</dt><dd>${disclosure(SHU_TEST_IDS.COLUMN_PANE.SUMMARY, "linked data", read, summary !== undefined, { onToggle: readSummary })}</dd>
 			${view.acceptsTapAction(TapActionSchema.enum.inspect) ? html`<dt>Logic view</dt><dd><button type="button" data-testid=${SHU_TEST_IDS.COLUMN_PANE.EXPLAIN} @click=${() => view.applyTapAction(TapActionSchema.enum.inspect)}>Explain</button></dd>` : nothing}`;
 	}

@@ -5,7 +5,7 @@
 import { withinAccess, type AccessLevel } from "../../domains/resources.js";
 import { actionsOf } from "../../domains/actions.js";
 import { mayRun, type TCallContext } from "../../domains/capability-context.js";
-import { RefusedCall, type TRemedy, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
+import { PROVE_KEY, RefusedCall, type TRemedy, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
 
 /** The remedy of a refusal that names the action a step requires: the caller requests that action from a key that holds it. */
@@ -29,17 +29,20 @@ export function authorizeToolCapability(step: Pick<TStepDescriptor, "method" | "
 	if (step.readsAt && readsIn && !withinAccess(step.readsAt, readsIn)) throw new Error(`${step.method} reads at ${step.readsAt}, and this call reads at ${readsIn}`);
 }
 
-/** Why a call that doesn't prove a key is refused: what the call lacked, and why its refusal names only that. */
-export const UNPROVEN_REFUSAL =
-	"refused, since the call doesn't prove a key that holds this instance's delegation. The refusal of such a call leaves out whether the step exists and the action it requires";
+/** Why a call that doesn't prove a key is refused: the proof the call lacked. The remedy's detail states why the refusal names
+ *  only that. */
+export const UNPROVEN_REFUSAL = "the call doesn't prove a key that holds this instance's delegation";
 
 /**
  * The refusal that a caller from outside actuality receives. A caller that proved a key receives a refusal that names the
  * action the step requires, with the request of that action as its remedy, or a refusal that states that the step doesn't
- * exist. A caller that didn't prove a key receives only a statement that it may not make the call. That refusal is the
- * same whether the step exists or not, so it doesn't reveal which steps actuality registers.
+ * exist. A caller that didn't prove a key receives the proof it lacked, with proving a key as its remedy. That refusal and its
+ * remedy are the same whether the step exists or not, so they don't reveal which steps actuality registers.
  */
 export function refusal(method: string, required: string | undefined, principal: string | undefined): TRpcRefusal {
-	if (!principal) return { error: `${method}: ${UNPROVEN_REFUSAL}` };
+	// U-DECISION: an unproven caller's remedy is `prove-key`, a remedy without fields, rather than `request` without its
+	// action: the remedy states the missing proof in system terms and doesn't hold a field that differs by method, so it preserves
+	// anti-enumeration. Its detail (`remedySaid`) discloses why the refusal names only the proof.
+	if (!principal) return { error: `${method}: ${UNPROVEN_REFUSAL}`, remedy: PROVE_KEY };
 	return required ? namedRefusal(method, required) : { error: `${method}: actuality doesn't register a step of this method; show steps lists the methods it registers` };
 }

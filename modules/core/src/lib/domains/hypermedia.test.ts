@@ -241,6 +241,20 @@ describe("the sort contract: the catalog states the fields a read orders a type 
 	});
 });
 
+describe("the access contract: the catalog states the levels at which a type declares its records", () => {
+	const typed = (accessLevel: THypermediaTopology["accessLevel"]): TDomainDefinition => ({
+		selectors: ["memo"],
+		schema: z.object({ id: z.string(), generatedAtTime: z.coerce.date() }),
+		description: "Memo",
+		topology: { persistedAs: "Memo", accessLevel, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } },
+	});
+	it("states a type's one level, and each level of a type that declares several", () => {
+		expect(buildConcernCatalog(mapDefinitionsToDomains([typed(Access.public)])).persisted.Memo?.accessLevels).toEqual([Access.public]);
+		const several = buildConcernCatalog(mapDefinitionsToDomains([typed([Access.private, Access.opened])])).persisted.Memo;
+		expect(several?.accessLevels).toEqual([Access.private, Access.opened]);
+	});
+});
+
 /**
  * A type's vocabulary prefix is a declaration and not prose, so it must resolve. The server returns the records of a type
  * with an unbound prefix without an error, and a reader's JSON-LD processor doesn't expand the term to an IRI.
@@ -255,6 +269,7 @@ describe("buildConcernCatalog vocabulary binding", () => {
 				schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
 				topology: {
 					persistedAs: "Thing",
+					accessLevel: Access.private,
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 					...topology,

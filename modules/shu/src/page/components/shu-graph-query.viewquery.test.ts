@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
 /**
- * shu-graph-query owns the query via the hash-backed viewQuery store. This reproduces, in jsdom, the
- * exact flow the graph-frontend e2e drives, the actions bar's FILTER_CHANGE → setFilters, and asserts
- * the search lands in BOTH the store and the URL hash. It exists because that path can only fail in the
- * browser (a fail-fast schema throw inside viewQuery.set), where the e2e can't see the console; here the
- * throw is a visible test failure.
+ * shu-graph-query owns the query through the hash-backed viewQuery store. Its Index settings write the type, the sub-searches, the
+ * class expression, the layout and the order to the store and the URL hash, a change of type keeps what the new type declares, and
+ * the summary above the records states the type, the sub-searches and the order outside the settings, across layouts.
  */
-import { declaringSteps, newPage, persistedTypeDefinition, setupShuTest, stepsShown } from "../../test/setup.js";
+import { declaringSteps, newPage, persistedTypeDefinition, serveThePage, setupShuTest, stepsShown } from "../../test/setup.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import { QueryController } from "../controllers/query-controller.js";
@@ -17,6 +15,10 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { ORDER_DIRECTION } from "../derivations/index-query.js";
+import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
+import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 
 const make = () => new ShuGraphQuery();
 
@@ -27,32 +29,12 @@ describe("shu-graph-query → viewQuery", () => {
 		viewQuery.hydrate("");
 	});
 
-	it("setFilters from a type selection then a text search writes q to the store and the URL hash", () => {
+	it("reads at the level the page strip states, from the first page, and writes it to the store and the URL hash", () => {
 		const el = make();
-		// chooseGraphLabel("Email"): the FILTER_CHANGE the actions bar emits on a type pick.
-		el.setFilters({ readLevel: "private", label: "Email", textQuery: undefined });
-		expect(viewQuery.current.label).toBe("Email");
-		// type "INBOX" into the search box: the FILTER_CHANGE on the debounced input.
-		el.setFilters({ readLevel: "private", label: "Email", textQuery: "INBOX" });
-		expect(viewQuery.current.q).toBe("INBOX");
-		expect(window.location.hash).toContain("q=INBOX");
-		expect(window.location.hash).toContain("label=Email");
-	});
-
-	it("a search's class expression round-trips through setFilters into the store + hash", () => {
-		const el = make();
-		el.setFilters({ readLevel: "private", label: "Email", textQuery: undefined, expression: 'folder value "INBOX"' });
-		expect(viewQuery.current.x).toBe('folder value "INBOX"');
-		expect(new URLSearchParams(window.location.hash.slice(2)).get("x")).toBe('folder value "INBOX"');
-	});
-
-	it("switching type clears the carried-over sort", () => {
-		const el = make();
-		el.setFilters({ readLevel: "private", label: "Email", textQuery: undefined });
-		viewQuery.set({ sort: "dateSent" });
-		el.setFilters({ readLevel: "private", label: "Person", textQuery: undefined });
-		expect(viewQuery.current.label).toBe("Person");
-		expect(viewQuery.current.sort).toBeNull();
+		viewQuery.set({ offset: 40 });
+		el.setFilters({ readLevel: "private" });
+		expect([viewQuery.current.access, viewQuery.current.offset]).toEqual(["private", 0]);
+		expect(window.location.hash).toContain("access=private");
 	});
 
 	it("drops the rows of the previous search while the next search is in flight", async () => {
@@ -108,5 +90,108 @@ describe("shu-graph-query → viewQuery", () => {
 			el.remove();
 			services.teardown();
 		}
+	});
+
+	describe("its Index settings", () => {
+		/** The folder each record is filed in, whose values the sub-searches offer, and a subject a written expression names. */
+		const FILED = { folder: LinkRelations.CONTEXT.rel, subject: LinkRelations.NAME.rel };
+		const SELECT_VALUES = { method: "GraphSourceStepper-getSelectValues", stepperName: "GraphSourceStepper", stepName: "getSelectValues", pattern: "getSelectValues" };
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email", { properties: FILED }), persistedTypeDefinition("Memo")]));
+		/** How many times the index read the values its sub-searches offer. */
+		let valueReads = 0;
+		const byTestId = <T extends Element>(el: ShuGraphQuery, id: string) => el.shadowRoot?.querySelector<T>(`[data-testid="${id}"]`) ?? undefined;
+
+		/** The index of `hash`, read and with its settings shown. */
+		async function anIndex(hash: string) {
+			const shown = declaringSteps(() => stepsShown([SELECT_VALUES], {}, catalog));
+			const services = setupShuTest({
+				dispatch: (method, params, link) => {
+					if (method !== SELECT_VALUES.method) return shown(method, params, link);
+					valueReads++;
+					return { values: { folder: ["INBOX", "Sent"] } };
+				},
+			});
+			// A card page holds one private email, and a table page is empty, so a table doesn't render a row after the page's teardown.
+			const card = { "@type": "Email", id: "m1", generatedAtTime: "2026-12-01T10:00:00.000Z", accessLevel: "private", [CARD_KEY]: { refs: {} } };
+			serveThePage();
+			vi.spyOn(QueryController.prototype, "run").mockImplementation(
+				async (payload) => (payload.present === undefined ? { vertices: [], total: 0, saturated: false } : { vertices: [card], total: 1, saturated: false }) as TGraphQueryResult,
+			);
+			window.location.hash = hash;
+			viewQuery.hydrate(hash);
+			const el = document.body.appendChild(make());
+			await el.loadMetadata();
+			await el.executeQuery();
+			el.applyTapAction("settings");
+			await vi.waitFor(() => expect(byTestId(el, `${SHU_TEST_IDS.APP.SUB_SEARCH}-folder`)).toBeDefined());
+			/** Ends the index once its last read and render settle, so a render doesn't follow the page's teardown. */
+			const done = async (): Promise<void> => {
+				await el.executeQuery();
+				await el.updateComplete;
+				el.remove();
+				services.teardown();
+			};
+			return { el, done, services };
+		}
+		const summary = (el: ShuGraphQuery) => byTestId(el, SHU_TEST_IDS.QUERY.SUMMARY)?.textContent?.replace(/\s+/g, " ").trim();
+
+		it("offers the type's declared sortable fields, writes the order and its direction, and states them in the summary in every layout", async () => {
+			const { el, done } = await anIndex("#?label=Email");
+			try {
+				const sort = byTestId<HTMLSelectElement>(el, SHU_TEST_IDS.QUERY.SORT);
+				expect([...(sort?.options ?? [])].map((option) => option.value)).toEqual(catalog.persisted.Email?.sortable);
+				expect(summary(el)).toContain(`generatedAtTime ${ORDER_DIRECTION.desc}`);
+				byTestId<HTMLButtonElement>(el, `${SHU_TEST_IDS.QUERY.ORDER}-asc`)?.click();
+				await el.updateComplete;
+				expect(new URLSearchParams(window.location.hash.slice(2)).get("order")).toBe("asc");
+				expect(summary(el)).toContain(`generatedAtTime ${ORDER_DIRECTION.asc}`);
+				byTestId<HTMLButtonElement>(el, `${SHU_TEST_IDS.QUERY.LAYOUT}-cards`)?.click();
+				await el.executeQuery();
+				await vi.waitFor(() => expect(customElements.get(SHU_TAG.RECORD_STREAM)).toBeDefined());
+				await el.updateComplete;
+				expect([viewQuery.current.layout, viewQuery.current.order]).toEqual(["cards", "asc"]);
+				expect(summary(el), "the order holds across a layout").toContain(`generatedAtTime ${ORDER_DIRECTION.asc}`);
+				expect(summary(el), "the records' one level, stated once").toContain("private");
+			} finally {
+				await done();
+			}
+		});
+
+		it("writes a sub-search as a value restriction of the class expression, beside the expression a reader wrote, and states it outside the settings", async () => {
+			const { el, done } = await anIndex(`#?label=Email&x=${encodeURIComponent('subject value "Minutes"')}`);
+			try {
+				const folder = byTestId<HTMLSelectElement>(el, `${SHU_TEST_IDS.APP.SUB_SEARCH}-folder`);
+				if (folder === undefined) throw new Error("the settings don't offer the folder's sub-search");
+				folder.value = "INBOX";
+				folder.dispatchEvent(new Event("change"));
+				await el.updateComplete;
+				expect(viewQuery.current.x).toBe('(subject value "Minutes") and (folder value "INBOX")');
+				expect(byTestId<HTMLInputElement>(el, SHU_TEST_IDS.APP.EXPRESSION)?.value, "the expression a reader wrote").toBe('subject value "Minutes"');
+				expect(summary(el)).toContain("folder: INBOX");
+			} finally {
+				await done();
+			}
+		});
+
+		it("reads its sub-searches' values again where a batch changes a record of its type, since a write can add a value", async () => {
+			const { done, services } = await anIndex("#?label=Email");
+			try {
+				const before = valueReads;
+				services.eventStream.emit(quadObservation("q-email", 1000, [{ subject: "m2", predicate: "folder", object: "Archive", namedGraph: "Email", timestamp: 1000 }]));
+				await vi.waitFor(() => expect(valueReads).toBe(before + 1));
+			} finally {
+				await done();
+			}
+		});
+
+		it("clears on a change of type each filter and sort the new type doesn't declare", async () => {
+			const { el, done } = await anIndex(`#?label=Email&sort=generatedAtTime&layout=cards&x=${encodeURIComponent('folder value "INBOX"')}`);
+			try {
+				el.chooseType("Memo");
+				expect(viewQuery.current).toMatchObject({ label: "Memo", x: null, layout: null, sort: "generatedAtTime" });
+			} finally {
+				await done();
+			}
+		});
 	});
 });

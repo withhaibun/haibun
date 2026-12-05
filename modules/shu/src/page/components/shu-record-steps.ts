@@ -26,6 +26,7 @@ import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { pressedParams } from "../derivations/record-steps.js";
 import { refusalOf } from "../derivations/refusal.js";
+import type { TPageRefusal } from "../domains/refusal.js";
 import { disclosure, SHU_SOFT_SELECTION_CSS, shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
 import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
@@ -296,7 +297,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 					verb=${step.verb}
 					.fills=${step.waypointFills}
 					@step-success=${(e: CustomEvent<unknown>) => this.#onStepSuccess(step, e.detail)}
-					@step-error=${(e: CustomEvent<string>) => this.#onStepError(step, e.detail)}
+					@step-error=${(e: CustomEvent<TPageRefusal>) => this.#onStepError(step, e.detail)}
 					@step-cancel=${() => this.setState({ activeStep: undefined })}
 				></shu-step-caller>
 			</div>
@@ -309,8 +310,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: result }));
 	}
 
-	#onStepError(step: TRecordStep, error: string): void {
-		this.setState({ outcome: { method: step.method, summary: `${step.verb} refused`, refusal: { error } } });
+	#onStepError(step: TRecordStep, refusal: TPageRefusal): void {
+		this.setState({ outcome: { method: step.method, summary: `${step.verb} refused`, refusal } });
 	}
 
 	#renderOutcome(): TemplateResult | typeof nothing {

@@ -314,7 +314,9 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 			SHU_TEST_IDS.AFFORDANCES.BINDING,
 			html`<span class="binding-composite">${domainRef(domain)}</span>`,
 			html`<ul class="composite-fields">${fields.map((f) => {
-				const typeLabel = f.fieldDomain || f.fieldType || "value";
+				// U-DECISION: a field's domain is a resource of its own, so it links its view through domainRef; a primitive field's type
+				// stays text.
+				const typeLabel = f.fieldDomain === "" ? f.fieldType || "value" : domainRef(f.fieldDomain);
 				const optionalMark = f.optional ? "?" : "";
 				const domainSuffix = html`<span class="field-domain">: ${typeLabel}${optionalMark}</span>`;
 				if (f.kind === "fact") return html`<li><span class="field-name">${f.fieldName}</span>${domainSuffix} ${safeHTML(factIdRef(f.factId))}</li>`;

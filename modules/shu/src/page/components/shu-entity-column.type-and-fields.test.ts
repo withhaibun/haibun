@@ -108,6 +108,14 @@ describe("shu-entity-column type and fields", () => {
 		expect(el.copyOf("peers")).toBe("Widget:x2, Widget:x3");
 	});
 
+	it("links an items table's reference-valued cell to its record and keeps a literal object as its JSON", async () => {
+		const el = await open({ _type: "Widget", id: "x1", name: "Example", items: [{ note: "literal item", about: referenceTo("Widget", "x2"), shape: { side: 2 } }] });
+		const table = el.shadowRoot?.querySelector(".items-table");
+		expect([...(table?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([{ persistedAs: "Widget", id: "x2" }]);
+		expect(table?.textContent).toContain(JSON.stringify({ side: 2 }));
+		expect(table?.textContent).not.toContain('"@id"');
+	});
+
 	it("heads a record with its name as its title and when it was published, and leaves both out of its fields", async () => {
 		const sent = "2026-11-30T09:15:00Z";
 		const el = await open({ _type: "Widget", id: "x1", name: "Example", sent, ...Object.fromEntries(Array.from({ length: 8 }, (_, at) => [`field${at}`, `value ${at}`])) });

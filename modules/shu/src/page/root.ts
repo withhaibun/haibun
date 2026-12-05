@@ -16,7 +16,6 @@ export {
 	pageContext,
 	pageDrawer,
 	dockedPane,
-	pageTypes,
 	pageTrail,
 	pageStatus,
 	selectValues,

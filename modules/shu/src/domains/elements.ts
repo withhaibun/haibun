@@ -86,6 +86,12 @@ export const BODY_FRAME_TITLE = "The record's body";
 /** The title and accessible name of the control that removes an entry from the actions bar's history. */
 export const DISMISS_LABEL = "Remove";
 
+/** The placeholder of the actions bar's step input, which is its accessible name. */
+export const STEP_INPUT_PLACEHOLDER = "type a step or a statement";
+
+/** The accessible name of the control that opens the page's authority panel, which shows the key a holder's delegation names. */
+export const PAGE_KEY_CONTROL_LABEL = "Show this page's key";
+
 /** The title and accessible name of the control that undoes a tap action a pane holds. */
 export const tapUndoLabel = (action: TTapAction): string => `Undo ${action}`;
 
@@ -127,8 +133,6 @@ export const SHU_EVENT = {
 	COLUMN_MINIMIZE: "column-minimize",
 	/** A pane docks along the bottom of the app, or returns to the strip. */
 	COLUMN_DOCK: "column-dock",
-	/** A reader chooses the type the page searches from the types the page strip offers. */
-	TYPE_CHOOSE: "type-choose",
 	CONTEXT_CHANGE: "context-change",
 	/** Returns a view to the live edge and resumes tailing. A view that tails listens for this event. It is the only way
 	 *  to resume tailing after a reader presses a rail at a moment, since a press keeps its position. */
@@ -268,9 +272,6 @@ export const INDEX_PANE_KEY = "query";
 /** The slot that holds a column's spine view, which the column shows when it collapses to a narrow strip. A collapsed
  *  pane renders this slot and not the default one, so only one of the two views is rendered at a time. */
 export const SPINE_SLOT = "spine";
-
-/** The slot the breadcrumb's search entry holds, where the page strip puts the control that names the search. */
-export const SEARCH_SLOT = "search";
 
 /** The label of a step's products that don't state their type. */
 export const PRODUCTS_LABEL = "Result";

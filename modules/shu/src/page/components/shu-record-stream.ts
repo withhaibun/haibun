@@ -50,6 +50,8 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: false }) accessor concern: THypermediaConcern | undefined = undefined;
 	/** The layout the stream shows. */
 	@property() accessor layout: TStreamLayout = INDEX_LAYOUT.cards;
+	/** Whether the stream's records state more than one access level, where each card marks a level its type permits. */
+	@property({ type: Boolean }) accessor mixedAccess = false;
 
 	#source: WindowedSource<TRecord> = arrayWindowedSource<TRecord>([], []);
 	#threads = arrayWindowedSource<TThreadRow<TRecord>>([], []);
@@ -174,11 +176,12 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		if (row === undefined) return html`<shu-record-card data-row=${at}></shu-record-card>`;
 		if (this.layout !== INDEX_LAYOUT.thread) {
 			const model = this.#modelOf(row as TRecord);
-			return html`<shu-record-card data-row=${at} .model=${model} ?selected=${this.#selected.has(model.address.id)}></shu-record-card>`;
+			return html`<shu-record-card data-row=${at} .model=${model} ?selected=${this.#selected.has(model.address.id)} ?mixedAccess=${this.mixedAccess}></shu-record-card>`;
 		}
 		const place = row as TThreadRow<TRecord>;
 		const model = this.#modelOf(place.item);
-		return html`<shu-record-card data-row=${at} class=${place.depth === 0 ? "root" : "reply"} .model=${model} .place=${place} ?selected=${this.#selected.has(model.address.id)}></shu-record-card>`;
+		return html`<shu-record-card data-row=${at} class=${place.depth === 0 ? "root" : "reply"} .model=${model} .place=${place} ?selected=${this.#selected.has(model.address.id)}
+			?mixedAccess=${this.mixedAccess}></shu-record-card>`;
 	};
 
 	/** The cards the stream draws, in the order of their rows. */

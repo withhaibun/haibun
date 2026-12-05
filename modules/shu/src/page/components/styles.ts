@@ -342,8 +342,17 @@ export const SHU_ICON_BUTTON = `
 `;
 export const shuIconButtonStyles: CSSResult = css`${unsafeCSS(SHU_ICON_BUTTON)}`;
 
-export function iconToggle(b: { id: string; glyph: string; label?: string; title: string; on?: boolean; expanded?: boolean; press: () => void }): TemplateResult {
-	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : ""} data-testid=${b.id}
+export function iconToggle(b: {
+	id: string;
+	glyph: string;
+	label?: string;
+	title: string;
+	on?: boolean;
+	expanded?: boolean;
+	disabled?: boolean;
+	press: () => void;
+}): TemplateResult {
+	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : ""} data-testid=${b.id} ?disabled=${b.disabled === true}
 		title=${b.title} aria-label=${b.label === undefined ? b.title : `${b.label}: ${b.title}`}
 		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded} @click=${b.press}>
 		${b.label === undefined ? b.glyph : `${b.glyph} ${b.label}`}

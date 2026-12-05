@@ -3,7 +3,7 @@ import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { errorDetail } from "../../domains/util.js";
 import { backoffMs } from "../../domains/pacing.js";
 import { callAsk, callAudience, callWriteLevel, readingAt } from "../../domains/capability-context.js";
-import { parsedAnswer, provesNothing, readNdjson, readRpcAnswer, type TActualityId, type THandshake } from "../domains/rpc-wire.js";
+import { parsedAnswer, provesNothing, readNdjson, readRpcAnswer, refusalSaid, type TActualityId, type THandshake } from "../domains/rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt } from "./rpc-call.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
@@ -109,7 +109,7 @@ export class RpcClient {
 	};
 
 	/** Sends a non-streaming JSON-RPC call and returns the instance's result. A call that the instance refuses or that
-	 *  doesn't reach it after every attempt throws `RpcCallFailed`. */
+	 *  doesn't reach it after every attempt throws `RpcCallFailed`, whose reason states a refusal's cause and its remedy. */
 	async call<S extends z.ZodType>(method: string, params: Record<string, unknown>, schema: S, under: number[] | undefined, opts?: RpcCallOptions): Promise<z.output<S>> {
 		// The envelope carries the caller's read ceiling (`readingAt`) and audience. The host reads at the narrower of this ceiling and its
 		// own, within the audience, so its response stays within what the caller reads. The call is signed once before the first send. A
@@ -122,7 +122,8 @@ export class RpcClient {
 		const outcome = await this.withRetry(async (signal): Promise<{ answered: unknown } | RpcError> => {
 			const res = await this.send(call.url, { ...call.init, signal });
 			const answer = await readRpcAnswer(method, res);
-			return answer.kind === "answered" ? { answered: answer.body } : { error: answer.error, answered: true };
+			// A refusal's remedy is stated in words beside its cause, since the error of a call doesn't offer it as a control.
+			return answer.kind === "answered" ? { answered: answer.body } : { error: refusalSaid(answer), answered: true };
 		}, opts?.signal);
 		if ("error" in outcome) throw new RpcCallFailed(method, this.baseUrl, outcome.error, outcome.answered);
 		return parsedAnswer(method, this.baseUrl, schema, outcome.answered);

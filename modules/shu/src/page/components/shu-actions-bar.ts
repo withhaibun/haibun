@@ -20,7 +20,7 @@ import { SHU_EVENT, ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG, CONVERSA
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE } from "../domains/current-subject.js";
-import { ActionsBarSchema, BAR_MODES, QuestionForkSchema, StepChoiceSchema, TypeChoiceSchema, type TQuestionFork } from "../../domains/schemas.js";
+import { ActionsBarSchema, BAR_MODES, QuestionForkSchema, StepChoiceSchema, type TQuestionFork } from "../../domains/schemas.js";
 import { commandList, readSlashCommand, type TBarMode, type TInputLine, type TSlashCommand } from "../derivations/step-input.js";
 import type { ShuAsk } from "../ask/components/shu-ask.js";
 // Constructed with `new` (not createElement + type-cast): the value use keeps the registering module in the
@@ -57,13 +57,8 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	/** The shared output region: one node for the bar's lifetime, so accumulated activity survives mode switches
 	 *  and collapse/expand. */
 	private _history = new ShuActivityHistory();
-	/** Search mode: the type, text search, class expression and select filters, and the searches recorded in the history. */
-	#query = new ActionsBarQuery(this, {
-		testIdPrefix: () => this.testIdPrefix,
-		history: this._history,
-		setStatus: (message) => this.setStatus(message),
-		onTrailChange: () => pageTrail.set(this.#query.trailLabel),
-	});
+	/** Search mode: the text search and the searches recorded in the history. The Index settings hold the type and its filters. */
+	#query = new ActionsBarQuery(this, { testIdPrefix: () => this.testIdPrefix, history: this._history, onTrailChange: () => pageTrail.set(this.#query.trailLabel) });
 	/** Step mode: the steps actuality offers, the step input line, and the callers opened in the history. */
 	#steps = new ActionsBarSteps(this, { testIdPrefix: () => this.testIdPrefix, selectedLabel: () => this.#query.selectedLabel, history: this._history });
 	/** The page's context, which the search describes, read wherever the bar is placed. */
@@ -172,32 +167,26 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		this.autoListen(this.renderRoot, "keydown", this.onInputLineKeydown as EventListener, { capture: true });
 		// A question in the history is sent again from the bar that holds the history, in any mode.
 		this.autoListen(this, SHU_EVENT.QUESTION_FORK, (e: Event) => void this.forkAtQuestion(QuestionForkSchema.parse((e as CustomEvent).detail)));
-		// The page strip offers the types beside what the search found, and states the one a reader chooses on the document.
-		this.autoListen(document, SHU_EVENT.TYPE_CHOOSE, (e: Event) => this.#query.chooseType(TypeChoiceSchema.parse((e as CustomEvent).detail).key));
-
-		// Optional action-bar slot extensions load once the types are read: a missing or unserved one is reported by itself
+		// Optional action-bar slot extensions load once the steps are read: a missing or unserved one is reported by itself
 		// and does not stop the bar.
-		const types = this.#query.loadDomains().then(() => {
+		const steps = this.#steps.load().then(() => {
 			void loadSlotExtensions(SHU_TAG.ACTIONS_BAR, [ACTION_BAR_CHAT_SLOT, ACTION_BAR_ASK_SLOT], () => this.requestUpdate()).catch((err) =>
 				reportToRun("warn", SHU_TAG.ACTIONS_BAR, "optional UI extensions failed to load", { error: errorDetail(err) }),
 			);
 		});
-		void Promise.all([types, this.#steps.load(), this.#query.loadSelectValues()]).catch((err) => {
+		void steps.catch((err) => {
 			// What this bar offers comes from the server; unreachable, it reports that and the page reads what it caches.
 			if (isServerUnreachable(err)) return this.setStatus(`the server did not respond: this bar offers what the page already read`);
 			this.failFast(`ShuActionsBar initialization failed: ${errorDetail(err)}`);
 		});
 
-		// A batch that announces a write to the selected type means the results shown are behind, which the page marks. The
-		// write can add a distinct value (a new folder, a status), so the bar reads the type's values again. That read is a
-		// read step, which doesn't write a record, so it doesn't announce a change of its own.
+		// A batch that announces a write to the selected type means the results shown are behind, which the page marks.
 		if (!isOffline()) {
 			this.autoTeardown(
 				subscribeBatchedEvents({
 					onBatch: (events) => {
 						if (!eventsAffectLabel(events, this.#query.selectedLabel)) return;
 						this.dispatchEvent(new CustomEvent(SHU_EVENT.SYNC_AVAILABLE, { bubbles: true, composed: true }));
-						this.#query.loadSelectValues(true).catch((err) => reportToRun("warn", SHU_TAG.ACTIONS_BAR, "the menus' values were not read again", { error: errorDetail(err) }));
 					},
 				}),
 			);
@@ -231,12 +220,11 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		// owns that line; the bar renders them for every other mode. What is about the ask itself rides the ask's slot,
 		// which the pane alone renders: rendered in every mode, the context status stood under a search bar reporting a
 		// conversation the reader was not having.
-		// The question pane contains the transcript and input line. Search filters remain above the bar's transcript.
-		const searchSettings = mode === "search" && this.showControls ? this.#query.settingsTemplate() : nothing;
+		// The question pane contains the transcript and input line. The Index settings hold the search's filters.
 		const body = expanded
 			? mode === "ask"
 				? this.askModeTemplate(hasAsk)
-				: html`${searchSettings}${this._history}${this.uiExtensionsTemplate()}${mode === "step" ? this.#steps.template(this.modeToggleTemplate(hasAsk)) : this.#query.template(this.modeToggleTemplate(hasAsk))}`
+				: html`${this._history}${this.uiExtensionsTemplate()}${mode === "step" ? this.#steps.template(this.modeToggleTemplate(hasAsk)) : this.#query.template(this.modeToggleTemplate(hasAsk))}`
 			: nothing;
 		return html`<div class=${classMap({ "actions-bar": true, collapsed: !expanded })}>${body}</div>`;
 	}

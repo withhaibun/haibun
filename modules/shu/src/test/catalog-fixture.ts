@@ -4,7 +4,7 @@
  */
 import { DEFAULT_SORT_ORDER, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pageRegistry } from "../page/root.js";
 import { stepsShown } from "./setup.js";
 import { REGISTRY_EVENT, REGISTRY_STATUS, stepListOf } from "../page/machines/registry.js";
@@ -28,6 +28,8 @@ export type TCatalogSpec = {
 	classIris?: Record<string, string>;
 	titledBy?: Record<string, TTitledBy>;
 	instrumentationTypes?: string[];
+	/** The levels at which each type declares its records, private where the spec doesn't state them. */
+	accessLevels?: Record<string, AccessLevel[]>;
 	/** Each type's superclasses, as its topology states them. */
 	subClassOf?: Record<string, string[]>;
 	/** The calls each type's records offer, by the rel that names each, as its topology states them. */
@@ -57,6 +59,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			// A test type orders by its time field and generatedAtTime, as a type without sort columns does.
 			sortable: [...new Set([time, "generatedAtTime"])].sort(),
 			defaultOrder: { field: time, order: DEFAULT_SORT_ORDER },
+			accessLevels: spec.accessLevels?.[label] ?? [Access.private],
 			validTimeField: time,
 			displayLabel: titled?.key,
 			declared: false,

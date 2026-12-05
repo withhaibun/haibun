@@ -1,5 +1,5 @@
 import { answeringTheHandshake, HANDSHAKE_PATH, hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
-import { newActualityId, notFromActuality, provesNothing } from "../domains/rpc-wire.js";
+import { newActualityId, notFromActuality, PROVE_KEY, provesNothing, refusalSaid } from "../domains/rpc-wire.js";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
 import { CALL_TIMEOUT_MS, postRpc } from "./rpc-call.js";
@@ -157,6 +157,13 @@ describe("RpcClient.call", () => {
 		const refused = client.call("m", {}, z.unknown(), [0]);
 		await expect(refused).rejects.toThrow(new RpcCallFailed("m", "http://host", "capability Foo required", true));
 		await expect(refused, "the host responded with the refusal").rejects.toMatchObject({ answered: true });
+	});
+
+	it("states a refusal's remedy in words beside its cause", async () => {
+		const refusal = { error: "m: the call doesn't prove a key that holds this instance's delegation", remedy: PROVE_KEY };
+		const { fetchImpl } = makeFakeFetch([{ ok: false, status: 422, bodyText: JSON.stringify(refusal) }]);
+		const client = new RpcClient({ baseUrl: "http://host", fetchImpl, retry: { maxAttempts: 1 } });
+		await expect(client.call("m", {}, z.unknown(), [0])).rejects.toMatchObject({ reason: refusalSaid(refusal) });
 	});
 
 	it("retries on network error and succeeds on a later attempt", async () => {

@@ -1,31 +1,36 @@
 /**
- * <shu-refusal>: a refusal's cause, a control that copies it, its remedy as a native control (CA4F4), and, for a step actuality
- * recorded, the control that opens why it was refused. A remedy is a link that signs in, a button that reloads or reads again,
- * the action to request with a control that copies it, or a link to what a reference names. The page performs a reload through
- * its remedies port.
+ * <shu-refusal>: a refusal's cause, a control that copies it, its remedy as a native control (CA4F4), the remedy and the refusing
+ * statement in words on demand, and, for a step actuality recorded, the control that opens why it was refused. A remedy is a link
+ * that signs in, a button that reloads or reads again, a link to the action to request, a control that opens this page's key, or
+ * a link to what a reference names. The page performs a reload and opens its authority through its remedies.
  */
 import { verdictStatusTpl } from "./verdict-status.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import type { TPageRefusal, TPageRemedy } from "../domains/refusal.js";
-import type { TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { READ_AGAIN, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
+import { PROVE_KEY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { reloadFor } from "../controllers/remedy-controller.js";
+import { openAuthority, reloadFor } from "../controllers/remedy-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
-import { refHref } from "./ref-navigation.js";
+import { refTpl } from "./shu-ref.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { whyTpl } from "./why.js";
 import { shuBaseStyles } from "./styles.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
 
-/** The text for a request remedy: names the action the call needs and how to obtain authorization. */
-export const requestSaid = (action: string): string => `This call needs ${action}. Click to copy it, then request authorization from a key that delegates it.`;
-
 /** What a reload reads again, as its control states it. */
 const RELOAD_SAID = { client: "Reload the page", actuality: "Read actuality again", authority: "Read the authority again" } as const;
+
+/** The control that opens the page's authority: the key the page signs with, the actions delegated to it and the principals. A
+ *  holder delegates to that key, which resolves a refusal of a call that doesn't prove a key, or one that lacks an action. */
+// U-DECISION: the authority is a panel of the page strip rather than an addressed pane, so its control is a button that opens
+// the panel, and every refusal and holder statement that names the page's key reuses this one control.
+export const pageKeyControl = (testId: string | typeof nothing): TemplateResult =>
+	html`<button type="button" data-testid=${testId} @click=${openAuthority}>${PAGE_KEY_CONTROL_LABEL}</button>`;
 
 export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	/** A refusal is part of the view that shows it, so it doesn't contribute to a conversation's context on its own. */
@@ -38,6 +43,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		css`
 			:host { display: block; }
 			.refusal { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); align-items: baseline; color: var(--shu-error); }
+			.detail { flex-basis: 100%; color: var(--shu-fg-muted); }
 		`,
 	];
 
@@ -54,19 +60,36 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Returns the control that performs `remedy`. Throws for a read-again remedy that the view isn't given a read for, and
 	 *  for a reference whose kind isn't a reference's. */
+	// U-DECISION: a request remedy links the action through `<shu-ref>`, which opens the action's pane: the steps it allows,
+	// who holds it, and the page's key to hand to a holder. An open remedy uses the same reference component, so every remedy
+	// that names a system term renders the link the rest of the page renders for that term.
 	private remedyControl(remedy: TPageRemedy): TemplateResult {
 		const id = SHU_TEST_IDS.REFUSAL.REMEDY;
 		if (remedy.do === "sign-in") return html`<a href=${remedy.at} data-testid=${id}>Sign in</a>`;
 		if (remedy.do === "reload") return html`<button type="button" data-testid=${id} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
-		if (remedy.do === "read-again") {
+		if (remedy.do === READ_AGAIN.do) {
 			const readAgain = this.readAgain;
 			if (readAgain === undefined) throw new Error("<shu-refusal> offers a read again, and isn't given the read");
 			return html`<button type="button" data-testid=${id} @click=${() => readAgain()}>Read again</button>`;
 		}
-		if (remedy.do === "request") return html`<span data-testid=${id} data-copy=${remedy.action}>${requestSaid(remedy.action)}</span>`;
+		if (remedy.do === "request") return refTpl({ kind: "action", target: { action: ActionSchema.parse(remedy.action) } }, `Request ${remedy.action}`, id);
+		if (remedy.do === PROVE_KEY.do) return pageKeyControl(id);
 		const ref = refOf(remedy.ref.kind, remedy.ref.target);
 		if (ref === undefined) throw new Error(`<shu-refusal> opens a reference of the kind ${remedy.ref.kind}, which doesn't name its target`);
-		return html`<a href=${refHref(ref) ?? nothing} data-testid=${id}>Open ${refLabel(ref)}</a>`;
+		return refTpl(ref, `Open ${refLabel(ref)}`, id);
+	}
+
+	/** The remedy and the statement that refused the call, in words, which a reader opens on demand. A read again is the page's own
+	 *  remedy and states itself on its control. */
+	// U-DECISION: the detail reads core's `remedySaid`, the text a log states for the same remedy, so the page doesn't hold a
+	// second wording of a remedy.
+	private detailTpl({ remedy, statement }: TPageRefusal): TemplateResult | typeof nothing {
+		const said = remedy === undefined || remedy.do === READ_AGAIN.do ? undefined : remedySaid(remedy);
+		if (said === undefined && statement === undefined) return nothing;
+		return html`<details class="detail"><summary>Detail</summary>
+			${said === undefined ? nothing : html`<p>Remedy: ${said}.</p>`}
+			${statement === undefined ? nothing : html`<p>Refused by ${statement.statement}, determined by ${statement.decidedBy}: ${statement.remedy}</p>`}
+		</details>`;
 	}
 
 	/** The status of the statement that refused the call, as its word and its mark, described by the statement's sentence. */
@@ -82,6 +105,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 			<span data-testid=${SHU_TEST_IDS.REFUSAL.CAUSE} data-copy=${refusal.error}>${this.#said.holds(refusal.error)}</span>
 			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
+			${this.detailTpl(refusal)}
 		</div>`;
 	}
 }

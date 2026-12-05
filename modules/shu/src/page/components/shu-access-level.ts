@@ -1,13 +1,16 @@
 /**
  * <shu-access-level>: how widely a record is shared, as one compact mark that each view showing a record's level uses: a card's
- * line, a table's cell and a record's header. Its text is the level, and its title states what the level means.
+ * line, a table's cell and a record's header. Its text is the level, and its title states what the level means. A record whose
+ * level isn't what its scope expects, or that doesn't state a level, is marked as an anomaly with the level its scope expects.
  */
 import { html, css, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
-import { Access, AccessLevelSchema, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
+import { getConcernCatalog } from "../controllers/catalog-controller.js";
+import { ACCESS_STATE, accessOf, isAccessAnomaly, type TRecordAccess } from "../derivations/access.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 
 /** What each level means, which a mark states as its title. */
@@ -17,10 +20,29 @@ export const ACCESS_LEVEL_MEANING: Readonly<Record<AccessLevel, string>> = {
 	[Access.opened]: "Opened: once private, now shared",
 };
 
-/** Returns the mark of `value` where it is an access level, else undefined. */
-export const accessLevelTpl = (value: unknown): TemplateResult | undefined => {
-	const level = AccessLevelSchema.safeParse(value);
-	return level.success ? html`<shu-access-level level=${level.data}></shu-access-level>` : undefined;
+/** The text of a mark whose record doesn't state a level the store reads. */
+export const ACCESS_UNKNOWN = "access unknown";
+
+/** Returns the levels a scope expects, as a mark writes them. */
+const expectedText = (access: TRecordAccess): string => `expected ${access.expected.join(" or ")}`;
+
+/** Returns the scope's expected levels, as a mark's title states them. */
+const scopeText = (access: TRecordAccess): string => `The scope's expected level is ${access.expected.join(" or ")}.`;
+
+/** Returns why a mark is an anomaly, which its title states after what its level means. */
+const anomalyTitle = (access: TRecordAccess): string => {
+	if (access.state === ACCESS_STATE.unknown) return `The record doesn't state its access level. ${scopeText(access)}`;
+	if (access.state === ACCESS_STATE.contradictory) return `Its owning context declares ${access.expected.join(" or ")}, which its type doesn't declare.`;
+	return scopeText(access);
+};
+
+/** Returns the mark of a record's access. */
+export const accessMarkTpl = (access: TRecordAccess): TemplateResult => html`<shu-access-level .access=${access}></shu-access-level>`;
+
+/** Returns the mark of a record of `label` against its type's declared levels, where the catalog declares the type. */
+export const recordAccessTpl = (label: string | undefined, record: Record<string, unknown>): TemplateResult | undefined => {
+	const concern = label === undefined ? undefined : getConcernCatalog().persisted[label];
+	return concern === undefined ? undefined : accessMarkTpl(accessOf(concern, record));
 };
 
 export class ShuAccessLevel extends ShuElement<typeof EmptyStateSchema> {
@@ -34,19 +56,28 @@ export class ShuAccessLevel extends ShuElement<typeof EmptyStateSchema> {
 		.mark { font-size: var(--shu-font-xs); font-weight: 600; text-transform: capitalize; white-space: nowrap; color: var(--shu-fg-muted); }
 		.mark.private { color: var(--shu-private); }
 		.mark.opened { color: var(--shu-accent); }
+		.mark.anomaly { color: var(--shu-warn); }
+		.mark.anomaly::before { content: "⚠ "; }
 	`;
 
-	/** The level the mark states. */
-	@property() accessor level: AccessLevel | undefined = undefined;
+	/** The record's access the mark states. */
+	@property({ attribute: false }) accessor access: TRecordAccess | undefined = undefined;
 
 	constructor() {
 		super(EmptyStateSchema);
 	}
 
 	render(): TemplateResult {
-		const level = this.level;
-		if (level === undefined) return html``;
-		return html`<span class="mark ${level}" title=${ACCESS_LEVEL_MEANING[level]} data-testid=${SHU_TEST_IDS.ACCESS_LEVEL}>${level}</span>`;
+		const access = this.access;
+		if (access === undefined) return html``;
+		const anomaly = isAccessAnomaly(access);
+		const level = access.level;
+		const text = level === undefined ? ACCESS_UNKNOWN : level;
+		const meaning = level === undefined ? "" : ACCESS_LEVEL_MEANING[level];
+		const title = anomaly ? `${meaning}${meaning === "" ? "" : ". "}${anomalyTitle(access)}` : meaning;
+		return html`<span class="mark ${level === undefined ? "" : level} ${anomaly ? "anomaly" : ""}" title=${title} data-state=${access.state} data-testid=${SHU_TEST_IDS.ACCESS_LEVEL}
+			>${text}${anomaly ? ` · ${expectedText(access)}` : ""}</span
+		>`;
 	}
 }
 

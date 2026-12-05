@@ -15,6 +15,7 @@ import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { boundaryCaller, calledStep, dispatchCall, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { UNPROVEN_REFUSAL } from "@haibun/core/lib/steps/pipelines/gate.js";
+import { PROVE_KEY } from "@haibun/core/lib/rpc-wire.js";
 
 const RELAY = "Relay:run";
 const GUARDED = "Relay:guarded";
@@ -117,8 +118,8 @@ describe("a call that doesn't prove a key", () => {
 		const refusedOf = (method: string) => calledStep(within, { method, params: {}, asks: undefined, under: undefined }, unproven);
 		const registered = refusedOf("RelayStepper-guarded");
 		const unregistered = refusedOf("RelayStepper-absent");
-		expect(registered).toEqual({ refused: { error: `RelayStepper-guarded: ${UNPROVEN_REFUSAL}` } });
-		expect(unregistered).toEqual({ refused: { error: `RelayStepper-absent: ${UNPROVEN_REFUSAL}` } });
+		expect(registered).toEqual({ refused: { error: `RelayStepper-guarded: ${UNPROVEN_REFUSAL}`, remedy: PROVE_KEY } });
+		expect(unregistered).toEqual({ refused: { error: `RelayStepper-absent: ${UNPROVEN_REFUSAL}`, remedy: PROVE_KEY } });
 	});
 });
 

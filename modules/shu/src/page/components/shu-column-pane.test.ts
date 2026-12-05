@@ -126,6 +126,33 @@ describe("shu-column-pane tap actions", () => {
 			}
 		});
 
+		it("keeps the Schema disclosure open on a fresh pane of the same column, as a reload restores it", async () => {
+			endPage();
+			declareCatalog({ persisted: {}, references: {} });
+			const schemaOf = (shown: ShuColumnPane) => shown.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SCHEMA}"]`);
+			const inspected = async (shown: ShuColumnPane): Promise<HTMLDetailsElement> => {
+				shown.appendChild(new ShuEntityColumn());
+				document.body.appendChild(shown);
+				await nextFrame(shown);
+				if (!shown.state.details) shown.applyTapAction("inspect");
+				await nextFrame(shown);
+				const schema = schemaOf(shown);
+				if (schema === null || schema === undefined) throw new Error("the inspection offers the schema");
+				return schema;
+			};
+			try {
+				const schema = await inspected(pane);
+				schema.open = true;
+				schema.dispatchEvent(new Event("toggle"));
+				await nextFrame(pane);
+				pagePreferences().flush();
+				pane.remove();
+				expect((await inspected(makePane())).open).toBe(true);
+			} finally {
+				endPage();
+			}
+		});
+
 		it("shows the component tag, declared title, concern and both source URLs", async () => {
 			endPage();
 			const ui = { component: SHU_TAG.ENTITY_COLUMN, summary: "Record view", description: "A record pane", js: "/assets/entity.js" };

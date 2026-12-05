@@ -25,7 +25,6 @@ const STYLES = css`
 		min-height: var(--shu-row-h); user-select: none;
 		border-top: var(--shu-border-w) solid var(--shu-border);
 	}
-	.dock-toggle { flex-shrink: 0; }
 	.status-area {
 		${unsafeCSS(SHU_METADATA_CSS)} padding: 0 var(--shu-space-2); cursor: pointer;
 		max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -43,7 +42,6 @@ const STYLES = css`
 	}
 	.corner-popover:popover-open { display: inline-flex; flex-wrap: wrap; align-items: flex-start; }
 	.view-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-3); min-width: 0; max-width: 100%; }
-	.type-select { flex: 0 0 auto; width: 12em; }
 	shu-breadcrumb { flex: 1; font-size: var(--shu-font-md); min-width: 0; overflow: hidden; }
 	.corner-controls {
 		display: inline-flex; align-items: stretch; gap: var(--shu-space-1); flex-shrink: 0;

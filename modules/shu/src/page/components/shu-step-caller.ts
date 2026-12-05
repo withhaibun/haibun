@@ -360,7 +360,9 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const returned = this.#call.returned;
 		if (returned === undefined) {
 			const refusal = this.#call.refusal;
-			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: refusal?.error }));
+			if (refusal === undefined) throw new Error(`<shu-step-caller> ended the call of ${method} without its result or its refusal`);
+			// U-DECISION: the event carries the whole refusal, so a view that shows it in place of the form offers the same remedy.
+			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: refusal }));
 		} else {
 			dispatchAffordanceFromResponse(returned.result);
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: returned.result }));
@@ -374,7 +376,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	#refuseInput(error: string, fieldErrors: Record<string, string>): void {
 		this.#call.refuseInput(error, fieldErrors);
-		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: error }));
+		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: { error } satisfies TPageRefusal }));
 	}
 
 	/** The form's values, by input name: its inputs and selects, and each reference's id. */

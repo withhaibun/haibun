@@ -137,7 +137,7 @@ describe("the actions bar reads the page's state", () => {
 		expect(bar.state.mode, "the mode stays").toBe("search");
 	});
 
-	it("describes to the page strip the context a view stated before the bar connected, and settles its type once the types are read", async () => {
+	it("describes to the page strip the context a view stated before the bar connected", async () => {
 		pageContext.set({ patterns: [aType("Email")], readLevel: Access.private, label: "Email" });
 		await mountBar();
 		expect(pageTrail.get(), "the search names the stated type").toContain("Email");
@@ -154,18 +154,15 @@ describe("the actions bar reads the page's state", () => {
 		expect(pane.isCollapsed, "and its pane is open").toBe(false);
 	});
 
-	it("shows the search's filters where its pane's settings control does, above the transcript, and the search line without them", async () => {
+	it("shows the search line below the transcript, and leaves the search's filters to the Index settings", async () => {
 		const { pane, bar } = await mountDockedBar();
 		pane.open();
 		await settle();
-		await bar.updateComplete;
-		expect(bar.shadowRoot?.querySelector(".text-search"), "the text to search for stands in the line").not.toBeNull();
-		expect(bar.shadowRoot?.querySelector(".search-settings"), "and its filters wait on the pane's control").toBeNull();
 		bar.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
 		await bar.updateComplete;
 		const regions = Array.from(bar.shadowRoot?.querySelector(".actions-bar")?.children ?? []).map((c) => c.className.split(" ")[0] || c.tagName.toLowerCase());
-		expect(regions, "the filters stand above the transcript, and the search line below it").toEqual(["filter-bar", SHU_TAG.ACTIVITY_HISTORY, "filter-bar"]);
-		expect(bar.shadowRoot?.querySelector(".expression"), "the class expression a reader writes").not.toBeNull();
+		expect(regions, "the transcript, then the search line").toEqual([SHU_TAG.ACTIVITY_HISTORY, "filter-bar"]);
+		expect(bar.shadowRoot?.querySelector(".expression"), "the Index settings hold the class expression").toBeNull();
 	});
 
 	it("holds the transcript inside the ask and synchronizes direct question settings with the pane's settings state", async () => {

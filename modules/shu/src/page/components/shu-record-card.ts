@@ -23,7 +23,8 @@ import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { originLink, recordRef } from "./shu-ref.js";
-import { accessLevelTpl } from "./shu-access-level.js";
+import { accessMarkTpl } from "./shu-access-level.js";
+import { marksRecord } from "../derivations/access.js";
 import { formatInstant, readerZone } from "../derivations/time-format.js";
 import type { TCardModel, TCardRef } from "../derivations/card-model.js";
 import "./shu-record-steps.js";
@@ -107,6 +108,8 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	@property({ type: Boolean }) accessor selected = false;
 	/** The record's place in a thread, where the card shows a thread. */
 	@property({ attribute: false }) accessor place: TCardPlace | undefined = undefined;
+	/** Whether the card's scope holds records of more than one level, where a card marks a level its type permits. */
+	@property({ type: Boolean }) accessor mixedAccess = false;
 
 	/** The record the card shows, which its counts read. */
 	readonly #record = provideRecord(this);
@@ -195,7 +198,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				${model.actor === undefined ? nothing : html`<span class="actor">${slotTpl(model.actor)}</span>`}
 				${model.scope === undefined ? nothing : html`<span class="scope" title=${model.scope.field}>${slotTpl(model.scope.shown)}</span>`}
 				<span class="end">
-					${model.access === undefined ? nothing : accessLevelTpl(model.access)}
+					${marksRecord(model.access, { mixed: this.mixedAccess }) ? accessMarkTpl(model.access) : nothing}
 					${time === undefined ? nothing : html`<time datetime=${time.iso} title=${time.iso}>${formatInstant(time.iso, new Date(), zone)}${time.edited ? " · edited" : ""}</time>`}
 				</span>
 			</header>

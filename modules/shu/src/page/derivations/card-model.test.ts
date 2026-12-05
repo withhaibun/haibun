@@ -5,6 +5,7 @@ import { Access, LinkRelations, NOTE_LABEL, noteDomainDefinition } from "@haibun
 import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { CARD_KEY, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { cardModel, cardOf, MAX_SUMMARY_FIELDS } from "./card-model.js";
+import { ACCESS_STATE } from "./access.js";
 
 const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition])).persisted[NOTE_LABEL];
 if (NOTE === undefined) throw new Error("the catalog holds the Note");
@@ -38,9 +39,9 @@ describe("a record's card", () => {
 		expect(cardModel(note({}), NOTE).actor, "the author property, where the caller doesn't read the record").toEqual({ text: ME, origin: "https://site.test" });
 	});
 
-	it("marks a private or opened record, and states its time and whether it was edited", () => {
-		expect(cardModel(note({}), NOTE).access, "a public record").toBeUndefined();
-		expect(cardModel(note({}, { accessLevel: Access.private }), NOTE).access).toBe(Access.private);
+	it("states the record's access against the levels its type permits, and its time and whether it was edited", () => {
+		expect(cardModel(note({}), NOTE).access).toEqual({ state: ACCESS_STATE.permitted, level: Access.public, expected: NOTE.accessLevels });
+		expect(cardModel(note({}, { accessLevel: undefined }), NOTE).access.state, "a record without a level").toBe(ACCESS_STATE.unknown);
 		expect(cardModel(note({}), NOTE).time).toEqual({ iso: AT, edited: false });
 		expect(cardModel(note({}, { updated: "2026-11-28T11:00:00.000Z" }), NOTE).time?.edited).toBe(true);
 	});

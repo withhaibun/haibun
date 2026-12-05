@@ -190,6 +190,14 @@ describe("annotations presented with the record", () => {
 		expect(annotated(el)).not.toBeNull();
 	});
 
+	it("refreshes the notes shown with the annotations the step returned", async () => {
+		const el = await openWithAnnotatableBody([]);
+		el.presentAbout({ [HYPERMEDIA.TYPE]: DOMAIN_ANNOTATIONS, annotations: [NOTE], kinds: [], total: 1 });
+		await el.updateComplete;
+		const body = annotated(el) as (Element & { annotations: unknown[] }) | null;
+		expect(body?.annotations).toEqual([NOTE]);
+	});
+
 	it("enters authoring where the record holds an empty list of annotations", async () => {
 		const el = await openWithAnnotatableBody([]);
 		el.presentAbout({ [HYPERMEDIA.TYPE]: DOMAIN_ANNOTATIONS, annotations: [], kinds: [], total: 0 });

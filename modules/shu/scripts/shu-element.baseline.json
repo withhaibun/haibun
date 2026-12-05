@@ -44,8 +44,7 @@
 		"writes an accessible attribute by hand": 1
 	},
 	"modules/shu/src/page/components/shu-page-strip.ts": {
-		"finds its pane by its tag": 1,
-		"writes an accessible attribute by hand": 1
+		"finds its pane by its tag": 1
 	},
 	"modules/shu/src/page/components/shu-record-card.ts": {
 		"writes an accessible attribute by hand": 1
