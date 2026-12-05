@@ -7,12 +7,14 @@ import type { TStepperStep, TStepAction } from "../domains/stepper.js";
 import { type TStepValue, type TOrigin, Origin } from "../../domains/protocol.js";
 import { DOMAIN_DURATION, DOMAIN_STATEMENT, DURATION_TERM } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
-import { phraseParts, placeholderOf } from "../domains/phrase.js";
+import { holdsPlaceholder, optionalGroups, optionName, phraseParts, placeholderOf, type TOptionalGroup } from "../domains/phrase.js";
 
 const TYPE_QUOTED = "q_";
 const TYPE_ENV = "e_";
 const TYPE_VAR = "b_";
 const TYPE_ENV_OR_VAR_OR_LITERAL = "t_";
+/** The capture group of an option: an optional group that doesn't hold a placeholder. */
+const TYPE_OPTION = "o_";
 /** The characters that wrap a placeholder to state its origin: an environment variable, a variable or a quoted literal. */
 const ORIGIN_DELIMITERS = ["$", "`", "<", '"'];
 /** How a variable's name starts: a letter, a digit or an underscore. A bare term that starts with any other character, as a CSS
@@ -24,8 +26,12 @@ const MOST_PLACEHOLDERS = 400;
 /** A phrase as a pattern: the pattern's text, and each placeholder by name with its domain and its origin. A phrase without
  *  a placeholder doesn't hold a map. */
 type TInterpolation = { regexPattern: string; stepValuesMap?: Record<string, TStepValue> };
-/** A compiled phrase: its interpolation, its anchored, case-insensitive expression, and its leading literal. */
-type TCompiled = TInterpolation & { anchored: RegExp; leading: string };
+/** A compiled phrase: its interpolation, its anchored, case-insensitive expression, its leading literal, and the name of each option
+ *  in the order the phrase states them. */
+type TCompiled = TInterpolation & { anchored: RegExp; leading: string; options: readonly string[] };
+/** The values a line states under a phrase, each placeholder's text as the line writes it with its delimiters, and the name of each
+ *  option it states. */
+export type TPhraseMatch = { values: Record<string, TStepValue>; written: Record<string, string>; options: string[] };
 
 /** The characters with a meaning in an expression's syntax. The literal text a phrase starts with ends before the first of them. */
 const EXPRESSION_SYNTAX = new Set(["\\", "^", "$", ".", "|", "?", "*", "+", "(", ")", "[", "]", "{", "}"]);
@@ -135,9 +141,16 @@ export const startsAsLeading = (leading: string, line: string): boolean => line.
 function compiledOf(gwta: string): TCompiled {
 	const held = compiled.get(gwta);
 	if (held !== undefined) return held;
-	const interpolation = interpolate(gwta);
+	// Each option captures into a group of its own, so a match states the options its line states.
+	const options = optionalGroups(gwta).filter((group) => !holdsPlaceholder(group));
+	const captured = options.reduceRight(
+		(phrase, { group, at, inner }, index) => `${phrase.slice(0, at)}(?<${TYPE_OPTION}${index}>${inner})?${phrase.slice(at + group.length)}`,
+		gwta,
+	);
+	const interpolation = interpolate(captured);
 	// The pattern is anchored, so the whole line matches, and case-insensitive.
-	const made = { ...interpolation, anchored: new RegExp(`^${interpolation.regexPattern}$`, "i"), leading: leadingLiteralOf(interpolation.regexPattern) };
+	const anchored = new RegExp(`^${interpolation.regexPattern}$`, "i");
+	const made = { ...interpolation, anchored, leading: leadingLiteralOf(interpolation.regexPattern), options: options.map(optionName) };
 	compiled.set(gwta, made);
 	return made;
 }
@@ -151,20 +164,27 @@ export const namedInterpolation = (inp: string): TInterpolation => {
 	return stepValuesMap === undefined ? { regexPattern } : { regexPattern, stepValuesMap: copiedValues(stepValuesMap) };
 };
 
-/** Each placeholder's term and origin in a line that a phrase matches, or undefined where it doesn't match. The phrase's
- *  placeholders are copied only for a line that matches, since resolution tries each phrase against each line. */
-export function phraseValues(phrase: string, line: string): Record<string, TStepValue> | undefined {
-	const { anchored, stepValuesMap, leading } = compiledOf(phrase);
+/** Each placeholder's term and origin in a line that a phrase matches, and the options the line states, or undefined where it
+ *  doesn't match. The phrase's placeholders are copied only for a line that matches, since resolution tries each phrase against
+ *  each line. */
+export function phraseMatch(phrase: string, line: string): TPhraseMatch | undefined {
+	const { anchored, stepValuesMap, leading, options } = compiledOf(phrase);
 	if (!startsAsLeading(leading, line)) return undefined;
 	const matched = anchored.exec(line);
 	if (matched === null) return undefined;
-	return stepValuesMap === undefined ? {} : matchedValues(matched, copiedValues(stepValuesMap));
+	const stated = options.filter((_, at) => matched.groups?.[`${TYPE_OPTION}${at}`] !== undefined);
+	const names = stepValuesMap === undefined ? [] : Object.keys(stepValuesMap);
+	const written = Object.fromEntries(names.flatMap((name, at) => (matched.groups === undefined ? [] : writtenTerm(matched.groups, at, name))));
+	return { values: stepValuesMap === undefined ? {} : matchedValues(matched, copiedValues(stepValuesMap)), written, options: stated };
 }
 
-/** The step action a line resolves to under a phrase, or undefined where the line doesn't match it. */
+/** Each placeholder's term and origin in a line that a phrase matches, or undefined where it doesn't match. */
+export const phraseValues = (phrase: string, line: string): Record<string, TStepValue> | undefined => phraseMatch(phrase, line)?.values;
+
+/** The step action a line resolves to under a phrase, with the options the line states, or undefined where the line doesn't match it. */
 export const matchGwtaToAction = (gwta: string, actionable: string, actionName: string, stepperName: string, step: TStepperStep): TStepAction | undefined => {
-	const stepValuesMap = phraseValues(gwta, actionable);
-	return stepValuesMap === undefined ? undefined : { actionName, stepperName, step, stepValuesMap };
+	const matched = phraseMatch(gwta, actionable);
+	return matched === undefined ? undefined : { actionName, stepperName, step, stepValuesMap: matched.values, options: matched.options };
 };
 
 export function getNamedMatches(regexp: RegExp, what: string) {
@@ -186,6 +206,15 @@ function bareTerm(ph: TStepValue, t: string): void {
 		ph.term = tTrim;
 		ph.origin = Origin.quoted;
 	} else ph.origin = Origin.defined;
+}
+
+/** A placeholder's text as its line writes it, with the quotes, backticks or dollar signs that delimit it, where the line states it. */
+function writtenTerm(groups: Record<string, string | undefined>, at: number, name: string): [string, string][] {
+	const [q, b, e, t] = [TYPE_QUOTED, TYPE_VAR, TYPE_ENV, TYPE_ENV_OR_VAR_OR_LITERAL].map((type) => groups[`${type}${at}`]);
+	if (q !== undefined) return [[name, `"${q}"`]];
+	if (b !== undefined) return [[name, `\`${b}\``]];
+	if (e !== undefined) return [[name, `$${e}$`]];
+	return t === undefined ? [] : [[name, t]];
 }
 
 /** The placeholders of a line an expression matched, each given the term and the origin its capture states. */
@@ -212,11 +241,15 @@ function matchedValues({ groups }: RegExpExecArray, stepValuesMap: Record<string
 	return stepValuesMap;
 }
 
-/** A step's line with each placeholder given its term, as a feature line states it: the step's optional wording is left
- *  out, and a character its pattern escapes is stated as itself. The one renderer of a step's line, for a feature written
- *  in code and for a call a transport carries. */
-export function renderStepLine(gwta: string, terms: Record<string, string>): string {
-	let line = gwta.replace(/\([^)]*\)\?/g, "").replace(/\\(.)/g, "$1");
+/** A step's line with each placeholder given its term, as a feature line states it: an optional group is stated where `options`
+ *  names it or each placeholder it holds has a term, and left out otherwise, and a character its pattern escapes is stated as
+ *  itself. The one renderer of a step's line, for a feature written in code, for a call a transport carries and for a statement. */
+export function renderStepLine(gwta: string, terms: Readonly<Record<string, string>>, options: readonly string[]): string {
+	const stated = (group: TOptionalGroup): boolean =>
+		holdsPlaceholder(group) ? phraseParts(group.inner).every(({ name }) => terms[name] !== undefined) : options.includes(optionName(group));
+	let line = optionalGroups(gwta)
+		.reduceRight((phrase, group) => `${phrase.slice(0, group.at)}${stated(group) ? group.inner : ""}${phrase.slice(group.at + group.group.length)}`, gwta)
+		.replace(/\\(.)/g, "$1");
 	for (const [name, term] of Object.entries(terms)) line = line.replace(new RegExp(`\\{${name}(?::[^}]+)?\\}`, "g"), () => term);
 	return line;
 }
@@ -233,7 +266,11 @@ export function literalTerm(value: unknown, domain: string | undefined): string 
  *  part's domain. A part the call doesn't state stays as the pattern names it, so the line doesn't resolve, and dispatch refuses
  *  the call after its gate. */
 export const lineOfCall = (pattern: string, input: Readonly<Record<string, unknown>>): string =>
-	renderStepLine(pattern, Object.fromEntries(phraseParts(pattern).flatMap(({ name, domain }) => (input[name] === undefined ? [] : [[name, literalTerm(input[name], domain)]]))));
+	renderStepLine(
+		pattern,
+		Object.fromEntries(phraseParts(pattern).flatMap(({ name, domain }) => (input[name] === undefined ? [] : [[name, literalTerm(input[name], domain)]]))),
+		[],
+	);
 
 /** Each parameter of a call from a transport as a step value: its term the value the call states, and its value the one
  *  `values` holds. A validated call's values are validated and coerced by validateToolInput, so each value is carried

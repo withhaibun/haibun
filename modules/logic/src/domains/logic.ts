@@ -27,7 +27,7 @@ const VerdictSchema = z.enum(VERDICT);
 
 /** A binding a proof passes to an effect, innermost first: a quantifier's member, a waypoint's arguments, which a waypoint's
  *  session passes to its lines, or the context a node opens. */
-const BindingSchema = z.union([
+export const BindingSchema = z.union([
 	z.object({ node: z.string(), member: z.string() }),
 	z.object({ node: z.string(), args: z.array(z.object({ name: z.string(), value: z.string() })) }),
 	z.object({ node: z.string(), within: z.array(z.number()) }),
@@ -88,6 +88,18 @@ export const ProofStateSchema = z.union([
 ]);
 export type TProofState = z.infer<typeof ProofStateSchema>;
 
+/** A condition of a rule of a proof's export: the part at a position proved, or each part at its positions not proved. */
+const ExportConditionSchema = z.union([z.object({ path: z.array(z.number()) }).strict(), z.object({ notIncludes: z.array(z.array(z.number())) }).strict()]);
+/** A line's proof as the engine exports it: each part, a call or a node with its reading, at its position with its node, its verdict
+ *  and the bindings it was proved under, and each rule that derives a node proved from the conditions of its reading. */
+export const ProofExportSchema = z
+	.object({
+		parts: z.array(z.object({ path: z.array(z.number()), node: z.string(), verdict: VerdictSchema, reading: z.string().optional(), bindings: z.array(BindingSchema) }).strict()),
+		rules: z.array(z.object({ head: z.array(z.number()), body: z.array(ExportConditionSchema) }).strict()),
+	})
+	.strict();
+export type TProofExport = z.infer<typeof ProofExportSchema>;
+
 /** The outcome of a built-in call, as the engine reads it. */
 export const CALL_OUTCOME = { passed: "passed", failed: "failed", refused: "refused" } as const;
 
@@ -140,6 +152,3 @@ export const logicDomainDefinitions: TDomainDefinition[] = [
 		description: "A line, the statement its step parses it to, and the canonical line the statement renders as",
 	}),
 ];
-
-/** The namespace of the IRIs a proof's N3 export names. */
-export const PROOF_NAMESPACE = "urn:haibun:proof#";

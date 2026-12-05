@@ -5,10 +5,15 @@
  */
 import { describe, expect, it } from "vitest";
 import { EXPR, StatementAstSchema, WHOSE_OPERATOR, type TStatementAst } from "../domains/statement-ast.js";
-import { astToLine, sameStatement, statementList } from "./statement-ast.js";
+import { astToLine, sameStatement, statementList, universalOf } from "./statement-ast.js";
+import { DOMAIN_FIELD_COMPARISON } from "../../domains/domains.js";
 
 const term = (text: string) => ({ kind: EXPR.term, text }) as const;
-const ast = (functor: string, ...args: [string, TStatementAst["args"][number]["expr"]][]): TStatementAst => ({ functor, args: args.map(([name, expr]) => ({ name, expr })) });
+const ast = (functor: string, ...args: [string, TStatementAst["args"][number]["expr"]][]): TStatementAst => ({
+	functor,
+	args: args.map(([name, expr]) => ({ name, expr })),
+	options: [],
+});
 
 describe("a list of statements", () => {
 	it("is separated at its commas, apart from a comma inside a quoted or backticked term or a JSON value", () => {
@@ -19,6 +24,18 @@ describe("a list of statements", () => {
 			'set j to {"a": 1, "b": [2, 3]}',
 		]);
 		expect(statementList('"at least 1, show steps", passes')).toEqual(['"at least 1, show steps"', "passes"]);
+	});
+});
+
+describe("a universal rule", () => {
+	it("reads its head as the last statement of its list, so a body's commas and a head's quoted comma stay in place", () => {
+		expect(universalOf('{dish: Dishes} where all of variable {dish} is "a, b", variable x exists, {dish} is "hot, sweet"')).toEqual({
+			variable: "dish",
+			domain: "Dishes",
+			body: 'all of variable {dish} is "a, b", variable x exists',
+			head: '{dish} is "hot, sweet"',
+		});
+		expect(universalOf("{dish: Dishes} where {dish} is edible")).toBeUndefined();
 	});
 });
 
@@ -39,9 +56,13 @@ describe("a statement", () => {
 	});
 
 	it("renders a comparison through the phrase whose states its operator by, and refuses an operator whose doesn't state", () => {
-		const pattern = "whose {field} {comparison}";
+		const pattern = `whose {field} {comparison: ${DOMAIN_FIELD_COMPARISON}}`;
 		const compared = (operator: "gt" | "gte") => ast("whose", ["field", term("total")], ["comparison", { kind: EXPR.comparison, operator, value: term("3") }]);
 		expect(astToLine(compared("gt"), () => pattern, {})).toBe("whose total is more than 3");
+		expect(
+			astToLine(compared("gt"), () => "{field} is more than {comparison}", {}),
+			"a pattern that states the operator renders the value",
+		).toBe("total is more than 3");
 		expect(() => astToLine(compared("gte"), () => pattern, {})).toThrow(`whose doesn't compare by gte. State one of ${Object.keys(WHOSE_OPERATOR).join(", ")}.`);
 	});
 });

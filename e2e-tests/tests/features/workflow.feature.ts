@@ -7,7 +7,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { effort, Release_at, Release_domain } from "../backgrounds/workflow-bg.feature.ts";
 
 const { ensure } = withAction(new WayfareStepper());
-const { defineOrderedSet, setAs, is } = withAction(new VariablesStepper());
+const { setAs, is } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 
 export const features: TKirejiExport = {
@@ -15,7 +15,7 @@ export const features: TKirejiExport = {
 		feature({ feature: "Workflow" }),
 		`This feature uses ordered domains, waypoints (proofs) and wayfares. The background Do work wayfare increments an effort counter and advances the release phase by one value. An ensure statement attempts the proof first and runs the wayfare only when the proof fails.`,
 
-		defineOrderedSet({ domain: Release_domain, values: '["concept" "plan" "dev" "prod"]' }),
+		`ordered set of ${Release_domain} is ["concept" "plan" "dev" "prod"]`,
 		setAs({ what: "phase", domain: Release_domain, value: '"concept"' }),
 
 		"Reach 'dev' by ensuring release is at dev.",

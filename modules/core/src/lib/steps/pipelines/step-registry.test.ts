@@ -95,7 +95,7 @@ describe("what a read of actuality's declarations shows", () => {
 		const source = { package: "@haibun/core", path: "modules/core/src/lib/steps/pipelines/step-registry.test.ts", line: 57, href: "file:///step-registry.test.ts#L57" };
 		const world = {
 			domains: {},
-			runtime: { declaredSources: { step: ({ stepName }: { stepName: string }) => (stepName === "passes" ? source : undefined), domain: () => undefined } },
+			runtime: { declaredSources: { step: ({ stepName }: { stepName: string }) => (stepName === "passes" ? source : undefined), domain: () => undefined, line: () => undefined } },
 		} as unknown as TWorld;
 		const registry = new StepRegistry([new LocalSteps()], world);
 		registry.inject([remoteTool("listTyped", "list {domain: string}")]);

@@ -9,7 +9,7 @@ const text = (maxBytes: number): TSourceProperty => ({
 	maxBytes,
 	read: async () => "ααααα",
 	evaluate: async (_subject, operator, expected) =>
-		operator === "contains" ? { matches: "ααααα".includes(String(expected)), byteLength: 10 } : operator === "is" ? { matches: false, byteLength: 10 } : undefined,
+		operator === "contains" ? { matches: "ααααα".includes(String(expected)), byteLength: 10 } : operator === "eq" ? { matches: false, byteLength: 10 } : undefined,
 });
 
 describe("reading a source property", () => {
@@ -28,7 +28,7 @@ describe("evaluating a source property in place", () => {
 	});
 
 	it("returns undefined for an operator it doesn't state, leaving the comparison to the caller", async () => {
-		await expect(evaluateSourceProperty(world, "x", text(64), "isLessThan", "a", undefined)).resolves.toBeUndefined();
+		await expect(evaluateSourceProperty(world, "x", text(64), "lt", "a", undefined)).resolves.toBeUndefined();
 	});
 
 	it("returns undefined for a path into a domain whose declarations lack the property", () => {

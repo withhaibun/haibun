@@ -40,7 +40,7 @@ import {
 	RelayAttachmentSchema,
 } from "./relay.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
-import { isConcernCurie } from "@haibun/core/lib/domains/domain-definition.js";
+import { isConcernCurie, type TPropertyOperator } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** Every tab open in the attached browser, as a counted list. */
 const BrowserTabsListSchema = BrowserTabsSchema.extend(CountedFields);
@@ -130,7 +130,7 @@ export type TBrowserPages = {
 	textOf(mode: TLocatorMode, target: string): Promise<string | undefined>;
 	/** Checks the first element's text against the expected value at the page: `operator` is one of is, contains,
 	 *  matches, the pattern given as its glob. Returns undefined where the element isn't there. */
-	checkText(mode: TLocatorMode, target: string, operator: string, expected: string): Promise<TTextVerdict | undefined>;
+	checkText(mode: TLocatorMode, target: string, operator: TPropertyOperator, expected: string): Promise<TTextVerdict | undefined>;
 	/** The first element's form value, or undefined where the element isn't there or its value is absent. */
 	valueOf(mode: TLocatorMode, target: string): Promise<string | undefined>;
 	/** The first element's attribute named `name`, or undefined where the element isn't there or lacks the attribute. */
@@ -166,7 +166,10 @@ const emptyOr = (value: string | null | undefined): string => (value === undefin
 /** Returns the first subpath key, or an empty string when omitted. */
 const subkeyOf = (subpath?: readonly unknown[]): string => (subpath?.[0] === undefined || subpath[0] === null ? "" : String(subpath[0]));
 
-const SOURCE_COMPARISON = { exists: "exists", is: "is", contains: "contains", matches: "matches" } as const;
+const SOURCE_COMPARISON = { exists: "exists", is: "eq", lessThan: "lt", moreThan: "gt", contains: "contains", matches: "matches" } as const satisfies Record<
+	string,
+	TPropertyOperator
+>;
 
 /** The property that reads whether the first element the mode the subject selects locates is in `state`. */
 const stateProperty = (modeFor: (subject: unknown) => TLocatorMode, state: TElementState): TSourceProperty => ({
@@ -224,8 +227,8 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 				const [byteLength, read] = [String(count).length, String(count)];
 				if (operator === SOURCE_COMPARISON.exists) return { matches: count > 0, byteLength, read };
 				if (operator === SOURCE_COMPARISON.is) return { matches: count === Number(expected), byteLength, read };
-				if (operator === "isLessThan") return { matches: count < Number(expected), byteLength, read };
-				if (operator === "isMoreThan") return { matches: count > Number(expected), byteLength, read };
+				if (operator === SOURCE_COMPARISON.lessThan) return { matches: count < Number(expected), byteLength, read };
+				if (operator === SOURCE_COMPARISON.moreThan) return { matches: count > Number(expected), byteLength, read };
 				return undefined;
 			},
 		},
@@ -270,9 +273,9 @@ const browserPageProperties: Record<string, TSourceProperty> = {
 		evaluate: async (subject, operator, expected, world) => {
 			const uri = await webPagesOf(world, subject).uri(tabOf(subject));
 			const byteLength = uri === undefined ? 0 : new TextEncoder().encode(uri).length;
-			if (operator === "exists") return { matches: uri !== undefined, byteLength };
-			if (operator === "is") return { matches: uri === String(expected), byteLength };
-			if (operator === "matches") return { matches: uri !== undefined && new RegExp(globSource(String(expected)), "s").test(uri), byteLength };
+			if (operator === SOURCE_COMPARISON.exists) return { matches: uri !== undefined, byteLength };
+			if (operator === SOURCE_COMPARISON.is) return { matches: uri === String(expected), byteLength };
+			if (operator === SOURCE_COMPARISON.matches) return { matches: uri !== undefined && new RegExp(globSource(String(expected)), "s").test(uri), byteLength };
 			return undefined;
 		},
 	},
@@ -283,10 +286,10 @@ const browserPageProperties: Record<string, TSourceProperty> = {
 		evaluate: async (subject, operator, expected, world) => {
 			const title = await webPagesOf(world, subject).title(tabOf(subject));
 			const byteLength = title === undefined ? 0 : new TextEncoder().encode(title).length;
-			if (operator === "exists") return { matches: title !== undefined, byteLength };
-			if (operator === "is") return { matches: title === String(expected), byteLength };
-			if (operator === "contains") return { matches: title !== undefined && title.includes(String(expected)), byteLength };
-			if (operator === "matches") return { matches: title !== undefined && new RegExp(globSource(String(expected)), "s").test(title), byteLength };
+			if (operator === SOURCE_COMPARISON.exists) return { matches: title !== undefined, byteLength };
+			if (operator === SOURCE_COMPARISON.is) return { matches: title === String(expected), byteLength };
+			if (operator === SOURCE_COMPARISON.contains) return { matches: title !== undefined && title.includes(String(expected)), byteLength };
+			if (operator === SOURCE_COMPARISON.matches) return { matches: title !== undefined && new RegExp(globSource(String(expected)), "s").test(title), byteLength };
 			return undefined;
 		},
 	},
@@ -298,9 +301,9 @@ const browserPageProperties: Record<string, TSourceProperty> = {
 		evaluate: async (subject, operator, expected, world, subpath) => {
 			const value = await webPagesOf(world, subject).cookie(tabOf(subject), subkeyOf(subpath));
 			const byteLength = value === undefined ? 0 : new TextEncoder().encode(value).length;
-			if (operator === "exists") return { matches: value !== undefined, byteLength };
-			if (operator === "is") return { matches: value === String(expected), byteLength };
-			if (operator === "contains") return { matches: value !== undefined && value.includes(String(expected)), byteLength };
+			if (operator === SOURCE_COMPARISON.exists) return { matches: value !== undefined, byteLength };
+			if (operator === SOURCE_COMPARISON.is) return { matches: value === String(expected), byteLength };
+			if (operator === SOURCE_COMPARISON.contains) return { matches: value !== undefined && value.includes(String(expected)), byteLength };
 			return undefined;
 		},
 	},
@@ -312,9 +315,9 @@ const browserPageProperties: Record<string, TSourceProperty> = {
 		evaluate: async (subject, operator, expected, world, subpath) => {
 			const value = await webPagesOf(world, subject).query(tabOf(subject), subkeyOf(subpath));
 			const byteLength = value === undefined ? 0 : new TextEncoder().encode(value).length;
-			if (operator === "exists") return { matches: value !== undefined, byteLength };
-			if (operator === "is") return { matches: value === String(expected), byteLength };
-			if (operator === "contains") return { matches: value !== undefined && value.includes(String(expected)), byteLength };
+			if (operator === SOURCE_COMPARISON.exists) return { matches: value !== undefined, byteLength };
+			if (operator === SOURCE_COMPARISON.is) return { matches: value === String(expected), byteLength };
+			if (operator === SOURCE_COMPARISON.contains) return { matches: value !== undefined && value.includes(String(expected)), byteLength };
 			return undefined;
 		},
 	},

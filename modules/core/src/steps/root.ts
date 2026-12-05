@@ -8,7 +8,7 @@ import { packageNameOf } from "../lib/adapters/workspace-lib.js";
 import { speech } from "./adapters/speech.js";
 import type { TSpeech } from "./ports.js";
 import { pathToFileURL } from "node:url";
-import { callLocation, stepLocation } from "../lib/adapters/source-files.js";
+import { callLocation, lineLocation, stepLocation } from "../lib/adapters/source-files.js";
 import { sourceLink, type TDeclaredSource, type TSourceBases } from "../lib/domains/source-link.js";
 import { AStepper, stepsDeclaredIn } from "../lib/steps/domains/stepper.js";
 import { constructorName } from "../lib/domains/util.js";
@@ -36,7 +36,7 @@ function classesOf(stepper: AStepper | undefined): string[] {
 /** The source that declares each step of `steppers`, by the module that declared the stepper's steps, and each domain, by where
  *  `declareDomain` declared it, each under the base `bases` states for its package, or its file's URL. A step another host declares
  *  isn't one of `steppers`, so it doesn't link a source. A domain that `declareDomain` didn't declare doesn't state where it was
- *  declared, so it doesn't link one either. */
+ *  declared, so it doesn't link one either. A line of a feature links its file where a package holds the file. */
 export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBases): TDeclaredSources => {
 	const linked = (declared: TDeclaredSource) => sourceLink(declared, bases, (file) => pathToFileURL(file).href);
 	return {
@@ -48,6 +48,10 @@ export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBas
 		domain: (domain) => {
 			const declaredAt = domainDeclaredAt(domain);
 			return declaredAt === undefined ? undefined : linked(callLocation(declaredAt));
+		},
+		line: (line) => {
+			const declared = lineLocation(line);
+			return declared === undefined ? undefined : linked(declared);
 		},
 	};
 };

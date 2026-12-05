@@ -6,15 +6,15 @@
 			"actuality": {
 				"text": "mcp-server",
 				"status": "passed",
-				"tookMs": 1200,
+				"tookMs": 800,
 				"digest": {
 					"mcp-server": "daf6e204f7b8ff4106d4ebb9f642c90c190a1fff0872c55a4a1cf67722333692",
-					"modules/core/src": "fb1e7ec57dc67494874750d6d64bb1265b217898bf6ad40471d5d5dcdc09534d",
+					"modules/core/src": "9a268df7dbbdf28a45ee819b70ce5f7e9abdd7fe892555110f3283dde40e54ff",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "61a9df527f2437ad80ae79cba62d937649fc7983d2fc46107c170200727f198a",
+					"modules/logic/src": "880c77dcd6c5872710fc90d1874771893b1eb2aedae72cd264e0133997a75b41",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "c4e5affd1588d7ea8a70148f454cecf2f99d25426a25e45d0ec2ab6ecedaac6c",
+					"modules/web-playwright/src": "f7e8761718776e5e25c47ea5c945de436bbbe845cc02e6ea0d3521ac7a8b4d89",
 					"modules/web-server-hono/src": "ceae88fc99ac99d30c595a72d4754e1aaba86384299b68dc4073c2a5c0687aee"
 				}
 			},
@@ -22,7 +22,7 @@
 				"/features/mcp-client.feature.ts": {
 					"text": "The MCP server responds to an MCP client",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 700,
 					"digest": {
 						"source": "b66c66b94c6d55b3907f66e6b6edec2cd47b63ee"
 					},

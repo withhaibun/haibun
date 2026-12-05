@@ -2,14 +2,25 @@
  * A line's statement, a call's statement and the canonical line a statement renders as, through the steps actuality holds. A line
  * parses through the one step it resolves to, the head of the waypoint it applies or the step's own pattern, and each line it nests
  * parses the same way. A call a transport carries parses through its method's pattern, with each statement it states as a call read
- * as that call's line. A line, a call and a contract's sentence state one step where their statements are equal.
+ * as that call's line. A line, a call and a contract's sentence state one step where their statements are equal. A waypoint line and
+ * a universal rule's line read as the head and the proof of the rule they state, through the patterns of the steps that state them.
  */
 import { Resolver } from "../../actuality/pipelines/resolver.js";
 import type { TWorld } from "../../actuality/domains/world.js";
-import type { AStepper } from "../domains/stepper.js";
+import { statedOptions, type AStepper } from "../domains/stepper.js";
 import type { TStatementAst } from "../domains/statement-ast.js";
 import { declaredSteps, patternOfStep, predicateOf, predicatePatterns } from "../derivations/predicate-registry.js";
-import { astOfValues, astToLine, sameStatement } from "../derivations/statement-ast.js";
+import { astOfValues, astToLine, sameStatement, universalOf } from "../derivations/statement-ast.js";
+import { phraseMatch } from "../derivations/named-vars.js";
+import {
+	UNIVERSAL_PART,
+	UNIVERSAL_PATTERN,
+	WAYPOINT_LABEL_PATTERN,
+	WAYPOINT_PROOF_PART,
+	WAYPOINT_WITH_PROOF_PATTERN,
+	type TWaypointDeclared,
+} from "../domains/waypoint-pattern.js";
+import { WAYPOINT_OUTCOME_PARAM } from "../domains/waypoint-call.js";
 import { mapInputToStepValues } from "../derivations/named-vars.js";
 import { runRegistry } from "./step-registry.js";
 import { statedLines } from "./call-step.js";
@@ -21,7 +32,8 @@ function lineParser(world: TWorld, steppers: AStepper[]): (line: string) => TSta
 		const resolved = resolver.findSingleStepAction(line);
 		const { rule } = resolved.step;
 		const functor = rule === undefined ? predicateOf(resolved) : rule.head;
-		return astOfValues(functor, resolved.stepValuesMap, patternOfStep(resolved, rule), world.domains, parse);
+		const stated = { functor, values: resolved.stepValuesMap, options: statedOptions(resolved), compares: resolved.step.compares };
+		return astOfValues(stated, patternOfStep(resolved, rule), world.domains, parse);
 	};
 	return parse;
 }
@@ -37,7 +49,8 @@ export function callAst(world: TWorld, steppers: AStepper[], method: string, inp
 	if (stepDef === undefined) throw new Error(`${method} runs at another host, which holds its statement. State a call of a step this process runs.`);
 	const stated = statedLines(tool, input, world);
 	const functor = predicateOf({ stepperName: descriptor.stepperName, actionName: descriptor.stepName, step: stepDef });
-	return astOfValues(functor, mapInputToStepValues(stated, stated, descriptor.pattern), descriptor.pattern, world.domains, lineParser(world, steppers));
+	const values = mapInputToStepValues(stated, stated, descriptor.pattern);
+	return astOfValues({ functor, values, options: [], compares: stepDef.compares }, descriptor.pattern, world.domains, lineParser(world, steppers));
 }
 
 /** The statements a call and a line state, and whether they are the same, as a model's tool call and the line it stands for are. */
@@ -61,4 +74,25 @@ export function lineOfAst(world: TWorld, steppers: AStepper[], ast: TStatementAs
 		return pattern;
 	};
 	return astToLine(ast, patternOf, world.domains);
+}
+
+/** A waypoint line's head and its proof as the line writes them, through the pattern of the step that states a waypoint with a proof,
+ *  or its head alone where it doesn't state a proof, or undefined where the line doesn't state a waypoint. */
+export function waypointDeclared(line: string): TWaypointDeclared | undefined {
+	const proved = phraseMatch(WAYPOINT_WITH_PROOF_PATTERN, line)?.written;
+	const head = proved?.[WAYPOINT_OUTCOME_PARAM];
+	const proof = proved?.[WAYPOINT_PROOF_PART];
+	if (head !== undefined && proof !== undefined) return { head: head.trim(), proof: proof.trim() };
+	const labelled = phraseMatch(WAYPOINT_LABEL_PATTERN, line)?.written[WAYPOINT_OUTCOME_PARAM];
+	return labelled === undefined ? undefined : { head: labelled.trim() };
+}
+
+/** The rule a universal rule's line states, `for every {x: D} where B, H`, through the pattern of the step that states it: the head H,
+ *  whose variable x ranges over the domain D, and the body B as its proof. Undefined where the line doesn't state a universal rule. */
+export function universalDeclared(line: string): TWaypointDeclared | undefined {
+	const written = phraseMatch(UNIVERSAL_PATTERN, line)?.written[UNIVERSAL_PART];
+	const universal = written === undefined ? undefined : universalOf(written);
+	if (universal === undefined) return undefined;
+	const { variable, domain, body, head } = universal;
+	return { head: head.replaceAll(`{${variable}}`, `{${variable}: ${domain}}`), proof: body };
 }

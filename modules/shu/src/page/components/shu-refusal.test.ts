@@ -9,7 +9,7 @@ import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
-import { PROVE_KEY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { OPEN_DECLARATION, PROVE_KEY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
@@ -76,6 +76,15 @@ describe("<shu-refusal>", () => {
 		const remedy = remedyOf(await shown({ error: "read the type first", remedy: { do: "open", ref: { kind: "domain", target: { domain: "Email" } } } }));
 		expect(remedy?.tagName).toBe(SHU_TAG.REF.toUpperCase());
 		expect([remedy?.getAttribute("kind"), remedy?.getAttribute("linkTarget"), remedy?.textContent]).toEqual(["domain", JSON.stringify({ domain: "Email" }), "Open Email"]);
+	});
+
+	it("offers a refused declaration's source as the link every source on the page renders, and discloses the same link in words", async () => {
+		const source = { package: "@haibun/e2e-tests", path: "policy-refusals/ring.feature", line: 6, href: "https://example.org/blob/main/policy-refusals/ring.feature#L6" };
+		const remedy = { do: OPEN_DECLARATION, source } as const;
+		const view = await shown({ error: "Waypoint cycle", remedy });
+		const link = remedyOf(view);
+		expect([link?.tagName, link?.getAttribute("href"), link?.textContent]).toEqual(["A", source.href, "@haibun/e2e-tests:policy-refusals/ring.feature#L6"]);
+		expect(view.shadowRoot?.querySelector("details")?.textContent).toContain(remedySaid(remedy));
 	});
 
 	it("offers the action a refused call lacks as a link to the action's pane, and discloses the remedy in words", async () => {

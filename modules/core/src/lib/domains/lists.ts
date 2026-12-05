@@ -7,7 +7,8 @@
  */
 import * as z from "zod";
 import { CountedSchema } from "./hypermedia.js";
-import { compareByOrder, satisfies, type TSearchCondition } from "../steps/domains/quad-types.js";
+import { compareByOrder, FILTER_OPERATORS, satisfies, type TSearchCondition } from "../steps/domains/quad-types.js";
+import { CONCEPT_OPERATOR, EXPR, notComparison, WHOSE_OPERATOR, whoseComparison } from "../steps/domains/statement-ast.js";
 import { actionList } from "./actions.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
 import { referencedId } from "../records/domains/unit.js";
@@ -153,29 +154,11 @@ const unheldField = (list: TList, field: string, combinator: string): { refused:
 		? { refused: `the list's items don't hold ${field}; ${combinator} a field they hold: ${[...new Set(list.items.flatMap(Object.keys))].sort().join(", ")}` }
 		: undefined;
 
-/** The comparison that names a concept, which holds for a field that reaches the concept, a narrower one or an exact match of either. */
-export const CONCEPT_COMPARISON = "falls under";
-/** The comparisons `whose` keeps an item by, as a line states them, each with the store's operator it compares by: matches holds
- *  the text without regard to case, is equals it, is one of equals one of the comma-separated values, falls under equals a concept
- *  or a concept that falls under it, and is more than and is less than order by it, numbers by size and any other value by its text.
- *  The longer comparisons come before is, which begins them. */
-const FIELD_COMPARISONS = { matches: "contains", "is more than": "gt", "is less than": "lt", "is one of": "in", [CONCEPT_COMPARISON]: "in", is: "eq" } as const;
-/** A comparison's phrase as `whose` states it, such as `is more than`. */
-export type TFieldComparisonPhrase = keyof typeof FIELD_COMPARISONS;
-const COMPARED_BY = new RegExp(`^(${Object.keys(FIELD_COMPARISONS).join("|")}) (.+)$`);
-/** A value a line quotes. */
-export const QUOTED = /^"(.*)"$/;
-/** A comparison as a line states it, split into its phrase and the value as written, or undefined where it doesn't start with a phrase. */
-export function comparisonParts(written: string): { phrase: TFieldComparisonPhrase; value: string } | undefined {
-	const compared = COMPARED_BY.exec(written.trim());
-	const [phrase, value] = compared === null ? [] : [compared[1], compared[2]];
-	return phrase === undefined || value === undefined ? undefined : { phrase: phrase as TFieldComparisonPhrase, value };
-}
-/** A field's comparison with a value: the store's operator and the value. */
 /** The value a comparison names as whoever calls the step, written bare: `is the caller`. */
 export const CALLER_TERM = "the caller";
+/** A field's comparison with a value: the store's operator and the value. */
 const FieldComparisonSchema = z.object({
-	operator: z.enum(Object.values(FIELD_COMPARISONS)),
+	operator: z.enum(FILTER_OPERATORS),
 	value: z.string(),
 	values: z.array(z.string()).optional(),
 	/** Set where the comparison names whoever calls the step, whose principal the step reads as it runs (`callerComparison`). */
@@ -184,27 +167,26 @@ const FieldComparisonSchema = z.object({
 	concept: z.literal(true).optional(),
 });
 export type TFieldComparison = z.infer<typeof FieldComparisonSchema>;
-/** Reads a comparison as a line states it, such as `is more than 3` or `matches "Ada"`, into its operator and value. */
+/** Reads a comparison as a line states it, such as `is more than 3` or `matches "Ada"`, through the comparison of its statement into the
+ *  store's operator and value. A comparison that names a concept compares by the store's `in`. */
 export const fieldComparisonSchema = z.preprocess((written, ctx) => {
 	if (typeof written !== "string") return written;
-	const parts = comparisonParts(written);
-	if (parts === undefined) {
-		ctx.addIssue({ code: "custom", message: `${JSON.stringify(written)} isn't a comparison: state ${Object.keys(FIELD_COMPARISONS).join(", ")}, then the value` });
+	const compared = whoseComparison(written);
+	if (compared === undefined) {
+		ctx.addIssue({ code: "custom", message: notComparison(written) });
 		return written;
 	}
-	const { phrase: comparison, value } = parts;
-	const operator = FIELD_COMPARISONS[comparison];
-	if (operator === FIELD_COMPARISONS.is && value === CALLER_TERM) return { operator, value: "", caller: true };
-	const unquoted = QUOTED.exec(value)?.[1] ?? value;
+	const { operator, value } = compared;
+	if (operator === WHOSE_OPERATOR.is && value.kind === EXPR.term && value.text === CALLER_TERM) return { operator, value: "", caller: true };
 	// U-DECISION (reactions-and-tags step 6): `falls under` names one concept, which compares as itself until the step expands it.
-	if (comparison === CONCEPT_COMPARISON) return { operator, value: unquoted, values: [unquoted], concept: true };
-	return operator === FIELD_COMPARISONS["is one of"] ? { operator, value: unquoted, values: actionList(unquoted) } : { operator, value: unquoted };
+	if (operator === CONCEPT_OPERATOR) return { operator: WHOSE_OPERATOR["is one of"], value: value.text, values: [value.text], concept: true };
+	return operator === WHOSE_OPERATOR["is one of"] ? { operator, value: value.text, values: actionList(value.text) } : { operator, value: value.text };
 }, FieldComparisonSchema);
 
 /** The query of a comparison a store's read compares as `whose` does: each but matches, which `whose` compares without regard to case,
  *  and a comparison of a field path, which `whose` reads from the items. */
 export const whoseQuery = (field: string, { operator, value, values }: TFieldComparison): TListQuery =>
-	operator === FIELD_COMPARISONS.matches || field.includes(FIELD_PATH) ? {} : { filters: [{ predicate: field, operator, value, ...(values === undefined ? {} : { values }) }] };
+	operator === WHOSE_OPERATOR.matches || field.includes(FIELD_PATH) ? {} : { filters: [{ predicate: field, operator, value, ...(values === undefined ? {} : { values }) }] };
 
 /** Returns `comparison` with the caller it names as `principal`, the principal to whom the store attributes a write by the caller. For a caller
  *  that didn't prove a key, the comparison states the empty id, which a record's schema refuses, so it keeps an empty list. A
@@ -219,7 +201,7 @@ export const whoseItems =
 		const unheld = unheldField(list, field, "compare");
 		if (unheld !== undefined) return unheld;
 		const kept = (held: unknown) =>
-			operator === FIELD_COMPARISONS.matches
+			operator === WHOSE_OPERATOR.matches
 				? held !== undefined && held !== null && containsText([String(held)], value)
 				: satisfies(held, { predicate: field, operator, value, ...(values === undefined ? {} : { values }) });
 		const items = list.items.filter((item) => comparedValues(heldAt(item, field)).some(kept));

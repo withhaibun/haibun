@@ -139,7 +139,7 @@ export async function resolved(scope: TGoalScope, parent: TFeatureStep, goal: st
 		throw new Error(
 			`The fact ${fact} that proves \`${parent.in}\` names the record ${record}, which the store doesn't hold with its line. Run the line that states the fact again.`,
 		);
-	return actionOKWithProducts({ ...resolution, statements: [line, renderStepLine(pattern, { goal: literalTerm(goal, DOMAIN_DOMAIN_KEY) })] });
+	return actionOKWithProducts({ ...resolution, statements: [line, renderStepLine(pattern, { goal: literalTerm(goal, DOMAIN_DOMAIN_KEY) }, [])] });
 }
 
 /** Proves a goal, and where only its plan would prove it, proves each step of its first plan under the step and the goal again. */

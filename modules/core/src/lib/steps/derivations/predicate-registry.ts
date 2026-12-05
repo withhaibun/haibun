@@ -17,7 +17,7 @@ import { stepMethodName } from "../domains/step-method.js";
 import { phraseParts, stepParts, type TPart } from "../domains/phrase.js";
 import type { TPredicate } from "../domains/step-discovery.js";
 import { argumentTerm, NEGATED_PLACE, NEGATION_GWTA, type TRelation, type TStatement } from "../domains/contract.js";
-import { phraseValues, renderStepLine } from "./named-vars.js";
+import { phraseMatch, phraseValues, renderStepLine } from "./named-vars.js";
 import { EXPR, type TStatementAst } from "../domains/statement-ast.js";
 import { astOfValues, astToLine } from "./statement-ast.js";
 
@@ -90,13 +90,17 @@ const unnested = (line: string): never => {
 export function statementTerm({ relation, args, negated }: TStatement): TStatementAst {
 	const places = phraseParts(relation.phrase);
 	if (places.length !== args.length) throw new Error(`${relation.name} takes ${places.length} arguments, and the statement gives ${args.length}`);
-	return { functor: `${negated ? NEGATION : ""}${relation.name}`, args: places.map(({ name }, at) => ({ name, expr: { kind: EXPR.term, text: argumentTerm(itemAt(args, at)) } })) };
+	return {
+		functor: `${negated ? NEGATION : ""}${relation.name}`,
+		options: [],
+		args: places.map(({ name }, at) => ({ name, expr: { kind: EXPR.term, text: argumentTerm(itemAt(args, at)) } })),
+	};
 }
 
 /** The sentence a statement renders as: its relation's phrase, inside the `didn't` combinator where the statement is negated. */
 export function statementSentence(statement: TStatement): string {
 	const held = astToLine(statementTerm(statement), () => statement.relation.phrase, SENTENCE_DOMAINS);
-	return statement.negated ? renderStepLine(NEGATION_GWTA, { [NEGATED_PLACE]: held }) : held;
+	return statement.negated ? renderStepLine(NEGATION_GWTA, { [NEGATED_PLACE]: held }, []) : held;
 }
 
 /** The statement a sentence states through the first of `relations`' phrases that parses it, read inside the `didn't` combinator
@@ -105,8 +109,9 @@ export function sentenceTerm(relations: Iterable<TRelation>, sentence: string): 
 	const negation = phraseValues(NEGATION_GWTA, sentence)?.[NEGATED_PLACE];
 	const stated = negation === undefined ? sentence : negation.term;
 	for (const { name, phrase } of relations) {
-		const values = phraseValues(phrase, stated);
-		if (values !== undefined) return astOfValues(`${negation === undefined ? "" : NEGATION}${name}`, values, phrase, SENTENCE_DOMAINS, unnested);
+		const matched = phraseMatch(phrase, stated);
+		const functor = `${negation === undefined ? "" : NEGATION}${name}`;
+		if (matched !== undefined) return astOfValues({ functor, values: matched.values, options: matched.options, compares: undefined }, phrase, SENTENCE_DOMAINS, unnested);
 	}
 	return undefined;
 }

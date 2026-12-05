@@ -1,7 +1,7 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	".": {
-		"declares steps": 211
+		"declares steps": 209
 	},
 	"modules/cli/src/container-stepper.ts": {
 		"has at most one call site: ContainerStepper.engineResponds": 1,

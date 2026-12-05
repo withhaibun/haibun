@@ -22,6 +22,7 @@ import {
 	ActualityIdSchema,
 	callFailed,
 	refusalSaid,
+	OPEN_DECLARATION,
 } from "./rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, holdSignIn, releaseSignIn } from "../adapters/rpc-call.js";
@@ -114,6 +115,10 @@ describe("a call a host parses", () => {
 		expect(refusalSaid({ error: "not held", remedy: { do: "open", ref: { kind: "domain", target: { domain: "Letter" } } } })).toBe(
 			'not held (open the domain {"domain":"Letter"})',
 		);
+		const source = { package: "@haibun/e2e-tests", path: "policy-refusals/ring.feature", line: 6, href: "https://example.org/blob/main/policy-refusals/ring.feature#L6" };
+		expect(refusalSaid({ error: "Waypoint cycle", remedy: { do: OPEN_DECLARATION, source } }), "a declaration's remedy states its source link").toBe(
+			`Waypoint cycle (open the declaration @haibun/e2e-tests:policy-refusals/ring.feature#L6 at ${source.href})`,
+		);
 		expect(callFailed("Pool-get", "not held", { do: "request", action: "Pool:get" })).toEqual({ error: "Pool-get: not held", remedy: { do: "request", action: "Pool:get" } });
 		expect(callFailed("Pool-get", "not held"), "a failure without a remedy doesn't state one").toEqual({ error: "Pool-get: not held" });
 	});
@@ -150,6 +155,7 @@ const WIRE_AT: Record<number, string> = {
 	12: "4adb9d95ea71cf47",
 	13: "054297ceda0b8e70",
 	14: "dbe7096c11d2da93",
+	15: "b1c6c1394b762252",
 };
 const wireShape = (): string =>
 	createHash("sha256")

@@ -2,6 +2,7 @@
  * The shape of a domain as a stepper declares it and as actuality registers it: its schema, its coercer and comparator, the
  * properties of a source domain, and the members a quantifier ranges over.
  */
+import type { TComparisonOperator } from "../steps/domains/statement-ast.js";
 import type * as z from "zod";
 import type { DECLARED_AT, TCallSite } from "./declared-at.js";
 import type { TListDeclaration, TListItem, TListQuery } from "./lists.js";
@@ -19,8 +20,9 @@ type TDomainCoercer = (proto: import("./protocol.js").TStepValue, site?: TCoerci
 /** Comparator between two coerced domain values. */
 type TDomainComparator = (value: import("./protocol.js").TStepValueValue, baseline: import("./protocol.js").TStepValueValue) => number;
 
-/** The comparisons an in-place property evaluator takes, named as the comparison steps name them. */
-export type TPropertyOperator = "is" | "isLessThan" | "isMoreThan" | "matches" | "contains" | "exists";
+/** The checks an in-place property evaluator takes: the comparison operators a variable's comparison steps state, a glob's match
+ *  (`matches`) and whether the property is there (`exists`). */
+export type TPropertyOperator = Extract<TComparisonOperator, "eq" | "lt" | "gt" | "contains"> | "matches" | "exists";
 
 /** What evaluating a property in place returned: the verdict, the byte length of the value behind it, and the value itself where
  *  it is small and public, as a count or a state is, so a refused comparison states what it read. */

@@ -6,6 +6,7 @@
  */
 import { itemAt } from "../../domains/item-at.js";
 import type { TSearchCondition } from "../../steps/domains/quad-types.js";
+import type { TOrderingOperator } from "../../steps/domains/statement-ast.js";
 import { XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_INTEGER, XSD_STRING } from "../../domains/vocabularies.js";
 
 /** A property as a restriction names it, read in its own direction or inverted. */
@@ -79,8 +80,8 @@ function orderedDatatypeOf(lexical: string): string | undefined {
 	return /^\d{4}-\d{2}-\d{2}$/.test(lexical) ? DATATYPE.date : undefined;
 }
 
-/** The facet of each ordering comparison of a store's filter. */
-const FACET_OF = { gte: FACET.atLeast, gt: FACET.above, lte: FACET.atMost, lt: FACET.below } as const;
+/** The facet of each ordering operator of a comparison, which a store's filter and a statement's comparison state alike. */
+const FACET_OF: Readonly<Record<TOrderingOperator, TFacet>> = { gte: FACET.atLeast, gt: FACET.above, lte: FACET.atMost, lt: FACET.below };
 
 /** Returns the expression a store's filter compiles from, or undefined where a comparison orders text, which OWL 2 doesn't. */
 export function conditionExpression({ predicate, operator, value, value2, values }: TSearchCondition): TClassExpression | undefined {

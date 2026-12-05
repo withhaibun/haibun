@@ -56,7 +56,6 @@ import {
 	DOMAIN_WAYPOINT_ARGUMENT,
 	DOMAIN_BOOLEAN,
 	DOMAIN_UNIVERSAL,
-	UNIVERSAL,
 	DOMAIN_LINE_COMMENT,
 	DOMAIN_HYPERMEDIA_DECLARATION,
 	DOMAIN_SET_VALUES,
@@ -75,7 +74,8 @@ import {
 import { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema } from "../domains/value-schemas.js";
 import { findFeatureStepsFromStatement } from "../actuality/pipelines/resolver.js";
 import { lineOfCall } from "../steps/derivations/named-vars.js";
-import { waypointCallLine } from "../steps/derivations/waypoint-head.js";
+import { waypointCallStatement } from "../steps/derivations/waypoint-head.js";
+import { universalOf } from "../steps/derivations/statement-ast.js";
 import { WaypointCallSchema } from "../steps/domains/waypoint-call.js";
 import { declareDomain } from "../domains/declared-at.js";
 
@@ -192,7 +192,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 					const text = storageText(world, subject);
 					const byteLength = new TextEncoder().encode(text).length;
 					if (operator === "exists") return Promise.resolve({ matches: true, byteLength });
-					if (operator === "is") return Promise.resolve({ matches: text === String(expected), byteLength });
+					if (operator === "eq") return Promise.resolve({ matches: text === String(expected), byteLength });
 					if (operator === "contains") return Promise.resolve({ matches: text.includes(String(expected)), byteLength });
 					if (operator === "matches") return Promise.resolve({ matches: new RegExp(globSource(String(expected)), "s").test(text), byteLength });
 					return Promise.resolve(undefined);
@@ -218,7 +218,12 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		description:
 			"An argument in a call to a waypoint, for a placeholder in the waypoint's outcome pattern. It is quoted text, or the value of the variable that an unquoted name references. The wayfare and the proof read it as a runtime argument.",
 	}),
-	declareDomain({ selectors: [DOMAIN_UNIVERSAL], schema: z.string().regex(UNIVERSAL), written: true, description: "A universal rule, {x: D} where B, H, as written in the line." }),
+	declareDomain({
+		selectors: [DOMAIN_UNIVERSAL],
+		schema: z.string().refine((text) => universalOf(text) !== undefined, { message: "state a universal rule as {x: D} where B, H, with a body B and a head H" }),
+		written: true,
+		description: "A universal rule, {x: D} where B, H, as written in the line.",
+	}),
 	declareDomain({
 		selectors: [DOMAIN_LINE_COMMENT],
 		schema: z.string(),
@@ -335,12 +340,15 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({
 		selectors: [DOMAIN_STATEMENT],
 		// A caller over a transport states a statement as a call: the method of its step and the step's parameters, which read as
-		// the step's line, or a waypoint's head and its values, which the instance quotes into the waypoint's line. A list
+		// the step's line, or a waypoint's head and its values, which the instance builds as the waypoint's statement and renders as its line. A list
 		// combinator's caller states the read it lists that way.
 		schema: z.union([
 			statementSchema,
 			StatementCallSchema.transform((call, ctx) => lineOrIssue(callLine(world, call), ctx)),
-			WaypointCallSchema.transform(({ waypoint, params }, ctx) => lineOrIssue(waypointCallLine(waypoint, params), ctx)),
+			WaypointCallSchema.transform(({ waypoint, params }, ctx) => {
+				const called = waypointCallStatement(waypoint, params, world.domains);
+				return lineOrIssue("refused" in called ? called : called.line, ctx);
+			}),
 		]),
 		written: true,
 		description: "A reference to another Haibun statement: its line, a call of its step by method and parameters, or a call of a waypoint by its head and values.",

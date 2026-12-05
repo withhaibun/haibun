@@ -1,8 +1,8 @@
 /**
- * The engine's terms as text: an atom, a list, and the reason a node's verdict isn't proved, as its line states it.
+ * The engine's terms as text: an atom, a list, a binding, a part of a proof, and the reason a node's verdict isn't proved, as its line states it.
  */
 import type { TVerdict } from "@haibun/core/lib/domains/protocol.js";
-import { DIFFERENT_BUILDS } from "../domains/logic.js";
+import { DIFFERENT_BUILDS, type TBinding } from "../domains/logic.js";
 
 /** A Prolog atom that holds the text as it is. */
 export const atom = (text: string): string => `'${text.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
@@ -12,6 +12,19 @@ const atomText = (quoted: string): string => quoted.replace(/\\(['\\])/g, "$1");
 
 /** A Prolog list of terms. */
 export const list = (terms: readonly string[]): string => `[${terms.join(", ")}]`;
+
+/** A binding as the engine holds it: a quantifier's member `N-M`, a waypoint's arguments `N-args([Name-Value])`, or the position of
+ *  a context a node opened `N-within(Path)`. */
+const bindingTerm = (binding: TBinding): string => {
+	if ("member" in binding) return `${atom(binding.node)}-${atom(binding.member)}`;
+	if ("args" in binding) return `${atom(binding.node)}-args(${list(binding.args.map(({ name, value }) => `${atom(name)}-${atom(value)}`))})`;
+	return `${atom(binding.node)}-within(${list(binding.within.map(String))})`;
+};
+
+/** A part of a proof that TypeScript proved, as the engine asserts it for the N3 export: its position, its group, a call or an
+ *  application of its node with its verdict, and the bindings it was proved under. */
+export const partTerm = (path: readonly number[], group: string, kind: string, bindings: readonly TBinding[]): string =>
+	`part(${list(path.map(String))}, ${group}, ${kind}, ${list(bindings.map(bindingTerm))})`;
 
 /** What each reason the engine states means, as a line reads. */
 const REASONS: Record<string, string> = {

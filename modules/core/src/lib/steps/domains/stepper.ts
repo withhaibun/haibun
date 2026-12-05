@@ -25,6 +25,7 @@ import type { TListing, TListItem, TListQuery, TListStage } from "../../domains/
 import type { IQuadStore } from "../ports.js";
 import type { TEntailment } from "../../records/domains/claim.js";
 import type { TRelation, TStepContract } from "./contract.js";
+import type { TComparisonOperator } from "./statement-ast.js";
 import { constructorName } from "../../domains/util.js";
 import { callerOf } from "../../domains/declared-at.js";
 import { DOMAIN_TITLE, type DOMAIN_STRING, type DOMAIN_UNION, type DomainTypes } from "../../domains/domains.js";
@@ -174,7 +175,13 @@ export type TFeatureStep = {
 /** The site at which a feature step's values are coerced: its seqPath, the path of its feature, and the steppers. */
 export const coercionSite = (featureStep: TFeatureStep, steppers: AStepper[]): TCoercionSite => ({ seqPath: featureStep.seqPath, path: featureStep.source?.path, steppers });
 
-export type TStepAction = { actionName: string; stepperName: string; step: TStepperStep; stepValuesMap?: TStepValuesMap };
+// U-DECISION: an action that a transport's call builds omits its options field, and statedOptions reads that absence as an empty list.
+/** A step a line resolves to: its step, the value of each placeholder, and the name of each option the line states, such as
+ *  `empty` in `set empty x to "1"`. */
+export type TStepAction = { actionName: string; stepperName: string; step: TStepperStep; stepValuesMap?: TStepValuesMap; options?: string[] };
+
+/** The name of each option a resolved step's line states. */
+export const statedOptions = ({ options }: Pick<TStepAction, "options">): string[] => (options === undefined ? [] : options);
 
 /** The provenance of a value a feature step sets: the step's line, its seqPath, and the step it called. */
 export function provenanceFromFeatureStep(featureStep: TFeatureStep): TProvenanceIdentifier {
@@ -182,6 +189,9 @@ export function provenanceFromFeatureStep(featureStep: TFeatureStep): TProvenanc
 }
 
 type TStepValuesMap = Record<string, TStepValue>;
+
+/** A comparison a step's pattern states: the placeholder it compares and the operator its words state. */
+export type TStepComparison = { part: string; operator: TComparisonOperator };
 
 // ============================================================================
 // Stepper step shape
@@ -193,6 +203,9 @@ type TStepperStepBase = TStepReads & {
 	 *  its type's kaname steps first, then its other applicable steps, and the actions bar and MCP list them first. A type has a
 	 *  few. */
 	kaname?: boolean;
+	/** The comparison the step's pattern states of one of its placeholders, such as `is less than` of `{value}`. The statement of
+	 *  a line of the step holds that placeholder's value as a comparison by the operator. */
+	compares?: TStepComparison;
 	precludes?: string[];
 	unique?: boolean;
 	fallback?: boolean;
@@ -384,7 +397,7 @@ type TDomainValue<D extends string> = string extends D
 			? DomainTypes[D]
 			: TStepValueValue;
 /** The placeholder texts of a pattern's optional groups. A line that leaves a group out doesn't state the group's parameters. */
-type TOptionalTexts<P extends string> = TPlaceholderTexts<TOptionalGroups<P>>;
+export type TOptionalTexts<P extends string> = TPlaceholderTexts<TOptionalGroups<P>>;
 /** The placeholder texts every line of a pattern states: those outside its optional groups. */
 export type TRequiredTexts<P extends string> = Exclude<TPlaceholderTexts<P>, TOptionalTexts<P>>;
 /**

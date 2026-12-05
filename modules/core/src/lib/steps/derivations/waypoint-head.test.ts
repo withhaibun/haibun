@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { waypointCallLine } from "./waypoint-head.js";
+import { waypointCallStatement } from "./waypoint-head.js";
+import { waypointDeclared } from "../pipelines/statement-asts.js";
 import { waypointPattern } from "../domains/waypoint-pattern.js";
 import { phraseValues } from "./named-vars.js";
 
 const HEAD = "react to {label} {id} with {reaction}";
+/** The line a call of HEAD with `params` renders as, or why the call is refused. */
+const waypointCallLine = (head: string, params: Record<string, string>): string | { refused: string } => {
+	const called = waypointCallStatement(head, params, {});
+	return "refused" in called ? called : called.line;
+};
 /** Returns the values the line that calls HEAD with `params` reads back as. */
 const readBack = (params: Record<string, string>): Record<string, unknown> => {
 	const line = waypointCallLine(HEAD, params);
@@ -13,6 +19,11 @@ const readBack = (params: Record<string, string>): Record<string, unknown> => {
 };
 
 describe("a waypoint call's line", () => {
+	it("renders the call's statement, each value a literal of its placeholder", () => {
+		const called = waypointCallStatement(HEAD, { label: "Note", id: "n1", reaction: "👍" }, {});
+		expect("refused" in called ? called.refused : called.statement.args.map(({ expr }) => expr)).toEqual(["Note", "n1", "👍"].map((text) => ({ kind: "literal", text })));
+	});
+
 	it("quotes each value in place of its placeholder", () => {
 		expect(waypointCallLine(HEAD, { label: "Note", id: "n1", reaction: "👍" })).toBe('react to "Note" "n1" with "👍"');
 	});
@@ -41,5 +52,14 @@ describe("a waypoint call's line", () => {
 		expect(refusalOf({ label: "Note", id: "n1\u0000", reaction: "👍" })).toContain("control character");
 		expect(refusalOf({ label: "Note", id: "n1", reaction: "👍", extra: "x" })).toContain("doesn't name extra");
 		expect(refusalOf({ label: "Note", id: "n1" })).toContain("takes a value for reaction");
+	});
+});
+
+describe("a waypoint line", () => {
+	it("states its head and its proof through the waypoint step's pattern, a proof that states `with` or quotes its terms as written", () => {
+		expect(waypointDeclared('waypoint Hosts match with matches host with "*.org"')).toEqual({ head: "Hosts match", proof: 'matches host with "*.org"' });
+		expect(waypointDeclared('waypoint Said with "Le Artiste" is past negotiating on "signed"')).toEqual({ head: "Said", proof: '"Le Artiste" is past negotiating on "signed"' });
+		expect(waypointDeclared("waypoint Logged in")).toEqual({ head: "Logged in" });
+		expect(waypointDeclared("set x to 1")).toBeUndefined();
 	});
 });

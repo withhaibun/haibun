@@ -23,7 +23,7 @@ import { NOTE, PERSON, SHARED_MAILBOX, scopeWith } from "../test/claim-scope.js"
 import { assumedClaims, claimProofs, type TAnchorCheck } from "./assumed-claims.js";
 import { proofFrames } from "../derivations/proof-frames.js";
 import { recordTermsOf } from "../derivations/n3.js";
-import { PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
+import { FOAF_MBOX, PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** A type a declaration makes both a PROV activity and a PROV entity, which PROV-O states disjoint. */
 const HYBRID = "Hybrid";
@@ -33,6 +33,21 @@ const hybridType = {
 	description: HYBRID,
 	topology: { persistedAs: HYBRID, subClassOf: [PROV_ACTIVITY, PROV_ENTITY], id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
 };
+
+/** A type with a mailbox: a Member is a feature's data, and an Observation records what actuality did. */
+const mailboxType = (persistedAs: string, observesActuality?: true) => ({
+	selectors: [persistedAs.toLowerCase()],
+	schema: z.object({ id: z.string(), email: z.string(), generatedAtTime: GeneratedAtTimeSchema }),
+	description: persistedAs,
+	topology: {
+		persistedAs,
+		id: "id",
+		accessLevel: Access.private,
+		...(observesActuality === undefined ? {} : { observesActuality }),
+		properties: { id: LinkRelations.IDENTIFIER.rel, email: { rel: LinkRelations.IDENTIFIER.rel, iri: FOAF_MBOX } },
+	},
+});
+const [MEMBER, OBSERVATION] = [mailboxType("Member"), mailboxType("Observation", true)];
 
 /** The check of a record's passages, which these records don't cite, so a claim doesn't call it. */
 const UNCALLED_CHECK: TAnchorCheck = () => Promise.reject(new Error("the record doesn't cite a passage, and its passages were checked"));
@@ -59,6 +74,14 @@ describe("the claims about the records an assumed step wrote", () => {
 		const identity = claims.find(({ test }) => test === `the ${PERSON} is the ${PERSON} p2`);
 		expect(identity?.verdict).toBe(VERDICT.proved);
 		expect(identity?.proof).toContain(`DataPropertyAssertion(foaf:mbox Person:p2 "${SHARED_MAILBOX}")`);
+	});
+
+	it("doesn't read a record of what actuality did as an individual a written record is the same as", { timeout: 60_000 }, async () => {
+		const store = storeOfDomains([MEMBER, OBSERVATION]);
+		for (const type of [MEMBER, OBSERVATION]) await store.merge({ "@type": type.topology.persistedAs, id: "x1", email: SHARED_MAILBOX, accessLevel: Access.private });
+		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([MEMBER, OBSERVATION]), records: HAIBUN_RECORD_NAMESPACE };
+		const { claims } = await assumedClaims(scope, [{ label: MEMBER.topology.persistedAs, id: "x1" }], UNCALLED_CHECK);
+		expect(claims.map(({ test }) => test)).toEqual([`the ${MEMBER.topology.persistedAs} is consistent with the ontology`]);
 	});
 
 	it("holds the premises of an identity's proof as its check, which a why view proves again and frames with the mailbox as a fact of each Person", {

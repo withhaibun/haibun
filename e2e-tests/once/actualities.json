@@ -29,7 +29,12 @@
 			"actuality": {
 				"text": "e2e-tests/once",
 				"status": "passed",
-				"tookMs": 100
+				"tookMs": 0,
+				"digest": {
+					"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
+					"modules/core/src": "0483ece06d17171338571e6af7e74a386d502aae0414e11f719b697850949084",
+					"modules/logic/src": "880c77dcd6c5872710fc90d1874771893b1eb2aedae72cd264e0133997a75b41"
+				}
 			},
 			"features": {
 				"/features/once.feature": {

@@ -175,7 +175,7 @@
 		"writes a term more than once in place of a constant": 4
 	},
 	"modules/core/src/steps/variables-stepper.ts": {
-		"writes a term more than once in place of a constant": 5
+		"writes a term more than once in place of a constant": 4
 	},
 	"modules/domain-storage/src/domains/storage.ts": {
 		"writes a term more than once in place of a constant": 1
@@ -556,7 +556,7 @@
 		"writes a term more than once in place of a constant": 3
 	},
 	"modules/web-playwright/src/domains/web-playwright.ts": {
-		"writes a term more than once in place of a constant": 12
+		"writes a term more than once in place of a constant": 3
 	},
 	"modules/web-playwright/src/machines/browser-holding.ts": {
 		"writes a term more than once in place of a constant": 2

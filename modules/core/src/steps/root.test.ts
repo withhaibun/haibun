@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCycles } from "../lib/steps/domains/stepper.js";
 import { getDefaultWorld } from "../lib/test/lib.js";
@@ -82,5 +82,21 @@ describe("the source that declares a step", () => {
 		const line = source === undefined ? undefined : readFileSync(fileURLToPath(source.href.replace(/#L\d+$/, "")), "utf-8").split("\n")[source.line - 1];
 		expect(world.domains["registered-probe"]?.stepperName, "registration copies the definition with its stepper").toBe("Declaring");
 		expect(line, "the copy holds the line of its declareDomain call").toContain('declareDomain({ selectors: ["registered-probe"]');
+	});
+});
+
+describe("the source link of a line of a feature", () => {
+	const file = join(import.meta.dirname, "root.test.ts");
+	it("is the line's path from its repository's top under the base of its package, without the host's path", () => {
+		const base = "https://example.org/haibun/blob/main/";
+		const link = declaredSources([], { "@haibun/": base }).line({ path: file, lineNumber: 3 });
+		expect(link).toEqual({ package: "@haibun/core", path: "modules/core/src/steps/root.test.ts", line: 3, href: `${base}modules/core/src/steps/root.test.ts#L3` });
+		expect(link?.href, "the host's path isn't stated").not.toContain(import.meta.dirname);
+	});
+
+	it("is the file's URL where the bases don't name its package, and isn't linked where a package doesn't hold the file", () => {
+		const sources = declaredSources([], {});
+		expect(sources.line({ path: file, lineNumber: 3 })?.href).toBe(`${pathToFileURL(file).href}#L3`);
+		expect(sources.line({ path: "/features/sent-as-text.feature", lineNumber: 1 })).toBeUndefined();
 	});
 });

@@ -223,14 +223,11 @@ describe("withAction object argument encoding", () => {
 describe("withAction with optional patterns", () => {
 	const { setOptional, clickOptional, saveOptional } = withAction(optionalPatternStepper);
 
-	it("takes the placeholders outside the optional groups, as its type does, since the line leaves the groups out", () => {
+	it("takes each placeholder outside the optional groups, and states an optional group whose placeholders it is given", () => {
 		const action = saveOptional({ what: "report" })();
 		expect(action.args).toEqual({ what: "report" });
 		expect(action.gwta).toBe("save report");
-		if (false as boolean) {
-			// @ts-expect-error a placeholder inside an optional group isn't an argument of the action
-			saveOptional({ what: "report", name: "copy" });
-		}
+		expect(saveOptional({ what: "report", name: "copy" })().gwta).toBe("save report as copy");
 	});
 
 	it("should handle steps with optional patterns - extracting correct arguments", () => {

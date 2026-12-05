@@ -113,15 +113,19 @@ function inverseFunctionalIris(scope: TClaimScope): Set<string> {
 }
 
 /** Returns the claim that a record of `written`, all of the type `label`, is each record of the store the rules entail is the same
- *  individual through an inverse functional property, read from each type that declares one of the type's. Returns an empty list
- *  for a type that doesn't declare such a property. */
+ *  individual through an inverse functional property, read from each type that declares one of the type's and doesn't record what
+ *  actuality did. Returns an empty list for a type that doesn't declare such a property. */
 async function identities(scope: TClaimScope, label: string, written: readonly TRecordName[]): Promise<TAssumedClaims> {
 	const inverseFunctional = inverseFunctionalIris(scope);
 	const persisted = Object.values(scope.domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology] : []));
 	const own = persisted.find(({ persistedAs }) => persistedAs === label);
 	const keys = own === undefined ? [] : fieldIris(own).filter((iri) => inverseFunctional.has(iri));
 	if (keys.length === 0) return { claims: [], checks: [] };
-	const sharing = persisted.filter((topology) => fieldIris(topology).some((iri) => keys.includes(iri))).map(({ persistedAs }) => persistedAs);
+	// U-DECISION: a record of what actuality did, such as a step's record or a message it logged, isn't a feature's data, so the claim
+	// doesn't read those types. Every type states `sameAs`, so a claim that read them would read every message actuality logged.
+	const sharing = persisted
+		.filter((topology) => topology.observesActuality !== true && fieldIris(topology).some((iri) => keys.includes(iri)))
+		.map(({ persistedAs }) => persistedAs);
 	const basis = queryBasis(scope.domains);
 	const { facts } = await factsOf(scope, sharing);
 	const { proof } = await explain(scope.reasoner, scope.store, scope.domains, scope.records, {

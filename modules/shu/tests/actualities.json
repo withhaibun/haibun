@@ -7,19 +7,19 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 121500,
+				"tookMs": 78500,
 				"digest": {
 					"modules/cli/src": "1a64c05584edc2ad246a9a2127fc2022632f3d8f364a3e9170aac22d67511a66",
-					"modules/core/src": "1d76d1b13717c9368c2ba2ff607d78461d0de0448276dfd91ed26173bc575f20",
+					"modules/core/src": "8b7590085a1f14fffe645c788650dc48bffa178f70bea3c5ad949bbb5aac1d75",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "61a9df527f2437ad80ae79cba62d937649fc7983d2fc46107c170200727f198a",
+					"modules/logic/src": "880c77dcd6c5872710fc90d1874771893b1eb2aedae72cd264e0133997a75b41",
 					"modules/monitor-tui/src": "b4fcdad0e001f3ae7e709fd8be80a61144021ac25be4f5c63dfc294112a362df",
-					"modules/shu/src": "28f78b8c518f7cb110f924268922ca5193eb936fb567c33c5ca673eb2a531b67",
+					"modules/shu/src": "fb153376440876e7471f629166fe3677e4d149072498d38e49b2f43362729484",
 					"modules/shu/tests": "17361bd0ee7a533c08a23bcf2a2166b60ace5704d9aa4963bddbecb358fccceb",
 					"modules/shu/waypoints": "9df2822fb94dad1472c60768e41214e810dd6838fbed5b7f70b25d043e32263e",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "c4e5affd1588d7ea8a70148f454cecf2f99d25426a25e45d0ec2ab6ecedaac6c",
+					"modules/web-playwright/src": "f7e8761718776e5e25c47ea5c945de436bbbe845cc02e6ea0d3521ac7a8b4d89",
 					"modules/web-playwright/waypoints": "c861437f97fdd9f9249adba4d866b7c51d9b0014b55686889c2764869f19fc1b",
 					"modules/web-server-hono/src": "e26dcffa1a9752aa9050a6f9a0986e57952458ecede11cbcbbf6476e1b8eb444"
 				}
@@ -28,7 +28,7 @@
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 5500,
+					"tookMs": 3600,
 					"digest": {
 						"source": "fda1a75191a647e7a7b97d54b092919ad96ec782"
 					},
@@ -42,7 +42,7 @@
 				"/features/federate.feature.ts": {
 					"text": "Federated graph reads from a sibling instance",
 					"status": "passed",
-					"tookMs": 2400,
+					"tookMs": 1100,
 					"digest": {
 						"source": "184e53fb0ceed046dd83dc1b32c757ebdd59a3df"
 					},
@@ -56,7 +56,7 @@
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 1600,
+					"tookMs": 700,
 					"digest": {
 						"source": "1185c5e182e47ce5775782a6d2d44d822e1b0971"
 					},
@@ -70,11 +70,11 @@
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 99400,
+					"tookMs": 67400,
 					"digest": {
 						"source": "236b742b0da3a645a55c1331f965d68c3a56577b"
 					},
-					"steps": 2134,
+					"steps": 2129,
 					"used": {
 						"Principal": "",
 						"Class": "",
@@ -83,18 +83,18 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796456158163-4.0.-1.138-default-application-json",
-						"Body:body-1796456158163-4.0.-1.138-result-text-plain",
-						"Body:body-1796456158163-4.0.-1.53-default-application-json",
-						"Body:body-1796456158163-4.0.-1.56-default-application-json",
-						"Body:body-1796456158163-4.0.-1.56-result-text-plain"
+						"Body:body-1796460717404-4.0.-1.102-default-application-json",
+						"Body:body-1796460717404-4.0.-1.102-result-text-plain",
+						"Body:body-1796460717404-4.0.-1.46-default-application-json",
+						"Body:body-1796460717404-4.0.-1.49-default-application-json",
+						"Body:body-1796460717404-4.0.-1.49-result-text-plain"
 					],
 					"recorded": false
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
 					"status": "passed",
-					"tookMs": 2400,
+					"tookMs": 1200,
 					"digest": {
 						"source": "9b6ad73f1c04bc4c1a15d23e45634a484daee56f"
 					},
@@ -114,7 +114,7 @@
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 4600,
+					"tookMs": 1600,
 					"digest": {
 						"source": "843239a9f7cc5a7e55b5ce11b4b5c581299fb771"
 					},

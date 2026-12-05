@@ -9,13 +9,13 @@
 % and one that couldn't run is unknown. Negation is negation as failure scoped to the outcomes of its line: a query reads
 % only the outcome of the effect its own line performed. The engine doesn't hold facts: a quantifier reads its closed set of
 % members through an effect, and TypeScript proves a waypoint's head over the reasoner. Each part of a proof, once it ends, is
-% asserted as part/4, which only the N3 export reads.
-:- module(haibun, [prove/3, resume/3, forget/1, n3_export/3]).
+% asserted as part/5, which only the N3 export reads.
+:- module(haibun, [prove/3, resume/3, forget/1, n3_export/2]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 :- use_module(library(pairs)).
 
-:- dynamic part/4.
+:- dynamic part/5.
 
 % One bound holds every proof but until's: the depth of nested readings and the repetitions of whenever. until is bounded by
 % its deadline alone.
@@ -37,7 +37,7 @@ outcome(done(V), _{verdict: V}) :- !.
 outcome(need(K, P, R), _{need: K, path: P, request: RJ}) :- request_json(R, RJ).
 
 % forget(+Top): removes the line's engine and the parts of its proof once its proof ended.
-forget(Top) :- ( is_engine(Top) -> engine_destroy(Top) ; true ), retractall(part(Top, _, _, _)).
+forget(Top) :- ( is_engine(Top) -> engine_destroy(Top) ; true ), retractall(part(Top, _, _, _, _)).
 
 effect(K, P, R, O) :- engine_yield(need(K, P, R)), engine_fetch(O).
 
@@ -73,8 +73,8 @@ reads(Term) :- Term =.. [F, _, X | Xs], F \== until, reads([X|Xs]).
 % all(Xs): the statements a step states, proved in order under the step's own record, which is open while its action runs.
 ev(T, G, all(Xs), P, B, A, D, V) :- !, conj(T, G, Xs, P-c(0), B, A, D, V, _).
 ev(T, G, read(N), P, B, A, D, V) :- !, ev(T, G, call(N), P, B, A, D, V).
-ev(T, G, call(N), P, B, _, _, V) :- !, effect(call, P, call(N, B), O), outcome_verdict(O, V), assertz(part(T, P, G, call(V))).
-ev(T, G, apply(M), P, B, A, _, V) :- !, ( memberchk(proving, A) -> Mode = prove ; Mode = run ), waypoint(T, Mode, M, P, B, V), assertz(part(T, P, G, node(apply, V))).
+ev(T, G, call(N), P, B, _, _, V) :- !, effect(call, P, call(N, B), O), outcome_verdict(O, V), assertz(part(T, P, G, call(N, V), B)).
+ev(T, G, apply(M), P, B, A, _, V) :- !, ( memberchk(proving, A) -> Mode = prove ; Mode = run ), waypoint(T, Mode, M, P, B, V), assertz(part(T, P, G, node(apply, M, V), B)).
 ev(T, G, Term, P, B, A, D, V) :-
     Term =.. [F, N | Args],
     effect(open, P, open(N, B), Opened),
@@ -83,7 +83,7 @@ ev(T, G, Term, P, B, A, D, V) :-
         ( D1 > Max -> V = unknown, Why = depth(Max) ; reading(F, N, Args, T, P-c(0), B, A, D1, V, Why) ),
         close(P, N, V, Why)
     ),
-    assertz(part(T, P, G, node(F, V))).
+    assertz(part(T, P, G, node(F, N, V), B)).
 
 % close(+Path, +Node, +Verdict, +Why): closes a node's record with its verdict and, where it isn't proved, the path of the
 % part that determined it or the reason the engine states.
@@ -134,7 +134,7 @@ reading(every, N, [Xs], T, P, B, A, D, V, Why) :-
     ( Found = rows(Ms) -> for_all(T, N, Ms, Xs, P, B, A, D, V, Why) ; V = unknown, Why = Found ).
 reading(whenever, _, [Cs, Xs], T, P, B, A, D, V, Why) :- repeat_while(T, Cs, Xs, P, B, A, D, 1, V, Why).
 reading(until, N, [Xs], T, P, B, A, D, V, Why) :- attempts(T, N, Xs, P, B, A, D, 1, V, Why).
-reading(ensure, _, [[apply(M)]], T, P, B, _, _, V, C) :- !, child(P, C), waypoint(T, ensure, M, C, B, V), assertz(part(T, C, all, node(apply, V))).
+reading(ensure, _, [[apply(M)]], T, P, B, _, _, V, C) :- !, child(P, C), waypoint(T, ensure, M, C, B, V), assertz(part(T, C, all, node(apply, M, V), B)).
 reading(ensure, _, [_], _, _, _, _, _, refuted, not_waypoint).
 
 any(_, [], _, _, _, _, W, Why, W, Why).
@@ -181,9 +181,9 @@ attempts(T, N, Xs, P, B, A, D, K, V, Why) :-
 
 % waypoint(+Top, +Mode, +Node, +Path, +Bindings, -Verdict): the head a node applies, which the waypoint effect proves in
 % TypeScript: in a proof (prove), a goal of the reasoner; in ensure, P ∨ (¬P ∧ [A]P); and in a line run alone (run), P ∨ [A],
-% where the wayfare A runs between the reasoner's proofs of P. The effect returns the verdict and the parts of the proofs, which
-% the N3 export reads.
-waypoint(T, Mode, M, P, B, V) :- effect(waypoint, P, waypoint(Mode, M, B), proved(V, Parts)), forall(member(part(C, G, K), Parts), assertz(part(T, C, G, K))).
+% where the wayfare A runs between the reasoner's proofs of P. The effect returns the verdict and the parts of the proofs, each
+% part(Path, Group, Kind, Bindings), which the N3 export reads.
+waypoint(T, Mode, M, P, B, V) :- effect(waypoint, P, waypoint(Mode, M, B), proved(V, Parts)), forall(member(part(C, G, K, Bs), Parts), assertz(part(T, C, G, K, Bs))).
 
 % Requests as JSON-ready dicts.
 request_json(call(N, B), _{node: N, bindings: Bs}) :- bindings_json(B, Bs).
@@ -196,18 +196,26 @@ request_json(wait(N, K), _{node: N, attempt: K}).
 % A binding is a quantifier's member or the position of a context a node opened, innermost first.
 bindings_json(B, Bs) :- maplist(binding_json, B, Bs).
 binding_json(N-within(P), _{node: N, within: P}) :- !.
+binding_json(N-args(As), _{node: N, args: Js}) :- !, maplist(argument_json, As, Js).
 binding_json(N-M, _{node: N, member: M}).
+argument_json(Name-Value, _{name: Name, value: Value}).
 
-% n3_export(+Namespace, +Top, -Text): a line's proof as N3: each proved call as a fact, and each node as the rules of its
-% reading over its parts. A wayfare stays out of the rules, so a node that proves its statements again (ensure, a waypoint
-% and until) exports the parts of its last proof, and whenever exports its actions and the negation of its last condition.
-n3_export(Ns, Top, Text) :- findall(L, n3_line(Ns, Top, L), Ls), atomic_list_concat(Ls, '\n', Text).
+% n3_export(+Top, -Export): a line's proof as the N3 export writes it, a JSON-ready dict of its parts and its rules. Each part is
+% a call or a node at its path, with its node, its verdict and its bindings. Each rule derives a node proved from the conditions
+% of its reading over its parts. A wayfare stays out of the rules, so a node that proves its statements again (ensure, a waypoint
+% and until) derives from the parts of its last proof, and whenever derives from its actions and the negation of its last condition.
+n3_export(T, _{parts: Ps, rules: Rs}) :-
+    findall(Part, ( part(T, P, _, K, B), part_json(P, K, B, Part) ), Ps),
+    findall(_{head: P, body: Js}, ( part(T, P, _, node(F, _, _), _), children(T, P, Cs), n3_reading(F, Cs, Body), maplist(condition_json, Body, Js) ), Rs).
 
-n3_line(Ns, T, L) :- part(T, P, _, call(proved)), n3_triple(Ns, P, L).
-n3_line(Ns, T, L) :- part(T, P, _, node(F, _)), children(T, P, Cs), n3_reading(F, Cs, Body), n3_rule(Ns, Body, P, L).
+part_json(P, call(N, V), B, _{path: P, node: N, verdict: V, bindings: Bs}) :- bindings_json(B, Bs).
+part_json(P, node(F, N, V), B, _{path: P, node: N, verdict: V, reading: F, bindings: Bs}) :- bindings_json(B, Bs).
+
+condition_json(notIncludes(Ps), _{notIncludes: Ps}) :- !.
+condition_json(P, _{path: P}).
 
 % children(+Top, +Path, -Children): each part directly under Path as Group-Position, in the order of their positions.
-children(T, P, Cs) :- findall(N-(G-C), ( part(T, C, G, _), append(P, [N], C) ), Keyed), keysort(Keyed, Sorted), pairs_values(Sorted, Cs).
+children(T, P, Cs) :- findall(N-(G-C), ( part(T, C, G, _, _), append(P, [N], C) ), Keyed), keysort(Keyed, Sorted), pairs_values(Sorted, Cs).
 
 % n3_reading(+Reading, +Children, -Body): the conditions of each rule a node's reading exports, one solution per rule.
 n3_reading(not, Cs, [notIncludes(Ps)]) :- !, in_group(_, Cs, Ps).
@@ -220,8 +228,3 @@ n3_reading(_, Cs, Ps) :- in_group(_, Cs, Ps).
 
 in_group(G, Cs, Ps) :- findall(C, member(G-C, Cs), Ps).
 last_group(K, Cs, G) :- findall(I, ( member(G0-_, Cs), G0 =.. [K, I] ), Is), ( max_list(Is, Max) -> G =.. [K, Max] ; G = none ).
-
-n3_triple(Ns, P, T) :- atomic_list_concat([p|P], '_', A), format(atom(T), '<~w~w> <~wis> <~wproved>.', [Ns, A, Ns, Ns]).
-n3_rule(Ns, Body, P, L) :- maplist(n3_condition(Ns), Body, Ss), atomic_list_concat(Ss, ' ', B), n3_triple(Ns, P, H), format(atom(L), '{ ~w } => { ~w }.', [B, H]).
-n3_condition(Ns, notIncludes(Cs), S) :- !, maplist(n3_triple(Ns), Cs, Ts), atomic_list_concat(Ts, ' ', Inner), format(atom(S), '?scope <http://www.w3.org/2000/10/swap/log#notIncludes> { ~w }.', [Inner]).
-n3_condition(Ns, C, S) :- n3_triple(Ns, C, S).

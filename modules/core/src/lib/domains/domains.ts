@@ -76,7 +76,6 @@ export const DOMAIN_WAYPOINT_ARGUMENT = "waypoint-argument";
 export const DOMAIN_BOOLEAN = "boolean";
 /** A universal rule, `{x: D} where B, H`: its variable, its domain, its body and its head. */
 export const DOMAIN_UNIVERSAL = "universal";
-export const UNIVERSAL = /^\{(\w+):\s*([^}]+)\} where (.+), (.+)$/;
 /** The text of a line comment, after `;;`. */
 export const DOMAIN_LINE_COMMENT = "line-comment";
 /** A file or directory's path, as a storage or the file system reads it. */

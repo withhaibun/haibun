@@ -10,13 +10,14 @@ import type { TStepWrites } from "../../steps/domains/contract.js";
 import type { TRecordName } from "../domains/unit.js";
 import type { TPartDeclaration } from "./edge-declarations.js";
 
-/** A part's changes, as the store holding it computes them: its record, and each field and relation that changes what it holds. */
-export type TPartChanges = TRecordName & { readonly changed: readonly string[] };
+/** A part's changes, as the store holding it computes them: its record, each field and relation that changes what it holds, and
+ *  whether its record's type records what actuality did. */
+export type TPartChanges = TRecordName & { readonly changed: readonly string[]; readonly observesActuality?: true };
 
 /** Returns the changes of a part as a step's contract reads them, from the fields and relations `changed` names: a Body that holds
  *  a record's content changes the record's content fields `contentOf` names, where it changes at all, and another part changes its
- *  own. A record whose type records what actuality did doesn't change anything a contract lists, and nor does an edge whose
- *  declaration states it. */
+ *  own. A record whose type records what actuality did doesn't change anything a contract lists, and the part states that its type
+ *  records it. An edge whose declaration states it doesn't change anything a contract lists either. */
 export function contractChangesOf(
 	part: TRecordName & { readonly contentOf?: TPartChanges },
 	changed: readonly string[],
@@ -24,7 +25,7 @@ export function contractChangesOf(
 ): TPartChanges {
 	const own = part.contentOf === undefined ? { label: part.label, id: part.id, changed } : { ...part.contentOf, changed: changed.length === 0 ? [] : part.contentOf.changed };
 	const declaration = declarationOf(own.label);
-	if (declaration?.observesActuality === true) return { ...own, changed: [] };
+	if (declaration?.observesActuality === true) return { ...own, changed: [], observesActuality: true };
 	return { ...own, changed: own.changed.filter((field) => declaration?.edges[field]?.observesActuality !== true) };
 }
 

@@ -5,13 +5,15 @@
  * proof reads, where a waypoint with a wayfare is produced by that wayfare. A waypoint is keyed by its line as written. An `ensure`
  * whose statement names its waypoint at run time, such as from a variable, can't be followed before the feature runs, and the extraction
  * states it as `unreached` instead of leaving it out. A waypoint whose proof or wayfare applies itself again, directly or through other
- * waypoints, states a cycle, which the rules' load refuses with a remedy that opens the cycle's declaration.
+ * waypoints, states a cycle, which the rules' load refuses with a remedy that opens the source link of the cycle's declaration.
  */
 import { WAYPOINT_TERMS } from "../../domains/vocabularies.js";
 import { LINT_FINDING, type TLintFinding } from "../../domains/goal-resolution.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
-import { sourceRemedy } from "../../domains/typed-links.js";
-import type { TRpcRefusal } from "../../transport/domains/rpc-wire.js";
+import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { SAVED_WAYPOINT_LABEL } from "../../domains/saved-waypoint.js";
+import type { TDeclaredLine, TSourceLink } from "../../domains/source-link.js";
+import { OPEN_DECLARATION, type TRemedy, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
 import { READING, ruleStatedAt, type TFeatureStep, type TWaypointRule } from "../../steps/domains/stepper.js";
 import { stepStatements } from "../../steps/derivations/statement-ast.js";
@@ -103,12 +105,29 @@ export function waypointCycles(rules: readonly TWaypointRule[], resolve: TResolv
 	return cycles;
 }
 
+/** Returns the source link of a line of a source file, or undefined where a package doesn't hold the file. */
+export type TLinkLine = (line: TDeclaredLine) => TSourceLink | undefined;
+
+// U-DECISION: a rule's line links its file through `link`, so the remedy names the package and the path from its repository's top
+// under the base SOURCE_BASES states, as a step's definition links its source. A saved waypoint doesn't state a line, so a cycle of
+// saved waypoints alone opens the collection that lists them.
+/** The remedy of a refusal of `rules`: the source link of the first rule whose line `link` links, the collection of saved waypoints
+ *  where only a saved rule is among them, or undefined where `link` doesn't link a rule's line. */
+function cycleRemedy(rules: readonly TWaypointRule[], link: TLinkLine): TRemedy | undefined {
+	for (const { source } of rules) {
+		const linked = source.lineNumber === undefined ? undefined : link({ path: source.path, lineNumber: source.lineNumber });
+		if (linked !== undefined) return { do: OPEN_DECLARATION, source: linked };
+	}
+	return rules.some(({ saved }) => saved) ? typeCollectionRemedy(SAVED_WAYPOINT_LABEL) : undefined;
+}
+
 /** The refusal of the rules that state `cycles`: each cycle by its waypoints and where each is stated, and the remedy that opens the
- *  declaration of the first waypoint of the first cycle. */
-export function waypointCycleRefusal(cycles: readonly (readonly TWaypointRule[])[]): TRpcRefusal {
+ *  first declaration of the cycles that `link` links. */
+export function waypointCycleRefusal(cycles: readonly (readonly TWaypointRule[])[], link: TLinkLine): TRpcRefusal {
 	const stated = cycles.map((cycle) => [...cycle, itemAt(cycle, 0)].map((rule) => `"${rule.head}" (${ruleStatedAt(rule)})`).join(" applies "));
 	const error = `Waypoint cycle: ${stated.join("; ")}. Proving a waypoint of a cycle applies it again below itself. Remove the line of a proof or a wayfare that applies the next waypoint, or state the lines both waypoints read as a waypoint of their own.`;
-	return { error, remedy: sourceRemedy(itemAt(itemAt(cycles, 0), 0).source) };
+	const remedy = cycleRemedy(cycles.flat(), link);
+	return remedy === undefined ? { error } : { error, remedy };
 }
 
 /** The `unreached-waypoint` finding of each line of the feature at `path` that ensures a waypoint it names at run time. */

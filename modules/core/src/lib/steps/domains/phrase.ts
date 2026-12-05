@@ -37,7 +37,7 @@ const heldParts = new Map<string, readonly TPart[]>();
 export function phraseParts(phrase: string): readonly TPart[] {
 	const held = heldParts.get(phrase);
 	if (held !== undefined) return held;
-	const groups = [...phrase.matchAll(OPTIONAL_GROUP)].map((group) => ({ start: group.index, end: group.index + group[0].length }));
+	const groups = optionalGroups(phrase).map(({ group, at }) => ({ start: at, end: at + group.length }));
 	const parts = new Map<string, TPart>();
 	for (const match of phrase.matchAll(PLACEHOLDER)) {
 		const { name, domain } = placeholderOf(itemAt(match, 1));
@@ -48,6 +48,19 @@ export function phraseParts(phrase: string): readonly TPart[] {
 	heldParts.set(phrase, read);
 	return read;
 }
+
+/** An optional group of a phrase: its text with its parentheses and `?`, where it starts, and its text inside the parentheses. */
+export type TOptionalGroup = Readonly<{ group: string; at: number; inner: string }>;
+
+/** Each optional group `(...)?` of a phrase, in the order the phrase states them. */
+export const optionalGroups = (phrase: string): TOptionalGroup[] =>
+	[...phrase.matchAll(OPTIONAL_GROUP)].map((match) => ({ group: match[0], at: match.index, inner: match[0].slice(1, -2) }));
+
+/** Whether an optional group holds a placeholder. A group that doesn't hold one is an option: words a line states or leaves out. */
+export const holdsPlaceholder = ({ inner }: TOptionalGroup): boolean => inner.includes("{");
+
+/** An option's name: the words of its group, such as `empty` for `set( empty)?`. */
+export const optionName = ({ inner }: TOptionalGroup): string => inner.trim();
 
 /** The names of the parts every line of a phrase states: those outside its optional groups. */
 export const requiredNames = (parts: readonly TPart[]): string[] => parts.flatMap(({ name, optional }) => (optional ? [] : [name]));

@@ -8,9 +8,10 @@ import * as z from "zod";
 import type { TSourceLocation } from "../actuality/domains/actuality.js";
 import { fromJsonText } from "./json-text.js";
 
-/** Where a declaration is: its file on this host and its line, as a feature line's source states them, with the package that holds the
- *  file and the file's path from the top of its repository. */
-export type TDeclaredSource = Required<TSourceLocation["source"]> & { package: string; fromRepository: string };
+/** A line of a source file on this host, as a feature line's source states it with its line. */
+export type TDeclaredLine = Required<TSourceLocation["source"]>;
+/** Where a declaration is: its line, with the package that holds the file and the file's path from the top of its repository. */
+export type TDeclaredSource = TDeclaredLine & { package: string; fromRepository: string };
 
 /** A declaration's source as a read of actuality's declarations states it. */
 export const SourceLinkSchema = z.object({ package: z.string().min(1), path: z.string().min(1), line: z.number().int().positive(), href: z.string().min(1) }).strict();
@@ -32,3 +33,6 @@ export function sourceLink(location: TDeclaredSource, bases: TSourceBases, fileU
 	const at = base === undefined ? fileUrl(location.path) : new URL(location.fromRepository, base).href;
 	return { package: location.package, path: location.fromRepository, line: location.lineNumber, href: `${at}#L${location.lineNumber}` };
 }
+
+/** Returns a source link's words: its package, its path from the top of its repository and its line, as a link to it reads. */
+export const sourceLinkSaid = (source: TSourceLink): string => `${source.package}:${source.path}#L${source.line}`;

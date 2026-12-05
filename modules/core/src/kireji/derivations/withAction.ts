@@ -1,7 +1,7 @@
-import { AStepper, TStepperSteps, type TPlaceholderDomain, type TPlaceholderName, type TRequiredTexts } from "../../lib/steps/domains/stepper.js";
+import { AStepper, TStepperSteps, type TPlaceholderDomain, type TPlaceholderName, type TRequiredTexts, type TOptionalTexts } from "../../lib/steps/domains/stepper.js";
 import type { DOMAIN_STATEMENT } from "../../lib/domains/domains.js";
 import { renderStepLine } from "../../lib/steps/derivations/named-vars.js";
-import { phraseParts, requiredNames } from "../../lib/steps/domains/phrase.js";
+import { phraseParts } from "../../lib/steps/domains/phrase.js";
 
 type TStepWithGwta = TStepperSteps[keyof TStepperSteps] & { gwta: string };
 type TStepWithExact = TStepperSteps[keyof TStepperSteps] & { exact: string };
@@ -28,10 +28,13 @@ type TPlaceholderValueType<Name extends string, Domain extends string> = Domain 
 		? string | TActionExecutor<string>
 		: TNestedArgValue;
 
-/** The arguments a call of a step takes: each placeholder every line of its pattern states, by its name. */
-type TActionArgsInput<S extends string> = { [I in TRequiredTexts<S> as TPlaceholderName<I>]: TPlaceholderValueType<TPlaceholderName<I>, TPlaceholderDomain<I>> };
+/** The arguments a call of a step takes: each placeholder every line of its pattern states, and each placeholder of an optional group,
+ *  which a call may leave out, by its name. */
+type TActionArgsInput<S extends string> = { [I in TRequiredTexts<S> as TPlaceholderName<I>]: TPlaceholderValueType<TPlaceholderName<I>, TPlaceholderDomain<I>> } & {
+	[I in TOptionalTexts<S> as TPlaceholderName<I>]?: TPlaceholderValueType<TPlaceholderName<I>, TPlaceholderDomain<I>>;
+};
 /** The arguments of a call as its line states them: each as its text. */
-type TActionArgsResolved<S extends string> = { [I in TRequiredTexts<S> as TPlaceholderName<I>]: string };
+type TActionArgsResolved<S extends string> = { [I in TRequiredTexts<S> as TPlaceholderName<I>]: string } & { [I in TOptionalTexts<S> as TPlaceholderName<I>]?: string };
 
 export type TActionExecutor<S extends string> = () => { actionName: string; args: TActionArgsResolved<S>; gwta: string };
 
@@ -97,18 +100,18 @@ export const stepActions = (stepper: AStepper): Record<string, TActionFactory> =
 		const step = stepper.steps[actionName];
 
 		if (isStepWithGwta(step)) {
-			// A line renders without its optional groups, so an action takes the placeholders outside them, as TActionArgsInput types it.
-			const argNames = requiredNames(phraseParts(step.gwta));
+			// A line states each optional group whose placeholders an action is given, so an action takes them, as TActionArgsInput types it.
+			const parts = phraseParts(step.gwta);
 
 			actions[actionName] = (args: Record<string, TNestedArgValue>) => {
 				const normalizedArgs: Record<string, string> = {};
-				for (const name of argNames) {
+				for (const { name, optional } of parts) {
 					const value = args[name];
-					if (value === undefined) throw new Error(`Missing argument "${name}" for action "${actionName}"`);
-					normalizedArgs[name] = resolveArgValue(value);
+					if (value === undefined && !optional) throw new Error(`Missing argument "${name}" for action "${actionName}"`);
+					if (value !== undefined) normalizedArgs[name] = resolveArgValue(value);
 				}
 
-				return withoutLineForm(() => ({ actionName, args: normalizedArgs, gwta: renderStepLine(step.gwta, normalizedArgs) }));
+				return withoutLineForm(() => ({ actionName, args: normalizedArgs, gwta: renderStepLine(step.gwta, normalizedArgs, []) }));
 			};
 		} else if (isStepWithExact(step)) {
 			actions[actionName] = () => withoutLineForm(() => ({ actionName, args: {}, gwta: step.exact }));

@@ -40,7 +40,7 @@ export const features: TKirejiExport = {
 	"A run refuses waypoints that apply each other": [
 		feature({ feature: "A run refuses waypoints that apply each other" }),
 
-		"A waypoint whose proof or wayfare applies itself again, directly or through other waypoints, states a cycle. Proving it would apply it below itself without end, so a run refuses the rules that state one before its features, naming each waypoint of the cycle and where it is stated.",
+		"A waypoint whose proof or wayfare applies itself again, directly or through other waypoints, states a cycle. Proving it would apply it below itself without end, so a run refuses the rules that state one before its features, naming each waypoint of the cycle and where it is stated. The refusal's remedy opens the source link of the first waypoint's declaration, by its package, its path from the top of its repository and its line.",
 
 		scenario({ scenario: "Two waypoints whose proofs apply each other" }),
 		...refused(
@@ -48,5 +48,6 @@ export const features: TKirejiExport = {
 			`${REFUSALS}/waypoint-cycle`,
 			'\\"The ring is closed\\" (*ring.feature:6) applies \\"The link is made\\" (*ring.feature:7) applies \\"The ring is closed\\"',
 		),
+		matches({ value: "ring.output", pattern: '"*open the declaration @haibun/e2e-tests:e2e-tests/policy-refusals/waypoint-cycle/features/ring.feature#L6 at *"' }),
 	],
 };

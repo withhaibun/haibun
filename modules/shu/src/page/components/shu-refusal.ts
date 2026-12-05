@@ -1,8 +1,9 @@
 /**
  * <shu-refusal>: a refusal's cause, a control that copies it, its remedy as a native control (CA4F4), the remedy and the refusing
  * statement in words on demand, and, for a step actuality recorded, the control that opens why it was refused. A remedy is a link
- * that signs in, a button that reloads or reads again, a link to the action to request, a control that opens this page's key, or
- * a link to what a reference names, or a link to each of the page's own addresses that replaces what the page refused. The page
+ * that signs in, a button that reloads or reads again, a link to the action to request, a control that opens this page's key, a
+ * link to what a reference names, a link to the source of a refused declaration, or a link to each of the page's own addresses that
+ * replaces what the page refused. The page
  * performs a reload and opens its authority through its remedies.
  */
 import { verdictStatusTpl } from "./verdict-status.js";
@@ -11,12 +12,12 @@ import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { OPEN_ADDRESS, READ_AGAIN, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
-import { PROVE_KEY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { OPEN_DECLARATION, PROVE_KEY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { openAuthority, reloadFor } from "../controllers/remedy-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
-import { refTpl } from "./shu-ref.js";
+import { refTpl, sourceRef } from "./shu-ref.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { whyTpl } from "./why.js";
 import { shuBaseStyles } from "./styles.js";
@@ -64,6 +65,9 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	// U-DECISION: a request remedy links the action through `<shu-ref>`, which opens the action's pane: the steps it allows,
 	// who holds it, and the page's key to hand to a holder. An open remedy uses the same reference component, so every remedy
 	// that names a system term renders the link the rest of the page renders for that term.
+	// U-DECISION: a declaration's source is a remedy of its own, `open-declaration`, which holds the source link that sourceRef
+	// renders, as the page's own addresses are a remedy of their own. A reference kind would add a target that `<shu-ref>` opens in a
+	// pane, where a source link opens a file or a repository's page outside the page.
 	private remedyControl(remedy: TPageRemedy): TemplateResult {
 		const id = SHU_TEST_IDS.REFUSAL.REMEDY;
 		if (remedy.do === OPEN_ADDRESS) return html`${remedy.addresses.map(({ label, href, testid }) => html`<a href=${href} data-testid=${testid}>${label}</a>`)}`;
@@ -76,6 +80,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		}
 		if (remedy.do === "request") return refTpl({ kind: "action", target: { action: ActionSchema.parse(remedy.action) } }, `Request ${remedy.action}`, id);
 		if (remedy.do === PROVE_KEY.do) return pageKeyControl(id);
+		if (remedy.do === OPEN_DECLARATION) return sourceRef(remedy.source, id);
 		const ref = refOf(remedy.ref.kind, remedy.ref.target);
 		if (ref === undefined) throw new Error(`<shu-refusal> opens a reference of the kind ${remedy.ref.kind}, which doesn't name its target`);
 		return refTpl(ref, `Open ${refLabel(ref)}`, id);

@@ -45,7 +45,7 @@ import {
 } from "../domains/logic.js";
 import { quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
 import { statementList } from "@haibun/core/lib/steps/derivations/statement-ast.js";
-import { atom, list, whyText } from "../derivations/terms.js";
+import { atom, list, partTerm, whyText } from "../derivations/terms.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { containment } from "./containment.js";
 import { entailedMembers } from "./members.js";
@@ -533,8 +533,9 @@ class Proof {
 		for (const step of steps) {
 			used += 1;
 			const position = [...path, used];
-			const verdict = await this.lineVerdict(position, { node: this.add({ step }), bindings }, this.scopeAt(position));
-			parts.push(`part(${list(position.map(String))}, wayfare(1), call(${verdict}))`);
+			const node = this.add({ step });
+			const verdict = await this.lineVerdict(position, { node, bindings }, this.scopeAt(position));
+			parts.push(partTerm(position, "wayfare(1)", `call(${node}, ${verdict})`, bindings));
 			if (verdict !== VERDICT.proved) return { verdict, why: position, used };
 		}
 		return { verdict: VERDICT.proved, why: "none", used };

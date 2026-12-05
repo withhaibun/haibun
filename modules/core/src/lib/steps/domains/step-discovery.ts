@@ -17,7 +17,7 @@ import { Access, AccessLevelSchema } from "../../domains/resources.js";
 import { EntailmentSchema } from "../../records/domains/claim.js";
 import { RemedySchema } from "../../transport/domains/rpc-wire.js";
 import { contractLines, StepContractSchema } from "./contract.js";
-import { SourceLinkSchema, type TSourceLink } from "../../domains/source-link.js";
+import { SourceLinkSchema, type TDeclaredLine, type TSourceLink } from "../../domains/source-link.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 
 /** The lines and the methods of the steps that show actuality's declarations: the steps a caller may call, their
@@ -231,8 +231,13 @@ export const domainSummary = (domain: string, description: string | undefined): 
 	description,
 	[HYPERMEDIA.LINKS]: { definition: definitionLink(domain) },
 });
-/** The source that declares each step and each domain, where this instance declares it, as its definition links it. */
-export type TDeclaredSources = { step(step: TStepDescriptor): TSourceLink | undefined; domain(domain: TRegisteredDomain): TSourceLink | undefined };
+/** The source that declares each step and each domain, where this instance declares it, as its definition links it, and the link of
+ *  a line of a source file, where a package holds the file, as a refusal of a declaration that a feature's line states opens it. */
+export type TDeclaredSources = {
+	step(step: TStepDescriptor): TSourceLink | undefined;
+	domain(domain: TRegisteredDomain): TSourceLink | undefined;
+	line(line: TDeclaredLine): TSourceLink | undefined;
+};
 
 /** A step as a definition states it, with whether its caller may call it, and the source that declares it where this instance does. */
 export const stepDefinition = (step: TStepDescriptor, callable: boolean, source?: TSourceLink): TStepDefinition => ({

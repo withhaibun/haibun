@@ -15,7 +15,8 @@ import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
 import { FEATURE_WAYPOINTS_GRAPH, featureWaypointQuads, featureWaypoints, unreachedWaypoints, waypointCycleRefusal, waypointCycles } from "./feature-waypoints.js";
-import { REF_SOURCE } from "../../domains/typed-links.js";
+import { OPEN_DECLARATION } from "../../transport/domains/rpc-wire.js";
+import type { TDeclaredLine } from "../../domains/source-link.js";
 import { itemAt } from "../../domains/item-at.js";
 import { LINT_FINDING } from "../../domains/goal-resolution.js";
 
@@ -113,11 +114,24 @@ describe("a cycle of waypoints", () => {
 		expect(await cyclesOf(["waypoint Lit with variable lit is set", "waypoint Both with Lit", "waypoint Either with Lit"])).toEqual([]);
 	});
 
-	it("is refused, naming each waypoint and where it is stated, with a remedy that opens the first waypoint's declaration", async () => {
+	it("is refused, naming each waypoint and where it is stated, with a remedy that opens the first declaration whose line links", async () => {
 		const { world, rules, resolve } = await resolved(["waypoint The ring is closed with The link is made", "waypoint The link is made with The ring is closed"], "");
-		const refusal = waypointCycleRefusal(waypointCycles(rules, resolve, world.domains));
+		const cycles = waypointCycles(rules, resolve, world.domains);
 		const { path } = itemAt(rules, 0).source;
+		const linkOf = ({ lineNumber }: TDeclaredLine) => ({
+			package: "@haibun/example",
+			path: "library.feature",
+			line: lineNumber,
+			href: `https://example.org/library.feature#L${lineNumber}`,
+		});
+		const refusal = waypointCycleRefusal(cycles, linkOf);
 		expect(refusal.error).toContain(`"The ring is closed" (${path}:2) applies "The link is made" (${path}:3) applies "The ring is closed" (${path}:2)`);
-		expect(refusal.remedy).toEqual({ do: "open", ref: { kind: REF_SOURCE, target: { path, lineNumber: 2 } } });
+		expect(refusal.remedy).toEqual({ do: OPEN_DECLARATION, source: linkOf({ path, lineNumber: 2 }) });
+		const onlySecond = (line: TDeclaredLine) => (line.lineNumber === 3 ? linkOf(line) : undefined);
+		expect(waypointCycleRefusal(cycles, onlySecond).remedy, "a line that doesn't link is passed over").toEqual({ do: OPEN_DECLARATION, source: linkOf({ path, lineNumber: 3 }) });
+		expect(
+			waypointCycleRefusal(cycles, () => undefined),
+			"a feature a package doesn't hold doesn't link a declaration",
+		).toEqual({ error: refusal.error });
 	});
 });

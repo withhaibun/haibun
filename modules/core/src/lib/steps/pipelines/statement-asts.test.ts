@@ -1,6 +1,6 @@
 /**
  * A line parses to its statement through the step it resolves to and renders back as written, each line it nests parses the same
- * way, a list of statements parses each of them, `whose`'s comparison parses to its operator and the value it compares by, a line
+ * way, a line keeps the options it states, a variable's comparison parses to its operator and value, a list of statements parses each of them, `whose`'s comparison parses to its operator and the value it compares by, a line
  * that applies a waypoint is named by the waypoint's head, and a call a transport carries parses to the statement of the line it
  * states.
  */
@@ -67,10 +67,29 @@ describe("a line's statement", () => {
 		expect(each.args[0]?.expr.kind === EXPR.statements && each.args[0].expr.statements.map(({ functor }) => functor)).toEqual(["VariablesStepper-set", "VariablesStepper-is"]);
 	});
 
+	it("holds a variable's comparison as a comparison by the operator its step's pattern states, which renders as the pattern", async () => {
+		const { world, steppers, parse } = await parsing();
+		const compared = (line: string) => parse(line).args[1]?.expr;
+		expect(compared('variable laid is less than "3"')).toEqual({ kind: EXPR.comparison, operator: "lt", value: { kind: EXPR.literal, text: "3" } });
+		expect(compared('variable laid is more than "3"')).toMatchObject({ kind: EXPR.comparison, operator: "gt" });
+		expect(compared('variable laid is "yes"')).toMatchObject({ kind: EXPR.comparison, operator: "eq" });
+		expect(compared('variable laid contains "ye"')).toMatchObject({ kind: EXPR.comparison, operator: "contains" });
+		expect(lineOfAst(world, steppers, parse('variable laid is less than "3"'))).toBe('variable laid is less than "3"');
+	});
+
 	it("names a line that applies a waypoint by the waypoint's head, nested in ensure", async () => {
 		const { parse } = await parsing();
 		expect(parse(TABLE).functor).toBe(TABLE);
-		expect(parse(`ensure ${TABLE}`).args[0]?.expr).toEqual({ kind: EXPR.statement, statement: { functor: TABLE, args: [] } });
+		expect(parse(`ensure ${TABLE}`).args[0]?.expr).toEqual({ kind: EXPR.statement, statement: { functor: TABLE, args: [], options: [] } });
+	});
+
+	it("keeps the options a line states, so a line that states an option and one that leaves it out differ", async () => {
+		const { world, steppers, parse } = await parsing();
+		const [empty, plain] = [parse('set empty laid to "yes"'), parse('set laid to "yes"')];
+		expect(empty.options).toEqual(["empty"]);
+		expect(sameStatement(empty, plain)).toBe(false);
+		expect(lineOfAst(world, steppers, empty)).toBe('set empty laid to "yes"');
+		expect(parse('set empty laid as read-only string to "yes"').options).toEqual(["empty", "read-only"]);
 	});
 
 	it("is the statement of a call that states the same values, and differs from one that states others", async () => {

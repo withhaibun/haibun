@@ -6,13 +6,21 @@
  * operator and the compared value.
  */
 import { DOMAIN_FIELD_COMPARISON, DOMAIN_STATEMENT } from "../../domains/domains.js";
-import { comparisonParts, QUOTED, type TFieldComparisonPhrase } from "../../domains/lists.js";
 import { itemAt } from "../../domains/item-at.js";
 import { Origin, type TStepValue } from "../../domains/protocol.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { phraseParts } from "../domains/phrase.js";
-import type { TFeatureStep } from "../domains/stepper.js";
-import { EXPR, WHOSE_OPERATOR, type TComparisonOperator, type TExpr, type TStatementAst } from "../domains/statement-ast.js";
+import type { TFeatureStep, TStepComparison } from "../domains/stepper.js";
+import {
+	EXPR,
+	notComparison,
+	WHOSE_OPERATOR,
+	whoseComparison,
+	type TComparisonOperator,
+	type TExpr,
+	type TFieldComparisonPhrase,
+	type TStatementAst,
+} from "../domains/statement-ast.js";
 import { literalTerm, renderStepLine } from "./named-vars.js";
 
 type TDomains = Readonly<Record<string, TRegisteredDomain>>;
@@ -47,6 +55,25 @@ export function statementList(text: string): string[] {
 	return [...statements, text.slice(start).trim()];
 }
 
+/** A universal rule's opening: its variable and its domain, then the statements `where` states. */
+const UNIVERSAL_OPENING = /^\{(\w+):\s*([^}]+)\} where (.+)$/;
+/** A universal rule, `{x: D} where B, H`: its variable, its domain, its body and its head. */
+export type TUniversal = { variable: string; domain: string; body: string; head: string };
+
+/** Reads a universal rule, or returns undefined where the text doesn't state one. Its head is the last statement of the list `where`
+ *  states, and its body each statement before the head, so a comma inside a quoted or backticked term or a JSON value doesn't
+ *  separate the head. */
+export function universalOf(text: string): TUniversal | undefined {
+	const opened = UNIVERSAL_OPENING.exec(text);
+	if (opened === null) return undefined;
+	const [, variable, domain, statements] = opened;
+	if (variable === undefined || domain === undefined || statements === undefined) return undefined;
+	const listed = statementList(statements);
+	const head = listed.at(-1);
+	if (listed.length < 2 || head === undefined || head === "") return undefined;
+	return { variable, domain: domain.trim(), body: listed.slice(0, -1).join(STATEMENT_SEPARATOR), head };
+}
+
 /** The lines a value states, where its domain holds statements: a statement's one line, or each line of a list of statements. */
 export function statementsOf({ domain, term }: Pick<TStepValue, "domain" | "term">, domains: TDomains): string[] | undefined {
 	if (domain === DOMAIN_STATEMENT) return [term];
@@ -67,18 +94,18 @@ export const stepStatements = ({ action: { stepValuesMap } }: TFeatureStep, doma
 const isLiteral = (value: TStepValue, domains: TDomains): boolean => value.origin === Origin.quoted || domains[value.domain]?.written === true;
 
 /** Each operator's phrase, as `whose` states it. */
-const WHOSE_PHRASE = new Map(Object.entries(WHOSE_OPERATOR).map(([phrase, operator]) => [operator, phrase as TFieldComparisonPhrase]));
+const WHOSE_PHRASE = new Map<TComparisonOperator, TFieldComparisonPhrase>(Object.entries(WHOSE_OPERATOR).map(([phrase, operator]) => [operator, phrase as TFieldComparisonPhrase]));
 
-// U-DECISION: a line parses to a comparison only through `whose`'s phrases. A variable's comparisons and a class expression's
-// facets map to the same operators, and parse to them once the steppers' unification states them as comparisons.
 /** The comparison `whose` states: its operator and the value it compares by, a literal where the line quotes it. */
 function comparisonOf(written: string): TExpr {
-	const parts = comparisonParts(written);
-	if (parts === undefined) throw new Error(`${JSON.stringify(written)} isn't a comparison. State ${Object.keys(WHOSE_OPERATOR).join(", ")}, then the value.`);
-	const quoted = QUOTED.exec(parts.value)?.[1];
-	const value: TExpr = quoted === undefined ? { kind: EXPR.term, text: parts.value } : { kind: EXPR.literal, text: quoted };
-	return { kind: EXPR.comparison, operator: WHOSE_OPERATOR[parts.phrase], value };
+	const compared = whoseComparison(written);
+	if (compared === undefined) throw new Error(notComparison(written));
+	return compared;
 }
+
+/** What a resolved line or a call states of its step: the predicate its step proves, the value of each placeholder, the options it
+ *  states, and the comparison its step's pattern states, where it states one. */
+export type TStated = { functor: string; values: Readonly<Record<string, TStepValue>> | undefined; options: readonly string[]; compares: TStepComparison | undefined };
 
 /** The expression of a value a part of domain `part` takes. */
 function exprOf(value: TStepValue, part: string, domains: TDomains, parse: TParseLine): TExpr {
@@ -90,14 +117,17 @@ function exprOf(value: TStepValue, part: string, domains: TDomains, parse: TPars
 }
 
 /** The statement of a resolved line or of a call a transport built, named by the predicate its step proves, with each argument in
- *  its pattern's order. `parse` parses each nested line. */
-export function astOfValues(functor: string, values: Readonly<Record<string, TStepValue>> | undefined, pattern: string, domains: TDomains, parse: TParseLine): TStatementAst {
+ *  its pattern's order and the options the line states. The placeholder the step's pattern compares holds a comparison by the
+ *  pattern's operator. `parse` parses each nested line. */
+export function astOfValues({ functor, values, options, compares }: TStated, pattern: string, domains: TDomains, parse: TParseLine): TStatementAst {
 	return {
 		functor,
+		options: [...options],
 		args: phraseParts(pattern).map(({ name, domain }) => {
 			const value = values?.[name];
 			if (value === undefined) throw new Error(`A line of the pattern \`${pattern}\` doesn't state {${name}}. State a value for {${name}} in the line.`);
-			return { name, expr: exprOf(value, domain, domains, parse) };
+			const expr = exprOf(value, domain, domains, parse);
+			return { name, expr: compares?.part === name ? { kind: EXPR.comparison, operator: compares.operator, value: expr } : expr };
 		}),
 	};
 }
@@ -110,12 +140,14 @@ function whosePhrase(operator: TComparisonOperator): TFieldComparisonPhrase {
 }
 
 /** The text an expression renders as for a part of `domain`: a literal of a domain that isn't written as it stands is quoted, a
- *  nested statement renders as its line, and every other term is stated as it is. */
+ *  nested statement renders as its line, a comparison renders through `whose`'s phrase for a field's comparison and as its value
+ *  where the step's pattern states the operator, and every other term is stated as it is. */
 function exprLine(expr: TExpr, domain: string | undefined, patternOf: TPatternOf, domains: TDomains): string {
 	if (expr.kind === EXPR.literal) return domain !== undefined && domains[domain]?.written === true ? expr.text : literalTerm(expr.text, domain);
 	if (expr.kind === EXPR.term) return expr.text;
 	if (expr.kind === EXPR.statement) return astToLine(expr.statement, patternOf, domains);
 	if (expr.kind === EXPR.statements) return expr.statements.map((one) => astToLine(one, patternOf, domains)).join(STATEMENT_SEPARATOR);
+	if (domain !== DOMAIN_FIELD_COMPARISON) return exprLine(expr.value, domain, patternOf, domains);
 	return `${whosePhrase(expr.operator)} ${exprLine(expr.value, undefined, patternOf, domains)}`;
 }
 
@@ -123,11 +155,11 @@ function exprLine(expr: TExpr, domain: string | undefined, patternOf: TPatternOf
 export function astToLine(ast: TStatementAst, patternOf: TPatternOf, domains: TDomains): string {
 	const pattern = patternOf(ast.functor);
 	const parts = new Map(phraseParts(pattern).map(({ name, domain }) => [name, domain]));
-	return renderStepLine(pattern, Object.fromEntries(ast.args.map(({ name, expr }) => [name, exprLine(expr, parts.get(name), patternOf, domains)])));
+	return renderStepLine(pattern, Object.fromEntries(ast.args.map(({ name, expr }) => [name, exprLine(expr, parts.get(name), patternOf, domains)])), ast.options);
 }
 
 /** Whether two expressions are the same. */
-function sameExpr(a: TExpr, b: TExpr): boolean {
+export function sameExpr(a: TExpr, b: TExpr): boolean {
 	if (a.kind === EXPR.literal || a.kind === EXPR.term) return a.kind === b.kind && a.text === b.text;
 	if (a.kind === EXPR.statement) return b.kind === EXPR.statement && sameStatement(a.statement, b.statement);
 	if (a.kind === EXPR.statements)
@@ -135,9 +167,9 @@ function sameExpr(a: TExpr, b: TExpr): boolean {
 	return b.kind === EXPR.comparison && a.operator === b.operator && sameExpr(a.value, b.value);
 }
 
-/** Whether two statements are the same: one functor, and the same expression for each argument in order. */
+/** Whether two statements are the same: one functor, the same options, and the same expression for each argument in order. */
 export function sameStatement(a: TStatementAst, b: TStatementAst): boolean {
-	return (
-		a.functor === b.functor && a.args.length === b.args.length && a.args.every(({ name, expr }, at) => name === itemAt(b.args, at).name && sameExpr(expr, itemAt(b.args, at).expr))
-	);
+	const sameOptions = a.options.length === b.options.length && a.options.every((option, at) => option === b.options[at]);
+	const sameArgs = a.args.length === b.args.length && a.args.every(({ name, expr }, at) => name === itemAt(b.args, at).name && sameExpr(expr, itemAt(b.args, at).expr));
+	return a.functor === b.functor && sameOptions && sameArgs;
 }

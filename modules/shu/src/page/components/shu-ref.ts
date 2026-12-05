@@ -12,7 +12,7 @@ import { edgeRecordType, getPropertyDefinition } from "../controllers/catalog-co
 import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
-import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
+import { sourceLinkSaid, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { ICON_STEP_COMPLETED } from "@haibun/core/lib/domains/protocol.js";
 import { refLabel, renderRef, stepPathRef, type TRef } from "../derivations/markdown.js";
 import { whyOfPathTpl } from "./why.js";
@@ -54,7 +54,7 @@ export const originLink = (origin: string, testId?: string): TemplateResult =>
 
 /** A declaration's source, named by its package, path and line. */
 export const sourceRef = (source: TSourceLink, testId?: string): TemplateResult =>
-	html`<a href=${source.href} target="_blank" rel="noopener" data-testid=${testId ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${source.package}:${source.path}#L${source.line}</a>`;
+	html`<a href=${source.href} target="_blank" rel="noopener" data-testid=${testId ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${sourceLinkSaid(source)}</a>`;
 
 /** A domain, by its key, as a link to its view: the view of the type it persists as, or of the domain itself. */
 export const domainRef = (key: TDomainKey, testId?: string): TemplateResult =>

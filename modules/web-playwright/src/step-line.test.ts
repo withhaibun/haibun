@@ -57,7 +57,7 @@ const rendered = (steppers as AStepper[]).flatMap((stepper) =>
 		.filter(([, step]) => typeof step.gwta === "string")
 		.map(([stepName, step]) => {
 			const terms = Object.fromEntries(paramsOf(step.gwta as string).map(([name, domain]) => [name, termFor(name, domain)]));
-			return { stepperName: stepper.constructor.name, stepName, terms, line: renderStepLine(step.gwta as string, terms) };
+			return { stepperName: stepper.constructor.name, stepName, terms, line: renderStepLine(step.gwta as string, terms, []) };
 		}),
 );
 

@@ -118,6 +118,14 @@ describe("a unit written in a step with a contract", () => {
 		await expect(inStepAt("0.1", notes, () => inStepAt("0.1.1", DELEGATES, () => store.merge({ "@type": NOTE, id: "n-5", says: "outside" })))).rejects.toThrow(DELEGATE);
 	});
 
+	it("doesn't list a record whose declaration records what actuality did among the step's written records", async () => {
+		await inStepAt("0.1", DELEGATES, async () => {
+			await store.merge({ "@type": STEP_RECORD, id: "0.1", status: "running" });
+			await store.merge({ "@type": CAPABILITY, id: "cap-4", controller: "did:c" });
+		});
+		expect(DELEGATES.written, "an assumed step's claims reason over the types of its written records alone").toEqual([{ label: CAPABILITY, id: "cap-4" }]);
+	});
+
 	it("doesn't check a write outside any step, a write in a step that doesn't declare its changes, or a record or an edge whose declaration records what actuality did", async () => {
 		await store.merge({ "@type": NOTE, id: "n-6", says: "outside a step" });
 		await inStepAt("0.1", undefined, () => store.merge({ "@type": NOTE, id: "n-7", says: "a step on the contracts baseline" }));

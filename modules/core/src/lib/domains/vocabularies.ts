@@ -41,7 +41,7 @@ export const NAMESPACE = {
 const termsIn = <T extends string>(prefix: keyof typeof NAMESPACE, names: readonly T[]): Readonly<Record<T, string>> =>
 	Object.fromEntries(names.map((name) => [name, `${NAMESPACE[prefix]}${name}`])) as Record<T, string>;
 
-export const RDF = /* @__PURE__ */ termsIn("rdf", ["type", "Property", "subject", "predicate", "object", "first", "rest", "nil", "JSON"]);
+export const RDF = /* @__PURE__ */ termsIn("rdf", ["type", "Property", "subject", "predicate", "object", "first", "rest", "nil", "JSON", "value"]);
 export const RDFS = /* @__PURE__ */ termsIn("rdfs", ["Class", "subClassOf", "subPropertyOf", "domain", "range", "comment"]);
 export const OWL = /* @__PURE__ */ termsIn("owl", [
 	"Class",
@@ -76,6 +76,19 @@ export const REASON = /* @__PURE__ */ termsIn("r", ["Proof", "Inference", "Extra
 export const SEC = /* @__PURE__ */ termsIn("sec", ["allowedAction", "invocationTarget", "controller", "expires", "parentCapability"]);
 /** ODRL 2.2's terms a capability's meaning reads. */
 export const ODRL = /* @__PURE__ */ termsIn("odrl", ["action", "target", "assignee", "assigner", "constraint", "leftOperand", "operator", "rightOperand", "lt", "dateTime"]);
+/** EARL 1.0's classes and properties a proof's N3 export states. An outcome's IRI is its name in EARL's namespace. */
+export const EARL = /* @__PURE__ */ termsIn("earl", ["Assertion", "TestResult", "TestCase", "test", "result", "outcome"]);
+
+/** The namespace of the individuals a proof's N3 export names: each part's assertion and result by its position, and each node's
+ *  statement by its node. */
+export const PROOF_NAMESPACE = "urn:haibun:proof#";
+/** The namespace of the predicate a statement's functor names: the registry's predicate of the step or the waypoint that proves it. */
+export const PREDICATE_NAMESPACE = "urn:haibun:predicate:";
+/** The namespace of the operator of a comparison a statement states, by the operator's name. */
+export const COMPARISON_NAMESPACE = "urn:haibun:comparison:";
+/** The terms of a proof's N3 export that EARL doesn't name: a part's binding, the node whose variable or arguments it binds, and an
+ *  argument's name. */
+export const PROOF_TERMS = { binding: `${PROOF_NAMESPACE}binding`, node: `${PROOF_NAMESPACE}node`, argument: `${PROOF_NAMESPACE}argument` } as const;
 
 /** The compact IRIs served JSON-LD names, `prefix:name`, each a const of its own, so a bundle holds only those its code reads,
  *  each once. */

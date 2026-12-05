@@ -8,7 +8,7 @@ import path from "node:path";
 import { SourceMap } from "node:module";
 import { fileURLToPath } from "node:url";
 import { moduleDirsOf, moduleRootOf } from "./dependency-state.js";
-import type { TDeclaredSource } from "../domains/source-link.js";
+import type { TDeclaredLine, TDeclaredSource } from "../domains/source-link.js";
 import type { TCallSite } from "../domains/declared-at.js";
 import { packageNameOf } from "./workspace-lib.js";
 
@@ -93,11 +93,27 @@ function stepLineIn(file: string, classNames: readonly string[], stepName: strin
 	return keyAt + 1;
 }
 
+/** Returns a declaration at `lineNumber` of the source `file` that the package `pkg` holds, with the file's path from its repository's top. */
+const declaredIn = (file: string, lineNumber: number, pkg: string): TDeclaredSource => ({
+	path: file,
+	lineNumber,
+	package: pkg,
+	fromRepository: path.relative(checkoutTopOf(path.dirname(file)), file),
+});
+
 /** Returns a declaration at `lineNumber` of the source `file`, with the package that holds the file and its path from its repository's top. */
 function declaredSource(file: string, lineNumber: number): TDeclaredSource {
 	const pkg = packageNameOf(file);
 	if (pkg === undefined) throw new Error(`${file} isn't inside a named package, so its source link can't name one. Name the package in its package.json.`);
-	return { path: file, lineNumber, package: pkg, fromRepository: path.relative(checkoutTopOf(path.dirname(file)), file) };
+	return declaredIn(file, lineNumber, pkg);
+}
+
+/** Returns the declaration a line of a source file states, its path resolved from the working directory as a feature's base states
+ *  it, or undefined where a package doesn't hold the file, as for a feature that a caller sends as text. */
+export function lineLocation({ path: at, lineNumber }: TDeclaredLine): TDeclaredSource | undefined {
+	const file = path.resolve(at);
+	const pkg = packageNameOf(file);
+	return pkg === undefined ? undefined : declaredIn(file, lineNumber, pkg);
 }
 
 /** Returns where a stepper of the classes `classNames`, its own first, declares the step `stepName`, in the module that declared its steps. */

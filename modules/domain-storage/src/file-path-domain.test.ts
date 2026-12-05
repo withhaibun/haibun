@@ -56,7 +56,7 @@ describe("the FilePath domain's readable properties", () => {
 	it("checks is, contains and exists at the file, counting its bytes without carrying them", async () => {
 		const world = await worldWithStorage("hello α");
 		const evaluate = property(filePathProperties(world), "text").evaluate as NonNullable<TSourceProperty["evaluate"]>;
-		expect(await evaluate("a.md", "is", "hello α", world)).toEqual({ matches: true, byteLength: 8 });
+		expect(await evaluate("a.md", "eq", "hello α", world)).toEqual({ matches: true, byteLength: 8 });
 		expect(await evaluate("a.md", "contains", "llo", world)).toMatchObject({ matches: true });
 		expect(await evaluate("a.md", "exists", undefined, world)).toMatchObject({ matches: true });
 	});

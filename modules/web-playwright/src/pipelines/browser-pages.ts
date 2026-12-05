@@ -60,7 +60,7 @@ export function browserPages(session: BrowserSession, world: TWorld): TBrowserPa
 							(element, stated) => {
 								const text = element.textContent === null ? "" : element.textContent;
 								const holds =
-									stated.operator === "is"
+									stated.operator === "eq"
 										? text === stated.expected
 										: stated.operator === "contains"
 											? text.includes(stated.expected)

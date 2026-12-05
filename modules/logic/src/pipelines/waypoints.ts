@@ -15,7 +15,7 @@ import type { TArgsBinding, TBinding, TCloseRequest } from "../domains/logic.js"
 import { RULE_SET, REASONER_NAMESPACE, type TReasonerValue } from "../domains/reasoning.js";
 import { derive } from "./reason.js";
 import { listItems, quadsOf, termIn } from "../derivations/n3.js";
-import { list } from "../derivations/terms.js";
+import { partTerm } from "../derivations/terms.js";
 import type { TReasoner } from "../ports.js";
 
 /** The most waypoint sessions that nest, each in an effect of the one above it, before a proof is refused as unknown. */
@@ -138,7 +138,7 @@ export async function waypointProof(reasoner: TReasoner, host: TWaypointHost, pa
 			const position = positionOf(application, Number(at));
 			const line = lineAt(heads, application.head, Number(at));
 			const verdict = await host.call(position, line.node, application.bindings, { ancestors: [...enclosing.ancestors, ...keysOf(application)], sessions: enclosing.sessions + 1 });
-			parts.push(`part(${list(position.map(String))}, ${application.group}, call(${verdict}))`);
+			parts.push(partTerm(position, application.group, `call(${line.node}, ${verdict})`, application.bindings));
 			return verdict;
 		},
 		[EFFECT_KIND.close]: async ([named, result]) => {
@@ -146,7 +146,7 @@ export async function waypointProof(reasoner: TReasoner, host: TWaypointHost, pa
 			const [verdict, why] = resultOf(result);
 			await host.close(application.path, application.node, verdict, whyOf(application, why));
 			const { above } = application;
-			if (above !== undefined) parts.push(`part(${list(application.path.map(String))}, ${above.group}, node(apply, ${verdict}))`);
+			if (above !== undefined) parts.push(partTerm(application.path, above.group, `node(apply, ${application.node}, ${verdict})`, application.bindings));
 			return verdict;
 		},
 	};

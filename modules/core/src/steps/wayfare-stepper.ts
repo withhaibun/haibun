@@ -3,13 +3,14 @@ import { AStepper, IHasCycles, TFeatureStep, IStepperCycles, CycleWhen, READING,
 import { runSteppers, type TWorld } from "../lib/actuality/domains/world.js";
 import { OK } from "../lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
-import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE, DOMAIN_UNIVERSAL, UNIVERSAL } from "../lib/domains/domains.js";
+import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE } from "../lib/domains/domains.js";
 import { Resolver, featureStepOfLine, findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
 import type { TWaypointEntry } from "../lib/domains/goal-resolution.js";
 import { phraseParts } from "../lib/steps/domains/phrase.js";
-import { waypointPattern } from "../lib/steps/domains/waypoint-pattern.js";
+import { UNIVERSAL_PATTERN, WAYPOINT_LABEL_PATTERN, WAYPOINT_WITH_PROOF_PATTERN, waypointPattern, type TWaypointDeclared } from "../lib/steps/domains/waypoint-pattern.js";
+import { universalDeclared, waypointDeclared } from "../lib/steps/pipelines/statement-asts.js";
 import { refDomainKey } from "../lib/domains/domains.js";
 import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
 import { WAYFARE_STEPPER, WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
@@ -27,11 +28,6 @@ const SAVED_WAYPOINT_SOURCE = "a saved waypoint";
 const SAVED = "saved";
 /** The directory of the backgrounds. A waypoint a background states applies in every feature. */
 const BACKGROUNDS = "backgrounds/";
-/** The line that states a waypoint with its head and its proof. */
-const WAYPOINT_LINE = /^waypoint\s+(.+)$/i;
-const WAYPOINT_PROOF = " with ";
-/** The line that states a universal rule. */
-const UNIVERSAL_LINE = new RegExp(`^for every ${UNIVERSAL.source.slice(1)}`);
 
 /** A wayfare's lines by their index: its `Wayfare:` line, the waypoint lines that state its rules, and its last line. */
 type TWayfareBlock = { start: number; waypoints: number[]; end: number };
@@ -54,7 +50,7 @@ function wayfareBlocks(lines: readonly string[]): TWayfareBlock[] {
 		if (FEATURE_HEADING_LINE.test(line)) {
 			close(at - 1);
 			if (WAYFARE_HEADING_LINE.test(line)) open = { start: at, waypoints: [] };
-		} else if (open !== undefined && WAYPOINT_LINE.test(line)) open.waypoints.push(at);
+		} else if (open !== undefined && waypointDeclared(line) !== undefined) open.waypoints.push(at);
 	}
 	close(lines.length - 1);
 	blocksOfLines.set(lines, blocks);
@@ -160,35 +156,32 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				if (allLines === undefined || lineIndex === undefined) return false;
 				const block = wayfareBlocks(allLines).find(({ start, end }) => start <= lineIndex && lineIndex <= end);
 				if (block === undefined) return false;
-				if (block.waypoints.includes(lineIndex)) this.state(this.ruleOf(line, path, allLines, block.start, lineIndex, actualSourcePath));
+				if (block.waypoints.includes(lineIndex)) this.state(this.ruleOf(this.declaredIn(line), path, allLines, block.start, lineIndex, actualSourcePath));
 				return true;
 			},
 		},
 		waypointWithProof: {
-			gwta: `waypoint {outcome: ${DOMAIN_TITLE}} with {proof:${DOMAIN_STATEMENT}}`,
+			gwta: WAYPOINT_WITH_PROOF_PATTERN,
 			precludes: [`${WAYFARE_STEPPER}.waypointLabel`],
 			description: "States a waypoint's rule, whose head holds where its proof holds. Where a feature reaches the line, its proof is proved.",
 			contract: { changes: [] },
 			reading: READING.waypoint,
 		},
 		waypointLabel: {
-			gwta: `waypoint {outcome: ${DOMAIN_TITLE}}`,
+			gwta: WAYPOINT_LABEL_PATTERN,
 			description: "States a waypoint whose wayfare runs where its line is proved.",
 			contract: { changes: [] },
 			reading: READING.waypoint,
 		},
 		forEvery: {
-			gwta: `for every {universal: ${DOMAIN_UNIVERSAL}}`,
+			gwta: UNIVERSAL_PATTERN,
 			description: "States the rule H ← B, for every {x: D} where B, H: a line that unifies with the head H proves the body B, with x a member of D.",
 			contract: { changes: [] },
 			reading: READING.waypoint,
 			// A universal states the rule of the waypoint line it reads as, its head's variable ranging over the domain.
 			resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, _allLines?: string[], at?: number, actualSourcePath?: string) => {
-				const rule = line.replace(
-					UNIVERSAL_LINE,
-					(_, x: string, domain: string, body: string, head: string) => `waypoint ${head.replaceAll(`{${x}}`, `{${x}: ${domain}}`)} with ${body}`,
-				);
-				if (rule !== line && at !== undefined) this.state(this.ruleOf(rule, path, [], at, at, actualSourcePath, line));
+				const universal = universalDeclared(line);
+				if (universal !== undefined && at !== undefined) this.state(this.ruleOf(universal, path, [], at, at, actualSourcePath, line));
 				return false;
 			},
 		},
@@ -284,16 +277,25 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			throw new Error(`the waypoint "${rule.head}" is stated at ${ruleStatedAt(held)} and at ${ruleStatedAt(rule)}; state each waypoint once`);
 	}
 
-	/** The rule a waypoint line of a wayfare states: its head, its proof, the wayfare's lines before it that don't state a
-	 *  waypoint, and its description, the wayfare's title, or `stating`, the line of a universal rule. A background's rule
-	 *  applies in every feature, and a feature's in that feature. Throws where the wayfare's title is empty. */
-	private ruleOf(line: string, path: string, lines: readonly string[], start: number, at: number, actualSourcePath: string | undefined, stating?: string): TWaypointRule {
-		const stated = WAYPOINT_LINE.exec(line);
-		const declared = stated?.[1];
-		if (declared === undefined) throw new Error(`"${line}" doesn't state a waypoint; state it as waypoint {head} with {proof}`);
-		const proofIndex = declared.lastIndexOf(WAYPOINT_PROOF);
-		const written = proofIndex === -1 ? declared.trim() : declared.slice(0, proofIndex).trim();
-		const proof = proofIndex === -1 ? undefined : declared.slice(proofIndex + WAYPOINT_PROOF.length).trim();
+	/** The head and the proof a waypoint line states. Throws where the line doesn't state a waypoint. */
+	private declaredIn(line: string): TWaypointDeclared {
+		const declared = waypointDeclared(line);
+		if (declared === undefined) throw new Error(`"${line}" doesn't state a waypoint; state it as ${WAYPOINT_WITH_PROOF_PATTERN}`);
+		return declared;
+	}
+
+	/** The rule a waypoint states from its head and its proof: the wayfare's lines before it that don't state a waypoint, and
+	 *  its description, the wayfare's title, or `stating`, the line of a universal rule. A background's rule applies in every
+	 *  feature, and a feature's in that feature. Throws where the wayfare's title is empty. */
+	private ruleOf(
+		{ head: written, proof }: TWaypointDeclared,
+		path: string,
+		lines: readonly string[],
+		start: number,
+		at: number,
+		actualSourcePath: string | undefined,
+		stating?: string,
+	): TWaypointRule {
 		const source = actualSourcePath === undefined ? path : actualSourcePath;
 		const titled = stating === undefined ? WAYFARE_HEADING_LINE.exec(getActionable(itemAt(lines, start)))?.[1]?.trim() : stating;
 		if (titled === undefined || titled === "")
@@ -302,7 +304,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			);
 		const wayfare = lines.slice(start + 1, at).flatMap((raw, offset) => {
 			const statement = getActionable(raw);
-			return statement === "" || WAYPOINT_LINE.test(statement) ? [] : [{ in: statement, source: { lineNumber: start + offset + 2, path: source } }];
+			return statement === "" || waypointDeclared(statement) !== undefined ? [] : [{ in: statement, source: { lineNumber: start + offset + 2, path: source } }];
 		});
 		// A background's rule is the library's whose package holds it, or its file's where a package doesn't hold it.
 		const where = path.includes(BACKGROUNDS) ? { library: packageOf(source) ?? source } : { library: path, scope: path };
@@ -384,7 +386,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		try {
 			for (const feature of scoped.length === 0 ? [resolving] : scoped) {
 				this.feature = feature;
-				refuseWaypointCycles(this.waypointRules(), resolve, world.domains);
+				refuseWaypointCycles(this.waypointRules(), resolve, world);
 			}
 		} finally {
 			this.feature = resolving;

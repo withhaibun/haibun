@@ -8,7 +8,7 @@ import { phraseParts } from "@haibun/core/lib/steps/domains/phrase.js";
 /** Converts a step's pattern to a snippet: its line with each part a numbered tab stop, so `{name}` and `{name: number}` become
  *  `${1:name}`. */
 export const patternToSnippet = (pattern: string): string =>
-	renderStepLine(pattern, Object.fromEntries(phraseParts(pattern).map(({ name }, at) => [name, `\${${at + 1}:${name}}`])));
+	renderStepLine(pattern, Object.fromEntries(phraseParts(pattern).flatMap(({ name, optional }, at) => (optional ? [] : [[name, `\${${at + 1}:${name}}`]]))), []);
 
 /** A phrase as a completion item. The label is the phrase and the insert text is the phrase as a snippet. */
 function completionItem(phrase: string, detail: string, documentation: string): CompletionItem {

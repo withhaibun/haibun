@@ -5,6 +5,7 @@
  * resolver reads as prose. A shell script's prose is its comments and the text it echoes, and a test group's configuration's
  * prose is its descriptions.
  */
+import { waypointDeclared } from "../steps/pipelines/statement-asts.js";
 import { basename, extname } from "node:path";
 import ts from "typescript";
 import { PROSE_FEATURE_HEADING, WAYFARE_HEADING_LINE } from "../domains/feature-headings.js";
@@ -136,9 +137,6 @@ const FEATURE_MARKUP = /^(?:\*\*|\[|#|>|\(|\d+[.)]\s|["“][^"”\s]+(?:\s+[^"�
 /** A step's quoted argument, read as prose where it holds a sentence of four or more words. */
 const QUOTED_ARGUMENT = /"([^"]+)"/g;
 const QUOTED_SENTENCE = /^\S+(?:\s+\S+){3,}.*[.?!]$/;
-const WAYPOINT_LINE = /^waypoint\s+(.+)$/i;
-const WAYPOINT_RESOLVES = /^(.+?)\s+resolves\s+\S+$/i;
-const WAYPOINT_PROOF = " with ";
 const WAYPOINT_PARAMETER = /\{[^}]+\}/;
 const REGEXP_SPECIAL = /[.*+?^${}()|[\]\\]/g;
 
@@ -711,23 +709,13 @@ function featureTextFrom(roots: readonly ts.Node[], declared: ReadonlyMap<string
 	return texts;
 }
 
-/** The outcome a waypoint line declares, without its proof or the domain it resolves. */
-function waypointOutcome(declared: string): string {
-	const resolves = WAYPOINT_RESOLVES.exec(declared)?.[1];
-	if (resolves !== undefined) return resolves.trim();
-	const proof = declared.lastIndexOf(WAYPOINT_PROOF);
-	return (proof === -1 ? declared : declared.slice(0, proof)).trim();
-}
-
 /** A feature line that invokes a wayfare or a waypoint the feature text declares, or the heading of a wayfare whose name a waypoint declares. */
 function invokesDeclared(lines: readonly string[]): (line: string) => boolean {
 	const wayfares = new Set(lines.flatMap((line) => WAYFARE_HEADING_LINE.exec(line)?.[1]?.trim() ?? []));
 	const waypoints = lines.flatMap((line) => {
-		const declared = WAYPOINT_LINE.exec(line)?.[1];
+		const declared = waypointDeclared(line);
 		if (declared === undefined) return [];
-		const parts = waypointOutcome(declared)
-			.split(WAYPOINT_PARAMETER)
-			.map((part) => part.replace(REGEXP_SPECIAL, "\\$&"));
+		const parts = declared.head.split(WAYPOINT_PARAMETER).map((part) => part.replace(REGEXP_SPECIAL, "\\$&"));
 		return [new RegExp(`^${parts.join(".+")}$`)];
 	});
 	const isOutcome = (text: string) => waypoints.some((waypoint) => waypoint.test(text));

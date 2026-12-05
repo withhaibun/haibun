@@ -14,6 +14,7 @@ import { AccessLevelSchema } from "../../domains/resources.js";
 import { VERDICT } from "../../domains/protocol.js";
 import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
+import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
  *  across processes replaces it with the id stored beside those records. */
@@ -41,7 +42,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 14;
+export const RPC_PROTOCOL = 15;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -97,6 +98,9 @@ export type THandshake = z.infer<typeof HandshakeSchema>;
 /** The remedy of a call that doesn't prove a key holding this instance's delegation. */
 export const PROVE_KEY = { do: "prove-key" } as const;
 
+/** The remedy that opens the source of a refused declaration, such as a waypoint whose proof applies itself again. */
+export const OPEN_DECLARATION = "open-declaration";
+
 /** Why a call that doesn't prove a key is refused: the proof the call lacked. The remedy's detail states why the refusal names
  *  only that. */
 export const UNPROVEN_REFUSAL = "the call doesn't prove a key that holds this instance's delegation";
@@ -109,13 +113,15 @@ export const UNPROVEN_REFUSAL = "the call doesn't prove a key that holds this in
  *  names the action a caller lacks, which it requests from a key that delegates it. `prove-key` is the remedy of a call that
  *  doesn't prove a key holding this instance's delegation: the caller presents a key that a holder delegated to, and the
  *  remedy doesn't name an action, so it reads the same whether the step exists. `open` names a reference to open in place of
- *  what was refused, such as the collection of a type whose record actuality doesn't hold. */
+ *  what was refused, such as the collection of a type whose record actuality doesn't hold. `open-declaration` holds the source link
+ *  of a refused declaration, which opens the file and line that state it. */
 export const RemedySchema = z.discriminatedUnion("do", [
 	z.object({ do: z.literal("sign-in"), at: z.url() }),
 	z.object({ do: z.literal("reload"), what: z.enum(["client", "actuality", "authority"]) }),
 	z.object({ do: z.literal("request"), action: z.string().min(1) }),
 	z.object({ do: z.literal(PROVE_KEY.do) }),
 	z.object({ do: z.literal("open"), ref: z.object({ kind: z.string().min(1), target: z.record(z.string(), z.unknown()) }) }),
+	z.object({ do: z.literal(OPEN_DECLARATION), source: SourceLinkSchema }),
 ]);
 export type TRemedy = z.infer<typeof RemedySchema>;
 
@@ -186,6 +192,7 @@ export function remedySaid(remedy: TRemedy): string {
 	if (remedy.do === PROVE_KEY.do)
 		return "sign the call with a key that holds this instance's delegation. A refusal of a call without that proof leaves out whether the step exists and the action it requires";
 	if (remedy.do === "open") return `open the ${remedy.ref.kind} ${JSON.stringify(remedy.ref.target)}`;
+	if (remedy.do === OPEN_DECLARATION) return `open the declaration ${sourceLinkSaid(remedy.source)} at ${remedy.source.href}`;
 	return remedy.what === "client" ? "reload the client" : `read the ${remedy.what} again`;
 }
 

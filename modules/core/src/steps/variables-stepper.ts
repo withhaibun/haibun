@@ -13,6 +13,8 @@ import {
 	PREDICATE,
 	coercionSite,
 	declareSteps,
+	statedOptions,
+	type TStepComparison,
 } from "../lib/steps/domains/stepper.js";
 import { actionOK, actionNotOK, actionOKWithProducts, getStepTerm, errorDetail } from "../lib/domains/util.js";
 import { itemAt } from "../lib/domains/item-at.js";
@@ -42,6 +44,7 @@ import {
 	registeredDomain,
 } from "../lib/domains/domains.js";
 import { DOMAIN_URL_PARTS, ParsedUrlSchema, UrlPartsSchema } from "../lib/domains/url-parts.js";
+import { WHOSE_OPERATOR, type TOrderingOperator } from "../lib/steps/domains/statement-ast.js";
 import { fromJsonText } from "../lib/domains/json-text.js";
 import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
 import { HypermediaContextSchema, hypermediaDomainFromContext, type THypermediaContext } from "../lib/domains/hypermedia.js";
@@ -51,6 +54,10 @@ import { declareDomain } from "../lib/domains/declared-at.js";
 const clearVars = (vars: VariablesStepper) => async () => {
 	await vars.getWorld().shared.clear();
 };
+
+/** The options a line of a `set` step states: `empty` keeps a variable already set, `read-only` refuses a later set, and `ordered`
+ *  orders a set's values by their position. */
+const SET_OPTION = { empty: "empty", readOnly: "read-only", ordered: "ordered" } as const;
 
 const DOMAIN_VARS_SNAPSHOT = "vars-snapshot";
 const DOMAIN_VAR_SNAPSHOT = "var-snapshot";
@@ -67,6 +74,21 @@ const varSummary = (p: Record<string, unknown>) => {
 	const display = secret ? OBSCURED_VALUE : typeof value === "object" ? JSON.stringify(value) : String(value);
 	return `${term} = ${display}`;
 };
+
+/** The placeholder of a comparison step that holds the compared value. */
+const COMPARED_VALUE = "value";
+/** The comparison each comparison step's pattern states, by the operator its statement's comparison holds. A variable's comparison
+ *  steps state the operators `whose` states for the same words. */
+const COMPARES = {
+	is: { part: COMPARED_VALUE, operator: WHOSE_OPERATOR.is },
+	lessThan: { part: COMPARED_VALUE, operator: WHOSE_OPERATOR["is less than"] },
+	moreThan: { part: COMPARED_VALUE, operator: WHOSE_OPERATOR["is more than"] },
+	contains: { part: "text", operator: WHOSE_OPERATOR.matches },
+} as const satisfies Record<string, TStepComparison>;
+
+/** Whether the order a domain's comparator gives of a variable's value and the compared value holds, for each ordering operator a
+ *  variable's comparison states. */
+const ORDER_HOLDS = { lt: (order: number) => order < 0, gt: (order: number) => order > 0 } as const satisfies Partial<Record<TOrderingOperator, (order: number) => boolean>>;
 
 /** A failed comparison's message. The message states a secret's value obscured, on either side. */
 const mismatch = (term: string, held: TStepValue, compared: unknown, comparedWith: TStepValue) =>
@@ -106,20 +128,15 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				"Registers the domain as a set whose values it inherits from the listed superdomains, by the union of their values where they are sets or the union of their schemas otherwise. It refuses where a superdomain isn't registered or the domain already is.",
 			action: ({ domain, superdomains }, featureStep) => this.registerSubdomainFromStatement(domain, superdomains, featureStep),
 		},
-		defineOrderedSet: {
-			contract: { changes: [] },
-			precludes: [`${VariablesStepper.name}.defineValuesSet`, `${VariablesStepper.name}.defineSet`],
-			gwta: `ordered set of {domain: ${DOMAIN_DOMAIN_NAME}} is {values:${DOMAIN_STATEMENT}}`,
-			description:
-				"Registers the domain as an ordered set holding the stated values, so a variable of it orders its members by their position. It refuses where the domain is already registered or the values can't be read from the line.",
-			action: ({ domain, values }, featureStep) => this.registerValuesDomainFromStatement(domain, values, featureStep, { ordered: true, label: "ordered set" }),
-		},
 		defineValuesSet: {
 			contract: { changes: [] },
-			gwta: `set of {domain: ${DOMAIN_DOMAIN_NAME}} is {values:${DOMAIN_STATEMENT}}`,
+			gwta: `(${SET_OPTION.ordered} )?set of {domain: ${DOMAIN_DOMAIN_NAME}} is {values:${DOMAIN_STATEMENT}}`,
 			description:
-				"Registers the domain as a set holding the stated values, so a variable of it takes one of them. It refuses where the domain is already registered or the values can't be read from the line.",
-			action: ({ domain, values }, featureStep) => this.registerValuesDomainFromStatement(domain, values, featureStep, { ordered: false, label: "set" }),
+				"Registers the domain as a set holding the stated values, so a variable of it takes one of them, and for an `ordered set` line orders its members by their position. It refuses where the domain is already registered or the values can't be read from the line.",
+			action: ({ domain, values }, featureStep) => {
+				const ordered = statedOptions(featureStep.action).includes(SET_OPTION.ordered);
+				return this.registerValuesDomainFromStatement(domain, values, featureStep, { ordered, label: ordered ? `${SET_OPTION.ordered} set` : "set" });
+			},
 		},
 		// Declare a persisted hypermedia domain (a domain carrying a hypermedia topology) from a JSON-LD
 		// @context or its prose shorthand. `by` is the direction word (not `from`, which means "from a
@@ -140,35 +157,19 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			description: "Matches the bracketed values of a set declaration and passes.",
 			action: () => OK,
 		},
-		composeAs: {
+		compose: {
 			contract: { changes: [] },
-			gwta: `compose {what: ${DOMAIN_VARIABLE_NAME}} as {domain: ${DOMAIN_DOMAIN_KEY}} with {template: ${DOMAIN_TEMPLATE}}`,
+			gwta: `compose {what: ${DOMAIN_VARIABLE_NAME}}( as {domain: ${DOMAIN_DOMAIN_KEY}})? with {template: ${DOMAIN_TEMPLATE}}`,
 			description:
-				"Sets the variable to the template with each placeholder filled by the value it names, in the stated domain. It refuses where a placeholder doesn't resolve or the domain rejects the value.",
-			precludes: [`${VariablesStepper.name}.compose`],
+				"Sets the variable to the template with each placeholder filled by the value it names, in the stated domain, or as a string where the line doesn't state a domain. It refuses where a placeholder doesn't resolve or the domain rejects the value.",
 			action: async ({ what, domain, template }, featureStep) => {
 				const result = await this.getWorld().shared.interpolate(template, featureStep);
 				if ("error" in result) return actionNotOK(result.error);
-
+				// A composed value without a stated domain is text.
+				const stated = domain === undefined ? DOMAIN_STRING : domain;
 				return trySetVariable(
 					this.getWorld().shared,
-					{ term: what, value: result.value, domain, origin: Origin.var, secret: result.secret },
-					provenanceFromFeatureStep(featureStep),
-				);
-			},
-		},
-		compose: {
-			contract: { changes: [] },
-			gwta: `compose {what: ${DOMAIN_VARIABLE_NAME}} with {template: ${DOMAIN_TEMPLATE}}`,
-			description:
-				"Sets the variable to the template with each placeholder filled by the value it names, as a string. It refuses where a placeholder doesn't resolve or the domain rejects the value.",
-			action: async ({ what, template }, featureStep) => {
-				const result = await this.getWorld().shared.interpolate(template, featureStep);
-				if ("error" in result) return actionNotOK(result.error);
-
-				return trySetVariable(
-					this.getWorld().shared,
-					{ term: what, value: result.value, domain: DOMAIN_STRING, origin: Origin.var, secret: result.secret },
+					{ term: what, value: result.value, domain: stated, origin: Origin.var, secret: result.secret },
 					provenanceFromFeatureStep(featureStep),
 				);
 			},
@@ -250,7 +251,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		set: {
 			contract: { changes: [] },
-			gwta: `set( empty)? {what: ${DOMAIN_VARIABLE_NAME}} to {value: ${DOMAIN_VARIABLE_VALUE}}`,
+			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			description:
 				"Sets the variable to the value, keeping the domain it already holds, and for a `set empty` line passes where the variable is already set. It refuses where the domain rejects the value.",
 			action: async ({ what: term, value }, featureStep) => {
@@ -269,12 +270,12 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		setAs: {
 			contract: { changes: [] },
-			gwta: `set( empty)? {what: ${DOMAIN_VARIABLE_NAME}} as( read-only)? {domain: ${DOMAIN_DOMAIN_KEY}} to {value: ${DOMAIN_VARIABLE_VALUE}}`,
+			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} as( ${SET_OPTION.readOnly})? {domain: ${DOMAIN_DOMAIN_KEY}} to {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			description:
 				"Sets the variable to the value in the stated domain, read-only where the line states it, and for a `set empty` line passes where the variable is already set. It refuses where the domain rejects the value.",
 			precludes: [`${VariablesStepper.name}.set`],
 			action: async ({ what: term, domain, value }, featureStep) => {
-				const readonly = !!featureStep.in.match(/ as read-only /);
+				const readonly = statedOptions(featureStep.action).includes(SET_OPTION.readOnly);
 
 				const skip = await shouldSkipEmpty(featureStep, term, this.getWorld().shared);
 				if (skip) return skip;
@@ -298,7 +299,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		setRandom: {
 			contract: { changes: [] },
 			precludes: [`${VariablesStepper.name}.set`],
-			gwta: `set( empty)? {what: ${DOMAIN_VARIABLE_NAME}} to {length: number} random characters`,
+			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {length: number} random characters`,
 			description: "Sets the variable to a random string of the stated length. It refuses where the length is under 1 or over 100.",
 			action: async ({ what: term, length }, featureStep) => {
 				if (length < 1 || length > 100) {
@@ -323,9 +324,10 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			readsAt: Access.private,
 			contract: { read: true },
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is {value: ${DOMAIN_VARIABLE_VALUE}}`,
+			compares: COMPARES.is,
 			description: "Holds where the variable's value equals the value, comparing them by the variable's domain. It refuses where the variable isn't set or the values differ.",
 			action: async ({ what: term, value }, featureStep) => {
-				const inPlace = await this.inPlace(featureStep, term, "is", String(value.value));
+				const inPlace = await this.inPlace(featureStep, term, COMPARES.is.operator, String(value.value));
 				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the value of ${term} isn't ${JSON.stringify(String(value.value))}, ${readInPlace(inPlace)}`);
 				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.defined }, featureStep, undefined, { secure: true });
 				if (resolved.value === undefined || (resolved.origin !== Origin.var && resolved.origin !== Origin.env)) {
@@ -343,17 +345,19 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			readsAt: Access.private,
 			contract: { read: true },
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is less than {value: ${DOMAIN_VARIABLE_VALUE}}`,
+			compares: COMPARES.lessThan,
 			precludes: ["VariablesStepper.is"],
 			description: "Holds where the order of the variable's domain puts its value before the value, precedes(D, x, v): an ordered set's order, a number's or a date's.",
-			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, "isLessThan", (order) => order < 0),
+			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, COMPARES.lessThan.operator),
 		},
 		isMoreThan: {
 			readsAt: Access.private,
 			contract: { read: true },
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is more than {value: ${DOMAIN_VARIABLE_VALUE}}`,
+			compares: COMPARES.moreThan,
 			precludes: ["VariablesStepper.is"],
 			description: "Holds where the order of the variable's domain puts the value before its value, precedes(D, v, x): an ordered set's order, a number's or a date's.",
-			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, "isMoreThan", (order) => order > 0),
+			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, COMPARES.moreThan.operator),
 		},
 		exists: {
 			readsAt: Access.private,
@@ -376,10 +380,11 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			readsAt: Access.private,
 			contract: { read: true },
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} contains {text: ${DOMAIN_TEXT}}`,
+			compares: COMPARES.contains,
 			description:
 				"Holds where the variable's text holds the text. Where the variable names a value too large to carry, such as a file path, its domain's reader supplies the text from the source. It refuses where the variable isn't set or its text doesn't hold the text.",
 			action: async ({ what: term, text }, featureStep) => {
-				const inPlace = await this.inPlace(featureStep, term, "contains", text);
+				const inPlace = await this.inPlace(featureStep, term, COMPARES.contains.operator, text);
 				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the value of ${term} doesn't hold "${text}", ${readInPlace(inPlace)}`);
 				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.defined }, featureStep, undefined, { secure: true });
 				if (resolved.value === undefined || (resolved.origin !== Origin.var && resolved.origin !== Origin.env)) return actionNotOK(await this.getWorld().shared.unsetReason(term));
@@ -468,7 +473,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 
 	/** Holds where `holds` reads the order of the variable's domain between its value and the value: below zero where the order
 	 *  puts the variable's value first. Refuses a variable whose domain doesn't order its values. */
-	private async ordered(featureStep: TFeatureStep, term: string, value: TStepValue, operator: TPropertyOperator, holds: (order: number) => boolean): Promise<TActionResult> {
+	private async ordered(featureStep: TFeatureStep, term: string, value: TStepValue, operator: keyof typeof ORDER_HOLDS): Promise<TActionResult> {
 		const inPlace = await this.inPlace(featureStep, term, operator, String(value.value));
 		if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the order of ${term} and ${JSON.stringify(String(value.value))} differs, ${readInPlace(inPlace)}`);
 		const stored = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep, this.steppers, { secure: true });
@@ -479,7 +484,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			return actionNotOK(`the domain ${domainKey} of ${term} doesn't order its values; compare a variable of an ordered set, a number or a date`);
 		const left = domain.coerce({ ...stored, domain: domainKey }, coercionSite(featureStep, this.steppers));
 		const right = domain.coerce({ term: `${term}__comparison`, value: String(value.value), domain: domainKey, origin: Origin.quoted }, coercionSite(featureStep, this.steppers));
-		return holds(domain.comparator(left, right)) ? OK : actionNotOK(mismatch(term, { ...stored, value: left }, right, value));
+		return ORDER_HOLDS[operator](domain.comparator(left, right)) ? OK : actionNotOK(mismatch(term, { ...stored, value: left }, right, value));
 	}
 
 	/** Checks a comparison of a variable's source property in place, where the property's domain declares an evaluator for
@@ -688,9 +693,9 @@ const parseBracketedValues = (raw: string) => {
 
 // ======== Helpers ========
 
-// Returns OK if "set empty" and variable exists
+/** Returns OK where the line states `set empty` and the variable is already set. */
 async function shouldSkipEmpty(featureStep: TFeatureStep, term: string, shared: FeatureVariables): Promise<typeof OK | undefined> {
-	if (!featureStep.in.includes("set empty ")) return undefined;
+	if (!statedOptions(featureStep.action).includes(SET_OPTION.empty)) return undefined;
 	const resolved = await shared.resolveVariable({ term, origin: Origin.var }, featureStep, undefined, { secure: true });
 	return resolved.value !== undefined ? OK : undefined;
 }
