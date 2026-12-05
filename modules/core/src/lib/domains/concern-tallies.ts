@@ -91,7 +91,7 @@ export function assertTallies(concern: THypermediaConcern, persisted: Readonly<R
 }
 
 /** Throws where a tally's act link doesn't take the value the tally sends, or its undo link doesn't take the caller's own record. An
- *  act sends `actValue`, or the group's value where the tally groups. A waypoint's call takes a value where its head leaves an input
+ *  act sends `actValue`, or the group's value where the tally groups. A waypoint's call takes a value where its outcome leaves an input
  *  open; another call's step takes the value in its open input, so a tally that names it states the value. */
 function assertTallyInputs(where: string, concern: Pick<THypermediaConcern, "links">, tally: TIncomingTally): void {
 	const act = tally.actLink === undefined ? undefined : concern.links[tally.actLink];

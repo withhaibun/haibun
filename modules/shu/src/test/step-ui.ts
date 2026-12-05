@@ -34,19 +34,38 @@ function flattenTestIds(ids: Record<string, unknown>): string[] {
 
 /** Waits until `statement` holds, within `container` where one is named, for as long as a page takes to settle. */
 const settles = (statement: string, container?: string): string => `until ${container === undefined ? "" : `in ${container}, `}${statement} within ${SETTLES_WITHIN}`;
+/** The statements the waits below prove, each of which reads the page at once. A waypoint's proof states them, so a negation of
+ *  the waypoint reads the page without waiting. */
+export const readAtOnce = {
+	/** Holds where the element `target` names holds `expected`, a quoted text or a variable, among its words. */
+	holdsText: (target: string, expected: string): string => `variable ${target}.text contains ${expected}`,
+	/** Holds where the element `target` names reads `expected` whole, a quoted text or a variable. */
+	readsText: (target: string, expected: string): string => `variable ${target}.text is ${expected}`,
+	/** Holds where `target` names at least one element. */
+	present: (target: string): string => `variable ${target}.count is more than "0"`,
+	/** Holds where the element `target` names states `value` for `attribute`. */
+	stateIs: (target: string, attribute: string, value: string): string => `variable ${target}.attribute.${attribute} is "${value}"`,
+	/** Holds where the element `target` names is in `state`, one of web-playwright's `ELEMENT_STATES`, where `holds`, or out of it. */
+	inState: (target: string, state: TElementState, holds: boolean): string => `variable ${target}.${state} is "${holds}"`,
+	/** Holds where the element `target` names is shown, where `holds`, or is hidden or absent. */
+	shown: (target: string, holds: boolean): string => `variable ${target}.visible is "${holds}"`,
+};
+/** Waits until the waypoint whose outcome is `outcome` doesn't hold, for as long as a page takes to settle. A negation reads the
+ *  waypoint's proof alone, so each attempt reads the page at once and doesn't run the waypoint's wayfare. */
+export const untilNotThat = (outcome: string): string => settles(`not that ${outcome}`);
 /** Waits until the element `target` names holds `expected`, a quoted text or a variable, among its words, within `container`
  *  where one is named. */
-export const holdsTextOf = (target: string, expected: string, container?: string): string => settles(`variable ${target}.text contains ${expected}`, container);
+export const holdsTextOf = (target: string, expected: string, container?: string): string => settles(readAtOnce.holdsText(target, expected), container);
 /** Waits until the element `target` names holds `text` among its words, within `container` where one is named. */
 export const holdsText = (target: string, text: string, container?: string): string => holdsTextOf(target, `"${text}"`, container);
 /** Waits until the element `target` names doesn't hold `expected`, a quoted text or a variable, within `container` where one is named. */
-export const lacksTextOf = (target: string, expected: string, container?: string): string => settles(`not that variable ${target}.text contains ${expected}`, container);
+export const lacksTextOf = (target: string, expected: string, container?: string): string => settles(`not that ${readAtOnce.holdsText(target, expected)}`, container);
 /** Waits until the element `target` names doesn't hold `text` among its words, within `container` where one is named. */
 export const lacksText = (target: string, text: string, container?: string): string => lacksTextOf(target, `"${text}"`, container);
 /** Waits until the element `target` names reads `expected` whole, a quoted text or a variable, within `container` where one is named. */
-export const readsTextOf = (target: string, expected: string, container?: string): string => settles(`variable ${target}.text is ${expected}`, container);
+export const readsTextOf = (target: string, expected: string, container?: string): string => settles(readAtOnce.readsText(target, expected), container);
 /** Waits until the element `target` names reads other than `expected`, within `container` where one is named. */
-export const readsOtherThanOf = (target: string, expected: string, container?: string): string => settles(`not that variable ${target}.text is ${expected}`, container);
+export const readsOtherThanOf = (target: string, expected: string, container?: string): string => settles(`not that ${readAtOnce.readsText(target, expected)}`, container);
 /** Waits until the form value of the element `target` names is `expected`, a quoted text or a variable. */
 export const valueIs = (target: string, expected: string): string => settles(`variable ${target}.value is ${expected}`);
 /** Waits until `target` names at least `count` elements. */
@@ -57,18 +76,17 @@ export const carries = (target: string, attribute: string): string => settles(`v
 export const lacks = (target: string, attribute: string): string => settles(`not that variable ${target}.attribute.${attribute} exists`);
 /** Waits until the element `target` names states `value` for `attribute`, within `container` where one is named, as a toggle
  *  states `aria-pressed`. */
-export const stateIs = (target: string, attribute: string, value: string, container?: string): string =>
-	settles(`variable ${target}.attribute.${attribute} is "${value}"`, container);
+export const stateIs = (target: string, attribute: string, value: string, container?: string): string => settles(readAtOnce.stateIs(target, attribute, value), container);
 /** Waits until the element `target` names states a value for `attribute` that matches `glob`, with `*` wildcards. */
 export const attributeMatches = (target: string, attribute: string, glob: string): string => settles(`matches ${target}.attribute.${attribute} with "${glob}"`);
 /** Waits until the element `target` names is in `state`, one of web-playwright's `ELEMENT_STATES`, where `holds`, or out of it. */
-export const inState = (target: string, state: TElementState, holds: boolean): string => settles(`variable ${target}.${state} is "${holds}"`);
+export const inState = (target: string, state: TElementState, holds: boolean): string => settles(readAtOnce.inState(target, state, holds));
 /** Waits until the element `target` names holds the keyboard's focus. */
 export const focusedOn = (target: string): string => inState(target, "focused", true);
 /** Waits until the element `target` names is shown, which a hidden element that is present isn't. */
-export const shown = (target: string): string => settles(`variable ${target}.visible is "true"`);
+export const shown = (target: string): string => settles(readAtOnce.shown(target, true));
 /** Waits until the element `target` names is not shown, being hidden or absent. */
-export const hidden = (target: string): string => settles(`variable ${target}.visible is "false"`);
+export const hidden = (target: string): string => settles(readAtOnce.shown(target, false));
 
 /** Primes the tap action whose test id is `action`: the strip's drawer of tap actions, then the action's control in it, which
  *  closes the drawer. `where` qualifies both presses, such as `where has test id "x", `, or is empty. */

@@ -1,6 +1,6 @@
 /**
- * The language server over fake ports: the diagnostics it sends, the steps it holds for a document, the waypoint heads it
- * completes, the head its hover shows at the line that applies it, the backgrounds a background document's change registers, the workspace status it counts once per document, the tool handler it
+ * The language server over fake ports: the diagnostics it sends, the steps it holds for a document, the waypoint outcomes it
+ * completes, the outcome its hover shows at the line that applies it, the backgrounds a background document's change registers, the workspace status it counts once per document, the tool handler it
  * registers once, and the logger it writes to in place of standard output.
  */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -59,8 +59,8 @@ async function wayfareStepper(): Promise<WayfareStepper> {
 	return stepper;
 }
 
-/** The heads of the waypoints whose rules apply. */
-const heads = (stepper: WayfareStepper) => stepper.steps.apply.rules().map(({ head }) => head);
+/** The outcomes of the waypoints whose rules apply. */
+const outcomes = (stepper: WayfareStepper) => stepper.steps.apply.rules().map(({ outcome }) => outcome);
 
 function serverOver(steppers: AStepper[], options: { open?: TextDocument[]; workspaces?: TWorkspaces; backgrounds?: TFeature[]; log?: TLspLog; world?: TWorld } = {}) {
 	const fake = fakeConnection(options.open);
@@ -136,9 +136,9 @@ describe("the language server's documents", () => {
 		const { server, later, sent } = serverOver([stepper], { open: [other] });
 		const path = "/tmp/backgrounds/test.bg.feature";
 		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: MyWayfare\nwaypoint Foo`));
-		expect(heads(stepper)).toContain("Foo");
+		expect(outcomes(stepper)).toContain("Foo");
 		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: MyWayfare\nwaypoint Bar`));
-		expect(heads(stepper)).toEqual(["Bar"]);
+		expect(outcomes(stepper)).toEqual(["Bar"]);
 		const sentBefore = sent.length;
 		for (const task of later) task();
 		await vi.waitFor(() => expect(sent.slice(sentBefore).map(({ uri }) => uri)).toContain(other.uri));
@@ -146,7 +146,7 @@ describe("the language server's documents", () => {
 });
 
 describe("the language server's completion", () => {
-	it("completes the waypoint heads that the document, its backgrounds and the saved waypoints state, from the rules the resolver reads", async () => {
+	it("completes the waypoint outcomes that the document, its backgrounds and the saved waypoints state, from the rules the resolver reads", async () => {
 		const world = getDefaultWorld();
 		const stepper = new WayfareStepper();
 		const steppers = [stepper, new SampleStepper()];
@@ -169,7 +169,7 @@ describe("the language server's completion", () => {
 });
 
 describe("the language server's hover", () => {
-	it("hovers over a kireji line that applies a waypoint with the waypoint's head", async () => {
+	it("hovers over a kireji line that applies a waypoint with the waypoint's outcome", async () => {
 		const stepper = await wayfareStepper();
 		const path = "/tmp/features/hover.feature.ts";
 		const document = TextDocument.create(`file://${path}`, "typescript", 1, 'const steps: TKirejiStep = ["The table is laid"];');
@@ -180,7 +180,7 @@ describe("the language server's hover", () => {
 		expect(hover?.contents).toMatchObject({ value: expect.stringContaining("`The table is laid`") });
 	});
 
-	it("hovers over a feature's line that applies a waypoint with the waypoint's head, and paints that line as the call", async () => {
+	it("hovers over a feature's line that applies a waypoint with the waypoint's outcome, and paints that line as the call", async () => {
 		const stepper = await wayfareStepper();
 		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint dinner is ready\n\ndinner is ready`);
 		const { server, registered } = serverOver([stepper], { open: [document] });

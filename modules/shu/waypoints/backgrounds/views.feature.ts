@@ -9,16 +9,24 @@ import {
 	holdsTextOf,
 	inState,
 	lacks,
-	lacksText,
-	lacksTextOf,
-	readsOtherThanOf,
+	readAtOnce,
 	readsTextOf,
 	shown,
 	stateIs,
 	tapAction,
 	valueIs,
 } from "@haibun/shu/test/step-ui.js";
-import { CLICK_MODE, roleTarget, TARGET_MATCHING, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
+import {
+	CLICK_MODE,
+	DOMAIN_PAGE_LOCATOR,
+	DOMAIN_PAGE_ROLE,
+	roleTarget,
+	TARGET_MATCHING,
+	TARGET_ORDINAL,
+	targetInPlace,
+	testIdInPlace,
+	type TElementState,
+} from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
@@ -41,9 +49,9 @@ const ROLE = { button: "button", checkbox: "checkbox", option: "option", img: "i
 /** The state of a chip's box that a reader ticks. */
 const CHECKED: TElementState = "checked";
 /** The entry of a graph's reading that states it is the active node, which a role target doesn't filter by its state. */
-const ACTIVE_ENTRY = `[data-testid="${GRAPH.A11Y}"] ol > li > [aria-current="true"]`;
-const toggled = (wayfare: string, id: string, attribute: typeof SHU_ATTR.ARIA_PRESSED | typeof SHU_ATTR.ARIA_EXPANDED, from: boolean, head: string): string[] =>
-	proved(wayfare, [byTestId(id), ...inView(VIEW, stateIs(id, attribute, String(from)), `click ${id}`, stateIs(id, attribute, String(!from)))], head);
+const ACTIVE_ENTRY = `[data-testid='${GRAPH.A11Y}'] ol > li > [aria-current='true']`;
+const toggled = (wayfare: string, id: string, attribute: typeof SHU_ATTR.ARIA_PRESSED | typeof SHU_ATTR.ARIA_EXPANDED, from: boolean, outcome: string): string[] =>
+	proved(wayfare, [byTestId(id), ...inView(VIEW, stateIs(id, attribute, String(from)), `click ${id}`, stateIs(id, attribute, String(!from)))], outcome);
 /** Waits until the toggle whose test id is `id` states `pressed` as `aria-pressed`. */
 const pressedIs = (id: string, pressed: boolean): string => stateIs(id, SHU_ATTR.ARIA_PRESSED, String(pressed));
 /** The waypoints of a settings group, opened and closed by its icon on the graph's head. */
@@ -52,11 +60,11 @@ const settingsGroup = (group: (typeof SETTINGS_GROUP)[keyof typeof SETTINGS_GROU
 	...toggled(`Close the graph's ${group} settings`, GRAPH.SETTINGS[group], SHU_ATTR.ARIA_EXPANDED, true, views.closeGraphSettings(VIEW, group)),
 ];
 
-/** The heads of shu's view waypoints, which a feature states and each waypoint below declares. */
+/** The outcomes of shu's view waypoints, which a feature states and each waypoint below declares. A feature states that an outcome
+ *  doesn't hold as `untilNotThat(<outcome>)`, which reads the waypoint's proof. */
 export const views = {
 	focusWithTab: (view: string) => `element ${view} holds keyboard focus`,
 	showsRowFirst: (view: string, row: string) => `view ${view} shows row ${row} first`,
-	showsLaterRowFirst: (view: string, row: string) => `view ${view} doesn't show row ${row} first`,
 	showsRowContaining: (view: string, text: string) => `view ${view} shows a row containing ${text}`,
 	isAtItsEnd: (view: string) => `view ${view} is scrolled to its end`,
 	scrollToStart: (view: string) => `scroll view ${view} to its start`,
@@ -79,7 +87,6 @@ export const views = {
 	readAnEarlierTurn: () => "read an earlier turn in the chat",
 	chatShowsItsNewestTurn: () => "chat shows its newest turn",
 	graphListsNode: (view: string, id: string) => `graph ${view} lists node ${id}`,
-	graphDoesntListNode: (view: string, id: string) => `graph ${view} doesn't list node ${id}`,
 	graphListsNodes: (view: string, count: string) => `graph ${view} lists ${count} or more nodes`,
 	showGraphReading: (view: string) => `show the reading of graph ${view}`,
 	putAwayGraphReading: (view: string) => `put away the reading of graph ${view}`,
@@ -90,21 +97,17 @@ export const views = {
 	hoverGraphNodeNamed: (view: string, name: string) => `point at the node named ${name} in graph ${view}`,
 	openActiveGraphNode: (view: string) => `open the active node in graph ${view}`,
 	graphNodeIsActive: (view: string, id: string) => `node ${id} of graph ${view} is active`,
-	graphHasNoActiveNode: (view: string) => `graph ${view} doesn't show an active node`,
+	graphShowsActiveNode: (view: string) => `graph ${view} shows an active node`,
 	graphNodeIsDimmed: (view: string, id: string) => `node ${id} of graph ${view} is dimmed`,
-	graphNodeIsLit: (view: string, id: string) => `node ${id} of graph ${view} isn't dimmed`,
 	graphDimsNodes: (view: string) => `graph ${view} dims the nodes outside its focus`,
 	graphNodeReads: (view: string, id: string, label: string) => `node ${id} of graph ${view} reads ${label}`,
-	graphNodeDoesntRead: (view: string, id: string, label: string) => `node ${id} of graph ${view} doesn't read ${label}`,
 	graphShowsGroup: (view: string, title: string) => `graph ${view} shows group ${title}`,
-	graphShowsNoGroup: (view: string) => `graph ${view} doesn't group its nodes`,
+	graphGroupsNodes: (view: string) => `graph ${view} groups its nodes`,
 	graphReadsActor: (view: string, name: string) => `graph ${view} reads actor ${name}`,
 	graphReadsEdge: (view: string, predicate: string) => `graph ${view} reads an edge ${predicate}`,
-	graphDoesntReadEdge: (view: string, predicate: string) => `graph ${view} doesn't read an edge ${predicate}`,
 	graphIsAtRest: (view: string) => `graph ${view} is at rest`,
 	graphPlacesTasks: (view: string, count: string) => `graph ${view} places ${count} tasks on its calendar`,
 	graphFollows: (view: string) => `graph ${view} follows its active node`,
-	graphDoesntFollow: (view: string) => `graph ${view} doesn't follow its active node`,
 	openGraphSettings: (view: string, group: string) => `open the ${group} settings of graph ${view}`,
 	closeGraphSettings: (view: string, group: string) => `close the ${group} settings of graph ${view}`,
 	saveGraphScene: (view: string, name: string) => `save the scene of graph ${view} as ${name}`,
@@ -112,7 +115,6 @@ export const views = {
 	returnGraphToScene: (view: string, name: string) => `return graph ${view} to scene ${name}`,
 	toggleGraphChip: (view: string, name: string) => `toggle chip ${name} of graph ${view}`,
 	graphChipIsTicked: (view: string, name: string) => `chip ${name} of graph ${view} is ticked`,
-	graphChipIsntTicked: (view: string, name: string) => `chip ${name} of graph ${view} isn't ticked`,
 	pointAtGraphChip: (view: string, name: string) => `point at chip ${name} of graph ${view}`,
 	pointAtGraphHead: (view: string) => `point at the head of graph ${view}`,
 	openGraphAxioms: (view: string) => `open the axioms of graph ${view} in a pane of their own`,
@@ -136,15 +138,28 @@ const onTarget = (step: TOnTarget): string => {
 	return `${step} ${TARGET}`;
 };
 
-/** A wayfare `wayfare` that proves `statements` and states the waypoint `head`. */
-const proved = (wayfare: string, statements: readonly string[], head: string): string[] => [wayfareHeading(wayfare), ...statements, `waypoint ${head}`];
+/** A wayfare `wayfare` that proves `statements` and states the waypoint whose outcome is `outcome`, with `proof` where one is stated:
+ *  a statement that reads the outcome's state at once, which a negation of the waypoint reads in place of running the wayfare. */
+const proved = (wayfare: string, statements: readonly string[], outcome: string, proof?: string): string[] => [
+	wayfareHeading(wayfare),
+	...statements,
+	proof === undefined ? `waypoint ${outcome}` : `waypoint ${outcome} with ${proof}`,
+];
+/** A proof that reads `statement` within the view `{view}`. */
+const inViewAtOnce = (statement: string): string => `in ${testIdInPlace(VIEW)}, ${statement}`;
+/** The entry of the node `{id}` in a graph's reading, named in place. */
+const NODE_IN_PLACE = testIdInPlace(graphNodeTestId("{id}"));
+/** The element of test id `id` whose text holds `text`, named in place, where `text` holds a placeholder among other words, which a
+ *  quoted text doesn't fill. */
+const holdingInPlace = (id: string, text: string): string => targetInPlace(DOMAIN_PAGE_LOCATOR, `[data-testid='${id}']:has-text('${text}')`);
 /** The steps that name the element of test id `id` by a variable of that name, which a wayfare's statements then name. */
 const byTestId = (id: string): string => `set ${id} as page-test-id to "${id}"`;
 /** The first entry of a graph's reading whose name holds `{name}`, in the variable `TARGET`. */
 const NODE_BY_NAME = `compose ${TARGET} as page-role with ${roleTarget(ROLE.button, "{name}", { position: TARGET_ORDINAL.first })}`;
 /** The chip of a graph's filter whose box is named `{name}`, the name of what it shows, whatever its count, in the variable
  *  `TARGET`. The name is whole, since one type's name can hold another's. */
-const CHIP_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.checkbox, "{name}", { exactly: true })}`;
+const CHIP = roleTarget(ROLE.checkbox, "{name}", { exactly: true });
+const CHIP_NAMED = `compose ${TARGET} as page-role with ${CHIP}`;
 /** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
 const NODE = "shu graph node";
 const NODE_NAMED = `compose ${NODE} as page-test-id with ${graphNodeTestId("{id}")}`;
@@ -154,15 +169,21 @@ const READING_SHOWN = "data-shown";
 /** The text a wayfare expects, composed where it holds a placeholder among other words, which a quoted text doesn't fill. */
 const EXPECTED = "shu expected text";
 const expecting = (template: string): string => `compose ${EXPECTED} as string with ${template}`;
+/** The start of a node's line in a graph's reading, which reads its chip's label before its state. */
+const NODE_LABEL = "{label} (";
+/** The start of an edge's line in a graph's reading, which reads its predicate before its target. */
+const EDGE_LABEL = "{predicate} → ";
 /** A node's line of the reading names it with its state after its chip's text, as "a@test.com (…, dimmed)". */
 const DIMMED_STATE = `, ${READ_STATE.dimmed})`;
-/** Proves `statements` about the reading of the graph in `{view}`, its test id named by a variable of that name. Its entries' test ids
- *  are unique on the page, so the statements read them directly. */
-const inReading = (wayfare: string, statements: readonly string[], head: string): string[] => proved(wayfare, [byTestId(GRAPH.A11Y), ...statements], head);
+/** Proves `statements` about the reading of the graph in `{view}`, its test id named by a variable of that name, stated as the
+ *  waypoint whose outcome is `outcome`, with `proof` where one is stated. Its entries' test ids are unique on the page, so the
+ *  statements read them directly. */
+const inReading = (wayfare: string, statements: readonly string[], outcome: string, proof?: string): string[] =>
+	proved(wayfare, [byTestId(GRAPH.A11Y), ...statements], outcome, proof);
 /** A wayfare that composes a locator from `selector` and runs `step` on it within `view`, or within the page, stated as the
- *  waypoint `head`. */
-const within = (wayfare: string, view: string, selector: string, step: TOnTarget, head: string): string[] =>
-	proved(wayfare, [`compose ${TARGET} as page-locator with ${selector}`, ...(view === PAGE ? [onTarget(step)] : inView(view, onTarget(step)))], head);
+ *  waypoint whose outcome is `outcome`, with `proof` where one is stated. */
+const within = (wayfare: string, view: string, selector: string, step: TOnTarget, outcome: string, proof?: string): string[] =>
+	proved(wayfare, [`compose ${TARGET} as page-locator with ${selector}`, ...(view === PAGE ? [onTarget(step)] : inView(view, onTarget(step)))], outcome, proof);
 
 /** The column strip, which states its active pane's key, and the first pane whose key holds `{match}`, in `TARGET`, with the label
  *  in its head, which activates the pane where a reader presses it. A pane's test id is `paneTestId` of its key. */
@@ -237,8 +258,12 @@ export const backgrounds: TKirejiExport = {
 		),
 
 		"A view's rail states the first row on screen at its head, which a reader reads as where the view is in the column.",
-		...proved("Read the first row on screen", [byTestId(FIRST_ROW), ...inView(VIEW, readsTextOf(FIRST_ROW, '"{row}"'))], views.showsRowFirst(VIEW, "{row}")),
-		...proved("Read a later first row", [byTestId(FIRST_ROW), ...inView(VIEW, readsOtherThanOf(FIRST_ROW, '"{row}"'))], views.showsLaterRowFirst(VIEW, "{row}")),
+		...proved(
+			"Read the first row on screen",
+			[byTestId(FIRST_ROW), ...inView(VIEW, readsTextOf(FIRST_ROW, '"{row}"'))],
+			views.showsRowFirst(VIEW, "{row}"),
+			inViewAtOnce(readAtOnce.readsText(testIdInPlace(FIRST_ROW), '"{row}"')),
+		),
 
 		"A row a view shows holds text a reader reads.",
 		...within("Read a row's text", "{view}", `:text("{text}")`, "wait for", views.showsRowContaining(VIEW, "{text}")),
@@ -326,8 +351,7 @@ export const backgrounds: TKirejiExport = {
 		...inReading("Read a node's axiom", [NODE_NAMED, holdsText(NODE, "{axiom}")], views.graphNodeCarries(VIEW, "{id}", "{axiom}")),
 
 		"A graph view reads its graph as a document beside the picture: an entry for each node it draws, which names the node as its chip reads, opens it, and states the node active, dimmed or pinned as the picture shows it, the title of each box it draws around a group, and each lifeline a view built on actors draws. The document is busy while what the graph shows still changes.",
-		...inReading("Read a node of a graph", [NODE_NAMED, `wait for ${NODE}`], views.graphListsNode(VIEW, "{id}")),
-		...inReading("Read that a graph doesn't draw a node", [NODE_NAMED, `wait until ${NODE} is gone`], views.graphDoesntListNode(VIEW, "{id}")),
+		...inReading("Read a node of a graph", [NODE_NAMED, `wait for ${NODE}`], views.graphListsNode(VIEW, "{id}"), readAtOnce.present(NODE_IN_PLACE)),
 		...inReading("Read how many nodes a graph draws", [byTestId(GRAPH.NODE_LINE), countsAtLeast(GRAPH.NODE_LINE, "{count}")], views.graphListsNodes(VIEW, "{count}")),
 		...inReading("Show a graph's reading", [...inView(VIEW, `click "${GRAPH.READ}" by test id`), carries(GRAPH.A11Y, READING_SHOWN)], views.showGraphReading(VIEW)),
 		...inReading("Put a graph's reading away", [...inView(VIEW, `click "${GRAPH.READ}" by test id`), lacks(GRAPH.A11Y, READING_SHOWN)], views.putAwayGraphReading(VIEW)),
@@ -338,24 +362,40 @@ export const backgrounds: TKirejiExport = {
 		...inReading("Point at a node by its name", [NODE_BY_NAME, ...inView(VIEW, `hover over ${TARGET}`)], views.hoverGraphNodeNamed(VIEW, "{name}")),
 		...within("Open a graph's active node", "{view}", ACTIVE_ENTRY, CLICK_MODE.accessibility, views.openActiveGraphNode(VIEW)),
 		...inReading("Read a graph's active node", [NODE_NAMED, carries(NODE, SHU_ATTR.ARIA_CURRENT)], views.graphNodeIsActive(VIEW, "{id}")),
-		...within("Read that a graph doesn't show an active node", "{view}", ACTIVE_ENTRY, "wait until gone", views.graphHasNoActiveNode(VIEW)),
-		...inReading("Read a dimmed node", [NODE_NAMED, holdsText(NODE, DIMMED_STATE)], views.graphNodeIsDimmed(VIEW, "{id}")),
-		...inReading("Read a lit node", [NODE_NAMED, `wait for ${NODE}`, lacksText(NODE, DIMMED_STATE)], views.graphNodeIsLit(VIEW, "{id}")),
-		...inReading("Read that a graph dims what is outside its focus", [holdsText(GRAPH.A11Y, DIMMED_STATE)], views.graphDimsNodes(VIEW)),
-		...inReading("Read what a node's chip reads", [NODE_NAMED, expecting("{label} ("), holdsTextOf(NODE, EXPECTED)], views.graphNodeReads(VIEW, "{id}", "{label}")),
+		...within(
+			"Read that a graph shows an active node",
+			"{view}",
+			ACTIVE_ENTRY,
+			"wait for",
+			views.graphShowsActiveNode(VIEW),
+			inViewAtOnce(readAtOnce.shown(targetInPlace(DOMAIN_PAGE_LOCATOR, ACTIVE_ENTRY), true)),
+		),
 		...inReading(
-			"Read that a node's chip reads otherwise",
-			[NODE_NAMED, `wait for ${NODE}`, expecting("{label} ("), lacksTextOf(NODE, EXPECTED)],
-			views.graphNodeDoesntRead(VIEW, "{id}", "{label}"),
+			"Read a dimmed node",
+			[NODE_NAMED, holdsText(NODE, DIMMED_STATE)],
+			views.graphNodeIsDimmed(VIEW, "{id}"),
+			readAtOnce.holdsText(NODE_IN_PLACE, `"${DIMMED_STATE}"`),
+		),
+		...inReading("Read that a graph dims what is outside its focus", [holdsText(GRAPH.A11Y, DIMMED_STATE)], views.graphDimsNodes(VIEW)),
+		...inReading(
+			"Read what a node's chip reads",
+			[NODE_NAMED, expecting(NODE_LABEL), holdsTextOf(NODE, EXPECTED)],
+			views.graphNodeReads(VIEW, "{id}", "{label}"),
+			readAtOnce.present(holdingInPlace(graphNodeTestId("{id}"), NODE_LABEL)),
 		),
 		...inReading("Read a group's box", [byTestId(GRAPH.A11Y_GROUPS), holdsText(GRAPH.A11Y_GROUPS, "{title}")], views.graphShowsGroup(VIEW, "{title}")),
-		...inReading("Read that a graph doesn't group its nodes", [byTestId(GRAPH.A11Y_GROUPS), `wait until ${GRAPH.A11Y_GROUPS} is gone`], views.graphShowsNoGroup(VIEW)),
-		...inReading("Read a lifeline", [byTestId(GRAPH.A11Y_LANES), holdsText(GRAPH.A11Y_LANES, "{name}")], views.graphReadsActor(VIEW, "{name}")),
-		...inReading("Read an edge", [expecting("{predicate} → "), holdsTextOf(GRAPH.A11Y, EXPECTED)], views.graphReadsEdge(VIEW, "{predicate}")),
 		...inReading(
-			"Read that a graph doesn't draw an edge",
-			[`wait for ${GRAPH.A11Y}`, expecting("{predicate} → "), lacksTextOf(GRAPH.A11Y, EXPECTED)],
-			views.graphDoesntReadEdge(VIEW, "{predicate}"),
+			"Read that a graph groups its nodes",
+			[byTestId(GRAPH.A11Y_GROUPS), shown(GRAPH.A11Y_GROUPS)],
+			views.graphGroupsNodes(VIEW),
+			readAtOnce.shown(testIdInPlace(GRAPH.A11Y_GROUPS), true),
+		),
+		...inReading("Read a lifeline", [byTestId(GRAPH.A11Y_LANES), holdsText(GRAPH.A11Y_LANES, "{name}")], views.graphReadsActor(VIEW, "{name}")),
+		...inReading(
+			"Read an edge",
+			[expecting(EDGE_LABEL), holdsTextOf(GRAPH.A11Y, EXPECTED)],
+			views.graphReadsEdge(VIEW, "{predicate}"),
+			readAtOnce.present(holdingInPlace(GRAPH.A11Y, EDGE_LABEL)),
 		),
 		...inReading("Read that a graph is at rest", [stateIs(GRAPH.A11Y, SHU_ATTR.ARIA_BUSY, "false")], views.graphIsAtRest(VIEW)),
 		"A view that gives its axes a meaning names it: the gantt names the calendar span its tasks are placed on and how many it places.",
@@ -366,8 +406,12 @@ export const backgrounds: TKirejiExport = {
 		),
 
 		"A graph's head shows which of its toggles are on and which settings group is open, and a group's icon opens and closes its row of controls.",
-		...proved("Read that a graph follows", [byTestId(GRAPH.FOLLOW), ...inView(VIEW, pressedIs(GRAPH.FOLLOW, true))], views.graphFollows(VIEW)),
-		...proved("Read that a graph doesn't follow", [byTestId(GRAPH.FOLLOW), ...inView(VIEW, pressedIs(GRAPH.FOLLOW, false))], views.graphDoesntFollow(VIEW)),
+		...proved(
+			"Read that a graph follows",
+			[byTestId(GRAPH.FOLLOW), ...inView(VIEW, pressedIs(GRAPH.FOLLOW, true))],
+			views.graphFollows(VIEW),
+			inViewAtOnce(readAtOnce.stateIs(testIdInPlace(GRAPH.FOLLOW), SHU_ATTR.ARIA_PRESSED, String(true))),
+		),
 		...Object.values(SETTINGS_GROUP).flatMap(settingsGroup),
 
 		"A graph's scenes group saves the way the graph is set up under a name, offers each scene saved anywhere, and returns the graph to the one a reader picks. The graph states the scene it was returned to once the return lands.",
@@ -389,8 +433,12 @@ export const backgrounds: TKirejiExport = {
 
 		"A graph's filter shows a chip for each type and predicate it draws, which a press toggles and the pointer previews, lighting what it names and dimming the rest.",
 		...proved("Toggle a chip", [CHIP_NAMED, ...inView(VIEW, `click ${TARGET}`)], views.toggleGraphChip(VIEW, "{name}")),
-		...proved("Read a ticked chip", [CHIP_NAMED, ...inView(VIEW, inState(TARGET, CHECKED, true))], views.graphChipIsTicked(VIEW, "{name}")),
-		...proved("Read an unticked chip", [CHIP_NAMED, ...inView(VIEW, inState(TARGET, CHECKED, false))], views.graphChipIsntTicked(VIEW, "{name}")),
+		...proved(
+			"Read a ticked chip",
+			[CHIP_NAMED, ...inView(VIEW, inState(TARGET, CHECKED, true))],
+			views.graphChipIsTicked(VIEW, "{name}"),
+			inViewAtOnce(readAtOnce.inState(targetInPlace(DOMAIN_PAGE_ROLE, CHIP), CHECKED, true)),
+		),
 		...proved("Point at a chip", [CHIP_NAMED, ...inView(VIEW, `hover over ${TARGET}`)], views.pointAtGraphChip(VIEW, "{name}")),
 		...proved("Point at the head", [byTestId(GRAPH.FIT), ...inView(VIEW, `hover over ${GRAPH.FIT}`)], views.pointAtGraphHead(VIEW)),
 

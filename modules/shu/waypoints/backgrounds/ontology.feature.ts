@@ -3,7 +3,7 @@ import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
 import { CLASS_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 
-/** The heads of shu's waypoints over the ontology, which a feature states and each waypoint below declares. */
+/** The outcomes of shu's waypoints over the ontology, which a feature states and each waypoint below declares. */
 export const ontology = {
 	of: (term: string) => `read the ontology's classes matching ${term}`,
 };

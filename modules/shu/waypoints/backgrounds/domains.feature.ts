@@ -1,7 +1,7 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 
-/** The heads of shu's waypoints over the registered domains, which a feature states and each waypoint below declares. */
+/** The outcomes of shu's waypoints over the registered domains, which a feature states and each waypoint below declares. */
 export const domains = {
 	hold: (key: string) => `the domains hold ${key}`,
 	viewOf: (key: string, component: string) => `domain ${key} is a view drawn by ${component}`,

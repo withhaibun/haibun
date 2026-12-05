@@ -476,7 +476,7 @@ describe("backgrounds", () => {
 		expect(wayfareStep?.path).toBe("test_base/backgrounds/bg.feature");
 
 		const waypointStep = itemAt(result.featureResults, 0).stepResults.find((r) => r.in === "Test Wayfare");
-		expect(waypointStep?.lineNumber, "the record of the head an ensure line states names that line").toBe(3);
+		expect(waypointStep?.lineNumber, "the record of the outcome an ensure line states names that line").toBe(3);
 		expect(waypointStep?.path).toBe("test_base/features/test.feature");
 	});
 });

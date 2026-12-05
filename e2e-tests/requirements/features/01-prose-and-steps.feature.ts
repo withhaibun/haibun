@@ -35,7 +35,7 @@ export const features: TKirejiExport = {
 		'line "set greeting to \\"hello\\"" renders from its term as written',
 
 		scenario({ scenario: "A waypoint whose name starts with an article resolves" }),
-		"Essential. A waypoint's head is matched as written, so an ensured statement matches the name it states. Source: resolver.ts and wayfare-stepper.ts.",
+		"Essential. A waypoint's outcome is matched as written, so an ensured statement matches the name it states. Source: resolver.ts and wayfare-stepper.ts.",
 		wayfareHeading("Lay the table"),
 		'set laid to "yes"',
 		'waypoint The table is laid with variable laid is "yes"',

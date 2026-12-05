@@ -28,7 +28,7 @@ export const actualityDigest = (sources: TDigest): TDigest => ({
 	),
 });
 
-/** A waypoint a level reached: its key, the line that names its head, and the verdict its proof gave. */
+/** A waypoint a level reached: its key, the line that names its outcome, and the verdict its proof gave. */
 export type TReachedWaypoint = { key: string; verdict: string };
 
 /** The digest of the waypoints a level reached: the SHA-256 of each key with its verdict, sorted, so the same verdicts give one digest

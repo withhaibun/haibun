@@ -1,7 +1,7 @@
-# Waypoints' proofs as backward rules. A waypoint's head holds where each line of its proof holds; its wayfare, which makes the
+# Waypoints' proofs as backward rules. A waypoint's outcome holds where each line of its proof holds; its wayfare, which makes the
 # proof hold, and ensure, which runs it, stay haibun's. Each waypoint states its proof as `h:proof`, a list of its lines in
-# order: "call", a step haibun calls, or "apply", a waypoint's head applied beneath it. An application's record opens with the
-# arguments it read and closes with its verdict, a step's call is read through `h:effect`, and an application's key, its head
+# order: "call", a step haibun calls, or "apply", a waypoint's outcome applied beneath it. An application's record opens with the
+# arguments it read and closes with its verdict, a step's call is read through `h:effect`, and an application's key, its outcome
 # with its arguments, joins the ancestors its proof passes down, which bound how deep applications nest. A verdict is a list of its
 # value and why: "none", a reason the engine states, or the position of the line that gave it.
 @prefix h: <urn:haibun:> .
@@ -9,23 +9,23 @@
 @prefix log: <http://www.w3.org/2000/10/swap/log#> .
 @prefix math: <http://www.w3.org/2000/10/swap/math#> .
 
-# A head applied at a position under its parent: its record opens, or the open is refused and the head is unknown.
+# An outcome applied at a position under its parent: its record opens, or the open is refused and the outcome is unknown.
 { (?Parent ?At ?Ancestors) h:applied ?Result } <= { (h:open ?Parent ?At) h:effect ?Opened . (?Opened ?Ancestors) h:opened ?Result } .
 { ("refused" ?Ancestors) h:opened ("unknown" "refused") } <= {} .
-{ ((?App ?Key ?Head) ?Ancestors) h:opened ?Result } <= { (?App ?Key ?Head ?Ancestors) h:verdict ?Result . (h:close ?App ?Result) h:effect ?closed } .
+{ ((?App ?Key ?Outcome) ?Ancestors) h:opened ?Result } <= { (?App ?Key ?Outcome ?Ancestors) h:verdict ?Result . (h:close ?App ?Result) h:effect ?closed } .
 
-# A head applied past the bound of nested applications is unknown. The rules' load refuses a waypoint that applies itself again.
+# An outcome applied past the bound of nested applications is unknown. The rules' load refuses a waypoint that applies itself again.
 { (?Key ?Ancestors) h:bound ("unknown" "depth") } <= { ?Ancestors list:length ?Depth . h:session h:maxDepth ?Max . ?Depth math:notLessThan ?Max } .
 
-# An application's verdict is its check, open world: a head whose proof is refuted is unknown, since a proof that doesn't hold
-# doesn't make its head false. Its check is its proof alone, as a line run alone reads it.
-{ (?App ?Key ?Head ?Ancestors) h:verdict ?Result } <= { (?App ?Key ?Head ?Ancestors) h:checked ?Checked . ?Checked h:open ?Result } .
+# An application's verdict is its check, open world: an outcome whose proof is refuted is unknown, since a proof that doesn't hold
+# doesn't make its outcome false. Its check is its proof alone, as a line run alone reads it.
+{ (?App ?Key ?Outcome ?Ancestors) h:verdict ?Result } <= { (?App ?Key ?Outcome ?Ancestors) h:checked ?Checked . ?Checked h:open ?Result } .
 { ?Checked h:open ("unknown" ?Why) } <= { ?Checked list:firstRest ("refuted" (?Why)) } .
 { ?Checked h:open ?Checked } <= { ?Checked list:first ?Value . ?Value log:notEqualTo "refuted" } .
-{ (?App ?Key ?Head ?Ancestors) h:checked ?Result } <= { (?Key ?Ancestors) h:bound ?Result } .
-{ (?App ?Key ?Head ?Ancestors) h:checked ?Result } <= {
-    (h:found { (?Key ?Ancestors) h:bound ?any } ()) log:collectAllIn ?within . (?App ?Key ?Head ?Ancestors) h:proved ?Result } .
-{ (?App ?Key ?Head ?Ancestors) h:proved ?Result } <= { ?Head h:proof ?Lines . ((?Key) ?Ancestors) list:append ?Below . (?App ?Lines ?Below) h:lines ?Result } .
+{ (?App ?Key ?Outcome ?Ancestors) h:checked ?Result } <= { (?Key ?Ancestors) h:bound ?Result } .
+{ (?App ?Key ?Outcome ?Ancestors) h:checked ?Result } <= {
+    (h:found { (?Key ?Ancestors) h:bound ?any } ()) log:collectAllIn ?within . (?App ?Key ?Outcome ?Ancestors) h:proved ?Result } .
+{ (?App ?Key ?Outcome ?Ancestors) h:proved ?Result } <= { ?Outcome h:proof ?Lines . ((?Key) ?Ancestors) list:append ?Below . (?App ?Lines ?Below) h:lines ?Result } .
 { (?App () ?Ancestors) h:lines ("refuted" "no_proof") } <= {} .
 { (?App ?Lines ?Ancestors) h:lines ?Result } <= { ?Lines list:firstRest (?Line ?Rest) . (?App ?Lines 1 ?Ancestors) h:conj ?Result } .
 
@@ -37,6 +37,6 @@
 { ("proved" ?First ?App ?Rest ?At ?Ancestors) h:rest ?Result } <= { (?At 1) math:sum ?Next . (?App ?Rest ?Next ?Ancestors) h:conj ?Result } .
 { (?Value ?First ?App ?Rest ?At ?Ancestors) h:rest ?First } <= { ?Value log:notEqualTo "proved" } .
 
-# A line is a step haibun calls, or a head applied beneath this application.
+# A line is a step haibun calls, or an outcome applied beneath this application.
 { (?App "call" ?At ?Ancestors) h:line (?Value ?At) } <= { (h:call ?App ?At) h:effect ?Value } .
 { (?App "apply" ?At ?Ancestors) h:line (?Value ?At) } <= { (?App ?At ?Ancestors) h:applied ?Applied . ?Applied list:first ?Value } .

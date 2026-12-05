@@ -1,6 +1,6 @@
 /**
  * The value of a statement's domain: a statement's line, or a waypoint call's statement with the line the statement renders as. A
- * caller over a transport states a waypoint call as its head and its values, and the instance builds the call's statement, which
+ * caller over a transport states a waypoint call as its outcome and its values, and the instance builds the call's statement, which
  * dispatch reads, so the call's values don't pass through a parse of its line.
  */
 import * as z from "zod";

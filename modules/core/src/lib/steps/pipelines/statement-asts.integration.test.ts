@@ -1,7 +1,7 @@
 /**
  * A line parses to its statement through the step it resolves to and renders back as written, each line it nests parses the same
  * way, a line keeps the options it states, a variable's comparison parses to its operator and value, a list of statements parses each of them, `whose`'s comparison parses to its operator and the value it compares by, a line
- * that applies a waypoint is named by the waypoint's head, and a call a transport carries parses to the statement of the line it
+ * that applies a waypoint is named by the waypoint's outcome, and a call a transport carries parses to the statement of the line it
  * states.
  */
 import { describe, expect, it } from "vitest";
@@ -77,7 +77,7 @@ describe("a line's statement", () => {
 		expect(lineOfAst(world, steppers, parse('variable laid is less than "3"'))).toBe('variable laid is less than "3"');
 	});
 
-	it("names a line that applies a waypoint by the waypoint's head, nested in ensure", async () => {
+	it("names a line that applies a waypoint by the waypoint's outcome, nested in ensure", async () => {
 		const { parse } = await parsing();
 		expect(parse(TABLE).functor).toBe(TABLE);
 		expect(parse(`ensure ${TABLE}`).args[0]?.expr).toEqual({ kind: EXPR.statement, statement: { functor: TABLE, args: [], options: [] } });

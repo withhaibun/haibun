@@ -13,10 +13,10 @@ import type { TWorld } from "@haibun/core/lib/world.js";
 /** Resolves a line of a proof, from the path of the feature that states it where it states one. */
 type TResolveLine = (statement: string, path?: string) => readonly TParsedStep[];
 
-/** Each line of `steps` that runs a step that isn't a read: a step that declares `read: true` reads, a waypoint's head reads where
- *  its own proof reads, since a proof proves a head it names and doesn't run its wayfare, a line that doesn't resolve isn't judged,
- *  and a combinator reads where the steps each of its statements parsed to read. A head already followed reads, so a proof that
- *  names a head above it ends. A line of a rule's proof is resolved by `resolve`. */
+/** Each line of `steps` that runs a step that isn't a read: a step that declares `read: true` reads, a waypoint's outcome reads where
+ *  its own proof reads, since a proof proves an outcome it names and doesn't run its wayfare, a line that doesn't resolve isn't judged,
+ *  and a combinator reads where the steps each of its statements parsed to read. An outcome already followed reads, so a proof that
+ *  names an outcome above it ends. A line of a rule's proof is resolved by `resolve`. */
 export function unreadLines(steps: readonly TParsedStep[], resolve: TResolveLine, followed: ReadonlySet<string>): string[] {
 	return steps.flatMap((step) => {
 		const { step: declared, stepperName } = step.action;
@@ -24,12 +24,12 @@ export function unreadLines(steps: readonly TParsedStep[], resolve: TResolveLine
 		if (isRead(declared) || stepperName === UNRESOLVED_STEP.stepperName) return [];
 		const { rule } = declared;
 		if (rule !== undefined)
-			return followed.has(rule.head)
+			return followed.has(rule.outcome)
 				? []
 				: unreadLines(
 						rule.proof.flatMap((line) => resolve(line.in, line.source.path)),
 						resolve,
-						new Set([...followed, rule.head]),
+						new Set([...followed, rule.outcome]),
 					);
 		const statements = [...step.statements.values()].flat();
 		if (declared.reading === undefined || statements.length === 0) return [step.in];
@@ -40,14 +40,14 @@ export function unreadLines(steps: readonly TParsedStep[], resolve: TResolveLine
 /** The `impure-proof` finding of each line that isn't a read in the proof of a waypoint `providers` offer. */
 export function impureProofs(providers: readonly ProvidesWaypoints[], steppers: AStepper[], world: TWorld): TLintFinding[] {
 	return providers.flatMap((provider) =>
-		provider.waypointRules().flatMap(({ head, proof }) => {
+		provider.waypointRules().flatMap(({ outcome, proof }) => {
 			const resolve = (statement: string, path?: string) => findFeatureStepsFromStatement(statement, steppers, world, path, [0]);
 			const lines = unreadLines(
 				proof.flatMap((line) => resolve(line.in, line.source.path)),
 				resolve,
-				new Set([head]),
+				new Set([outcome]),
 			);
-			return [...new Set(lines)].map((line) => ({ kind: LINT_FINDING.IMPURE_PROOF, waypoint: head, line }));
+			return [...new Set(lines)].map((line) => ({ kind: LINT_FINDING.IMPURE_PROOF, waypoint: outcome, line }));
 		}),
 	);
 }

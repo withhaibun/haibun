@@ -1,4 +1,4 @@
-/** A step as the editor completes it: its pattern, or the head of each waypoint rule it holds, inserted as a snippet whose placeholders are tab stops. */
+/** A step as the editor completes it: its pattern, or the outcome of each waypoint rule it holds, inserted as a snippet whose placeholders are tab stops. */
 import { CompletionItemKind, InsertTextFormat, type CompletionItem } from "vscode-languageserver/node.js";
 import { ruleStatedAt, type TStepperStep } from "@haibun/core/lib/astepper.js";
 import { waypointMark, type TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
@@ -16,12 +16,12 @@ function completionItem(phrase: string, detail: string, documentation: string): 
 }
 
 /**
- * The completion items of a step. A step that holds rules completes as the head of each rule, read from the rules the resolver
+ * The completion items of a step. A step that holds rules completes as the outcome of each rule, read from the rules the resolver
  * unifies a line with, marked with its description as a waypoint with the library that states it, as the actions bar's step input marks it, and its
  * documentation names where the waypoint is stated. Any other step completes as its pattern, its detail names its stepper and
  * its documentation names the step.
  */
 export function completionItems(descriptor: TStepDescriptor, stepDef: TStepperStep | undefined): CompletionItem[] {
 	if (stepDef?.rules === undefined) return [completionItem(descriptor.pattern, `From ${descriptor.stepperName}`, `Internal Name: ${descriptor.stepName}`)];
-	return stepDef.rules().map((rule) => completionItem(rule.head, waypointMark(rule.description, rule.library), `Waypoint stated at ${ruleStatedAt(rule)}`));
+	return stepDef.rules().map((rule) => completionItem(rule.outcome, waypointMark(rule.description, rule.library), `Waypoint stated at ${ruleStatedAt(rule)}`));
 }

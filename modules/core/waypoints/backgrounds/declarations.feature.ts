@@ -2,7 +2,7 @@ import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.j
 import { SHOW_STEPS_LINE } from "@haibun/core/lib/step-discovery.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
-/** The heads of core's waypoints, which a feature states and each waypoint below declares. */
+/** The outcomes of core's waypoints, which a feature states and each waypoint below declares. */
 export const declarations = {
 	shows: "show shows",
 };

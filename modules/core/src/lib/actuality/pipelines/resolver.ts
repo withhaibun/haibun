@@ -47,7 +47,7 @@ type TLineHook = { stepper: AStepper; step: TStepperStep };
 type TResolvable = { offered: TOfferedIndex; hooks: TLineHook[] };
 
 /** The lowercase first character of every line a step matches, or empty where a line may start with any character. A step that
- *  holds rules matches the heads of its rules, which change as features state waypoints. */
+ *  holds rules matches the outcomes of its rules, which change as features state waypoints. */
 const firstOfStep = (step: TStepperStep): string => {
 	if (step.rules !== undefined && step.reading !== undefined) return "";
 	if (step.gwta) return leadingLiteral(step.gwta).charAt(0);
@@ -338,6 +338,7 @@ export class Resolver {
 				return lines === undefined ? [] : [[name, lines.map((line, at) => this.statementStep(line, step, at))] as const];
 			}),
 		);
+		if (step.action.step.reading === READING.notThat) refuseNegatedWithoutProof(step.in, [...statements.values()].flat());
 		return { ...step, statements };
 	}
 
@@ -394,13 +395,33 @@ export class Resolver {
 	}
 
 	/** The step actions a line resolves to under a step: one where its pattern or its exact text matches, and one for each of
-	 *  its rules whose head the line unifies with, which holds that rule. */
+	 *  its rules whose outcome the line unifies with, which holds that rule. */
 	private stepApplies(step: TStepperStep, line: string, actionName: string, stepperName: string): TStepAction[] {
 		if (step.rules !== undefined && step.reading !== undefined)
 			return step.rules().flatMap((rule) => patternApplies(rule.pattern, line, actionName, stepperName, { ...step, rule }));
 		if (step.gwta) return patternApplies(step.gwta, line, actionName, stepperName, step);
 		return step.exact === line ? [{ actionName, stepperName, step }] : [];
 	}
+}
+
+/** Each waypoint `steps` apply, at any depth apart from beneath an ensure, whose rule doesn't state a proof. */
+function unprovedWaypoints(steps: readonly TParsedStep[]): string[] {
+	return steps.flatMap((step) => {
+		const { rule, reading } = step.action.step;
+		if (rule !== undefined) return rule.proof.length === 0 ? [rule.outcome] : [];
+		return reading === READING.ensure ? [] : unprovedWaypoints([...step.statements.values()].flat());
+	});
+}
+
+// U-DECISION: a negation of a waypoint that doesn't state a proof is refused as its line loads, since a negation reads a waypoint
+// through its proof alone and doesn't run its wayfare, so the negation would be unknown wherever it runs.
+/** Throws where the statements of the negation `line` apply a waypoint whose rule doesn't state a proof, naming each waypoint. */
+function refuseNegatedWithoutProof(line: string, statements: readonly TParsedStep[]): void {
+	const unproved = [...new Set(unprovedWaypoints(statements))];
+	if (unproved.length > 0)
+		throw Error(
+			`\`${line}\` reads ${unproved.map((outcome) => `the waypoint "${outcome}"`).join(" and ")} through its proof alone, and the waypoint doesn't state a proof. State the waypoint as \`waypoint <outcome> with <proof>\`, with a proof that reads its state.`,
+		);
 }
 
 /** Returns the action where a line that reads as until states how long it proves its statements again. Throws the line's
@@ -462,21 +483,21 @@ function unresolvedStep(line: string, source: TFeatureStep["source"], seqPath: n
 	return { source, in: line, seqPath, action: { ...UNRESOLVED_STEP, step }, statements: new Map() };
 }
 
-// U-DECISION: a call names its waypoint by the head the waypoint states, as an offer and the affordances state it, so a statement reaches
-// the rule whose head is its functor, and a head that one rule in scope doesn't state is refused.
-/** The feature step a waypoint call's statement dispatches to at `seqPath`: the step that holds the rule whose head is the statement's
+// U-DECISION: a call names its waypoint by the outcome the waypoint states, as an offer and the affordances state it, so a statement reaches
+// the rule whose outcome is its functor, and an outcome that one rule in scope doesn't state is refused.
+/** The feature step a waypoint call's statement dispatches to at `seqPath`: the step that holds the rule whose outcome is the statement's
  *  functor, with each placeholder given the statement's argument, so a call's values don't pass through a parse of its line. The
- *  call's line is the step's line. A statement whose functor isn't the head of one rule in scope is a Resolver error step. */
+ *  call's line is the step's line. A statement whose functor isn't the outcome of one rule in scope is a Resolver error step. */
 export function featureStepOfStatement({ statement, line }: TWaypointCallStatement, steppers: AStepper[], base: string | undefined, seqPath: number[]): TFeatureStep {
 	const source = { path: base === undefined ? WITHOUT_SOURCE : base };
 	const applying = declaredSteps(steppers).flatMap(({ stepperName, actionName, step }) =>
 		step.rules === undefined || step.reading === undefined
 			? []
-			: step.rules().flatMap((rule) => (rule.head === statement.functor ? [{ stepperName, actionName, step, rule }] : [])),
+			: step.rules().flatMap((rule) => (rule.outcome === statement.functor ? [{ stepperName, actionName, step, rule }] : [])),
 	);
 	const [one] = applying;
 	if (one === undefined || applying.length > 1)
-		return unresolvedStep(line, source, seqPath, `${applying.length} waypoints in scope state the head "${statement.functor}"; state a call of one waypoint's head`);
+		return unresolvedStep(line, source, seqPath, `${applying.length} waypoints in scope state the outcome "${statement.functor}"; state a call of one waypoint's outcome`);
 	const { stepperName, actionName, step, rule } = one;
 	return {
 		source,

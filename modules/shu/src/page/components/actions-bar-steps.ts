@@ -81,11 +81,11 @@ export function stepOptions(steps: readonly TStepDefinition[], forTheType: reado
 	];
 }
 
-/** The step that ensures a waypoint, which a pick of a waypoint's head opens with the head as its statement. */
+/** The step that ensures a waypoint, which a pick of a waypoint's outcome opens with the outcome as its statement. */
 const ENSURE = "ensure";
 
-/** The options of the waypoints actuality holds: each head as a sentence, marked with its description as a waypoint with the
- *  library that states its rule. Each option's value is the head, which a pick opens as the statement of the step that ensures it. */
+/** The options of the waypoints actuality holds: each outcome as a sentence, marked with its description as a waypoint with the
+ *  library that states its rule. Each option's value is the outcome, which a pick opens as the statement of the step that ensures it. */
 export const waypointOptions = (predicates: readonly TPredicate[]): TComboboxOption[] =>
 	predicates.flatMap(({ name, waypoint, description }) =>
 		waypoint === undefined || description === undefined ? [] : [{ value: name, label: prettifyGwta(name), secondary: waypointMark(description, waypoint) }],
@@ -100,8 +100,8 @@ export class ActionsBarSteps implements ReactiveController {
 	readonly #host: TControllerHost;
 	readonly #deps: TActionsBarStepsDeps;
 	#steps: TStepDefinition[] = [];
-	/** The heads of the waypoints actuality holds, offered beside the steps. */
-	#heads: TComboboxOption[] = [];
+	/** The outcomes of the waypoints actuality holds, offered beside the steps. */
+	#outcomes: TComboboxOption[] = [];
 	/** Whether the steps read last declare a step that sends a turn. A mode chosen before the steps are read waits for them. */
 	#asks = false;
 	/** The step the selector shows as chosen. */
@@ -134,7 +134,7 @@ export class ActionsBarSteps implements ReactiveController {
 	/** Read the steps actuality offers, and render with them. */
 	async load(): Promise<void> {
 		this.#steps = await getAvailableSteps();
-		this.#heads = waypointOptions(await getAvailablePredicates());
+		this.#outcomes = waypointOptions(await getAvailablePredicates());
 		this.#asks = conversations().length > 0;
 		this.#optionsHeld = undefined;
 		this.#host.requestUpdate();
@@ -204,11 +204,11 @@ export class ActionsBarSteps implements ReactiveController {
 			</div>`;
 	}
 
-	/** The selector's options: the steps, those for the selected type first, then the waypoints' heads. They are kept until the
-	 *  steps, the heads or the selected type change. */
+	/** The selector's options: the steps, those for the selected type first, then the waypoints' outcomes. They are kept until the
+	 *  steps, the outcomes or the selected type change. */
 	#options(): TComboboxOption[] {
 		const label = this.#deps.selectedLabel();
-		if (this.#optionsHeld?.label !== label) this.#optionsHeld = { label, options: [...stepOptions(this.#steps, label ? stepsForContext(label) : []), ...this.#heads] };
+		if (this.#optionsHeld?.label !== label) this.#optionsHeld = { label, options: [...stepOptions(this.#steps, label ? stepsForContext(label) : []), ...this.#outcomes] };
 		return this.#optionsHeld.options;
 	}
 
@@ -224,12 +224,12 @@ export class ActionsBarSteps implements ReactiveController {
 		this.#host.renderRoot.querySelector<ShuCombobox>(".step-combo")?.focusInput();
 	}
 
-	/** A pick of a step opens its caller, and a pick of a waypoint's head the caller of the step that ensures it; text that doesn't
+	/** A pick of a step opens its caller, and a pick of a waypoint's outcome the caller of the step that ensures it; text that doesn't
 	 *  name either is a statement, resolved to the step it states. */
 	#onComboChange = (e: CustomEvent): void => {
 		const method = e.detail?.value;
 		if (!method) return;
-		if (this.#heads.some((head) => head.value === method)) return this.open(requireStep(ENSURE), { args: { outcome: method } });
+		if (this.#outcomes.some((outcome) => outcome.value === method)) return this.open(requireStep(ENSURE), { args: { outcome: method } });
 		if (!this.#steps.some((step) => step.method === method)) return void this.#openStatement(method);
 		this.#chosen = method;
 		this.open(method, {});

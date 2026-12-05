@@ -1,9 +1,9 @@
 /**
  * A line's statement, a call's statement and the canonical line a statement renders as, through the steps actuality holds. A line
- * parses through the one step it resolves to, the head of the waypoint it applies or the step's own pattern, and each line it nests
+ * parses through the one step it resolves to, the outcome of the waypoint it applies or the step's own pattern, and each line it nests
  * parses the same way. A call a transport carries parses through its method's pattern, with each statement it states as a call read
  * as that call's line. A line, a call and a contract's sentence state one step where their statements are equal. A waypoint line and
- * a universal rule's line read as the head and the proof of the rule they state, through the patterns of the steps that state them.
+ * a universal rule's line read as the outcome and the proof of the rule they state, through the patterns of the steps that state them.
  */
 import { Resolver } from "../../actuality/pipelines/resolver.js";
 import type { TWorld } from "../../actuality/domains/world.js";
@@ -26,12 +26,12 @@ import { mapInputToStepValues } from "../derivations/named-vars.js";
 import { runRegistry } from "./step-registry.js";
 import { statedLines } from "./call-step.js";
 
-/** The statement a parsed step states: the predicate its step proves, or the head of the waypoint it applies, with each statement it
+/** The statement a parsed step states: the predicate its step proves, or the outcome of the waypoint it applies, with each statement it
  *  holds read from the steps that statement parsed to, so a step's line isn't parsed again. */
 export function statementOf({ action, statements }: TParsedStep, domains: TWorld["domains"]): TStatementAst {
 	const { rule, compares } = action.step;
 	const byLine = new Map([...statements.values()].flat().map((step) => [step.in, step]));
-	const stated = { functor: rule === undefined ? predicateOf(action) : rule.head, values: action.stepValuesMap, options: statedOptions(action), compares };
+	const stated = { functor: rule === undefined ? predicateOf(action) : rule.outcome, values: action.stepValuesMap, options: statedOptions(action), compares };
 	return astOfValues(stated, patternOfStep(action, rule), domains, (line) => statementOf(valueAt(byLine, line, "a statement the step holds"), domains));
 }
 
@@ -79,23 +79,23 @@ export function lineOfAst(world: TWorld, steppers: AStepper[], ast: TStatementAs
 	return astToLine(ast, patternOf, world.domains);
 }
 
-/** A waypoint line's head and its proof as the line writes them, through the pattern of the step that states a waypoint with a proof,
- *  or its head alone where it doesn't state a proof, or undefined where the line doesn't state a waypoint. */
+/** A waypoint line's outcome and its proof as the line writes them, through the pattern of the step that states a waypoint with a proof,
+ *  or its outcome alone where it doesn't state a proof, or undefined where the line doesn't state a waypoint. */
 export function waypointDeclared(line: string): TWaypointDeclared | undefined {
 	const proved = phraseMatch(WAYPOINT_WITH_PROOF_PATTERN, line)?.written;
-	const head = proved?.[WAYPOINT_OUTCOME_PARAM];
+	const outcome = proved?.[WAYPOINT_OUTCOME_PARAM];
 	const proof = proved?.[WAYPOINT_PROOF_PART];
-	if (head !== undefined && proof !== undefined) return { head: head.trim(), proof: proof.trim() };
+	if (outcome !== undefined && proof !== undefined) return { outcome: outcome.trim(), proof: proof.trim() };
 	const labelled = phraseMatch(WAYPOINT_LABEL_PATTERN, line)?.written[WAYPOINT_OUTCOME_PARAM];
-	return labelled === undefined ? undefined : { head: labelled.trim() };
+	return labelled === undefined ? undefined : { outcome: labelled.trim() };
 }
 
-/** The rule a universal rule's line states, `for every {x: D} where B, H`, through the pattern of the step that states it: the head H,
+/** The rule a universal rule's line states, `for every {x: D} where B, H`, through the pattern of the step that states it: the outcome H,
  *  whose variable x ranges over the domain D, and the body B as its proof. Undefined where the line doesn't state a universal rule. */
 export function universalDeclared(line: string): TWaypointDeclared | undefined {
 	const written = phraseMatch(UNIVERSAL_PATTERN, line)?.written[UNIVERSAL_PART];
 	const universal = written === undefined ? undefined : universalOf(written);
 	if (universal === undefined) return undefined;
-	const { variable, domain, body, head } = universal;
-	return { head: head.replaceAll(`{${variable}}`, `{${variable}: ${domain}}`), proof: body };
+	const { variable, domain, body, outcome } = universal;
+	return { outcome: outcome.replaceAll(`{${variable}}`, `{${variable}: ${domain}}`), proof: body };
 }

@@ -34,9 +34,9 @@ describe("LSP completion", () => {
 		expect(completions()[0]).toMatchObject({ insertText: "navigate to ${1:url}", insertTextFormat: 2, detail: "From SampleStepper", documentation: "Internal Name: navigateTo" });
 	});
 
-	it("offers a step that holds rules as the head of each rule, marked with its description as a waypoint with its library, with where the waypoint is stated", () => {
+	it("offers a step that holds rules as the outcome of each rule, marked with its description as a waypoint with its library, with where the waypoint is stated", () => {
 		const rule = {
-			head: "{m:meal} is ready",
+			outcome: "{m:meal} is ready",
 			description: "Cook a meal",
 			pattern: "{m: waypoint-argument} is ready",
 			proof: [],

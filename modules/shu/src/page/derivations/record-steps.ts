@@ -141,7 +141,7 @@ export function oneOpenInput(step: TFollowedStep, link: TFollowed, call: string)
 	return input;
 }
 
-/** Returns the verb of the call `link` names to `step`, as a record of `label` offers it: a waypoint's head without the placeholders
+/** Returns the verb of the call `link` names to `step`, as a record of `label` offers it: a waypoint's outcome without the placeholders
  *  the record and the press fill, or the step's pattern without the inputs the link fills. */
 function verbOf(step: TStepList["steps"][number], link: TFollowed, label: string): string {
 	const bound = link.params === undefined ? {} : link.params;

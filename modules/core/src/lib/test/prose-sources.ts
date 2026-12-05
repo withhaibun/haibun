@@ -715,7 +715,7 @@ function invokesDeclared(lines: readonly string[]): (line: string) => boolean {
 	const waypoints = lines.flatMap((line) => {
 		const declared = waypointDeclared(line);
 		if (declared === undefined) return [];
-		const parts = declared.head.split(WAYPOINT_PARAMETER).map((part) => part.replace(REGEXP_SPECIAL, "\\$&"));
+		const parts = declared.outcome.split(WAYPOINT_PARAMETER).map((part) => part.replace(REGEXP_SPECIAL, "\\$&"));
 		return [new RegExp(`^${parts.join(".+")}$`)];
 	});
 	const isOutcome = (text: string) => waypoints.some((waypoint) => waypoint.test(text));

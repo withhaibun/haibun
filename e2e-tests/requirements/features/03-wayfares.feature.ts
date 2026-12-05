@@ -7,7 +7,7 @@ const { feature, scenario } = withAction(new Haibun());
 export const features: TKirejiExport = {
 	"Waypoints and ensure": [
 		feature({ feature: "Waypoints and ensure" }),
-		`A waypoint is a rule: its head holds where its proof holds, and its wayfare is the plan that makes the proof hold. Ensure reads P or, failing P, the wayfare and then P. A line unifies with a rule's head through the head's pattern, and the logic engine applies the rule (wayfare-stepper.ts, apply; haibun.pl, applied).
+		`A waypoint is a rule: its outcome holds where its proof holds, and its wayfare is the plan that makes the proof hold. Ensure reads P or, failing P, the wayfare and then P. A line unifies with a rule's outcome through the outcome's pattern, and the logic engine applies the rule (wayfare-stepper.ts, apply; haibun.pl, applied).
 		Accidental, and replaced by the rules: a step for each waypoint and its pattern rewriting, the step swapping per feature, and the scanning of the lines around each waypoint.`,
 
 		scenario({ scenario: "Ensure runs the wayfare only where the proof fails" }),
@@ -21,7 +21,7 @@ export const features: TKirejiExport = {
 		'variable runs is "1"',
 
 		scenario({ scenario: "A waypoint binds its placeholder to the argument" }),
-		"Essential. Ensure applies the waypoint whose head the line matches, and runs only that waypoint's wayfare. Source: wayfare-stepper.ts:612.",
+		"Essential. Ensure applies the waypoint whose outcome the line matches, and runs only that waypoint's wayfare. Source: wayfare-stepper.ts:612.",
 		wayfareHeading("Greet someone"),
 		"set greeted to {who}",
 		"waypoint Greeted {who} with variable greeted is {who}",
@@ -32,7 +32,7 @@ export const features: TKirejiExport = {
 		'variable greeted is "Ada"',
 		"not that variable waved exists",
 
-		scenario({ scenario: "A goal unifies with a waypoint's head, whose placeholder names a domain" }),
+		scenario({ scenario: "A goal unifies with a waypoint's outcome, whose placeholder names a domain" }),
 		"Essential, for the formal model.",
 		'set of meal is ["dinner", "lunch"]',
 		wayfareHeading("Make a meal ready"),
@@ -42,7 +42,7 @@ export const features: TKirejiExport = {
 		'variable dinner is "ready"',
 		"not that variable lunch exists",
 
-		scenario({ scenario: "A waypoint's head in a proof is a goal that starts a sub-proof" }),
+		scenario({ scenario: "A waypoint's outcome in a proof is a goal that starts a sub-proof" }),
 		"Essential. The proof of the goal's rule is proved beneath it, and the rule's wayfare doesn't run. Source: haibun.pl, plan(prove).",
 		wayfareHeading("Cook supper"),
 		'set cooked to "yes"',

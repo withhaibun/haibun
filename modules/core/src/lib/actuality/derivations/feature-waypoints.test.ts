@@ -1,6 +1,6 @@
 /**
- * A feature's waypoints, read from its resolved steps before it runs: what it uses through an `ensure`, a head alone, a background's
- * waypoint and the waypoints a proof names, closed over the proofs and ending where a head repeats; what it defines; and what it
+ * A feature's waypoints, read from its resolved steps before it runs: what it uses through an `ensure`, an outcome alone, a background's
+ * waypoint and the waypoints a proof names, closed over the proofs and ending where an outcome repeats; what it defines; and what it
  * establishes, a waypoint whose rule it states without a wayfare. A line whose waypoint is built at run time is stated as unreached.
  */
 import { describe, expect, it } from "vitest";
@@ -55,14 +55,14 @@ async function reached(content: string) {
 	return featureWaypoints(`${feature?.base}${feature?.path}`, feature?.featureSteps ?? [], rules, resolve);
 }
 
-/** The heads of each cycle among the rules the library's lines and a feature's lines state. */
+/** The outcomes of each cycle among the rules the library's lines and a feature's lines state. */
 async function cyclesOf(libraryLines: readonly string[], content = "") {
 	const { rules, resolve } = await resolved(libraryLines, content);
-	return waypointCycles(rules, resolve).map((cycle) => cycle.map(({ head }) => head));
+	return waypointCycles(rules, resolve).map((cycle) => cycle.map(({ outcome }) => outcome));
 }
 
 describe("a feature's waypoints", () => {
-	it("uses what it ensures and what a head alone applies, closed over the proofs they name, and ends where a head repeats", async () => {
+	it("uses what it ensures and what an outcome alone applies, closed over the proofs they name, and ends where an outcome repeats", async () => {
 		const found = await reached(["ensure The house is ready", "Ring"].join("\n"));
 		expect(found.uses.sort()).toEqual(["Ring", "The door is open", "The house is ready"]);
 		expect(found.unreached).toEqual([]);

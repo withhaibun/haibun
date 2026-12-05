@@ -42,8 +42,8 @@ const statementAt = (node: string): TStatementAst => ({ functor: `Test-step${nod
 
 /** The outcome of each effect but a call, which each proof states by position. */
 const EFFECTS: Record<string, string> = { open: "opened", close: "closed", members: "rows([a, b])" };
-/** The prover's proof of a waypoint's head in ensure: its first proof refutes the head at its first line, its wayfare's call
- *  takes the next position, and its proof after the wayfare proves it, so the prover closes the head's record as proved. Each line
+/** The prover's proof of a waypoint's outcome in ensure: its first proof refutes the outcome at its first line, its wayfare's call
+ *  takes the next position, and its proof after the wayfare proves it, so the prover closes the outcome's record as proved. Each line
  *  reads the waypoint's argument. */
 const ARGUMENTS = "[n2-args([who-'Alice'])]";
 const ENSURED = `proved(proved, [part([1, 1], proof(1), call(n3, refuted), ${ARGUMENTS}), part([1, 2], wayfare(1), call(n4, proved), ${ARGUMENTS}), part([1, 3], proof(2), call(n5, proved), ${ARGUMENTS})])`;

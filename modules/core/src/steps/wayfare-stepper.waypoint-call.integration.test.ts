@@ -1,5 +1,5 @@
 /**
- * A call of a waypoint by its head and its values dispatches from the call's statement: the statement domain's value carries the
+ * A call of a waypoint by its outcome and its values dispatches from the call's statement: the statement domain's value carries the
  * statement, which reaches the step that holds the waypoint's rule with each value as its placeholder's literal, and the call's line is
  * the record's line.
  */
@@ -18,8 +18,8 @@ import { validateToolInput } from "../lib/steps/derivations/tool-validation.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "../lib/domains/capability-context.js";
 import type { TFeatureStep } from "../lib/steps/domains/stepper.js";
 
-const HEAD = "Greeted {who}";
-const content = [wayfareHeading("Greet someone"), "set greeted to {who}", `waypoint ${HEAD} with variable greeted is {who}`].join("\n");
+const OUTCOME = "Greeted {who}";
+const content = [wayfareHeading("Greet someone"), "set greeted to {who}", `waypoint ${OUTCOME} with variable greeted is {who}`].join("\n");
 const callOf = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
 
 async function actuality() {
@@ -33,9 +33,9 @@ async function actuality() {
 describe("a waypoint call", () => {
 	it("dispatches from its statement to the step that holds the waypoint's rule, with each value as its placeholder's literal", async () => {
 		const { world, steppers, tool } = await actuality();
-		const input = callOf(HEAD, { who: 'Ada "the first"' });
+		const input = callOf(OUTCOME, { who: 'Ada "the first"' });
 		const [step] = z.array(z.custom<TFeatureStep>()).parse(validateToolInput([0, 4], tool, input, world, steppers)[WAYPOINT_OUTCOME_PARAM]);
-		expect(step?.action.step.rule?.head).toBe(HEAD);
+		expect(step?.action.step.rule?.outcome).toBe(OUTCOME);
 		expect(step?.action.stepValuesMap?.who).toMatchObject({ term: 'Ada "the first"', origin: "quoted" });
 		expect(step?.in).toBe('Greeted "Ada \\"the first\\""');
 		expect(validatedFeatureStep(tool, input, [0, 4], world, steppers).in).toBe('ensure Greeted "Ada \\"the first\\""');
@@ -43,17 +43,19 @@ describe("a waypoint call", () => {
 
 	it("proves the waypoint, running its wayfare with the call's value", async () => {
 		const { world, steppers } = await actuality();
-		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => callStatedStepFrom({ getWorld: () => world, steppers }, WAYPOINT_ENSURE_METHOD, callOf(HEAD, { who: "Ada" })));
+		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () =>
+			callStatedStepFrom({ getWorld: () => world, steppers }, WAYPOINT_ENSURE_METHOD, callOf(OUTCOME, { who: "Ada" })),
+		);
 		expect(result.ok, result.ok ? undefined : result.errorMessage).toBe(true);
 		expect(await world.shared.get("greeted")).toBe("Ada");
 	});
 
-	it("refuses a call of a head that isn't a waypoint's in scope", async () => {
+	it("refuses a call of an outcome that isn't a waypoint's in scope", async () => {
 		const { world, steppers } = await actuality();
 		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () =>
 			callStatedStepFrom({ getWorld: () => world, steppers }, WAYPOINT_ENSURE_METHOD, callOf("Waved {who}", { who: "Ada" })),
 		);
 		expect(result.ok).toBe(false);
-		expect(result.ok ? undefined : result.errorMessage).toContain("its statement isn't a waypoint's head");
+		expect(result.ok ? undefined : result.errorMessage).toContain("its statement isn't a waypoint's outcome");
 	});
 });

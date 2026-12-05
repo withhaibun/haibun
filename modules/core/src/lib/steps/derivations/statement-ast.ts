@@ -62,21 +62,21 @@ export function statementList(text: string): string[] {
 
 /** A universal rule's opening: its variable and its domain, then the statements `where` states. */
 const UNIVERSAL_OPENING = /^\{(\w+):\s*([^}]+)\} where (.+)$/;
-/** A universal rule, `{x: D} where B, H`: its variable, its domain, its body and its head. */
-export type TUniversal = { variable: string; domain: string; body: string; head: string };
+/** A universal rule, `{x: D} where B, H`: its variable, its domain, its body and its outcome. */
+export type TUniversal = { variable: string; domain: string; body: string; outcome: string };
 
-/** Reads a universal rule, or returns undefined where the text doesn't state one. Its head is the last statement of the list `where`
- *  states, and its body each statement before the head, so a comma inside a quoted or backticked term or a JSON value doesn't
- *  separate the head. */
+/** Reads a universal rule, or returns undefined where the text doesn't state one. Its outcome is the last statement of the list `where`
+ *  states, and its body each statement before the outcome, so a comma inside a quoted or backticked term or a JSON value doesn't
+ *  separate the outcome. */
 export function universalOf(text: string): TUniversal | undefined {
 	const opened = UNIVERSAL_OPENING.exec(text);
 	if (opened === null) return undefined;
 	const [, variable, domain, statements] = opened;
 	if (variable === undefined || domain === undefined || statements === undefined) return undefined;
 	const listed = statementList(statements);
-	const head = listed.at(-1);
-	if (listed.length < 2 || head === undefined || head === "") return undefined;
-	return { variable, domain: domain.trim(), body: listed.slice(0, -1).join(STATEMENT_SEPARATOR), head };
+	const outcome = listed.at(-1);
+	if (listed.length < 2 || outcome === undefined || outcome === "") return undefined;
+	return { variable, domain: domain.trim(), body: listed.slice(0, -1).join(STATEMENT_SEPARATOR), outcome };
 }
 
 /** The lines a value states, where its domain holds statements: a statement's one line, or each line of a list of statements where

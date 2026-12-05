@@ -36,7 +36,7 @@ describe("offeredLinksOf", () => {
 		expect(Object.keys(offeredLinksOf(CALLS, "Request", "req-1", { activity: "a-1" }))).toEqual(["approve", "remove"]);
 	});
 
-	it("offers a waypoint's call through ensure, with the record's type and id in the head's placeholders, and the ones a page fills", () => {
+	it("offers a waypoint's call through ensure, with the record's type and id in the outcome's placeholders, and the ones a page fills", () => {
 		expect(offeredLinksOf(OfferedCallsSchema.parse(WAYPOINT_CALLS), "Note", "n-1", {})).toEqual({
 			like: { method: WAYPOINT_ENSURE_METHOD, params: outcome(WAYPOINT_CALLS.like.waypoint, { label: "Note", id: "n-1" }), summary: "Like this", waypointFills: {} },
 			react: {
@@ -50,7 +50,7 @@ describe("offeredLinksOf", () => {
 		});
 	});
 
-	it("refuses a waypoint's call that names a placeholder its head doesn't, names one twice, or leaves more than one open", () => {
+	it("refuses a waypoint's call that names a placeholder its outcome doesn't, names one twice, or leaves more than one open", () => {
 		const parsed = (call: Record<string, unknown>) => OfferedCallSchema.safeParse({ summary: "s", ...call }).error?.message;
 		expect(parsed({ waypoint: "like {label} {id}", record: { label: "type", id: "id" } })).toContain(`doesn't name type`);
 		expect(parsed({ waypoint: "like {label} {id}", record: { label: "label", id: "label" } })).toContain("names one placeholder for two");

@@ -1,6 +1,6 @@
 % The logic engine's program. A line's proof is one query, and each effect it reaches is one more. prove/3 starts a
 % Prolog engine, named by the line, that evaluates the line's term. Where the proof reaches an effect (a built-in call, a
-% record's opening or closing, a quantifier's members, a waypoint's head, or a wait), effect/4 yields the request and the query returns it. The pipeline performs the effect, and resume/3 posts its outcome to the line's
+% record's opening or closing, a quantifier's members, a waypoint, or a wait), effect/4 yields the request and the query returns it. The pipeline performs the effect, and resume/3 posts its outcome to the line's
 % engine, which continues from the effect. The engine holds its own stacks between queries, so a query never holds the runtime
 % across an await, the proofs of several callers interleave at each effect, and a query evaluates only the part of the
 % proof after the effect it resumes, however many effects its line performed.
@@ -8,7 +8,7 @@
 % A verdict is proved, refuted, unknown or contradiction. A built-in that passed is proved, one that failed is refuted,
 % and one that couldn't run is unknown. Negation is negation as failure scoped to the outcomes of its line: a query reads
 % only the outcome of the effect its own line performed. The engine doesn't hold facts: a quantifier reads its closed set of
-% members through an effect, and TypeScript proves a waypoint's head over the reasoner. Each part of a proof, once it ends, is
+% members through an effect, and TypeScript proves a waypoint over the reasoner. Each part of a proof, once it ends, is
 % asserted as part/5, which only the N3 export reads.
 :- module(haibun, [prove/3, resume/3, forget/1, n3_export/2]).
 :- use_module(library(lists)).
@@ -74,7 +74,7 @@ reads(Term) :- Term =.. [F, _, X | Xs], F \== until, reads([X|Xs]).
 ev(T, G, all(Xs), P, B, A, D, V) :- !, conj(T, G, Xs, P-c(0), B, A, D, V, _).
 ev(T, G, read(N), P, B, A, D, V) :- !, ev(T, G, call(N), P, B, A, D, V).
 ev(T, G, call(N), P, B, _, _, V) :- !, effect(call, P, call(N, B), O), outcome_verdict(O, V), assertz(part(T, P, G, call(N, V), B)).
-ev(T, G, apply(M), P, B, A, _, V) :- !, ( memberchk(proving, A) -> Mode = prove ; Mode = run ), waypoint(T, Mode, M, P, B, V), assertz(part(T, P, G, node(apply, M, V), B)).
+ev(T, G, apply(M), P, B, A, _, V) :- !, apply_mode(A, Mode), waypoint(T, Mode, M, P, B, V), assertz(part(T, P, G, node(apply, M, V), B)).
 ev(T, G, Term, P, B, A, D, V) :-
     Term =.. [F, N | Args],
     effect(open, P, open(N, B), Opened),
@@ -84,6 +84,13 @@ ev(T, G, Term, P, B, A, D, V) :-
         close(P, N, V, Why)
     ),
     assertz(part(T, P, G, node(F, N, V), B)).
+
+% apply_mode(+Ancestors, -Mode): how a waypoint a line applies is proved. In a waypoint's proof it is a goal of the reasoner
+% (prove). Under a negation its proof alone is read (check), so a negation never runs a wayfare. Elsewhere its proof is read, and
+% its wayfare runs where the proof doesn't hold (run).
+apply_mode(A, prove) :- memberchk(proving, A), !.
+apply_mode(A, check) :- memberchk(negated, A), !.
+apply_mode(_, run).
 
 % close(+Path, +Node, +Verdict, +Why): closes a node's record with its verdict and, where it isn't proved, the path of the
 % part that determined it or the reason the engine states.
@@ -113,7 +120,7 @@ past_unknown(_, _, _, _, _, _, _, U, unknown, U).
 unheld(refuted, _, proved, none) :- !.
 unheld(VC, WC, VC, WC).
 
-reading(not, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, A, D, V0, Why), naf(V0, V).
+reading(not, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, [negated|A], D, V0, Why), naf(V0, V).
 reading(where, _, [Cs, Xs], T, P, B, A, D, V, Why) :-
     conj(T, condition(1), Cs, P, B, A, D, VC, WC),
     ( VC == proved -> conj(T, action(1), Xs, P, B, A, D, V, Why) ; unheld(VC, WC, V, Why) ).
@@ -181,8 +188,9 @@ attempts(T, N, Xs, P, B, A, D, K, V, Why) :-
         ( Waited == again -> K1 is K + 1, attempts(T, N, Xs, P, B, A, D, K1, V, Why) ; V = V0, Why = expired )
     ).
 
-% waypoint(+Top, +Mode, +Node, +Path, +Bindings, -Verdict): the head a node applies, which the waypoint effect proves in
-% TypeScript: in a proof (prove), a goal of the reasoner; in ensure, P ∨ (¬P ∧ [A]P); and in a line run alone (run), P ∨ [A],
+% waypoint(+Top, +Mode, +Node, +Path, +Bindings, -Verdict): the waypoint a node applies, which the waypoint effect proves in
+% TypeScript: in a proof (prove), a goal of the reasoner; under a negation (check), P alone; in ensure, P ∨ (¬P ∧ [A]P); and in a
+% line run alone (run), P ∨ [A],
 % where the wayfare A runs between the reasoner's proofs of P. The effect returns the verdict and the parts of the proofs, each
 % part(Path, Group, Kind, Bindings), which the N3 export reads.
 waypoint(T, Mode, M, P, B, V) :- effect(waypoint, P, waypoint(Mode, M, B), proved(V, Parts)), forall(member(part(C, G, K, Bs), Parts), assertz(part(T, C, G, K, Bs))).

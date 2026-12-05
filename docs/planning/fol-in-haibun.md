@@ -72,7 +72,7 @@ waypoint {m:meal} is "ready" with {m} is "cooked" and {m} is "plated"
 
 Read as logic this is `Ready(m) ← Cooked(m) ∧ Plated(m)` for any `m` of domain `meal`. The reasoner runs the activity body when the proof fails. Its steps assert facts until the proof can be checked again.
 
-A universal as a rule is declared with `for every {x:D} where {body}, {head}`:
+A universal as a rule is declared with `for every {x:D} where {body}, {outcome}`:
 
 ```
 for every {x:meal} where {x} is "cooked", assert {x} is "edible"
@@ -104,7 +104,7 @@ some {x:meal} is "ready"
 every {x:meal} where {x} is "cooked", {x} is "edible"
 ```
 
-`ensure` is backward chaining combined with the option of running an activity body to make a failed proof succeed on retry. `resolve` is backward chaining as a query and returns a tree. `some` and `every` quantify as bounded iteration. When the head is a fact-shaped statement, they state a rule that the reasoner applies in both directions.
+`ensure` is backward chaining combined with the option of running an activity body to make a failed proof succeed on retry. `resolve` is backward chaining as a query and returns a tree. `some` and `every` quantify as bounded iteration. When the outcome is a fact-shaped statement, they state a rule that the reasoner applies in both directions.
 
 A proof tree renders as:
 
@@ -151,8 +151,8 @@ A function declaration `function {name}({parts}) → D` registers a domain-typed
   {a} is the same as {b}
 
 ✓ Wayfare: name
-✓ waypoint {head} with {body conjuncts}
-  for every {x:D} where {body}, {head}                 (rule form)
+✓ waypoint {outcome} with {body conjuncts}
+  for every {x:D} where {body}, {outcome}                 (rule form)
 ✓ ensure {goal}                                        (one-hop; chained after phase 3)
 ✓ resolve "{goal}"                                     (atomic; unifying after phase 2)
   derive "{goal}"
@@ -201,13 +201,13 @@ The parser builds a predicate descriptor `(name, arg-domains)`. The verb in a us
 
 ### Phase 2: Unification in the resolver
 
-Goals and rule heads become predicate applications possibly containing variables. The resolver finds a most-general unifier between goal and head; the unifier propagates through the body's conjuncts.
+Goals and rule outcomes become predicate applications possibly containing variables. The resolver finds a most-general unifier between goal and outcome; the unifier propagates through the body's conjuncts.
 
 `ensure dinner is "ready"` finds the rule `{m} is "ready" with …` by binding `m ↦ dinner`. The body's `{m}` references resolve to `dinner`.
 
 ### Phase 3: Rule chaining
 
-`ensure`'s proof check re-solves goal-shaped proofs recursively. A predicate application that matches another rule's head triggers a sub-derivation. Recursion is bounded by a depth limit and a cycle guard.
+`ensure`'s proof check re-solves goal-shaped proofs recursively. A predicate application that matches another rule's outcome triggers a sub-derivation. Recursion is bounded by a depth limit and a cycle guard.
 
 ### Phase 4: Proof objects
 
@@ -240,7 +240,7 @@ ensure dinner is "ready"
 fact dinner is "ready"
 ```
 
-`is(dinner, ready)` unifies with the waypoint head, binding `m ↦ dinner`. The fact `is(dinner, cooked)` holds. The sub-goal `is(dinner, plated)` doesn't hold, and it doesn't match a rule head, so the activity body runs and asserts it. The second check passes.
+`is(dinner, ready)` unifies with the waypoint outcome, binding `m ↦ dinner`. The fact `is(dinner, cooked)` holds. The sub-goal `is(dinner, plated)` doesn't hold, and it doesn't match a rule outcome, so the activity body runs and asserts it. The second check passes.
 
 ```
 is(dinner, ready)

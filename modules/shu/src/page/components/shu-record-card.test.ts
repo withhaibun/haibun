@@ -24,7 +24,7 @@ const NOTE = "Note";
 const REACT = "Reactions-reactToNote";
 const UNDO = "Reactions-undoReaction";
 const ACTION = { react: "Reactions:react", undo: "Reactions:undo", ensure: "WayfareStepper:ensure" };
-/** The heads of the waypoints a Note's tags call: a tag, whose concept its group's value fills, and the recall of the caller's tagging. */
+/** The outcomes of the waypoints a Note's tags call: a tag, whose concept its group's value fills, and the recall of the caller's tagging. */
 const TAG = "tag {label} {id} as {concept}";
 const RECALL = "recall tagging {id} at {at}";
 /** A waypoint's call, as a link states it under the ensure step's outcome. */

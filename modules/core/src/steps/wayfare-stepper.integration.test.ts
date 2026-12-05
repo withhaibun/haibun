@@ -24,13 +24,13 @@ describe("WayfareStepper", () => {
 	});
 
 	describe("a waypoint's rule", () => {
-		it("holds its head, its description, its pattern, in which each placeholder that doesn't name a domain takes a waypoint argument, its proof, its wayfare and its line", async () => {
+		it("holds its outcome, its description, its pattern, in which each placeholder that doesn't name a domain takes a waypoint argument, its proof, its wayfare and its line", async () => {
 			const stepper = await wayfareStepper();
 			new Resolver([stepper], [background([wayfareHeading("Log in"), 'set loggedIn to "true"', 'waypoint Is logged in as {user} with variable loggedIn is "true"'])]);
 			const source = { path: "/backgrounds/login.feature" };
 			expect(stepper.steps.apply.rules()).toEqual([
 				{
-					head: "Is logged in as {user}",
+					outcome: "Is logged in as {user}",
 					description: "Log in",
 					library: "/backgrounds/login.feature",
 					pattern: `Is logged in as {user: ${DOMAIN_WAYPOINT_ARGUMENT}}`,
@@ -41,7 +41,7 @@ describe("WayfareStepper", () => {
 			]);
 		});
 
-		it("applies in the feature that states it, so two features state the same head", async () => {
+		it("applies in the feature that states it, so two features state the same outcome", async () => {
 			const feature = (path: string) => ({
 				path,
 				content: [wayfareHeading("Set it"), 'set it to "yes"', 'waypoint It is set with variable it is "yes"', "ensure It is set"].join("\n"),
@@ -57,7 +57,7 @@ describe("WayfareStepper", () => {
 			);
 		});
 
-		it("is refused where two lines state its head", async () => {
+		it("is refused where two lines state its outcome", async () => {
 			const stepper = await wayfareStepper();
 			const twice = [wayfareHeading("Log in"), "waypoint Logged in", wayfareHeading("Log in again"), "waypoint Logged in"];
 			expect(() => new Resolver([stepper], [background(twice)])).toThrow('the waypoint "Logged in" is stated at /backgrounds/login.feature:2 and at /backgrounds/login.feature:4');

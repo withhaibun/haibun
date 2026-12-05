@@ -116,7 +116,7 @@ Actuality's records of a run are one named graph. A check is scoped negation ove
 | a persisted type, `subClassOf`, a link relation | `owl:Class`, `rdfs:subClassOf`, `owl:ObjectProperty` with union domain and range |
 | `is the same as` | `owl:sameAs` |
 | `absent {goal}` | a stated falsity; N3 `t:falsity`, or `owl:NegativePropertyAssertion` |
-| a waypoint's proof (the waypoint's head, activity, library and record stay haibun's) | N3 backward rule `{head} <= {proof}`. A proof's step call is the built-in `h:call` and a read is `h:read`, both yielding modules/logic's effects |
+| a waypoint's proof (the waypoint's outcome, activity, library and record stay haibun's) | N3 backward rule `{outcome} <= {proof}`. A proof's step call is the built-in `h:call` and a read is `h:read`, both yielding modules/logic's effects |
 | `resolve`, `pursue`, `plan`, affordances | N3 backward rules over producer signatures. A missing proof is `unknown` |
 | chain lint | N3 scoped negation over the step-graph formula |
 | `every … observed`, `some … observed`, `not`, `where`, `whenever`, `until` | stay in `haibun.pl` as the proof of a line over actuality; already exported as N3 with scoped negation |

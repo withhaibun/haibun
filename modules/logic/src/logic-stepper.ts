@@ -137,7 +137,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 	});
 
 	/** The domain goal ensure takes, whose refusal of a term that doesn't name a registered domain leaves a line that states a
-	 *  waypoint's head to the wayfares' ensure. */
+	 *  waypoint's outcome to the wayfares' ensure. */
 	private readonly domainGoalDomain: TDomainDefinition = declareDomain({
 		selectors: [DOMAIN_DOMAIN_GOAL],
 		schema: z.string().min(1),
@@ -235,7 +235,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			precludes: [`${WAYFARE_STEPPER}.ensure`],
 			unique: true,
 			description:
-				"Proves a domain goal, and where only its plan would prove it, calls each step of its first plan under this step and proves the goal again. A plan whose steps take a value from the caller is advanced one step at a time with plan. A line that states a waypoint's head ensures the waypoint.",
+				"Proves a domain goal, and where only its plan would prove it, calls each step of its first plan under this step and proves the goal again. A plan whose steps take a value from the caller is advanced one step at a time with plan. A line that states a waypoint's outcome ensures the waypoint.",
 			contract: { products: DOMAIN_GOAL_RESOLUTION, changes: [] },
 			action: ({ goal }, featureStep) => ensured(this.goalScope(), featureStep, goal),
 		},

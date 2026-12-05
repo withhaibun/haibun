@@ -240,7 +240,7 @@ type TStepperStepBase = TStepReads & {
 	offeredBeforeDiscovery?: boolean | (() => boolean);
 	gwta?: string;
 	exact?: string;
-	/** Each rule whose head a line unifies with resolves the line to this step. The pattern of the rule's head parses the line,
+	/** Each rule whose outcome a line unifies with resolves the line to this step. The pattern of the rule's outcome parses the line,
 	 *  and the step the line resolves to holds that rule. A step that states rules doesn't declare a pattern. */
 	rules?: () => readonly TWaypointRule[];
 	/** A prose line resolves to this step. The step doesn't declare a pattern. A line is prose where a step's pattern
@@ -331,7 +331,7 @@ export const SCENARIO_HEADING = `(Pending )?Scenario: {scenario: ${DOMAIN_TITLE}
  *  and a formula's guard states, and precedes(D, A, B), which holds where the order of an ordered domain D puts A before B. */
 export const PREDICATE = { memberOf: "member_of", precedes: "precedes" } as const;
 
-/** A waypoint's rule: its head as written and as the pattern that parses a goal, the lines of its proof, the lines of its
+/** A waypoint's rule: its outcome as written and as the pattern that parses a goal, the lines of its proof, the lines of its
  *  wayfare, the plan that makes the proof hold, and the line that states it. A feature's rule applies in that feature alone,
  *  its `scope`, and a background's or a saved rule applies in every feature. Its `library` names where it is stated: the
  *  package whose background states it, the feature that states it, or `saved`. A rule over step records names the stepper
@@ -339,7 +339,7 @@ export const PREDICATE = { memberOf: "member_of", precedes: "precedes" } as cons
  *  `description` states what it establishes: the title of the wayfare that states it, a saved waypoint's title, or the line
  *  of a universal rule or a rule over step records, which states the rule itself. */
 export type TWaypointRule = {
-	head: string;
+	outcome: string;
 	description: string;
 	pattern: string;
 	proof: TStepInput[];

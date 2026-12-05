@@ -1,7 +1,7 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
-/** The heads of the test runner's waypoints, which a feature states and each waypoint below declares. */
+/** The outcomes of the test runner's waypoints, which a feature states and each waypoint below declares. */
 export const testRuns = {
 	pass: (where: string, seconds: string) => `the tests in ${where} pass within ${seconds} seconds`,
 };

@@ -105,7 +105,7 @@ const READINGS: [string, string, boolean][] = [
 		true,
 	],
 	[
-		"a universal states a rule whose head a line proves where its body holds",
+		"a universal states a rule whose outcome a line proves where its body holds",
 		'set of Meals is ["dinner", "lunch"]\nset dinner to "cooked"\nfor every {meal: Meals} where variable {meal} is "cooked", {meal} is edible\n"dinner" is edible\nnot that "lunch" is edible',
 		true,
 	],

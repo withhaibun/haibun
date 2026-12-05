@@ -32,7 +32,7 @@ describe("a waypoint's proof", () => {
 		expect(result.failure?.error.message).toContain(impureProofsRefusal(impure));
 	});
 
-	it("follows a head a proof names into its own proof", async () => {
+	it("follows an outcome a proof names into its own proof", async () => {
 		const result = await passWithDefaults(proofs(READ, "waypoint Names with Read", 'waypoint Writes with set left to "no"', "waypoint Inherits with Writes"), STEPPERS);
 		const steppers = result.world.runtime.steppers ?? [];
 		expect(impureProofs(steppers.filter(providesWaypoints), steppers, result.world)).toEqual([

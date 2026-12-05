@@ -120,7 +120,7 @@ export type TWaypointEntry = z.infer<typeof WaypointEntrySchema>;
 /** A stepper that contributes waypoint entries to the affordances. */
 export interface ProvidesWaypoints {
 	waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]>;
-	/** The proof of each waypoint whose rule applies, by its head and its lines as stated, which a check reads without proving. */
+	/** The proof of each waypoint whose rule applies, by its outcome and its lines as stated, which a check reads without proving. */
 	waypointRules(): readonly TWaypointRule[];
 }
 export const providesWaypoints = <T>(s: T): s is T & ProvidesWaypoints => typeof (s as { waypointEntries?: unknown })?.waypointEntries === "function";
@@ -161,7 +161,7 @@ export const LINT_FINDING_FIX: Record<TLintFinding["kind"], string> = {
 	[LINT_FINDING.UNREACHABLE_DOMAIN]: "declare a step that consumes or produces the domain, or remove it",
 	[LINT_FINDING.UNPRODUCED_DOMAIN]: "declare the step that produces the domain",
 	[LINT_FINDING.IMPURE_PROOF]: "rewrite the proof to read, and move what the line changes into the waypoint's wayfare",
-	[LINT_FINDING.UNREACHED_WAYPOINT]: "state the waypoint's head in the line, with its arguments as variables where they vary",
+	[LINT_FINDING.UNREACHED_WAYPOINT]: "state the waypoint's outcome in the line, with its arguments as variables where they vary",
 };
 
 export function lintFindingLine(finding: TLintFinding): string {

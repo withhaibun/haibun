@@ -1,7 +1,7 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
-/** The heads of the logic module's waypoints, which a feature states and each waypoint below declares. */
+/** The outcomes of the logic module's waypoints, which a feature states and each waypoint below declares. */
 export const steps = {
 	tookLessThan: (line: string, ms: string) => `the step ${line} took less than ${ms} ms`,
 	called: (line: string, method: string) => `the step ${line} called ${method}`,

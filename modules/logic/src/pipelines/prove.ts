@@ -2,7 +2,7 @@
  * Proves a step through the logic engine. A line's term is the formula its step reads as: a built-in call, or a reading
  * over the terms of the statements it states. One query starts the line's proof. Where the proof reaches an effect, this
  * pipeline performs the effect and resumes the proof with its outcome: a built-in call through step dispatch, the opening
- * and closing of a node's record, a quantifier's members, a waypoint's head, and a wait of until. A waypoint's head is proved
+ * and closing of a node's record, a quantifier's members, a waypoint, and a wait of until. A waypoint is proved
  * on the reasoner, and ensure and a line run alone run its wayfare between its proofs. A built-in runs once for its position
  * in the proof, which fixes its step, its arguments and the capability it runs under. A call runs in the waypoint scope of its
  * position: the keys of the applications above it, across the proofs that nest it, and how many waypoint sessions enclose it.
@@ -119,9 +119,9 @@ class Proof {
 	private readonly argsAt = new Map<string, TStepArgs>();
 	/** Each quantifier's members by the value its variable binds, by the quantifier's node. */
 	private readonly memberItems = new Map<string, Map<string, TListItem>>();
-	/** The key of each application the proof opened, its head with the arguments it read, by its position. */
+	/** The key of each application the proof opened, its outcome with the arguments it read, by its position. */
 	private readonly keys = new Map<string, string>();
-	/** The lines of each waypoint's proof a session read, by its head. */
+	/** The lines of each waypoint's proof a session read, by its outcome. */
 	private readonly proofLines = new Map<string, readonly TProofLine[]>();
 	/** The waypoint scope of the line's proof. */
 	private readonly enclosing: TWaypointScope;
@@ -176,8 +176,8 @@ class Proof {
 		if (reading === undefined) return `${isRead(declared) ? CALL_TERM.read : CALL_TERM.call}(${this.add({ step })})`;
 		if (reading === READING.apply) {
 			const { rule } = declared;
-			if (rule === undefined) throw new Error(`\`${step.in}\` doesn't match a waypoint's head. State a line that matches one, or ensure the waypoint by its head.`);
-			this.rules.set(rule.head, rule);
+			if (rule === undefined) throw new Error(`\`${step.in}\` doesn't match a waypoint's outcome. State a line that matches one, or ensure the waypoint by its outcome.`);
+			this.rules.set(rule.outcome, rule);
 			return `${reading}(${this.add({ step })})`;
 		}
 		if (reading === READING.anyOf || reading === READING.allOf) {
@@ -288,7 +288,7 @@ class Proof {
 		}
 	}
 
-	/** The verdict of a line of a waypoint's proof that isn't a head: a built-in's call, or a reading's proof of its own. */
+	/** The verdict of a line of a waypoint's proof that doesn't apply a waypoint: a built-in's call, or a reading's proof of its own. */
 	private async lineVerdict(path: readonly number[], request: TNodeRequest, scope: TWaypointScope): Promise<TVerdict> {
 		const step = this.instance(this.node(request.node), path, request.bindings);
 		if (step.action.step.reading === undefined) {
@@ -487,16 +487,16 @@ class Proof {
 		return [...byMember.keys()];
 	}
 
-	private ruleOf(head: string): TWaypointRule {
-		const rule = this.rules.get(head);
-		if (rule === undefined) throw this.differentBuilds(`requests the rule of the waypoint "${head}", which the line doesn't apply`);
+	private ruleOf(outcome: string): TWaypointRule {
+		const rule = this.rules.get(outcome);
+		if (rule === undefined) throw this.differentBuilds(`requests the rule of the waypoint "${outcome}", which the line doesn't apply`);
 		return rule;
 	}
 
-	/** The key of the application at a position, its head with the arguments it read, which the proof then holds by the position. */
-	private keyOf(path: readonly number[], head: string): string {
+	/** The key of the application at a position, its outcome with the arguments it read, which the proof then holds by the position. */
+	private keyOf(path: readonly number[], outcome: string): string {
 		// A key is a string the rules compare, so its JSON is encoded to the characters an N3 string holds without escapes.
-		const key = encodeURIComponent(JSON.stringify([head, this.openedArgsOf(path)]));
+		const key = encodeURIComponent(JSON.stringify([outcome, this.openedArgsOf(path)]));
 		this.keys.set(keyOf(path), key);
 		return key;
 	}
@@ -506,33 +506,36 @@ class Proof {
 		return Object.entries(this.openedArgs(path)).map(([name, value]) => ({ name, value: String(value) }));
 	}
 
-	/** Proves the head a node applies, as the waypoint effect requests: in a proof, the reasoner's proof of the head as a goal; in
-	 *  ensure, its proof, and where that doesn't hold, its wayfare and its proof again; and in a line run alone, its proof, and
-	 *  where that doesn't hold, its wayfare. Returns the verdict and the parts of the proofs, as the line's proof asserts them. */
+	/** Proves the waypoint a node applies, as the waypoint effect requests: in a proof, the reasoner's proof of the waypoint as a
+	 *  goal; under a negation, its proof alone; in ensure, its proof, and where that doesn't hold, its wayfare and its proof again;
+	 *  and in a line run alone, its proof, and where that doesn't hold, its wayfare. Returns the verdict and the parts of the
+	 *  proofs, as the line's proof asserts them. */
 	private async waypoint(path: readonly number[], { mode, node, bindings }: TWaypointEffect): Promise<string> {
 		const { rule } = this.node(node).step.action.step;
 		if (rule === undefined) throw this.differentBuilds("requests the proof of a waypoint that a node doesn't apply");
 		const parts: string[] = [];
 		const session = async (sessionMode: TSessionMode, attempt: number, base: number, opened?: TApplied) => {
-			const request = { mode: sessionMode, node, head: rule.head, bindings, base, group: proofGroup(attempt), ...(opened === undefined ? {} : { opened }) };
-			const outcome = await waypointProof(this.reasoner, this.waypointHost(), path, request);
-			parts.push(...outcome.parts);
-			return outcome;
+			const request = { mode: sessionMode, node, outcome: rule.outcome, bindings, base, group: proofGroup(attempt), ...(opened === undefined ? {} : { opened }) };
+			const ended = await waypointProof(this.reasoner, this.waypointHost(), path, request);
+			parts.push(...ended.parts);
+			return ended;
 		};
 		const proved = (verdict: TVerdict): string => `proved(${verdict}, ${list(parts)})`;
 		if (mode === APPLY_MODE.prove) return proved((await session(SESSION_MODE.prove, 1, 0)).verdict);
 		if ((await this.open([...path], { node, bindings })) !== "opened") return proved(VERDICT.unknown);
-		const opened = this.applied(path, node, rule.head);
+		const opened = this.applied(path, node, rule.outcome);
 		const { ancestors } = this.scopeAt(path);
 		const established = async (): Promise<{ verdict: TVerdict; why: TWhy }> => {
 			if (ancestors.length >= MAX_APPLICATIONS) return { verdict: VERDICT.unknown, why: `depth(${MAX_APPLICATIONS})` };
 			const hasProof = rule.proof.length > 0;
-			if (!hasProof && (mode === APPLY_MODE.ensure || rule.wayfare.length === 0))
-				return { verdict: mode === APPLY_MODE.ensure ? VERDICT.unknown : VERDICT.refuted, why: "no_proof" };
+			// A waypoint without a proof is unknown under a negation and in ensure, since only its wayfare reaches its state.
+			if (!hasProof && (mode !== APPLY_MODE.run || rule.wayfare.length === 0)) return { verdict: mode === APPLY_MODE.run ? VERDICT.refuted : VERDICT.unknown, why: "no_proof" };
 			const first = hasProof
 				? await session(mode === APPLY_MODE.ensure ? SESSION_MODE.judge : SESSION_MODE.check, 1, 0, opened)
 				: { verdict: VERDICT.refuted, why: "none", used: 0 };
-			if (first.verdict === VERDICT.proved || rule.wayfare.length === 0) return first;
+			// U-DECISION: a negation reads a waypoint's proof as the check session states it, so `not that` holds where the proof is
+			// refuted, while ensure's judge session leaves a refuted proof unknown.
+			if (first.verdict === VERDICT.proved || mode === APPLY_MODE.check || rule.wayfare.length === 0) return first;
 			const wayfare = await this.wayfare(path, rule, [opened.binding, ...bindings], first.used, parts);
 			if (mode === APPLY_MODE.run) return wayfare;
 			// A line of the wayfare that doesn't hold, such as a create another caller's write refused, leaves the proof to
@@ -569,20 +572,20 @@ class Proof {
 	}
 
 	/** The application a node opened at a position: its key, which the proof then holds by the position, and its arguments. */
-	private applied(path: readonly number[], node: string, head: string): TApplied {
-		return { key: this.keyOf(path, head), binding: { node, args: this.openedArgsOf(path) } };
+	private applied(path: readonly number[], node: string, outcome: string): TApplied {
+		return { key: this.keyOf(path, outcome), binding: { node, args: this.openedArgsOf(path) } };
 	}
 
 	/** What a waypoint session performs through this proof. */
 	private waypointHost(): TWaypointHost {
 		return {
-			lines: (head) => this.proofLinesOf(head),
+			lines: (outcome) => this.proofLinesOf(outcome),
 			scope: (path) => this.scopeAt(path),
 			open: async (path, node, bindings) => {
 				if ((await this.open([...path], { node, bindings: [...bindings] })) !== "opened") return "refused";
 				const { rule } = this.node(node).step.action.step;
 				if (rule === undefined) throw this.differentBuilds("opens an application of a node that doesn't apply a waypoint");
-				return this.applied(path, node, rule.head);
+				return this.applied(path, node, rule.outcome);
 			},
 			call: (path, node, bindings, scope) => this.lineVerdict(path, { node, bindings: [...bindings] }, scope),
 			close: async (path, node, verdict, why) => {
@@ -591,20 +594,20 @@ class Proof {
 		};
 	}
 
-	/** The lines of a waypoint's proof, each a head its application applies or a step it calls, by a node of this proof. */
-	private proofLinesOf(head: string): readonly TProofLine[] {
-		const held = this.proofLines.get(head);
+	/** The lines of a waypoint's proof, each an outcome its application applies or a step it calls, by a node of this proof. */
+	private proofLinesOf(outcome: string): readonly TProofLine[] {
+		const held = this.proofLines.get(outcome);
 		if (held !== undefined) return held;
-		const steps = this.ruleOf(head).proof.flatMap((input) =>
+		const steps = this.ruleOf(outcome).proof.flatMap((input) =>
 			statedAt(findFeatureStepsFromStatement(input.in, this.ctx.steppers, this.ctx.world, input.source.path, [0]), input.source),
 		);
 		const lines = steps.map((step): TProofLine => {
 			const { rule } = step.action.step;
 			if (step.action.step.reading !== READING.apply || rule === undefined) return { kind: "call", node: this.add({ step }) };
-			this.rules.set(rule.head, rule);
-			return { kind: "apply", node: this.add({ step }), head: rule.head };
+			this.rules.set(rule.outcome, rule);
+			return { kind: "apply", node: this.add({ step }), outcome: rule.outcome };
 		});
-		this.proofLines.set(head, lines);
+		this.proofLines.set(outcome, lines);
 		return lines;
 	}
 

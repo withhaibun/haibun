@@ -1,6 +1,6 @@
 /**
  * The predicate registry: a step proves the predicate its method names or the one it declares, over its pattern's parts in
- * order; a step that holds rules proves each head; a line doesn't state precedes; a record states its type's and its fields'
+ * order; a step that holds rules proves each outcome; a line doesn't state precedes; a record states its type's and its fields'
  * predicates; an axiom names a predicate at the arity the registry holds it; two steps don't declare one predicate; and a call
  * renders as its step's pattern with each value it states written literally.
  */
@@ -14,7 +14,7 @@ import { declareSteps } from "../domains/stepper.js";
 
 const action = () => actionOK();
 const RULE: TWaypointRule = {
-	head: "{m: meal} is ready",
+	outcome: "{m: meal} is ready",
 	description: "Cook a meal",
 	pattern: "{m: meal} is ready",
 	proof: [],
@@ -45,10 +45,10 @@ describe("the predicate registry", () => {
 		expect(named("Kitchen-served"), "an exact line, which doesn't take a part").toMatchObject({ parts: [], line: "dinner is served" });
 	});
 
-	it("names a step that declares its predicate by that predicate, proved by the step's method, and each rule a step holds by its head", () => {
+	it("names a step that declares its predicate by that predicate, proved by the step's method, and each rule a step holds by its outcome", () => {
 		expect(named(PREDICATE.memberOf)).toMatchObject({ method: "Kitchen-among", line: "{dish: meal} is among {menu: domain-key}" });
-		expect(partsOf(RULE.head)).toEqual(["m: meal"]);
-		expect(named(RULE.head)).toMatchObject({ line: RULE.head, method: "Kitchen-cook", waypoint: RULE.library, description: RULE.description });
+		expect(partsOf(RULE.outcome)).toEqual(["m: meal"]);
+		expect(named(RULE.outcome)).toMatchObject({ line: RULE.outcome, method: "Kitchen-cook", waypoint: RULE.library, description: RULE.description });
 	});
 
 	it("holds precedes without a line, and a prose step doesn't prove a predicate", () => {

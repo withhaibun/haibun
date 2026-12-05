@@ -3,7 +3,7 @@
  * The actions bar's step mode, held apart from the bar: the step options with those for the selected type first, a
  * caller opened in the history or the last one retargeted, the Ask mode offered only with the step an ask runs, and the
  * newest output kept in view as a step settles. A statement typed in the selector opens the step it states, holding its terms.
- * A waypoint's head is offered beside the steps, marked with the library that states it, and opens the step that ensures it.
+ * A waypoint's outcome is offered beside the steps, marked with the library that states it, and opens the step that ensures it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -230,13 +230,13 @@ describe("a statement typed in step mode", () => {
 	});
 });
 
-describe("a waypoint's head in step mode", () => {
+describe("a waypoint's outcome in step mode", () => {
 	const ENSURE = step("WayfareStepper-ensure", "ensure {outcome}", { paramDomains: { outcome: "statement" } });
-	const HEAD = "view {view} is scrolled to its end";
+	const OUTCOME = "view {view} is scrolled to its end";
 	const RULE: TPredicate = {
-		name: HEAD,
+		name: OUTCOME,
 		parts: [{ name: "view", domain: "waypoint-argument", optional: false }],
-		line: HEAD,
+		line: OUTCOME,
 		method: "WayfareStepper-apply",
 		waypoint: "@haibun/shu",
 		description: "Open a view",
@@ -250,18 +250,18 @@ describe("a waypoint's head in step mode", () => {
 	});
 	afterEach(() => t.teardown());
 
-	it("offers each waypoint's head as a sentence, marked as a waypoint with the library that states it, and not a step's predicate", () => {
-		expect(waypointOptions([STEP, RULE])).toEqual([{ value: HEAD, label: HEAD, secondary: "Open a view · waypoint · @haibun/shu" }]);
+	it("offers each waypoint's outcome as a sentence, marked as a waypoint with the library that states it, and not a step's predicate", () => {
+		expect(waypointOptions([STEP, RULE])).toEqual([{ value: OUTCOME, label: OUTCOME, secondary: "Open a view · waypoint · @haibun/shu" }]);
 	});
 
-	it("offers the heads beside the steps, and opens a pick of one as the statement of the step that ensures it", async () => {
+	it("offers the outcomes beside the steps, and opens a pick of one as the statement of the step that ensures it", async () => {
 		const page = await aStepsPage();
 		render(page.steps.template(html``), page.host);
 		const selector = page.host.querySelector(".step-combo") as HTMLElement & { options: { value: string; secondary?: string }[] };
-		expect(selector.options.map((o) => [o.value, o.secondary])).toContainEqual([HEAD, "Open a view · waypoint · @haibun/shu"]);
-		selector.dispatchEvent(new CustomEvent("combo-change", { detail: { value: HEAD } }));
+		expect(selector.options.map((o) => [o.value, o.secondary])).toContainEqual([OUTCOME, "Open a view · waypoint · @haibun/shu"]);
+		selector.dispatchEvent(new CustomEvent("combo-change", { detail: { value: OUTCOME } }));
 		const caller = itemAt(callers(page.history), 0);
 		expect(caller.getAttribute("method")).toBe(ENSURE.method);
-		expect(caller.getAttribute("params")).toBe(JSON.stringify({ outcome: HEAD }));
+		expect(caller.getAttribute("params")).toBe(JSON.stringify({ outcome: OUTCOME }));
 	});
 });

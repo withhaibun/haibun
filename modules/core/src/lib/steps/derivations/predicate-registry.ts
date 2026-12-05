@@ -2,7 +2,7 @@
  * The predicate registry: each predicate a line names, derived from the steppers' declarations. A step proves the
  * predicate its method names, or the one it declares, such as member_of for a domain's membership; its parts are its pattern's
  * placeholders in order, each with its domain, and its pattern is the line that states it. A step that holds rules proves the
- * predicate of each rule's head, named by the head as written, with the library that states the rule. precedes(D, A, B) holds where the order of the domain D puts A
+ * predicate of each rule's outcome, named by the outcome as written, with the library that states the rule. precedes(D, A, B) holds where the order of the domain D puts A
  * before B, as `ordered set of` declares it, and a line doesn't state it.
  *
  * A contract statement's statement (`StatementAst`) is its relation's name, with `¬` before a negation, and each argument by its
@@ -35,17 +35,19 @@ const methodOf = ({ stepperName, actionName }: TStepAction): string => stepMetho
 /** The name of the predicate a step proves: the predicate it declares, or its method. */
 export const predicateOf = (declared: TStepAction): string => (declared.step.predicate === undefined ? methodOf(declared) : declared.step.predicate);
 
-/** The predicates a step proves: the head of each rule it holds, or its own where it declares a pattern or an exact line. */
+/** The predicates a step proves: the outcome of each rule it holds, or its own where it declares a pattern or an exact line. */
 function stepPredicates(declared: TStepAction): TPredicate[] {
 	const { step } = declared;
 	const method = methodOf(declared);
 	if (step.rules !== undefined)
-		return step.rules().map(({ head, pattern, library, description }) => ({ name: head, parts: phraseParts(pattern), line: head, method, waypoint: library, description }));
+		return step
+			.rules()
+			.map(({ outcome, pattern, library, description }) => ({ name: outcome, parts: phraseParts(pattern), line: outcome, method, waypoint: library, description }));
 	const line = step.gwta === undefined ? step.exact : step.gwta;
 	return line === undefined ? [] : [{ name: predicateOf(declared), parts: stepParts(step), line, method }];
 }
 
-/** The predicates of the registry: each step's and each rule head's, and precedes. Throws where two steps declare one predicate,
+/** The predicates of the registry: each step's and each rule outcome's, and precedes. Throws where two steps declare one predicate,
  *  such as member_of, and names both. */
 export function predicatesOf(steps: readonly TStepAction[]): TPredicate[] {
 	const declaring = steps.filter(({ step }) => step.predicate !== undefined);
@@ -62,12 +64,12 @@ export function patternOfStep({ step, stepperName, actionName }: TStepAction, ru
 	return pattern;
 }
 
-/** The pattern of each predicate a line states, by its name: each rule's head with the rule's pattern, and each other step's own. */
+/** The pattern of each predicate a line states, by its name: each rule's outcome with the rule's pattern, and each other step's own. */
 export function predicatePatterns(steps: readonly TStepAction[]): Map<string, string> {
 	return new Map(
 		steps.flatMap((declared): [string, string][] => {
 			const { step } = declared;
-			if (step.rules !== undefined) return step.rules().map((rule) => [rule.head, patternOfStep(declared, rule)]);
+			if (step.rules !== undefined) return step.rules().map((rule) => [rule.outcome, patternOfStep(declared, rule)]);
 			return step.gwta === undefined && step.exact === undefined ? [] : [[predicateOf(declared), patternOfStep(declared)]];
 		}),
 	);

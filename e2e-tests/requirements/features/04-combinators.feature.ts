@@ -39,13 +39,15 @@ export const features: TKirejiExport = {
 		'variable tally is "two"',
 
 		scenario({ scenario: "A negation holds over a refuted statement, and the unknown holds over a statement that is unknown" }),
-		"Essential, for the open world. A step that fails is refuted, and a waypoint whose proof doesn't hold is unknown, since a proof that doesn't hold doesn't make its head false. Its negation stays unknown. Source: pipelines/prove.ts and rules/waypoints.n3.",
+		"Essential, for the open world. A step that fails is refuted, and a waypoint that ensure proves is unknown where its proof doesn't hold, since a proof that doesn't hold doesn't make its outcome false. Its negation stays unknown. Source: pipelines/prove.ts and rules/waypoints.n3.",
 		'set course to "soup"',
 		'not that variable course is "salad"',
 		wayfareHeading("Prepare a course"),
 		'waypoint {course} is raw with variable course is "raw"',
 		"unknown whether ensure soup is raw",
 		"not that not that unknown whether ensure soup is raw",
+		"A negation reads a waypoint through its proof alone and doesn't run its wayfare, so it holds where the proof is refuted.",
+		'not that "soup" is raw',
 
 		scenario({ scenario: "A statement writes its records at the access level a combinator states" }),
 		"Essential, for a record shared wider than its writer's own level, such as a reply in a group. Each record the statement writes that doesn't state its level, and that the store doesn't hold, is written at the level stated, within what its type declares and its caller may write, so the combinator doesn't widen a caller's authority. Source: capability-context.ts, callWriteLevel, and quad-store.ts.",

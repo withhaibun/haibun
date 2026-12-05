@@ -56,10 +56,10 @@ const NodeRequestSchema = z.object({ node: z.string(), bindings: z.array(Binding
 /** A node's close: its verdict and what determined it, the position of a part or the reason the engine states. */
 const CloseRequestSchema = z.object({ node: z.string(), verdict: VerdictSchema, why: z.union([z.array(z.number()), z.string()]) });
 
-/** How a proof reads a waypoint's head: in a proof, a goal of the reasoner; in ensure, P ∨ (¬P ∧ [A]P); and in a line run
- *  alone, P ∨ [A]. */
-export const APPLY_MODE = { prove: "prove", ensure: "ensure", run: "run" } as const;
-/** A waypoint effect: how it reads the head a node applies, and the node's bindings. */
+/** How a proof reads a waypoint: in a proof, a goal of the reasoner; under a negation, its proof P alone, without its wayfare; in
+ *  ensure, P ∨ (¬P ∧ [A]P); and in a line run alone, P ∨ [A]. */
+export const APPLY_MODE = { prove: "prove", check: "check", ensure: "ensure", run: "run" } as const;
+/** A waypoint effect: how it reads the waypoint a node applies, and the node's bindings. */
 const WaypointEffectSchema = z.object({ mode: z.enum(APPLY_MODE), node: z.string(), bindings: z.array(BindingSchema) });
 export type TWaypointEffect = z.infer<typeof WaypointEffectSchema>;
 export type TNodeRequest = z.infer<typeof NodeRequestSchema>;

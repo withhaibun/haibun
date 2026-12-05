@@ -1,6 +1,6 @@
 /**
  * A waypoint that `save waypoint` saves. Actuality states its rule at once, and its wayfare runs the saved lines. Saving is
- * refused where a line doesn't resolve to a step or the head is already registered with other lines, and a refused save
+ * refused where a line doesn't resolve to a step or the outcome is already registered with other lines, and a refused save
  * doesn't write its record.
  */
 import { HAIBUN_RECORD_NAMESPACE } from "../lib/domains/resources.js";
@@ -37,9 +37,9 @@ const READS_PUBLIC = readAction(Access.public);
 /** Holds whether a line resolved after the save applied the saved waypoint, and whether its proof passed. */
 const seen = { applied: false, ran: false };
 
-/** Resolves the saved waypoint's head as a line and proves it, as a statement resolved after the save is. */
+/** Resolves the saved waypoint's outcome as a line and proves it, as a statement resolved after the save is. */
 class SavedWaypointProbe extends AStepper {
-	description = "Resolves a saved waypoint's head as a line and proves it.";
+	description = "Resolves a saved waypoint's outcome as a line and proves it.";
 	steps = declareSteps({
 		applyTheSavedWaypoint: {
 			description: TEST_STEP,
@@ -61,7 +61,7 @@ describe("a waypoint a step saves", () => {
 	it("states its rule at once, so a line resolved after it applies the waypoint and runs its saved lines", async () => {
 		expect(WayfareStepper.name, "the stepper is named as its actions name it").toBe(WAYFARE_STEPPER);
 		await passWithDefaults(`${SAVE}\napply the saved waypoint\nvariable knocks is "2"\n`, STEPPERS);
-		expect(seen.applied, "actuality applies the head without a restart").toBe(true);
+		expect(seen.applied, "actuality applies the outcome without a restart").toBe(true);
 		expect(seen.ran).toBe(true);
 	});
 

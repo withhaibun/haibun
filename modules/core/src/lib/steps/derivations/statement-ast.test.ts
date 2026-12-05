@@ -28,12 +28,12 @@ describe("a list of statements", () => {
 });
 
 describe("a universal rule", () => {
-	it("reads its head as the last statement of its list, so a body's commas and a head's quoted comma stay in place", () => {
+	it("reads its outcome as the last statement of its list, so a body's commas and an outcome's quoted comma stay in place", () => {
 		expect(universalOf('{dish: Dishes} where all of variable {dish} is "a, b", variable x exists, {dish} is "hot, sweet"')).toEqual({
 			variable: "dish",
 			domain: "Dishes",
 			body: 'all of variable {dish} is "a, b", variable x exists',
-			head: '{dish} is "hot, sweet"',
+			outcome: '{dish} is "hot, sweet"',
 		});
 		expect(universalOf("{dish: Dishes} where {dish} is edible")).toBeUndefined();
 	});

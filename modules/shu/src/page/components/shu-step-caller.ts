@@ -8,7 +8,7 @@
  *   call-index: the caller's number among the callers of its step, which its test ids carry
  *   auto: the form calls the step when it connects, without showing its inputs
  *   params: JSON of fixed parameters, which the form shows and merges with its values. A fixed statement that holds
- *     placeholders, such as a waypoint's head, shows as its sentence with an input for each placeholder, and the call
+ *     placeholders, such as a waypoint's outcome, shows as its sentence with an input for each placeholder, and the call
  *     states the statement with each input's term.
  */
 import { ARIA_PARTS } from "../../domains/aria.js";

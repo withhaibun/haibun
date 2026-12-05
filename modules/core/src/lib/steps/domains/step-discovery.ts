@@ -160,7 +160,7 @@ export type TStepDefinition = z.infer<typeof StepDefinitionSchema>;
 
 /** A predicate of the registry as a definition states it: its name, its parts with their domains and whether a line may leave
  *  each out, and, where a line states it,
- *  the line and the step whose method proves it. A waypoint's head names the library that states its rule and its description.
+ *  the line and the step whose method proves it. A waypoint's outcome names the library that states its rule and its description.
  *  A formula names a predicate by its name, with its parts in order. */
 const PredicateSchema = z
 	.object({
@@ -174,7 +174,7 @@ const PredicateSchema = z
 	.strict();
 export type TPredicate = z.infer<typeof PredicateSchema>;
 
-/** How an offer of a waypoint's head marks it: its description, then as a waypoint with the library that states its rule. */
+/** How an offer of a waypoint's outcome marks it: its description, then as a waypoint with the library that states its rule. */
 export const waypointMark = (description: string, library: string): string => `${description} · waypoint · ${library}`;
 
 /** What a read of actuality's declarations returns: a counted list of every step actuality declares, as a summary or as a

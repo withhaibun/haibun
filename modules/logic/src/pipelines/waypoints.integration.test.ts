@@ -1,7 +1,8 @@
 /**
- * Waypoints' proofs on the reasoner: a head nested in a proof is a goal of the same session, a head whose proof is refuted is
- * unknown, a head whose proof applies it again through the sessions a step's statements nest is refused as the rules load, and a
- * proof that nests sessions is refused past the bound of nesting.
+ * Waypoints' proofs on the reasoner: an outcome nested in a proof is a goal of the same session, an outcome whose proof is refuted is
+ * unknown, an outcome whose proof applies it again through the sessions a step's statements nest is refused as the rules load, and a
+ * proof that nests sessions is refused past the bound of nesting. A negation reads a waypoint through its proof alone, and a
+ * negation of a waypoint without a proof is refused as the feature loads.
  */
 import { describe, expect, it } from "vitest";
 import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
@@ -19,7 +20,7 @@ const passes = async (...lines: string[]) => {
 };
 
 describe("waypoints' proofs on the reasoner", () => {
-	it("proves a head nested in a proof as a goal of the same session", { timeout: 60_000 }, async () => {
+	it("proves an outcome nested in a proof as a goal of the same session", { timeout: 60_000 }, async () => {
 		await passes(
 			wayfareHeading("Lay the table"),
 			'set table to "laid"',
@@ -32,7 +33,7 @@ describe("waypoints' proofs on the reasoner", () => {
 		);
 	});
 
-	it("leaves a head unknown where it is a line of a proof and its own proof is refuted", { timeout: 60_000 }, async () => {
+	it("leaves an outcome unknown where it is a line of a proof and its own proof is refuted", { timeout: 60_000 }, async () => {
 		await passes(
 			wayfareHeading("Open the door"),
 			'waypoint The door is open with variable door is "open"',
@@ -43,14 +44,34 @@ describe("waypoints' proofs on the reasoner", () => {
 		);
 	});
 
-	it("refuses, before actuality starts, a head whose proof applies it again through a step's statements", { timeout: 60_000 }, async () => {
+	it("reads a waypoint under a negation through its proof alone, so its wayfare doesn't run", { timeout: 60_000 }, async () => {
+		await passes(
+			wayfareHeading("Open the door"),
+			'set door to "open"',
+			'waypoint The door is open with variable door is "open"',
+			'set door to "shut"',
+			"not that The door is open",
+			'variable door is "shut"',
+			'set door to "open"',
+			"not that not that The door is open",
+		);
+	});
+
+	it("refuses, before actuality starts, a negation of a waypoint without a proof", { timeout: 60_000 }, async () => {
+		const result = await passWithDefaults([wayfareHeading("Knock"), 'set knocked to "yes"', "waypoint Knocked", "unknown whether not that Knocked"].join("\n"), STEPPERS);
+		expect(result.ok).toBe(false);
+		expect(result.failure?.error.message).toContain('reads the waypoint "Knocked" through its proof alone, and the waypoint doesn\'t state a proof');
+		expect(result.featureResults, "no feature starts").toEqual([]);
+	});
+
+	it("refuses, before actuality starts, an outcome whose proof applies it again through a step's statements", { timeout: 60_000 }, async () => {
 		const result = await passWithDefaults([wayfareHeading("Loop"), "waypoint Loops with not that not that Loops"].join("\n"), STEPPERS);
 		expect(result.ok).toBe(false);
 		expect(result.failure?.error.message).toMatch(/"Loops" \(\S+:2\) applies "Loops"/);
 	});
 
 	it("refuses a proof that nests sessions past the bound of nesting", { timeout: 120_000 }, async () => {
-		// Each head's proof nests the next of a chain of more heads than the bound, so the bound refuses before the chain's last head.
+		// Each outcome's proof nests the next of a chain of more outcomes than the bound, so the bound refuses before the chain's last outcome.
 		const chain = MAX_NESTED_SESSIONS + 2;
 		const nests = Array.from({ length: chain }, (_, at) => `waypoint Nest ${at} with ${at === chain - 1 ? "variable nested is set" : `not that not that Nest ${at + 1}`}`);
 		const result = await passWithDefaults([wayfareHeading("Nest"), ...nests, "Nest 0"].join("\n"), STEPPERS);

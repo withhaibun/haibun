@@ -150,11 +150,11 @@ For `every request in http-trace is variable request.status is less than 400`:
 
 ### A line's statement
 
-A resolved line parses to its statement (`StatementAst`, `modules/core/src/lib/steps/domains/statement-ast.ts`): the predicate its step proves, the head of the waypoint it applies or the step's method, and each argument by its pattern's placeholder in the pattern's order. An argument is an expression (`TExpr`): a literal the line states, a term the line resolves such as a variable's name, a nested statement, a list of statements, or a comparison whose operator is a store filter's. `whose`'s phrases, a variable's comparison steps (each declares the operator its pattern states through `compares`), an in-place property's checks and a class expression's facets read that one operator set. A statement also holds each option its line states: an optional group of the pattern without a placeholder, such as `empty` in `set( empty)? {what} to {value}`, so `set empty x to "1"` and `set x to "1"` state different statements. A waypoint line and a universal rule's line read as the rule they state through the patterns of the steps that state them: a waypoint's head ends at the line's first unquoted `with`, and a universal rule's head is the last statement of its list. `astToLine` renders a statement as its one canonical line through the same pattern, so a line renders as written where it states its values canonically, and a line, a call a transport carries and a contract's sentence state one step where their statements are equal (`modules/core/src/lib/steps/pipelines/statement-asts.ts`). A call of a waypoint by its head and its values dispatches from its statement: the statement domain's value carries the call's statement and the line it renders as, the statement reaches the step that holds the waypoint's rule with each value as its placeholder's literal, and the line is the line the call's record holds (`featureStepOfStatement`, `modules/core/src/lib/actuality/pipelines/resolver.ts`).
+A resolved line parses to its statement (`StatementAst`, `modules/core/src/lib/steps/domains/statement-ast.ts`): the predicate its step proves, the outcome of the waypoint it applies or the step's method, and each argument by its pattern's placeholder in the pattern's order. An argument is an expression (`TExpr`): a literal the line states, a term the line resolves such as a variable's name, a nested statement, a list of statements, or a comparison whose operator is a store filter's. `whose`'s phrases, a variable's comparison steps (each declares the operator its pattern states through `compares`), an in-place property's checks and a class expression's facets read that one operator set. A statement also holds each option its line states: an optional group of the pattern without a placeholder, such as `empty` in `set( empty)? {what} to {value}`, so `set empty x to "1"` and `set x to "1"` state different statements. A waypoint line and a universal rule's line read as the rule they state through the patterns of the steps that state them: a waypoint's outcome ends at the line's first unquoted `with`, and a universal rule's outcome is the last statement of its list. `astToLine` renders a statement as its one canonical line through the same pattern, so a line renders as written where it states its values canonically, and a line, a call a transport carries and a contract's sentence state one step where their statements are equal (`modules/core/src/lib/steps/pipelines/statement-asts.ts`). A call of a waypoint by its outcome and its values dispatches from its statement: the statement domain's value carries the call's statement and the line it renders as, the statement reaches the step that holds the waypoint's rule with each value as its placeholder's literal, and the line is the line the call's record holds (`featureStepOfStatement`, `modules/core/src/lib/actuality/pipelines/resolver.ts`).
 
 ### Waypoint Resolution
 
-A waypoint is a rule, which WayfareStepper holds as resolution reaches its line. A `Wayfare:` runs to its last `waypoint` line, and each waypoint's wayfare is the wayfare's lines before it. The wayfare's title is the description of each waypoint it states, which the step input, the affordances, the step definitions and the language server show; a waypoint under a wayfare without a title is refused as resolution reaches it. A saved waypoint's title is its head, and a universal rule's description is its line. A feature's rule applies in that feature, and a background's or a saved waypoint's in every feature. A line unifies with a rule's head where the head's pattern parses it: the head is the waypoint's name as written, and each placeholder takes the line's term, so `ensure The table is laid` unifies with `waypoint The table is laid with ...`, and `ensure dinner is ready` with `waypoint {m:meal} is ready with ...`. Such a line resolves to WayfareStepper's `apply` step, which holds the rule, and the logic engine applies it. A line that states a head alone runs the wayfare where the proof doesn't hold, and in a proof a head is a goal that its rule's proof proves. A head's proof is the reasoner's: `modules/logic/src/rules/waypoints.n3` states a waypoint's head as holding where each line of its proof holds, a head in a proof is a backward goal of the same EYE session, a step is a call of the line's proof, and a head whose proof doesn't hold is unknown, since a proof that doesn't hold doesn't make its head false (`modules/logic/src/pipelines/waypoints.ts`). The keys of the applications above a goal, each a head with its arguments, pass down across the proofs of steps whose statements nest a session of their own, so the bound of nested applications holds across sessions, and a proof that nests more than `MAX_NESTED_SESSIONS` sessions is refused as unknown. A waypoint whose proof or wayfare applies itself again, directly or through other waypoints, is a cycle: WayfareStepper refuses the rules that state one as actuality starts, and a saved waypoint that closes one as it is saved, with a remedy that opens the first waypoint's declaration (`modules/core/src/lib/actuality/pipelines/waypoint-cycles.ts`). The waypoint effect performs a head in TypeScript (`modules/logic/src/pipelines/prove.ts`): ensure's proof, wayfare and proof again, P ∨ (¬P ∧ [A]P), a line run alone's proof and wayfare, P ∨ [A], and each application's record; the wayfare's lines are proved as a proof's steps are, and `haibun.pl` holds only the closed proof of a line. `ensure "domain"` ensures a domain goal: it proves the goal over the producer rules, and where only its plan would prove it, calls the plan's steps and proves the goal again; the resolver takes a line whose term names a registered domain to it, and every other `ensure` line to a waypoint's.
+A waypoint is a rule, which WayfareStepper holds as resolution reaches its line. A `Wayfare:` runs to its last `waypoint` line, and each waypoint's wayfare is the wayfare's lines before it. The wayfare's title is the description of each waypoint it states, which the step input, the affordances, the step definitions and the language server show; a waypoint under a wayfare without a title is refused as resolution reaches it. A saved waypoint's title is its outcome, and a universal rule's description is its line. A feature's rule applies in that feature, and a background's or a saved waypoint's in every feature. A line unifies with a rule's outcome where the outcome's pattern parses it: the outcome is the waypoint's name as written, and each placeholder takes the line's term, so `ensure The table is laid` unifies with `waypoint The table is laid with ...`, and `ensure dinner is ready` with `waypoint {m:meal} is ready with ...`. Such a line resolves to WayfareStepper's `apply` step, which holds the rule, and the logic engine applies it. A line that states an outcome alone runs the wayfare where the proof doesn't hold, and in a proof an outcome is a goal that its rule's proof proves. An outcome's proof is the reasoner's: `modules/logic/src/rules/waypoints.n3` states a waypoint's outcome as holding where each line of its proof holds, an outcome in a proof is a backward goal of the same EYE session, a step is a call of the line's proof, and an outcome whose proof doesn't hold is unknown, since a proof that doesn't hold doesn't make its outcome false (`modules/logic/src/pipelines/waypoints.ts`). The keys of the applications above a goal, each an outcome with its arguments, pass down across the proofs of steps whose statements nest a session of their own, so the bound of nested applications holds across sessions, and a proof that nests more than `MAX_NESTED_SESSIONS` sessions is refused as unknown. A waypoint whose proof or wayfare applies itself again, directly or through other waypoints, is a cycle: WayfareStepper refuses the rules that state one as actuality starts, and a saved waypoint that closes one as it is saved, with a remedy that opens the first waypoint's declaration (`modules/core/src/lib/actuality/pipelines/waypoint-cycles.ts`). The waypoint effect performs an outcome in TypeScript (`modules/logic/src/pipelines/prove.ts`): ensure's proof, wayfare and proof again, P ∨ (¬P ∧ [A]P), a line run alone's proof and wayfare, P ∨ [A], and each application's record; the wayfare's lines are proved as a proof's steps are, and `haibun.pl` holds only the closed proof of a line. `ensure "domain"` ensures a domain goal: it proves the goal over the producer rules, and where only its plan would prove it, calls the plan's steps and proves the goal again; the resolver takes a line whose term names a registered domain to it, and every other `ensure` line to a waypoint's.
 
 ## Phase 4: Executor
 
@@ -245,7 +245,7 @@ for every {meal: Meals} where variable {meal} is "cooked", {meal} is edible
 `after every StepperName, statement` states a rule over step records: after each step of that stepper that a feature's line
 states, the statement is proved under the step, apart from a step of the statement's own action.
 
-A waypoint's head whose proof doesn't hold is unknown: the records state what holds, and a claim over the ontology and the
+A waypoint's outcome whose proof doesn't hold is unknown: the records state what holds, and a claim over the ontology and the
 records (`individual … is a …`, `every … is a …`, `some …`) is how a feature states knowledge. `unknown whether statement` holds
 where the statement is unknown.
 
@@ -383,13 +383,13 @@ ensure Navigate to haibunUrl
 
 A step is a general-purpose primitive, and a combination of primitives that a feature states as one outcome is a waypoint. A
 module ships its waypoints as a library, `@haibun/<module>/waypoints`: the module's `waypoints/backgrounds` directory, which its
-package.json exports as `./waypoints` and `./waypoints/*` and lists in `files`. Each background exports the heads it declares as
+package.json exports as `./waypoints` and `./waypoints/*` and lists in `files`. Each background exports the outcomes it declares as
 functions, such as `testRuns.pass(where, seconds)` in `@haibun/cli/waypoints/backgrounds/test-runs.feature.ts`, and a feature
-imports them to state a head, so the head's text is written once. The libraries are `@haibun/core/waypoints` (actuality's
+imports them to state an outcome, so the outcome's text is written once. The libraries are `@haibun/core/waypoints` (actuality's
 declarations, such as `show shows`), `@haibun/logic/waypoints` (what the records of a feature's steps state), `@haibun/cli/waypoints`
 (test runs), `@haibun/web-playwright/waypoints` (web pages), `@haibun/web-server-hono/waypoints` (served files),
 and `@haibun/shu/waypoints` (views, and the ontology). An application's service names
-`@haibun/core/waypoints` and `@haibun/shu/waypoints` beside its own, so their heads are offered where its pages are. It names
+`@haibun/core/waypoints` and `@haibun/shu/waypoints` beside its own, so their outcomes are offered where its pages are. It names
 them once, in the `haibun-cli` call of its `serve` script, and its other launches run that script or read its bases through
 `haibunCliCalls`.
 
@@ -407,10 +407,10 @@ stays up after its features end where `HAIBUN_STAY` states it, which the launch 
 that it serves once its features passed. A group whose features serve pages that run a script runs them on a server that
 doesn't serve RPC, since a served file carries the artifact policy while the server dispatches `/rpc` calls.
 
-A person finds a head where a step is found. The actions bar's step input lists each head with the steps, ranked as a step is,
+A person finds an outcome where a step is found. The actions bar's step input lists each outcome with the steps, ranked as a step is,
 marked `waypoint · <library>`, where the library is the package whose background states it, the feature that states it, or
 `saved`, and choosing one opens the sentence form of `ensure <head>`, which is recorded and gated as every step is. The language
-server completes a head with the same mark, and `show step definitions` lists each head as a predicate whose `waypoint` names its library.
+server completes an outcome with the same mark, and `show step definitions` lists each outcome as a predicate whose `waypoint` names its library.
 
 Each repository holds its steps to the rules of `modules/core/src/lib/test/step-rules.ts` in `scripts/rules.test.ts` through core's rule suite, with a baseline in
 `scripts/steps.baseline.json` that only shrinks: something runs each step, and the count of declared steps is in the baseline, so
@@ -421,19 +421,23 @@ it acts on, such as the features a test run runs, is listed in the test with why
 or a count declares its list. The commit hook appends each commit's net source lines and the change in its count of declared
 steps to its message.
 
-shu's `waypoints` base holds the waypoints of its views and of the ontology (`show the ontology of {term}`). Each head of a view names the view whose page it reads by its tag, and each wayfare calls only web-playwright's steps within
+shu's `waypoints` base holds the waypoints of its views and of the ontology (`show the ontology of {term}`). Each outcome of a view names the view whose page it reads by its tag, and each wayfare calls only web-playwright's steps within
 that view, reading the view's accessible document and the test ids every view shares:
 
 ```gherkin
 scroll view "shu-monitor-column" to its end
-view "shu-monitor-column" doesn't show row 1 first
+until not that view "shu-monitor-column" shows row 1 first within "30s"
 view "shu-document-column" is scrolled to its end
 ```
 
-A graph view's heads read its accessible document, the reading beside the picture, which names each node it draws as its
+A view waypoint that states a state the page shows holds a proof that reads that state at once. A feature states that the state
+doesn't hold as `until not that <outcome> within <duration>`: the negation reads the waypoint's proof alone and doesn't run its
+wayfare, so each attempt of the `until` reads the page as it is, and the `until` waits where the state holds before it changes.
+
+A graph view's outcomes read its accessible document, the reading beside the picture, which names each node it draws as its
 chip reads and states the active node, a dimmed node and a pinned node as the picture shows them, the title of each group
-box, and each lifeline a lane view draws, and is busy while what the graph shows still changes. A head that
-every view benefits from, such as reading a control's value, is general; a head for what only the graph draws names the
+box, and each lifeline a lane view draws, and is busy while what the graph shows still changes. An outcome that
+every view benefits from, such as reading a control's value, is general; an outcome for what only the graph draws names the
 graph:
 
 ```gherkin
@@ -506,7 +510,7 @@ whose components the views picker lists.
 |---------|---------------|
 | Haibun | `Backgrounds: name`, `Feature:`, `Scenario:`, `Pending scenario:`, `until statement within duration` |
 | VariablesStepper | `set var to "value"`, `variable var is "value"`, `set of domain is [values]`, `{value} is in {domain}`, `variable var is less than "value"`, `matches {var} with "pattern"`, `set var to var + 1`, `set var to the value after var` |
-| WayfareStepper | `Wayfare: name`, `waypoint Label with proof`, `ensure outcome`, `for every {x: domain} where body, head`, `after every StepperName, statement` |
+| WayfareStepper | `Wayfare: name`, `waypoint Label with proof`, `ensure outcome`, `for every {x: domain} where body, outcome`, `after every StepperName, statement` |
 | LogicStepper | `not that statement`, `unknown whether statement`, `where condition, action`, `every x in domain is statement`, `some x in domain is statement`, `resolve goal`, `ensure "goal"`, `plan goal`, `advance plan plan with args`, `show the applicable steps` (with the chain's lint findings) |
 | DebuggerStepper | `debug step by step`; debugger commands: `step`, `continue`, `retry`, `next`, `fail`; `DEBUG_STEPPERS` names the steppers it pauses before as actuality starts |
 

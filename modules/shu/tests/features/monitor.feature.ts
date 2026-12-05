@@ -6,7 +6,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { carries, createStepUI, hidden, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stateIs, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
+import { carries, createStepUI, hidden, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stateIs, stepCall, tapAction, tapPane, untilNotThat } from "@haibun/shu/test/step-ui.js";
 import { PANES, tapUndoTestId } from "@haibun/shu/domains/test-ids.js";
 import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
 import { CLASS_LABEL } from "@haibun/core/lib/domains/record-labels.js";
@@ -109,7 +109,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "The monitor opens at the newest of a long run" }),
 		"What a reader sees of a long run is a window of it, which the rail below moves; that is what keeps a run of any length readable.",
 		"On load the monitor is placed at the live edge, not the top: it followed the newest buffered event, so the first visible row is not row one.",
-		views.showsLaterRowFirst(MONITOR, "1"),
+		untilNotThat(views.showsRowFirst(MONITOR, "1")),
 
 		scenario({ scenario: "A live event at the edge scrolls the monitor to the newest row" }),
 		"With the reader at the live edge (still at the bottom from load, the time cursor null), a new event streaming in scrolls the monitor to it, so the newest row comes into view rather than being left out of view. The tail follows only while the reader is at the bottom and the cursor is at the live edge; scrolling up or scrubbing the cursor into the past pauses it.",
@@ -127,7 +127,7 @@ export const features: TKirejiExport = {
 
 		"Seeking the rail moves the window. Press its end and the first visible row is no longer row one; press its start and it is row one again, so a seek reaches the virtualizer.",
 		views.scrollToEnd(MONITOR),
-		views.showsLaterRowFirst(MONITOR, "1"),
+		untilNotThat(views.showsRowFirst(MONITOR, "1")),
 		views.scrollToStart(MONITOR),
 		views.showsRowFirst(MONITOR, "1"),
 

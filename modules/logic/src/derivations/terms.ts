@@ -31,7 +31,7 @@ const REASONS: Record<string, string> = {
 	empty: "its domain doesn't hold a value to check",
 	refused: "its step was refused",
 	no_proof: "its waypoint doesn't have a proof",
-	not_waypoint: "its statement isn't a waypoint's head. State a waypoint's head to ensure it",
+	not_waypoint: "its statement isn't a waypoint's outcome. State a waypoint's outcome to ensure it",
 	none: "its parts don't prove it",
 };
 

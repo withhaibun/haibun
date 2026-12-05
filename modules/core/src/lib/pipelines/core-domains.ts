@@ -75,7 +75,7 @@ import {
 import { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema } from "../domains/value-schemas.js";
 import { featureStepOfStatement, findFeatureStepsFromStatement } from "../actuality/pipelines/resolver.js";
 import { lineOfCall } from "../steps/derivations/named-vars.js";
-import { waypointCallStatement } from "../steps/derivations/waypoint-head.js";
+import { waypointCallStatement } from "../steps/derivations/waypoint-call-statement.js";
 import { universalOf } from "../steps/derivations/statement-ast.js";
 import { WaypointCallSchema } from "../steps/domains/waypoint-call.js";
 import { StatementValueSchema } from "../steps/domains/statement-value.js";
@@ -223,7 +223,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	}),
 	declareDomain({
 		selectors: [DOMAIN_UNIVERSAL],
-		schema: z.string().refine((text) => universalOf(text) !== undefined, { message: "state a universal rule as {x: D} where B, H, with a body B and a head H" }),
+		schema: z.string().refine((text) => universalOf(text) !== undefined, { message: "state a universal rule as {x: D} where B, H, with a body B and an outcome H" }),
 		written: true,
 		description: "A universal rule, {x: D} where B, H, as written in the line.",
 	}),
@@ -352,7 +352,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({
 		selectors: [DOMAIN_STATEMENT],
 		// A caller over a transport states a statement as a call: the method of its step and the step's parameters, which read as
-		// the step's line, or a waypoint's head and its values, which the instance builds as the waypoint's statement with the line it
+		// the step's line, or a waypoint's outcome and its values, which the instance builds as the waypoint's statement with the line it
 		// renders as. A list combinator's caller states the read it lists that way.
 		schema: z.union([
 			statementSchema,
@@ -360,7 +360,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 			WaypointCallSchema.transform(({ waypoint, params }, ctx) => statedOrIssue(waypointCallStatement(waypoint, params, world.domains), ctx)),
 		]),
 		written: true,
-		description: "A reference to another Haibun statement: its line, a call of its step by method and parameters, or a call of a waypoint by its head and values.",
+		description: "A reference to another Haibun statement: its line, a call of its step by method and parameters, or a call of a waypoint by its outcome and values.",
 		// A line resolves to its steps, and a waypoint call's statement dispatches to the waypoint's step without a parse of its line.
 		coerce: (proto: TStepValue, site?: TCoercionSite) => {
 			if (site === undefined) throw new Error("a statement is coerced at the step it fills, and this coercion doesn't state the seqPath and the steppers of one");

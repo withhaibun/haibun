@@ -171,8 +171,8 @@ export const features: TKirejiExport = {
 		waitId(IDS.AFFORDANCES.ROOT),
 		waitId(IDS.AFFORDANCES.GOALS_LIST),
 
-		scenario({ scenario: "Ensure on a waypoint whose head holds a placeholder takes the placeholder's value" }),
-		"A waypoint's head can hold a placeholder. The waypoint's Ensure opens the ensure form with the head as a sentence and an input for the placeholder. The form calls ensure with the head and the value entered, and the waypoint's wayfare runs for that value.",
+		scenario({ scenario: "Ensure on a waypoint whose outcome holds a placeholder takes the placeholder's value" }),
+		"A waypoint's outcome can hold a placeholder. The waypoint's Ensure opens the ensure form with the outcome as a sentence and an input for the placeholder. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value.",
 		wayfareHeading("Greet someone"),
 		"set greeted to {who}",
 		"waypoint Greeted {who} with variable greeted is {who}",

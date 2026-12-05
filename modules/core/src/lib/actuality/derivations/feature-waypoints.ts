@@ -41,7 +41,7 @@ function applied(steps: readonly TParsedStep[]): TApplied {
 	return { applied: found.flatMap((one) => one.applied), unreached: found.flatMap((one) => one.unreached) };
 }
 
-/** The waypoints a feature at `path` reaches from its resolved `steps`, with `rules` the rules in scope. A head followed once ends a
+/** The waypoints a feature at `path` reaches from its resolved `steps`, with `rules` the rules in scope. An outcome followed once ends a
  *  proof that names it again. */
 export function featureWaypoints(path: string, steps: readonly TParsedStep[], rules: readonly TWaypointRule[], resolve: TResolveStatement): TFeatureWaypoints {
 	const uses = new Set<string>();
@@ -51,8 +51,8 @@ export function featureWaypoints(path: string, steps: readonly TParsedStep[], ru
 		for (const line of found.unreached) unreached.add(line);
 		for (const [key, rule] of found.applied) {
 			uses.add(key);
-			if (followed.has(rule.head)) continue;
-			followed.add(rule.head);
+			if (followed.has(rule.outcome)) continue;
+			followed.add(rule.outcome);
 			follow(applied(rule.proof.flatMap((line) => resolve(line.in, line.source.path))));
 		}
 	};
@@ -60,8 +60,8 @@ export function featureWaypoints(path: string, steps: readonly TParsedStep[], ru
 	const stated = rules.filter(({ source }) => source.path === path);
 	return {
 		uses: [...uses],
-		defines: stated.map(({ head }) => head),
-		establishes: stated.filter(({ wayfare }) => wayfare.length === 0).map(({ head }) => head),
+		defines: stated.map(({ outcome }) => outcome),
+		establishes: stated.filter(({ wayfare }) => wayfare.length === 0).map(({ outcome }) => outcome),
 		unreached: [...unreached],
 	};
 }
@@ -69,27 +69,27 @@ export function featureWaypoints(path: string, steps: readonly TParsedStep[], ru
 /** Each cycle among `rules`, the rules of one scope: a waypoint whose proof or wayfare applies a waypoint that applies it again,
  *  directly or through others, as the rules in order from the first a search reaches. Proving or running a waypoint of a cycle applies
  *  it again below itself, so the rules that state one are refused as they load. */
-// U-DECISION: a cycle is read between heads, so a waypoint that applies its own head with other arguments is refused as well,
-// since a head doesn't state a measure that decreases. An edge is a line of a proof or of a wayfare, as the keys of the applications
+// U-DECISION: a cycle is read between outcomes, so a waypoint that applies its own outcome with other arguments is refused as well,
+// since an outcome doesn't state a measure that decreases. An edge is a line of a proof or of a wayfare, as the keys of the applications
 // above a line hold both, and a statement a line nests is followed through the steps it parsed to.
 export function waypointCycles(rules: readonly TWaypointRule[], resolve: TResolveStatement): TWaypointRule[][] {
-	const byHead = new Map(rules.map((rule) => [rule.head, rule]));
+	const byOutcome = new Map(rules.map((rule) => [rule.outcome, rule]));
 	const appliedBy = new Map(
-		rules.map(({ head, proof, wayfare }) => {
+		rules.map(({ outcome, proof, wayfare }) => {
 			const lines = [...proof, ...wayfare].flatMap((line) => resolve(line.in, line.source.path));
-			return [head, [...new Set(applied(lines).applied.map(([, rule]) => rule.head))]];
+			return [outcome, [...new Set(applied(lines).applied.map(([, rule]) => rule.outcome))]];
 		}),
 	);
 	const cycles: TWaypointRule[][] = [];
 	const searched = new Set<string>();
-	const search = (head: string, above: readonly string[]): void => {
-		const at = above.indexOf(head);
-		if (at !== -1) cycles.push(above.slice(at).map((one) => valueAt(byHead, one, "a cycle's waypoint")));
-		if (at !== -1 || searched.has(head)) return;
-		for (const next of valueAt(appliedBy, head, "the waypoints a rule applies")) search(next, [...above, head]);
-		searched.add(head);
+	const search = (outcome: string, above: readonly string[]): void => {
+		const at = above.indexOf(outcome);
+		if (at !== -1) cycles.push(above.slice(at).map((one) => valueAt(byOutcome, one, "a cycle's waypoint")));
+		if (at !== -1 || searched.has(outcome)) return;
+		for (const next of valueAt(appliedBy, outcome, "the waypoints a rule applies")) search(next, [...above, outcome]);
+		searched.add(outcome);
 	};
-	for (const { head } of rules) search(head, []);
+	for (const { outcome } of rules) search(outcome, []);
 	return cycles;
 }
 
@@ -112,7 +112,7 @@ function cycleRemedy(rules: readonly TWaypointRule[], link: TLinkLine): TRemedy 
 /** The refusal of the rules that state `cycles`: each cycle by its waypoints and where each is stated, and the remedy that opens the
  *  first declaration of the cycles that `link` links. */
 export function waypointCycleRefusal(cycles: readonly (readonly TWaypointRule[])[], link: TLinkLine): TRpcRefusal {
-	const stated = cycles.map((cycle) => [...cycle, itemAt(cycle, 0)].map((rule) => `"${rule.head}" (${ruleStatedAt(rule)})`).join(" applies "));
+	const stated = cycles.map((cycle) => [...cycle, itemAt(cycle, 0)].map((rule) => `"${rule.outcome}" (${ruleStatedAt(rule)})`).join(" applies "));
 	const error = `Waypoint cycle: ${stated.join("; ")}. Proving a waypoint of a cycle applies it again below itself. Remove the line of a proof or a wayfare that applies the next waypoint, or state the lines both waypoints read as a waypoint of their own.`;
 	const remedy = cycleRemedy(cycles.flat(), link);
 	return remedy === undefined ? { error } : { error, remedy };
