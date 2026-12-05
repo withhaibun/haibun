@@ -142,7 +142,15 @@ const FIELD_COMPARISONS = { matches: "contains", "is more than": "gt", "is less 
 const COMPARED_BY = new RegExp(`^(${Object.keys(FIELD_COMPARISONS).join("|")}) (.+)$`);
 const QUOTED = /^"(.*)"$/;
 /** A field's comparison with a value: the store's operator and the value. */
-const FieldComparisonSchema = z.object({ operator: z.enum(Object.values(FIELD_COMPARISONS)), value: z.string(), values: z.array(z.string()).optional() });
+/** The value a comparison names as whoever calls the step, written bare: `is the caller`. */
+export const CALLER_TERM = "the caller";
+const FieldComparisonSchema = z.object({
+	operator: z.enum(Object.values(FIELD_COMPARISONS)),
+	value: z.string(),
+	values: z.array(z.string()).optional(),
+	/** Set where the comparison names whoever calls the step, whose principal the step reads as it runs (`callerComparison`). */
+	caller: z.literal(true).optional(),
+});
 export type TFieldComparison = z.infer<typeof FieldComparisonSchema>;
 /** Reads a comparison as a line states it, such as `is more than 3` or `matches "Ada"`, into its operator and value. */
 export const fieldComparisonSchema = z.preprocess((written, ctx) => {
@@ -154,6 +162,7 @@ export const fieldComparisonSchema = z.preprocess((written, ctx) => {
 		return written;
 	}
 	const operator = FIELD_COMPARISONS[comparison as keyof typeof FIELD_COMPARISONS];
+	if (operator === FIELD_COMPARISONS.is && value === CALLER_TERM) return { operator, value: "", caller: true };
 	const unquoted = QUOTED.exec(value)?.[1] ?? value;
 	return operator === FIELD_COMPARISONS["is one of"] ? { operator, value: unquoted, values: actionList(unquoted) } : { operator, value: unquoted };
 }, FieldComparisonSchema);
@@ -161,6 +170,12 @@ export const fieldComparisonSchema = z.preprocess((written, ctx) => {
 /** The query of a comparison a store's read compares as `whose` does: each but matches, which `whose` compares without regard to case. */
 export const whoseQuery = (field: string, { operator, value, values }: TFieldComparison): TListQuery =>
 	operator === FIELD_COMPARISONS.matches ? {} : { filters: [{ predicate: field, operator, value, ...(values === undefined ? {} : { values }) }] };
+
+/** Returns `comparison` with the caller it names as `principal`, the principal to whom the store attributes a write by the caller. For a caller
+ *  that didn't prove a key, the comparison states the empty id, which a record's schema refuses, so it keeps an empty list. A
+ *  comparison that names a value states it as written. */
+export const callerComparison = (comparison: TFieldComparison, principal: string | undefined): TFieldComparison =>
+	comparison.caller === true ? { operator: comparison.operator, value: principal === undefined ? "" : principal } : comparison;
 
 /** The items whose value of a field compares with the value as the comparison states, counted. */
 export const whoseItems =

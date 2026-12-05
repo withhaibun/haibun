@@ -7,6 +7,7 @@ import {
 	perFieldItems,
 	whoseItems,
 	whoseQuery,
+	callerComparison,
 	fieldComparisonSchema,
 	type TFieldComparison,
 	beforeItems,
@@ -73,6 +74,22 @@ describe("the list combinators", () => {
 
 describe("the combinators that keep items by a field's value", () => {
 	const comparing = (written: string): TFieldComparison => fieldComparisonSchema.parse(written);
+
+	it("read the caller as the principal the step names as it runs, and keep an empty list for a caller that didn't prove a key", () => {
+		const made = {
+			...records,
+			items: [
+				{ name: "Ada", maker: "did:example:ada" },
+				{ name: "Bea", maker: "did:example:bea" },
+			],
+		};
+		const caller = comparing("is the caller");
+		expect(caller, "the bare words name the caller").toMatchObject({ caller: true });
+		expect(comparing('is "the caller"'), "quoted words are a value").toEqual({ operator: "eq", value: "the caller" });
+		expect(names(whoseItems("maker", callerComparison(caller, "did:example:ada"))(made))).toEqual(["Ada"]);
+		expect(names(whoseItems("maker", callerComparison(caller, undefined))(made)), "a caller without a key").toEqual([]);
+		expect(whoseQuery("maker", callerComparison(caller, "did:example:bea")).filters).toEqual([{ predicate: "maker", operator: "eq", value: "did:example:bea" }]);
+	});
 
 	it("keep the items whose value of a field holds a text, without regard to case, count them, and refuse a field the items don't hold", () => {
 		expect(names(whoseItems("role", comparing("matches DANC"))(records))).toEqual(["Bea"]);

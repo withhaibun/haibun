@@ -69,12 +69,14 @@ import {
 	sinceItems,
 	skippedItems,
 	whoseItems,
+	callerComparison,
 	whoseQuery,
 	type TListing,
 	type TListQuery,
 } from "../lib/domains/lists.js";
 import { runAsOf, runAtStore, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
+import { writingPrincipal } from "../lib/pipelines/principal.js";
 import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 
@@ -250,7 +252,10 @@ class Haibun extends AStepper implements IHasCycles {
 		whose: this.listCombinator(
 			`whose {field: ${DOMAIN_TEXT}} {comparison: ${DOMAIN_FIELD_COMPARISON}}, {statement: ${DOMAIN_STATEMENT}}`,
 			"Keeps the items of the statement's list whose value of a field compares with a value, and counts them: matches holds the text without regard to case, is equals it, and is more than and is less than order by it, numbers by size and any other value by its text.",
-			{ transformsList: ({ field, comparison }) => whoseItems(field, comparison), listQuery: ({ field, comparison }) => whoseQuery(field, comparison) },
+			{
+				transformsList: ({ field, comparison }) => whoseItems(field, callerComparison(comparison, writingPrincipal(this.getWorld()))),
+				listQuery: ({ field, comparison }) => whoseQuery(field, callerComparison(comparison, writingPrincipal(this.getWorld()))),
+			},
 		),
 		exactly: this.listCombinator(
 			`exactly {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_STATEMENT}}`,

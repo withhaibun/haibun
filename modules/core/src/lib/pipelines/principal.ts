@@ -7,6 +7,8 @@
 import type { TWorld } from "../actuality/domains/world.js";
 import { inCall } from "../domains/capability-context.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
+import { actingFor } from "../domains/capability-context.js";
+import { writerOf } from "../records/derivations/recall.js";
 
 const PRINCIPAL = "principal";
 
@@ -38,3 +40,7 @@ export function requirePrincipal(world: TWorld): string {
 export function setPrincipal(world: TWorld, principal: string): void {
 	(world.runtime.keys ??= {})[PRINCIPAL] = principal;
 }
+
+/** Returns the principal a write by the caller of this call is attributed to, as the store stamps a record's maker (`writerOf`): the key
+ *  the caller proved, or the principal the instance acts as where it acts as itself; undefined for a caller that didn't prove a key. */
+export const writingPrincipal = (world: TWorld): string | undefined => writerOf(actingFor(), () => actingPrincipal(world)).principal;
