@@ -27,7 +27,7 @@ function countsText(c: GraphSceneChangedDetail["counts"], prune: boolean, access
 }
 
 const POLYMORPHIC_IDS = SHU_TEST_IDS.POLYMORPHIC_VIEW;
-/** A step's end whose products hold a witness: a refused claim's, its own and those of `didn't` and `maybe` over it, or the frames
+/** A step's end whose products hold a witness: a refused claim's, its own and those of `not that` and `unknown whether` over it, or the frames
  *  of the records a derivation's proof wrote. */
 const WitnessCarrierSchema = z.object({
 	products: z.union([z.object({ witness: z.union([ClaimWitnessSchema, DisjointnessWitnessSchema]) }), z.object({ frames: GraphAxiomsSchema.shape.frames })]),
@@ -488,7 +488,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// An edge opens its relation declaration, and in the DL view the frame that states its axioms.
 		this.autoListen(this, GRAPH_SCENE_EVENT.EDGE_CHOSEN, ((e: CustomEvent<TGraphEdgeChosen>) =>
 			this.openFrameOf(this.#overlay?.edges.get(e.detail.key), false, e.detail)) as EventListener);
-		// A claim a step refuses names its witness in its products, and in the products of `didn't` and `maybe` over it; a
+		// A claim a step refuses names its witness in its products, and in the products of `not that` and `unknown whether` over it; a
 		// derivation names the frames of its proof's records.
 		if (!this.usesExternalData) this.autoTeardown(subscribeBatchedEvents({ onBatch: (events) => this.noteWitness(events), filter: carriesWitness }));
 		// A proof the axioms pane read from a step's why is a witness as a derivation's step end is.

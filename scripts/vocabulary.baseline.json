@@ -1,7 +1,6 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	"e2e-tests/requirements/features/04-combinators.feature.ts": {
-		"names proved, refuted, unknown, contradiction as maybe-outcome": 1,
 		"names proved, refuted, unknown, contradiction as speculative": 1
 	},
 	"e2e-tests/requirements/features/07-records.feature.ts": {

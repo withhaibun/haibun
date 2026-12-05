@@ -50,6 +50,6 @@ export const features: TKirejiExport = {
 		`set atOtherAddress to ${IDS.CLIENT_CACHE.ROOT}.text`,
 		"The reader is reading here, and holds this actuality: what is absent is the earlier one, not the view.",
 		'matches atOtherAddress with "*What a reader holds is held per address*"',
-		'didn\'t matches atOtherAddress with "*An actuality to come back to*"',
+		'not that matches atOtherAddress with "*An actuality to come back to*"',
 	],
 };

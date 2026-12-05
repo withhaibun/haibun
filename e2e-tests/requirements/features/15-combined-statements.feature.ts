@@ -44,7 +44,7 @@ export const features: TKirejiExport = {
 		'set stew to "cooked"',
 		'for every {dish: Dishes} where variable {dish} is "cooked", {dish} is edible',
 		'"stew" is edible',
-		'didn\'t "salad" is edible',
+		'not that "salad" is edible',
 
 		scenario({ scenario: "A proof renders as its statements in proof order, the goal last" }),
 		"Essential, for people and models. The verdict is the proof's, and each statement's is in its record.",

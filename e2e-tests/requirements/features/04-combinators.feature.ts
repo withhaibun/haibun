@@ -7,24 +7,23 @@ const { feature, scenario } = withAction(new Haibun());
 export const features: TKirejiExport = {
 	"Combinators and quantifiers": [
 		feature({ feature: "Combinators and quantifiers" }),
-		`Each combinator has one formal reading in any position: didn't holds where its statement is refuted and is unknown where it is unknown, where is implication, any of is disjunction, maybe is P or true, some and every quantify over a closed domain, and whenever repeats an activity while its condition holds (logic-stepper.ts).
-		Accidental, and replaced by the readings: the comma splitting of any of (logic-stepper.ts:172), the quote stripping (logic-stepper.ts:86), the quantifier's variable that stays set after it (logic-stepper.ts:77), the metric variables named with a slash (logic-stepper.ts:82), the loop count of 1,000 (logic-stepper.ts:125), the maybe-outcome product (logic-stepper.ts:13) and the speculative mode that marks an expected failure (flow-runner.ts:31).`,
+		`Each combinator has one formal reading in any position: not that holds where its statement is refuted and passes an unknown or a contradiction through, unknown whether holds where its statement is unknown, where is implication, any of is disjunction, some and every quantify over a closed domain, and whenever repeats an activity while its condition holds (logic-stepper.ts).
+		Accidental, and replaced by the readings: the comma splitting of any of (logic-stepper.ts:172), the quote stripping (logic-stepper.ts:86), the quantifier's variable that stays set after it (logic-stepper.ts:77), the metric variables named with a slash (logic-stepper.ts:82), the loop count of 1,000 (logic-stepper.ts:125), the outcome a combinator held whatever its statement's verdict, and the speculative mode that marks an expected failure (flow-runner.ts:31).`,
 
-		scenario({ scenario: "Negation, implication, disjunction and maybe" }),
+		scenario({ scenario: "Negation, implication and disjunction" }),
 		"Essential, for every surface. Source: logic-stepper.ts:148-207.",
-		"didn't variable neverSet exists",
+		"not that variable neverSet exists",
 		'where variable neverSet exists, ends with "not OK"',
 		'set present to "yes"',
 		'any of "variable neverSet exists, variable present exists"',
-		"maybe variable neverSet exists",
-		"didn't didn't variable present exists",
+		"not that not that variable present exists",
 
 		scenario({ scenario: "Every holds over an empty domain and some doesn't" }),
 		"Essential, for the formal model. Source: logic-stepper.ts:232 and logic-stepper.ts:266.",
 		'set of Meals is ["dinner", "lunch"]',
 		"every meal in Meals is {meal} is in Meals",
 		'some meal in Meals is matches {meal} with "din*"',
-		'didn\'t every meal in Meals is matches {meal} with "din*"',
+		'not that every meal in Meals is matches {meal} with "din*"',
 
 		scenario({ scenario: "Quantifiers nest" }),
 		"Essential. Source: docs/architecture.md, Quantifiers.",
@@ -39,16 +38,14 @@ export const features: TKirejiExport = {
 		'whenever variable tally is less than "two", increment tally',
 		'variable tally is "two"',
 
-		scenario({ scenario: "A negation states whether its statement is refuted or unknown" }),
-		"Essential, for the open world. A step that fails is refuted, and a waypoint whose proof doesn't hold is unknown, since a proof that doesn't hold doesn't make its head false. Source: pipelines/prove.ts and rules/waypoints.n3.",
+		scenario({ scenario: "A negation holds over a refuted statement, and the unknown holds over a statement that is unknown" }),
+		"Essential, for the open world. A step that fails is refuted, and a waypoint whose proof doesn't hold is unknown, since a proof that doesn't hold doesn't make its head false. Its negation stays unknown. Source: pipelines/prove.ts and rules/waypoints.n3.",
 		'set course to "soup"',
-		'didn\'t variable course is "salad"',
-		'set salad status from maybe variable course is "salad"',
-		'variable salad status.verdict is "refuted"',
+		'not that variable course is "salad"',
 		wayfareHeading("Prepare a course"),
 		'waypoint {course} is raw with variable course is "raw"',
-		"set soup status from maybe ensure soup is raw",
-		'variable soup status.verdict is "unknown"',
+		"unknown whether ensure soup is raw",
+		"not that not that unknown whether ensure soup is raw",
 
 		scenario({ scenario: "A statement writes its records at the access level a combinator states" }),
 		"Essential, for a record shared wider than its writer's own level, such as a reply in a group. Each record the statement writes that doesn't state its level, and that the store doesn't hold, is written at the level stated, within what its type declares and its caller may write, so the combinator doesn't widen a caller's authority. Source: capability-context.ts, callWriteLevel, and quad-store.ts.",

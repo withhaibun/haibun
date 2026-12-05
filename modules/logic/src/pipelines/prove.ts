@@ -383,15 +383,16 @@ class Proof {
 		return "closed";
 	}
 
-	/** The products of a node that holds: maybe's verdict, with why its statement didn't hold where it didn't, why the statement
-	 *  under didn't failed, and otherwise the products of its statements. */
+	/** The products of a node that holds: why the statement under a negation or a reading of the unknown didn't hold, and otherwise
+	 *  the products of its statements. */
 	private provedProducts(path: readonly number[], node: string): Record<string, unknown> | undefined {
 		const { reading } = this.node(node).step.action.step;
-		if (reading !== READING.maybe && reading !== READING.didnt) return this.productsUnder.get(keyOf(path));
-		const last = this.lastPart(path);
-		if (reading === READING.maybe) return { verdict: verdictOf(last), ...(last.ok ? {} : refusalOf(last)) };
-		if (last.ok) throw this.differentBuilds("holds not over a statement that held");
-		return refusalOf(last);
+		if (reading !== READING.notThat && reading !== READING.unknownWhether) return this.productsUnder.get(keyOf(path));
+		// A negation's statements end at the part that refuted them, and the unknown part of a reading of the unknown is its first that
+		// didn't hold, since the reads after it still run.
+		const part = reading === READING.notThat ? this.lastPart(path) : this.firstFailedPart(path);
+		if (part === undefined || part.ok) throw this.differentBuilds(`holds ${reading} over a statement that held`);
+		return refusalOf(part);
 	}
 
 	/** The remedy and the contract's refusing statement of the part that determined a node's verdict, where that part carries them,

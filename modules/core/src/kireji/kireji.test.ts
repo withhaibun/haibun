@@ -8,6 +8,7 @@ import { OK } from "../lib/domains/protocol.js";
 import { WayfareStepper } from "../steps/wayfare-stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 import { FEATURE_HEADING, wayfareHeading } from "../lib/domains/feature-headings.js";
+import { EXPR } from "../lib/steps/domains/statement-ast.js";
 
 /**
  * Convert a BDD-formatted string back into a kireji feature object, resolving each step's prose
@@ -83,7 +84,12 @@ const steppers = [testStepper, proseStepper, wayfareStepper] as const;
 const executedSteps = (feature: Awaited<ReturnType<typeof fromBdd>>, name: string) => {
 	const steps = feature[name];
 	if (!steps) throw new Error(`the feature doesn't have "${name}"`);
-	return steps.filter((step): step is TActionExecutor<string> => typeof step !== "string").map((executor) => executor());
+	return steps
+		.filter((step): step is TActionExecutor<string> => typeof step !== "string")
+		.map((executor) => {
+			const { actionName, args, gwta } = executor();
+			return { actionName, args, gwta };
+		});
 };
 
 describe("withAction", () => {
@@ -124,7 +130,7 @@ describe("withAction", () => {
 	});
 
 	it("should handle a step that declares an exact line", () => {
-		expect(stayUp({})()).toEqual({ actionName: "stayUp", args: {}, gwta: "this feature stays up" });
+		expect(stayUp({})()).toEqual({ actionName: "stayUp", args: {}, statement: { functor: "TestStepper-stayUp", args: [], options: [] }, gwta: "this feature stays up" });
 	});
 
 	it('should handle the "not" step generically', () => {
@@ -149,6 +155,19 @@ describe("withAction", () => {
 		const action = nnestedExecutor();
 		expect(action.args).toEqual({ statement: "not set boo to bar" });
 		expect(action.gwta).toBe("not not set boo to bar");
+	});
+
+	it("states the statement of a call, which nests the statement of each action it is given and renders as its line", () => {
+		const { statement } = not({ statement: set({ what: "boo", value: '"bar"' }) })();
+		const nested = {
+			functor: "TestStepper-set",
+			args: [
+				{ name: "what", expr: { kind: EXPR.term, text: "boo" } },
+				{ name: "value", expr: { kind: EXPR.term, text: '"bar"' } },
+			],
+			options: [],
+		};
+		expect(statement).toEqual({ functor: "TestStepper-not", args: [{ name: "statement", expr: { kind: EXPR.statement, statement: nested } }], options: [] });
 	});
 
 	it("should handle ensure", () => {

@@ -295,11 +295,11 @@ type TStepperStepBase = TStepReads & {
  * that declares a reading doesn't hold an action: the engine proves it from its statements.
  */
 export const READING = {
-	didnt: "not",
+	notThat: "not",
 	where: "where",
 	anyOf: "any_of",
 	allOf: "all_of",
-	maybe: "maybe",
+	unknownWhether: "unknown_whether",
 	some: "some",
 	every: "every",
 	whenever: "whenever",

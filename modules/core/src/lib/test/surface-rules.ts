@@ -230,10 +230,11 @@ export function downstreamNameFindings(
 }
 
 /** A safety check stated as an absence over a class expression: a count of its members held to zero, or a membership negated.
- *  The open world doesn't prove absence, so such a check passes where a fact is missing. */
+ *  The open world doesn't prove absence, so such a check passes where a fact is missing. A negation a line sets a variable from
+ *  states an expected refutation, whose refusal and witness the line after it reads, so it isn't a safety check. */
 const ABSENCE_CHECKS: readonly TWordFinding[] = [
 	{ pattern: /\b(?:exactly|at most) 0,?\s+individuals of\b/gi, finding: "states a safety check as an absence of a class expression's members" },
-	{ pattern: /\bdidn't individual \S+ is a\b/gi, finding: "states a safety check as a negated membership" },
+	{ pattern: /(?<!\bfrom )\bnot that individual \S+ is a\b/gi, finding: "states a safety check as a negated membership" },
 ];
 
 /** Each safety check over a class expression stated as an absence, in the files under the roots. A check proves containment instead. */

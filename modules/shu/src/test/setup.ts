@@ -27,7 +27,7 @@ import { RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydrat
 import { installAuthority, installConduit, installHydration, installCarriedEventStream, pagePreferences } from "../page/root.js";
 import { readHydration } from "../page/pipelines/hydrate.js";
 import type { TConduit, TEvent, TClock } from "../page/ports.js";
-import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT, type THaibunLogLevel, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import type { TLink, TStreamChunk } from "../page/domains/links.js";
 import { parsedAnswer } from "@haibun/core/lib/rpc-wire.js";
 import { installTestMediaQueries } from "./jsdom-layout.js";
@@ -305,9 +305,10 @@ const WindowedReadSchema = z.object({ statement: z.object({ params: z.object({ s
 
 /** The step that reads the derivation actuality recorded for a step, which a site that serves a derivation holds. */
 const DERIVATION_STEP = { method: RPC_METHOD.RECORDED_DERIVATION, stepperName: "LogicStepper", stepName: "recordedDerivation", pattern: "show derivation of {step}" };
-/** \`maybe\` and the claims it evaluates of an axiom's line. */
+/** The claims an axiom's line evaluates, and the readings it proves a claim under where the claim doesn't hold. */
 const CLAIM_STEPS = [
-	{ method: RPC_METHOD.MAYBE, stepperName: "LogicStepper", stepName: "maybe", pattern: "maybe {statements}" },
+	{ method: RPC_METHOD.NOT_THAT, stepperName: "LogicStepper", stepName: "notThat", pattern: "not that {statements}" },
+	{ method: RPC_METHOD.UNKNOWN_WHETHER, stepperName: "LogicStepper", stepName: "unknownWhether", pattern: "unknown whether {statements}" },
 	{ method: RPC_METHOD.INDIVIDUAL_IS_A, stepperName: "LogicStepper", stepName: "individualIsA", pattern: "{address} is a {expression}" },
 	{ method: RPC_METHOD.EVERY_IS_A, stepperName: "LogicStepper", stepName: "everyIsA", pattern: "every {sub} is a {sup}" },
 ];
@@ -318,17 +319,30 @@ export function makeEntityDispatch(over: {
 	claims?: (subject: string) => readonly TRecordClaim[];
 	/** The derivation recorded for the step the call names. */
 	derivation?: (params: Record<string, unknown>) => unknown;
-	/** What \`maybe\` returns of the claim the call states. */
-	maybe?: (params: Record<string, unknown>) => unknown;
+	/** The verdict of each claim the page evaluates, and why it doesn't hold where it doesn't. */
+	evaluated?: { verdict: TVerdict; reason: string };
 	concerns?: TConcernCatalog;
 }): TDispatch {
 	const claimsOf = (subject: string) => (over.claims === undefined ? [] : over.claims(subject));
-	const steps = [...ENTITY_STEPS, ...(over.derivation === undefined ? [] : [DERIVATION_STEP]), ...(over.maybe === undefined ? [] : CLAIM_STEPS)];
+	const steps = [...ENTITY_STEPS, ...(over.derivation === undefined ? [] : [DERIVATION_STEP]), ...(over.evaluated === undefined ? [] : CLAIM_STEPS)];
 	return (method, params) => {
 		if (method === SHOW_STEP_DEFINITIONS_METHOD)
 			return steps.length === ENTITY_STEPS.length && over.concerns === undefined ? ENTITY_STEP_LIST : stepsShown(steps, {}, over.concerns);
 		if (method === RPC_METHOD.RECORDED_DERIVATION && over.derivation !== undefined) return over.derivation(params);
-		if (method === RPC_METHOD.MAYBE && over.maybe !== undefined) return over.maybe(params);
+		if (over.evaluated !== undefined) {
+			const { verdict, reason } = over.evaluated;
+			// A claim's step holds where it is proved, and each reading holds over a claim whose verdict it states.
+			const holdsAt = new Map<string, TVerdict>([
+				[RPC_METHOD.INDIVIDUAL_IS_A, VERDICT.proved],
+				[RPC_METHOD.EVERY_IS_A, VERDICT.proved],
+				[RPC_METHOD.NOT_THAT, VERDICT.refuted],
+				[RPC_METHOD.UNKNOWN_WHETHER, VERDICT.unknown],
+			]).get(method);
+			if (holdsAt !== undefined) {
+				if (holdsAt !== verdict) throw new Error(reason);
+				return { refusal: reason, seqPath: "0.1" };
+			}
+		}
 		// The claims about a record are the EARL assertions whose subject is the record, read as the edges that reach its test subject.
 		if (method === LIMITED_TO_METHOD) {
 			const { label, id } = z.object({ label: z.string(), id: z.string() }).parse(WindowedReadSchema.parse(params).statement.params.statement.params);

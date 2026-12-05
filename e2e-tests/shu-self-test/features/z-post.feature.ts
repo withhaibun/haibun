@@ -14,7 +14,7 @@ export const features: TKirejiExport = {
     variable FilePath:"/tmp/shu-audit.html".text contains "${OBSCURED_VALUE}"
 
     The negative assertion checks the full secret value and not the bare fragment. The redaction pass replaces each occurrence of each secret value with the obscured marker in the report payload, so the full value is verified as absent.
-    didn't variable FilePath:"/tmp/shu-audit.html".text contains "${SECRETS.TEST_PASSWORD}"
+    not that variable FilePath:"/tmp/shu-audit.html".text contains "${SECRETS.TEST_PASSWORD}"
     `,
 	],
 };

@@ -113,7 +113,7 @@ describe("DebuggerStepper sequence integration", () => {
 		const world = worldPrompted(testPrompter);
 
 		// `didn't fails` holds: the nested 'fails' is refuted.
-		const feature = { path: "/features/test.feature", content: "debug step by step\ndidn't fails" };
+		const feature = { path: "/features/test.feature", content: "debug step by step\nnot that fails" };
 		const res = await testWithWorld(world, [feature], [DebuggerStepper, TestSteps, Haibun, LogicStepper]);
 
 		// One prompt, for `didn't fails`. 'debug step by step' sets the mode without a prompt.

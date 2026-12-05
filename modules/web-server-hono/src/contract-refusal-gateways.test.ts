@@ -124,8 +124,8 @@ describe("a call that its step's contract refuses", () => {
 		expect(result.ok).toBe(true);
 		const calling = result.world.runtime.steppers?.find((stepper) => stepper instanceof Calling);
 		const refusal = (calling as Calling).refusal;
-		expect(refusal?.error).toContain("its contract requires that didn't grant is revoked, which is refuted");
-		expect(refusal?.statement?.statement).toBe("didn't grant is revoked");
+		expect(refusal?.error).toContain("its contract requires that not that grant is revoked, which is refuted");
+		expect(refusal?.statement?.statement).toBe("not that grant is revoked");
 		expect(refusal?.error, "the second sentence is the remedy the verdict determines").toContain(refusal?.statement?.remedy);
 		expect(refusal?.statement?.verdict).toBe(VERDICT.refuted);
 		expect(refusal?.statement?.decidedBy).toContain("revoked_grant");

@@ -12,14 +12,14 @@
 					"e2e-tests/src": "82c2ac05c9919050bbb81d87889ae072fe7efeb50b518a6861860b4d8e83b0e3",
 					"modules/cli/src": "2b1299379639dfd629766c34cb3ae3912bb64d4e75d9f629a0df7ad13b3b6bad",
 					"modules/cli/waypoints": "80ed5e072356157e1d3448d3713e8e057ae40714bcd6c3df25350b5ea3edb936",
-					"modules/core/src": "3b7380a31d4435d05b0d12e1153b828232ab5e2fa3d73797372e03773907bb4b",
+					"modules/core/src": "e4eb40f7be2bd5da54032929cfa498496725ccd1bb91bd3a24cbaa35d088b212",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "880c77dcd6c5872710fc90d1874771893b1eb2aedae72cd264e0133997a75b41",
+					"modules/logic/src": "9b80321e7c27df13fa6430e9074606fcf90ed019feae217156a0166b149c47b9",
 					"modules/monitor-otel/src": "3aed3bd018d355d6172a88569f07333c1c098a4649a4d168432650e79cd50570",
 					"modules/monitor-tui/src": "b4fcdad0e001f3ae7e709fd8be80a61144021ac25be4f5c63dfc294112a362df",
 					"modules/out-junit/src": "83e36e75a7ee681d94d75e5cc7072577dee54479a8bffe4db5f0bebf9fd37230",
 					"modules/recorder/src": "6373a381a97eb743ca4acb53f7bb9d6e2a0c826384c1df518f327923378a9b96",
-					"modules/shu/src": "fb153376440876e7471f629166fe3677e4d149072498d38e49b2f43362729484",
+					"modules/shu/src": "4257d90ee3b8a621791d258b1fe80807ec8ca7800a8717a1bde7e8e9436f3ca5",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/utils/src": "04d6957c0419f20607e2d61e09192cf6d965f47ab0b8e876f75ca70880f94427",
@@ -34,21 +34,21 @@
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 500,
 					"digest": {
-						"source": "231d17300fa8b42742393415de9823c339c6047c"
+						"source": "41493361d8acce1db8542a73021795438caac856"
 					},
 					"steps": 29,
 					"used": {},
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796460650571-1.0.-1.10-default-application-json",
-						"Body:body-1796460650571-1.0.-1.10-result-text-plain",
-						"Body:body-1796460650571-1.0.-1.11-default-application-json",
-						"Body:body-1796460650571-1.0.-1.5-default-application-json",
-						"Body:body-1796460650571-1.0.-1.5-result-text-plain",
-						"Body:body-1796460650571-1.0.-1.7-default-application-json"
+						"Body:body-1796464596354-1.0.-1.10-default-application-json",
+						"Body:body-1796464596354-1.0.-1.10-result-text-plain",
+						"Body:body-1796464596354-1.0.-1.11-default-application-json",
+						"Body:body-1796464596354-1.0.-1.5-default-application-json",
+						"Body:body-1796464596354-1.0.-1.5-result-text-plain",
+						"Body:body-1796464596354-1.0.-1.7-default-application-json"
 					],
 					"recorded": false
 				}

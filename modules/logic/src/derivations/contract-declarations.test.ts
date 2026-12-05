@@ -82,7 +82,7 @@ describe("the declarations check of contracts", () => {
 	it("holds a relation whose sentences parse back to their statements' terms, and refuses one whose phrases another's parse or that name other places", () => {
 		expect(relationFindings([REVOKED, UNDECLARED]), "each sentence, held or not, parses to its own term").toEqual([]);
 		const shadowed: TRelation = { ...UNDECLARED, name: "shadowed", phrase: REVOKED.phrase };
-		const negating: TRelation = { ...UNDECLARED, name: "negating", phrase: "didn't {grant} pass" };
+		const negating: TRelation = { ...UNDECLARED, name: "negating", phrase: "not that {grant} pass" };
 		expect(relationFindings([REVOKED, shadowed, negating])).toEqual([
 			{ method: "shadowed", finding: UNPARSED_SENTENCE },
 			{ method: "negating", finding: UNPARSED_SENTENCE },
@@ -91,7 +91,7 @@ describe("the declarations check of contracts", () => {
 
 	it("renders a negated statement inside the didn't combinator, and parses it back to its negated term", () => {
 		const negated = doesntHold(REVOKED, parameter("grant"));
-		expect(statementSentence(negated)).toBe("didn't grant is revoked");
+		expect(statementSentence(negated)).toBe("not that grant is revoked");
 		expect(sentenceTerm([REVOKED], statementSentence(negated))).toEqual(statementTerm(negated));
 	});
 });

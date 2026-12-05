@@ -34,7 +34,13 @@ const repository = mkdtempSync(join(tmpdir(), "haibun-surface-"));
 execFileSync("git", ["init", "-q"], { cwd: repository, env: gitEnv() });
 mkdirSync(join(repository, "features"));
 /** The lines of a feature the rules read, each joined from its words, so this file doesn't state the checks it holds. */
-const FEATURE = [["set none from exactly", "0 individuals of SeqPath"], ["didn't individual", "Step:s1 is a Note"], ["every Note is a prov:Entity"], ["Acme ships it"]];
+const FEATURE = [
+	["set none from exactly", "0 individuals of SeqPath"],
+	["not that individual", "Step:s1 is a Note"],
+	["every Note is a prov:Entity"],
+	["Acme ships it"],
+	["set refuted from not that individual", "Step:s1 is a Note"],
+];
 writeFileSync(join(repository, "features", "a.feature"), FEATURE.map((words) => words.join(" ")).join("\n"));
 writeFileSync(join(repository, "features", "rules.test.ts"), "names Acme");
 afterAll(() => rmSync(repository, { recursive: true }));
@@ -84,7 +90,7 @@ describe("the rules over a repository's text", () => {
 		]);
 	});
 
-	it("finds a safety check stated as an absence, and leaves a positive check", () => {
+	it("finds a safety check stated as an absence, and leaves a positive check and an expected refutation a line reads", () => {
 		expect(absenceCheckFindings(repository, ["features"], []).map(({ line, finding }) => `${line} ${finding}`)).toEqual([
 			"1 states a safety check as an absence of a class expression's members",
 			"2 states a safety check as a negated membership",

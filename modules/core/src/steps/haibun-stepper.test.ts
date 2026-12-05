@@ -395,15 +395,15 @@ describe("backgrounds", () => {
 		]);
 	});
 
-	it("didn't with Backgrounds fails", async () => {
-		const feature = { path: "/features/test.feature", content: "didn't Backgrounds: bg" };
+	it("not that with Backgrounds fails", async () => {
+		const feature = { path: "/features/test.feature", content: "not that Backgrounds: bg" };
 		const background = { path: "/backgrounds/bg.feature", content: "fails" };
 		const result = await passWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 	});
 
-	it("didn't with Backgrounds passes", async () => {
-		const feature = { path: "/features/test.feature", content: "didn't Backgrounds: bg" };
+	it("not that with Backgrounds passes", async () => {
+		const feature = { path: "/features/test.feature", content: "not that Backgrounds: bg" };
 		const background = { path: "/backgrounds/bg.feature", content: "passes" };
 		const result = await failWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(false);
@@ -417,8 +417,8 @@ describe("backgrounds", () => {
 		expect(result.failure?.error.message).toMatch(/can't find single "missing.feature"/);
 	});
 
-	it("didn't with invalid Backgrounds fails during Resolve", async () => {
-		const feature = { path: "/features/test.feature", content: "didn't Backgrounds: nowhere" };
+	it("not that with invalid Backgrounds fails during Resolve", async () => {
+		const feature = { path: "/features/test.feature", content: "not that Backgrounds: nowhere" };
 		const result = await failWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, []);
 		expect(result.ok).toBe(false);
 		expect(result.failure?.stage).toBe("Resolve");

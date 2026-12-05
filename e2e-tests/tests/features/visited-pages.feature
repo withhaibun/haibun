@@ -29,5 +29,5 @@ Scenario: All visited pages start with allowed prefix
     set of External patterns as [string]
     set external as External patterns to "https://external.com/*"
     
-    didn't some page in visited pages is some pattern in External patterns is matches {page} with {pattern}
+    not that some page in visited pages is some pattern in External patterns is matches {page} with {pattern}
 

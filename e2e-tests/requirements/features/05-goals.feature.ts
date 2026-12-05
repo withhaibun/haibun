@@ -14,7 +14,7 @@ export const features: TKirejiExport = {
 		'set plan from resolve "var-snapshot"',
 		'variable plan.verdict is "unknown"',
 		"Ensuring the goal refuses its plan, which takes a value from the caller.",
-		'didn\'t ensure "var-snapshot"',
+		'not that ensure "var-snapshot"',
 
 		scenario({ scenario: "A plan calls one of its steps at a time with what a person supplies" }),
 		"Essential. Source: pipelines/goals.ts, planBegun and planAdvanced.",

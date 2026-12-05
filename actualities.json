@@ -8,10 +8,10 @@
 				"status": "passed",
 				"tookMs": 1500,
 				"digest": {
-					"AGENTS.md": "b5ea151fbdeb70c3cfb9abd4fb4f42fd51f41ac9215dea9f728238ab8a021c33",
-					"modules/core/src": "21f47b2f23d482a4b96f0860cec58d894a4c547920f0dbec5e6f259e27c04ca1",
+					"AGENTS.md": "adb2addd9a5096a3a5904d875ac53f0a5becef85824009b06676c42c33dc4941",
+					"modules/core/src": "c9aff27b13da2596186d3ce1736115625e5cb85b9c03cd26438e93d7613d2bae",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "880c77dcd6c5872710fc90d1874771893b1eb2aedae72cd264e0133997a75b41",
+					"modules/logic/src": "9b80321e7c27df13fa6430e9074606fcf90ed019feae217156a0166b149c47b9",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
 					"modules/web-playwright/src": "f7e8761718776e5e25c47ea5c945de436bbbe845cc02e6ea0d3521ac7a8b4d89",
@@ -23,7 +23,7 @@
 					"text": "/AGENTS",
 					"status": "passed",
 					"tookMs": 1400,
-					"steps": 392,
+					"steps": 393,
 					"used": {},
 					"generated": [],
 					"recorded": false

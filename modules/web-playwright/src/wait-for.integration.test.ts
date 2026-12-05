@@ -91,8 +91,8 @@ describe("wait for", () => {
 			`click ${target} using ${CLICK_MODE.accessibility}`,
 			`variable ${target}.attribute.data-opened is "true"`,
 			'variable focus.focused is "true"',
-			`didn't ${pointer}`,
-			`didn't ${disabled}`,
+			`not that ${pointer}`,
+			`not that ${disabled}`,
 			'variable disabled.attribute.data-opened is "false"',
 		];
 		try {

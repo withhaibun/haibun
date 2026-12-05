@@ -12,7 +12,7 @@ import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
-import { AStepper, type IHasCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { AStepper, READING, type IHasCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { CONTINUE_AFTER_ERROR, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -26,16 +26,16 @@ import { proverOf } from "./prove.js";
 
 const HEAD = "Variable changed by waypoint";
 /** The line that opens its node and then requests the waypoint's head. */
-const LINE = `maybe ${HEAD}`;
+const LINE = `not that ${HEAD}`;
 const SCOPING = `set v to 1\n${FEATURE_HEADING.wayfare}: Demonstrate scoping\nset v to 2\nwaypoint ${HEAD}\n${LINE}\nvariable v is 2`;
 
-/** The engine of the process, which yields until's wait at the line's position once the line that reads as maybe opens its node. */
+/** The engine of the process, which yields until's wait at the line's position once the line that reads as a negation opens its node. */
 function waitingAt(engine: TLogicEngine): TLogicEngine {
 	const applying = new Set<string>();
 	return {
 		...engine,
 		prove: (top, term) => {
-			if (term.startsWith("maybe(")) applying.add(top);
+			if (term.startsWith(`${READING.notThat}(`)) applying.add(top);
 			return engine.prove(top, term);
 		},
 		resume: (top, outcome) => {
@@ -77,7 +77,7 @@ describe("a debugger's command under a line", () => {
 	it("takes a path apart from each record of the line's proof, so each keeps its own record", async () => {
 		// The debugger's first prompt responds with a command, and each prompt after it with `continue`.
 		const world = worldPrompted(respondingPrompter((at) => (at === 0 ? "passes" : "continue")));
-		const result = await testWithWorld(world, [{ path: "/features/debugged", content: "debug step by step\ndidn't fails" }], [Haibun, TestSteps, DebuggerStepper, LogicStepper]);
+		const result = await testWithWorld(world, [{ path: "/features/debugged", content: "debug step by step\nnot that fails" }], [Haibun, TestSteps, DebuggerStepper, LogicStepper]);
 		expect(result.ok).toBe(true);
 		const steps = await readUpTo(world.shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		const pathOf = (text: string) => steps.filter((step) => step[SEQ_PATH_FIELD.stepText] === text).map((step) => step.id);

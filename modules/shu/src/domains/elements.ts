@@ -416,8 +416,10 @@ export const RPC_METHOD = {
 	/** The derivation actuality recorded for a step, as a read, which a step's why opens. */
 	RECORDED_DERIVATION: "LogicStepper-recordedDerivation",
 	SHOW_APPLICABLE_STEPS: "LogicStepper-showApplicableSteps",
-	/** A statement's proof whatever its verdict, which an axiom line's evaluate calls with the claim of its frame. */
-	MAYBE: "LogicStepper-maybe",
+	/** The readings an axiom line's evaluate proves the claim of its frame under where the claim doesn't hold: whether it is refuted,
+	 *  and whether it is unknown. */
+	NOT_THAT: "LogicStepper-notThat",
+	UNKNOWN_WHETHER: "LogicStepper-unknownWhether",
 	/** The claims an axiom line evaluates: an individual's membership, and a class's subsumption. */
 	INDIVIDUAL_IS_A: "LogicStepper-individualIsA",
 	EVERY_IS_A: "LogicStepper-everyIsA",

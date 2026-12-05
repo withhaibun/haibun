@@ -23,7 +23,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A statement can hold less than actuality, and never more" }),
 		`A feature runs with actuality's authority. A statement narrowed to some actions holds only those actions. A feature's lines can state a caller that holds one action and doesn't hold another. The protected step runs under a statement narrowed to the protected action. The gate refuses the admin step under the same narrowing.`,
 		'holding only "TestServer:protected", protected rpc ping',
-		'set adminRefusal from maybe holding only "TestServer:protected", protected admin rpc ping',
+		'set adminRefusal from unknown whether holding only "TestServer:protected", protected admin rpc ping',
 		'variable adminRefusal.lacksAction is "TestServer:admin"',
 
 		scenario({ scenario: "A caller's proof is verified over RPC, and grants only what it proves" }),

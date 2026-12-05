@@ -8,7 +8,7 @@ import { DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import type { TStepperStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
-import { VERDICT, type TStepArgs } from "@haibun/core/lib/domains/protocol.js";
+import type { TStepArgs } from "@haibun/core/lib/domains/protocol.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** How long until waits before it proves its statements again. */
@@ -18,9 +18,8 @@ export const UNTIL_RETRY_MS = 200;
 export const DOMAIN_ALTERNATIVES = "statement-alternatives";
 /** The comma-separated statements of a conjunction, each proved in order. */
 export const DOMAIN_CONJUNCTS = "statement-conjuncts";
-/** The verdict a statement's proof ended with, which maybe returns. */
-export const DOMAIN_STATUS = "status";
-/** Why the statement `not` holds over didn't hold, which `not` returns: its failing step's error text and seqPath. */
+/** Why the statement a negation or a reading of the unknown holds over didn't hold, which each returns: its failing step's error text
+ *  and seqPath. */
 export const DOMAIN_REFUSAL = "refusal";
 
 /** Why a statement didn't hold: its failing step's error text, that step's seqPath, the action a refused call lacked, and a
@@ -39,11 +38,6 @@ export type TRefusal = z.infer<typeof RefusalSchema>;
 export const readingDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({ selectors: [DOMAIN_ALTERNATIVES], schema: z.string().min(1), written: true, statements: true, description: "The comma-separated statements of a disjunction" }),
 	declareDomain({ selectors: [DOMAIN_CONJUNCTS], schema: z.string().min(1), written: true, statements: true, description: "The comma-separated statements of a conjunction" }),
-	declareDomain({
-		selectors: [DOMAIN_STATUS],
-		schema: z.object({ verdict: z.enum(VERDICT), ...RefusalSchema.partial().shape }),
-		description: "The verdict of a statement's proof: proved, refuted, unknown or contradiction, with why the statement didn't hold where it didn't",
-	}),
 	declareDomain({
 		selectors: [DOMAIN_REFUSAL],
 		schema: RefusalSchema,

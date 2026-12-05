@@ -153,14 +153,14 @@ describe("dispatch's check of a call against its step's contract", () => {
 		expect(await why(held), "the why requests the proof of each check, and concludes the statement its contract states").toContain("allows_action(urn:delegation:read, read)");
 		const required = record(fromRevoked);
 		expect(required?.[SEQ_PATH_FIELD.error], "the check reads the held grant the line names").toContain(
-			"The call is refused before its action runs: its contract requires that didn't grant is revoked, which is refuted",
+			"The call is refused before its action runs: its contract requires that not that grant is revoked, which is refuted",
 		);
 		expect(required?.[SEQ_PATH_FIELD.verdict]).toBe(VERDICT.refuted);
 		const refutedBy = await why(required);
 		expect(refutedBy, "EYE's proof of the refused check concludes the revocation").toContain("revoked_grant(urn:grant:revoked)");
 		expect(refutedBy.join("\n"), "and lists the held grant's revocation among its assumptions").toContain("2026-11-01T00:00:00Z");
 		expect(record(fromNamedRevoked)?.[SEQ_PATH_FIELD.error], "the check reads the held grant a derivation of the line's name names").toContain(
-			"its contract requires that didn't TestGrant:grantNamed(name) is revoked, which is refuted",
+			"its contract requires that not that TestGrant:grantNamed(name) is revoked, which is refuted",
 		);
 		const stated = record(writeFromHeld);
 		expect(stated?.[SEQ_PATH_FIELD.error]).toContain("The call's products are refused and aren't kept: its contract states that products allows action, which is unknown");

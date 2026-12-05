@@ -159,8 +159,8 @@ set afterstep to "done"`,
 			content: `ensure First outcome
 			variable step1 is "1"
 			variable first is "1"
-			didn't variable step2 exists
-			didn't variable second exists`,
+			not that variable step2 exists
+			not that variable second exists`,
 		};
 
 		const result = await passWithDefaults([feature], [WayfareStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
@@ -175,7 +175,7 @@ set afterstep to "done"`,
 			variable first is "1"
 			variable step2 is "2"
 			variable second is "2"
-			didn't variable afterstep exists`,
+			not that variable afterstep exists`,
 		};
 
 		const result = await passWithDefaults([feature], [WayfareStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);

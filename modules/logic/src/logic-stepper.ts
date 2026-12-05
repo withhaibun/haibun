@@ -49,8 +49,8 @@ import {
 	reasoningDomainDefinitions,
 } from "./domains/reasoning.js";
 import { DOMAIN_DERIVATION, DOMAIN_DOMAIN_GOAL, DOMAIN_LINE_STATEMENT, RESOLVE_STATEMENT, logicDomainDefinitions } from "./domains/logic.js";
-import { DOMAIN_ALTERNATIVES, DOMAIN_CONJUNCTS, DOMAIN_REFUSAL, DOMAIN_STATUS, readingDomainDefinitions } from "./domains/readings.js";
-import { NEGATION_GWTA } from "@haibun/core/lib/steps/domains/contract.js";
+import { DOMAIN_ALTERNATIVES, DOMAIN_CONJUNCTS, DOMAIN_REFUSAL, readingDomainDefinitions } from "./domains/readings.js";
+import { NOT_THAT_GWTA } from "@haibun/core/lib/steps/domains/contract.js";
 import { PLAN_CHANGES } from "./domains/plan.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
@@ -71,7 +71,7 @@ const QUANTIFIED = `{what: ${DOMAIN_VARIABLE_NAME}} in {domain: ${DOMAIN_DOMAIN_
 export default class LogicStepper extends AStepper implements IHasCycles, IHasOptions {
 	/** Its steps read and prove over the store; a combinator's statements run the steps of their own steppers, which state their own effects. */
 	effectsStayInStore = true;
-	description = "The logic engine that proves every step, and the readings it evaluates: negation, implication, disjunction, maybe, the quantifiers and repetition";
+	description = "The logic engine that proves every step, and the readings it evaluates: negation, the unknown, implication, disjunction, the quantifiers and repetition";
 	steppers: AStepper[] = [];
 
 	options = {
@@ -194,18 +194,19 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			contract: { changes: [] },
 			reading: READING.allOf,
 		},
-		didnt: {
-			gwta: NEGATION_GWTA,
+		notThat: {
+			gwta: NOT_THAT_GWTA,
 			description:
-				"Holds where its statement is refuted, is unknown where its statement is unknown, and is refuted where its statement is proved. It negates a step's line and a statement of facts, such as `didn't {capability} is revoked`. A missing fact makes a statement refuted only where its relation is declared complete. Its products hold the failure: its failing step's error text as refusal, and that step's seqPath, so a feature that expects a failure confirms it was the expected error with set … from didn't … and then matches ….refusal with the error's pattern. Its record states its verdict.",
+				"Holds where its statement is refuted, is refuted where its statement is proved, and is unknown or a contradiction where its statement is: ¬P. It negates a step's line and a statement of facts, such as `not that {capability} is revoked`. A missing fact makes a statement refuted only where its relation is declared complete. Its products hold why its statement didn't hold: its failing step's error text as refusal, that step's seqPath, and a refused claim's witness, so a feature that expects a failure confirms it was the expected error with set … from not that … and then matches ….refusal with the error's pattern.",
 			contract: { products: DOMAIN_REFUSAL, changes: [] },
-			reading: READING.didnt,
+			reading: READING.notThat,
 		},
-		maybe: {
-			gwta: `maybe {statements:${DOMAIN_STATEMENT}}`,
-			description: "Proves the statement and holds whatever its verdict, which its record states and it returns: P ∨ ⊤.",
-			contract: { products: DOMAIN_STATUS, changes: [] },
-			reading: READING.maybe,
+		unknownWhether: {
+			gwta: `unknown whether {statements:${DOMAIN_STATEMENT}}`,
+			description:
+				"Holds where its statement is unknown, such as a call the gate refused, a goal without a fact or a claim the records don't entail, and is refuted where its statement has any other verdict. Its products hold why its statement is unknown: its failing step's error text as refusal, that step's seqPath, the action a refused call lacked, and a claim's witness.",
+			contract: { products: DOMAIN_REFUSAL, changes: [] },
+			reading: READING.unknownWhether,
 		},
 		some: {
 			contract: { changes: [] },

@@ -43,9 +43,9 @@ describe("<shu-refusal>", () => {
 	});
 
 	it("shows the status of the statement that refused the call as its word and its mark, described by its sentence", async () => {
-		const statement = { statement: "didn't capability is revoked", verdict: VERDICT.refuted, decidedBy: "t", remedy: "r" };
+		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "t", remedy: "r" };
 		const status = (await shown({ error: "refused", statement })).shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.REFUSAL.STATUS}"]`);
-		expect([status?.textContent?.trim(), status?.getAttribute("aria-description")]).toEqual([`${VERDICT_MARK.refuted} refuted`, "didn't capability is revoked"]);
+		expect([status?.textContent?.trim(), status?.getAttribute("aria-description")]).toEqual([`${VERDICT_MARK.refuted} refuted`, "not that capability is revoked"]);
 	});
 
 	it("offers a sign-in as a link to where the reader signs in", async () => {
@@ -115,7 +115,7 @@ describe("<shu-refusal>", () => {
 	});
 
 	it("discloses the statement that refused the call, and doesn't offer a detail for a cause alone or a read again", async () => {
-		const statement = { statement: "didn't capability is revoked", verdict: VERDICT.refuted, decidedBy: "cap revoked true", remedy: "delegate again" };
+		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "cap revoked true", remedy: "delegate again" };
 		expect((await shown({ error: "refused", statement })).shadowRoot?.querySelector("details")?.textContent).toContain("determined by cap revoked true: delegate again");
 		expect((await shown({ error: "the record isn't held here" })).shadowRoot?.querySelector("details")).toBeNull();
 		expect((await shown({ error: "the site didn't respond", remedy: { do: "read-again" } }, () => undefined)).shadowRoot?.querySelector("details")).toBeNull();

@@ -30,6 +30,6 @@ export const features: TKirejiExport = {
 		"Essential, for the signature. Source: docs/architecture.md, Domains.",
 		'set of Levels is ["log", "info"]',
 		'set level as Levels to "info"',
-		'didn\'t set level as Levels to "error"',
+		'not that set level as Levels to "error"',
 	],
 };

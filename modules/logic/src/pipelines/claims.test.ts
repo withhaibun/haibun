@@ -15,7 +15,7 @@ import { ClaimProductsSchema } from "@haibun/core/lib/records/domains/claim.js";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import { reasoner } from "../root.js";
 import { instanceChecked, subsumptionChecked } from "./claims.js";
-import { NOTE, PERSON, SHARED_MAILBOX, STEP, scopeWith } from "../test/claim-scope.js";
+import { NOTE, PERSON, SHARED_MAILBOX, STEP, TICKET, TICKET_DECLARED_IN, scopeWith, ticketType } from "../test/claim-scope.js";
 import { PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
 
 const outcomeOf = (result: TActionResult) => ClaimProductsSchema.parse(result.products).claim;
@@ -103,9 +103,22 @@ describe("claims K contradicts", () => {
 		expect(ClaimWitnessSchema.parse(z.object({ witness: z.unknown() }).parse(result.products).witness).members).toEqual([{ persistedAs: NOTE, id: "n1" }]);
 	});
 
+	it("refutes a membership of a type a declaration states disjoint, naming the declaration as what states it", { timeout: 60_000 }, async () => {
+		const result = await instanceChecked(await scopeWith(reasoner(), ticketType), { persistedAs: STEP, id: "s1" }, TICKET);
+		expect(outcomeOf(result).verdict).toBe(VERDICT.refuted);
+		expect(DisjointnessWitnessSchema.parse(z.object({ witness: z.unknown() }).parse(result.products).witness).statedBy).toBe(`declared in ${TICKET_DECLARED_IN}`);
+	});
+
 	it("leaves unknown a claim whose classes a standard doesn't state disjoint, as PROV-O doesn't state an entity and an agent", { timeout: 60_000 }, async () => {
 		const result = await instanceChecked(await scopeWith(reasoner()), { persistedAs: NOTE, id: "n1" }, PERSON);
 		expect(outcomeOf(result).verdict).toBe(VERDICT.unknown);
+	});
+
+	it("holds the witness of a subsumption it leaves unknown: the subsumption, and the members the second expression doesn't hold", { timeout: 60_000 }, async () => {
+		const result = await subsumptionChecked(await scopeWith(reasoner()), NOTE, PERSON);
+		expect(outcomeOf(result).verdict).toBe(VERDICT.unknown);
+		const witness = ClaimWitnessSchema.parse(z.object({ witness: z.unknown() }).parse(result.products).witness);
+		expect([witness.subsumption, witness.members]).toEqual([`${NOTE} ⊑ ${PERSON}`, [{ persistedAs: NOTE, id: "n1" }]]);
 	});
 });
 

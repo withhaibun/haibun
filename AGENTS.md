@@ -102,20 +102,20 @@ If an unquoted variable exists in the environment, it takes precedence.
 
 Environment variables cannot be overwritten.
 
-    didn't set fromenv to "compromised"
+    not that set fromenv to "compromised"
 
 **6. Strictness**
 
 Referring to an undefined variable causes an error.
 
-    didn't set missing setting to UndefinedVar
+    not that set missing setting to UndefinedVar
 
 **7. Literals**
 
 A variable's name starts with a letter, a digit or an underscore. An unquoted term that starts that way names a variable, and is refused where it doesn't name one, so a literal that starts with a letter is quoted. A number, and a term that starts with a symbol, as JSON, a path or a CSS selector does, are literals as written, and a dot in one isn't a field path.
 
     set greeting to "hello world"
-    didn't set greeting to hello.world
+    not that set greeting to hello.world
     set endpoint to /api/items
     variable endpoint is "/api/items"
     set alert as page-locator to #alerts .item.active
@@ -133,7 +133,7 @@ Some steppers provide variables that are updated when steps execute. For example
 
 Haibun enforces **soundness** by preventing invalid states. A variable cannot hold a value outside its domain.
 
-    didn't set user_role as roles to "guest" ;; without `didn't`, this would fail because "guest" is not in roles
+    not that set user_role as roles to "guest" ;; without `not that`, this would fail because "guest" is not in roles
 
 #### Built-in domains
 
@@ -222,7 +222,8 @@ Compound statements use the statement domain to compose logic:
 - `whenever {condition}, {action}` - Loop
 - `any of {stmt}, {stmt}, ...` - Disjunction
 - `until {statements}` - Repeat until success
-- `didn't {statement}` - Negation as failure: the statement was refuted. A statement that is unknown, such as a refused call, leaves it unknown; state an expected refusal with `set r from maybe {statement}` and its `verdict` or `lacksAction`
+- `not that {statement}` - Negation: the statement was refuted. A statement that is unknown, such as a refused call, leaves it unknown
+- `unknown whether {statement}` - The statement is unknown; state an expected refusal with `set r from unknown whether {statement}` and its `lacksAction`
 - `some {variable} in {domain} is {check}` - Existential quantifier
 - `every {variable} in {domain} is {check}` - Universal quantifier
 
@@ -238,7 +239,7 @@ Logic steps enable dependant workflows and limited conditional behavior.
 
 ### Negation
 
-    didn't variable status is "Error"
+    not that variable status is "Error"
 
 ### Loops
 

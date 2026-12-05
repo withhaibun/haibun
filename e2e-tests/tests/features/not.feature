@@ -9,4 +9,4 @@ Scenario: Not seeing the text
     compose page with {Web Server}/static/page.html
     go to the page webpage
     see "Test Page"
-    didn't see "Upload form"
+    not that see "Upload form"

@@ -207,8 +207,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Goal resolution: `resolve` leaves a registered domain that a step doesn't return unknown" }),
 
 		"The reasoner proves a goal over any registered domain key. The registry holds every locator domain, including page-alt-text. A step doesn't return page-alt-text, so the reasoner lacks both a fact and a plan for it, and the goal is unknown: a fact the records don't hold may hold elsewhere.",
-		'set unresolved from maybe resolve "page-alt-text"',
-		'variable unresolved.verdict is "unknown"',
+		'unknown whether resolve "page-alt-text"',
 
 		scenario({ scenario: "Repeated `show the applicable steps` invocations must not duplicate the pane" }),
 
@@ -247,7 +246,7 @@ export const features: TKirejiExport = {
 		setAs({ what: CACHE_LOG_EVENTS, domain: "page-test-id", value: `"${CACHE_LOG_EVENTS}"` }),
 		waitId(CACHE_LOG_CACHED),
 		`matches ${CACHE_LOG_CACHED}.text with "0..*"`,
-		`didn't variable ${CACHE_LOG_EVENTS}.text is "0"`,
+		`not that variable ${CACHE_LOG_EVENTS}.text is "0"`,
 
 		"The monitor's rail also spans all of actuality by index, whatever the monitor caches. Its top glyph represents actuality's first row. Pressing the top glyph loads that region. The first row then appears on the page, although the log cached only its newest page before the press. The page strip's current-time control still opens the playback controls after the reload.",
 		`in ${PANES.MONITOR}, click ${IDS.SCROLLBAR.POS_TOP}`,
@@ -298,7 +297,7 @@ export const features: TKirejiExport = {
 
 		"The affordances panel has been open since a step showed it. The panel reads the applicable steps after each step to stay current. Actuality doesn't record a read as an act. Actuality's records name the step that showed the panel and don't name the panel's reads. The report holds actuality's records, so it names showApplicableSteps and doesn't name applicableSteps.",
 		'variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.showApplicableSteps"',
-		'didn\'t variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.applicableSteps"',
+		'not that variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.applicableSteps"',
 
 		scenario({ scenario: "A reload with the server unreachable reads actuality from the device" }),
 
@@ -390,7 +389,7 @@ export const features: TKirejiExport = {
 		`matches BrowserPage:0.uri with "*col=${SHU_TAG.AFFORDANCES_PANEL}*"`,
 
 		"The address doesn't name a view that actuality's steps didn't show. This deployment declares the thread column. Actuality's steps didn't open it. An address that named the thread column wouldn't match the records.",
-		`didn't matches BrowserPage:0.uri with "*${SHU_TAG.THREAD_COLUMN}*"`,
+		`not that matches BrowserPage:0.uri with "*${SHU_TAG.THREAD_COLUMN}*"`,
 
 		scenario({ scenario: "The views on offer are read from what the deployment declares" }),
 

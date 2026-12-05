@@ -33,10 +33,10 @@
 				"status": "passed",
 				"tookMs": 2500,
 				"digest": {
-					"modules/core/src": "bab0a16daf6f34f96e979dcad7fdef0c600df98bc1383c78cf3fcdc7b0dfaaae",
+					"modules/core/src": "d06eea844530350152c5a1f54bda5c315aaf555dafb03ead3030e37fc5298ce6",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "880c77dcd6c5872710fc90d1874771893b1eb2aedae72cd264e0133997a75b41",
-					"modules/shu/src": "fb153376440876e7471f629166fe3677e4d149072498d38e49b2f43362729484",
+					"modules/logic/src": "9b80321e7c27df13fa6430e9074606fcf90ed019feae217156a0166b149c47b9",
+					"modules/shu/src": "4257d90ee3b8a621791d258b1fe80807ec8ca7800a8717a1bde7e8e9436f3ca5",
 					"modules/shu/tests-basic-auth": "6514ae2f745463c4bf6eb9bc3603f4d07ee7de900b85801bf3c7ce3b763224e1",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",

@@ -76,7 +76,9 @@ const PROOFS: [string, string, Record<string, string>][] = [
 	["existence", "some(n1, [call(n2)])", { "1": "failed", "2": "passed" }],
 	["universal over proved members", "every(n1, [call(n2)])", { "1": "passed", "2": "passed" }],
 	["universal over a refuted member", "every(n1, [call(n2)])", { "1": "passed", "2": "failed" }],
-	["maybe", "maybe(n1, [call(n2)])", { "1": "failed" }],
+	["negation of a refused call", "not(n1, [call(n2)])", { "1": "refused" }],
+	["the unknown of a refused call", "unknown_whether(n1, [call(n2)])", { "1": "refused" }],
+	["the unknown of a refuted call", "unknown_whether(n1, [call(n2)])", { "1": "failed" }],
 	["ensure that runs its wayfare", "ensure(n1, [apply(n2)])", {}],
 ];
 

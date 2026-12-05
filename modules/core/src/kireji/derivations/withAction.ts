@@ -1,7 +1,10 @@
 import { AStepper, TStepperSteps, type TPlaceholderDomain, type TPlaceholderName, type TRequiredTexts, type TOptionalTexts } from "../../lib/steps/domains/stepper.js";
 import type { DOMAIN_STATEMENT } from "../../lib/domains/domains.js";
-import { renderStepLine } from "../../lib/steps/derivations/named-vars.js";
 import { phraseParts } from "../../lib/steps/domains/phrase.js";
+import { EXPR, type TExpr, type TStatementAst } from "../../lib/steps/domains/statement-ast.js";
+import { astToLine } from "../../lib/steps/derivations/statement-ast.js";
+import { predicateOf } from "../../lib/steps/derivations/predicate-registry.js";
+import { constructorName } from "../../lib/domains/util.js";
 
 type TStepWithGwta = TStepperSteps[keyof TStepperSteps] & { gwta: string };
 type TStepWithExact = TStepperSteps[keyof TStepperSteps] & { exact: string };
@@ -36,7 +39,9 @@ type TActionArgsInput<S extends string> = { [I in TRequiredTexts<S> as TPlacehol
 /** The arguments of a call as its line states them: each as its text. */
 type TActionArgsResolved<S extends string> = { [I in TRequiredTexts<S> as TPlaceholderName<I>]: string } & { [I in TOptionalTexts<S> as TPlaceholderName<I>]?: string };
 
-export type TActionExecutor<S extends string> = () => { actionName: string; args: TActionArgsResolved<S>; gwta: string };
+/** A call of a step as a feature states it: the step's name, each argument as its text, the statement the call states, and the
+ *  canonical line the statement renders as. */
+export type TActionExecutor<S extends string> = () => { actionName: string; args: TActionArgsResolved<S>; statement: TStatementAst; gwta: string };
 
 type TCurriedAction<S extends string> = (args: TActionArgsInput<S>) => TActionExecutor<S>;
 
@@ -55,6 +60,20 @@ type TActionsFromStepper<T extends AStepper> = {
 };
 
 type TActionFactory = (args: Record<string, TNestedArgValue>) => TActionExecutor<string>;
+
+// U-DECISION: the patterns of the steps whose actions withAction made are held by functor as their actions are made, so a
+// statement renders the statements it nests through their own steps' patterns without a world.
+/** The pattern of each functor a call of `stepActions` states, which renders a statement and the statements it nests as their lines. */
+const PATTERNS = new Map<string, string>();
+const patternOf = (functor: string): string => {
+	const pattern = PATTERNS.get(functor);
+	if (pattern === undefined) throw new Error(`${functor} isn't a step whose actions withAction made. Make the step's actions with withAction or stepActions.`);
+	return pattern;
+};
+
+/** The expression of an argument a call is given: the statement of a nested call, and the text of any other value as written. */
+const exprOfArg = (value: TNestedArgValue): TExpr =>
+	typeof value === "function" ? { kind: EXPR.statement, statement: value().statement } : { kind: EXPR.term, text: resolveArgValue(value) };
 
 const resolveArgValue = (value: TNestedArgValue): string => {
 	if (value === null) {
@@ -96,25 +115,34 @@ export const withAction = <T extends AStepper>(stepper: T): TActionsFromStepper<
 export const stepActions = (stepper: AStepper): Record<string, TActionFactory> => {
 	const actions: Record<string, TActionFactory> = {};
 
+	const stepperName = constructorName(stepper);
 	for (const actionName in stepper.steps) {
 		const step = stepper.steps[actionName];
 
 		if (isStepWithGwta(step)) {
+			const functor = predicateOf({ stepperName, actionName, step });
+			PATTERNS.set(functor, step.gwta);
 			// A line states each optional group whose placeholders an action is given, so an action takes them, as TActionArgsInput types it.
 			const parts = phraseParts(step.gwta);
 
 			actions[actionName] = (args: Record<string, TNestedArgValue>) => {
 				const normalizedArgs: Record<string, string> = {};
+				const stated: TStatementAst["args"] = [];
 				for (const { name, optional } of parts) {
 					const value = args[name];
 					if (value === undefined && !optional) throw new Error(`Missing argument "${name}" for action "${actionName}"`);
-					if (value !== undefined) normalizedArgs[name] = resolveArgValue(value);
+					if (value === undefined) continue;
+					normalizedArgs[name] = resolveArgValue(value);
+					stated.push({ name, expr: exprOfArg(value) });
 				}
-
-				return withoutLineForm(() => ({ actionName, args: normalizedArgs, gwta: renderStepLine(step.gwta, normalizedArgs, []) }));
+				const statement: TStatementAst = { functor, args: stated, options: [] };
+				return withoutLineForm(() => ({ actionName, args: normalizedArgs, statement, gwta: astToLine(statement, patternOf, {}) }));
 			};
 		} else if (isStepWithExact(step)) {
-			actions[actionName] = () => withoutLineForm(() => ({ actionName, args: {}, gwta: step.exact }));
+			const functor = predicateOf({ stepperName, actionName, step });
+			PATTERNS.set(functor, step.exact);
+			const statement: TStatementAst = { functor, args: [], options: [] };
+			actions[actionName] = () => withoutLineForm(() => ({ actionName, args: {}, statement, gwta: astToLine(statement, patternOf, {}) }));
 		}
 	}
 

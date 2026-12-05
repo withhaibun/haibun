@@ -10,11 +10,16 @@ import { declareVocabularies } from "../root.js";
 import type { TClaimScope } from "../pipelines/claims.js";
 import type { TReasoner } from "../ports.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import type { THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
+
+/** A disjointness a type's declaration states. */
+type TDisjointWith = NonNullable<THypermediaTopology["disjointWith"]>;
 
 declareVocabularies(["prov", "foaf"]);
 
 export const [STEP, NOTE, PERSON] = ["Step", "Note", "Person"];
-const typeOf = (persistedAs: string, subClassOf: string, edges: Record<string, { range: string }> = {}) =>
+const typeOf = (persistedAs: string, subClassOf: string, edges: Record<string, { range: string }> = {}, disjointWith?: TDisjointWith) =>
 	declareDomain({
 		selectors: [persistedAs.toLowerCase()],
 		schema: z.object({ id: z.string(), email: z.string().optional(), generatedAtTime: GeneratedAtTimeSchema }),
@@ -26,19 +31,28 @@ const typeOf = (persistedAs: string, subClassOf: string, edges: Record<string, {
 			accessLevel: Access.private,
 			properties: { id: LinkRelations.IDENTIFIER.rel, email: { rel: LinkRelations.IDENTIFIER.rel, iri: FOAF_MBOX } },
 			edges,
+			...(disjointWith === undefined ? {} : { disjointWith }),
 		},
 	});
 const definitions = [typeOf(STEP, PROV_ACTIVITY), typeOf(NOTE, PROV_ENTITY, { [LinkRelations.WAS_GENERATED_BY.rel]: { range: STEP } }), typeOf(PERSON, PROV_AGENT)];
-const domains = mapDefinitionsToDomains(definitions);
+
+/** A type a feature declares disjoint with a Step, a disjointness a standard vocabulary doesn't state. */
+export const TICKET = "Ticket";
+/** Where the Ticket's declaration is made, which a refused claim's witness cites. */
+export const TICKET_DECLARED_IN = "./features/tickets.feature.ts";
+/** The Ticket's declaration, which a claim scope holds where a test gives it. */
+export const ticketType = typeOf(TICKET, PROV_ENTITY, {}, { types: [STEP], declaredIn: TICKET_DECLARED_IN });
 
 /** The mailbox two Persons recorded under different ids share. */
 export const SHARED_MAILBOX = "alice@example.org";
 
-/** Returns the claim scope over `reasoner`, with a Step s1 and a Note n1 it generated recorded, and Persons p1 and p2 with one mailbox. */
-export async function scopeWith(reasoner: TReasoner): Promise<TClaimScope> {
-	const store = storeOfDomains(definitions);
+/** Returns the claim scope over `reasoner` and the types `declared` beside the scope's own, with a Step s1 and a Note n1 it generated
+ *  recorded, and Persons p1 and p2 with one mailbox. */
+export async function scopeWith(reasoner: TReasoner, ...declared: TDomainDefinition[]): Promise<TClaimScope> {
+	const typed = [...definitions, ...declared];
+	const store = storeOfDomains(typed);
 	await store.merge({ "@type": STEP, id: "s1", accessLevel: Access.private });
 	await store.merge({ "@type": NOTE, id: "n1", accessLevel: Access.private, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(STEP, "s1") });
 	for (const id of ["p1", "p2"]) await store.merge({ "@type": PERSON, id, email: SHARED_MAILBOX, accessLevel: Access.private });
-	return { reasoner, store, domains, records: HAIBUN_RECORD_NAMESPACE };
+	return { reasoner, store, domains: mapDefinitionsToDomains(typed), records: HAIBUN_RECORD_NAMESPACE };
 }

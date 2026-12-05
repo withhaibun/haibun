@@ -41,16 +41,16 @@ const DERIVATION = {
 	],
 };
 
-/** Why the assumption's claim doesn't hold, as \`maybe\` states it. */
+/** Why the assumption's claim doesn't hold, as `not that` returns it. */
 const REFUSAL = "t1 isn't a member of Task";
 
 describe("shu-graph-source passages", () => {
 	let handle: TShuTestHandle;
 	const concerns = catalogOf({ ...QUOTED_TASK_SPEC, rels: { Task: { [EVIDENCE_EDGE.rel]: EVIDENCE_EDGE.rel } }, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
-	const maybe = () => ({ verdict: VERDICT.refuted, refusal: REFUSAL });
+	const evaluated = { verdict: VERDICT.refuted, reason: REFUSAL };
 	beforeEach(() => {
 		endPage();
-		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, maybe, concerns }) });
+		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, evaluated, concerns }) });
 	});
 	afterEach(() => handle.teardown());
 

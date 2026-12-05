@@ -21,11 +21,11 @@ export const features: TKirejiExport = {
 		wayfareHeading("Work through the phases"),
 		"Calling a waypoint without ensure will always run the wayfare once.",
 		`until whenever variable ${phase} is less than requested, Do work within "5s"`,
-		`waypoint ${Release_at} {requested} with didn't variable ${phase} is less than requested`,
+		`waypoint ${Release_at} {requested} with not that variable ${phase} is less than requested`,
 
 		wayfareHeading("Do work"),
 		showVar({ what: "effort" }),
-		`whenever didn't variable ${effort} exists, set ${effort} as number to 0`,
+		`whenever not that variable ${effort} exists, set ${effort} as number to 0`,
 		`increment ${effort}`,
 		`increment ${phase}`,
 		`waypoint Do work`,

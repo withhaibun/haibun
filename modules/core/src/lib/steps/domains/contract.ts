@@ -65,12 +65,12 @@ export function edge(definition: { readonly topology: Pick<THypermediaTopology, 
 /** A relation that statements share, declared once as a named const by the stepper whose rules state it: its name, its phrase,
  *  and the N3 rules that derive it, which are empty where the relation is a recorded fact. The phrase is the sentence of a
  *  statement that holds, such as `{capability} is revoked`, and its placeholders name the relation's places in order, which are
- *  its arity. A negated statement reads as the phrase inside the `didn't` combinator (`NEGATION_GWTA`). */
+ *  its arity. A negated statement reads as the phrase inside the `not that` combinator (`NOT_THAT_GWTA`). */
 export type TRelation = { readonly name: string; readonly phrase: string; readonly rules: string };
 
-/** The phrase of the `didn't` combinator, which states the negation of a step's line and of a statement of facts. */
-export const NEGATION_GWTA = `didn't {statements:${DOMAIN_STATEMENT}}`;
-/** The place of `NEGATION_GWTA` that holds the negated statement. */
+/** The phrase of the `not that` combinator, which states the negation of a step's line and of a statement of facts. */
+export const NOT_THAT_GWTA = `not that {statements:${DOMAIN_STATEMENT}}`;
+/** The place of `NOT_THAT_GWTA` that holds the negated statement. */
 export const NEGATED_PLACE = "statements";
 
 /** A derivation of a record's id from the call's values of its arguments, as a named function, whose name the notation states. */

@@ -29,52 +29,62 @@ class UntilWithoutDuration extends AStepper {
 	steps = declareSteps({ retry: { description: TEST_STEP, gwta: `retry {statements: ${DOMAIN_STATEMENT}}`, reading: READING.until } });
 }
 
+/** A waypoint whose wayfare doesn't make its proof hold, so `ensure It is set` is unknown. */
+const UNKNOWN = `${FEATURE_HEADING.wayfare}: Unset\nset left to "no"\nwaypoint It is set with variable left is "yes"\n`;
+
 /** A line or lines, and whether their feature passes. */
 const READINGS: [string, string, boolean][] = [
-	["negation of a refuted call", "didn't fails", true],
-	["negation of a proved call", "didn't passes", false],
-	["negation of a line that doesn't resolve", "didn't doesnotexist", false],
-	["double negation of a proved call", "didn't didn't passes", true],
-	["double negation of a refuted call", "didn't didn't fails", false],
-	["negation of a line that doesn't resolve below two negations", "didn't didn't who's there", false],
-	["four negations of a proved call", 'set who to "there"\ndidn\'t didn\'t didn\'t didn\'t variable "who" is "there"', true],
-	["negation of a set variable's existence", 'set wtw to 5\ndidn\'t variable "wtw" exists', false],
-	["negation of an unset variable's existence", 'didn\'t variable "unset" exists', true],
-	["implication with a refuted condition holds", 'didn\'t where variable "ghost" exists, passes', false],
-	["implication with a proved condition and a proved action", 'set a to 1\ndidn\'t where variable "a" exists, passes', false],
-	["implication with a proved condition and a refuted action", 'set a to 1\ndidn\'t where variable "a" exists, fails', true],
-	["implication nested under an implication", 'set who to "there"\nwhere variable "who" is "there", where didn\'t variable "who" is "there", passes', true],
+	["negation of a refuted call", "not that fails", true],
+	["negation of a proved call", "not that passes", false],
+	["negation of a line that doesn't resolve", "not that doesnotexist", false],
+	["double negation of a proved call", "not that not that passes", true],
+	["double negation of a refuted call", "not that not that fails", false],
+	["negation of a line that doesn't resolve below two negations", "not that not that who's there", false],
+	["four negations of a proved call", 'set who to "there"\nnot that not that not that not that variable "who" is "there"', true],
+	["negation of a set variable's existence", 'set wtw to 5\nnot that variable "wtw" exists', false],
+	["negation of an unset variable's existence", 'not that variable "unset" exists', true],
+	["implication with a refuted condition holds", 'not that where variable "ghost" exists, passes', false],
+	["implication with a proved condition and a proved action", 'set a to 1\nnot that where variable "a" exists, passes', false],
+	["implication with a proved condition and a refuted action", 'set a to 1\nnot that where variable "a" exists, fails', true],
+	["implication nested under an implication", 'set who to "there"\nwhere variable "who" is "there", where not that variable "who" is "there", passes', true],
 	["disjunction with a proved alternative", "any of fails, passes", true],
 	["disjunction without a proved alternative", "any of fails, fails", false],
 	["conjunction whose statements each hold", "all of passes, passes", true],
 	["conjunction with a refuted statement", "all of passes, fails", false],
 	["conjunction whose later statement reads what an earlier one set", "all of set counted as number to 2, variable counted is less than 3", true],
-	["conjunction whose later statement refutes what an earlier one set", "didn't all of set counted as number to 4, variable counted is less than 3", true],
+	["conjunction whose later statement refutes what an earlier one set", "not that all of set counted as number to 4, variable counted is less than 3", true],
 	[
 		"conjunction whose statement quotes a combinator holding a comma",
 		'all of set shown from `counting matching "Haibun-show", show steps`, variable shown.total is less than 1000',
 		true,
 	],
-	["conjunction that stops at its first refuted statement", "didn't all of fails, set reached to 1\ndidn't variable \"reached\" exists", true],
-	["maybe holds whatever its statement's verdict", "maybe fails\nmaybe passes\ndidn't didn't maybe this line resolves to no step", true],
+	["conjunction that stops at its first refuted statement", 'not that all of fails, set reached to 1\nnot that variable "reached" exists', true],
+	["the unknown of a refuted call", "unknown whether fails", false],
+	["the unknown of a proved call", "unknown whether passes", false],
+	["the unknown of a line that doesn't resolve", "unknown whether this line resolves to no step", false],
+	["the negation of an unknown statement stays unknown", `${UNKNOWN}not that ensure It is set`, false],
+	["the double negation of an unknown statement stays unknown", `${UNKNOWN}not that not that ensure It is set`, false],
+	["the unknown of an unknown statement", `${UNKNOWN}unknown whether ensure It is set`, true],
+	["the unknown under a negation of an unknown statement", `${UNKNOWN}unknown whether not that ensure It is set`, true],
+	["the negation of the unknown of a proved call", "not that unknown whether passes", true],
 	["repetition with a condition that doesn't resolve", "whenever doesnotexist, ends with OK", false],
 	["repetition with an action that doesn't resolve", "whenever passes, doesnotexist", false],
-	["repetition whose action is refuted", "didn't whenever passes, fails", true],
-	["repetition whose condition is refuted", "whenever didn't passes, fails", true],
-	["repetition until its condition is refuted", 'whenever didn\'t variable "fresh" exists, set fresh to 1\nvariable "fresh" is "1"', true],
-	["repetition that doesn't run its action", 'set existing to 2\nwhenever didn\'t variable "existing" exists, set existing to 3\nvariable "existing" is "2"', true],
-	["repetition that doesn't run its refuted action", 'set existing to 2\nwhenever didn\'t variable "existing" exists, fails', true],
+	["repetition whose action is refuted", "not that whenever passes, fails", true],
+	["repetition whose condition is refuted", "whenever not that passes, fails", true],
+	["repetition until its condition is refuted", 'whenever not that variable "fresh" exists, set fresh to 1\nvariable "fresh" is "1"', true],
+	["repetition that doesn't run its action", 'set existing to 2\nwhenever not that variable "existing" exists, set existing to 3\nvariable "existing" is "2"', true],
+	["repetition that doesn't run its refuted action", 'set existing to 2\nwhenever not that variable "existing" exists, fails', true],
 	["existence over a domain", 'set of numbers is [1, 2, 3]\nsome n in numbers is where set temp to {n}, variable temp is "2"', true],
-	["existence over a domain without a match", "set of numbers is [1, 2, 3]\ndidn't some n in numbers is where set temp to {n}, variable temp is 4", true],
-	["existence over an empty domain", "set of nothing as [string]\ndidn't some n in nothing is passes", true],
+	["existence over a domain without a match", "set of numbers is [1, 2, 3]\nnot that some n in numbers is where set temp to {n}, variable temp is 4", true],
+	["existence over an empty domain", "set of nothing as [string]\nnot that some n in nothing is passes", true],
 	["universal over an empty domain", "set of nothing as [string]\nevery n in nothing is fails", true],
-	["universal over a domain with a refuted member", 'set of Meals is ["dinner", "lunch"]\ndidn\'t every meal in Meals is matches {meal} with "din*"', true],
+	["universal over a domain with a refuted member", 'set of Meals is ["dinner", "lunch"]\nnot that every meal in Meals is matches {meal} with "din*"', true],
 	[
 		"nested quantifiers",
 		'set of Hosts is ["api.example.com"]\nset of Allowed is ["example.com"]\nevery host in Hosts is some domain in Allowed is matches {host} with "*{domain}"',
 		true,
 	],
-	["a quantifier's variable doesn't stay set after it", 'set of Meals is ["dinner"]\nevery meal in Meals is passes\ndidn\'t variable meal exists', true],
+	["a quantifier's variable doesn't stay set after it", 'set of Meals is ["dinner"]\nevery meal in Meals is passes\nnot that variable meal exists', true],
 	["existence over the steps domain", 'passes\nsome step in steps is variable step.called is "TestSteps.passes"', true],
 	["universal over the steps domain", "passes\nevery step in steps is variable step.stepText exists", true],
 	["a quoted statement under a quantifier is proved", 'passes\nsome step in steps is "variable step.duration is more than 999999"', false],
@@ -96,13 +106,13 @@ const READINGS: [string, string, boolean][] = [
 	],
 	[
 		"a universal states a rule whose head a line proves where its body holds",
-		'set of Meals is ["dinner", "lunch"]\nset dinner to "cooked"\nfor every {meal: Meals} where variable {meal} is "cooked", {meal} is edible\n"dinner" is edible\ndidn\'t "lunch" is edible',
+		'set of Meals is ["dinner", "lunch"]\nset dinner to "cooked"\nfor every {meal: Meals} where variable {meal} is "cooked", {meal} is edible\n"dinner" is edible\nnot that "lunch" is edible',
 		true,
 	],
 	["a quantifier doesn't observe its own record, which hasn't ended", "passes\nevery step in steps is variable step.endedAtTime exists", true],
 	[
 		"a quantifier doesn't observe a step it is part of, which hasn't ended",
-		'passes\nwhere passes, didn\'t some step in steps is variable step.called is "LogicStepper.where"',
+		'passes\nwhere passes, not that some step in steps is variable step.called is "LogicStepper.where"',
 		true,
 	],
 	["a domain that isn't registered", "every x in unknown source is passes", false],
@@ -118,7 +128,7 @@ const READINGS: [string, string, boolean][] = [
 	],
 	["a combinator's filter of a field the domain doesn't index is refused", 'passes\nwhose "verdict" is "proved", every step in steps is passes', false],
 	["until holds once its statement holds", 'set ready to "yes"\nuntil variable ready is "yes" within 1s', true],
-	["until is refuted where its statement doesn't hold in time", 'set ready to "yes"\ndidn\'t until variable ready is "never" within 300ms', true],
+	["until is refuted where its statement doesn't hold in time", 'set ready to "yes"\nnot that until variable ready is "never" within 300ms', true],
 	[
 		"ensure runs the wayfare where the proof is refuted",
 		`${FEATURE_HEADING.wayfare}: Count\nset runs to "1"\nwaypoint Counted with variable runs is "1"\nensure Counted\nvariable runs is "1"`,
@@ -126,7 +136,7 @@ const READINGS: [string, string, boolean][] = [
 	],
 	[
 		"ensure is unknown where the wayfare doesn't prove the proof",
-		`${FEATURE_HEADING.wayfare}: Unset\nset left to "no"\nwaypoint It is set with variable left is "yes"\nset outcome from maybe ensure It is set\nvariable outcome.verdict is "unknown"`,
+		`${UNKNOWN}set outcome from unknown whether ensure It is set\nmatches outcome.refusal with "*variable left is \\"yes\\"*"`,
 		true,
 	],
 	[
@@ -134,24 +144,24 @@ const READINGS: [string, string, boolean][] = [
 		`${FEATURE_HEADING.wayfare}: Greet\nset greeted to {who}\nwaypoint Greeted {who} with variable greeted is {who}\nensure Greeted "Ada"\nvariable greeted is "Ada"`,
 		true,
 	],
-	["ensure of a line that isn't a waypoint", "didn't ensure passes", true],
+	["ensure of a line that isn't a waypoint", "not that ensure passes", true],
 	["an alternative whose quoted term holds a comma", 'set pair to "a,b"\nany of variable pair is "a,b", fails', true],
 	["an alternative that quotes a combinator holding a comma", 'any of fails, "at least 1, show steps"', true],
 	["a waypoint applied below itself with the same arguments is unknown", `${FEATURE_HEADING.wayfare}: Loop\nensure Looped\nwaypoint Looped with fails\nensure Looped`, false],
 ];
 
 describe("the readings of the logic engine", () => {
-	it("returns from didn't why its statement didn't hold, as a refused call's error text and seqPath, which a feature that expects a failure matches", async () => {
-		const refusal = await passWithDefaults('set refusal from didn\'t fails\nvariable refusal.refusal is "test fail"\nmatches refusal.seqPath with "*.*"', STEPPERS);
-		expect(refusal.ok, "not's products").toBe(true);
-		const thrown = await passWithDefaults('set thrown from didn\'t throw an exception\nmatches thrown.refusal with "the step threw: *"', STEPPERS);
+	it("returns from not that why its statement didn't hold, as a refused call's error text and seqPath, which a feature that expects a failure matches", async () => {
+		const refusal = await passWithDefaults('set refusal from not that fails\nvariable refusal.refusal is "test fail"\nmatches refusal.seqPath with "*.*"', STEPPERS);
+		expect(refusal.ok, "the products of not that").toBe(true);
+		const thrown = await passWithDefaults('set thrown from not that throw an exception\nmatches thrown.refusal with "the step threw: *"', STEPPERS);
 		expect(thrown.ok, "a thrown error's message").toBe(true);
-		const differs = await failWithDefaults("set refusal from didn't fails\nmatches refusal.refusal with \"*isn't permitted*\"", STEPPERS);
+		const differs = await failWithDefaults('set refusal from not that fails\nmatches refusal.refusal with "*isn\'t permitted*"', STEPPERS);
 		expect(differs.ok, "a refusal other than the expected error").toBe(false);
 	});
 
 	it("types a refusal by the action its call lacked, which a claim reads in place of the refusal's text", async () => {
-		const content = 'set refused from maybe holding only "Read:public", set x to "2"\nvariable refused.lacksAction is "VariablesStepper:set"';
+		const content = 'set refused from unknown whether holding only "Read:public", set x to "2"\nvariable refused.lacksAction is "VariablesStepper:set"';
 		const typed = await passWithDefaults(content, [...STEPPERS, AuthorityStepper]);
 		expect(typed.ok, JSON.stringify(typed.failure)).toBe(true);
 	});
@@ -195,7 +205,7 @@ describe("the readings of the logic engine", () => {
 	});
 
 	it("records an ensure with the waypoint it names, its verdict and why the proof didn't hold, so a level reads the waypoint's evidence", async () => {
-		const feature = `${FEATURE_HEADING.wayfare}: Unset\nset left to "no"\nwaypoint It is set with variable left is "yes"\nset outcome from maybe ensure It is set`;
+		const feature = `${UNKNOWN}unknown whether ensure It is set`;
 		const result = await passWithDefaults(feature, STEPPERS);
 		expect(result.ok).toBe(true);
 		const records = await readUpTo(result.world.shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
@@ -205,7 +215,7 @@ describe("the readings of the logic engine", () => {
 	});
 
 	it("proves a statement under a line, each part of the proof at its position", async () => {
-		const result = await passWithDefaults('set who to "there"\nwhere variable "who" is "there", didn\'t didn\'t variable "who" is "there"', STEPPERS);
+		const result = await passWithDefaults('set who to "there"\nwhere variable "who" is "there", not that not that variable "who" is "there"', STEPPERS);
 		expect(result.ok).toBe(true);
 		const records = await readUpTo(result.world.shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		const lines = records

@@ -119,7 +119,9 @@ reading(where, _, [Cs, Xs], T, P, B, A, D, V, Why) :-
     ( VC == proved -> conj(T, action(1), Xs, P, B, A, D, V, Why) ; unheld(VC, WC, V, Why) ).
 reading(any_of, _, [Alternatives], T, P, B, A, D, V, Why) :- any(T, Alternatives, P, B, A, D, refuted, none, V, Why).
 reading(all_of, _, [Statements], T, P, B, A, D, V, Why) :- each(T, Statements, P, B, A, D, V, Why).
-reading(maybe, _, [Xs], T, P, B, A, D, proved, none) :- conj(T, all, Xs, P, B, A, D, _, _).
+% unknown_whether: proved where its statements are unknown, and refuted where they have any other verdict, with the part that
+% determined that verdict.
+reading(unknown_whether, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, A, D, V0, Why0), ( V0 == unknown -> V = proved, Why = none ; V = refuted, Why = Why0 ).
 reading(waypoint, _, [], _, _, _, _, _, proved, none).
 reading(waypoint, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, [proving|A], D, V, Why).
 reading(within, N, [Xs], T, Q, B, A, D, V, Why) :- Q = P-_, conj(T, all, Xs, Q, [N-within(P)|B], A, D, V, Why).
@@ -206,7 +208,7 @@ argument_json(Name-Value, _{name: Name, value: Value}).
 % and until) derives from the parts of its last proof, and whenever derives from its actions and the negation of its last condition.
 n3_export(T, _{parts: Ps, rules: Rs}) :-
     findall(Part, ( part(T, P, _, K, B), part_json(P, K, B, Part) ), Ps),
-    findall(_{head: P, body: Js}, ( part(T, P, _, node(F, _, _), _), children(T, P, Cs), n3_reading(F, Cs, Body), maplist(condition_json, Body, Js) ), Rs).
+    findall(_{head: P, body: Js}, ( part(T, P, _, node(F, _, V), _), children(T, P, Cs), n3_rule(F, V, Cs, Body), maplist(condition_json, Body, Js) ), Rs).
 
 part_json(P, call(N, V), B, _{path: P, node: N, verdict: V, bindings: Bs}) :- bindings_json(B, Bs).
 part_json(P, node(F, N, V), B, _{path: P, node: N, verdict: V, reading: F, bindings: Bs}) :- bindings_json(B, Bs).
@@ -217,9 +219,15 @@ condition_json(P, _{path: P}).
 % children(+Top, +Path, -Children): each part directly under Path as Group-Position, in the order of their positions.
 children(T, P, Cs) :- findall(N-(G-C), ( part(T, C, G, _, _), append(P, [N], C) ), Keyed), keysort(Keyed, Sorted), pairs_values(Sorted, Cs).
 
+% n3_rule(+Reading, +Verdict, +Children, -Body): the conditions of each rule a node exports, one solution per rule. A part's unknown
+% verdict isn't an EARL outcome a rule's condition reads, so unknown_whether exports a rule without a condition where the engine
+% proved it, and none otherwise, and a negation that passes an unknown or a contradiction through doesn't export a rule.
+n3_rule(unknown_whether, V, _, []) :- !, V == proved.
+n3_rule(not, V, _, _) :- memberchk(V, [unknown, contradiction]), !, fail.
+n3_rule(F, _, Cs, Body) :- n3_reading(F, Cs, Body).
+
 % n3_reading(+Reading, +Children, -Body): the conditions of each rule a node's reading exports, one solution per rule.
 n3_reading(not, Cs, [notIncludes(Ps)]) :- !, in_group(_, Cs, Ps).
-n3_reading(maybe, _, []) :- !.
 n3_reading(where, Cs, Body) :- !, in_group(condition(_), Cs, Conds), in_group(action(_), Cs, Acts), ( Body = [notIncludes(Conds)] ; append(Conds, Acts, Body) ).
 n3_reading(F, Cs, [C]) :- memberchk(F, [any_of, some]), !, member(_-C, Cs).
 n3_reading(F, Cs, Ps) :- memberchk(F, [apply, until]), !, last_group(proof, Cs, G), in_group(G, Cs, Ps).

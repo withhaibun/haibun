@@ -43,7 +43,7 @@ import { SOURCE_FORMATS, SOURCE_FORMAT_IDS, sourceFormat, type TSourceFormat } f
 import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
 import { verdictStatusTpl } from "../../components/verdict-status.js";
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import type { TGraphEdgeChosen } from "../domains/graph-types.js";
@@ -67,11 +67,18 @@ export type TGraphSourcePane = z.input<typeof GraphSourcePaneSchema>;
 /** The source format a reader chose, and the frames whose reason a claim didn't hold they keep open. */
 const GraphSourceStateSchema = z.object({ format: z.enum(SOURCE_FORMAT_IDS), openReasons: z.array(z.string()) });
 
-/** What `maybe` returns of a claim it proved: the verdict, and why the claim didn't hold, naming its witness, where it didn't. */
-const EvaluatedSchema = z.object({ verdict: z.enum(VERDICT), refusal: z.string().optional() });
+/** A claim's verdict, and why the claim didn't hold, naming its witness, where it didn't. */
+type TEvaluated = { verdict: TVerdict; reason?: string };
 /** A line's claim while its evaluation runs. */
 const EVALUATING = { running: true } as const;
-type TEvaluation = typeof EVALUATING | TCallOutcome<z.output<typeof EvaluatedSchema>>;
+type TEvaluation = typeof EVALUATING | TCallOutcome<TEvaluated>;
+/** Why a statement under `not that` or `unknown whether` didn't hold, as each returns it. */
+const RefusedSchema = z.object({ refusal: z.string() });
+/** The readings a claim that doesn't hold is proved under, in order, each with the verdict of the claim where the reading holds. */
+const UNHELD_READINGS = [
+	{ method: RPC_METHOD.NOT_THAT, verdict: VERDICT.refuted },
+	{ method: RPC_METHOD.UNKNOWN_WHETHER, verdict: VERDICT.unknown },
+] as const;
 
 /** A link to the pane a frame's term opens: an individual's record, or a class's type. A property doesn't have a pane of its own. */
 function termRef({ kind, assertedBy, name }: TFrame): TemplateResult | typeof nothing {
@@ -308,28 +315,40 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	 *  once the reader evaluated it. */
 	private renderEvaluation(frame: TFrame): TemplateResult | typeof nothing {
 		const claim = frameClaim(frame);
-		if (claim === undefined || findStep(RPC_METHOD.MAYBE) === undefined || findStep(claim.method) === undefined) return nothing;
+		if (claim === undefined || [claim.method, ...UNHELD_READINGS.map(({ method }) => method)].some((method) => findStep(method) === undefined)) return nothing;
 		const evaluated = this.#evaluated.get(frame.name);
 		const evaluate = () => void this.evaluate(frame.name, claim);
 		if (evaluated === undefined)
 			return html` <button type="button" data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE} title=${`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`} @click=${evaluate}>${LOGIC_VIEW.evaluate}</button>`;
 		if ("running" in evaluated) return html` <span class="status">${this.#status.holds("evaluating…")}</span>`;
 		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal} .readAgain=${evaluate}></shu-refusal>`;
-		const { verdict, refusal } = evaluated.value;
-		if (refusal === undefined) return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, `the claim of ${frame.name} holds`, verdict)}`;
+		const { verdict, reason } = evaluated.value;
+		if (reason === undefined) return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, `the claim of ${frame.name} holds`, verdict)}`;
 		const open = this.state.openReasons.includes(frame.name);
 		const onToggle = (next: boolean) => this.setState({ openReasons: listWith(this.state.openReasons, frame.name, next) });
-		return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, refusal, verdict)}${disclosure(SHU_TEST_IDS.GRAPH_SOURCE.REASON, "Why", html`${refusal}`, open, { onToggle })}`;
+		return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, reason, verdict)}${disclosure(SHU_TEST_IDS.GRAPH_SOURCE.REASON, "Why", html`${reason}`, open, { onToggle })}`;
 	}
 
-	/** Evaluates the claim of the frame `name` through `maybe`, which proves it under the reader's authority and holds whatever its
-	 *  verdict, so the line shows the verdict and why. */
+	/** Evaluates the claim of the frame `name` under the reader's authority through its own step, and where it doesn't hold, through
+	 *  `not that` and then `unknown whether`, so the line shows its verdict and why. Where each of them refuses the claim, the line shows the claim's own refusal. */
 	private async evaluate(name: string, claim: TFrameClaim): Promise<void> {
 		this.#evaluated = new Map([...this.#evaluated, [name, EVALUATING]]);
 		this.requestUpdate();
-		const outcome = await callStep(RPC_METHOD.MAYBE, { statements: claim }, `the claim of ${name}`, EvaluatedSchema);
+		const why = `the claim of ${name}`;
+		const held = await callStep(claim.method, claim.params, why, z.unknown());
+		const outcome: TCallOutcome<TEvaluated> = held.ok ? { ok: true, value: { verdict: VERDICT.proved } } : await this.unheld(claim, why, held);
 		this.#evaluated = new Map([...this.#evaluated, [name, outcome]]);
 		this.requestUpdate();
+	}
+
+	/** The verdict of a claim that doesn't hold: the first reading that holds over it, with why the claim didn't hold, or the claim's
+	 *  own refusal where each reading refuses it. */
+	private async unheld(claim: TFrameClaim, why: string, refused: Extract<TCallOutcome<unknown>, { ok: false }>): Promise<TCallOutcome<TEvaluated>> {
+		for (const { method, verdict } of UNHELD_READINGS) {
+			const read = await callStep(method, { statements: claim }, why, RefusedSchema);
+			if (read.ok) return { ok: true, value: { verdict, reason: read.value.refusal } };
+		}
+		return refused;
 	}
 
 	/** The formats a view's axioms read as, which a reader chooses between. */

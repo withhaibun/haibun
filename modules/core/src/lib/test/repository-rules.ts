@@ -31,6 +31,7 @@ import { declaredComponents, declaredDomains, declaredTickers } from "../steps/d
 import { componentPath } from "../domains/authority-types.js";
 import { proseFindings } from "./prose-baseline.js";
 import { testIdRegistrationFindings } from "./feature-targets.js";
+import { statementsAsWrittenFindings } from "./feature-statements.js";
 import { KIREJI_FEATURE_EXTENSION } from "../domains/features.js";
 import { isProseFile } from "./prose-sources.js";
 
@@ -266,6 +267,23 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const features = typescriptFiles(repository, suiteDirectories).filter((file) => file.endsWith(KIREJI_FEATURE_EXTENSION) && (scoped === undefined || scoped.has(file)));
 				const fix = "name the element by its concern (`prefix:name`, which its custom element's name states) in place of registering a test id";
 				await expectWithinBaseline({ baselineFile: baseline("page-test-ids"), found: testIdRegistrationFindings(repository, features), testFile, fix, ...scopedOpt });
+			});
+
+			it("states each step of a feature through its action from withAction, whose statement renders as its canonical line, apart from the lines with-statements-as-written.baseline.json records", {
+				timeout: REPOSITORY_SCAN_MS,
+			}, async () => {
+				const suiteDirectories = [...new Set(rules.suite().map((config) => dirname(config)))];
+				const features = typescriptFiles(repository, [...suiteDirectories, ...rules.codeRoots]).filter(
+					(file) => file.endsWith(KIREJI_FEATURE_EXTENSION) && (scoped === undefined || scoped.has(file)),
+				);
+				const fix = "state the step through its stepper's action from withAction, whose statement renders as the step's canonical line, in place of its line as text";
+				await expectWithinBaseline({
+					baselineFile: baseline("with-statements-as-written"),
+					found: statementsAsWrittenFindings(parsedSources(repository, [...new Set(features)])),
+					testFile,
+					fix,
+					...scopedOpt,
+				});
 			});
 
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`, apart from what adapter-assertions.baseline.json records", async () => {

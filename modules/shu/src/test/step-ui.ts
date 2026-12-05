@@ -40,21 +40,21 @@ export const holdsTextOf = (target: string, expected: string, container?: string
 /** Waits until the element `target` names holds `text` among its words, within `container` where one is named. */
 export const holdsText = (target: string, text: string, container?: string): string => holdsTextOf(target, `"${text}"`, container);
 /** Waits until the element `target` names doesn't hold `expected`, a quoted text or a variable, within `container` where one is named. */
-export const lacksTextOf = (target: string, expected: string, container?: string): string => settles(`didn't variable ${target}.text contains ${expected}`, container);
+export const lacksTextOf = (target: string, expected: string, container?: string): string => settles(`not that variable ${target}.text contains ${expected}`, container);
 /** Waits until the element `target` names doesn't hold `text` among its words, within `container` where one is named. */
 export const lacksText = (target: string, text: string, container?: string): string => lacksTextOf(target, `"${text}"`, container);
 /** Waits until the element `target` names reads `expected` whole, a quoted text or a variable, within `container` where one is named. */
 export const readsTextOf = (target: string, expected: string, container?: string): string => settles(`variable ${target}.text is ${expected}`, container);
 /** Waits until the element `target` names reads other than `expected`, within `container` where one is named. */
-export const readsOtherThanOf = (target: string, expected: string, container?: string): string => settles(`didn't variable ${target}.text is ${expected}`, container);
+export const readsOtherThanOf = (target: string, expected: string, container?: string): string => settles(`not that variable ${target}.text is ${expected}`, container);
 /** Waits until the form value of the element `target` names is `expected`, a quoted text or a variable. */
 export const valueIs = (target: string, expected: string): string => settles(`variable ${target}.value is ${expected}`);
 /** Waits until `target` names at least `count` elements. */
-export const countsAtLeast = (target: string, count: string): string => settles(`didn't variable ${target}.count is less than "${count}"`);
+export const countsAtLeast = (target: string, count: string): string => settles(`not that variable ${target}.count is less than "${count}"`);
 /** Waits until the element `target` names carries the state `attribute` names, such as `SHU_ATTR.DOCKED` or `aria-current`. */
 export const carries = (target: string, attribute: string): string => settles(`variable ${target}.attribute.${attribute} exists`);
 /** Waits until the element `target` names leaves the state `attribute` names. */
-export const lacks = (target: string, attribute: string): string => settles(`didn't variable ${target}.attribute.${attribute} exists`);
+export const lacks = (target: string, attribute: string): string => settles(`not that variable ${target}.attribute.${attribute} exists`);
 /** Waits until the element `target` names states `value` for `attribute`, within `container` where one is named, as a toggle
  *  states `aria-pressed`. */
 export const stateIs = (target: string, attribute: string, value: string, container?: string): string =>
@@ -238,7 +238,7 @@ export function createStepUI(wp: WebPlaywright) {
 	 *  stand on the active pane alone, and the index doesn't show a title until it reads a type, so a press on its summary, above its
 	 *  records or on its spine, activates and opens it where its Column actions don't show; each press is skipped where the settings
 	 *  already show. */
-	const unlessIndexSettings = `where didn't has test id "${IDS.QUERY.SETTINGS}", `;
+	const unlessIndexSettings = `where not that has test id "${IDS.QUERY.SETTINGS}", `;
 	const showIndexSettings: TKirejiStep[] = [
 		...registerTestIds([PANES.QUERY, IDS.COLUMN_PANE.ACTIONS, IDS.TAP_ACTIONS.SETTINGS, IDS.QUERY.SETTINGS]),
 		setAs({ what: INDEX_COLUMN_ACTIONS, domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`[data-testid="${PANES.QUERY}"] [data-testid="${IDS.COLUMN_PANE.ACTIONS}"]`) }),
@@ -247,7 +247,7 @@ export function createStepUI(wp: WebPlaywright) {
 			domain: DOMAIN_PAGE_LOCATOR,
 			value: JSON.stringify(SUMMARIES.map((id) => `[data-testid="${PANES.QUERY}"] [data-testid="${id}"]:visible`).join(", ")),
 		}),
-		`where didn't variable ${INDEX_COLUMN_ACTIONS}.count is more than "0", click ${INDEX_SUMMARY_SHOWN}`,
+		`where not that variable ${INDEX_COLUMN_ACTIONS}.count is more than "0", click ${INDEX_SUMMARY_SHOWN}`,
 		`${unlessIndexSettings}in ${PANES.QUERY}, click ${IDS.COLUMN_PANE.ACTIONS}`,
 		`${unlessIndexSettings}click ${IDS.TAP_ACTIONS.SETTINGS}`,
 		waitFor({ target: IDS.QUERY.SETTINGS }),
@@ -270,7 +270,7 @@ export function createStepUI(wp: WebPlaywright) {
 	/** Open the question's settings directly, retaining an already open drawer. */
 	const showChatSettings: TKirejiStep[] = [
 		...enterAskMode,
-		`where didn't has test id "${IDS.APP.SESSION_SELECT}", click "${IDS.APP.QUESTION_SETTINGS}" by test id`,
+		`where not that has test id "${IDS.APP.SESSION_SELECT}", click "${IDS.APP.QUESTION_SETTINGS}" by test id`,
 		waitFor({ target: IDS.APP.SESSION_SELECT }),
 	];
 

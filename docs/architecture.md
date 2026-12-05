@@ -189,20 +189,20 @@ Haibun includes logical constructs for expressing verification rules declarative
 
 ### Negation
 
-`didn't statement` holds where its statement is refuted, is unknown where its statement is unknown, and is refuted where its statement is proved. It negates a step's line and a statement of facts, and a contract's negated statement reads through it, such as `didn't {capability} is revoked`. A missing fact makes a statement of facts refuted only where its relation is declared complete:
+`not that statement` holds where its statement is refuted, is refuted where its statement is proved, and is unknown or a contradiction where its statement is. It negates a step's line and a statement of facts, and a contract's negated statement reads through it, such as `not that {capability} is revoked`. A missing fact makes a statement of facts refuted only where its relation is declared complete:
 ```
-didn't variable status is "Error"
+not that variable status is "Error"
 ```
 
 Its products hold the failure: the failing step's error text as `refusal`, and that step's `seqPath`. A feature that expects a failure confirms it was the expected error by setting a variable from the negation and matching its refusal:
 ```
-set secondRun from didn't run all the tests in "once"
+set secondRun from not that run all the tests in "once"
 matches secondRun.refusal with "*passed against its present dependencies*"
 ```
 
-A statement that is unknown leaves its negation unknown: a refused call, a goal without a fact, and a claim the records don't prove are each unknown, which isn't false in the open world. `maybe statement` holds whatever its statement's verdict, and its products hold that verdict with why the statement didn't hold, so a feature states an expected refusal through it:
+A statement that is unknown leaves its negation unknown: a refused call, a goal without a fact, and a claim the records don't prove are each unknown, which isn't false in the open world. `unknown whether statement` holds where its statement is unknown, and is refuted where its statement has another verdict. Its products hold why the statement is unknown, with the action a refused call lacked, so a feature states an expected refusal through it:
 ```
-set refused from maybe holding only "Read:public", set x to "2"
+set refused from unknown whether holding only "Read:public", set x to "2"
 variable refused.lacksAction is "VariablesStepper:set"
 ```
 
@@ -246,8 +246,8 @@ for every {meal: Meals} where variable {meal} is "cooked", {meal} is edible
 states, the statement is proved under the step, apart from a step of the statement's own action.
 
 A waypoint's head whose proof doesn't hold is unknown: the records state what holds, and a claim over the ontology and the
-records (`individual … is a …`, `every … is a …`, `some …`) is how a feature states knowledge. `maybe statement` holds whatever
-the statement's verdict and returns it.
+records (`individual … is a …`, `every … is a …`, `some …`) is how a feature states knowledge. `unknown whether statement` holds
+where the statement is unknown.
 
 A claim is an entailment check over the ontology and the records, K: it holds exactly where its axiom is entailed
 (K ⊨ axiom), is refuted where the axiom contradicts K, and is `unknown` otherwise, where K doesn't entail the axiom and
@@ -509,7 +509,7 @@ whose components the views picker lists.
 | Haibun | `Backgrounds: name`, `Feature:`, `Scenario:`, `Pending scenario:`, `until statement within duration` |
 | VariablesStepper | `set var to "value"`, `variable var is "value"`, `set of domain is [values]`, `{value} is in {domain}`, `variable var is less than "value"`, `matches {var} with "pattern"`, `increment var` |
 | WayfareStepper | `Wayfare: name`, `waypoint Label with proof`, `ensure outcome`, `for every {x: domain} where body, head`, `after every StepperName, statement` |
-| LogicStepper | `didn't statement`, `where condition, action`, `maybe statement`, `every x in domain is statement`, `some x in domain is statement`, `resolve goal`, `ensure "goal"`, `plan goal`, `advance plan plan with args`, `show the applicable steps` (with the chain's lint findings) |
+| LogicStepper | `not that statement`, `unknown whether statement`, `where condition, action`, `every x in domain is statement`, `some x in domain is statement`, `resolve goal`, `ensure "goal"`, `plan goal`, `advance plan plan with args`, `show the applicable steps` (with the chain's lint findings) |
 | DebuggerStepper | `debug step by step`; debugger commands: `step`, `continue`, `retry`, `next`, `fail`; `DEBUG_STEPPERS` names the steppers it pauses before as actuality starts |
 
 ### Web Steppers

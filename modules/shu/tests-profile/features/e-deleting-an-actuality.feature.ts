@@ -51,7 +51,7 @@ export const features: TKirejiExport = {
 		click({ target: IDS.CLIENT_CACHE.DELETE_CONFIRM }),
 		`wait for ${IDS.CLIENT_CACHE.DELETED}`,
 		`set heldAfter to ${IDS.CLIENT_CACHE.HELD}.text`,
-		'didn\'t matches heldAfter with "*An actuality to come back to*"',
+		'not that matches heldAfter with "*An actuality to come back to*"',
 		'matches heldAfter with "*Reading an actuality this device holds*"',
 	],
 };

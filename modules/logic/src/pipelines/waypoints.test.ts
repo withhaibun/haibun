@@ -28,8 +28,7 @@ describe("waypoints' proofs on the reasoner", () => {
 			'set served to "yes"',
 			"waypoint Dinner is served with The table is laid",
 			'set table to "laid"',
-			"set dinner from maybe Dinner is served",
-			'variable dinner.verdict is "proved"',
+			"Dinner is served",
 		);
 	});
 
@@ -40,13 +39,12 @@ describe("waypoints' proofs on the reasoner", () => {
 			wayfareHeading("Enter"),
 			"waypoint Entered with The door is open",
 			'set door to "shut"',
-			"set entered from maybe Entered",
-			'variable entered.verdict is "unknown"',
+			"unknown whether Entered",
 		);
 	});
 
 	it("refuses, before actuality starts, a head whose proof applies it again through a step's statements", { timeout: 60_000 }, async () => {
-		const result = await passWithDefaults([wayfareHeading("Loop"), "waypoint Loops with didn't didn't Loops"].join("\n"), STEPPERS);
+		const result = await passWithDefaults([wayfareHeading("Loop"), "waypoint Loops with not that not that Loops"].join("\n"), STEPPERS);
 		expect(result.ok).toBe(false);
 		expect(result.failure?.error.message).toMatch(/"Loops" \(\S+:2\) applies "Loops"/);
 	});
@@ -54,7 +52,7 @@ describe("waypoints' proofs on the reasoner", () => {
 	it("refuses a proof that nests sessions past the bound of nesting", { timeout: 120_000 }, async () => {
 		// Each head's proof nests the next of a chain of more heads than the bound, so the bound refuses before the chain's last head.
 		const chain = MAX_NESTED_SESSIONS + 2;
-		const nests = Array.from({ length: chain }, (_, at) => `waypoint Nest ${at} with ${at === chain - 1 ? "variable nested is set" : `didn't didn't Nest ${at + 1}`}`);
-		await passes(wayfareHeading("Nest"), ...nests, "set nested from maybe Nest 0", 'variable nested.verdict is "unknown"', 'matches nested.refusal with "*the bound of nesting*"');
+		const nests = Array.from({ length: chain }, (_, at) => `waypoint Nest ${at} with ${at === chain - 1 ? "variable nested is set" : `not that not that Nest ${at + 1}`}`);
+		await passes(wayfareHeading("Nest"), ...nests, "set nested from unknown whether Nest 0", 'matches nested.refusal with "*the bound of nesting*"');
 	});
 });

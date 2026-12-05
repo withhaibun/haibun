@@ -1,7 +1,7 @@
 show vars
-didn't variable "wtw" exists
+not that variable "wtw" exists
 
-where didn't variable "wtw" exists, Backgrounds: if/set-true
+where not that variable "wtw" exists, Backgrounds: if/set-true
 
 variable "wtw" is "true"
 

@@ -24,7 +24,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A statement holds less than its caller, and never more" }),
 		"Essential, for every surface. A step that reads a variable requires the read action at its level, so a statement that holds only a write action is refused the read. Source: requiredAction in actions.ts and mayRun in capability-context.ts.",
 		'holding only "VariablesStepper:set,Read:private", set narrowed to "yes"',
-		'set narrowedRefusal from maybe holding only "VariablesStepper:set", variable narrowed is "yes"',
+		'set narrowedRefusal from unknown whether holding only "VariablesStepper:set", variable narrowed is "yes"',
 		'variable narrowedRefusal.lacksAction is "Read:private"',
 
 		scenario({ scenario: "A signed call holds only what its proof grants, and a refusal names the action to request" }),
@@ -40,15 +40,15 @@ export const features: TKirejiExport = {
 		'accept authority from "ranger" for "VariablesStepper:set,Read:private"',
 		`holding capability ${CAPABILITY} ${AT}, set presented to "yes"`,
 		'variable presented is "yes"',
-		`set presentedRefusal from maybe holding capability ${SETS_ONLY} ${AT}, variable presented is "yes"`,
+		`set presentedRefusal from unknown whether holding capability ${SETS_ONLY} ${AT}, variable presented is "yes"`,
 		'variable presentedRefusal.lacksAction is "Read:private"',
 
 		scenario({ scenario: "A presented capability covers only its target, until it expires" }),
 		"Essential, for a page and another instance that present a capability. The reasoner proves the use at its target and time contained in the capability, as ODRL reads it, and a refusal names what exceeds it. Source: authority-stepper.ts, holdingCapability, and logic's containment.ts.",
 		'accept authority from "ranger" for "VariablesStepper:set,Read:private"',
-		`set elsewhere from maybe holding capability ${ELSEWHERE} ${AT}, set elsewhere to "yes"`,
+		`set elsewhere from unknown whether holding capability ${ELSEWHERE} ${AT}, set elsewhere to "yes"`,
 		`matches elsewhere.refusal with "*exceeds the capability by target ${ORIGIN}*"`,
-		`set expired from maybe holding capability ${EXPIRED} ${AT}, set expired to "yes"`,
+		`set expired from unknown whether holding capability ${EXPIRED} ${AT}, set expired to "yes"`,
 		'matches expired.refusal with "*exceeds the capability by expires*"',
 
 		scenario({ scenario: "A capability presented inside another parses one way and holds only what it delegates" }),
@@ -56,7 +56,7 @@ export const features: TKirejiExport = {
 		'accept authority from "ranger" for "AuthorityStepper:holdingCapability,VariablesStepper:set,Read:private"',
 		`holding capability ${NESTING} ${AT}, holding capability ${SETS_ONLY} ${AT}, set nested to "yes"`,
 		'variable nested is "yes"',
-		`set nestedRefusal from maybe holding capability ${NESTING} ${AT}, holding capability ${SETS_ONLY} ${AT}, variable nested is "yes"`,
+		`set nestedRefusal from unknown whether holding capability ${NESTING} ${AT}, holding capability ${SETS_ONLY} ${AT}, variable nested is "yes"`,
 		'variable nestedRefusal.lacksAction is "Read:private"',
 
 		scenario({ scenario: "A source read above the held capability is refused with the read to request" }),

@@ -16,7 +16,7 @@ import { PREDICATE, type AStepper, type TStepAction } from "../domains/stepper.j
 import { stepMethodName } from "../domains/step-method.js";
 import { phraseParts, stepParts, type TPart } from "../domains/phrase.js";
 import type { TPredicate } from "../domains/step-discovery.js";
-import { argumentTerm, NEGATED_PLACE, NEGATION_GWTA, type TRelation, type TStatement } from "../domains/contract.js";
+import { argumentTerm, NEGATED_PLACE, NOT_THAT_GWTA, type TRelation, type TStatement } from "../domains/contract.js";
 import { phraseMatch, phraseValues, renderStepLine } from "./named-vars.js";
 import { EXPR, type TStatementAst } from "../domains/statement-ast.js";
 import { astOfValues, astToLine } from "./statement-ast.js";
@@ -97,16 +97,16 @@ export function statementTerm({ relation, args, negated }: TStatement): TStateme
 	};
 }
 
-/** The sentence a statement renders as: its relation's phrase, inside the `didn't` combinator where the statement is negated. */
+/** The sentence a statement renders as: its relation's phrase, inside the `not that` combinator where the statement is negated. */
 export function statementSentence(statement: TStatement): string {
 	const held = astToLine(statementTerm(statement), () => statement.relation.phrase, SENTENCE_DOMAINS);
-	return statement.negated ? renderStepLine(NEGATION_GWTA, { [NEGATED_PLACE]: held }, []) : held;
+	return statement.negated ? renderStepLine(NOT_THAT_GWTA, { [NEGATED_PLACE]: held }, []) : held;
 }
 
-/** The statement a sentence states through the first of `relations`' phrases that parses it, read inside the `didn't` combinator
+/** The statement a sentence states through the first of `relations`' phrases that parses it, read inside the `not that` combinator
  *  where the sentence states a negation, or undefined where each phrase refuses it. */
 export function sentenceTerm(relations: Iterable<TRelation>, sentence: string): TStatementAst | undefined {
-	const negation = phraseValues(NEGATION_GWTA, sentence)?.[NEGATED_PLACE];
+	const negation = phraseValues(NOT_THAT_GWTA, sentence)?.[NEGATED_PLACE];
 	const stated = negation === undefined ? sentence : negation.term;
 	for (const { name, phrase } of relations) {
 		const matched = phraseMatch(phrase, stated);
