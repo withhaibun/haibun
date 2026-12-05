@@ -7,40 +7,9 @@
 			"actuality": {
 				"text": "vscode-extension/lsp-server",
 				"status": "passed",
-				"tookMs": 300,
-				"digest": {
-					"modules/core/src": "fb4690ba7d89d0963a649a9eeef6fdc3e7484c4c5e0c706a2c6fe14aedd69f68",
-					"modules/logic/src": "9cc5a4ab0b19a20107388a81a4f2b104ba85f59dd0921697df4954147d9a4f8a",
-					"modules/lsp/src": "2a3ae2ece12250c151515d97d3fe55c40bb5a98d3c4d7fdd912cc6862ff0c49a",
-					"vscode-extension/lsp-server": "523335e006b7991ac9cf74e0cfd8694ff4f68813d0bd841b383ebec4b1b2a187"
-				}
-			},
-			"features": {
-				"/features/serve-lsp.feature": {
-					"text": "/features/serve-lsp",
-					"status": "passed",
-					"tookMs": 100,
-					"digest": {
-						"source": "bd6bd51bde3345b5db03a3ba1c679cc64ba9fb3d"
-					},
-					"steps": 2,
-					"used": {},
-					"generated": [],
-					"recorded": true
-				}
-			}
-		},
-		"71fc435fc697d5e8": {
-			"filter": "serve-lsp",
-			"actuality": {
-				"text": "vscode-extension/lsp-server",
-				"status": "passed",
 				"tookMs": 100,
 				"digest": {
-					"modules/core/src": "1039e2d36a998f874bf0a1df3c22fc756bea4802c9233f29518a13f07e102be2",
-					"modules/logic/src": "598d3ecafc7346b2d823f6f86bd13d481d4ef70f8c8b26d17e1bc731adc574b2",
-					"modules/lsp/src": "c99000aeabd69308d97ca94950caa75f2eeb47d3577d63d16443fd6bb6e3dc24",
-					"vscode-extension/lsp-server": "d2a2a03a3cdbd07c74439da1661a6e59668045bd259c801d305bf23b45f7eab2"
+					"sources": "53698793982b73c5005a825f6ceb656245f8d9f56dec906d64b1516aacd7853f"
 				}
 			},
 			"features": {
@@ -52,6 +21,12 @@
 						"source": "bd6bd51bde3345b5db03a3ba1c679cc64ba9fb3d"
 					},
 					"steps": 2,
+					"sources": {
+						"modules/core/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+						"modules/logic/src": "be2ce6fc941df942b48c5ca5a95bdaab2d5c2aaddeaeb5f48fb89b5d65b3025a",
+						"modules/lsp/src": "8e6fb41e4edb5ed23d7cfd0f6ecc5929b3f4f3df82b92c2007502e7de84b826b",
+						"vscode-extension/lsp-server": "d2a2a03a3cdbd07c74439da1661a6e59668045bd259c801d305bf23b45f7eab2"
+					},
 					"used": {},
 					"generated": [],
 					"recorded": true

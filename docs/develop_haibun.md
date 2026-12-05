@@ -18,10 +18,12 @@ the type checks of the features and the tests, then each module's `bundle` scrip
 
 While modules change, `npm run build:watch` rebuilds them and shu's bundles.
 
-`npm test` runs every module's unit and integration tests from the root, and `npm run test:watch` runs them on each change. The root's
-`vite.config.ts` is the one Vitest configuration: it spreads `@haibun/tooling/vitest-preset.js` and states the `unit` and `integration`
-projects. From the root, `npx vitest run modules/core` runs one module's tests under it, `npx vitest run --project unit` the unit tests
-alone, and `npx vitest related --run <files>` the tests that import the files changed. A module's own `test` script runs Vitest from the
+`npm test` runs every module's unit tests and the repository's rule suite from the root, and `npm run test:integration` runs the
+integration tests, each a file named `*.integration.test.ts` that uses a network, a browser, a child process, a database, a git
+repository or a directory tree, or runs for more than about a second. A unit test fails where it runs longer than `UNIT_TEST_TIMEOUT_MS`.
+`npm run test:watch` runs every test on each change. The root's `vite.config.ts` is the one Vitest configuration: it spreads
+`@haibun/tooling/vitest-preset.js` and states the `unit`, `rules` and `integration` projects. From the root, `npx vitest run modules/core`
+runs one module's tests under it, and `npx vitest related --run <files>` the tests of every project that import the files changed. A module's own `test` script runs Vitest from the
 module's directory, without the root's projects and environment, so a test that reads them runs from the root.
 
 `npm run lint` runs Biome, `tsc -b` and ESLint. `npm run build` type-checks with the same `tsc -b`, and after a build `tsc -b` reads each

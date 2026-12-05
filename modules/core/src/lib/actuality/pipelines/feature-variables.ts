@@ -108,9 +108,10 @@ export class FeatureVariables {
 		if (effects !== undefined) this.store.observeWith(effects);
 	}
 
-	/** Records each read and write this store makes from now on in `effects`, the trace of the feature in flight. */
+	/** Records each read and write this store and each named core store make from now on in `effects`, the trace of the feature in flight. */
 	observeWith(effects: TFeatureEffects): void {
 		this.store.observeWith(effects);
+		for (const named of this.store.storeChain().named.values()) if (named instanceof QuadStore) named.observeWith(effects);
 	}
 
 	/** Returns the variables of `world` that start from `initial`, once the record of each variable is written. Throws the error of a
@@ -133,7 +134,8 @@ export class FeatureVariables {
 		};
 	}
 
-	/** Creates a `QuadStore` scoped to actuality's domains, registers it under `name`, and returns it. */
+	/** Creates a `QuadStore` scoped to actuality's domains, which records its reads and writes in the trace of the feature in flight,
+	 *  registers it under `name`, and returns it. */
 	openNamedStore(name: string, layer?: IQuadLayer): QuadStore {
 		const store = new QuadStore(
 			newStoreChain(),
@@ -146,6 +148,8 @@ export class FeatureVariables {
 			),
 			layer,
 		);
+		const effects = this.world.runtime.featureEffects;
+		if (effects !== undefined) store.observeWith(effects);
 		this.registerNamedStore(name, store);
 		return store;
 	}

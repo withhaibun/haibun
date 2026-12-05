@@ -4,13 +4,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { getDefaultWorld, getTestWorldWithOptions, testWithWorld } from "../../test/lib.js";
-import type { CStepper } from "../../steps/domains/stepper.js";
+import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCycles } from "../../steps/domains/stepper.js";
 import { storeDeclaring } from "../../test/declared-types.js";
 import TestSteps from "../../test/TestSteps.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import { READ_AS_STARTED, STORE_WIDE } from "../domains/feature-trace.js";
 import { FeatureEffects } from "./feature-effects.js";
+import { FeatureVariables } from "./feature-variables.js";
 
 const LABEL = "Note";
 const STEPPERS = [
@@ -32,6 +33,43 @@ describe("a feature's trace", () => {
 		store.observeWith(second);
 		await store.query({});
 		expect(second.trace([], {}).used, "the feature that wrote the store before the read").toEqual({ [STORE_WIDE]: "/first" });
+	});
+
+	it("records the reads and writes of a named store, opened before or after the feature's trace starts", async () => {
+		const world = getDefaultWorld();
+		const variables = new FeatureVariables(world);
+		const before = variables.openNamedStore("before");
+		const effects = new FeatureEffects(world, "/named", new Map());
+		world.runtime.featureEffects = effects;
+		variables.observeWith(effects);
+		const after = variables.openNamedStore("after");
+		await after.query({});
+		await before.clear(LABEL);
+		expect(effects.trace([], {})).toEqual({ sources: {}, used: { [STORE_WIDE]: READ_AS_STARTED }, generated: [STORE_WIDE, LABEL].sort(), recorded: true });
+	});
+
+	it("reads a key of a store that opened empty as actuality started, and keeps the writer of the whole store", () => {
+		const writers = new Map<string, string>();
+		const first = new FeatureEffects(getDefaultWorld(), "/first", writers);
+		first.wrote(LABEL, "n1");
+		first.wrote("Email", "e1");
+		const second = new FeatureEffects(getDefaultWorld(), "/second", writers);
+		second.openedEmpty([LABEL]);
+		for (const key of [`${LABEL}:n1`, LABEL, "Email:e1", STORE_WIDE]) second.read(key);
+		expect(second.trace([], {}).used).toEqual({ [`${LABEL}:n1`]: READ_AS_STARTED, [LABEL]: READ_AS_STARTED, "Email:e1": "/first", [STORE_WIDE]: "/first" });
+	});
+
+	it("records a write a stepper's start cycle makes as the starting feature's own", async () => {
+		class StartWrites extends AStepper implements IHasCycles {
+			description = "Writes a record as each feature starts.";
+			effectsStayInStore = true;
+			cycles: IStepperCycles = { startFeature: () => this.getWorld().shared.getStore().clear(LABEL) };
+			steps = declareSteps({});
+		}
+		const world = getTestWorldWithOptions();
+		world.runtime.digest = {};
+		const { featureResults } = await testWithWorld(world, [{ path: "/features/started", content: "set noted to 1" }], [VariablesStepper, StartWrites]);
+		expect(featureResults[0]?.trace?.generated).toContain(LABEL);
 	});
 
 	it("reads each source that doesn't name a stepper, and the source of each stepper whose steps it ran", () => {

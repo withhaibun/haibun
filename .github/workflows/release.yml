@@ -40,6 +40,9 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Integration test
+        run: npm run test:integration
+
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

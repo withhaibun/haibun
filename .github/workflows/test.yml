@@ -55,8 +55,11 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Run tests
+      - name: Run unit tests
         run: npm test
+
+      - name: Run integration tests
+        run: npm run test:integration
 
       # e2e.json lists the configs in the order they run, since tests-profile/config-reopened.json reads what config.json leaves.
       - name: Run the e2e suite

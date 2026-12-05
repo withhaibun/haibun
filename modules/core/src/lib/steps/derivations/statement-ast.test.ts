@@ -1,7 +1,7 @@
 /**
  * A statement as data: a list of statements separates at its commas outside a quoted term or a JSON value, two statements are
  * the same where their functors and arguments are, a comparison renders through `whose`'s phrase for its operator, and the
- * schema holds each kind of expression. Parsing a line through the steps it resolves to is in `statement-asts.test.ts`.
+ * schema holds each kind of expression. Parsing a line through the steps it resolves to is in `statement-asts.integration.test.ts`.
  */
 import { describe, expect, it } from "vitest";
 import { EXPR, StatementAstSchema, WHOSE_OPERATOR, type TStatementAst } from "../domains/statement-ast.js";

@@ -31,6 +31,8 @@ const URAKATA_ID_ATTRIBUTE = "haibun.urakata.id";
 const UrakataListSchema = z.object({ urakata: z.array(UrakataSchema), ...CountedFields });
 
 class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
+	/** Its steps stop and remove the tickers of the feature's registry, which each feature starts anew, and write each stop's record through actuality's store. */
+	effectsStayInStore = true;
 	description = "Steps that run outside the feature flow: tickers, with introspection and clean shutdown";
 
 	private registry?: UrakataRegistry;

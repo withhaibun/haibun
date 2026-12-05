@@ -60,6 +60,9 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 
 class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	description = "Serve static files, create directory indexes, and host web content";
+	/** Its steps mount and listen on the feature's web server, which the feature's end closes. A feature whose step stops the process
+	 *  states its trace as unrecorded, and each feature starts as recorded. */
+	effectsStayInStore = true;
 	/** Each feature's server is made before another stepper starts its feature, so a stepper serves on it as its feature starts. */
 	cyclesWhen = { startFeature: CycleWhen.FIRST - 2 };
 
@@ -116,6 +119,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
+		this.effectsStayInStore = true;
 		this.steppers = steppers;
 		const settings = serverSettings(this, world.moduleOptions);
 		this.port = settings.port;
@@ -133,6 +137,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			contract: { changes: [] },
 			action: ({ reason }) => {
 				this.getWorld().eventLogger.info(`stopping this instance: ${reason}`);
+				this.effectsStayInStore = false;
 				stopProcess();
 				return OK;
 			},

@@ -54,6 +54,8 @@ const signedCapabilitySchema = z.looseObject({
 const HeldCallsListSchema = HeldCallsSchema.extend(CountedFields);
 
 class AuthorityStepper extends AStepper implements IHasCycles {
+	/** Its steps write the principals of the sites that connect here through actuality's store, and narrow the steps they scope; each feature starts a new session authority. */
+	effectsStayInStore = true;
 	description = "Narrow what a statement may do, present a signed capability for one, read what was delegated to a key, and name the sites that connect here";
 
 	private authority?: IAuthority;

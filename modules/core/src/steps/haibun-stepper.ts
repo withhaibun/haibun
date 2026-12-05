@@ -107,6 +107,9 @@ declare module "../lib/domains/domains.js" {
 
 class Haibun extends AStepper implements IHasCycles {
 	description = "Core steps for features, scenarios, backgrounds, and prose";
+	/** Its steps scope and run other steppers' steps, which state their own effects. A feature whose step mounts another instance's store or
+	 *  runs a statement on another host states its trace as unrecorded, and each feature starts as recorded. */
+	effectsStayInStore = true;
 
 	steppers: AStepper[] = [];
 	options = {
@@ -121,6 +124,7 @@ class Haibun extends AStepper implements IHasCycles {
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
+		this.effectsStayInStore = true;
 		this.steppers = steppers;
 		const bases = getStepperOption(this, "SOURCE_BASES", world.moduleOptions);
 		world.runtime.declaredSources = declaredSources(steppers, bases === undefined ? {} : SourceBasesTextSchema.parse(String(bases)));
@@ -200,6 +204,7 @@ class Haibun extends AStepper implements IHasCycles {
 			// store. Each record has one store. requestSigner signs each call with actuality's invoker, under a delegation
 			// the serving site issued to this process.
 			action: async ({ where, types: graphs }) => {
+				this.effectsStayInStore = false;
 				const store = this.getWorld().shared.getStore();
 				if (!(store instanceof QuadStore)) return actionNotOK("use store at: the world store does not support backing registration");
 				const remote = remoteQuadStore({ url: where, sign: requestSigner(this.getWorld().runtime), graphs });
@@ -213,7 +218,10 @@ class Haibun extends AStepper implements IHasCycles {
 			gwta: `on host {hostId: number}, {statement:${DOMAIN_STATEMENT}}`,
 			description: "Proves the statement with its steps routed to the host by the host's id, so they run against that host. It returns the statement's products.",
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },
-			action: ({ hostId, statement }, featureStep) => proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement, hostId),
+			action: ({ hostId, statement }, featureStep) => {
+				this.effectsStayInStore = false;
+				return proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement, hostId);
+			},
 		},
 
 		showSteps: this.declarationRead(SHOW_STEPS_LINE, SHOW_STEPS_DESCRIPTION, DOMAIN_STEP_SUMMARIES, () => stepSummaries(this.getWorld(), runRegistry(this.getWorld()), shownTo())),

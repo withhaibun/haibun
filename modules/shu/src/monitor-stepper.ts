@@ -99,6 +99,9 @@ const UNCOMPRESSED = /\bshu uncompressed to\b/i;
 
 export default class MonitorStepper extends AStepper implements IHasCycles, IHasOptions {
 	description = "Records what a run logs and produces, and serves the shu views what it holds";
+	/** Its steps open views and read what a page sends. A feature whose step writes the report to a file states its trace as unrecorded,
+	 *  and each feature starts as recorded. */
+	effectsStayInStore = true;
 	/** The type a reader is looking at: the last one a graph query named, so a record of this actuality opens where
 	 *  actuality left off. Per feature, like everything else a report carries. */
 	private queriedLabel: string | undefined = undefined;
@@ -129,6 +132,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 
 	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		await super.setWorld(world, steppers);
+		this.effectsStayInStore = true;
 		this.steppers = steppers;
 		this.storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
 	}
@@ -285,6 +289,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			// The report is a file, and the artifact branch's paths the storage derives; the step doesn't write a store record.
 			contract: { products: DOMAIN_SHU_REPORT, changes: [] },
 			action: async ({ where }, featureStep) => {
+				this.effectsStayInStore = false;
 				const compressed = !UNCOMPRESSED.test(featureStep.in);
 				if (compressed) this.outputPath = where;
 				const written = await this.writeStandaloneReport({ fixedPath: where, compressed });

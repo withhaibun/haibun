@@ -16,6 +16,10 @@ type TGetsPage = { getPage: () => Promise<Page> };
 class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 	description =
 		"Checks the current page with axe, records the result of each rule that applies to it as an EARL assertion, and passes when the page's serious and moderate accessibility violations are within the given counts.";
+	/** Its step writes each rule's EARL assertion through actuality's store. */
+	// U-DECISION: the step saves its report as an artifact of actuality's capture, which a reviewer reads and a feature doesn't, as
+	// WebPlaywright's screenshots are, so the report doesn't make the trace unrecorded.
+	effectsStayInStore = true;
 	cycles = { getConcerns: () => ({ domains: earlDomainDefinitions }) };
 	options = { [StepperKinds.STORAGE]: { desc: "Storage for results", parse: stringOrError } };
 	pageGetter?: TGetsPage;

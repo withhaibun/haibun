@@ -22,7 +22,7 @@
 						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
 						"modules/core/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "be2ce6fc941df942b48c5ca5a95bdaab2d5c2aaddeaeb5f48fb89b5d65b3025a",
-						"Haibun": "761f54117d663b75a18410c40509996754870d36a70e1f77544ccabc3072339c"
+						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22"
 					},
 					"used": {},
 					"generated": [],
@@ -40,7 +40,7 @@
 						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
 						"modules/core/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "be2ce6fc941df942b48c5ca5a95bdaab2d5c2aaddeaeb5f48fb89b5d65b3025a",
-						"Haibun": "761f54117d663b75a18410c40509996754870d36a70e1f77544ccabc3072339c"
+						"Haibun": "24763ef2fc1a54b0729e4065bc40c8263a2a270f20d01b963d3795941f0ded22"
 					},
 					"used": {},
 					"generated": [],

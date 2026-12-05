@@ -12,6 +12,8 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 export default class ClientCacheStepper extends AStepper implements IHasCycles {
+	/** Its one step opens the client cache view and doesn't change anything. */
+	effectsStayInStore = true;
 	description = "Opens the client cache view, which shows what a page caches of actuality.";
 	cycles: IStepperCycles = {
 		getConcerns: () => ({

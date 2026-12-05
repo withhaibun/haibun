@@ -45,9 +45,9 @@ export const STORE_WIDE = "*";
  *  type by the type's label, or the whole store by `STORE_WIDE`. */
 export type TStoreTrace = Pick<TFeatureTrace, "sources" | "used" | "generated" | "recorded">;
 
-/** What a store records in the trace of the feature in flight: a read of a key, and a write of a record, or of every record of a type where
- *  `id` is absent. */
-export type TStoreObserver = { read(key: string): void; wrote(label: string, id: string | undefined): void };
+/** What a store records in the trace of the feature in flight: a read of a key, a write of a record, or of every record of a type where
+ *  `id` is absent, and that the store opened empty of the records of `labels`, as a store does whose records don't outlive a feature. */
+export type TStoreObserver = { read(key: string): void; wrote(label: string, id: string | undefined): void; openedEmpty(labels: readonly string[]): void };
 
 /** A stepper of actuality as a feature's trace reads it: its name, which keys its sources' digest, and whether its effects stay in the store. */
 export type TTracedStepper = { name: string; effectsStayInStore: boolean };

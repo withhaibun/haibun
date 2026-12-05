@@ -108,9 +108,9 @@ describe("the features that run again", () => {
 		expect(paths(featuresToRun(listed, TRACES, present({ fingerprints: { mailbox: "m2", clock: "c1" } })))).toEqual(["index", "search", "digest", "report"]);
 	});
 
-	it("runs a reader where either of two generators of what it used runs again", () => {
+	it("runs a reader where either of two generators listed before it of what it used runs again", () => {
 		const traces = [...TRACES, trace("import", { archive: "a1" }, {}, ["Email"])];
-		const listed = [...LISTED, "import"];
+		const listed = ["index", "import", "search", "digest", "report", "lone"];
 		const now = present({ sources: { ...present().sources, import: SOURCE }, fingerprints: { mailbox: "m1", clock: "c1", archive: "a2" } });
 		expect(paths(featuresToRun(listed, traces, now))).toEqual(["import", "search", "digest", "report"]);
 	});
@@ -143,6 +143,27 @@ describe("the features that run again", () => {
 			{ path: "third", why: RERUN.informed, of: "second" },
 		]);
 		expect(paths(featuresToRun(listed, listed.map(inputsAlone), now(unchanged, "r2"))), "a changed input reruns each feature").toEqual(listed);
+	});
+
+	it("leaves a reader listed before the generator uninformed, where its trace names another writer", () => {
+		const traces = [trace("first", {}, {}, ["Note"]), trace("reader", {}, { Note: "first" }), trace("later", { roots: "r1" }, {}, ["Note"])];
+		const now: TPresent = { sources: { first: SOURCE, reader: SOURCE, later: SOURCE }, fingerprints: { roots: "r2" }, held: new Set(["Note"]) };
+		expect(featuresToRun(["first", "reader", "later"], traces, now)).toEqual([{ path: "later", why: RERUN.input, of: "roots" }]);
+	});
+
+	it("informs a reader of a label by each generator listed before it, though its trace names the last writer alone", () => {
+		const traces = [trace("one", { roots: "r1" }, {}, ["Note"]), trace("two", {}, {}, ["Note"]), trace("reader", {}, { Note: "two" })];
+		const now: TPresent = { sources: { one: SOURCE, two: SOURCE, reader: SOURCE }, fingerprints: { roots: "r2" }, held: new Set(["Note"]) };
+		expect(featuresToRun(["one", "two", "reader"], traces, now)).toEqual([
+			{ path: "one", why: RERUN.input, of: "roots" },
+			{ path: "reader", why: RERUN.informed, of: "one" },
+		]);
+	});
+
+	it("leaves a reader that read a key as actuality started uninformed by a generator listed before it", () => {
+		const traces = [trace("writer", { roots: "r1" }, {}, ["Note"]), trace("reader", {}, { Note: READ_AS_STARTED })];
+		const now: TPresent = { sources: { writer: SOURCE, reader: SOURCE }, fingerprints: { roots: "r2" }, held: new Set(["Note"]) };
+		expect(featuresToRun(["writer", "reader"], traces, now)).toEqual([{ path: "writer", why: RERUN.input, of: "roots" }]);
 	});
 
 	it("keeps the listed order of features that each used what the other generated", () => {

@@ -28,6 +28,11 @@ const presetUnder = (conditions: readonly string[]): THaibunConfig => ({
  *  installs hold different optional peers of Vite. */
 export { defineConfig } from "vitest/config";
 
+/** The longest a test of a repository's `unit` project runs before it fails. A unit test checks a rule or an edge case without a
+ *  network, a browser, a child process, a database, a git repository or a directory tree, so it ends well within this. A test that
+ *  needs more time is named `*.integration.test.ts` and runs in the `integration` project, apart from `npm test`. */
+export const UNIT_TEST_TIMEOUT_MS = 2_000;
+
 /** The shared config, which a repository's vitest.config.ts spreads: each package resolves to its build. */
 export const haibunPreset = presetUnder([]);
 

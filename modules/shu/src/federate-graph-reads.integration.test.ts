@@ -21,7 +21,7 @@ import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
 /**
- * Tests live federation over real RPC, as web-server-hono's rpc-dispatch.test.ts does. The first case's world serves the
+ * Tests live federation over real RPC, as web-server-hono's rpc-dispatch.integration.test.ts does. The first case's world serves the
  * web server and federates to its own endpoint. That case has one instance and runs the complete mechanism. The
  * handshake, the site-principal collision, the naming call over RPC, the adoption, the registration and the merged stamped
  * read all run against a real HTTP server. Scope "own" keeps the cycle from recursing. The second case federates a

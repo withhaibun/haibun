@@ -56,7 +56,7 @@ describe("the step each control of the page runs (A1)", () => {
 			await expectWithinBaseline({
 				baselineFile: join(import.meta.dirname, "page-calls.baseline.json"),
 				found: pageCallFindings(REPOSITORY, sourceFiles(REPOSITORY, PAGE_SOURCES)),
-				testFile: "modules/shu/src/test/page-calls.test.ts",
+				testFile: "modules/shu/src/test/page-calls.integration.test.ts",
 				fix: "name the step by the method a domain declares, as RPC_METHOD in domains/elements.ts does, so the step catalog resolves it",
 			});
 		},

@@ -34,6 +34,7 @@ import {
 } from "../domains/quad-types.js";
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { STORE_WIDE, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
+import { graphKeyOf, readKeysOf } from "../../actuality/derivations/store-keys.js";
 import { Access, AccessLevelSchema, AccessQuery, HELD_BY, LinkRelations, withinAccess, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies, withOwnerLevels } from "../../records/derivations/unit-bodies.js";
@@ -486,7 +487,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	get(subject: string, predicate: string, namedGraph?: string): Promise<unknown | undefined> {
-		this.observeRead(namedGraph === undefined ? STORE_WIDE : namedGraph);
+		this.observeRead(graphKeyOf(namedGraph));
 		if (namedGraph) {
 			const backing = this.storeFor(namedGraph);
 			if (backing) return backing.get(subject, predicate, namedGraph);
@@ -513,7 +514,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	async query(pattern: TQuadPattern): Promise<TQuad[]> {
-		this.observeRead(pattern.namedGraph === undefined ? STORE_WIDE : pattern.namedGraph);
+		this.observeRead(graphKeyOf(pattern.namedGraph));
 		if (pattern.namedGraph) {
 			const backing = this.storeFor(pattern.namedGraph);
 			if (backing) return backing.query(pattern);
@@ -527,7 +528,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	// biome-ignore lint/suspicious/useAwait: a write, so a refused level rejects rather than throws, as setQuad states
 	async clear(namedGraph?: string): Promise<void> {
-		this.observer?.wrote(namedGraph === undefined ? STORE_WIDE : namedGraph, undefined);
+		this.observer?.wrote(graphKeyOf(namedGraph), undefined);
 		if (namedGraph) {
 			// A backing store holds what persists, so a clear removes only what this store's own layer holds.
 			if (this.chain.routing.has(namedGraph)) return;
@@ -619,7 +620,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 * record that another store holds from that store.
 	 */
 	async readRecords(query: TGraphQuery): Promise<TRecordsPage> {
-		for (const key of query.label !== undefined ? [query.label] : query.types !== undefined ? query.types : [STORE_WIDE]) this.observeRead(key);
+		for (const key of readKeysOf(query)) this.observeRead(key);
 		if (query.label === STORE_ACCESS_LABEL) return await this.readStoreAccess(query);
 		const routed = this.routeOf(query);
 		if (routed) return await routed.readRecords(query);

@@ -29,7 +29,7 @@
 		"vitest": "^5.1.0"
 	},
 	"scripts": {
-		"test": "vitest run",
+		"test": "vitest run --project unit --project rules",
 		"test:e2e": "haibun-cli e2e.json",
 		"test:integration": "vitest run --project integration",
 		"start:mcp": "haibun-cli --config mcp-server/config-serving.json mcp-server serve-mcp",

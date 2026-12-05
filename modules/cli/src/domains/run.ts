@@ -199,7 +199,7 @@ export function runEnvironment(shell: NodeJS.ProcessEnv, port: number, standing:
 export const withEvents = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...env, [NDJSON_ENV]: "true" });
 
 /** The domains of a run's name, its feature filter, and the products that starting, reading and stopping a run return.
- *  The test double of this supervisor in test-runner-stepper.test.ts declares them too. */
+ *  The test double of this supervisor in test-runner-stepper.integration.test.ts declares them too. */
 export const RUN_DOMAIN = { started: "run-started", read: "run-read", stopped: "run-stopped", name: "run-name", featureFilter: "feature-filter" } as const;
 /** Whether a part of a feature filter compiles as a regular expression. haibun-cli matches each part against a feature's path. */
 const isPattern = (part: string): boolean => {

@@ -141,13 +141,19 @@ export class Executor {
 
 			const featureName = featureNameOf(feature);
 			const newWorld = { ...world, tag: { ...world.tag, featureNum, featureName } };
+			// The feature's trace starts before its variables are carried and its steppers' start cycles run, so what those write is the
+			// feature's own, and its store and each scenario's store record in it what they read and write.
+			// U-DECISION: a write of a start cycle, such as a delegation a stepper renews as each feature starts, is the starting feature's.
+			const effects = new FeatureEffects(newWorld, feature.path, writers);
+			newWorld.runtime.featureEffects = effects;
 			// The feature's variables are written by a store of the feature's world, so each names the step that set it within
 			// this feature of the actuality.
 			newWorld.shared = await FeatureVariables.carrying(newWorld, await world.shared.carried());
 
 			await initFeatureRuntime(newWorld);
 
-			const featureExecutor = new FeatureExecutor(steppers, stepRegistry, newWorld, writers);
+			newWorld.shared.observeWith(effects);
+			const featureExecutor = new FeatureExecutor(steppers, stepRegistry, newWorld, effects);
 
 			await setStepperWorldsAndDomains(steppers, newWorld);
 			await doStepperCycle(steppers, "startFeature", { resolvedFeature: feature, index: featureNum });
@@ -199,7 +205,7 @@ export class FeatureExecutor {
 		private steppers: AStepper[],
 		private registry: StepRegistry,
 		private world: TWorld,
-		private writers: Map<string, string>,
+		private effects: FeatureEffects,
 	) {}
 
 	/** Executes a feature's steps. The feature starts here and its caller ends it, after the feature's failure cycle. */
@@ -211,10 +217,7 @@ export class FeatureExecutor {
 		world.runtime.steps = { count: 0 };
 		world.runtime.seqPaths = new Map<string, number>();
 		world.runtime.currentFeaturePath = feature.path;
-		// The feature's trace starts with the feature, and its store and each scenario's store record in it what they read and write.
-		const effects = new FeatureEffects(world, feature.path, this.writers);
-		world.runtime.featureEffects = effects;
-		world.shared.observeWith(effects);
+		const { effects } = this;
 		await moveActuality(world, featureEvent(featureNum, { path: feature.path, name: featureNameOf(feature) }, { stage: "start" }, world.clock.now()));
 
 		// The scenario a step is in, by its ordinal among the feature's scenarios, or 0 before the first scenario. A feature

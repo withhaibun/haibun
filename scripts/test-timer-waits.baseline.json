@@ -1,6 +1,6 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
-	"modules/core/src/lib/adapters/egress-gate.test.ts": {
+	"modules/core/src/lib/adapters/egress-gate.integration.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
 	"modules/core/src/lib/adapters/event-loop-watch.test.ts": {
@@ -12,13 +12,13 @@
 	"modules/core/src/lib/pipelines/urakata.test.ts": {
 		"waits on a timer in place of a state": 2
 	},
-	"modules/core/src/lib/workers/adapters/piscina-pool.test.ts": {
+	"modules/core/src/lib/workers/adapters/piscina-pool.integration.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
 	"modules/core/src/steps/urakata-stepper.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
-	"modules/logic/src/adapters/eye.test.ts": {
+	"modules/logic/src/adapters/eye.integration.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
 	"modules/shu/src/page/adapters/live-conduit.test.ts": {
@@ -27,7 +27,7 @@
 	"modules/shu/src/page/ask/components/shu-ask.catalog.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
-	"modules/shu/src/page/client-cache/components/shu-client-cache-column.test.ts": {
+	"modules/shu/src/page/client-cache/components/shu-client-cache-column.integration.test.ts": {
 		"waits on a timer in place of a state": 3
 	},
 	"modules/shu/src/page/client-cache/controllers/actuality-controller.test.ts": {
@@ -36,13 +36,13 @@
 	"modules/shu/src/page/components/shu-affordances-panel.test.ts": {
 		"waits on a timer in place of a state": 2
 	},
-	"modules/shu/src/page/components/shu-entity-column.body-content.test.ts": {
+	"modules/shu/src/page/components/shu-entity-column.body-content.integration.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
 	"modules/shu/src/page/components/shu-entity-column.refresh.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
-	"modules/shu/src/page/components/shu-event-consumers.test.ts": {
+	"modules/shu/src/page/components/shu-event-consumers.integration.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
 	"modules/shu/src/page/components/shu-field.test.ts": {
@@ -63,7 +63,7 @@
 	"modules/web-server-hono/src/pipelines/event-stream.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
-	"modules/web-server-hono/src/rpc-dispatch.test.ts": {
+	"modules/web-server-hono/src/rpc-dispatch.integration.test.ts": {
 		"waits on a timer in place of a state": 1
 	}
 }

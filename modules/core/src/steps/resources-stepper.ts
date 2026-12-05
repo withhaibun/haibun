@@ -158,6 +158,8 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 });
 
 class ResourcesStepper extends AStepper implements IHasCycles {
+	/** Its steps write notes and annotations through actuality's store and read the rest. */
+	effectsStayInStore = true;
 	description = "Graph-resource steps: note on vertices, annotate passages, get annotations, check citations and read statements";
 
 	cycles = cycles(this);

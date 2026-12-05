@@ -21,11 +21,12 @@ import { READ_AS_STARTED, RERUN, type TFeatureTrace, type TPresent, type TRerun,
 /** Where either trace leaves open what one feature read of another's output, which may be any of it. */
 const ANY_OUTPUT = "any";
 
-/** The keys of what `generator` wrote that `reader` read, or `ANY_OUTPUT` where the generator's writes or the reader's whole reads aren't
- *  recorded, as for a reader without a trace or one that failed partway. */
+/** The keys of what `generator` wrote that `reader` read after a feature of its actuality wrote them, or `ANY_OUTPUT` where the
+ *  generator's writes or the reader's whole reads aren't recorded, as for a reader without a trace or one that failed partway. A key the
+ *  reader read as actuality started isn't the output of a feature, since an actuality's store starts empty. */
 export function outputRead(generator: TStoreTrace | undefined, reader: TFeatureTrace | undefined): readonly string[] | typeof ANY_OUTPUT {
 	if (generator?.recorded !== true || reader?.recorded !== true || !reader.passed) return ANY_OUTPUT;
-	return generator.generated.filter((key) => key in reader.used);
+	return generator.generated.filter((key) => key in reader.used && reader.used[key] !== READ_AS_STARTED);
 }
 
 /** Whether `reader` may read what `generator` wrote, so a failure of the generator leaves the reader's verdict open. */
@@ -36,10 +37,16 @@ export const readsOutputOf = (generator: TStoreTrace | undefined, reader: TFeatu
 export function featuresToRun(listed: readonly string[], traces: readonly TFeatureTrace[], present: TPresent): TRerun[] {
 	const traceOf = (path: string) => traces.find((one) => one.path === path && listed.includes(path));
 	const before = (one: string, other: string) => listed.indexOf(one) < listed.indexOf(other);
-	/** The keys of what `generator` wrote that `reader` may have read, or each key where either trace leaves that open and the generator ran before. */
+	/** The keys of what `generator` wrote that `reader` may have read, or each key where either trace leaves that open and the generator ran
+	 *  before. A key counts where the generator is listed before the reader, or where the reader's trace names the generator as its writer. */
+	// U-DECISION: a read of a label or of the whole store states only its last writer, and its result holds every earlier writer's records,
+	// so each generator listed before the reader counts, not the named writer alone; a generator listed after the reader counts where the
+	// reader's trace names it, as where the features' order changed since that trace.
 	const readOf = (generator: string, reader: string): readonly string[] | typeof ANY_OUTPUT => {
 		const read = outputRead(traceOf(generator), traceOf(reader));
-		return read === ANY_OUTPUT && !before(generator, reader) ? [] : read;
+		if (read === ANY_OUTPUT) return before(generator, reader) ? read : [];
+		const used = traceOf(reader)?.used;
+		return before(generator, reader) ? read : read.filter((key) => used?.[key] === generator);
 	};
 	const informs = (generator: string, reader: string) => generator !== reader && readOf(generator, reader).length > 0;
 	const lostFor = (generator: string, reader: string) => {

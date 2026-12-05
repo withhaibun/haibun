@@ -136,7 +136,7 @@ describe("the egress gate", () => {
 
 	it("names the code that opened a refused connection, and how to open it", async () => {
 		const refusal = await withinEgressZone(() => refusalOf(rawConnection));
-		expect(refusal?.message).toMatch(/opened by .*egress-gate\.test\.ts:\d+:\d+.* is refused: it is outside an exit\. Open it inside egress\(destination, act\)/);
+		expect(refusal?.message).toMatch(/opened by .*egress-gate\.integration\.test\.ts:\d+:\d+.* is refused: it is outside an exit\. Open it inside egress\(destination, act\)/);
 	});
 
 	it("refuses a connection to a socket file, which doesn't state a host and port", async () => {

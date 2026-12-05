@@ -83,6 +83,8 @@ function validateMountPath(path: string): string | undefined {
 }
 
 export default class ShuStepper extends AStepper implements IHasOptions {
+	/** Its steps serve apps on the feature's web server, which the feature's start clears, and open views. */
+	effectsStayInStore = true;
 	/** The path of each app this feature's web server serves. */
 	private readonly appPaths = new Set<string>();
 	description = "Serves the @haibun/shu hypermedia SPA at a given path";

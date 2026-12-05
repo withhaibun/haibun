@@ -2,7 +2,7 @@
 /**
  * shu's browser bundles. The served page loads its bundle, and the graph view's as the reader opens it, with chunks: the code of
  * a rare path, and what the two share, so the graph view loads its scene alone. A report inlines each whole, as a script without
- * imports. `npm run build` runs this file (`node scripts/bundles.ts page`), and `src/page-bundles.test.ts` holds each to its budget.
+ * imports. `npm run build` runs this file (`node scripts/bundles.ts page`), and `src/page-bundles.integration.test.ts` holds each to its budget.
  */
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";

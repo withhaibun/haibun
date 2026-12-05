@@ -2,7 +2,7 @@
 /**
  * The page's event stream, as the root installs it: every view reads the installed stream, and a page that ended doesn't
  * hold one. `test/event-stream-conformance.ts` holds the one specification of what a stream sends a subscriber, and
- * `event-stream.conformance.test.ts` runs both adapters against it. The stream's status follows the stream.
+ * `event-stream.conformance.integration.test.ts` runs both adapters against it. The stream's status follows the stream.
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import { hasEventStream, installCarriedEventStream, pageEventStream, streamStatus } from "./page/root.js";

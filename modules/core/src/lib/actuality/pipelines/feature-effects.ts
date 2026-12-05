@@ -50,6 +50,15 @@ export class FeatureEffects implements TFeatureEffects {
 		}
 	}
 
+	/** A store that opened empty of the records of `labels`: no feature of the actuality wrote what it holds of them, so a later read of
+	 *  one of their keys reads as actuality started. The store-wide key keeps its writer, since other stores hold records too. */
+	// U-DECISION: a store whose records don't outlive a feature, such as a graph in memory that each feature opens from its image, states
+	// that it opened empty, so a feature isn't read as informed by what an earlier feature wrote to a store that no longer holds it.
+	openedEmpty(labels: readonly string[]): void {
+		const emptied = new Set(labels);
+		for (const key of [...this.writers.keys()]) if (emptied.has(labelOf(key))) this.writers.delete(key);
+	}
+
 	/** A step of the stepper `stepperName` that the feature ran, which reads its sources, and which `acted` where it isn't a read. */
 	ran(stepperName: string, acted: boolean): void {
 		this.#reached.add(stepperName);
