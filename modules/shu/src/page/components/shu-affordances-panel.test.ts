@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ShuAffordancesPanel } from "./shu-affordances-panel.js";
 import { installConduit, pagePreferences } from "../root.js";
@@ -75,7 +75,7 @@ describe("shu-affordances-panel", () => {
 		provideLayout();
 		// The view hash holds the deep link, which is module state: clear it the way the app does, or one test's
 		// open goal is the next one's starting point.
-		PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: undefined, [AFFORDANCE_PARAM.WAYPOINT]: undefined });
+		PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: undefined, [AFFORDANCE_PARAM.WAYPOINT]: undefined }, PageHash.HASH_WRITE.replacement);
 		if (!customElements.get("shu-spinner")) {
 			class FakeSpinner extends HTMLElement {}
 			customElements.define("shu-spinner", FakeSpinner);
@@ -381,6 +381,34 @@ describe("shu-affordances-panel", () => {
 		await applied(panel);
 		expect(panel.shadowRoot?.querySelector('[data-testid="affordances-waypoints"]')).toBeTruthy();
 		expect(panel.shadowRoot?.querySelector('[data-testid="waypoint-deliver-report"] .wp-description')?.textContent, "its description").toBe("Deliver the report");
+	});
+
+	it("leads with a summary of the waypoints, holds their list one activation away, each proof behind its own disclosure and each Ensure named by its waypoint", async () => {
+		const wp = (outcome: string, verdict: TVerdict) => ({
+			outcome,
+			description: `the ${outcome}`,
+			verdict,
+			method: "Acts-ensure",
+			args: {},
+			paramSlots: [],
+			proofStatements: [`${outcome} holds`],
+			source: { path: "acts.feature.ts" },
+			isBackground: false,
+		});
+		installConduit(new TestConduit(async () => ({})));
+		const panel = new ShuAffordancesPanel();
+		panel.products = snapshot({ waypoints: [wp("report", VERDICT.proved), wp("deliver", VERDICT.unknown)] });
+		document.body.appendChild(panel);
+		await applied(panel);
+		const root = panel.shadowRoot;
+		expect(root?.querySelector(".affordances-summary")?.textContent).toContain("Waypoints 2: 1 ensured, 1 need proof.");
+		const list = root?.querySelector<HTMLDetailsElement>('details[data-testid="affordances-waypoints"]');
+		expect(list?.open, "the list is one activation away").toBe(false);
+		expect(list?.querySelector("summary")?.textContent?.trim()).toBe("Waypoints (2)");
+		const proof = root?.querySelector<HTMLDetailsElement>('details[data-testid="waypoint-deliver-proof"]');
+		expect(proof?.querySelector("summary")?.textContent?.trim()).toBe("Proof (1)");
+		expect(proof?.textContent).toContain("deliver holds");
+		expect(root?.querySelector('[data-testid="waypoint-deliver-run"]')?.getAttribute("aria-label")).toBe("Ensure deliver");
 	});
 
 	it("a burst of step ends coalesces to ONE snapshot refetch (without a spurious-RPC flood)", async () => {

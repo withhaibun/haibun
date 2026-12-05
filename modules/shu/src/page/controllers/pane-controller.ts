@@ -55,7 +55,7 @@ export const LAYOUT_KEY = "~layout";
 const scope = (): Panes.TPanesScope => ({
 	machine: pagePanes(),
 	held: panesHeld(),
-	address: { get: () => PageHash.getHash(pageHashScope()), push: (hash) => PageHash.pushHash(pageHashScope(), hash) },
+	address: { get: () => PageHash.getHash(pageHashScope()), write: (hash, write) => PageHash.writeHash(pageHashScope(), hash, write) },
 	active: activePane,
 	minimizedBefore: (id) => pagePreferences().read(SHU_TAG.COLUMN_PANE, id)?.minimized === true,
 	// Persists the address the page wrote, under "~layout" (a pane id never starts with "~", so it can't collide), so a frame the

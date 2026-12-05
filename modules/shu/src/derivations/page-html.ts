@@ -18,10 +18,10 @@ function spaDocument(basePath: string, scriptsHtml: string): string {
   <style>
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; overflow: hidden; }
-    /* The reader's own fonts: an app over private records doesn't call a font service, and a page served here
-       renders the same without a network at all. A named face is used where it is installed, the system's otherwise. */
-    body { font-family: "Source Sans 3", system-ui, sans-serif; }
-    code, pre, table, td, th { font-family: "Source Code Pro", ui-monospace, monospace; }
+    /* The reader's own fonts, through the page's type tokens: an app over private records doesn't call a font service,
+       and a page served here renders the same without a network at all. */
+    body { font-family: var(--shu-font-reading); }
+    code, pre, table, td, th { font-family: var(--shu-font-family); }
   </style>
 </head>
 <body>

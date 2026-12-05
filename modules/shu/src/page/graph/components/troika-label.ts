@@ -90,6 +90,7 @@ type ChipDeps = {
 	renderOrder: number;
 	textColor: string; // dark, on the light type-colour background (the chip's text)
 	borderColor: string; // the chip's own edge, so a pale type colour still has a shape against a light page
+	badge: { surface: string; text: string }; // the avatar badge's surface and its initials, a contrasting pair of the theme's
 	highlightColor: string; // the colour the active-node glow is drawn in when the chip wears one (setHighlighted)
 	avatar?: string; // the type's initials, badged at the chip's leading edge; absent for a chip without a type to show
 	showLabel: boolean; // false collapses the chip to a compact coloured marker centred on its point
@@ -103,10 +104,6 @@ const PAD_Y = 0.32;
 /** Avatar badge: padding either side of the initials, and the gap between the badge and the label, in fontSize units. */
 const AVATAR_PAD_X = 0.3;
 const AVATAR_GAP = 0.22;
-/** Black on white: the badge is painted as a pair, so it holds its contrast against any type colour and under either
- *  theme (every light token flips dark in the dark theme). */
-const AVATAR_BG_COLOR = "#ffffff";
-const AVATAR_TEXT_COLOR = "#000000";
 /** The chip's edge, in fontSize units, drawn beyond the background on every side. */
 const BORDER_WIDTH = 0.045;
 /** A hair of background beyond the node's point on the top-left, so a raycast AT the exact anchor point lands just inside
@@ -212,11 +209,11 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 
 	// The badge sets itself apart by its surface alone, a plain block beside the type-coloured body, so the initials keep
 	// the label's own dark colour and don't need a second colour per type.
-	const avatarText = d.showLabel && d.avatar ? makeText(d.avatar, AVATAR_TEXT_COLOR, d.renderOrder + 3) : undefined;
+	const avatarText = d.showLabel && d.avatar ? makeText(d.avatar, d.badge.text, d.renderOrder + 3) : undefined;
 	let avatarBg: Obj3D | undefined;
 	let avatarMaterial: { opacity: number } | undefined;
 	if (avatarText) {
-		avatarMaterial = new three.MeshBasicMaterial({ color: AVATAR_BG_COLOR, transparent: true, depthTest: false, depthWrite: false });
+		avatarMaterial = new three.MeshBasicMaterial({ color: d.badge.surface, transparent: true, depthTest: false, depthWrite: false });
 		avatarBg = new three.Mesh(sharedPlane, avatarMaterial);
 		avatarBg.renderOrder = d.renderOrder + 1; // over the chip background, under both texts
 	}

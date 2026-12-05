@@ -147,27 +147,56 @@ describe("shu-result-table", () => {
 		expect(events.at(-1)?.detail.deselect).toBe(true);
 	});
 
-	it("a sortable header click dispatches sort-change toggling the order", async () => {
+	it("a sortable header's button dispatches sort-change toggling the order, and its header states the order it sorts by", async () => {
 		const el = await mount();
 		el.setSortableFields(["name"]);
 		el.setResults(rows(2));
 		await settle(el);
 		const events = clickEvents(el, SHU_EVENT.SORT_CHANGE);
-		const nameHeader = q(el, ".grid-header .th").find((h) => (h as HTMLElement).dataset.field === "name") as HTMLElement;
-		expect(nameHeader).toBeTruthy();
-		nameHeader.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		const nameHeader = one(el, '.grid-header [role="columnheader"][data-field="name"]');
+		expect(nameHeader.getAttribute("aria-sort"), "a sortable column the read doesn't sort by").toBe("none");
+		one(el, '[data-field="name"] button').click();
 		expect(events).toHaveLength(1);
 		expect(itemAt(events, 0).detail).toEqual({ field: "name", order: "asc" });
+		el.updateState({ sortBy: "name", sortOrder: "desc" });
+		await settle(el);
+		expect(one(el, '[data-field="name"]').getAttribute("aria-sort")).toBe("descending");
 	});
 
-	it("a non-sortable header is inert", async () => {
+	it("a non-sortable header is inert text without a sort state", async () => {
 		const el = await mount();
 		el.setSortableFields([]); // the fields aren't sortable
 		el.setResults(rows(2));
 		await settle(el);
 		const events = clickEvents(el, SHU_EVENT.SORT_CHANGE);
-		(q(el, ".grid-header .th")[0] as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		const header = q(el, '.grid-header [role="columnheader"]')[0] as HTMLElement;
+		header.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		expect(events).toHaveLength(0);
+		expect(header.querySelector("button")).toBeNull();
+		expect(header.hasAttribute("aria-sort")).toBe(false);
+	});
+
+	it("states the table pattern's roles: a table of rows, a columnheader per column, and a cell per value", async () => {
+		const el = await mount();
+		el.setResults(rows(2));
+		await settle(el);
+		const table = one(el, '[role="table"]');
+		expect(table.getAttribute("aria-rowcount"), "the header row and each record's row").toBe("3");
+		expect(q(el, '[role="columnheader"]').map((h) => h.textContent?.trim())).toEqual(["age", "name"]);
+		expect(q(el, '[role="table"] [role="rowgroup"] .clickable-row'), "the rows in their rowgroup, which the rail doesn't enter").toHaveLength(2);
+		expect(one(el, "shu-scrollbar").getAttribute("aria-hidden")).toBe("true");
+		const dataRows = q(el, '.clickable-row[role="row"]');
+		expect(dataRows).toHaveLength(2);
+		expect(dataRows.map((row) => row.querySelectorAll('[role="cell"]').length)).toEqual([2, 2]);
+	});
+
+	it("gives a column of instants the wider floor and lets its dates wrap rather than cut them", async () => {
+		const el = await mount();
+		el.setResults(rows(2).map((row) => ({ ...row, published: "2025-11-29T12:34:00.000Z" })));
+		await settle(el);
+		expect(one(el, ".results-area").style.getPropertyValue("--result-cols")).toContain("minmax(calc(12 * var(--shu-font-md)), 1fr)");
+		const cells = q(el, ".clickable-row .td.instant");
+		expect(cells, "one instant cell per row").toHaveLength(2);
 	});
 
 	it("inserts a group header where the @type changes in a multi-type set", async () => {

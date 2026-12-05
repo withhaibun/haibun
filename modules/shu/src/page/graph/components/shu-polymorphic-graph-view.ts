@@ -6,8 +6,6 @@ import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateS
 import { statedRecords, type TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { LOGIC_VIEW, logicViewLabel, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
-import { acts } from "../../domains/links.js";
-import { conduit } from "../../controllers/conduit-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import type { TPresenterNodeClick } from "../../ports.js";
@@ -41,6 +39,8 @@ import { isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TEvent } from "../../ports.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { callStep } from "../../controllers/read-controller.js";
+import { reschedule } from "../controllers/reschedule-controller.js";
+import type { TPageRefusal } from "../../domains/refusal.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { ClockController } from "../../controllers/clock-controller.js";
 import { SOURCE_FORMATS } from "../domains/sources.js";
@@ -53,6 +53,7 @@ import "../../components/shu-refusal.js";
 import type { TViewForces } from "./render-type.js";
 import "./shu-polymorphic-settings.js";
 import { viewHeadCss, viewActions, rotateControls, SETTINGS_GROUP_NAMES } from "./view-head.js";
+import { iconToggle } from "../../components/styles.js";
 import type { TSettingsGroup } from "../../../domains/elements.js";
 
 import { type GraphSceneConfig, type GraphSceneModel, type GraphSceneChangedDetail, type RescheduleUpdate, type ShuGraphScene } from "./scene.js";
@@ -85,9 +86,11 @@ const FISHEYE_CSS = `
 	${viewHeadCss("shu-polymorphic-graph-view")}
 	shu-polymorphic-graph-view .view-status { width: 100%; min-width: 0; display: flex; align-items: center; gap: var(--shu-space-2); min-height: calc(1lh + 2 * var(--shu-space-1)); white-space: nowrap; }
 	shu-polymorphic-graph-view .view-status > * { overflow: hidden; text-overflow: ellipsis; }
-	shu-polymorphic-graph-view #polymorphic-counts { color: var(--shu-fg-muted); }
-	shu-polymorphic-graph-view #polymorphic-step { max-width: 30ch; background: var(--shu-fg); color: var(--shu-bg); padding: var(--shu-space-1) var(--shu-space-3); border-radius: var(--shu-radius); font-weight: 600; }
+	shu-polymorphic-graph-view #polymorphic-counts { flex: 1 1 0; min-width: 0; color: var(--shu-fg-muted); }
+	shu-polymorphic-graph-view #polymorphic-step { flex: 0 0 auto; max-width: 100%; background: var(--shu-fg); color: var(--shu-bg); padding: var(--shu-space-1) var(--shu-space-3); border-radius: var(--shu-radius); font-weight: 600; }
 `;
+// U-DECISION: the latest-step chip keeps its whole text on the one status line and the counts give way to it, cut with an
+// ellipsis and stated whole in their title, since a chip cut to "take a s…" doesn't name the step.
 
 const PolymorphicStateSchema = z.object({
 	...clusteredGraphStateShape,
@@ -192,6 +195,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private sceneNames: string[] = [];
 	/** What went wrong with the last scene a reader asked to save or return to, shown beside the controls; null when the last one succeeded. */
 	private sceneError: string | null = null;
+	/** The refusal of the last reschedule a reader dragged, shown on the status line; null when the last one was written. */
+	private rescheduleRefusal: TPageRefusal | null = null;
 
 	constructor() {
 		super(PolymorphicStateSchema, POLYMORPHIC_INITIAL_STATE);
@@ -336,6 +341,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	override render(): TemplateResult {
 		const open = this.state.openSettings;
+		const counts = this.counts === null ? "" : countsText(this.counts, this.state.prune);
 		return html`
 			${safeHTML(styleHtml(FISHEYE_CSS))}
 			<div class="view-root">
@@ -384,10 +390,20 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 						settings: { openGroup: open, idFor: (group) => POLYMORPHIC_IDS.SETTINGS[group], onGroup: (group) => this.openGroup(group) },
 					})}
 				</div>
-				${this.usesExternalData ? "" : html`<button type="button" data-testid=${POLYMORPHIC_IDS.AXIOMS} title=${`${LOGIC_VIEW.name}: ${LOGIC_VIEW.explain} the graph in a pane of its own, as the axioms of what it shows`} @click=${(e: MouseEvent) => void this.openAxioms(undefined, addsToSelection(e))}>¶</button>`}
+				${
+					// U-DECISION: the ¶ control is the shared icon button, named by its operation, so its accessible name isn't its glyph.
+					this.usesExternalData
+						? ""
+						: iconToggle({
+								id: POLYMORPHIC_IDS.AXIOMS,
+								glyph: "¶",
+								title: `${LOGIC_VIEW.explain} the graph: the axioms of what it shows, in a pane of their own, in the ${LOGIC_VIEW.name}`,
+								press: (e) => void this.openAxioms(undefined, addsToSelection(e)),
+							})
+				}
 				<div class="view-status">
 					${this.#axioms.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => this.readAxioms()}></shu-refusal>` })}
-					<span id="polymorphic-counts">${this.counts === null ? "" : countsText(this.counts, this.state.prune)}</span>
+					<span id="polymorphic-counts" title=${counts}>${counts}</span>
 					<span id="polymorphic-step" data-testid=${POLYMORPHIC_IDS.LATEST_STEP} ?hidden=${!this.latestStep}>${this.latestStep}</span>
 				</div>
 			</div>
@@ -656,18 +672,17 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		return CURSOR_COALESCE_MS;
 	}
 
-	/** Persist each gantt-bar reschedule the scene emitted, refetch, then have the scene repaint at once. */
+	/** Writes each record a gantt-bar drag reschedules, through the call the record states under `edit`, then reads the graph
+	 *  again and repaints. A record that doesn't state the call, or a refused write, ends the reschedule and the status line shows
+	 *  its refusal, so a bar that moved without a write doesn't pass as written. */
+	// U-DECISION: a reschedule resolves its write through the dragged record's declared `edit` link, which the record's read states
+	// where the reader holds the write, rather than naming an application's step. A record without the link is refused by name.
 	private async applyReschedule(updates: RescheduleUpdate[]): Promise<void> {
-		// Fail-fast: a reschedule that didn't persist must not pass silently as a moved-but-unsaved bar, surface it.
-		for (const u of updates) {
-			await conduit().follow(
-				acts("GraphStepper-updateVertex", { label: u.label, id: u.id, data: u.data }),
-				"polymorphic: drag gantt bar → reschedule task and its dependents",
-				z.unknown(),
-			);
-		}
+		const written = await reschedule(updates);
+		this.rescheduleRefusal = written.ok ? null : written.refusal;
 		await this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit });
 		this.scene?.flushRepaint();
+		this.requestUpdate();
 	}
 
 	/** ONE path for every layout/view option: the settings element's changes and the head toggles alike: the host holds

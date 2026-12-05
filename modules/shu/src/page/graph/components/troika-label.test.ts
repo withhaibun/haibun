@@ -40,7 +40,7 @@ function material() {
 	return { opacity: 1, transparent: true };
 }
 const three = { Group: part, Mesh: part, PlaneGeometry: part, MeshBasicMaterial: material } as unknown as ChipThree;
-const deps = { fontSize: 10, renderOrder: 0, textColor: "#000", borderColor: "#000", highlightColor: "#fc0", showLabel: true };
+const deps = { fontSize: 10, renderOrder: 0, textColor: "#000", borderColor: "#000", badge: { surface: "#fff", text: "#000" }, highlightColor: "#fc0", showLabel: true };
 
 describe("a chip's measured text", () => {
 	it("is laying out until its label and its badge have both landed, and each landing requests a frame", () => {

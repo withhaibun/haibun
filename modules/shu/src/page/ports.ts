@@ -51,7 +51,9 @@ export type TClock = {
 export type TLocation = {
 	/** Returns the address's hash. */
 	hash(): string;
-	/** Writes `hash` as the address's hash through the history, which doesn't raise `hashchange`. */
+	/** Writes `hash` as the address's hash in a new history entry, which Back leaves. The write doesn't raise `hashchange`. */
+	navigateHash(hash: string): void;
+	/** Writes `hash` as the address's hash in the current history entry. The write doesn't raise `hashchange`. */
 	replaceHash(hash: string): void;
 	/** Calls `fn` at each arrival at a new hash. Returns the call that stops it. */
 	onHashArrival(fn: () => void): () => void;

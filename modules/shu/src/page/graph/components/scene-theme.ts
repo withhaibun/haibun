@@ -3,13 +3,17 @@ import { GLOW_RAMP } from "../derivations/highlight.js";
 import { NODE_TEXT_COLOR } from "../derivations/layout-forces.js";
 import type { TCompassColors } from "./compass.js";
 
-/** What the scene draws with: edge labels and lines, text on a chip and on the scene, the warm ramp a glow burns through, a focused
- *  node's edges, a disjointness, a particle, the focus text size, the compass and the scene's background. */
+/** What the scene draws with: edge labels and lines, text on a chip and on the scene, a mark's border, a type badge's surface and
+ *  text, the typeface a painted mark writes in, the warm ramp a glow burns through, a focused node's edges, a disjointness, a
+ *  particle, the focus text size, the compass and the scene's background. */
 export type TScenePalette = {
 	edgeLabel: string;
 	edgeLine: string;
 	chipText: string;
 	sceneText: string;
+	nodeBorder: string;
+	badge: { surface: string; text: string };
+	fontFamily: string;
 	glowRamp: readonly string[];
 	focusEdge: string;
 	disjointEdge: string;
@@ -25,6 +29,9 @@ export const INITIAL_PALETTE: TScenePalette = {
 	edgeLine: "#888888",
 	chipText: NODE_TEXT_COLOR,
 	sceneText: "#e6e6e6",
+	nodeBorder: "#cccccc",
+	badge: { surface: "#ffffff", text: NODE_TEXT_COLOR },
+	fontFamily: "sans-serif",
 	glowRamp: GLOW_RAMP.dark,
 	focusEdge: "#222222",
 	disjointEdge: "#c00000",
@@ -59,6 +66,11 @@ export const scenePalette = (element: HTMLElement): TScenePalette => ({
 	edgeLine: themeColor(element, "--shu-fg-faded", INITIAL_PALETTE.edgeLine),
 	chipText: themeColor(element, "--shu-fg-on-swatch", INITIAL_PALETTE.chipText),
 	sceneText: themeColor(element, "--shu-fg", INITIAL_PALETTE.sceneText),
+	nodeBorder: themeColor(element, "--shu-border-strong", INITIAL_PALETTE.nodeBorder),
+	// A type badge is a surface of the page beside the type-coloured chip, with the page's own text on it, so the pair contrasts in
+	// either theme.
+	badge: { surface: themeColor(element, "--shu-bg-elevated", INITIAL_PALETTE.badge.surface), text: themeColor(element, "--shu-fg", INITIAL_PALETTE.badge.text) },
+	fontFamily: themeColor(element, "--shu-font-family", INITIAL_PALETTE.fontFamily),
 	glowRamp: themeColor(element, "--shu-invert", "0") === "1" ? GLOW_RAMP.dark : GLOW_RAMP.light,
 	focusEdge: themeColor(element, "--shu-fg", INITIAL_PALETTE.focusEdge),
 	disjointEdge: themeColor(element, "--shu-error", INITIAL_PALETTE.disjointEdge),

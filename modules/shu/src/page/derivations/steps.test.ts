@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { stepsShown } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
-import { filledCall, oneOpenInput, openInputsOf, pressedParams, recordSteps, stepVerb } from "./record-steps.js";
+import { filledCall, oneOpenInput, openInputsOf, pressedParams, recordSteps, operationLabel, stepVerb } from "./record-steps.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 
@@ -79,7 +79,7 @@ describe("the steps a viewport shows a record", () => {
 			["Permits-revokePermit", "revoke", "act", true, 0, undefined],
 			["Permits-showPermit", "show", "read", false, 0, "audit"],
 			["Permits-suspendPermit", "suspend", "act", false, 0, undefined],
-			["Notes-noteOn", "note on with …", "act", false, 1, undefined],
+			["Notes-noteOn", "note on this Permit with …", "act", false, 1, undefined],
 			["Permits-renewPermit", "renew until …", "act", false, 1, undefined],
 		]);
 		expect(steps[0]).toMatchObject({ params: { permit: { id: "permit-1" } }, summary: "Revokes a permit.", capability: "Permits:revokePermit" });
@@ -149,12 +149,28 @@ describe("stepVerb", () => {
 
 	it("derives verb phrases with one remaining placeholder", () => {
 		expect(stepVerb("delegate capability {parent: vertex-capability-ref} to {capability: capability}", "parent", "Capability")).toBe("delegate to …");
-		expect(stepVerb("delegate {capability} to {controller}", "controller", "Capability")).toBe("delegate … to");
+		expect(stepVerb("delegate {capability} to {controller}", "controller", "Capability")).toBe("delegate … to this Capability");
 		expect(stepVerb("verify credential {credential: vertex-vc-ref} as {verifier: verifier-ref}", "credential", "VerifiableCredential")).toBe("verify as …");
 	});
 
 	it("derives verb phrases with several remaining placeholders", () => {
 		expect(stepVerb("grant change request {noteId: note-ref} for action {action: text} with {reason: text}", "noteId", "Note")).toBe("grant change request for action … with …");
-		expect(stepVerb("get annotations for {label} {id}", ["label", "id"], "Permit")).toBe("get annotations");
+		expect(stepVerb("get annotations for {label} {id}", ["label", "id"], "Permit")).toBe("get annotations for this Permit");
+		expect(stepVerb("get annotations for {label} {id}", ["label", "id"])).toBe("get annotations");
+	});
+});
+
+describe("operationLabel", () => {
+	it("states an operation and the record it binds, without the clauses whose inputs a reader fills", () => {
+		expect(operationLabel("extract entities from this Email with access …")).toBe("extract entities from this Email");
+		expect(operationLabel("note on this Permit with …")).toBe("note on this Permit");
+		expect(operationLabel("reference edge to … … as …")).toBe("reference edge");
+		expect(operationLabel("grant change request for action … with …")).toBe("grant change request");
+		expect(operationLabel("create …")).toBe("create");
+	});
+
+	it("keeps a phrase that doesn't leave an input, and one that opens with an input", () => {
+		expect(operationLabel("revoke")).toBe("revoke");
+		expect(operationLabel("… and more")).toBe("… and more");
 	});
 });

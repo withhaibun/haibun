@@ -397,6 +397,11 @@ export const TARGET_MATCHING = "matching ";
  *  `position` among those found where one is stated (a `TARGET_ORDINAL`, or `<n>${ORDINAL_OF}`). */
 export const roleTarget = (role: string, name: string, how?: { exactly?: true; position?: string }): string =>
 	`${how?.position === undefined ? "" : how.position}${role}${ROLE_NAMED}${how?.exactly ? TARGET_EXACTLY : ""}${name}`;
+/** The viewport of a context that doesn't emulate a device. */
+export const DEFAULT_VIEWPORT = { width: 1280, height: 1024 } as const;
+/** The viewports a capture takes a page at: a wide window, a narrow window and a phone held upright, as the design review's
+ *  captures state them. A phone's width puts a page under its narrow media queries. */
+export const CAPTURE_VIEWPORTS = { wide: { width: 1440, height: 900 }, narrow: { width: 900, height: 900 }, mobile: { width: 390, height: 844 } } as const;
 /** The states a located element reads as a boolean property, each the CSS its first element matches while it is in it:
  *  `focused` while it holds the keyboard's focus, and `checked` while a checkbox, a radio or an option is chosen, by its own
  *  state or as `aria-checked` states it. */

@@ -9,11 +9,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { render } from "lit";
 import { LinkRelations, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { fieldRef } from "./shu-ref.js";
 import "./shu-ref-element.js";
-import { ShuThreadColumn } from "./shu-thread-column.js";
 import { ShuPageKey } from "./shu-page-key.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { paneHref } from "./ref-navigation.js";
@@ -49,14 +47,6 @@ describe("a field a type declares an edge", () => {
 		render([fieldRef(EMAIL, SENDER, ADDRESS), fieldRef(EMAIL, SUBJECT, "hello")], host);
 		expect(refsIn(host)).toEqual([[REF_DENOTES.individual, { persistedAs: PERSON, id: ADDRESS }]]);
 		expect(host.textContent, "and the subject reads as its text").toContain("hello");
-	});
-
-	it("links a thread card's sender, the field its type declares with the attribution rel", async () => {
-		const thread = document.body.appendChild(new ShuThreadColumn());
-		thread.openItems([{ "@id": `${RECORDS}email/m-1`, "@type": EMAIL, messageId: "m-1", [SENDER]: ADDRESS, [SUBJECT]: "hello" }], EMAIL);
-		await thread.updateComplete;
-		const sender = thread.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.THREAD.SENDER}"]`);
-		expect(sender?.getAttribute("linkTarget") && JSON.parse(sender.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: PERSON, id: ADDRESS });
 	});
 });
 

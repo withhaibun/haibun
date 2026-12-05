@@ -7,7 +7,7 @@
  * same pane with `openRef`.
  */
 import { ACTIVE_PARAM, COLUMN_PARAM, hashParams, hashWithColumns } from "../derivations/address.js";
-import { mergeHashParams } from "../controllers/hash-controller.js";
+import { HASH_WRITE, mergeHashParams } from "../controllers/hash-controller.js";
 import { DEEP_LINK_PREFIX } from "../../domains/elements.js";
 import { formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -68,9 +68,10 @@ export function deepLinkOf(href: string): TDeepLink | null {
 	return { pane, state: Object.fromEntries(params) };
 }
 
-/** Follow a link: set the view state it names, then open its pane beside the one from which it was followed. */
+/** Follow a link: set the view state it names, then open its pane beside the one from which it was followed. The state and the
+ *  pane add one history entry. */
 export function followDeepLink(from: Element | Event, link: TDeepLink, addToSelection = false): void {
-	if (Object.keys(link.state).length > 0) mergeHashParams(link.state);
+	if (Object.keys(link.state).length > 0) mergeHashParams(link.state, HASH_WRITE.navigation);
 	requestPaneFrom(from, link.pane, addToSelection);
 }
 

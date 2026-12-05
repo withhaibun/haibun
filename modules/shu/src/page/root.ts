@@ -152,19 +152,20 @@ const pageLocation = (): TLocation => pagePinned(LOCATION_KEY, () => browserLoca
 const pageHashHeld = (): TPageHash =>
 	pagePinned(
 		PAGE_HASH_KEY,
-		() => ({ stored: "", subscribers: new Set(), stopArrivals: undefined }),
+		() => ({ stored: "", subscribers: new Set(), stopArrivals: undefined, navigating: false }),
 		(held) => held.stopArrivals?.(),
 	);
 
 /** Returns the page's hash as its reads and writes take it: the location, what the page holds of the hash, and whether the
  *  page carries a record of actuality, whose hash the page holds itself. */
-export const pageHashScope = (): THashScope => ({ location: pageLocation(), held: pageHashHeld(), carried: pageHydration().carried() !== undefined });
+export const pageHashScope = (): THashScope => ({ location: pageLocation(), held: pageHashHeld(), carried: pageHydration().carried() !== undefined, clock: pageClock() });
 
 /** Returns the page's panes, held across its bundles, and empty on each new page. */
 export const pagePanes = (): Machine<TPanesState, TPanesEvent> => pagePinned(PANES_KEY, () => machine(INITIAL_PANES, panesTransition));
 
 /** Returns what the page holds of its panes beside their machine. */
-export const panesHeld = (): TPanesHeld => pagePinned(PANES_HELD_KEY, () => ({ strip: undefined, hooks: undefined, lastWritten: undefined, reconciling: false, requested: false }));
+export const panesHeld = (): TPanesHeld =>
+	pagePinned(PANES_HELD_KEY, () => ({ strip: undefined, hooks: undefined, lastWritten: undefined, reconciling: false, navigated: false, requested: false }));
 
 /** Returns the pane strip over `strip`, whose panes carry the names `marks` gives. */
 export const pagePaneStrip = (strip: TStripElement, marks: TPaneMarks): TPaneStrip => browserPaneStrip(document, customElements, strip, marks);

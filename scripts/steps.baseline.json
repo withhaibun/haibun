@@ -95,7 +95,6 @@
 		"has at most one call site: WebPlaywright.openBrowserTab": 1,
 		"has at most one call site: WebPlaywright.readBrowserTab": 1,
 		"has at most one call site: WebPlaywright.receiveDownload": 1,
-		"has at most one call site: WebPlaywright.resizeWindow": 1,
 		"has at most one call site: WebPlaywright.restEndpointRequestWithPayload": 1,
 		"has at most one call site: WebPlaywright.restTokenLogout": 1,
 		"has at most one call site: WebPlaywright.scrollUpAScreen": 1,

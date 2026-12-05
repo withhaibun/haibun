@@ -8,7 +8,7 @@
  * dimming, click-to-scrub, jump-to-row from another view, and failed-step glyphs on the rail all operate on the rows.
  * Product views are embedded inside their row (once per element, so the virtualizer recycling a row does not re-open it).
  */
-import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { ARTIFACT_SANDBOX } from "@haibun/core/lib/domains/run-artifact.js";
 import * as z from "zod";
 import { asMarkup, joinedHtml, markupName, NO_HTML, safeHTML, safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
@@ -36,8 +36,8 @@ import { artifactUrl } from "../controllers/artifact-controller.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { renderRefBody } from "../derivations/markdown-render.js";
-import { unavailableState } from "./empty-state.js";
-import { actualityUnavailable } from "./actuality-states.js";
+import { unavailableOrEmpty } from "./empty-state.js";
+import { actualityStepsNext, actualityUnavailable } from "./actuality-states.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The class of a row that shows a moment of actuality: an event with blocks, which is a column item. */
@@ -102,6 +102,9 @@ function markersOf(rows: ReadonlyArray<{ index: number; event: TEventRecord }>):
 
 /** The document's window of a reading: its rows, the rail's marks over them, and the rows the time cursor reads. */
 type TDocWindow = { rows: Array<{ index: number; event: TEventRecord }>; marks: TScrollMarker[]; timed: TTimedRows };
+
+/** What the document reads, which its wait states. */
+const ACTUALITY_DOCUMENT = "actuality's document";
 
 export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -418,12 +421,6 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 		}
 	}
 
-	/** Why actuality couldn't be read, with the control that reads it again, where it couldn't. */
-	#unavailable(): TemplateResult | typeof nothing {
-		const unavailable = actualityUnavailable(this.#run);
-		return unavailable === undefined ? nothing : unavailableState(unavailable);
-	}
-
 	render(): TemplateResult {
 		return html`
 			<div class="doc-controls">
@@ -431,8 +428,16 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 					${HAIBUN_LOG_LEVELS.map((l) => html`<option value=${l} ?selected=${l === this.state.level}>${l}</option>`)}
 				</select></label>
 			</div>
-			${this.#unavailable()}
-			<shu-virtual-column data-testid=${SHU_TEST_IDS.DOCUMENT.ROOT} .cursor=${this.#cursorMark} .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)} ?follow=${true}></shu-virtual-column>
+			${
+				// U-DECISION: a document without an event at its level states what it reads while it reads, then that actuality doesn't hold
+				// one, or why actuality couldn't be read, through the one pathway, with the monitor as its next operation.
+				this.#source.count() === 0
+					? unavailableOrEmpty(this.#run.loaded, ACTUALITY_DOCUMENT, actualityUnavailable(this.#run), {
+							message: "Actuality doesn't hold an event at this level.",
+							next: actualityStepsNext(),
+						})
+					: html`<shu-virtual-column data-testid=${SHU_TEST_IDS.DOCUMENT.ROOT} .cursor=${this.#cursorMark} .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)} ?follow=${true}></shu-virtual-column>`
+			}
 		`;
 	}
 

@@ -12,6 +12,9 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuActionsBar } from "./shu-actions-bar.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { fieldLabel } from "../../domains/aria.js";
+import { ActionsBarSchema } from "../../domains/schemas.js";
+import { ViewQuerySchema } from "../domains/view-query.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 // The app registers the ask pane, which the bar renders in Ask mode.
 import "../ask/components/shu-ask.js";
@@ -105,6 +108,32 @@ describe("the actions bar reads the page's state", () => {
 		await bar.updateComplete;
 		expect(bar.state.mode).toBe("ask");
 		expect(bar.shadowRoot?.querySelector<HTMLSelectElement>(".mode-select")?.value, "the mode control shows the mode").toBe("ask");
+	});
+
+	it("focuses the input line of the mode a reader chooses: the question draft, the step selector, then the search text", async () => {
+		const bar = await openBar();
+		const choose = async (mode: string): Promise<void> => {
+			const select = bar.shadowRoot?.querySelector<HTMLSelectElement>(".mode-select") as HTMLSelectElement;
+			select.value = mode;
+			select.dispatchEvent(new Event("change"));
+			await settle();
+			await bar.updateComplete;
+			await settle();
+		};
+		await choose("ask");
+		const ask = bar.shadowRoot?.querySelector(SHU_TAG.ASK) as HTMLElement;
+		expect(ask.shadowRoot?.activeElement?.classList.contains("chat-input"), "the question draft").toBe(true);
+		await choose("step");
+		const steps = bar.shadowRoot?.querySelector(".step-combo") as HTMLElement;
+		expect(steps.shadowRoot?.activeElement?.classList.contains("combo-input"), "the step selector").toBe(true);
+		await choose("search");
+		expect(bar.shadowRoot?.activeElement, "the search text").toBe(searchLine(bar));
+	});
+
+	it("names its mode control and its search line by the fields their schemas describe", async () => {
+		const bar = await openBar();
+		expect(bar.shadowRoot?.querySelector(".mode-select")?.getAttribute("aria-label"), "the mode control").toBe(fieldLabel(ActionsBarSchema.shape.mode));
+		expect(searchLine(bar).getAttribute("aria-label"), "the search line").toBe(fieldLabel(ViewQuerySchema.shape.q));
 	});
 
 	it("enters the rest of a command's line in the input line of the mode it names", async () => {

@@ -47,7 +47,7 @@ import { authorityPort, openPageAuthority, pageMay } from "../src/page/authority
 import { holdInvocationSigner } from "../src/page/authority/root.js";
 import { signerLoadedOnFirstUse } from "../src/page/authority/adapters/invocation-signer-loaded.js";
 import { conduit } from "../src/page/controllers/conduit-controller.js";
-import { getHash, pushHash } from "../src/page/controllers/hash-controller.js";
+import { getHash, HASH_WRITE, writeHash } from "../src/page/controllers/hash-controller.js";
 import { pageBlipChannel } from "../src/page/controllers/blip-controller.js";
 import { hashFromQuery, hashWithColumns } from "../src/page/derivations/address.js";
 import { reads } from "../src/page/domains/links.js";
@@ -134,12 +134,12 @@ async function start(): Promise<void> {
 	installShuTokens();
 	applyStoredTheme();
 	const seeded = hashFromQuery(location.search);
-	if (getHash().length <= 2 && seeded !== undefined) pushHash(seeded);
+	if (getHash().length <= 2 && seeded !== undefined) writeHash(seeded, HASH_WRITE.replacement);
 	// A page that carries a record of actuality writes it into the client cache before anything reads actuality.
 	if (carried !== undefined) {
 		await hydrateClientCache(carried);
 		const opensAt = getHydratedViewHash();
-		if (opensAt !== undefined) pushHash(opensAt);
+		if (opensAt !== undefined) writeHash(opensAt, HASH_WRITE.replacement);
 	}
 	const opening = await openPage({
 		carried: carried !== undefined,
@@ -164,10 +164,10 @@ async function start(): Promise<void> {
 	});
 	if (opening.status === "opened") {
 		// A reader without an arrangement is shown actuality's views, or the hash the site served the page to open at.
-		if (opening.shown.length > 0) pushHash(hashWithColumns(opening.shown));
+		if (opening.shown.length > 0) writeHash(hashWithColumns(opening.shown), HASH_WRITE.replacement);
 		else if (!arrivedWithAddress && carried === undefined) {
 			const servedAt = getHydratedViewHash();
-			if (servedAt !== undefined) pushHash(servedAt);
+			if (servedAt !== undefined) writeHash(servedAt, HASH_WRITE.replacement);
 		}
 	}
 	const page = document.createElement(SHU_TAG.PAGE) as ShuPage;

@@ -109,7 +109,7 @@ describe("the client cache view", () => {
 		installGraph(actualityStore());
 		const view = document.body.appendChild(new ShuClientCacheColumn());
 		await view.updateComplete; // before what the device holds has been read once
-		expect(text(view), "what this device holds has not been read yet, so the view doesn't make a claim about it").toContain("Waiting");
+		expect(text(view), "what this device holds has not been read yet, so the view doesn't make a claim about it").toContain("Reading the actualities this device holds…");
 		expect(text(view)).not.toContain("This device doesn't hold an actuality");
 		await settle();
 		expect(text(view), "read, and now empty").toContain("This device doesn't hold an actuality");

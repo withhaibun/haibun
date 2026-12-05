@@ -7,7 +7,7 @@ import { newPage } from "../../test/setup.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { TimelineViewController } from "./timeline-view-controller.js";
 import { timeCursor } from "../root.js";
-import { getHash, mergeHashParams } from "./hash-controller.js";
+import { getHash, HASH_WRITE, mergeHashParams } from "./hash-controller.js";
 
 const PAST = 42;
 const LATER = 77;
@@ -23,7 +23,7 @@ function mount(name?: string, onMove?: () => void) {
 describe("a view's place on the timeline", () => {
 	beforeEach(() => {
 		newPage();
-		mergeHashParams({ ask: undefined });
+		mergeHashParams({ ask: undefined }, HASH_WRITE.replacement);
 		timeCursor.set(null);
 	});
 
@@ -78,7 +78,7 @@ describe("a view's place on the timeline", () => {
 	});
 
 	it("reads the place the address states, so a reload opens where the reader was", () => {
-		mergeHashParams({ ask: String(PAST) });
+		mergeHashParams({ ask: String(PAST) }, HASH_WRITE.replacement);
 		const view = mount("ask");
 		expect(view.tracking).toBe(false);
 		expect(view.cursor).toBe(PAST);

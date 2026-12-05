@@ -33,7 +33,9 @@ import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, listWith, shuBaseStyles, SHU_ACCENT_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { revealInDocument } from "../../components/reveal.js";
 import { paneHref } from "../../components/ref-navigation.js";
-import { domainRef, recordRef, relationRef } from "../../components/shu-ref.js";
+import { domainRef, recordRef, relationRef, stepRef } from "../../components/shu-ref.js";
+import { emptyState } from "../../components/empty-state.js";
+import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { passageTpl } from "../../components/passage-link.js";
 import type { TEvidence } from "../../domains/claims.js";
 import "../../components/shu-refusal.js";
@@ -258,7 +260,13 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 
 	override render(): TemplateResult {
 		return this.#axioms.render<TemplateResult>({
-			pending: () => html`<p>the axioms of a graph view open here, from its ¶ control or from <code>show axioms of {view}</code>, and a step's proof from its why</p>`,
+			// U-DECISION: an empty source pane states its state and links the step that reads a view's axioms, in place of a sentence
+			// that names the step as code.
+			pending: () =>
+				emptyState({
+					message: "This pane doesn't hold axioms yet.",
+					next: html`${stepRef(StepMethodSchema.parse(RPC_METHOD.SHOW_AXIOMS))} reads a graph view's axioms into it, as the view's ¶ control does, and a step's why reads its proof here.`,
+				}),
 			running: () => html`<p>reading the graph as ${sourceFormat(this.state.format).label}…</p>`,
 			completed: (axioms) => this.renderAxioms(axioms),
 			failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => void this.#axioms.run()}></shu-refusal>`,

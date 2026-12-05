@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { A11yRenderer, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
+import { A11yRenderer, holdRecordSteps, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
 import { READ_STATE } from "../domains/views.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 import { graphEdgeTestId, SHU_TEST_IDS, graphNodeTestId } from "../../../domains/test-ids.js";
@@ -289,5 +289,30 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	it("a link naming an undrawn node is a defect, exactly as in every other medium", () => {
 		const { renderer } = harness();
 		expect(() => renderer.draw({ nodes, links: [{ source: "c1", target: "missing", predicate: "inReplyTo" }] })).toThrow(/not drawn/);
+	});
+});
+
+describe("holdRecordSteps", () => {
+	const stepsIn = (holder: Element): Element[] => [...holder.querySelectorAll("shu-record-steps")];
+
+	it("holds the steps of a record, keeps the same element for the same record, and replaces it for another", () => {
+		const holder = document.createElement("section");
+		holdRecordSteps(holder, { id: "c1", type: "Note" });
+		const [held] = stepsIn(holder);
+		expect([held?.getAttribute("record-id"), held?.getAttribute("label"), held?.getAttribute("compact")]).toEqual(["c1", "Note", "true"]);
+		holdRecordSteps(holder, { id: "c1", type: "Note" });
+		expect(stepsIn(holder)).toEqual([held]);
+		holdRecordSteps(holder, { id: "p1", type: "Principal" });
+		expect(stepsIn(holder).map((el) => el.getAttribute("record-id"))).toEqual(["p1"]);
+	});
+
+	it("removes the steps where the selection ends or is a cluster, which isn't a record", () => {
+		const holder = document.createElement("section");
+		holdRecordSteps(holder, { id: "c1", type: "Note" });
+		holdRecordSteps(holder, { id: "Note", type: "Note", isCluster: true });
+		expect(stepsIn(holder)).toEqual([]);
+		holdRecordSteps(holder, { id: "c1", type: "Note" });
+		holdRecordSteps(holder, undefined);
+		expect(stepsIn(holder)).toEqual([]);
 	});
 });

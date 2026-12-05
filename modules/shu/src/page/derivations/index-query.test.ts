@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { THREAD_ORDER } from "@haibun/core/lib/domains/hypermedia.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
-import { INDEX_ORDER, indexOrder, queryOfType, searchExpression, subSearchesOf } from "./index-query.js";
+import { THREAD_ORDER_STATED } from "../../domains/elements.js";
+import { INDEX_ORDER, indexOrder, ORDER_DIRECTION, orderText, queryOfType, RANKED_ORDER, searchExpression, subSearchesOf } from "./index-query.js";
 
 const FIELDS = ["folder", "account"];
 const query = (fields: Record<string, unknown>) => ViewQuerySchema.parse(fields);
@@ -57,5 +58,11 @@ describe("the order of the index", () => {
 	it("states the thread layout's fixed order, and a search's order by match", () => {
 		expect(indexOrder(query({ order: "asc" }), EMAIL, "thread")).toEqual({ kind: INDEX_ORDER.thread, field: THREAD_ORDER });
 		expect(indexOrder(query({ q: "minutes" }), EMAIL, "table")).toEqual({ kind: INDEX_ORDER.ranked });
+	});
+
+	it("writes the thread layout's order as the order it states, a field's order with its direction, and a search's as by match", () => {
+		expect(orderText(indexOrder(query({ order: "asc" }), EMAIL, "thread"))).toBe(THREAD_ORDER_STATED);
+		expect(orderText(indexOrder(query({}), EMAIL, "table"))).toBe(`receivedAt ${ORDER_DIRECTION.desc}`);
+		expect(orderText(indexOrder(query({ q: "minutes" }), EMAIL, "table"))).toBe(RANKED_ORDER);
 	});
 });

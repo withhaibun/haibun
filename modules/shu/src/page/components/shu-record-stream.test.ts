@@ -6,7 +6,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
-import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { buildConcernCatalog, REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
+import { statedCount } from "../derivations/card-model.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, NOTE_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
@@ -126,7 +127,7 @@ describe("the records of the index as cards and threads", () => {
 		expect(shown(stream)).toEqual(["a", "·bb", "··ccc", "·dddd"]);
 		const [root] = cardsOf(stream);
 		if (root === undefined) throw new Error("the stream shows a");
-		expect(within(root, `[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-a"]`).textContent?.trim(), "the replies a thread shows, counted once").toBe("3 replies");
+		expect(within(root, `[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-a"]`).textContent?.trim(), "the replies a thread shows, counted once").toBe(statedCount(REPLIES_TALLY_LABEL, 3));
 		const ccc = cardsOf(stream)[2];
 		if (ccc === undefined) throw new Error("the stream shows ccc");
 		expect(within(ccc, `[data-testid="${SHU_TEST_IDS.CARD.RELATION}"]`).textContent).toContain("gone");

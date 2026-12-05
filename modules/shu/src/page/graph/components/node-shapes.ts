@@ -32,6 +32,8 @@ export type NodeShapeDeps = {
 	textColor: string; // text ON a token (over the light type-colour fill), dark in both themes
 	sceneTextColor: string; // text OFF a token, on the scene background (the box label), foreground colour
 	borderColor: string;
+	/** The typeface a painted mark writes its name in: the theme's. */
+	fontFamily: string;
 	renderOrder: number;
 	showLabel: boolean;
 	headerLabel?: boolean; // a box mark's label stands upright, centred above the bar's start face: a sequence participant's name over its vertical lifeline
@@ -60,6 +62,9 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	return { object: box, labels: [label] };
 }
 
+/** How much of a faint lozenge's fill is drawn: a property the data doesn't use reads as present and unused. */
+const FAINT_FILL = 0.35;
+
 /** The merged ontology's Property (predicate) as an elongated diamond / lozenge: a solid token, the name centred, the
  *  ends drawn to points: a relation reads as a distinct SHAPE, not a chip. A canvas-textured billboard (always faces the
  *  camera, sized so the name matches a chip's text height). */
@@ -68,7 +73,7 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const font = 64; // canvas-space font; the sprite scale below maps the text back to chipTextHeight world units
 	const canvas = document.createElement("canvas");
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-	ctx.font = `bold ${font}px sans-serif`;
+	ctx.font = `bold ${font}px ${d.fontFamily}`;
 	const padX = font * 0.35,
 		padY = font * 0.22;
 	const rectW = d.showLabel ? ctx.measureText(mark.label).width + 2 * padX : 0; // the flat middle that holds the name
@@ -77,7 +82,7 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const w = rectW + 2 * cap;
 	canvas.width = Math.ceil(w);
 	canvas.height = Math.ceil(h);
-	ctx.font = `bold ${font}px sans-serif`; // resizing the canvas reset the 2D context state
+	ctx.font = `bold ${font}px ${d.fontFamily}`; // resizing the canvas reset the 2D context state
 	ctx.textAlign = "center";
 	ctx.textBaseline = "middle";
 	ctx.beginPath();
@@ -88,16 +93,20 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	ctx.lineTo(cap + rectW, h);
 	ctx.lineTo(cap, h);
 	ctx.closePath();
+	// A faint lozenge (a property the data doesn't use) fades its fill alone and writes its name in the scene's own text colour, so
+	// the name holds its contrast against the scene in either theme where dark text on a faded fill would sink into a dark scene.
+	ctx.globalAlpha = mark.faint ? FAINT_FILL : 1;
 	ctx.fillStyle = mark.color;
 	ctx.fill();
 	ctx.lineWidth = 2;
 	ctx.strokeStyle = d.borderColor;
 	ctx.stroke();
+	ctx.globalAlpha = 1;
 	if (d.showLabel) {
-		ctx.fillStyle = d.textColor;
+		ctx.fillStyle = mark.faint ? d.sceneTextColor : d.textColor;
 		ctx.fillText(mark.label, w / 2, h / 2 + font * 0.05);
 	}
-	const sprite = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(canvas), transparent: true, opacity: mark.faint ? 0.4 : 1, depthTest: false, depthWrite: false }));
+	const sprite = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthTest: false, depthWrite: false }));
 	const worldH = chipTextHeight(mark) * (h / font); // scale so the NAME renders at the same world height as a chip's text
 	sprite.scale.set(worldH * (w / h), worldH, 1);
 	sprite.center.set(0.5, 0.5);

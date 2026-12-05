@@ -17,7 +17,7 @@ import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
-import type { TCardCount } from "../derivations/card-model.js";
+import { statedCount, type TCardCount } from "../derivations/card-model.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { findStep, StepsChangedController } from "../controllers/registry-controller.js";
 import { filledCall, openInputsOf } from "../derivations/record-steps.js";
@@ -100,9 +100,9 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const counts = this.counts.flatMap((count) =>
 			count.buckets === undefined
-				? [this.#count(count, `${count.glyph === undefined ? count.label : count.glyph} ${count.total}`, count.mineId, count.actValue, cardCountTestId(count.id))]
+				? [this.#count(count, statedCount(count.glyph === undefined ? count.label : count.glyph, count.total), count.mineId, count.actValue, cardCountTestId(count.id))]
 				: [
-						...count.buckets.map((bucket) => this.#count(count, `${bucket.key} ${bucket.count}`, bucket.mineId, bucket.key, cardCountTestId(count.id, bucket.key))),
+						...count.buckets.map((bucket) => this.#count(count, statedCount(bucket.key, bucket.count), bucket.mineId, bucket.key, cardCountTestId(count.id, bucket.key))),
 						...(count.saturated ? [countTpl(`+ ${count.label}`, false, cardCountTestId(count.id))] : []),
 					],
 		);

@@ -66,7 +66,7 @@ type TEgoOverlayDeps = {
 	worldPerPxAt: (pos: XYZ) => number | null;
 	parent: () => Obj3D | undefined;
 	clock: { now: () => number };
-	colors: () => { text: string; border: string; highlight: string; accent: string };
+	colors: () => { text: string; highlight: string; accent: string; badge: { surface: string; text: string } };
 	markFor: (node: FGNode) => NodeMark;
 	chipLabelOf: (node: FGNode, mark: NodeMark) => string;
 	markDirty: (cause: TWakeCause) => void;
@@ -158,6 +158,7 @@ export class EgoOverlay {
 				renderOrder: EGO_OVERLAY_RENDER_ORDER + 1,
 				textColor: colors.text,
 				borderColor: colors.accent,
+				badge: colors.badge,
 				highlightColor: colors.highlight,
 				avatar,
 				showLabel: true,

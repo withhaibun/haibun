@@ -4,7 +4,7 @@
  */
 import { nothing } from "lit";
 import { Directive, directive, PartType, type DirectiveResult, type ElementPart, type PartInfo } from "lit/directive.js";
-import { ARIA_PART, type TAriaPart } from "../../domains/aria.js";
+import { ARIA_PART, type TAriaPart, type TTablePlace, type TTableRole } from "../../domains/aria.js";
 
 class AccessibleAttributes extends Directive {
 	constructor(part: PartInfo) {
@@ -29,3 +29,13 @@ export const accessibleAttributes = directive(AccessibleAttributes);
  *  part, as `active` states it, and its label where its own text doesn't name it. */
 export const controlState = (part: TAriaPart, active: boolean, label?: string): DirectiveResult =>
 	accessibleAttributes({ [ARIA_PART[part]]: String(active), ...(label === undefined ? {} : { [ARIA_PART.label]: label }) });
+
+/** The label of a control whose own text doesn't name what it acts on, such as "Remove" beside a file's name. */
+export const labelledAs = (label: string): DirectiveResult => accessibleAttributes({ [ARIA_PART.label]: label });
+
+/** Hides its element from assistive technology: a decorative mark beside text that states the same, or a placeholder. */
+export const decorative = (): DirectiveResult => accessibleAttributes({ "aria-hidden": "true" });
+
+/** The role `role` of ARIA's table pattern, with the element's place in its table as `place` states it. */
+export const tablePart = (role: TTableRole, place?: TTablePlace): DirectiveResult =>
+	accessibleAttributes({ role, ...Object.fromEntries(Object.entries(place === undefined ? {} : place).map(([name, value]) => [`aria-${name}`, String(value)])) });

@@ -422,6 +422,8 @@ export const SHU_TEST_IDS = {
 	AFFORDANCES: {
 		ROOT: "shu-affordances",
 		GOALS_LIST: "affordances-goals",
+		/** The disclosure of the full list of waypoints. */
+		WAYPOINTS: "affordances-waypoints",
 		EMPTY: "affordances-empty",
 		CHAIN: "affordances-chain",
 		READING: "affordances-reading",

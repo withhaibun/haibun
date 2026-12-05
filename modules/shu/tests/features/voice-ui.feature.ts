@@ -6,7 +6,7 @@ import VoiceUITestStepper from "@haibun/shu/test/voice-ui-test-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { createStepUI, registerTestIds } from "@haibun/shu/test/step-ui.js";
+import { createStepUI, focusedOn, registerTestIds } from "@haibun/shu/test/step-ui.js";
 
 const wp = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
@@ -35,9 +35,11 @@ export const features: TKirejiExport = {
 		'webserver is listening for "voice-ui-test"',
 
 		scenario({ scenario: "Open the SPA and enter step mode" }),
+		"Choosing the Step mode focuses the step selector, so the reader types a step at once.",
 		gotoPage({ name: `"${host}/spa"` }),
 		"page has settled",
 		...enterStepMode,
+		focusedOn(IDS.APP.STEP_SELECT),
 
 		scenario({ scenario: "ui-extension custom element renders inside the actions bar chat row" }),
 		"The test component, declared as a ui extension on the test domain, travels through the concern catalog to the SPA, which auto-loads it and renders it in the actions bar's chat-row slot. That slot is carried by the `step` and `ask` input modes, so the component's mic button appears once step mode is open.",

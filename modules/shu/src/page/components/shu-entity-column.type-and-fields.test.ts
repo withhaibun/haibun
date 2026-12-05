@@ -63,6 +63,14 @@ describe("shu-entity-column type and fields", () => {
 		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-error"]`)?.textContent).toContain("challenge=abc");
 	});
 
+	it("reads its identity, its reading and what links it before its details, whether or not its details show", async () => {
+		const el = await open({ _type: "Widget", id: "x1", name: "Example", note: "n" }, true);
+		const content = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_DETAILS}"]`);
+		const children = [...(content?.children ?? [])];
+		expect(children[0]?.textContent, "its title leads").toBe("Example");
+		expect(children.at(-1)?.getAttribute("data-testid"), "the details close the record").toBe(SHU_TEST_IDS.COLUMN_BROWSER.RECORD_DETAILS);
+	});
+
 	it("shows non-summary fields in a visible fields section (not buried in the collapsed disclosure)", async () => {
 		const el = document.createElement("shu-entity-column") as ShuEntityColumn;
 		document.body.appendChild(el);
@@ -165,14 +173,23 @@ describe("shu-entity-column type and fields", () => {
 		);
 		const html = el.shadowRoot?.innerHTML ?? "";
 		// vcstatus is a standard vocabulary → its prefix is shown; hbn is haibun's own → faint. (Not mis-attributed to `as`.)
-		expect(html).toContain('data-testid="vocab-statusListIndex"');
-		expect(html).toContain("vocab-standard");
-		expect(html).toContain("vocab-haibun");
+		const details = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.RECORD_DETAILS}"]`);
+		const vocabulary = details?.querySelector('details[data-testid="record-vocabulary"]');
+		expect(vocabulary?.querySelector("summary")?.textContent?.trim(), "the details hold each field's term, behind one disclosure").toBe("Vocabulary (3)");
+		expect(vocabulary?.querySelector('[data-testid="vocab-statusListIndex"]')?.className).toContain("vocab-standard");
+		expect(vocabulary?.querySelector('[data-testid="vocab-accessLevel"]')?.className).toContain("vocab-haibun");
+		expect(vocabulary?.textContent).toContain("vcstatus:statusListIndex");
+		const label = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-statusListIndex"]`)?.closest("tr")?.querySelector(".field-name");
+		expect(label?.textContent?.trim(), "a field's label reads as its name alone").toBe("statusListIndex");
 		// rdf:type renders as the standard @type keyword, each class an explorable link.
 		expect(html).toContain(">@type</td>");
 		expect(html).toContain(typeHref("CommercialPermit"));
 		// Who may see the record is shown in its details as its field, without a heading of its own.
-		expect(html).toContain('data-testid="entity-governance"');
+		const governance = el.shadowRoot?.querySelector('[data-testid="entity-governance"]');
+		expect(
+			[...(governance?.querySelectorAll("tr") ?? [])].map((row) => [...row.querySelectorAll("td")].length),
+			"its name and its value in cells apart",
+		).toEqual([2]);
 		expect(html).not.toContain(">Governance<");
 	});
 });

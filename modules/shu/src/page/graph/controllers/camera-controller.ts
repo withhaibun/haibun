@@ -131,6 +131,7 @@ export class CameraController {
 		let gesturing = false;
 		controls.addEventListener("start", () => {
 			gesturing = true;
+			this.camera.takeControl();
 			this.deps.markDirty("camera");
 		});
 		controls.addEventListener("end", () => {
@@ -160,8 +161,8 @@ export class CameraController {
 		return controls;
 	}
 
-	/** The column's size changed: once its animation settles, size the renderer to it, and keep the followed node in view,
-	 *  since a resize moves where the reader can see. */
+	/** The column's size changed: once its animation settles, size the renderer to it, keep the load-time fit where the reader
+	 *  hasn't taken the camera, and keep the followed node in view, since a resize moves where the reader can see. */
 	fitFrame(container: HTMLElement): void {
 		this.#fitFrameTimer?.();
 		this.#fitFrameTimer = pageClock().after(FIT_FRAME_MS, () => {
@@ -169,8 +170,14 @@ export class CameraController {
 			const w = container.clientWidth;
 			const h = container.clientHeight;
 			if (w && h) this.deps.sizeRenderer(w, h);
+			if (this.deps.layoutRests()) this.keepFitted(false);
 			this.keepFollowedInView();
 		});
+	}
+
+	/** Keep the load-time fit, apart from while the graph follows a node, which frames that node instead. */
+	keepFitted(tweenActive: boolean): void {
+		if (!this.deps.follows()) this.camera.keepFitted(tweenActive);
 	}
 
 	/**

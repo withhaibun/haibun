@@ -11,7 +11,7 @@ import { pageClock } from "../../root.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { chosenConversation, getAvailableSteps } from "../../controllers/registry-controller.js";
 import { hasEventStream, subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
-import { mergeHashParams } from "../../controllers/hash-controller.js";
+import { HASH_WRITE, mergeHashParams } from "../../controllers/hash-controller.js";
 import { deploymentVerifiesDelegations } from "../../controllers/hydration-controller.js";
 import { pageHolds, pageMay } from "../../authority/controllers/page-authority-controller.js";
 import { delegateFromPage } from "../../authority/delegation/controllers/delegation-controller.js";
@@ -44,7 +44,7 @@ const conversationScope = (): TConversationScope => ({
 	batched: subscribeBatchedEvents,
 	subject: dispatchSubjectEvent,
 	readLevel: appAccessLevel,
-	address: (session) => mergeHashParams({ [CONVERSATION_PARAM]: session === null ? undefined : session }),
+	address: (session) => mergeHashParams({ [CONVERSATION_PARAM]: session === null ? undefined : session }, HASH_WRITE.navigation),
 	report: (message) => reportToRun("error", CONVERSATION_SOURCE, message),
 });
 

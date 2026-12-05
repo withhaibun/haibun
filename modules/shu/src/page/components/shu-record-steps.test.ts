@@ -126,6 +126,11 @@ describe("<shu-record-steps>", () => {
 		const inspectBtn = more?.querySelector<HTMLButtonElement>('button[data-testid*="inspect"]');
 		expect(inspectBtn?.title).toContain("requires");
 		expect(inspectBtn?.textContent).toContain("🔒");
+
+		const renew = more?.querySelector<HTMLButtonElement>('button[data-testid*="renew"]');
+		expect(renew?.textContent?.trim(), "the operation, without the clause of the input its form takes").toBe("renew");
+		expect(renew?.getAttribute("aria-label")).toBe("renew");
+		expect(renew?.title, "the step's whole summary").toBe("Renews a permit until a date.");
 	});
 
 	it("expands shu-step-caller inline when a step requiring inputs is clicked", async () => {

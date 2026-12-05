@@ -143,6 +143,8 @@ export const AffordancesPanelSchema = z.object({
 	explanationOpen: z.boolean(),
 	chainOpen: z.boolean(),
 	closedBindings: z.array(z.string()),
+	waypointsOpen: z.boolean().describe("Whether the full list of waypoints shows"),
+	openProofs: z.array(z.string()).describe("The waypoints whose proof shows"),
 });
 
 export const PageKeySchema = z.object({

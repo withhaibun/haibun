@@ -43,6 +43,8 @@ import { provideGraphScope, type TGraphScope } from "../controllers/graph-scope.
 import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
 import { refusalTpl } from "../../components/load-renders.js";
+import { emptyState, waitingTpl } from "../../components/empty-state.js";
+import { typeRef } from "../../components/shu-ref.js";
 import { LOAD_STATUS } from "../../domains/load.js";
 
 /** The product an embedding view hands the class browser: the type it fits the schema around, where it names one. */
@@ -207,14 +209,21 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		`;
 	}
 
+	// U-DECISION: the individuals read states what it reads while it reads, a refusal with the control that reads again where it was
+	// refused, and an empty type through the one empty-state pathway, with the type's own view as its next operation, so a failed read
+	// never reads as an empty list.
 	private renderIndividuals(): TemplateResult {
-		const loading = (): TemplateResult => html`<div class="individuals-view"><span class="empty">Loading…</span></div>`;
+		const loading = (): TemplateResult => html`<div class="individuals-view">${waitingTpl(html`Reading the ${this.focusType} records…`)}</div>`;
 		return this.#individuals.render({
 			pending: loading,
 			running: loading,
 			failed: (refusal) => html`<div class="individuals-view">${refusalTpl(refusal, { run: () => this.loadIndividuals() })}</div>`,
 			completed: (list) => html`<div class="individuals-view" data-testid=${SHU_TEST_IDS.CLASS_BROWSER.INDIVIDUALS_VIEW}>
-				${list.length ? html`<ul>${list.map((v) => html`<li>${safeHTML(renderRef({ kind: REF_DENOTES.individual, target: { persistedAs: this.focusType, id: idOf(v) } }, instanceLabel(v)))}</li>`)}</ul>` : html`<span class="empty">The store doesn't hold an individual of this type.</span>`}
+				${
+					list.length
+						? html`<ul>${list.map((v) => html`<li>${safeHTML(renderRef({ kind: REF_DENOTES.individual, target: { persistedAs: this.focusType, id: idOf(v) } }, instanceLabel(v)))}</li>`)}</ul>`
+						: emptyState({ message: "The store doesn't hold an individual of this type.", next: html`The type's declaration: ${typeRef(this.focusType)}.` })
+				}
 			</div>`,
 		});
 	}

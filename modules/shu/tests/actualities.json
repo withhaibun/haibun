@@ -7,20 +7,20 @@
 			"actuality": {
 				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
 				"status": "passed",
-				"tookMs": 74200,
+				"tookMs": 79000,
 				"digest": {
 					"modules/cli/src": "e73794b03d57ad7d980290bea2083999b36c24a97c000c9a66480d7748a0d0de",
-					"modules/core/src": "fa02ca2604275af735bae9d09b84deae3f51684011cab7113a64b23081e7aa12",
+					"modules/core/src": "520b9fbab7877ec84f6ddd9e39d9b5a7c07ea6eef9a35e231e00d73cfc37f459",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
+					"modules/logic/src": "85b47d1e5d6b9100c53eab2930cbd0d10ee63966e22f79ba82b1e96fd0cb517c",
 					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "d48f0cfd1c781de31fcc0319f0683939fe3799224c7434f00f6aac353f40c7d4",
+					"modules/shu/src": "7602421b4d5aa3373282fc9af396871923d2b1bb19f6b02a82de49db4c638cc2",
 					"modules/shu/tests": "17361bd0ee7a533c08a23bcf2a2166b60ace5704d9aa4963bddbecb358fccceb",
-					"modules/shu/waypoints": "9605a69f445654599cf15f7839106ad87ebdaac2ad77b75e78c404df640c1754",
+					"modules/shu/waypoints": "9df2822fb94dad1472c60768e41214e810dd6838fbed5b7f70b25d043e32263e",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "ac133663463efe25b790efc5d4788a07e518b453f5188c10c3dbc24693f3aa1c",
-					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-playwright/src": "c4e5affd1588d7ea8a70148f454cecf2f99d25426a25e45d0ec2ab6ecedaac6c",
+					"modules/web-playwright/waypoints": "c861437f97fdd9f9249adba4d866b7c51d9b0014b55686889c2764869f19fc1b",
 					"modules/web-server-hono/src": "55bdb91828fb8323a4b359a01381c9032acc9826d069858b6638516c6903cc0b"
 				}
 			},
@@ -28,11 +28,11 @@
 				"/features/address.feature.ts": {
 					"text": "An address names a type",
 					"status": "passed",
-					"tookMs": 1200,
+					"tookMs": 3500,
 					"digest": {
-						"source": "0470d206c28cc56e810f9f41594b38d262f5773a"
+						"source": "ddf04f3adcdb4cbd116c84adde8c8d9435b7376a"
 					},
-					"steps": 286,
+					"steps": 350,
 					"used": {
 						"Principal": ""
 					},
@@ -42,7 +42,7 @@
 				"/features/federate.feature.ts": {
 					"text": "Federated graph reads from a sibling instance",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1200,
 					"digest": {
 						"source": "184e53fb0ceed046dd83dc1b32c757ebdd59a3df"
 					},
@@ -56,11 +56,11 @@
 				"/features/monitor-serves.feature.ts": {
 					"text": "The monitor serves shu on a port of its own",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 700,
 					"digest": {
 						"source": "1185c5e182e47ce5775782a6d2d44d822e1b0971"
 					},
-					"steps": 277,
+					"steps": 286,
 					"used": {
 						"Principal": ""
 					},
@@ -70,11 +70,11 @@
 				"/features/monitor.feature.ts": {
 					"text": "Monitor view collects and displays actuality's events",
 					"status": "passed",
-					"tookMs": 65000,
+					"tookMs": 68100,
 					"digest": {
-						"source": "66d6043695156ee2e4b0f430a5369f606dca6dd6"
+						"source": "236b742b0da3a645a55c1331f965d68c3a56577b"
 					},
-					"steps": 2071,
+					"steps": 2116,
 					"used": {
 						"Principal": "",
 						"Class": "",
@@ -83,18 +83,18 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796418121111-4.0.-1.41-default-application-json",
-						"Body:body-1796418121111-4.0.-1.44-default-application-json",
-						"Body:body-1796418121111-4.0.-1.44-result-text-plain",
-						"Body:body-1796418121111-4.0.-1.93-default-application-json",
-						"Body:body-1796418121111-4.0.-1.93-result-text-plain"
+						"Body:body-1796451490932-4.0.-1.105-default-application-json",
+						"Body:body-1796451490932-4.0.-1.105-result-text-plain",
+						"Body:body-1796451490932-4.0.-1.47-default-application-json",
+						"Body:body-1796451490932-4.0.-1.50-default-application-json",
+						"Body:body-1796451490932-4.0.-1.50-result-text-plain"
 					],
 					"recorded": false
 				},
 				"/features/remote-store.feature.ts": {
 					"text": "A satellite instance keeps its records in the main instance's store",
 					"status": "passed",
-					"tookMs": 1300,
+					"tookMs": 1200,
 					"digest": {
 						"source": "9b6ad73f1c04bc4c1a15d23e45634a484daee56f"
 					},
@@ -114,15 +114,179 @@
 				"/features/voice-ui.feature.ts": {
 					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
 					"status": "passed",
-					"tookMs": 1800,
+					"tookMs": 1600,
 					"digest": {
-						"source": "dd7e58c2955511a0ec710b6952096f4b506fca95"
+						"source": "843239a9f7cc5a7e55b5ce11b4b5c581299fb771"
 					},
-					"steps": 295,
+					"steps": 307,
 					"used": {
 						"Principal": ""
 					},
 					"generated": [],
+					"recorded": false
+				}
+			}
+		},
+		"23331a3d2deb0412": {
+			"filter": "address",
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 4400
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "passed",
+					"tookMs": 3600,
+					"digest": {
+						"source": "ddf04f3adcdb4cbd116c84adde8c8d9435b7376a"
+					},
+					"steps": 349,
+					"used": {
+						"Principal": ""
+					},
+					"generated": [],
+					"recorded": false
+				}
+			}
+		},
+		"2588058870671443": {
+			"filter": "voice-ui",
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 2300,
+				"digest": {
+					"modules/cli/src": "e73794b03d57ad7d980290bea2083999b36c24a97c000c9a66480d7748a0d0de",
+					"modules/core/src": "1391c4c214f31126f7db10541324b948c2fe7d945e7f4f84bed3c27a7cd6b8c6",
+					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
+					"modules/logic/src": "85b47d1e5d6b9100c53eab2930cbd0d10ee63966e22f79ba82b1e96fd0cb517c",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/shu/src": "f07198c9a10e719722bf91781f75979d14e48aa8905ac2fe74575b3da7b6a3bc",
+					"modules/shu/tests": "17361bd0ee7a533c08a23bcf2a2166b60ace5704d9aa4963bddbecb358fccceb",
+					"modules/shu/waypoints": "9df2822fb94dad1472c60768e41214e810dd6838fbed5b7f70b25d043e32263e",
+					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
+					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
+					"modules/web-playwright/src": "c4e5affd1588d7ea8a70148f454cecf2f99d25426a25e45d0ec2ab6ecedaac6c",
+					"modules/web-playwright/waypoints": "c861437f97fdd9f9249adba4d866b7c51d9b0014b55686889c2764869f19fc1b",
+					"modules/web-server-hono/src": "55bdb91828fb8323a4b359a01381c9032acc9826d069858b6638516c6903cc0b"
+				}
+			},
+			"features": {
+				"/features/voice-ui.feature.ts": {
+					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
+					"status": "passed",
+					"tookMs": 1500,
+					"digest": {
+						"source": "843239a9f7cc5a7e55b5ce11b4b5c581299fb771"
+					},
+					"steps": 306,
+					"used": {
+						"Principal": ""
+					},
+					"generated": [],
+					"recorded": false
+				}
+			}
+		},
+		"af784d48fef37254": {
+			"filter": "monitor.feature",
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "failed",
+				"error": "0.1.25.2: click \"tap-actions-drawer\" by test id (Did not click \"tap-actions-drawer\" by test id: locator.click: Target page, context or browser has been closed\nCall log:\n\u001b[2m  - waiting for getByTestId('tap-actions-drawer')\u001b[22m\n)",
+				"tookMs": 56400,
+				"digest": {
+					"modules/cli/src": "e73794b03d57ad7d980290bea2083999b36c24a97c000c9a66480d7748a0d0de",
+					"modules/core/src": "520b9fbab7877ec84f6ddd9e39d9b5a7c07ea6eef9a35e231e00d73cfc37f459",
+					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
+					"modules/logic/src": "85b47d1e5d6b9100c53eab2930cbd0d10ee63966e22f79ba82b1e96fd0cb517c",
+					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
+					"modules/shu/src": "215faf6a4c6704485b58a479cc8ff887368f803deb9b9a2043364a3e5f3853ec",
+					"modules/shu/tests": "17361bd0ee7a533c08a23bcf2a2166b60ace5704d9aa4963bddbecb358fccceb",
+					"modules/shu/waypoints": "9df2822fb94dad1472c60768e41214e810dd6838fbed5b7f70b25d043e32263e",
+					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
+					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
+					"modules/web-playwright/src": "c4e5affd1588d7ea8a70148f454cecf2f99d25426a25e45d0ec2ab6ecedaac6c",
+					"modules/web-playwright/waypoints": "c861437f97fdd9f9249adba4d866b7c51d9b0014b55686889c2764869f19fc1b",
+					"modules/web-server-hono/src": "55bdb91828fb8323a4b359a01381c9032acc9826d069858b6638516c6903cc0b"
+				}
+			},
+			"features": {
+				"/features/monitor.feature.ts": {
+					"text": "Monitor view collects and displays actuality's events",
+					"status": "failed",
+					"error": "0.1.25.2: click \"tap-actions-drawer\" by test id (Did not click \"tap-actions-drawer\" by test id: locator.click: Target page, context or browser has been closed\nCall log:\n\u001b[2m  - waiting for getByTestId('tap-actions-drawer')\u001b[22m\n)",
+					"tookMs": 56300,
+					"digest": {
+						"source": "236b742b0da3a645a55c1331f965d68c3a56577b"
+					},
+					"steps": 1941,
+					"used": {
+						"Principal": "",
+						"Class": "",
+						"*": ""
+					},
+					"generated": [
+						"*",
+						"Body",
+						"Body:body-1796449451194-1.0.-1.10-default-application-json",
+						"Body:body-1796449451194-1.0.-1.185-default-application-json",
+						"Body:body-1796449451194-1.0.-1.185-result-text-plain",
+						"Body:body-1796449451194-1.0.-1.53-default-application-json",
+						"Body:body-1796449451194-1.0.-1.53-result-text-plain"
+					],
+					"recorded": false
+				}
+			}
+		},
+		"b86b7b851342bc7f": {
+			"filter": "monitor",
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "failed",
+				"error": "0.2.25.9: until didn't variable pane-shu-monitor-column.attribute.collapsed exists within \"30s\" (`until didn't variable pane-shu-monitor-column.attribute.collapsed exists within \"30s\"` is refuted: its statements didn't hold within 30000ms, the last time since `didn't variable pane-shu-monitor-column.attribute.collapsed exists` is refuted: `didn't variable pane-shu-monitor-column.attribute.collapsed exists` is refuted: its parts don't prove it)",
+				"tookMs": 95000
+			},
+			"features": {
+				"/features/monitor-serves.feature.ts": {
+					"text": "The monitor serves shu on a port of its own",
+					"status": "passed",
+					"tookMs": 1400,
+					"digest": {
+						"source": "1185c5e182e47ce5775782a6d2d44d822e1b0971"
+					},
+					"steps": 286,
+					"used": {
+						"Principal": ""
+					},
+					"generated": [],
+					"recorded": false
+				},
+				"/features/monitor.feature.ts": {
+					"text": "Monitor view collects and displays actuality's events",
+					"status": "failed",
+					"error": "0.2.25.9: until didn't variable pane-shu-monitor-column.attribute.collapsed exists within \"30s\" (`until didn't variable pane-shu-monitor-column.attribute.collapsed exists within \"30s\"` is refuted: its statements didn't hold within 30000ms, the last time since `didn't variable pane-shu-monitor-column.attribute.collapsed exists` is refuted: `didn't variable pane-shu-monitor-column.attribute.collapsed exists` is refuted: its parts don't prove it)",
+					"tookMs": 92100,
+					"digest": {
+						"source": "236b742b0da3a645a55c1331f965d68c3a56577b"
+					},
+					"steps": 2268,
+					"used": {
+						"Principal": "",
+						"Class": "",
+						"*": ""
+					},
+					"generated": [
+						"*",
+						"Body",
+						"Body:body-1796447778770-2.0.-1.35-default-application-json",
+						"Body:body-1796447778770-2.0.-1.38-default-application-json",
+						"Body:body-1796447778770-2.0.-1.38-result-text-plain",
+						"Body:body-1796447778770-2.0.-1.87-default-application-json",
+						"Body:body-1796447778770-2.0.-1.87-result-text-plain"
+					],
 					"recorded": false
 				}
 			}

@@ -4,10 +4,10 @@
  *
  * The chain drawn by the site's graph presenter from the affordances its host, the affordances panel, gives it.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuDomainChainView } from "./shu-domain-chain-view.js";
 import * as PageHash from "../controllers/hash-controller.js";
-import { AFFORDANCE_PARAM, SHU_TAG } from "../../domains/elements.js";
+import { AFFORDANCE_PARAM, RPC_METHOD, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { DOMAIN_APPLICABLE_STEPS, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
@@ -19,14 +19,16 @@ import { NODE_KIND, type TGraphNode } from "../domains/graph.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../test/applicable-steps-fixture.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { providedGraphScope } from "../../test/setup.js";
+import { providedGraphScope, stepsShown } from "../../test/setup.js";
+import { declareRegistry } from "../../test/catalog-fixture.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 
 /** The actuality from which a snapshot records its facts. */
 const ACTUALITY_FEATURE = "1790000000000-1";
 const GRAPH = SHU_TEST_IDS.DOMAIN_CHAIN.GRAPH;
 
 const deepLink = (name: string): string | undefined => PageHash.hashParam(name);
-const clearDeepLink = (): void => PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: undefined, [AFFORDANCE_PARAM.WAYPOINT]: undefined });
+const clearDeepLink = (): void => PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: undefined, [AFFORDANCE_PARAM.WAYPOINT]: undefined }, PageHash.HASH_WRITE.replacement);
 
 /** A snapshot of the actuality, empty except what `offered` states. */
 const snapshot = (offered: Partial<TOffered> = {}): TOffered => offeredSteps(ACTUALITY_FEATURE, offered);
@@ -63,10 +65,47 @@ describe("shu-domain-chain-view", () => {
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 	});
 
-	it("shows that it waits for the affordances until its host gives them", async () => {
-		const view = mount();
+	it("shows that it waits for the affordances until the panel that holds it in its slot gives them", async () => {
+		const view = new ShuDomainChainView();
+		view.slot = "domain-chain";
+		document.body.appendChild(view);
 		await view.updateComplete;
 		expect(view.shadowRoot?.innerHTML ?? "").toMatch(/shu-spinner/);
+		expect(view.shadowRoot?.textContent).toContain("Waiting for the applicable steps…");
+	});
+
+	it("opened on its own, reads the applicable steps and draws the chain, or shows why the read was refused with a control that reads again", async () => {
+		handle.teardown();
+		let refusing = true;
+		handle = setupShuTest({
+			dispatch: (method) => {
+				if (method !== RPC_METHOD.APPLICABLE_STEPS) throw new Error(`the chain reads the applicable steps alone, and read ${method}`);
+				if (refusing) throw new Error("the site refuses the read");
+				return mkSnap(1);
+			},
+		});
+		declareRegistry(
+			stepsShown([
+				{
+					method: RPC_METHOD.APPLICABLE_STEPS,
+					stepperName: "LogicStepper",
+					stepName: "applicableSteps",
+					pattern: "applicable steps",
+					contract: { read: true },
+					readsAt: Access.public,
+				},
+			]),
+		);
+		const view = mount();
+		await vi.waitFor(() => {
+			if (view.shadowRoot?.querySelector(SHU_TAG.REFUSAL) === null) throw new Error("the chain doesn't show its refusal yet");
+		});
+		refusing = false;
+		await view.shadowRoot?.querySelector<HTMLElement & { readAgain: () => void }>(SHU_TAG.REFUSAL)?.readAgain();
+		await vi.waitFor(() => {
+			if (view.getAffordances() === null) throw new Error("the chain doesn't hold the affordances yet");
+		});
+		expect(view.getAffordances()?.forward).toHaveLength(1);
 	});
 
 	it("draws the chain in the site's graph presenter, a light-DOM child shown through its slot, with settings of its own", async () => {
@@ -133,9 +172,9 @@ describe("shu-domain-chain-view", () => {
 		view.products = mkSnap(2);
 		await view.updateComplete;
 		const presenter = await mountedPresenter(view, GRAPH);
-		PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: "d1" });
+		PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: "d1" }, PageHash.HASH_WRITE.replacement);
 		expect(presenter.selected).toBe("d1");
-		PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: undefined, [AFFORDANCE_PARAM.WAYPOINT]: "Logged in" });
+		PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: undefined, [AFFORDANCE_PARAM.WAYPOINT]: "Logged in" }, PageHash.HASH_WRITE.replacement);
 		expect(presenter.selected, "a waypoint as its waypoint-prefixed node").toBe("waypoint:Logged in");
 		clearDeepLink();
 		expect(presenter.selected).toBeNull();

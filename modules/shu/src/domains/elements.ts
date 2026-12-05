@@ -68,12 +68,26 @@ export type TTapAction = z.infer<typeof TapActionSchema>;
  *  the two actions a reader takes on it. A label, a title and an accessible name state these words, and keep `frame` and `axiom`
  *  as the names of its parts. */
 export const LOGIC_VIEW = { name: "logic view", explain: "explain", evaluate: "evaluate" } as const;
+/** The title each of shu's views declares as its `ui.summary`, which titles its pane and its row in the views list. */
+export const SHU_VIEW_TITLE = {
+	graph: "Graph view",
+	classBrowser: "Class browser",
+	monitor: "Monitor",
+	document: "Document",
+	clientCache: "Client cache",
+	permissions: "Permissions",
+	domainChain: "Domain chain",
+	views: "Views",
+} as const;
+
 /** The label of a logic view's pane: the surface's name and what it explains. */
 export const logicViewLabel = (subject: string): string => `${LOGIC_VIEW.name}: ${LOGIC_VIEW.explain} ${subject}`;
 
 /** The accessible name of the control that runs a refused call of `step` with the page's key, which names the step, so a reader
  *  with several refused calls tells their controls apart. */
-export const runRefusedLabel = (step: string): string => `Run ${step} with this page's key`;
+export const runRefusedLabel = (step: string): string => `Run ${step} with this key`;
+/** The summary of a refused call's disclosure, which holds the controls that run the call and allow its action for these turns. */
+export const RUN_OR_ALLOW_LABEL = "Run or allow";
 
 /** The title and accessible name of the control that runs a step's form, and of the one that runs it again once it has run. */
 export const RUN_LABEL = "Run";
@@ -101,6 +115,9 @@ export const STEP_INPUT_PLACEHOLDER = "type a step or a statement";
 /** The accessible name of the control that opens the page's authority panel, which shows the key a holder's delegation names. */
 export const PAGE_KEY_CONTROL_LABEL = "Show this page's key";
 
+/** The title and accessible name of the page strip's control that opens the page settings: the theme, the scale and the window size. */
+export const PAGE_SETTINGS_TITLE = "Page settings";
+
 /** The title and accessible name of the control that undoes a tap action a pane holds. */
 export const tapUndoLabel = (action: TTapAction): string => `Undo ${action}`;
 
@@ -114,6 +131,7 @@ export const SHU_TAP_ACTION_ICONS: Readonly<Record<TTapAction, string>> = {
 	copy: "⧉",
 	inspect: "ⓘ",
 };
+
 /** The control on the page strip that opens the drawer of tap actions. */
 export const TAP_ACTIONS_DRAWER_ICON = "🎛️";
 /** The active column's title-bar control for its available actions. */
@@ -293,6 +311,7 @@ export const SHU_ATTR = {
 	/** The WAI-ARIA state of a toggle that is pressed, such as a count that states the reader's own reaction. */
 	ARIA_PRESSED: "aria-pressed",
 	ARIA_EXPANDED: "aria-expanded",
+	ARIA_SORT: "aria-sort",
 	TAB_INDEX: "tabindex",
 	TAP_ACTION: "data-tap-action",
 	TAP_TARGET: "data-tap-target",
@@ -344,6 +363,33 @@ export const SHU_ATTR = {
 	/** The WAI-ARIA state of an element whose content is changing, such as a step's form while its call runs. */
 	ARIA_BUSY: "aria-busy",
 } as const;
+
+/** The state a view holds once a tap action applies to it, which the undo's tooltip and a pane's title state. */
+export const TAP_ACTION_STATE: Readonly<Record<TTapAction, string>> = {
+	close: "closed",
+	minimize: "minimized",
+	maximize: "maximized",
+	settings: "showing its settings",
+	pin: SHU_ATTR.PINNED,
+	position: SHU_ATTR.DOCKED,
+	copy: "copied",
+	inspect: "inspected",
+};
+
+/** The shares of the strip's width the active column takes, where each other column that shares the strip takes one, so the pane a
+ *  reader reads has a reading width while five columns are open. */
+export const ACTIVE_PANE_SHARES = 2;
+
+/** The tap actions whose state a pane holds where it stands in the strip, which its title states. */
+const { minimize, maximize, pin, position } = TapActionSchema.enum;
+export const PANE_STATE_ACTIONS: readonly TTapAction[] = [minimize, maximize, pin, position];
+
+/** The tooltip of the control that undoes `action`: the state the view holds, then the undo. */
+export const tapUndoTitle = (action: TTapAction): string => `${TAP_ACTION_STATE[action]}; ${tapUndoLabel(action)}`;
+
+/** The tooltip of a pane's title: its label, and each state of `held` the pane holds, as "Notes: minimized, pinned". */
+export const paneStateTitle = (label: string, held: readonly TTapAction[]): string =>
+	held.length === 0 ? label : `${label}: ${held.map((action) => TAP_ACTION_STATE[action]).join(", ")}`;
 
 /** The selectors a transcript's chat message matches, by the attributes it reflects. A selector places one of them in
  *  the transcript (`:nth-child(n of match)`), since a message's tag doesn't distinguish a question from a response.

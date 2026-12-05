@@ -326,7 +326,7 @@ describe("the panes a strip publishes", () => {
 		activePane.set("B");
 		strip.removePane(2);
 		expect(activePane.get()).toBe("A");
-		actions.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		for (const type of ["pointerdown", "pointerup"]) actions.dispatchEvent(new PointerEvent(type, { bubbles: true }));
 		expect(activePane.get(), "a press in a pane whose view doesn't take activation leaves it where it was").toBe("A");
 	});
 
@@ -397,5 +397,37 @@ describe("which pane grows into the strip's leftover width", () => {
 		itemAt(panes, 2).setMinimized(false);
 		itemAt(panes, 2).dispatchEvent(new CustomEvent(SHU_EVENT.COLUMN_MINIMIZE, { detail: { minimized: false }, bubbles: true, composed: true }));
 		expect(grower()).toBe("C");
+	});
+});
+
+describe("the active column's reading width", () => {
+	/** A strip of five columns, each of which a share of 150 pixels would leave usable. */
+	const FIVE_SHARES = 750;
+
+	beforeEach(() => {
+		clearStoredFields(SHU_TAG.COLUMN_PANE);
+		activePane.set(null);
+		document.body.innerHTML = "";
+	});
+
+	function fiveColumns(): { strip: ShuColumnStrip; panes: ShuColumnPane[] } {
+		const strip = new ShuColumnStrip();
+		document.body.appendChild(strip);
+		const panes = ["A", "B", "C", "D", "E"].map(makePane);
+		for (const p of panes) strip.addPane(p as ShuColumnPane & HTMLElement);
+		Object.defineProperty(strip, "clientWidth", { value: FIVE_SHARES, configurable: true });
+		return { strip, panes };
+	}
+
+	const collapsed = (panes: ShuColumnPane[]) => panes.filter((p) => p.accordionCollapsed).map((p) => p.getAttribute("label"));
+
+	it("collapses the fewest leftmost columns that give the active column its shares, and keeps every column open without an active one", () => {
+		const { strip, panes } = fiveColumns();
+		activePane.set(null);
+		strip.updateAccordion();
+		expect(collapsed(panes), "five equal shares each clear the usable width").toEqual([]);
+		activePane.set("C");
+		strip.updateAccordion();
+		expect(collapsed(panes), "the active column takes two shares, so two columns before it collapse").toEqual(["A", "B"]);
 	});
 });

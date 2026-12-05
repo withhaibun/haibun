@@ -37,7 +37,7 @@ import { ViewQuerySchema } from "../domains/view-query.js";
 import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
-import { getHash } from "../controllers/hash-controller.js";
+import { getHash, HASH_WRITE } from "../controllers/hash-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import type { TAccessQueryLevel, TRemedyLink, TViewQuery } from "../domains/view-query.js";
 import { DEFAULT_INDEX_LAYOUT, INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
@@ -225,8 +225,10 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	protected override onConnected(): void {
 		viewQuery.hydrate(); // store ← URL hash (fail-fast); defaults when empty
 		if (!this.hasHash()) this.seedFromAttributes(); // alternate input when the URL doesn't carry a query
+		// An arrival at an address, by a link, Back or Forward, reads the query it states. An arrival that changes only the panes
+		// leaves the query's rows as they are.
 		this.autoListen(window, "hashchange", () => {
-			if (viewQuery.wroteHash(getHash())) return; // the component's own writes use replaceState (which doesn't fire an event); this catches back/forward
+			if (viewQuery.holds(getHash())) return;
 			viewQuery.hydrate();
 			void this.executeQuery();
 		});
@@ -274,7 +276,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** Writes `patch` to the query from its first page, and reads it again. A control of the Index settings and the table's sort take
 	 *  this one path, so each layout reads the same query. */
 	#apply(patch: Partial<TViewQuery>): void {
-		viewQuery.set({ offset: 0, ...patch });
+		// U-DECISION: a change of the type, the order, the layout, a sub-search or the access level adds a history entry, so Back
+		// returns to the index as it was.
+		viewQuery.set({ offset: 0, ...patch }, HASH_WRITE.navigation);
 		void this.executeQuery();
 	}
 
@@ -311,7 +315,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 	/** Restores a search the reader recorded: the store takes its query, and the view queries again. */
 	restoreSearch(query: TViewQuery): void {
-		viewQuery.set(query);
+		viewQuery.set(query, HASH_WRITE.navigation);
 		void this.executeQuery();
 	}
 
@@ -362,7 +366,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (sortBy) patch.sort = sortBy;
 		const sortOrder = this.getAttribute("sort-order");
 		if (sortOrder === "asc" || sortOrder === "desc") patch.order = sortOrder;
-		if (Object.keys(patch).length > 0) viewQuery.set(patch);
+		if (Object.keys(patch).length > 0) viewQuery.set(patch, HASH_WRITE.replacement);
 	}
 
 	/** Reads the types the query offers: those the catalog declares, read with actuality's steps (CA4B4). */

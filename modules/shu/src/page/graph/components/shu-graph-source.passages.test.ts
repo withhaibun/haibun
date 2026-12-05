@@ -14,7 +14,7 @@ import { EXTRACTING_STEP, QUOTE, QUOTED_TASK_SPEC, quotedTaskEntity } from "../.
 import { endPage } from "../../adapters/page-held.js";
 import { getPropertyDefinition, relationOfPredicate } from "../../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
-import { SHU_TAG } from "../../../domains/elements.js";
+import { RPC_METHOD, SHU_TAG } from "../../../domains/elements.js";
 import { graphSourceLineTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import "./shu-graph-source.js";
 
@@ -162,6 +162,18 @@ describe("shu-graph-source passages", () => {
 		});
 		expect(JSON.parse(ref.getAttribute("linkTarget") ?? "{}")).toEqual(frame.assertedBy);
 		expect(ref.getAttribute("text")).toBe(`${long.slice(0, LITERAL_SHOWN_MAX)}…`);
+		pane.remove();
+	});
+
+	it("states that an empty pane doesn't hold axioms and links the step that reads a view's axioms into it", async () => {
+		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement;
+		const step = await vi.waitFor(() => {
+			const found = pane.shadowRoot?.querySelector<HTMLElement>("shu-ref[kind='step']");
+			if (found === null || found === undefined) throw new Error("the empty pane doesn't link a step yet");
+			return found;
+		});
+		expect(JSON.parse(step.getAttribute("linkTarget") ?? "{}")).toEqual({ method: RPC_METHOD.SHOW_AXIOMS });
+		expect(pane.shadowRoot?.textContent).toContain("doesn't hold axioms yet");
 		pane.remove();
 	});
 });

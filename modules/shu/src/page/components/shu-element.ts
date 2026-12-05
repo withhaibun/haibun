@@ -50,6 +50,7 @@ import {
 	TapActionSchema,
 	logicViewLabel,
 	tapUndoLabel,
+	tapUndoTitle,
 	type TTapAction,
 } from "../../domains/elements.js";
 import { tapUndoTestId } from "../../domains/test-ids.js";
@@ -631,7 +632,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		if (actions.length === 0) return nothing;
 		return html`<span class="tap-undo-group">${actions.map(
 			(action) => html`<button class="pane-icon tap-undo" type="button" ${controlState(ARIA_PARTS.pressed, true)} data-tap-undo=${action} data-testid=${tapUndoTestId(action)}
-				title=${tapUndoLabel(action)} aria-label=${tapUndoLabel(action)} @click=${(e: Event) => {
+				title=${tapUndoTitle(action)} aria-label=${tapUndoLabel(action)} @click=${(e: Event) => {
 					e.stopPropagation();
 					this.applyTapAction(action);
 				}}>${SHU_TAP_ACTION_ICONS[action]}</button>`,

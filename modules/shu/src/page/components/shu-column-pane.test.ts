@@ -209,6 +209,20 @@ describe("shu-column-pane tap actions", () => {
 		await nextFrame(pane);
 	});
 
+	it("states a pinned or minimized pane through its title's tooltip and expanded state, and the undo's tooltip", async () => {
+		pane.setAttribute("label", "Reading");
+		pane.setActive(true);
+		await tap("pin");
+		const title = () => pane.renderRoot.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.LABEL}"]`);
+		expect([title()?.title, title()?.getAttribute(SHU_ATTR.ARIA_EXPANDED)]).toEqual(["Reading: pinned", "true"]);
+		expect(pane.renderRoot.querySelector<HTMLButtonElement>("button[data-tap-undo='pin']")?.title).toBe("pinned; Undo pin");
+		await tap("minimize");
+		expect([title()?.title, title()?.getAttribute(SHU_ATTR.ARIA_EXPANDED)]).toEqual(["Reading: minimized, pinned", "false"]);
+		await tap("minimize");
+		await tap("pin");
+		expect(title()?.title, "a pane in its ordinary state is titled by its label").toBe("Reading");
+	});
+
 	it("minimize toggles collapsed + data-minimized host attributes", async () => {
 		expect(pane.hasAttribute("collapsed")).toBe(false);
 		await tap("minimize");
@@ -847,9 +861,39 @@ describe("a docked pane", () => {
 		acting.appendChild(document.createElement("acting-pane-view"));
 		document.body.appendChild(acting);
 		acting.addEventListener(SHU_EVENT.COLUMN_ACTIVATE, (e) => asked.push(e));
-		acting.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-		pane.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		for (const type of ["pointerdown", "pointerup"]) acting.dispatchEvent(new PointerEvent(type, { bubbles: true }));
 		expect(asked).toHaveLength(0);
+	});
+
+	it("requests to be the active pane at the release of a press that began in it, so the columns don't move under the press", () => {
+		const asked: Event[] = [];
+		const other = makePane("Other");
+		document.body.appendChild(other);
+		other.addEventListener(SHU_EVENT.COLUMN_ACTIVATE, (e) => asked.push(e));
+		other.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+		expect(asked, "a release without a press in the pane").toHaveLength(0);
+		other.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		other.dispatchEvent(new FocusEvent("focus"));
+		expect(asked, "the press alone, and the focus it gives").toHaveLength(0);
+		other.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+		expect(asked).toHaveLength(1);
+		other.setActive(false);
+		other.dispatchEvent(new FocusEvent("focus"));
+		expect(asked, "a focus the keyboard moves").toHaveLength(2);
+	});
+
+	it("activates at a keyboard focus after a press that ended outside it or that the browser cancelled", () => {
+		const asked: Event[] = [];
+		const pane = makePane("Left");
+		document.body.appendChild(pane);
+		pane.addEventListener(SHU_EVENT.COLUMN_ACTIVATE, (e) => asked.push(e));
+		for (const end of ["pointerup", "pointercancel"]) {
+			pane.setActive(false);
+			pane.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+			document.body.dispatchEvent(new PointerEvent(end, { bubbles: true }));
+			pane.dispatchEvent(new FocusEvent("focus"));
+		}
+		expect(asked, "each focus after a press ended elsewhere").toHaveLength(2);
 	});
 
 	it("opens where it was pinned when it is docked before it attaches, as the page's pane is at a reload", async () => {

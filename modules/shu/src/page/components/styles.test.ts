@@ -30,6 +30,22 @@ describe("shared icon controls", () => {
 	});
 });
 
+describe("the theme palettes", () => {
+	/** Each palette's value of `token`, in the order the tokens state the palettes: light, then dark. */
+	const HEX = "#[0-9a-f]{6}";
+	const valuesOf = (token: string, value: string): string[] => [...SHU_TOKENS.matchAll(new RegExp(`${token}: (${value});`, "g"))].map((match) => itemAt(match, 1));
+	/** The colour a colour-inverting filter paints `hex` as. */
+	const inverted = (hex: string): string => `#${(0xffffff - Number.parseInt(hex.slice(1), 16)).toString(16).padStart(6, "0")}`;
+
+	test("give an inverted document the surface whose inversion is the theme's own, so a dark theme shows it on its background", () => {
+		const surfaces = valuesOf("--shu-inverted-document-bg", HEX);
+		const backgrounds = valuesOf("--shu-bg", HEX);
+		const inverts = valuesOf("--shu-invert", "[01]");
+		expect(surfaces.length, "each palette states the surface").toBe(backgrounds.length);
+		expect(surfaces.map((surface, at) => (itemAt(inverts, at) === "1" ? inverted(surface) : surface))).toEqual(backgrounds);
+	});
+});
+
 describe("the base sheet", () => {
 	test("keeps the browser's control presentation while sharing typography and minimum targets (CA4D14)", () => {
 		expect(SHU_BASE).not.toMatch(/appearance/);

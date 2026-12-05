@@ -15,8 +15,8 @@ function scopeAt(hash: string): TPanesScope {
 	};
 	return {
 		machine: { state: { get: moved }, dispatch: moved },
-		held: { strip: undefined, hooks: undefined, lastWritten: WRITTEN, reconciling: false, requested: false },
-		address: { get: () => hash, push: moved },
+		held: { strip: undefined, hooks: undefined, lastWritten: WRITTEN, reconciling: false, navigated: false, requested: false },
+		address: { get: () => hash, write: moved },
 		active: { get: moved, set: moved },
 		minimizedBefore: () => false,
 		kinds: {},

@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+/**
+ * The ask's compact surface: a refused call is one line up front with Run and Allow behind its disclosure, the turns' authority is
+ * in the question settings, a question's files are one line behind an attach icon, and choosing the ask mode focuses the draft.
+ */
+import "fake-indexeddb/auto";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { A_CATALOG, CHAT_STEP, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
+import { openReportingPage, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
+import "../../components/shu-combobox.js";
+import { ShuAsk } from "./shu-ask.js";
+import { RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_ATTR } from "../../../domains/elements.js";
+import { CLOSED_CONVERSATION, conversationState } from "../controllers/conversation-controller.js";
+import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { STATUS } from "@haibun/core/lib/domains/protocol.js";
+import type { TAskedTurn } from "../domains/conversation.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { pageDrawer } from "../../controllers/page-cell-controller.js";
+import { PAGE_DRAWER } from "../../domains/settings.js";
+
+/** The action the turn lacked, which the page holds, and the step that required it. */
+const LACKED = ActionSchema.parse("Graph:write");
+const STEP = StepMethodSchema.parse("GraphStepper-createTyped");
+/** The action the turn was delegated. */
+const HELD = ActionSchema.parse("Read:private");
+
+/** A turn that ended, was delegated `HELD`, and was refused a call of `STEP` for lacking `LACKED`. */
+const ENDED_TURN: TAskedTurn = {
+	prompt: "write it",
+	response: "refused",
+	context: [],
+	askId: "ask-1",
+	bundle: [],
+	generatedAtTime: "2026-12-01T00:00:00.000Z",
+	status: STATUS.completed,
+	calls: [],
+	progress: "",
+	session: "ask-1",
+	stoppedBy: "",
+	delegated: [HELD],
+	refused: [{ step: STEP, action: LACKED, args: { label: "Note" } }],
+};
+
+let t: TShuTestHandle;
+let drawer: ReturnType<typeof captureViewDrawer>;
+beforeEach(async () => {
+	drawer = captureViewDrawer();
+	t = setupShuTest({ dispatch: chatDispatch((step) => (step === CHAT_STEP.sessions ? { sessions: [], ...counted(0) } : step === CHAT_STEP.catalog ? A_CATALOG : {})) });
+	await openReportingPage(undefined, [LACKED]);
+	conversationState.set(CLOSED_CONVERSATION);
+});
+afterEach(() => {
+	conversationState.set(CLOSED_CONVERSATION);
+	drawer.dispose();
+	t.teardown();
+});
+
+async function anAsk(settings: boolean): Promise<ShuAsk> {
+	document.body.innerHTML = "";
+	const el = new ShuAsk();
+	if (settings) el.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
+	document.body.appendChild(el);
+	await el.updateComplete;
+	// The pane reads the steps, its catalog and its sessions as it opens, and draws as each read ends.
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	await el.updateComplete;
+	return el;
+}
+
+const within = <E extends Element>(root: ParentNode | null | undefined, selector: string): E => {
+	const found = root?.querySelector<E>(selector);
+	if (!found) throw new Error(`${selector} isn't rendered`);
+	return found;
+};
+
+describe("a refused call", () => {
+	it("is one line naming its step and the action it lacked, with Run, Allow and this key behind its disclosure", async () => {
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: ENDED_TURN });
+		const el = await anAsk(false);
+		const line = within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
+		expect(line.querySelector(`shu-ref[kind="step"]`)?.textContent).toBe(STEP);
+		expect(line.querySelector(`shu-ref[kind="action"]`)?.textContent).toBe(LACKED);
+		const behind = within<HTMLDetailsElement>(line, "details");
+		expect(behind.open, "Run and Allow are behind the disclosure").toBe(false);
+		expect(within(behind, "summary").textContent?.trim()).toBe(RUN_OR_ALLOW_LABEL);
+		expect(within(behind, '[data-testid="turn-run"]').getAttribute("aria-label")).toBe(runRefusedLabel(STEP));
+		expect(within(behind, '[data-testid="turn-allow"]').textContent).toBe(`Allow ${LACKED} for these turns`);
+		expect(el.shadowRoot?.textContent, "the page's key is named as this key").not.toContain("this page's");
+		pageDrawer.set(null);
+		[...behind.querySelectorAll("button")].find((button) => button.textContent === "this key")?.click();
+		expect(pageDrawer.get(), "this key opens the page's authority").toBe(PAGE_DRAWER.ACCESS);
+	});
+});
+
+describe("the turns' authority", () => {
+	it("is in the question settings under Authority rather than up front", async () => {
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [] } });
+		const el = await anAsk(true);
+		expect(el.shadowRoot?.querySelector(".turn-authority"), "the turn wasn't refused a call, so the authority isn't up front").toBeNull();
+		const authority = within(drawer.root, 'shu-field[label="Authority"]');
+		expect(within(authority, '[data-testid="turn-held"]').textContent).toContain(HELD);
+	});
+});
+
+describe("a question's files", () => {
+	it("are added through an attach icon after the draft, which opens the hidden file input", async () => {
+		const el = await anAsk(false);
+		const icon = within<HTMLButtonElement>(el.shadowRoot, '[data-testid="ask-attach"]');
+		expect(icon.title).toBe("Add files to the question");
+		expect(icon.previousElementSibling?.classList.contains("chat-input"), "the icon follows the draft").toBe(true);
+		const input = within<HTMLInputElement>(el.shadowRoot, 'input[type="file"]');
+		expect(input.hidden).toBe(true);
+		let opened = false;
+		input.addEventListener("click", () => (opened = true));
+		icon.click();
+		expect(opened).toBe(true);
+	});
+});
+
+describe("the draft", () => {
+	it("takes the focus as the ask's input line does", async () => {
+		const el = await anAsk(false);
+		el.focus();
+		await el.updateComplete;
+		expect(el.shadowRoot?.activeElement?.classList.contains("chat-input")).toBe(true);
+	});
+});

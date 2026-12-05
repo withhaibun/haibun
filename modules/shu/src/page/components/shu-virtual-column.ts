@@ -17,7 +17,7 @@
  */
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { html, css, type TemplateResult, type CSSResultGroup } from "lit";
+import { html, css, nothing, type TemplateResult, type CSSResultGroup } from "lit";
 import { property } from "lit/decorators.js";
 import { ref, createRef } from "lit/directives/ref.js";
 import "@lit-labs/virtualizer";
@@ -35,6 +35,8 @@ import { ScrollFollowController } from "../controllers/scroll-follow-controller.
 import { recordViewBlip } from "../controllers/blip-controller.js";
 import { FOLLOW_EDGE_SLACK_PX } from "../domains/scroll-follow.js";
 import { indexAfterKey } from "../derivations/item-steps.js";
+import { decorative, tablePart } from "./accessible-attributes.js";
+import type { TABLE_ROLE } from "../../domains/aria.js";
 
 /** Paint one row: the absolute `index` and its data (`undefined` when the source has not fetched it yet, return a
  *  skeleton). */
@@ -87,6 +89,12 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	/** The row at the shared time cursor, or -1 where the cursor isn't on a row. Passed straight to the rail, which draws it: this column
 	 *  reads rows, not time, so it carries the index its host computed rather than computing one. */
 	@property({ attribute: false }) accessor cursor = -1;
+
+	/** The role the rows' container takes where the host states its rows as part of a structure, as a table's rows are its rowgroup. */
+	// U-DECISION: rows a host states as a table's rowgroup take that role on the scroller, which keeps its focus, and the rail is
+	// hidden from assistive technology there: a table holds rows alone, and each row's aria-rowindex against the table's
+	// aria-rowcount states the position the rail draws.
+	@property({ attribute: false }) accessor rowsRole: typeof TABLE_ROLE.rowgroup | undefined = undefined;
 
 	/** Light DOM: the virtualized rows must be styled by the host column, and lit-virtualizer itself renders in light DOM. */
 	createRenderRoot(): HTMLElement {
@@ -477,7 +485,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const total = this.#rowCount();
 		const drawn = this.#rail(total);
-		const rail = html`<shu-scrollbar .total=${drawn.total} .window=${drawn.window} .viewportFraction=${this.#viewportFraction} .markers=${drawn.markers} .cursor=${this.cursor}></shu-scrollbar>`;
+		const rail = html`<shu-scrollbar ${this.rowsRole === undefined ? nothing : decorative()} .total=${drawn.total} .window=${drawn.window} .viewportFraction=${this.#viewportFraction} .markers=${drawn.markers} .cursor=${this.cursor}></shu-scrollbar>`;
 		// Serving as a column's spine: the strip has room for the rail alone. The rows are not rendered, and
 		// the rail caches the same window over the same source, so collapsing does not move the reader.
 		if (this.spine) return html`<div class="spine-rail">${rail}</div>`;
@@ -487,7 +495,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		if (typeof ResizeObserver === "undefined") {
 			// The fallback renders every row, so it requests from the source for every row (a paged source would otherwise paint skeletons).
 			if (this.source && total > 0) void this.source.ensureRange(0, total);
-			return html`<div class="virtual-fallback">${Array.from({ length: total }, (_, i) => this.renderRow(i, this.source?.rowAt(i)))}</div>
+			return html`<div class="virtual-fallback" ${this.rowsRole === undefined ? nothing : tablePart(this.rowsRole)}>${Array.from({ length: total }, (_, i) => this.renderRow(i, this.source?.rowAt(i)))}</div>
 				${rail}`;
 		}
 		// The scroller takes the keyboard's focus, so a reader without a pointer scrolls the column with the arrow keys.
@@ -496,6 +504,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 				${ref(this.#virt)}
 				scroller
 				tabindex="0"
+				${this.rowsRole === undefined ? nothing : tablePart(this.rowsRole)}
 				.layout=${this.#layout}
 				.items=${this.#itemsFor(total)}
 				.keyFunction=${(_: unknown, i: number) => i}

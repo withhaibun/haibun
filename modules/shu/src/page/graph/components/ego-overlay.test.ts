@@ -127,7 +127,7 @@ function overlayOf(neighbours: Array<FGNode & XYZ>) {
 		parent: () => makePart(),
 		camera: () => CAMERA,
 		worldPerPxAt: () => 0.1,
-		colors: () => ({ text: "#000", accent: "#00f", highlight: "#fc0", border: "#fff" }),
+		colors: () => ({ text: "#000", accent: "#00f", highlight: "#fc0", badge: { surface: "#fff", text: "#000" } }),
 		markFor: (n) => ({ color: "#eee", type: n.type, kind: "chip", id: n.id, label: n.name, role: { kind: "free" } }),
 		chipLabelOf: (n) => n.name,
 		markDirty: vi.fn(),

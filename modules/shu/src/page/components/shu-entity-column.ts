@@ -49,6 +49,7 @@ import {
 	fromActorEdgeLabels,
 	toActorEdgeLabels,
 	declaresEdge,
+	threadEdgesOfType,
 } from "../controllers/catalog-controller.js";
 import { formatInstant, isDateValue, readerZone } from "../derivations/time-format.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
@@ -121,6 +122,9 @@ const copyTextOf = (value: unknown): string => {
 	return referenceOf(value)?.text ?? (value === null || value === undefined ? "" : String(value));
 };
 
+/** The key of the details' disclosure of the vocabulary of the record's fields, which its open state persists under. */
+const VOCABULARY_KEY = "record-vocabulary";
+
 /** What a record's header names the time it was published. */
 const PUBLISHED_LABEL = "Date";
 
@@ -191,13 +195,15 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.field-json { margin: 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
 		.literal-body { margin: var(--shu-space-2) 0 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
 		.field-name { white-space: nowrap; color: var(--shu-fg-faded); width: calc(5 * var(--shu-space-6)); font-size: var(--shu-font-sm); }
-		.vocab { font-size: var(--shu-font-xs); margin-left: var(--shu-space-1); padding: 0 var(--shu-space-1); border-radius: var(--shu-radius); vertical-align: super; }
+		.vocab { font-size: var(--shu-font-xs); padding: 0 var(--shu-space-1); border-radius: var(--shu-radius); }
 		.vocab-standard { color: var(--shu-accent); background: var(--shu-accent-soft); }
 		.vocab-haibun { color: var(--shu-fg-faded); }
 		.body-container { display: flex; flex-direction: column; flex: 1; min-height: var(--shu-body-min-h); }
 		.body-iframe { flex: 1; width: 100%; min-height: 0; border: none; background: var(--shu-document-bg); }
 		.body-refs { padding: var(--shu-space-2) 0; font-size: var(--shu-font-sm); }
-		.body-iframe.invertible { filter: invert(var(--shu-invert)) hue-rotate(calc(var(--shu-invert) * 180deg)); }
+		/* U-DECISION: an inverted body takes the surface whose inversion is the theme's own, so a dark theme shows it on --shu-bg rather
+		   than on the black that an inverted white surface becomes. An original HTML document keeps its white surface. */
+		.body-iframe.invertible { background: var(--shu-inverted-document-bg); filter: invert(var(--shu-invert)) hue-rotate(calc(var(--shu-invert) * 180deg)); }
 		`,
 	];
 	static persistFields = ["showAnnotations", "showControls", "openDisclosures"] as const;
@@ -470,10 +476,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const header = this.renderHeader(persistedAs, fields);
 		const headed = new Set(header.fields);
 
+		let identity: TemplateResult;
 		let reading: TemplateResult;
 		let stated: TemplateResult;
 		if (isStub) {
-			reading = html`<div class="entity-header" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_STUB}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span></div>`;
+			identity = html`<div class="entity-header" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_STUB}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span></div>`;
+			reading = html``;
 			stated = html`${this.renderRoles()}${this.renderClaims()}`;
 		} else {
 			const summaryFields = getSummaryFields(persistedAs);
@@ -487,7 +495,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 						[v].flat().map((item) => this.fieldValueTpl(item, k)),
 						LIST_SEPARATOR,
 					);
-					return html`<tr><td class="field-name">${this.predicateLink(k)}${this.vocabBadge(k)}</td><td data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${value}${this.fieldEvidence(k, v)}${this.fieldStatus(k, v)}</td></tr>`;
+					return html`<tr><td class="field-name">${this.predicateLink(k)}</td><td data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${value}${this.fieldEvidence(k, v)}${this.fieldStatus(k, v)}</td></tr>`;
 				});
 			const fieldsTpl = detailRows.length === 0 ? nothing : html`<table class="detail-table fields-table" data-testid="entity-fields">${detailRows}</table>`;
 			const summarySpans = Array.from(summaryFields).flatMap((k) => {
@@ -498,26 +506,31 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 					LIST_SEPARATOR,
 				);
 				return [
-					html`<span class="summary-field" data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${this.predicateLink(k)}${this.vocabBadge(k)} ${value}${this.fieldEvidence(k, v)}${this.fieldStatus(k, v)}</span>`,
+					html`<span class="summary-field" data-testid=${`${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-${k}`} data-copy=${k}>${this.predicateLink(k)} ${value}${this.fieldEvidence(k, v)}${this.fieldStatus(k, v)}</span>`,
 				];
 			});
 			const summaryTpl = summarySpans.length > 0 ? html`<div class="entity-summary" data-testid="entity-summary">${listed(summarySpans, " ")}</div>` : nothing;
 			const fieldsStated = html`${summaryTpl}${this.renderRoles()}${fieldsTpl}${this.renderClaims()}`;
-			reading = html`${header.template}${readsAsBody ? nothing : fieldsStated}${this.renderTargetCounts()}${this.renderItemsTable()}${bodyLiterals}`;
+			identity = header.template;
+			reading = html`${readsAsBody ? nothing : fieldsStated}${this.renderTargetCounts()}${this.renderItemsTable()}${bodyLiterals}`;
 			stated = readsAsBody ? fieldsStated : html``;
 		}
 
-		// What the record states beyond its reading, which the pane shows while it shows its details, below the pane's own,
-		// which link the record's type. A Class or Property record states its frame first.
+		// What the record states beyond its reading, which the pane shows while it shows its details. A Class or Property record states
+		// its frame first, and the record's vocabulary and its whole representation close them.
 		const details = this.detailsShown
-			? html`<section class="record-details" aria-label="Record details" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.RECORD_DETAILS}>${frameTpl(this.#frame)}${stated}${this.renderLinks(false)}${governance}${this.recordDisclosure(RECORD_JSON, RECORD_JSON, "Data", jsonTpl(this.vertex))}</section>`
+			? html`<section class="record-details" aria-label="Record details" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.RECORD_DETAILS}>${frameTpl(this.#frame)}${stated}${this.renderLinks(false)}${governance}${this.renderVocabulary()}${this.recordDisclosure(RECORD_JSON, RECORD_JSON, "Data", jsonTpl(this.vertex))}</section>`
 			: nothing;
 		const recordStepsBar =
 			persistedAs && individualId && persistedAs !== PRODUCTS_LABEL
 				? html`<shu-record-steps label=${persistedAs} record-id=${individualId} .links=${this.vertex?._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#onStepSuccess}></shu-record-steps>`
 				: nothing;
 
-		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_DETAILS}>${this.renderFromStore()}${details}${reading}${recordStepsBar}${this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`}${this.renderBodyArea(contentIframe)}${this.renderLinks(true)}</div>`;
+		// U-DECISION: a record reads in one order whether or not its details show: its identity, its primary actions, why it failed
+		// where it states that, its reading (its body, or its fields where it doesn't hold one), what links it, and then its details,
+		// so opening the details doesn't move the body below the metadata.
+		const refused = this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`;
+		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_DETAILS}>${this.renderFromStore()}${identity}${recordStepsBar}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderLinks(true)}${details}</div>`;
 	}
 
 	/** The record's header, as a message's: its name as its title, then who it is from and to, and when it was published, each
@@ -720,7 +733,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		}
 		const groups = Array.from(grouped.entries()).map(
 			([type, items]) =>
-				html`<div class="ref-group"><span class="ref-type">${type}</span>${foldedTargets(
+				html`<div class="ref-group"><span class="ref-type">${declared ? type : this.#rolePhrase(type)}</span>${foldedTargets(
 					items.map((i) => this.renderEdgeTarget(i.target, i.edgeType)),
 					(content, count) =>
 						this.recordDisclosure(JSON.stringify([SHU_TEST_IDS.COLUMN_BROWSER.REF_MORE, type]), SHU_TEST_IDS.COLUMN_BROWSER.REF_MORE, "More references", content, count),
@@ -734,7 +747,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			this.incomingCount.total > 0
 				? html`<a class="section-label links-here-link" href=${incoming}>What links here <span class="ref-count">(${statedTotal(this.incomingCount)})</span></a>`
 				: nothing;
-		const hasReplies = this.edges.some((e) => isReplyEdge(e.type)) || this.incomingCount.total > 0;
+		// U-DECISION: what links here counts every record that points at this one, and the replies link opens its thread, which a type
+		// holds where it declares the edges that thread its records. A record of a type that doesn't thread links its incoming records
+		// alone, so a reader doesn't read an incoming link as a reply.
+		const threads = threadEdgesOfType(persistedAs).length > 0;
+		const hasReplies = threads && (this.edges.some((e) => isReplyEdge(e.type)) || this.incomingCount.total > 0);
 		const replies = hasReplies ? html`<a class="section-label thread-link" href=${paneHref({ paneType: "thread", persistedAs, subject })}>View replies</a>` : nothing;
 		const links = linksHere === nothing && replies === nothing ? nothing : html`<nav class="ref-links">${linksHere}${replies}</nav>`;
 
@@ -875,10 +892,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  (their rel indicates this section), so without this they don't render. */
 	private renderGovernance(persistedAs: string): TemplateResult | typeof nothing {
 		if (!this.vertex) return nothing;
-		const rows = Object.entries(governanceFields(this.vertex, persistedAs)).map(
-			([k, v]) => html`<div class="field-row"><span class="field-name">${k}</span><span class="field-value">${this.fieldValueTpl(v, k)}</span></div>`,
-		);
-		return rows.length === 0 ? nothing : html`<div class="governance" data-testid="entity-governance">${rows}</div>`;
+		// U-DECISION: a governance field reads as a row of the field table, its name in one cell and its value in the next, so a name and
+		// its value don't run together, as "accessLevelprivate" did.
+		const rows = Object.entries(governanceFields(this.vertex, persistedAs)).map(([k, v]) => html`<tr><td class="field-name">${k}</td><td>${this.fieldValueTpl(v, k)}</td></tr>`);
+		return rows.length === 0 ? nothing : html`<table class="detail-table fields-table" data-testid="entity-governance">${rows}</table>`;
 	}
 
 	/**
@@ -933,13 +950,23 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return typeof iri === "string" ? iri : undefined;
 	}
 
-	/** A provenance mark on a field name, from the served @context's genuine IRI for the field: haibun's own reads faint,
-	 *  a standard/consumer vocabulary shows its prefix (prov/schema/…). Empty when the context omits the field. */
-	private vocabBadge(propertyName: string): TemplateResult | typeof nothing {
-		const iri = this.fieldIri(propertyName);
-		if (!iri) return nothing;
-		const v = propertyVocabulary(iri);
-		return html`<sup class="vocab vocab-${v.source}" data-testid=${`vocab-${propertyName}`} title=${v.source === "haibun" ? "haibun vocabulary" : `${v.prefix} vocabulary`}>${v.prefix}</sup>`;
+	/** The vocabulary of each field the served @context names, as the record's details state it: the field, the prefix of the
+	 *  vocabulary its genuine IRI is in, where haibun's own reads faint and a standard or consumer vocabulary shows its prefix
+	 *  (prov, schema, …), and the IRI. Empty where the context doesn't name a field. */
+	// U-DECISION: the vocabulary marks leave the field labels and read in the details, one disclosure holding the term of each field,
+	// so a field's label reads as its name alone and the provenance of each term is one activation away.
+	private renderVocabulary(): TemplateResult | typeof nothing {
+		const scoped = this.scopedContext();
+		const terms = (scoped === undefined ? [] : Object.keys(scoped)).flatMap((field) => {
+			const iri = this.fieldIri(field);
+			return iri === undefined ? [] : [{ field, iri, vocabulary: propertyVocabulary(iri) }];
+		});
+		if (terms.length === 0) return nothing;
+		const rows = terms.map(
+			({ field, iri, vocabulary }) =>
+				html`<tr><td class="field-name">${field}</td><td><span class="vocab vocab-${vocabulary.source}" data-testid=${`vocab-${field}`}>${vocabulary.prefix}</span> ${iri}</td></tr>`,
+		);
+		return this.recordDisclosure(VOCABULARY_KEY, VOCABULARY_KEY, "Vocabulary", html`<table class="detail-table fields-table">${rows}</table>`, terms.length);
 	}
 
 	/** The status of a field beside its value: the verdict of the claim the reasoner made of it, described by the claim's sentence,

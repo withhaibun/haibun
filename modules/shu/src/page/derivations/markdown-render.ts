@@ -12,6 +12,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { renderRef, textOf, type TRef, type TRefContext } from "./markdown.js";
 import { parsedHtml, type TSafeHtml } from "./safe-html.js";
 import { sanitizedHtml } from "./sanitized-html.js";
+import { FONT_STACK } from "../../domains/typography.js";
 
 /** A typed link renders its link text. A typed link without link text (`[:cites](…)`) renders the relation's declared
  *  display name and icon. */
@@ -159,7 +160,7 @@ export function proseText(text: string, refs: TRefContext): string {
 	return textOf(parsedHtml(renderRefProse(text, refs)).content);
 }
 
-const preBlock = (text: string): string => `<pre style="font-family:monospace;white-space:pre-wrap;margin:0;">${esc(text)}</pre>`;
+const preBlock = (text: string): string => `<pre style="font-family:${FONT_STACK.identifier};white-space:pre-wrap;margin:0;">${esc(text)}</pre>`;
 
 /** Returns a body's HTML by its media type: markdown with its references live, HTML as it reads, JSON indented, and any
  *  other text preformatted. Each surface that shows a `content` value renders it here. Callers sanitize with

@@ -9,6 +9,7 @@
 import { newPage } from "../../test/setup.js";
 import { describe, expect, it, beforeEach } from "vitest";
 import { viewQuery, appAccessLevel } from "./view-query-controller.js";
+import { HASH_WRITE } from "./hash-controller.js";
 import { ViewQuerySchema, type TViewQuery } from "../domains/view-query.js";
 import { parseViewQuery, serializeViewQuery } from "../derivations/view-query.js";
 import { canonicalizeArrival } from "../derivations/address.js";
@@ -95,11 +96,11 @@ describe("viewQuery store", () => {
 
 	it("set() validates, applies, and round-trips through the live hash", () => {
 		viewQuery.hydrate("");
-		viewQuery.set({ label: "Email", q: "widgets" });
+		viewQuery.set({ label: "Email", q: "widgets" }, HASH_WRITE.replacement);
 		expect(viewQuery.current.label).toBe("Email");
 		expect(viewQuery.current.q).toBe("widgets");
 		// What set() wrote must hydrate back to the same query.
 		expect(parseViewQuery(serializeViewQuery(viewQuery.current))).toEqual(viewQuery.current);
-		expect(() => viewQuery.set({ offset: -1 })).toThrow();
+		expect(() => viewQuery.set({ offset: -1 }, HASH_WRITE.replacement)).toThrow();
 	});
 });

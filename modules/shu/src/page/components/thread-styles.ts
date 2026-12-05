@@ -13,7 +13,7 @@ export const threadStyles = css`
 		font-size: var(--shu-font-sm); background: var(--shu-bg); }
 	.toolbar button.active { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 	.toolbar .count { margin-left: auto; color: var(--shu-fg-muted); }
-	.thread-list { flex: 1; overflow: auto; padding: var(--shu-space-2); }
+	.thread-list { flex: 1; min-height: 0; padding: var(--shu-space-2); }
 	.thread-card { padding: var(--shu-space-3) var(--shu-space-4); margin: var(--shu-space-1) 0; border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border); }
 	.thread-card .type-badge { display: inline-block; font-size: var(--shu-font-sm); color: var(--shu-fg); background: var(--shu-bg-soft); border: var(--shu-border-w) solid var(--shu-border);
 		border-radius: var(--shu-radius); padding: 0 var(--shu-space-2); margin-bottom: var(--shu-space-1); }

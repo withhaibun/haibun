@@ -8,6 +8,7 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { typeNotHeld } from "@haibun/shu/page/controllers/view-query-controller.js";
 import { holdsText, registerTestIds } from "@haibun/shu/test/step-ui.js";
+import { captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
 
 const wp = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
@@ -41,5 +42,9 @@ export const features: TKirejiExport = {
 		setAs({ what: HELD_STEPS, domain: "page-test-id", value: `"${HELD_STEPS}"` }),
 		click({ target: HELD_STEPS }),
 		`matches BrowserPage:0.uri with "*label=${SEQ_PATH_LABEL}*"`,
+
+		scenario({ scenario: "The query of the step records is captured in each theme and viewport" }),
+		"The query of the step records is captured in the light theme and the dark theme, each as a wide window, a narrow window and a phone show it, under the capture directory of the feature.",
+		captures.inEachTheme(),
 	],
 };

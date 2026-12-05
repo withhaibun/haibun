@@ -162,6 +162,8 @@ export type TMountedPage = {
 	scene<T, A = undefined>(fn: (scene: TSceneApi, arg: A) => T, arg?: A): Promise<T>;
 	/** Where a node draws once the scene has rested and two frames draw it at the same pixel. */
 	projection(id: string): Promise<TPixel>;
+	/** Where each named node draws once the scene has rested and two frames draw each at the same pixel. */
+	projections(ids: readonly string[]): Promise<Record<string, TPixel>>;
 	/** The zoom at a node: how many pixels one world unit at the node spans on screen. A pan doesn't change it; a zoom does. */
 	zoomAt(id: string): Promise<number>;
 	/** Drag the pointer from `from` by `dx` pixels across, as a reader pans. */
@@ -328,6 +330,7 @@ export async function mountPolymorphicPage({ external = false, box = BOX }: { ex
 			return page.evaluate(`(${String(fn)})((${String(sceneIn)})(${JSON.stringify(IN_PAGE.view)}), ${JSON.stringify(arg ?? null)})`) as Promise<T>;
 		},
 		projection,
+		projections: steady,
 		async zoomAt(id) {
 			const at = await projection(id);
 			const zoom = await page.evaluate(

@@ -3,16 +3,24 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { declaredViews } from "./declared-views.js";
 
 describe("the views the domains declare", () => {
-	it("lists each domain that names a component, by its type where it is persisted, and leaves out the picker that lists them", () => {
+	it("lists each domain that names a component, by its declared title, else by its type where it is persisted, and leaves out the picker that lists them", () => {
 		const domains = {
-			"graph-axioms": { description: "the axioms of a graph view", ui: { component: SHU_TAG.GRAPH_SOURCE } },
+			"graph-axioms": { description: "the axioms of a graph view", ui: { component: SHU_TAG.GRAPH_SOURCE, summary: "logic view" } },
 			email: { description: "a message", persistedAs: "Email", ui: { component: "muskeg-email" } },
 			text: { description: "free text" },
-			[SHU_TAG.VIEWS_PICKER]: { description: "the views", ui: { component: SHU_TAG.VIEWS_PICKER } },
+			[SHU_TAG.VIEWS_PICKER]: { description: "the views", ui: { component: SHU_TAG.VIEWS_PICKER, summary: "Views" } },
 		};
 		expect(declaredViews(domains, SHU_TAG.VIEWS_PICKER)).toEqual([
-			{ id: "graph-axioms", description: "the axioms of a graph view", component: SHU_TAG.GRAPH_SOURCE },
-			{ id: "Email", description: "a message", component: "muskeg-email" },
+			{ title: "logic view", description: "the axioms of a graph view", component: SHU_TAG.GRAPH_SOURCE },
+			{ title: "Email", description: "a message", component: "muskeg-email" },
 		]);
+	});
+
+	it("leaves out a component another view mounts in its slot, and one that presents a step's products without a title", () => {
+		const domains = {
+			"change-requests": { description: "requests", ui: { component: "spopg-change-requests", slot: "permissions", summary: "Change requests" } },
+			derivation: { description: "a proof", ui: { component: SHU_TAG.GRAPH_SOURCE } },
+		};
+		expect(declaredViews(domains, SHU_TAG.VIEWS_PICKER)).toEqual([]);
 	});
 });

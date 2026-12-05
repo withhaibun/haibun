@@ -11,6 +11,11 @@ import { describedWithContract, type TContractSentences } from "../steps/domains
 export const WaypointFillsSchema = z.object({ input: z.string().min(1).optional(), pressedAt: z.string().min(1).optional(), selection: z.string().min(1).optional() }).strict();
 export type TWaypointFills = z.infer<typeof WaypointFillsSchema>;
 
+/** The IANA link relations a dereferenced record states among its links: `self` reads the record again, `collection` reads its
+ *  type's records, `describes` reads the records of the type it describes (RFC 6892), and `edit` writes its fields (RFC 5023). A
+ *  page resolves an operation on a record through the link its record states, rather than naming a step. */
+export const RECORD_REL = { self: "self", collection: "collection", describes: "describes", edit: "edit" } as const;
+
 /** A call a link names: the step it runs, by method, and the parameters it takes. A view's `next` is one, and so is the
  *  link a record offers to read it. */
 export const CallLinkSchema = z.object({

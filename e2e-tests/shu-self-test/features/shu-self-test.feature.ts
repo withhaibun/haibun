@@ -9,7 +9,7 @@ import { CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG } from "@haibun/s
 import { cacheSectionOpen, configuredServiceHost, createStepUI, normalizeStepKey, openCacheSection, registerTestIds, stateIs, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES, STEP_FORM } from "@haibun/shu/domains/test-ids.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { DOMAIN_PAGE_TEST_ID, TARGET_MATCHING } from "@haibun/web-playwright/domains.js";
+import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID, TARGET_MATCHING } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -176,8 +176,10 @@ export const features: TKirejiExport = {
 		wayfareHeading("Greet someone"),
 		"set greeted to {who}",
 		"waypoint Greeted {who} with variable greeted is {who}",
-		"The reader puts the actions bar away, so the waypoints it would cover stand clear, and presses the waypoint's Ensure.",
+		"The reader puts the actions bar away, so the waypoints it would cover stand clear, opens the panel's list of waypoints, which its summary leads, and presses the waypoint's Ensure.",
 		...collapseActionsBar,
+		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`[data-testid="${IDS.AFFORDANCES.WAYPOINTS}"] > summary`) }),
+		click({ target: "waypoints list" }),
 		setAs({ what: "greeted-ensure", domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_MATCHING}waypoint-Greeted *-run"` }),
 		click({ target: "greeted-ensure" }),
 		setAs({ what: "greeted-who", domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_MATCHING}${ENSURE_FORM}-*-${STEP_FORM.INPUT}outcome-who"` }),

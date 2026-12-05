@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { dispatchAffordanceFromResponse } from "./affordance-dispatch.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
-import { pushHash } from "./hash-controller.js";
+import { HASH_WRITE, writeHash } from "./hash-controller.js";
 import { installConduit } from "../root.js";
 import { TestConduit, newPage } from "../../test/setup.js";
 import { activePane } from "../root.js";
@@ -20,7 +20,7 @@ describe("dispatchAffordanceFromResponse", () => {
 				throw new Error("affordance-dispatch test: the conduit received a call, and this test doesn't define a fixture for one");
 			}),
 		);
-		pushHash("#?");
+		writeHash("#?", HASH_WRITE.replacement);
 		if (!customElements.get("shu-column-pane"))
 			customElements.define(
 				"shu-column-pane",

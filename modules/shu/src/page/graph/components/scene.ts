@@ -54,7 +54,7 @@ import {
 	validTimeFieldOf,
 } from "../../controllers/catalog-controller.js";
 import { compositeRenderer, threeRenderer } from "./renderer.js";
-import { A11yRenderer } from "./a11y-renderer.js";
+import { A11yRenderer, holdRecordSteps } from "./a11y-renderer.js";
 import type { TFenceGl } from "../adapters/frame-time.js";
 import { ObserverController } from "../../controllers/observer-controller.js";
 import { pageAddress } from "../../controllers/hash-controller.js";
@@ -161,10 +161,6 @@ export interface GraphSceneChangedDetail {
 /** Empty state schema: the scene doesn't hold persisted state: all inputs are pushed via setModel/setConfig. */
 const SceneStateSchema = z.object({});
 
-// Node chips mirror the SVG overview: the cluster type-colour as fill, dark text, a light stroke:
-// readable on either theme because the cluster palette is always light. Only the chrome (scene
-// background, edges) follows the document theme tokens.
-const NODE_BORDER_COLOR = "#cccccc";
 // The glow the ACTIVE node carries: the node whose column is open, the one being read. Drawn behind the mark, so it
 // surrounds a chip and a lane bar alike; its colour cycles through the theme's warm ramp (see polymorphic-highlight).
 
@@ -561,7 +557,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 					this.userPins.set(id, { x, y });
 					n.x = x;
 					n.y = y;
-					this.#reading?.mark();
+					this.markShown();
 				}
 				// Emit at drop so the host persists the pin now: the sole carrier of the pin set to the host.
 				this.emitSceneChanged();
@@ -693,8 +689,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		parent: () => this.enclosureParent(),
 		camera: () => this.fgCamera,
 		worldPerPxAt: (pos) => this.cameraCtl.camera.worldPerPxAt(pos),
-		shownChanged: () => this.#reading?.mark(),
-		colors: () => ({ text: this.palette.chipText, accent: this.palette.compass.accent, highlight: this.activeHighlightColor, border: NODE_BORDER_COLOR }),
+		shownChanged: () => this.markShown(),
+		colors: () => ({ text: this.palette.chipText, accent: this.palette.compass.accent, highlight: this.activeHighlightColor, badge: this.palette.badge }),
 		markFor: (n) => this.markFor(n),
 		chipLabelOf: (n, m) => this.chipLabelOf(n, m),
 		markDirty: (cause) => this.markDirty(cause),
@@ -797,16 +793,22 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// (WCAG focus visible), not clipped away, and both ways in land on one shown state. A reading is a document: its text
 		// selects and copies by hand, and each entry is also the way to its node, so it is written as a link is, underlined in
 		// the accent. A list's marker is drawn in its left padding, which, sized in em, holds three digits at any size.
+		// U-DECISION: the library's fullscreen and VR buttons take the shu icon button's size, in the canvas's lower-right corner,
+		// since the library attaches them inside the scene it draws.
 		return html`
 			<style>
 				shu-graph-scene { display: contents; }
 				shu-graph-scene #polymorphic-info { position: absolute; bottom: var(--shu-space-5); left: var(--shu-space-5); z-index: 12; max-width: 70%; min-height: 20px; background: var(--shu-bg-elevated); padding: var(--shu-space-3) var(--shu-space-4); border-left: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 				shu-graph-scene #polymorphic-info[hidden] { display: none; }
+				shu-graph-scene #polymorphic-selection { position: absolute; bottom: var(--shu-space-5); right: calc(var(--shu-icon-btn) + 2 * var(--shu-space-3)); z-index: 12; max-width: 50%; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-3); border-right: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); }
+				shu-graph-scene #polymorphic-selection[hidden] { display: none; }
 				shu-graph-scene #polymorphic-compass { position: absolute; top: var(--shu-space-5); left: var(--shu-space-5); width: 72px; height: 72px; z-index: 9; pointer-events: none; opacity: 0.9; }
 				shu-graph-scene #polymorphic-axis-legend { position: absolute; top: var(--shu-space-5); right: var(--shu-space-5); z-index: 10; pointer-events: none; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-4); border-right: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); }
 				shu-graph-scene #polymorphic-axis-legend .axis-row { display: flex; gap: var(--shu-space-2); align-items: baseline; }
 				shu-graph-scene #polymorphic-axis-legend .axis-key { color: var(--shu-fg-muted); min-width: 3.5em; }
 				shu-graph-scene #polymorphic-canvas { position: absolute; inset: 0; overflow: hidden; }
+				shu-graph-scene :is(.a-enter-vr, .a-enter-ar) { width: auto; right: var(--shu-space-3); bottom: var(--shu-space-3); }
+				shu-graph-scene :is(.a-enter-vr-button, .a-enter-ar-button) { width: var(--shu-icon-btn); height: var(--shu-icon-btn); min-width: 0; min-height: 0; background-size: 80% 80%; border-radius: var(--shu-radius); }
 				shu-graph-scene #polymorphic-canvas a-scene, shu-graph-scene #polymorphic-canvas canvas { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; z-index: 0 !important; display: block; }
 				shu-graph-scene #polymorphic-a11y { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 				shu-graph-scene #polymorphic-a11y button { user-select: text; background: none; border: 0; padding: 0; margin: 0; font: inherit; text-align: left; color: var(--shu-accent); text-decoration: underline; cursor: pointer; }
@@ -820,6 +822,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				shu-graph-scene #polymorphic-a11y:focus-within, shu-graph-scene #polymorphic-a11y[data-shown] { width: auto; height: auto; clip-path: none; top: var(--shu-space-5); left: var(--shu-space-5); max-width: 70%; max-height: 80%; overflow: auto; z-index: 13; background: color-mix(in srgb, var(--shu-bg-elevated) 82%, transparent); backdrop-filter: blur(6px); padding: var(--shu-space-3) var(--shu-space-4); user-select: text; border-left: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); color: var(--shu-fg); }
 			</style>
 			<div id="polymorphic-info" data-testid="polymorphic-info" hidden></div>
+			<section id="polymorphic-selection" hidden></section>
 			<div id="polymorphic-canvas" data-testid=${SHU_TEST_IDS.POLYMORPHIC_VIEW.GRAPH_CONTAINER} aria-hidden="true"></div>
 			<nav id="polymorphic-a11y" data-testid=${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y} aria-label="graph guide" ?data-shown=${this.config.readAsDocument}></nav>
 			<canvas id="polymorphic-compass" aria-hidden="true"></canvas>
@@ -960,7 +963,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 						fontSize: chipTextHeight(mark),
 						renderOrder: NODE_RENDER_ORDER,
 						textColor: this.palette.chipText,
-						borderColor: NODE_BORDER_COLOR,
+						borderColor: this.palette.nodeBorder,
+						badge: this.palette.badge,
 						highlightColor: this.activeHighlightColor,
 						avatar: typeAvatar(mark.type),
 						showLabel: this.nodeLabels,
@@ -972,7 +976,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 							makeLabel: (text, h, color, anchor) => makeTroikaText(text, { fontSize: h, color, renderOrder: NODE_RENDER_ORDER, anchor, emphasis: false }),
 							textColor: this.palette.chipText, // on a chip: dark on the light type colour
 							sceneTextColor: this.palette.sceneText, // off a chip (box label): foreground on the scene bg
-							borderColor: NODE_BORDER_COLOR,
+							borderColor: this.palette.nodeBorder,
+							fontFamily: this.palette.fontFamily,
 							renderOrder: NODE_RENDER_ORDER,
 							showLabel: this.nodeLabels,
 							headerLabel: this.renderType.capsNodeLabels,
@@ -1074,7 +1079,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			})
 			.onEngineStop(() => {
 				const cameToRest = this.#parts.engine.engineStopped(); // the governor records that the engine rests
-				this.cameraCtl.camera.autoFitOnSettle(this.#parts.tween.running); // keep the spreading graph framed (growth-gated); the controller owns the policy
+				this.cameraCtl.keepFitted(this.#parts.tween.running); // the load-time fit holds until the reader takes the camera
 				// Release the temporary data-feed pins now the settle has come to rest: existing nodes held still
 				// through the reheat (without jitter), and the resting layout is not left permanently frozen.
 				for (const id of this.dataPinnedIds) {
@@ -1312,6 +1317,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.enclosureCtl.recolorLabels(this.palette.edgeLabel);
 		if (this.focusId) this.applyFocus(); // re-assert focus colours under the new theme
 		this.egoOverlay.restyle();
+		// U-DECISION: a theme change rebuilds every node's object with the new palette, since a painted mark's canvas holds its
+		// colours and typeface. The feed holds each placed node where it is, so a rebuild doesn't move the layout.
+		if (this.graph !== undefined && this.nodeMap.size > 0) {
+			this.nodeRebuildPending = true;
+			this.scheduleData();
+		}
+		this.updateLaneAxis(); // the calendar ruler is drawn again in the new palette
 		this.markDirty("theme");
 	}
 
@@ -1340,8 +1352,28 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  glow in one wake rather than a second one a beat later. */
 	private applyFocus(): void {
 		this.focusCtl.applyFocus();
-		this.#reading?.mark();
+		this.markShown();
 		this.lastBreathAt = 0;
+	}
+
+	/** States what the picture shows of the nodes in both media: the reading's marks, and the steps of the selected record beside
+	 *  the picture, which the reading's line of the active node holds too. */
+	// U-DECISION: a visual selection shows the selected record's steps in a panel at the canvas's lower right, through the same
+	// holder the reading's active line uses, so the pointer and the keyboard reach the same steps of the same record.
+	private markShown(): void {
+		this.#reading?.mark();
+		this.showSelection();
+	}
+
+	/** Shows the steps of the selected record beside the picture, or hides the panel where the selection isn't a record it draws. */
+	private showSelection(): void {
+		const region = this.querySelector<HTMLElement>("#polymorphic-selection");
+		if (region === null) return;
+		const active = this.activeSubject === null ? undefined : this.nodeMap.get(this.activeSubject);
+		const record = active === undefined || active.isCluster ? undefined : active;
+		region.hidden = record === undefined;
+		region.setAttribute(SHU_ATTR.ARIA_LABEL, record === undefined ? "" : `the steps of ${record.name}`);
+		holdRecordSteps(region, record);
 	}
 
 	/**
@@ -1548,6 +1580,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#parts.engine.settle();
 		if (this.nodeRebuildPending) this.forceNodeObjectRebuild(); // re-run the shape factory for every node this feed
 		this.renderer?.draw({ nodes, links });
+		this.showSelection();
 		this.animateFreshLinks(freshLinks);
 		// Re-assert any active focus once the lib has (re)built the sprites for the new data.
 		if (this.hoverSubject || this.selectedSubject) this.reassertFocus();

@@ -16,6 +16,17 @@ const OPEN_PARAM = "open";
 /** Returns the hash that states `params`. */
 export const hashOf = (params: URLSearchParams): string => `#?${params.toString()}`;
 
+/** Moves the columns and then the active pane to the end of `params`, the one order every write of an address keeps. A restore of
+ *  an address the page wrote then leaves it as it is. */
+export function panesLast(params: URLSearchParams): URLSearchParams {
+	for (const name of [COLUMN_PARAM, ACTIVE_PARAM]) {
+		const values = params.getAll(name);
+		params.delete(name);
+		for (const value of values) params.append(name, value);
+	}
+	return params;
+}
+
 /** Returns the hash that names `columns` in their order, and sets each parameter of `state` where it is stated. A page that
  *  starts on actuality's views is given it, and a link to a view opened with its state addresses it. */
 export function hashWithColumns(columns: readonly string[], state?: Readonly<Record<string, string>>): string {

@@ -9,30 +9,40 @@ import { stepNamed } from "./steps.js";
 import { isRead } from "@haibun/core/lib/domains/actions.js";
 import { WAYPOINT_OUTCOME_PARAM, WaypointCallSchema, type TWaypointCall } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
-/** Returns the verb phrase of a step: its pattern with the parameter that takes the record removed, and any remaining
- *  placeholders replaced with an ellipsis. Redundant leading type nouns matching `typeLabel` are removed. */
+/** The words that open a clause of a step's phrase: a taken parameter after one is named as the record, and an operation's label leaves
+ *  one out with the input it takes. */
+const CLAUSE_OPENERS = new Set(["as", "at", "by", "for", "from", "in", "into", "of", "on", "to", "under", "until", "with"]);
+
+/** Returns the verb phrase of a step: its pattern with a taken parameter after a preposition named as the record, "on this Email", and
+ *  any remaining placeholders replaced with an ellipsis. Another taken parameter is dropped, with a type noun before it, which names
+ *  the record already; without `typeLabel`, the phrase drops each taken parameter and a trailing preposition. */
+// U-DECISION: a phrase names the record a press binds, "note on this Email with …", rather than leaving the preposition that took it
+// without its object, "note on with …".
 export function stepVerb(step: { pattern: string; gwta?: string } | string, takenParameter: string | ReadonlySet<string> | readonly string[], typeLabel?: string): string {
 	const raw = typeof step === "string" ? step : (step.gwta ?? step.pattern);
 	const taken = typeof takenParameter === "string" ? new Set([takenParameter]) : new Set(takenParameter);
 	const labelLower = typeLabel?.toLowerCase();
+	const subject = typeLabel === undefined ? "" : `this ${typeLabel}`;
 
 	const placeholderRegex = /\{([a-zA-Z0-9_-]+)(?::[^{}]+)?\}/g;
 	let result = raw.replace(placeholderRegex, (_match, name: string) => {
 		if (taken.has(name)) return `__TAKEN_${name}__`;
 		return "…";
 	});
+	// Taken parameters in a row, "{label} {id}", name the one record, so the first of them names it for all of them.
+	result = result.replace(/(__TAKEN_\w+?__)(?:\s+__TAKEN_\w+?__)+/g, "$1");
 
 	for (const name of taken) {
 		const nameLower = name.toLowerCase();
 		const marker = `__TAKEN_${name}__`;
 		const regex = new RegExp(`(?:\\b(\\w+)\\s+)?${marker}`, "g");
-		result = result.replace(regex, (_m, word) => {
+		result = result.replace(regex, (_m: string, word: string | undefined) => {
 			if (word) {
 				const wLower = word.toLowerCase();
 				if (wLower === labelLower || wLower === nameLower || (labelLower !== undefined && wLower.includes(labelLower))) {
 					return "";
 				}
-				return word;
+				return CLAUSE_OPENERS.has(wLower) ? `${word} ${subject}` : word;
 			}
 			return "";
 		});
@@ -41,6 +51,27 @@ export function stepVerb(step: { pattern: string; gwta?: string } | string, take
 	result = result.replace(/\s+/g, " ").trim();
 	result = result.replace(/\s+(?:for|of|on|in|at|by|from)$/i, "").trim();
 	return result;
+}
+
+/** The most words of a clause before the input it takes, "with access …". */
+const CLAUSE_WORDS = 2;
+
+/**
+ * Returns the label of an operation a record offers: its phrase up to the first input a reader fills, without the clause that opens
+ * the input, so "extract entities from this Email with access …" reads "extract entities from this Email". A phrase that opens with
+ * an input stays whole.
+ */
+// U-DECISION: a control's label states the declared operation and the record it binds, and its form takes the rest, so a label
+// doesn't end on a placeholder or a preposition without its object. The control's description states the step's whole summary.
+export function operationLabel(verb: string): string {
+	const open = verb.indexOf("…");
+	if (open < 0) return verb;
+	const head = verb.slice(0, open).trim();
+	if (head === "") return verb;
+	const words = head.split(/\s+/);
+	const opener = words.slice(-CLAUSE_WORDS).findIndex((word) => CLAUSE_OPENERS.has(word.toLowerCase()));
+	const kept = opener < 0 ? words : words.slice(0, words.length - Math.min(CLAUSE_WORDS, words.length) + opener);
+	return kept.length === 0 ? verb : kept.join(" ");
 }
 
 /** What an offer states where the page doesn't hold the declaration of the step a record's link names. */

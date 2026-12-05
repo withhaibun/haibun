@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
 import { AWAITING_DECISION, SHU_ATTR, SHU_EVENT, TAP_ACTIONS_DRAWER_ICON } from "../../domains/elements.js";
-import { PageStripCorners, CORNERS, awaitingOf, timeOffsetLabel } from "./page-strip-corners.js";
+import { PageStripCorners, CORNERS, awaitingOf, timeOffsetDescription, timeOffsetLabel, timeOffsetName } from "./page-strip-corners.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { aControllerHost, ControllerHostFake } from "./controller-host.test-fake.js";
 import { PERMISSIONS_SUMMARY } from "./shu-permissions.js";
@@ -483,5 +483,17 @@ describe("the cursor's position along actuality", () => {
 		expect(timeOffsetLabel(latest, first, latest)).toBe("now");
 		expect(timeOffsetLabel(latest + 1, first, latest)).toBe("now");
 		expect(timeOffsetLabel(null, first, latest)).toBe("now");
+	});
+
+	it("describes the moment in words for the log corner's accessible name and tooltip, rather than the bare label", () => {
+		expect(timeOffsetDescription(first + 120_000, first, latest)).toBe("2m of actuality's 10m");
+		expect(timeOffsetDescription(first + 11_000, first, first + 40_000)).toBe("11s of actuality's 40s");
+		expect(timeOffsetDescription(first + 20_000, first, latest), "a moment in seconds of a span in minutes").toBe("20s of actuality's 10m");
+		expect(timeOffsetDescription(null, first, latest)).toBe("actuality's latest moment");
+	});
+
+	it("names the log corner by the label it shows and then the moment in words, so the visible label is part of the name", () => {
+		expect(timeOffsetName({ label: "11/40s", described: "11s of actuality's 40s" })).toBe("11/40s: the log at 11s of actuality's 40s");
+		expect(timeOffsetName({ label: "now", described: "actuality's latest moment" })).toBe("now: the log at actuality's latest moment");
 	});
 });

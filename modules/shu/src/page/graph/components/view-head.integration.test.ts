@@ -69,3 +69,33 @@ test("keeps every control of the head and the graph below it in place while the 
 	expect(await placed()).toEqual(before);
 	expect(mounted.errors()).toEqual([]);
 });
+
+test("shows a short latest step whole on the status line, where the counts give way to it", { timeout: 90_000 }, async () => {
+	const line = "take a screenshot";
+	const clusters = [cluster("Email", MANY_IDS, 12_345, {}), cluster(SEQ_PATH_LABEL, [STEP], 0, { [STEP]: line })];
+	const steps: TQuadFed[] = [{ subject: STEP, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: line, timestamp: 2 }];
+	await show([...MANY, ...steps], clusters, "12345 records omitted");
+	const chip = await mounted.page.evaluate((view) => {
+		const el = document.querySelector<HTMLElement>(`${view} #polymorphic-step`);
+		if (el === null) throw new Error(`${view} doesn't render its latest step`);
+		return { text: el.textContent, whole: el.scrollWidth <= el.clientWidth };
+	}, VIEW);
+	expect(chip).toEqual({ text: line, whole: true });
+});
+
+test("names each control of the head by its operation and states whether each settings group is open", async () => {
+	const named = await mounted.page.evaluate(
+		(view) =>
+			[...document.querySelectorAll<HTMLButtonElement>(`${view} .view-head button`)].map((b) => ({
+				id: b.dataset.testid,
+				name: b.getAttribute("aria-label"),
+				expanded: b.getAttribute("aria-expanded"),
+			})),
+		VIEW,
+	);
+	expect(
+		named.filter(({ name }) => name === null || name.length < 4),
+		"a control named by its glyph alone",
+	).toEqual([]);
+	expect(named.filter(({ expanded }) => expanded !== null).length, "the settings groups that state they are open or closed").toBe(3);
+});

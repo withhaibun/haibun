@@ -118,6 +118,17 @@ describe("what a question carries", () => {
 		(el.querySelector(".chat-prompt") as HTMLElement).click();
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record, "a click on the question itself selects it").toEqual({ id: "question-0.1.2", label: "Note" });
 	});
+
+	it("is selected from the keyboard, and a key on a control inside it acts for that control alone", async () => {
+		const el = await rendered({ id: "q1", role: "user", text: "what is this", turn: "question-0.1.2", recordId: "question-0.1.2", bundle: BUNDLE });
+		const message = el.querySelector<HTMLElement>(".msg");
+		expect(message?.tabIndex, "the message takes the focus").toBe(0);
+		const press = (target: Element) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+		press(el.querySelector(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CARRIES}"] shu-ref`) as Element);
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar), "Enter on a nested reference doesn't select the question").toBeNull();
+		press(message as Element);
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record, "Enter on the message selects it").toEqual({ id: "question-0.1.2", label: "Note" });
+	});
 });
 
 describe("a question's controls", () => {

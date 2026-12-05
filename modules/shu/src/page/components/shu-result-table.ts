@@ -37,11 +37,27 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { idOf, isVisibleKey, recordTime } from "../controllers/record-controller.js";
 import { persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { selectedAfter } from "../derivations/row-selection.js";
+import { decorative, tablePart } from "./accessible-attributes.js";
+import { TABLE_ROLE } from "../../domains/aria.js";
 
+// U-DECISION: a column's floor is stated in the type scale's tokens rather than in `ch`. A `ch` resolves against the font of the grid
+// that uses it, and the header and the rows set their fonts apart, so a floor in `ch` gave their columns different widths once the
+// floors bound and the table scrolled sideways.
 /** The narrowest a column gets before the table scrolls sideways instead of squeezing further. */
-const MIN_COLUMN = "12ch";
+const MIN_COLUMN = "calc(8 * var(--shu-font-md))";
+/** The narrowest a column of instants gets: wide enough for the longest form `formatInstant` writes, such as "Nov 29, 2025, 12:34". */
+const MIN_INSTANT_COLUMN = "calc(12 * var(--shu-font-md))";
 
 type VertexRow = Record<string, unknown>;
+
+/** How a sorted column states its order: its ARIA value and its mark. */
+const SORT_DIRECTION = { asc: { aria: "ascending", mark: "▲" }, desc: { aria: "descending", mark: "▼" } } as const;
+
+/** Whether every value `rows` hold under `field` states an instant, where they hold one. */
+const statesInstants = (rows: readonly VertexRow[], field: string): boolean => {
+	const values = rows.map((row) => row[field]).filter((value) => value !== undefined && value !== null && value !== "");
+	return values.length > 0 && values.every((value) => typeof value === "string" && isDateValue(value));
+};
 
 /** A cell's text cap: past it the value is ellipsized, and the row stays one line. The full value is in the record the row opens. */
 const CELL_MAX = 50;
@@ -75,11 +91,12 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				padding: 3px var(--shu-space-3); font-weight: 500; color: var(--shu-fg-muted); font-size: 0.85em; letter-spacing: 0.3px;
 				cursor: default; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 			}
-			.grid-header > .th.sortable { cursor: pointer; }
-			.grid-header > .th.sortable:hover { color: var(--shu-fg); background: var(--shu-bg-input); }
 			.grid-header > .th.sorted { font-weight: 700; color: var(--shu-fg); }
+			.sort-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+			.sort-button:hover { color: var(--shu-fg); text-decoration: underline; }
 			.clickable-row { cursor: pointer; width: 100%; }
 			.clickable-row > .td { padding: 1px var(--shu-space-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+			.clickable-row > .td.instant { white-space: normal; text-overflow: clip; }
 			.clickable-row:hover { background: var(--shu-bg-hover); }
 			.clickable-row.selected { background: var(--shu-bg-info-soft); }
 			.group-header {
@@ -116,6 +133,8 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	}
 
 	private allProperties: string[] = [];
+	/** The columns whose values state instants, which take the wider floor and wrap rather than cut their dates. */
+	#instantColumns: ReadonlySet<string> = new Set();
 	private sortableFields: ReadonlySet<string> = new Set();
 	persistedAs = "";
 	/** The address of what the rows count, which the total links: the query, the type or the listing the host shows. */
@@ -212,6 +231,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			.filter((p) => !relOrder.includes(p))
 			.sort();
 		this.allProperties = [...relOrder, ...rest];
+		this.#instantColumns = new Set(this.allProperties.filter((p) => statesInstants(rows, p)));
 		const firstType = rows[0]?.["@type"];
 		this.#multiType = rows.some((v) => v["@type"] && v["@type"] !== firstType);
 	}
@@ -239,45 +259,57 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		this.#props = props;
 		const stated = statedCountOf(this.#source);
 		// A readable floor per column; more columns than fit make the table scroll rather than shrink each to zero width.
-		const cols = props.length > 0 ? `repeat(${props.length}, minmax(${MIN_COLUMN}, 1fr))` : "1fr";
-		const width = `calc(${props.length} * ${MIN_COLUMN})`;
+		const floors = props.map((p) => (this.#instantColumns.has(p) ? MIN_INSTANT_COLUMN : MIN_COLUMN));
+		const cols = props.length > 0 ? floors.map((floor) => `minmax(${floor}, 1fr)`).join(" ") : "1fr";
+		const width = props.length > 0 ? `calc(${floors.join(" + ")})` : MIN_COLUMN;
+		// U-DECISION: the table states the ARIA table pattern (table, row, columnheader, cell) over its grid, since the virtualizer
+		// places each row on its own and a native <table> can't hold them. A sortable header is a button inside its columnheader, which
+		// states its order through aria-sort, so a reader and an agent read the sort from the accessibility tree.
 		return html`
 			<div class="results-wrapper" data-testid="query-results">
-				<div class="results-area" data-testid="query-table" style=${`--result-cols:${cols};--result-min:${width}`} @click=${this.#onAreaClick}>
-					<div class="grid-header">
-						${props.map((p) => {
-							const sortable = this.sortableFields.has(p);
-							const isSorted = sortable && sortBy === p;
-							const indicator = isSorted ? (sortOrder === "asc" ? " ▲" : " ▼") : "";
-							return html`<span class=${["th", isSorted ? "sorted" : "", sortable ? "sortable" : ""].filter(Boolean).join(" ")} data-field=${sortable ? p : ""} @click=${sortable ? () => this.#onSort(p) : null}>${p}${indicator}</span>`;
-						})}
-					</div>
-					<shu-virtual-column .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)}></shu-virtual-column>
+				<div class="results-area" ${tablePart(TABLE_ROLE.table, { rowcount: stated.total + 1 })} data-testid="query-table" style=${`--result-cols:${cols};--result-min:${width}`} @click=${this.#onAreaClick}>
+					<div class="grid-header" ${tablePart(TABLE_ROLE.row, { rowindex: 1 })}>${props.map((p) => this.#headerTpl(p, sortBy, sortOrder))}</div>
+					<shu-virtual-column .rowsRole=${TABLE_ROLE.rowgroup} .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)}></shu-virtual-column>
 				</div>
 			</div>
 			${stated.total > 0 ? html`<span class="result-total">${countRef(statedRecords(stated), this.#collectionHref(), "query-total")}</span>` : ""}
 		`;
 	}
 
+	/** A column's header: a button that sorts by the column where the read sorts by it, which states the order of its sort. */
+	#headerTpl(field: string, sortBy: string | undefined, sortOrder: "asc" | "desc"): TemplateResult {
+		if (!this.sortableFields.has(field)) return html`<span class="th" ${tablePart(TABLE_ROLE.columnheader)}>${field}</span>`;
+		const sorted = sortBy === field;
+		const direction = sorted ? SORT_DIRECTION[sortOrder] : undefined;
+		return html`<span class=${sorted ? "th sorted" : "th"} ${tablePart(TABLE_ROLE.columnheader, { sort: direction === undefined ? "none" : direction.aria })} data-field=${field}
+			><button type="button" class="sort-button" @click=${() => this.#onSort(field)}>${field}${direction === undefined ? nothing : html`<span ${decorative()}> ${direction.mark}</span>`}</button></span
+		>`;
+	}
+
 	#renderRow = (index: number, row: unknown): TemplateResult => {
 		const v = row as VertexRow | undefined;
 		if (!v) return html`<div class=${ROW_CLASS} aria-hidden="true">${this.#props.map(() => html`<span class="td">&nbsp;</span>`)}</div>`;
+		const rowIndex = index + 2;
 		const vid = idOf(v);
 		const vlabel = persistedTypeOf(v);
 		const prev = this.#source.rowAt(index - 1);
 		// Group header when the @type changes from the previous row, only in a multi-type set, and skipped at a not-yet-fetched
 		// window boundary (prev undefined), where it self-corrects once that page loads.
-		const groupHeader = this.#multiType && index > 0 && prev !== undefined && v["@type"] !== prev["@type"] ? html`<div class="group-header">${String(v["@type"] ?? "")}</div>` : "";
+		const groupHeader =
+			this.#multiType && index > 0 && prev !== undefined && v["@type"] !== prev["@type"]
+				? html`<div class="group-header" ${tablePart(TABLE_ROLE.row)}><span ${tablePart(TABLE_ROLE.cell, { colspan: this.#props.length })}>${String(v["@type"] ?? "")}</span></div>`
+				: "";
 		const dim = this.#isFutureRow(v) ? TIME_SYNC_CLASS.FUTURE : "";
 		const selected = vid && this.selectedIds.has(vid) ? "selected" : "";
 		const rowSteps =
 			selected && vid && vlabel
-				? html`<div class="row-record-steps" style="grid-column: 1 / -1; padding: 2px 8px;" @click=${(e: Event) => e.stopPropagation()}>
+				? html`<div class="row-record-steps" ${tablePart(TABLE_ROLE.cell, { colspan: this.#props.length })} style="grid-column: 1 / -1; padding: 2px 8px;" @click=${(e: Event) => e.stopPropagation()}>
 					<shu-record-steps compact label=${vlabel} record-id=${vid} .links=${(v as { _links?: Record<string, import("@haibun/core/lib/domains/hypermedia.js").TCallLink> })._links}></shu-record-steps>
 				</div>`
 				: nothing;
 		return html`${groupHeader}<div
 				class=${[ROW_CLASS, selected, dim].filter(Boolean).join(" ")}
+				${tablePart(TABLE_ROLE.row, { rowindex: rowIndex, selected: selected === "selected" })}
 				data-individual-id=${vid}
 				data-persisted-as=${vlabel || ""}
 				data-row=${index}
@@ -288,9 +320,10 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			${this.#props.map((p, j) => {
 				const testId = j === 0 ? (index === 0 ? "query-row-first" : "query-row") : "";
 				const level = p === LinkRelations.ACCESS_LEVEL.rel ? recordAccessTpl(vlabel ?? this.persistedAs, v) : undefined;
-				if (level !== undefined) return html`<span class="td" data-testid=${testId}>${level}</span>`;
+				if (level !== undefined) return html`<span class="td" ${tablePart(TABLE_ROLE.cell)} data-testid=${testId}>${level}</span>`;
 				const value = this.#cellValue(v[p], vlabel ?? this.persistedAs, p);
-				return html`<span class="td" title=${value.text} data-testid=${testId}>${value.content}</span>`;
+				const cellClass = this.#instantColumns.has(p) ? "td instant" : "td";
+				return html`<span class=${cellClass} ${tablePart(TABLE_ROLE.cell)} title=${value.text} data-testid=${testId}>${value.content}</span>`;
 			})}
 			${rowSteps}
 		</div>`;

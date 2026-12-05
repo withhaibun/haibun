@@ -13,6 +13,7 @@
 
 import { css, html, nothing, unsafeCSS, type CSSResult, type TemplateResult } from "lit";
 import { SHU_LINK_CSS } from "./link-styles.js";
+import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
 export { SHU_LINK_CSS };
 
 /**
@@ -24,13 +25,15 @@ export { SHU_LINK_CSS };
  *   --shu-fg-faded    text that is structure rather than content (field names, separators, placeholders)
  * Anything below 4.5:1 is a BORDER token (--shu-border, --shu-border-strong), which draws lines, not text. A
  * divider drawn in a text colour and a label drawn in a border colour are the same mistake. `--shu-invert` is 1 in a dark
- * theme, where a locally rendered, black-on-white embedded document is colour-inverted to match.
+ * theme, where a locally rendered, black-on-white embedded document is colour-inverted to match, and
+ * `--shu-inverted-document-bg` is the surface such a document takes: the colour whose inversion is `--shu-bg`.
  */
 
 /** The light theme's colours, which the page takes by default and where `data-theme="light"` chooses them. */
 const LIGHT_PALETTE = `
 		color-scheme: light;
 		--shu-invert: 0;
+		--shu-inverted-document-bg: #ffffff;
 		--shu-bg: #ffffff;
 		--shu-bg-soft: #fafafa;
 		--shu-bg-elevated: #f4f4f4;
@@ -67,6 +70,7 @@ const LIGHT_PALETTE = `
 const DARK_PALETTE = `
 		color-scheme: dark;
 		--shu-invert: 1;
+		--shu-inverted-document-bg: #e9e9e9;
 		--shu-bg: #161616;
 		--shu-bg-soft: #1d1d1d;
 		--shu-bg-elevated: #232323;
@@ -125,10 +129,10 @@ export const SHU_TOKENS = `
 		--shu-space-4: calc(8px * var(--shu-scale));
 		--shu-space-5: calc(12px * var(--shu-scale));
 		--shu-space-6: calc(16px * var(--shu-scale));
-		--shu-font-xs: calc(10px * var(--shu-scale));
-		--shu-font-sm: calc(11px * var(--shu-scale));
-		--shu-font-md: calc(13px * var(--shu-scale));
-		--shu-font-lg: calc(14px * var(--shu-scale));
+		--shu-font-xs: calc(${FONT_PX.xs}px * var(--shu-scale));
+		--shu-font-sm: calc(${FONT_PX.sm}px * var(--shu-scale));
+		--shu-font-md: calc(${FONT_PX.md}px * var(--shu-scale));
+		--shu-font-lg: calc(${FONT_PX.lg}px * var(--shu-scale));
 		--shu-radius: 3px;
 		--shu-border-w: 1px;
 		--shu-control-target: max(24px, calc(24px * var(--shu-scale)));
@@ -144,8 +148,8 @@ export const SHU_TOKENS = `
 		--shu-body-min-h: calc(200px * var(--shu-scale));
 		--shu-document-bg: #ffffff;
 		--shu-fg-on-swatch: #1a1a1a;
-		--shu-font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-		--shu-font-reading: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+		--shu-font-family: ${FONT_STACK.identifier};
+		--shu-font-reading: ${FONT_STACK.reading};
 ${LIGHT_PALETTE}
 	}
 
@@ -350,7 +354,7 @@ export function iconToggle(b: {
 	on?: boolean;
 	expanded?: boolean;
 	disabled?: boolean;
-	press: () => void;
+	press: (event: MouseEvent) => void;
 }): TemplateResult {
 	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : ""} data-testid=${b.id} ?disabled=${b.disabled === true}
 		title=${b.title} aria-label=${b.label === undefined ? b.title : `${b.label}: ${b.title}`}

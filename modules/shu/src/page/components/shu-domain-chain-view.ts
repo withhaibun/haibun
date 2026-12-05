@@ -12,7 +12,7 @@ import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import { producingStepOf, projectDomainChain, waypointNodeId, type TAffordancesSnapshot } from "../derivations/project-domain-chain.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
-import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG, VIEW_READING_LABEL } from "../../domains/elements.js";
+import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG, SHU_VIEW_TITLE, VIEW_READING_LABEL } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { deepLinkOf, followDeepLink, openRef, paneHref } from "./ref-navigation.js";
@@ -30,7 +30,11 @@ import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
 import "./shu-spinner.js";
-import { emptyState } from "./empty-state.js";
+import { emptyState, waitingTpl } from "./empty-state.js";
+import { LoadController } from "../controllers/load-controller.js";
+import { applicableSteps } from "../controllers/read-controller.js";
+import { hasConduit } from "../controllers/conduit-controller.js";
+import { loadRenders } from "./load-renders.js";
 
 /** Where the chain's graph is placed in the view, which is also the test id it is found by, and the scope it keeps its
  *  settings under. */
@@ -97,11 +101,30 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		this.autoListen(this, SHU_EVENT.GRAPH_NODE_CLICK, (e) => this.onNodeClick(e));
 		// The address names the goal or waypoint the reader is on, which the graph marks as its active node.
 		this.autoTeardown(PageHash.onHashChanged(() => presenterIn(this, CHAIN_GRAPH.slot)?.selectNode(this.addressedNode())));
+		// A chain the applicable steps panel holds takes its place in the panel's slot before it connects; a chain without one reads.
+		if (this.slot === "" && this.#given === null && hasConduit()) void this.#read.run();
 	}
 
-	/** What the chain shows before its host gives it the affordances. */
+	/** The read of the applicable steps a chain opened on its own makes, since a host doesn't give it them. Its outcome is the
+	 *  chain's products, or the refusal it shows with the control that reads again. */
+	// U-DECISION: a chain a pane opens on its own reads the applicable steps through the load machine, so it resolves to the chain or
+	// to a refusal with a control that reads again, rather than waiting for a host. A chain the applicable steps panel holds in its slot
+	// takes the panel's read, and states it waits for it.
+	readonly #read = new LoadController<Record<string, unknown>>(
+		this,
+		(signal) => applicableSteps(undefined, signal),
+		(outcome) => {
+			if (outcome.ok) this.products = outcome.value;
+		},
+	);
+
+	/** What the chain shows before it holds the affordances: the read it makes on its own, or a wait for the panel that holds it. */
 	private loadingTemplate(): TemplateResult {
-		return html`<shu-spinner visible status="Loading domain chain…"></shu-spinner>`;
+		return this.#read.render({
+			...loadRenders(html`Reading the domain chain`, this.#read),
+			pending: () => waitingTpl(html`Waiting for the applicable steps…`),
+			completed: () => html``,
+		});
 	}
 
 	/** The ways the steps' chain is incomplete, as the affordances' lint finds them. */
@@ -146,7 +169,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 					? html`<div class="graph" data-testid=${CHAIN_GRAPH.slot}><slot name=${CHAIN_GRAPH.slot}></slot></div>`
 					: emptyState({
 							message: "The site doesn't declare a graph view that draws the chain.",
-							next: html`The <a href=${paneHref({ paneType: "component", tag: SHU_TAG.VIEWS_PICKER, label: "Views" })}>views</a> it declares.`,
+							next: html`The <a href=${paneHref({ paneType: "component", tag: SHU_TAG.VIEWS_PICKER, label: SHU_VIEW_TITLE.views })}>views</a> it declares.`,
 						})
 			}
 			${

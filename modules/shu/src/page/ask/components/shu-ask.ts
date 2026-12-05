@@ -6,6 +6,7 @@
  * the bar removes it when it closes and the conversation continues.
  */
 import { fieldLabel } from "../../../domains/aria.js";
+import { labelledAs } from "../../components/accessible-attributes.js";
 import { TurnEnvelopeSchema } from "@haibun/core/lib/conversation/domains/conversation.js";
 import type { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -14,7 +15,7 @@ import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
 import { customElementsHtml, safeHTML } from "../../derivations/safe-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
+import { disclosure, iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { acts, actsInReplyTo, reads } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
@@ -64,7 +65,8 @@ import {
 } from "../controllers/conversation-controller.js";
 import { pageMay } from "../../controllers/authority-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
+import { RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
+import { openAuthority } from "../../controllers/remedy-controller.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -85,6 +87,11 @@ import { POLITENESS } from "../../../domains/announcement.js";
 const STANDING_TOOL_LIMIT = 5;
 const TOOL_LIMIT_MIN = 0;
 const TOOL_LIMIT_MAX = 99;
+/** The attach icon's glyph and its title, which names what it does. */
+const ATTACH_GLYPH = "📎";
+const ATTACH_TITLE = "Add files to the question";
+/** The label of the question settings' field that states what these turns may do. */
+const AUTHORITY_LABEL = "Authority";
 /** The session selector's choice that leaves the conversation, so the next question starts a session. */
 export const NEW_CONVERSATION: TComboboxOption = { value: "new", label: "new conversation" };
 
@@ -192,8 +199,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		}
 		::slotted([slot="mode-toggle"]), ::slotted(.mode-select) { flex: 0 0 auto; }
 		.refusal { flex-basis: 100%; font-size: var(--shu-font-sm); color: var(--shu-error); }
+		.ask-files, .turn-authority { flex: 0 0 auto; padding: 0 var(--shu-space-4); margin: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
+		.ask-files > .shu-disclosure > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.ask-files img { max-height: 4rem; }
-		.turn-authority { flex: 0 0 auto; padding: 0 var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} }
+		.turn-authority { list-style: none; }
+		.forking { ${unsafeCSS(SHU_METADATA_CSS)} }
 		.send-btn, .stop-btn {
 			padding: var(--shu-space-1) var(--shu-space-4); border: var(--shu-border-w) solid transparent;
 			border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-md);
@@ -235,6 +245,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** The files the reader added to the question being written: the record actuality keeps each as, which the question
 	 *  names among the records it is about, and the page's own copy of an image, which it shows. */
 	#files: TAddedFile[] = [];
+	/** Whether the disclosure of the added files is open. */
+	#filesOpen = false;
 	/** Each refused call the reader ran, by its turn, its step and its arguments: running, or how it ended, as the record of its step
 	 *  or why it failed. A call is marked running before its request is sent, so a second press doesn't run it twice. */
 	#ran = new Map<string, { running: true } | { record: TIndividualAddress } | { failed: string }>();
@@ -435,6 +447,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		return model;
 	}
 
+	// U-DECISION: up front the ask keeps the draft, Send or Stop, the attach icon, the context line its extensions render, a refused
+	// call's one line and a fork's one line; the session, the model, the tool limit and the turns' authority are question settings.
 	render(): TemplateResult {
 		const conversation = this.#conversation.state;
 		const running = inFlight(conversation.asked?.status);
@@ -443,36 +457,14 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const uiExtensionTags = [...getActionBarChatExtensionTags(), ...getActionBarAskExtensionTags()];
 		return html`
 			<div class="transcript"><slot></slot></div>
-			${this.turnAuthorityTemplate(conversation.asked)}
-			${
-				this.#forking
-					? html`<div class="forking" role="status" data-testid=${`${this.testIdPrefix}chat-forking`}>
-							Editing an earlier question: asking it starts a new branch where that question replied.
-							<button type="button" @click=${this.onCancelFork}>cancel</button>
-						</div>`
-					: nothing
-			}
-			${
-				this.#files.length > 0
-					? html`<div class="ask-files">
-							${this.#files.map(
-								(file) =>
-									html`<span data-testid=${`${this.testIdPrefix}ask-file-shown`}>${file.shown ? html`<img src=${file.shown} alt=${file.name} />` : file.name}</span
-										><button type="button" @click=${() => this.removeFile(file)}>remove</button>`,
-							)}
-						</div>`
-					: nothing
-			}
+			${this.refusedCallsTemplate(conversation.asked)}
+			${this.filesTemplate()}
 			<div class="input-line">
 				<slot name="mode-toggle"></slot>
 				${this.#settings.inPane || !this.columnActive ? nothing : iconToggle(this.#settings.settingsToggle)}
-				${
-					// A file the reader adds is kept as a record by the conversation's step that keeps it, so the pane offers files only where the conversation holds that step.
-					chosenConversation()?.steps.file === undefined
-						? nothing
-						: html`<input type="file" multiple title="Add files to the question" data-testid=${`${this.testIdPrefix}ask-file`} @change=${this.onFilesChosen} />`
-				}
+				${this.forkingTemplate()}
 				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-testid=${`${this.testIdPrefix}chat-input`} rows="1" autofocus @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
+				${this.attachTemplate()}
 				${safeHTML(customElementsHtml(uiExtensionTags))}
 				<button type="button" class="send-btn" data-testid=${`${this.testIdPrefix}chat-submit`} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
 				<button type="button" class="stop-btn" data-testid=${`${this.testIdPrefix}chat-stop`} style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
@@ -481,48 +473,108 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		`;
 	}
 
-	/**
-	 * What the page's turns may do, so the reader sees it and changes it: what the last turn was delegated, each action it
-	 * was refused, with the control that allows it and sends the question again once the turn has ended, where the page
-	 * holds the action, and what the reader allowed, each with the control that withdraws it.
-	 */
-	private turnAuthorityTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
-		const allowed = turnAllowance.get();
-		const { delegated, refused } = asked === null ? { delegated: [], refused: [] } : asked;
-		if (delegated.length === 0 && refused.length === 0 && allowed.length === 0) return nothing;
+	// U-DECISION: an edited earlier question states its branch on one line beside the draft, with Cancel, rather than a block above the line.
+	/** The line beside the draft that states a question from the history is being edited, with the control that cancels the edit. */
+	private forkingTemplate(): TemplateResult | typeof nothing {
+		if (this.#forking === null) return nothing;
+		return html`<span class="forking" role="status" data-testid=${`${this.testIdPrefix}chat-forking`}
+			>Editing an earlier question: Send starts a branch where it replied. <button type="button" @click=${this.onCancelFork}>Cancel</button></span
+		>`;
+	}
+
+	// U-DECISION: the native file input is hidden behind an attach icon after the draft, which opens it; the input keeps its test id,
+	// so a feature sets its files as a reader choosing them does.
+	/** The attach icon and the file input it opens, where the conversation holds the step that keeps a question's file. */
+	private attachTemplate(): TemplateResult | typeof nothing {
+		if (chosenConversation()?.steps.file === undefined) return nothing;
 		const prefix = this.testIdPrefix;
-		const ended = !inFlight(asked?.status);
-		return html`
-			<div class="turn-authority">
+		return html`${iconToggle({ id: `${prefix}ask-attach`, glyph: ATTACH_GLYPH, title: ATTACH_TITLE, press: this.onAttach })}<input
+				type="file" multiple hidden data-testid=${`${prefix}ask-file`} @change=${this.onFilesChosen} />`;
+	}
+
+	/** Opens the file input, as the attach icon's press. */
+	private readonly onAttach = (): void => this.shadowRoot?.querySelector<HTMLInputElement>('input[type="file"]')?.click();
+
+	// U-DECISION: the files a question carries are one line, their count and names, and each file with its Remove is behind that
+	// line's disclosure.
+	/** The files added to the question being written: one line with their count and names, each file with Remove behind it. */
+	private filesTemplate(): TemplateResult | typeof nothing {
+		const files = this.#files;
+		if (files.length === 0) return nothing;
+		const prefix = this.testIdPrefix;
+		const named = `${files.length} ${files.length === 1 ? "file" : "files"}: ${files.map((file) => file.name).join(", ")}`;
+		const each = html`<ul>
+			${files.map(
+				(file) =>
+					html`<li><span data-testid=${`${prefix}ask-file-shown`}>${file.shown ? html`<img src=${file.shown} alt=${file.name} />` : file.name}</span>
+						<button type="button" ${labelledAs(`Remove ${file.name}`)} @click=${() => this.removeFile(file)}>Remove</button></li>`,
+			)}
+		</ul>`;
+		return html`<div class="ask-files">${disclosure(`${prefix}ask-files`, named, each, this.#filesOpen, { onToggle: this.onFilesToggle })}</div>`;
+	}
+
+	/** Holds whether the files' disclosure is open, which a render keeps. */
+	private readonly onFilesToggle = (open: boolean): void => {
+		this.#filesOpen = open;
+		this.requestUpdate();
+	};
+
+	// U-DECISION: a refused call stays up front as one line naming its step and the action it lacked, with its arguments, Run, Allow
+	// and the control that shows this key behind "Run or allow"; the key is linked through the remedy controller's openAuthority.
+	/** Each call the last turn was refused, as one line, with the controls that run it and allow its action behind a disclosure. */
+	private refusedCallsTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
+		if (asked === null || asked.refused.length === 0) return nothing;
+		const prefix = this.testIdPrefix;
+		const ended = !inFlight(asked.status);
+		const allowed = turnAllowance.get();
+		return html`<ul class="turn-authority">
+			${asked.refused.map((call) => {
+				const { step, action, args } = call;
+				const key = asked.askId === null ? undefined : runKey(asked.askId, call);
+				const ran = key === undefined ? undefined : this.#ran.get(key);
+				const runs = ended && pageMay(action) && key !== undefined && ran === undefined;
+				const allows = ended && pageMay(action) && !allowed.includes(action);
+				const controls = html`<code data-testid=${`${prefix}turn-refused-args`}>${JSON.stringify(args)}</code>
+					${runs ? html`<button type="button" data-testid=${`${prefix}turn-run`} value=${key} aria-label=${runRefusedLabel(step)} @click=${this.onRun}>Run it with this key</button>` : nothing}
+					${allows ? html`<button type="button" data-testid=${`${prefix}turn-allow`} value=${action} @click=${this.onAllow}>Allow ${action} for these turns</button>` : nothing}
+					${this.thisKeyTemplate()}`;
+				return html`<li>
+					${stepRef(step)} was refused: the turn didn't hold ${actionRef(action)}.
+					${ran === undefined || "running" in ran ? nothing : "record" in ran ? html`<span data-testid=${`${prefix}turn-ran`}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>` : html`<span data-testid=${`${prefix}turn-run-failed`}>Running it failed: ${ran.failed}</span>`}
+					${disclosure(`${prefix}turn-refused`, RUN_OR_ALLOW_LABEL, controls, false)}
+				</li>`;
+			})}
+		</ul>`;
+	}
+
+	/** The words that name the key these turns and a run act with, linked to the page's key. */
+	private thisKeyTemplate(): TemplateResult {
+		return html`<span>A run and an allowance use <button type="button" @click=${openAuthority}>this key</button>.</span>`;
+	}
+
+	/**
+	 * What these turns may do, in the question settings under Authority: what the last turn was delegated, and what the reader
+	 * allowed, each with the control that withdraws it.
+	 */
+	private authorityTemplate(asked: TAskedTurn | null): TemplateResult {
+		const allowed = turnAllowance.get();
+		const delegated = asked === null ? [] : asked.delegated;
+		const prefix = this.testIdPrefix;
+		return html`<shu-field label=${AUTHORITY_LABEL}>
+			<div class="authority">
 				${delegated.length > 0 ? html`<p data-testid=${`${prefix}turn-held`}>The last turn held ${delegated.map((action, i) => html`${i ? ", " : ""}${actionRef(action)}`)}.</p>` : nothing}
 				${
-					refused.length > 0
-						? html`<ul>
-							${refused.map((call) => {
-								const { step, action, args } = call;
-								const key = asked?.askId === null || asked === null ? undefined : runKey(asked.askId, call);
-								const ran = key === undefined ? undefined : this.#ran.get(key);
-								const runs = ended && pageMay(action) && key !== undefined && ran === undefined;
-								return html`<li>
-									${stepRef(step)} with <code data-testid=${`${prefix}turn-refused-args`}>${JSON.stringify(args)}</code> was refused: the turn didn't hold ${actionRef(action)}.
-									${runs ? html`<button type="button" data-testid=${`${prefix}turn-run`} value=${key} aria-label=${runRefusedLabel(step)} @click=${this.onRun}>Run it with this page's key</button>` : nothing}
-									${ended && pageMay(action) && !allowed.includes(action) ? html`<button type="button" data-testid=${`${prefix}turn-allow`} value=${action} @click=${this.onAllow}>Allow ${action} for this page's turns</button>` : nothing}
-									${ran === undefined || "running" in ran ? nothing : "record" in ran ? html`<span data-testid=${`${prefix}turn-ran`}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>` : html`<span data-testid=${`${prefix}turn-run-failed`}>Running it failed: ${ran.failed}</span>`}
-								</li>`;
-							})}
-						</ul>`
-						: nothing
-				}
-				${
 					allowed.length > 0
-						? html`<p>This page's turns are also given:</p>
+						? html`<p>These turns are also given:</p>
 							<ul>
 								${allowed.map((action) => html`<li>${actionRef(action)} <button type="button" data-testid=${`${prefix}turn-withdraw`} value=${action} @click=${this.onWithdraw}>Withdraw</button></li>`)}
 							</ul>`
-						: nothing
+						: delegated.length === 0
+							? html`<p>These turns hold the actions that <button type="button" @click=${openAuthority}>this key</button> delegates to them.</p>`
+							: nothing
 				}
 			</div>
-		`;
+		</shu-field>`;
 	}
 
 	/** Allow the action for the page's later turns. The refused turn stays as it ended; the reader runs its call, or asks again. */
@@ -582,6 +634,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails, and 0 doesn't offer the model a tool.">
 					<input class="tool-limit" type="number" aria-label=${TOOL_CALLS_LABEL} min=${TOOL_LIMIT_MIN} max=${TOOL_LIMIT_MAX} step="1" .value=${String(this.state.toolLimit)} data-testid=${`${this.testIdPrefix}tool-limit`} @change=${this.onToolLimitChange}>
 				</shu-field>
+				${this.authorityTemplate(conversation.asked)}
 		`;
 	}
 
@@ -730,6 +783,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this.requestUpdate();
 	}
 
+	/** Moves the focus to the question draft once the pane renders it, as the input line of the ask mode takes it. */
+	override focus(options?: FocusOptions): void {
+		void this.updateComplete.then(() => this.shadowRoot?.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(options));
+	}
+
 	/** Sends `text`, as the reader typing it and pressing Send does. */
 	async enter(text: string): Promise<void> {
 		await this.updateComplete;
@@ -757,7 +815,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		askDraft.set(prompt);
 		this.requestUpdate();
 		await this.updateComplete;
-		this.shadowRoot?.querySelector<HTMLTextAreaElement>(".chat-input")?.focus();
+		this.focus();
 	}
 
 	private onCancelFork = (): void => {

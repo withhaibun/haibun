@@ -30,7 +30,9 @@ import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, COLUMN_
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
-import { INDEX_PANE_KEY } from "../../domains/elements.js";
+import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle } from "../../domains/elements.js";
+import { ARIA_PARTS } from "../../domains/aria.js";
+import { controlState } from "./accessible-attributes.js";
 import { SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure } from "./styles.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER } from "../domains/settings.js";
@@ -55,6 +57,11 @@ const TEST_ID = { SPINE: SHU_TEST_IDS.COLUMN_PANE.SPINE, BROWSER_COLUMN: SHU_TES
 const FIELD = ColumnPaneSchema.keyof().enum;
 
 const MIN_RESIZED_WIDTH = 120;
+
+/** The release of a press, which activates the pane where the press began in it. */
+const PRESS_RELEASE = "pointerup";
+/** The events that end a press: its release, wherever it lands, and the browser's cancel. */
+const PRESS_ENDS = [PRESS_RELEASE, "pointercancel"] as const;
 
 export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -162,6 +169,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			gap: var(--shu-space-2);
 		}
 		:host([active]) { box-shadow: inset 0 2px 0 0 var(--shu-accent); }
+		:host([active]:not([collapsed]):not([docked])) { flex-grow: ${unsafeCSS(ACTIVE_PANE_SHARES)}; }
 		.pane-label {
 			font-weight: 500;
 			overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -296,15 +304,15 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		// A pane docked before it attached opens where its restored pin indicates, since a pinned pane keeps its state.
 		if (this.docked) this.#dockClosed = !this.state.pinned;
 		this.#reflectLayout(); // persisted width/minimized restored just before this, reflect synchronously so the strip's addPane sees the attributes
-		this.addEventListener("pointerdown", this.onPaneActivate, { capture: true });
-		this.autoListen(this, "focus", this.onPaneActivate);
+		this.autoListen(this, "pointerdown", this.onPanePress, { capture: true });
+		this.autoListen(this, PRESS_RELEASE, this.onPaneRelease, { capture: true });
+		this.autoListen(this, "focus", this.onPaneFocus);
 		this.autoListen(this, "click", this.onPaneClick);
 		this.watchSignal(pageDrawer, () => this.requestUpdate());
 		this.autoListen(this, SHU_EVENT.STATE_CHANGE, (e) => e.target === this.columnView && this.requestUpdate());
 	}
 
 	protected override onDisconnected(): void {
-		this.removeEventListener("pointerdown", this.onPaneActivate, { capture: true });
 		this.#stopResize?.(); // a pane closed mid-drag would otherwise keep reading the pointer
 		this.#stopResize = null;
 	}
@@ -461,9 +469,38 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.COLUMN_CLOSE, { bubbles: true, composed: true }));
 	};
 
+	/** Whether a press began in the pane, which its release activates. */
+	#pressed = false;
+
 	// Activate on a press ANYWHERE in the pane, in the CAPTURE phase (bound in onConnected) so it fires before any
 	// slotted content (entity links, graph nodes) can stopPropagation and stop the activation, clicking the column
 	// body focuses it, not just the empty chrome.
+	// U-DECISION: a press activates the pane at its release, once its pointerup has its target, and so does the focus a press gives a
+	// pane that takes a primed tap action. The active pane takes a wider
+	// share of the strip, so an activation at the pointerdown moved the columns under the pointer and its pointerup landed in
+	// another element, and the browser dropped the press's click.
+	private onPanePress = (): void => {
+		this.#pressed = true;
+		// A press that ends outside the pane, or that the browser cancels, ends here, after the pane's own release has read it.
+		const ended = (): void => {
+			this.#pressed = false;
+			for (const type of PRESS_ENDS) window.removeEventListener(type, ended);
+		};
+		for (const type of PRESS_ENDS) window.addEventListener(type, ended);
+	};
+
+	/** A focus the keyboard moves activates the pane at once. A press focuses a pane that takes a primed tap action, and its release
+	 *  activates it. */
+	private onPaneFocus = (): void => {
+		if (!this.#pressed) this.onPaneActivate();
+	};
+
+	private onPaneRelease = (): void => {
+		if (!this.#pressed) return;
+		this.#pressed = false;
+		this.onPaneActivate();
+	};
+
 	private onPaneActivate = (): void => {
 		if (!this.activates) return;
 		if (!this.state.active) this.dispatchEvent(new CustomEvent(SHU_EVENT.COLUMN_ACTIVATE, { bubbles: true, composed: true }));
@@ -668,6 +705,11 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		this.setAttribute("data-testid", paneTestId(this.dataset.columnKey ?? columnType));
 		const controlsActive = !!this.columnView?.hasAttribute?.(SHU_ATTR.SHOW_CONTROLS);
 		this.toggleAttribute(SHU_ATTR.DATA_CONTROLS_ON, controlsActive);
+		// The title's tooltip states each state the pane holds where it stands, and its expanded state whether the pane is open.
+		const stateTitle = paneStateTitle(
+			label,
+			PANE_STATE_ACTIONS.filter((action) => this.isTapActionApplied(action)),
+		);
 		const spine = html`<div class=${CLASS.SPINE} data-testid=${TEST_ID.SPINE}>
 			<slot name=${ownSpine ? "" : SPINE_SLOT} @slotchange=${this.onSlotChange}></slot>
 		</div>`;
@@ -684,7 +726,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 							})}</span>`
 						: nothing
 				}
-				<button type="button" class=${CLASS.LABEL} data-testid=${SHU_TEST_IDS.COLUMN_PANE.LABEL} title=${label} @click=${this.onTitlePress}>${label}</button>
+				<button type="button" class=${CLASS.LABEL} data-testid=${SHU_TEST_IDS.COLUMN_PANE.LABEL} ${controlState(ARIA_PARTS.expanded, !collapsed)}
+					title=${stateTitle} @click=${this.onTitlePress}>${label}</button>
 				${this.state.active ? this.renderTapUndoButtons() : nothing}
 			</div>
 			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}

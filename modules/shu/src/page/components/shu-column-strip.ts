@@ -7,7 +7,7 @@
  */
 import { html, css, type TemplateResult } from "lit";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
-import { SHU_EVENT, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
+import { ACTIVE_PANE_SHARES, SHU_EVENT, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { activePane, stripPanes } from "../controllers/page-cell-controller.js";
@@ -281,24 +281,30 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		// Start from everything-open: un-collapse every auto-collapsed pane (a user-minimized one stays minimized).
 		for (const p of panes) if (!p.hasAttribute(SHU_ATTR.DATA_MINIMIZED)) p.setCollapsed(false);
 
-		// Space the flex panes share = strip minus the slivers of minimized panes and the fixed widths of resized panes.
+		// Space the flex panes share = strip minus the slivers of minimized panes and the fixed widths of resized panes. The active
+		// pane takes ACTIVE_PANE_SHARES of it, and each other flex pane one share.
 		let fixed = 0;
 		let flexCount = 0;
-		for (const p of panes) {
+		let shares = 0;
+		for (const [i, p] of panes.entries()) {
 			if (p.hasAttribute(SHU_ATTR.DATA_MINIMIZED)) fixed += COLLAPSED_WIDTH;
 			else if (p.fixedWidth !== undefined) fixed += p.fixedWidth;
-			else flexCount++;
+			else {
+				flexCount++;
+				shares += i === activeIdx ? ACTIVE_PANE_SHARES : 1;
+			}
 		}
 
-		// Collapse leftmost flex panes (never query/active/minimized/resized) only while the remaining flex panes
-		// can't each clear MIN_USABLE_WIDTH, and stop the moment they can, so the minimum number collapse.
+		// Collapse leftmost flex panes (never query/active/minimized/resized) only while a share of the remaining width can't clear
+		// MIN_USABLE_WIDTH, and stop the moment it can, so the minimum number collapse.
 		let avail = stripWidth - fixed;
 		for (const [i, p] of panes.entries()) {
-			if (flexCount <= 1 || avail / flexCount >= MIN_USABLE_WIDTH) break;
+			if (flexCount <= 1 || avail / shares >= MIN_USABLE_WIDTH) break;
 			if (p === queryPane || i === activeIdx || p.hasAttribute(SHU_ATTR.DATA_MINIMIZED) || p.fixedWidth !== undefined) continue;
 			p.setCollapsed(true);
 			avail -= COLLAPSED_WIDTH;
 			flexCount--;
+			shares--;
 		}
 		// Auto-collapse just changed which panes are fixed at a strip's width, so which pane grows is determined again here.
 		this.updateEdges();

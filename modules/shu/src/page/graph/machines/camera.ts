@@ -138,13 +138,12 @@ const SEQUENCE_AIM: Aim = { dir: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: -1 
 
 export class PolymorphicCamera {
 	private lastViewH = 0; // genuine viewport height baseline (onContainerResize only), adjusts fov on a height change to hold the zoom level. Per-instance (resets on reload) so a transient boot height never seeds a wrong fov.
-	private userControlled = false; // opening a node latches this, from then on only the user (or the fit button) re-frames; a hover never latches.
-	private framedOnce = false; // the load-time auto-fit fires EXACTLY once (the warmup makes the first stop the final layout); a full clear rearms it.
+	private userControlled = false; // a reader's pan, zoom, orbit or node open latches this, from then on only the reader (or the fit button) re-frames; a hover never latches.
 	private pendingFrame: FrameMove | null = null;
 
 	constructor(private deps: CameraDeps) {}
 
-	/** Hand the camera to the user (a node open), ends the load-time auto-fit. */
+	/** Hand the camera to the reader (a pan, a zoom, an orbit or a node open), which ends the load-time fit. */
 	takeControl(): void {
 		this.userControlled = true;
 	}
@@ -330,20 +329,15 @@ export class PolymorphicCamera {
 		return true;
 	}
 
-	/** Called on every engine stop. Frames EXACTLY ONCE, when the first real layout settles: the from-scratch warmup
-	 *  makes that first stop the FINAL, converged layout, so one fit lands the whole graph and the graph doesn't need re-fitting.
-	 *  Never re-frames after settling (in non-flatten the z axis is TIME, which grows as data streams; a growth-driven
-	 *  re-fit slid the camera along time and chased later reheats). A full clear lets it frame again; the user taking the camera
-	 *  (or a running tween) suppresses it. */
-	autoFitOnSettle(tweenActive: boolean): void {
-		if (!this.deps.hasNodes()) {
-			this.framedOnce = false; // a full clear restores the one-time fit for the next load
-			return;
-		}
-		if (this.framedOnce || this.userControlled || tweenActive) return;
-		// A lane view whose bars are not placed yet returns false; leave `framedOnce` unset so the next settle (which has
-		// the placements) frames it, rather than burning the one-time fit on a no-op and leaving the view unframed.
-		if (this.frame(this.deps.reframeMode())) this.framedOnce = true;
+	/** Called on every engine stop and every settled resize. Frames the whole graph as the active view defines fit, until the
+	 *  reader takes the camera, so the graph is fitted after its first load whatever arrives during that load: a snapshot, the
+	 *  records that stream in after it, a selected record's neighbours, or a column that resizes as others open. A running tween
+	 *  suppresses it, since its layout doesn't rest. */
+	// U-DECISION: the load-time fit holds until the reader takes the camera, rather than firing once at the first rest. The first
+	// rest frames the first part of a load alone, and a record that arrives later drew outside the canvas.
+	keepFitted(tweenActive: boolean): void {
+		if (!this.deps.hasNodes() || this.userControlled || tweenActive) return;
+		this.frame(this.deps.reframeMode());
 	}
 
 	/** Apply a queued framing move (set in queueFrame) once the new layout has settled. A no-op when a move isn't queued,

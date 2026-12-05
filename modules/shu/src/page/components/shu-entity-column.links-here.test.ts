@@ -30,6 +30,7 @@ describe("shu-entity-column what links here", () => {
 		await el.open("t1", "Task");
 		await el.updateComplete;
 		expect(el.shadowRoot?.querySelector(".links-here-link")?.textContent).toBe(`What links here (${CEILING} or more)`);
+		expect(el.shadowRoot?.querySelector(".thread-link"), "a type that doesn't thread its records doesn't offer replies for its incoming links").toBeNull();
 	});
 
 	it("titles the pane that holds it by its record's title once the record is read", async () => {

@@ -9,6 +9,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { ShuActionsBar } from "./shu-actions-bar.js";
 import { SHU_EVENT } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
+import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { persistedTypeDefinition, serveThePage, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { CHAT_STEP, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
@@ -39,7 +40,7 @@ describe("the actions bar marks the results behind", () => {
 	});
 
 	it("where a batch changes a record of the type the index reads, and not for an event that doesn't change a record", async () => {
-		viewQuery.set({ label: TYPE });
+		viewQuery.set({ label: TYPE }, HASH_WRITE.replacement);
 		const bar = document.body.appendChild(new ShuActionsBar());
 		await bar.updateComplete;
 		let marked = 0;

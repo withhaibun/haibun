@@ -54,6 +54,9 @@ export type TCardModel = {
 	links: Record<string, TCallLink>;
 };
 
+/** A count as a card and a thread state it: what it counts, then how many, so a reply count reads alike in both. */
+export const statedCount = (counts: string, total: string | number): string => `${counts} ${total}`;
+
 /** The most fields a card summarizes where its record doesn't hold a body. */
 export const MAX_SUMMARY_FIELDS = 2;
 
@@ -101,8 +104,8 @@ export function cardOf(record: Readonly<Record<string, unknown>>): TCardProjecti
 	return parsed.data;
 }
 
-/** A slot of a card: the field that fills it, and what it shows. */
-type TSlot = { field: string; shown: TCardRef | { text: string; origin?: string } };
+/** A slot of a card: the field that fills it, the relation the field states as its type declares its label, and what it shows. */
+type TSlot = { field: string; relation: string; shown: TCardRef | { text: string; origin?: string } };
 
 /**
  * Returns the slot `field` of `concern`'s type names, or the first slot of `rels` the record holds: a record a card edge reaches,
@@ -120,16 +123,19 @@ function slotOf(
 			? rels.flatMap((rel) => [...Object.entries(concern.edges), ...Object.entries(concern.properties)].flatMap(([key, declared]) => (declared.rel === rel ? [key] : [])))
 			: [field];
 	for (const key of fields) {
+		const declared = concern.edges[key]?.label;
+		const relation = declared === undefined ? key : declared;
 		const reached = card.refs[key]?.[0];
 		if (reached !== undefined)
 			return {
 				field: key,
+				relation,
 				shown: { address: { persistedAs: reached.persistedAs, id: reached.id }, text: reached.displayLabel, ...(reached.origin === undefined ? {} : { origin: reached.origin }) },
 			};
 		const text = concern.properties[key] === undefined ? undefined : textOf(record[key]);
 		if (text !== undefined) {
 			const origin = webOriginOf(text);
-			return { field: key, shown: { text, ...(origin === undefined ? {} : { origin }) } };
+			return { field: key, relation, shown: { text, ...(origin === undefined ? {} : { origin }) } };
 		}
 	}
 	return undefined;

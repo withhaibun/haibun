@@ -6,14 +6,11 @@ import { html } from "lit";
 import { readAgainControl, type TEmptyState, type TLeadsOn } from "./empty-state.js";
 import { paneHref } from "./ref-navigation.js";
 import type { ActualitySource } from "../client-cache/ports.js";
-import { SHU_TAG } from "../../domains/elements.js";
-
-/** The label of the monitor's pane. */
-export const MONITOR_LABEL = "Monitor";
+import { SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 
 /** The monitor, which reads actuality. */
 export const actualityStepsNext = (): TLeadsOn =>
-	html`Read actuality in <a href=${paneHref({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: MONITOR_LABEL })}>the monitor</a>.`;
+	html`Read actuality in <a href=${paneHref({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: SHU_VIEW_TITLE.monitor })}>the monitor</a>.`;
 
 /** Why a view couldn't read actuality, and the control that reads it again, or undefined where it was read. */
 export const actualityUnavailable = (run: ActualitySource): TEmptyState | undefined =>

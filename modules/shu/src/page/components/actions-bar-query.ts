@@ -11,6 +11,7 @@ import { html, type ReactiveController, type TemplateResult } from "lit";
 import { SHU_EVENT, SHU_TAG, NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { viewQuery, appAccessLevel } from "../controllers/view-query-controller.js";
+import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { serializeViewQuery } from "../derivations/view-query.js";
 import { contextLabel, isEntitySelection, type TContextExtra } from "../derivations/layout.js";
 import type { TControllerHost } from "./controller-host.js";
@@ -39,6 +40,8 @@ export class ActionsBarQuery implements ReactiveController {
 	#trailLabel = NOTHING_SELECTED_LABEL;
 	/** Each recorded search's number, never reused, so removing one never leaves two sharing a test id. */
 	#searchNumber = 0;
+	/** The search box's text when it took the focus, undefined while the box doesn't hold the focus. */
+	#heldAtFocus: string | undefined;
 	/** The search typed text commits after a trailing pause (`SEARCH_DEBOUNCE_MS`). */
 	#clock: ClockController;
 
@@ -90,7 +93,7 @@ export class ActionsBarQuery implements ReactiveController {
 		const prefix = this.#deps.testIdPrefix();
 		return html`<div class="filter-bar">
 			${modeToggle}
-			<input type="text" class="text-search" data-testid=${`${prefix}text-search`} aria-label=${fieldLabel(ViewQuerySchema.shape.q)} placeholder="search..." @input=${this.#onTextInput} @blur=${this.#onTextBlur} />
+			<input type="text" class="text-search" data-testid=${`${prefix}text-search`} aria-label=${fieldLabel(ViewQuerySchema.shape.q)} placeholder="search..." @input=${this.#onTextInput} @focus=${this.#onTextFocus} @blur=${this.#onTextBlur} />
 		</div>`;
 	}
 
@@ -104,7 +107,8 @@ export class ActionsBarQuery implements ReactiveController {
 	/** Commit the search text to the view query, the source of the hash and a restore, and announce the search. Typing,
 	 *  leaving the box and Go commit the same way. */
 	#commitSearch(value: string): void {
-		viewQuery.set({ q: value || null });
+		// U-DECISION: the search text replaces the history's entry, so typing doesn't add an entry for each character.
+		viewQuery.set({ q: value || null }, HASH_WRITE.replacement);
 		this.#announce();
 	}
 
@@ -140,11 +144,20 @@ export class ActionsBarQuery implements ReactiveController {
 		if (text !== undefined) this.#clock.trailing(TYPED_SEARCH, SEARCH_DEBOUNCE_MS, () => this.#commitSearch(text));
 	};
 
+	#onTextFocus = (e: Event): void => {
+		this.#heldAtFocus = (e.target as HTMLInputElement).value;
+	};
+
+	// U-DECISION: leaving the search box records a search where its text changed while it held the focus. Choosing the Search mode
+	// moves the focus to the box, and a reader who passes through it without typing hasn't searched.
 	/** Leaving the search box commits exactly what was typed and records it. */
 	#onTextBlur = (e: Event): void => {
-		const text = searchText((e.target as HTMLInputElement).value);
+		const value = (e.target as HTMLInputElement).value;
+		const unchanged = value === this.#heldAtFocus;
+		this.#heldAtFocus = undefined;
+		const text = searchText(value);
 		this.#cancelPendingSearch();
-		if (text === undefined) return;
+		if (text === undefined || unchanged) return;
 		this.#commitSearch(text);
 		this.#recordSearch();
 	};
@@ -156,6 +169,11 @@ export class ActionsBarQuery implements ReactiveController {
 		this.#cancelPendingSearch();
 		this.#commitSearch(text);
 		this.#recordSearch();
+	}
+
+	/** Moves the focus to the search box. */
+	focus(): void {
+		this.#searchBox()?.focus();
 	}
 }
 

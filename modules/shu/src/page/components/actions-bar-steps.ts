@@ -219,6 +219,11 @@ export class ActionsBarSteps implements ReactiveController {
 		selector.enter(text);
 	}
 
+	/** Moves the focus to the step selector, where actuality offers steps. */
+	focus(): void {
+		this.#host.renderRoot.querySelector<ShuCombobox>(".step-combo")?.focusInput();
+	}
+
 	/** A pick of a step opens its caller, and a pick of a waypoint's head the caller of the step that ensures it; text that doesn't
 	 *  name either is a statement, resolved to the step it states. */
 	#onComboChange = (e: CustomEvent): void => {

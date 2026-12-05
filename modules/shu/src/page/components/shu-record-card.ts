@@ -26,7 +26,8 @@ import { originLink, recordRef } from "./shu-ref.js";
 import { accessMarkTpl } from "./shu-access-level.js";
 import { marksRecord } from "../derivations/access.js";
 import { formatInstant, readerZone } from "../derivations/time-format.js";
-import type { TCardModel, TCardRef } from "../derivations/card-model.js";
+import { statedCount, type TCardModel, type TCardRef } from "../derivations/card-model.js";
+import { REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import "./shu-record-steps.js";
 import "./shu-record-counts.js";
 import type { TParentEdge, TThreadRow } from "../derivations/spanning-forest.js";
@@ -72,9 +73,12 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			.record:hover { background: var(--shu-bg-soft); }
 			.record:focus-visible { outline: var(--shu-space-1) solid var(--shu-accent); outline-offset: calc(-1 * var(--shu-space-1)); }
 			.record.selected { background: var(--shu-bg-info-soft); }
-			.card-line { display: flex; gap: var(--shu-space-2); align-items: baseline; min-inline-size: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
-			.card-line .actor { color: var(--shu-fg); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-			.card-line .scope { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			/* U-DECISION: the card's line wraps as one row, so on a phone its sender, its labelled reference and its access and time
+			   continue onto the next line together rather than each taking a line of its own. */
+			.card-line { display: flex; flex-wrap: wrap; gap: var(--shu-space-1) var(--shu-space-2); align-items: baseline; min-inline-size: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
+			.card-line .actor { color: var(--shu-fg); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 100%; }
+			.card-line .scope { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 100%; }
+			.card-line .relation { color: var(--shu-fg-faded); }
 			.card-line .end { margin-inline-start: auto; display: flex; gap: var(--shu-space-2); align-items: baseline; flex: none; }
 			.card-line time { font-variant-numeric: tabular-nums; }
 			.card-text {
@@ -196,7 +200,11 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		return html`<article class="record ${this.selected ? "selected" : ""}" aria-label=${name ?? nothing} data-testid="${ids.ROOT}-${id}" tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
 			<header class="card-line">
 				${model.actor === undefined ? nothing : html`<span class="actor">${slotTpl(model.actor)}</span>`}
-				${model.scope === undefined ? nothing : html`<span class="scope" title=${model.scope.field}>${slotTpl(model.scope.shown)}</span>`}
+				${
+					// U-DECISION: a reference the card's scope names reads after the relation that reaches it, such as "context Roadmap", so
+					// it doesn't read as the card's own subject.
+					model.scope === undefined ? nothing : html`<span class="scope"><span class="relation">${model.scope.relation}</span> ${slotTpl(model.scope.shown)}</span>`
+				}
 				<span class="end">
 					${marksRecord(model.access, { mixed: this.mixedAccess }) ? accessMarkTpl(model.access) : nothing}
 					${time === undefined ? nothing : html`<time datetime=${time.iso} title=${time.iso}>${formatInstant(time.iso, new Date(), zone)}${time.edited ? " · edited" : ""}</time>`}
@@ -225,6 +233,8 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	#footer(model: TCardModel, place: TCardPlace | undefined): TemplateResult | typeof nothing {
 		// A grouped tally shows each group by its value, each marked where the caller holds a record of it; another shows its count.
 		// A thread shows a record's replies under it, with the control that collapses them, so its count of replies isn't shown again.
+		// U-DECISION: the control states its replies as a card's count does, through statedCount and the replies tally's label, in the
+		// footer's font, and its expanded state through aria-expanded and its marker, so a reply count reads alike in a card and a thread.
 		// A card that isn't selected shows the counts that hold a record; a selected card offers each count that takes a reader's record.
 		const held = this.selected ? model.counts : model.counts.filter((count) => count.total > 0);
 		const shown = place === undefined ? held : held.filter((count) => !count.threads);
@@ -233,7 +243,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			place === undefined || !place.hasChildren
 				? nothing
 				: html`<button type="button" class="shu-disclosure-marker" data-testid="${SHU_TEST_IDS.CARD.BRANCH}-${model.address.id}" ${controlState(ARIA_PARTS.expanded, !place.collapsed)} @click=${this.#toggleBranch}>
-						${place.descendantCount} ${place.descendantCount === 1 ? "reply" : "replies"}${place.collapsed ? " hidden" : ""}
+						${statedCount(REPLIES_TALLY_LABEL, place.descendantCount)}
 					</button>`;
 		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;
 		// A selected card offers the record's calls beside its counts, as its column does.

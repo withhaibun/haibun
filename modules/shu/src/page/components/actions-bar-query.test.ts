@@ -9,6 +9,7 @@ import { ActionsBarQuery, SEARCH_DEBOUNCE_MS } from "./actions-bar-query.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
+import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 
 type TFilterChange = { asked: boolean; readLevel: string };
@@ -34,7 +35,7 @@ describe("the actions bar's search mode", () => {
 	let t: TShuTestHandle;
 	beforeEach(() => {
 		t = setupShuTest();
-		viewQuery.set({ q: null, label: null });
+		viewQuery.set({ q: null, label: null }, HASH_WRITE.replacement);
 	});
 	afterEach(() => {
 		t.teardown();
@@ -44,7 +45,7 @@ describe("the actions bar's search mode", () => {
 	it("reads the type the Index settings chose from the view query", async () => {
 		const { query } = await aQueryPage();
 		expect(query.selectedLabel, "the index doesn't read a type").toBe("");
-		viewQuery.set({ label: "File" });
+		viewQuery.set({ label: "File" }, HASH_WRITE.replacement);
 		expect(query.selectedLabel).toBe("File");
 	});
 
@@ -67,5 +68,19 @@ describe("the actions bar's search mode", () => {
 		input.value = "dough";
 		input.dispatchEvent(new Event("blur"));
 		expect(recorded(searches)).toBe(2);
+	});
+
+	it("doesn't record a search where the reader leaves the box without changing its text", async () => {
+		viewQuery.set({ q: "crumb" }, HASH_WRITE.replacement);
+		const { host, searches } = await aQueryPage();
+		const input = host.querySelector<HTMLInputElement>(".text-search") as HTMLInputElement;
+		input.value = "crumb";
+		input.dispatchEvent(new Event("focus"));
+		input.dispatchEvent(new Event("blur"));
+		expect(recorded(searches)).toBe(0);
+		input.dispatchEvent(new Event("focus"));
+		input.value = "dough";
+		input.dispatchEvent(new Event("blur"));
+		expect(recorded(searches)).toBe(1);
 	});
 });

@@ -7,17 +7,41 @@
 			"actuality": {
 				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
 				"status": "passed",
+				"tookMs": 3500
+			},
+			"features": {
+				"/features/behind-basic-auth.feature.ts": {
+					"text": "A page behind basic auth",
+					"status": "passed",
+					"tookMs": 2100,
+					"digest": {
+						"source": "4a8db24058b08777fddf1cec87d6eb4f1dc4b004"
+					},
+					"steps": 301,
+					"used": {
+						"Principal": ""
+					},
+					"generated": [],
+					"recorded": false
+				}
+			}
+		},
+		"4c6528c50b47244f": {
+			"filter": "",
+			"actuality": {
+				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
+				"status": "passed",
 				"tookMs": 2800,
 				"digest": {
-					"modules/core/src": "0fe8ef4220f831fe85a4725f15bf9e91faf693fed9386b57d3364dcafa9bbf96",
+					"modules/core/src": "453420f5ab1ae97aab9d6c5d16cdd16fc62571e47ef7d027f33f82c9b12338bf",
 					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
-					"modules/shu/src": "d48f0cfd1c781de31fcc0319f0683939fe3799224c7434f00f6aac353f40c7d4",
-					"modules/shu/tests-basic-auth": "f9061cbd2c6d576a660706639b78ea3eee3ae011bfc778b0d7fe6fb99573fcb1",
+					"modules/logic/src": "85b47d1e5d6b9100c53eab2930cbd0d10ee63966e22f79ba82b1e96fd0cb517c",
+					"modules/shu/src": "7602421b4d5aa3373282fc9af396871923d2b1bb19f6b02a82de49db4c638cc2",
+					"modules/shu/tests-basic-auth": "6514ae2f745463c4bf6eb9bc3603f4d07ee7de900b85801bf3c7ce3b763224e1",
 					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
 					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "ac133663463efe25b790efc5d4788a07e518b453f5188c10c3dbc24693f3aa1c",
-					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
+					"modules/web-playwright/src": "c4e5affd1588d7ea8a70148f454cecf2f99d25426a25e45d0ec2ab6ecedaac6c",
+					"modules/web-playwright/waypoints": "c861437f97fdd9f9249adba4d866b7c51d9b0014b55686889c2764869f19fc1b",
 					"modules/web-server-hono/src": "55bdb91828fb8323a4b359a01381c9032acc9826d069858b6638516c6903cc0b"
 				}
 			},
@@ -29,7 +53,7 @@
 					"digest": {
 						"source": "4a8db24058b08777fddf1cec87d6eb4f1dc4b004"
 					},
-					"steps": 301,
+					"steps": 346,
 					"used": {
 						"Principal": ""
 					},

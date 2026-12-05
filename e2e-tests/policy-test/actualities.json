@@ -7,12 +7,7 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 100,
-				"digest": {
-					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-					"modules/core/src": "5bf69d420a68f9640d37e8e971b93e165d023bd38cc3bc2f667fb292d5d7382d",
-					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab"
-				}
+				"tookMs": 100
 			},
 			"features": {
 				"/features/api/r_list.feature": {
@@ -46,12 +41,7 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 200,
-				"digest": {
-					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-					"modules/core/src": "596249e90da68e30b16f1574e89c653d45f19566bb121e2714c69758bac85299",
-					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab"
-				}
+				"tookMs": 100
 			},
 			"features": {
 				"/features/api/a_profile.feature": {
@@ -105,7 +95,7 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
@@ -133,12 +123,7 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 100,
-				"digest": {
-					"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-					"modules/core/src": "596249e90da68e30b16f1574e89c653d45f19566bb121e2714c69758bac85299",
-					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab"
-				}
+				"tookMs": 100
 			},
 			"features": {
 				"/features/api/r_list.feature": {

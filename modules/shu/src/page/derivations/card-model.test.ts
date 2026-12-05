@@ -10,6 +10,8 @@ import { ACCESS_STATE } from "./access.js";
 const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition])).persisted[NOTE_LABEL];
 if (NOTE === undefined) throw new Error("the catalog holds the Note");
 const AT = "2026-11-28T10:00:00.000Z";
+/** The relation of a Note's audience, whose edge doesn't declare a label, so the field's own name names it. */
+const AUDIENCE_RELATION = "audience";
 const ME = "https://site.test/actors/me";
 /** A Note with its card. */
 const note = (card: Partial<TCardProjection>, fields: Record<string, unknown> = {}) => ({
@@ -35,7 +37,11 @@ describe("a record's card", () => {
 			NOTE,
 		);
 		expect(reached.actor).toEqual({ address: { persistedAs: "Person", id: ME }, text: "Me", origin: "https://site.test" });
-		expect(reached.scope, "with the field that states it").toEqual({ field: "audience", shown: { address: { persistedAs: "Group", id: "g1" }, text: "dev-group" } });
+		expect(reached.scope, "with the field that states it, named by its relation's declared label, else by the field").toEqual({
+			field: "audience",
+			relation: AUDIENCE_RELATION,
+			shown: { address: { persistedAs: "Group", id: "g1" }, text: "dev-group" },
+		});
 		expect(cardModel(note({}), NOTE).actor, "the author property, where the caller doesn't read the record").toEqual({ text: ME, origin: "https://site.test" });
 	});
 

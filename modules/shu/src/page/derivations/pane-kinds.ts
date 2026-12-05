@@ -142,7 +142,9 @@ export const PANE_KINDS = {
 		address: (d) => d.persistedAs,
 		entry: byId,
 		tag: () => SHU_TAG.TYPE_COLUMN,
-		label: (d) => d.persistedAs,
+		// U-DECISION: a type's pane is titled as the type's declaration, "Type: Email", apart from the index pane of the same type, which
+		// lists its records.
+		label: (d) => `Type: ${d.persistedAs}`,
 		column: () => "type",
 		parse: (body) => ({ persistedAs: body }),
 	},

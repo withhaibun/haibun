@@ -8,7 +8,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { carries, createStepUI, hidden, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stateIs, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES, tapUndoTestId } from "@haibun/shu/domains/test-ids.js";
-import { SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
+import { SHU_ATTR, SHU_TAG, SHU_VIEW_TITLE } from "@haibun/shu/domains/elements.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 import { ontology } from "@haibun/shu/waypoints/backgrounds/ontology.feature.ts";
@@ -189,6 +189,9 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "The column names and current state follow their declared state" }),
 		"Each column exposes its label as its accessible name. Selecting another column updates both current states.",
 		...[MONITOR, DOCUMENT].map((pane) => `until variable ${pane}.attribute.${SHU_ATTR.ARIA_LABEL} is ${pane}.attribute.label within ${SETTLES_WITHIN}`),
+		"Each column is titled by the title its view declares, rather than by the tag of the element that draws it.",
+		stateIs(MONITOR, SHU_ATTR.ARIA_LABEL, SHU_VIEW_TITLE.monitor),
+		stateIs(DOCUMENT, SHU_ATTR.ARIA_LABEL, SHU_VIEW_TITLE.document),
 		views.activateColumn(`"${SHU_TAG.DOCUMENT_COLUMN}"`),
 		stateIs(DOCUMENT, SHU_ATTR.ARIA_CURRENT, "true"),
 		stateIs(MONITOR, SHU_ATTR.ARIA_CURRENT, "false"),

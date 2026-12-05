@@ -24,7 +24,7 @@ import { acts, reads } from "../domains/links.js";
 import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
-import { pressedParams } from "../derivations/record-steps.js";
+import { operationLabel, pressedParams } from "../derivations/record-steps.js";
 import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { disclosure, SHU_SOFT_SELECTION_CSS, shuBaseStyles } from "./styles.js";
@@ -135,7 +135,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return this.#steps().map((step) => {
 			const allowed = pageMay(step.capability);
 			const testId = step.rel === undefined ? `${SHU_TEST_IDS.RECORD_STEPS.STEP}-${normalizeStepKey(step.method)}` : `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-${step.rel}`;
-			return { testId, label: this.#verbOf(step), title: this.#titleOf(step, allowed), asks: step.asks, locked: !allowed, press: () => void this.#choose(step) };
+			return { testId, label: this.#labelOf(step), title: this.#titleOf(step, allowed), asks: step.asks, locked: !allowed, press: () => void this.#choose(step) };
 		});
 	}
 
@@ -159,9 +159,11 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		`;
 	}
 
-	/** A step's verb, and where it opens a file at a part the record names, that part. */
-	#verbOf(step: TRecordStep): string {
-		return step.rel !== undefined && this.fragment !== null ? `${step.verb} at ${this.fragment.value}` : step.verb;
+	/** A step's control label: the operation it declares with the record it binds (`operationLabel`), and where it opens a file at a part
+	 *  the record names, that part. */
+	#labelOf(step: TRecordStep): string {
+		const label = operationLabel(step.verb);
+		return step.rel !== undefined && this.fragment !== null ? `${label} at ${this.fragment.value}` : label;
 	}
 
 	#titleOf(step: TRecordStep, allowed: boolean): string {
@@ -183,12 +185,12 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				data-step=${normalized}
 				${controlState(ARIA_PARTS.busy, this.#running.has(key))}
 				title=${tooltip}
-				aria-label=${step.verb}
+				aria-label=${this.#labelOf(step)}
 				aria-description=${tooltip}
 				@click=${() => this.#choose(step)}
 			>
 				${allowed ? nothing : html`<span class="lock-mark" aria-hidden="true">🔒</span>`}
-				<span class="btn-text">${this.#verbOf(step)}</span>
+				<span class="btn-text">${this.#labelOf(step)}</span>
 			</button>
 		`;
 	}

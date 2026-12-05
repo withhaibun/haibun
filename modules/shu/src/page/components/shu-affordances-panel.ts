@@ -6,12 +6,13 @@
  * itself; the step-caller in the actions-bar runs the step.
  */
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
-import { disclosure, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
+import { disclosure, listWith, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { applicableSteps } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { loadRenders } from "./load-renders.js";
 import { ShownApplicableStepsSchema, type TApplicableSteps, type TBinding, type TFieldBinding, type TPlan, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import { statedCount } from "../derivations/card-model.js";
 import { VERDICT, isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -42,6 +43,7 @@ import { SHOW_APPLICABLE_STEPS_METHOD } from "../domains/leads-on.js";
 import { emptyState } from "./empty-state.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { safeHTML } from "../derivations/safe-html.js";
+import { labelledAs } from "./accessible-attributes.js";
 
 /** The name of the delay before the panel reads its affordances again. */
 const REFRESH = "refresh";
@@ -87,8 +89,11 @@ const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
 	presenter.setQuads(quads, clusters);
 };
 
+/** The names of the panel's sections, which its summary counts. */
+const SECTION = { waypoints: "Waypoints", goals: "Goals" } as const;
+
 export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchema> {
-	static override persistFields = ["explanationOpen", "chainOpen", "closedBindings"];
+	static override persistFields = ["explanationOpen", "chainOpen", "closedBindings", "waypointsOpen", "openProofs"];
 
 	/** The affordances the panel shows: read from actuality, or given as a step's products. */
 	readonly #affordances = new LoadController<TApplicableSteps>(this, async (signal) => {
@@ -124,7 +129,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	private lastScrolledWaypoint: string | undefined = undefined;
 	constructor() {
 		const { goal, waypoint } = normalizeSelection(PageHash.hashParam(AFF_GOAL_PARAM), PageHash.hashParam(AFF_WAYPOINT_PARAM), undefined, undefined);
-		super(AffordancesPanelSchema, { openGoal: goal, openWaypoint: waypoint, explanationOpen: false, chainOpen: false, closedBindings: [] });
+		super(AffordancesPanelSchema, { openGoal: goal, openWaypoint: waypoint, explanationOpen: false, chainOpen: false, closedBindings: [], waypointsOpen: false, openProofs: [] });
 		provideGraphScope(this, persistingUnder(GOAL_GRAPH_SCOPE));
 	}
 
@@ -146,7 +151,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		const fromHash = () => {
 			const { goal, waypoint } = normalizeSelection(PageHash.hashParam(AFF_GOAL_PARAM), PageHash.hashParam(AFF_WAYPOINT_PARAM), this.state.openGoal, this.state.openWaypoint);
 			// Write the normalized form back so the next reader sees a single selection.
-			PageHash.mergeHashParams({ [AFF_GOAL_PARAM]: goal, [AFF_WAYPOINT_PARAM]: waypoint });
+			PageHash.mergeHashParams({ [AFF_GOAL_PARAM]: goal, [AFF_WAYPOINT_PARAM]: waypoint }, PageHash.HASH_WRITE.replacement);
 			if (goal !== this.state.openGoal || waypoint !== this.state.openWaypoint) this.setState({ openGoal: goal, openWaypoint: waypoint });
 		};
 		this.autoTeardown(PageHash.onHashChanged(fromHash));
@@ -161,7 +166,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 
 	private toggleGoal(domain: string): void {
 		const next = this.state.openGoal === domain ? undefined : domain;
-		PageHash.mergeHashParams({ [AFF_GOAL_PARAM]: next });
+		PageHash.mergeHashParams({ [AFF_GOAL_PARAM]: next }, PageHash.HASH_WRITE.replacement);
 		this.setState({ openGoal: next });
 	}
 
@@ -332,6 +337,15 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		)}</div>`;
 	}
 
+	/** The applicable steps at the current context in one line: how many waypoints hold and how many need proof, and the goals by
+	 *  their verdicts, each count in words. */
+	private renderSummaryTpl(goals: readonly TGoalAffordance[], waypoints: readonly TWaypointEntry[]): TemplateResult {
+		const ensured = waypoints.filter((w) => w.verdict === VERDICT.proved).length;
+		const verdicts = [...new Set(goals.map((g) => g.resolution.verdict))].map((verdict) => `${goals.filter((g) => g.resolution.verdict === verdict).length} ${verdict}`);
+		const ofGoals = goals.length === 0 ? "" : ` ${statedCount(SECTION.goals, goals.length)}: ${verdicts.join(", ")}.`;
+		return html`<p class="affordances-summary">${statedCount(SECTION.waypoints, waypoints.length)}: ${ensured} ensured, ${waypoints.length - ensured} need proof.${ofGoals}</p>`;
+	}
+
 	private renderWaypointEntryTpl(w: TWaypointEntry): TemplateResult {
 		const stateClass = w.verdict === VERDICT.proved ? "wp-ensured" : "wp-pending";
 		const stateLabel = w.verdict === VERDICT.proved ? "ensured" : "needs proof";
@@ -342,9 +356,19 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 			</div>
 			<div class="wp-description">${w.description}</div>
 			${w.paramSlots.length > 0 ? html`<div class="wp-slots">slots: ${w.paramSlots.map((s, i) => html`${i > 0 ? ", " : ""}<code>${s}</code>`)}</div>` : ""}
-			${w.proofStatements.length > 0 ? html`<div class="wp-proof">proof: ${w.proofStatements.map((p, i) => html`${i > 0 ? " · " : ""}<code>${p}</code>`)}</div>` : ""}
+			${
+				w.proofStatements.length > 0
+					? disclosure(
+							`waypoint-${w.outcome}-proof`,
+							"Proof",
+							html`<div class="wp-proof">${w.proofStatements.map((p, i) => html`${i > 0 ? " · " : ""}<code>${p}</code>`)}</div>`,
+							this.state.openProofs.includes(w.outcome),
+							{ count: w.proofStatements.length, onToggle: (open) => this.setState({ openProofs: listWith(this.state.openProofs, w.outcome, open) }) },
+						)
+					: ""
+			}
 			${w.error ? html`<div class="wp-error">${w.error}</div>` : ""}
-			<button class="wp-run" type="button" data-testid=${`waypoint-${w.outcome}-run`} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>
+			<button class="wp-run" type="button" data-testid=${`waypoint-${w.outcome}-run`} ${labelledAs(`Ensure ${w.outcome}`)} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>
 		</div>`;
 	}
 
@@ -452,18 +476,24 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 						})
 					: ""
 			}
+			${shown ? this.renderSummaryTpl(goals, waypoints) : ""}
 			${
+				// U-DECISION: the panel leads with a summary of the waypoints and goals at the current context, and the full list of waypoints,
+				// each with its proof behind a disclosure of its own and its Ensure named by its waypoint, is one activation away.
 				shown && waypoints.length > 0
-					? html`
-				<div class="section-header" data-copy=${waypointsCopySource}><h3>Waypoints (${waypoints.length})</h3></div>
-				<div data-testid="affordances-waypoints">${waypoints.map((w) => this.renderWaypointEntryTpl(w))}</div>
-			`
+					? html`<div data-copy=${waypointsCopySource}>${disclosure(
+							SHU_TEST_IDS.AFFORDANCES.WAYPOINTS,
+							SECTION.waypoints,
+							html`${waypoints.map((w) => this.renderWaypointEntryTpl(w))}`,
+							this.state.waypointsOpen,
+							{ count: waypoints.length, onToggle: (waypointsOpen) => this.setState({ waypointsOpen }) },
+						)}</div>`
 					: ""
 			}
 			${
 				shown
 					? html`
-				<div class="section-header" data-copy=${goalsCopySource}><h3>Goals (${goals.length})</h3></div>
+				<div class="section-header" data-copy=${goalsCopySource}><h3>${SECTION.goals} (${goals.length})</h3></div>
 				<div data-testid="affordances-goals">${goals.length === 0 ? emptyState({ message: "A goal-producing step isn't loaded.", next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` }) : goals.map((g, idx) => this.renderGoalTpl(g, idx, openGoal))}</div>
 			`
 					: ""

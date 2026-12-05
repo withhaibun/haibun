@@ -3,17 +3,21 @@ import type { TLocation } from "../ports.js";
 
 /** Returns the location of `page`. */
 export function browserLocation(page: Window): TLocation {
+	/** Writes `hash` through the history's `write`. A record opened from `file://` refuses a write of its address in some
+	 *  browsers. Its views read the hash the page holds, so the refusal leaves the address as it arrived. */
+	const written = (write: (data: null, unused: string, url: string) => void, hash: string): void => {
+		try {
+			write.call(page.history, null, "", hash);
+		} catch (err) {
+			if (!(err instanceof DOMException && err.name === "SecurityError")) throw err;
+		}
+	};
 	return {
 		hash: () => page.location.hash,
-		replaceHash: (hash) => {
-			try {
-				page.history.replaceState(null, "", hash);
-			} catch (err) {
-				// A record opened from `file://` refuses a write of its address in some browsers. Its views read the hash the page
-				// holds, so the refusal leaves the address as it arrived.
-				if (!(err instanceof DOMException && err.name === "SecurityError")) throw err;
-			}
-		},
+		navigateHash: (hash) => written(page.history.pushState, hash),
+		replaceHash: (hash) => written(page.history.replaceState, hash),
+		// A traversal of the history between two entries whose addresses differ only in their hash raises `hashchange`, so one
+		// listener follows a link, an edited address, Back and Forward.
 		onHashArrival: (fn) => {
 			page.addEventListener("hashchange", fn);
 			return () => page.removeEventListener("hashchange", fn);

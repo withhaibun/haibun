@@ -14,6 +14,7 @@ import * as Kinds from "../derivations/pane-kinds.js";
 import { newestColumn, PANES_EVENT, type TPagePane, type TPanesEvent, type TPanesState } from "../machines/panes.js";
 import type { TPaneControl, TPaneStrip } from "../ports.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
+import { HASH_WRITE, type THashWrite } from "./page-hash.js";
 
 type DesiredPane = Kinds.DesiredPane;
 
@@ -24,12 +25,13 @@ export type TPaneAttach = { [K in Kinds.DesiredPaneType]?: (d: Extract<DesiredPa
 export type TPaneHooks = { load(tag: string): Promise<void>; attach: TPaneAttach };
 
 /** What the page holds of its panes beside the machine: the strip and the hooks it opens panes with, the last address it
- *  wrote, and whether a reconcile is under way or requested. */
+ *  wrote, whether a reconcile is under way or requested, and whether a request or a dismissal awaits the address it writes. */
 export type TPanesHeld = {
 	strip: TPaneStrip | undefined;
 	hooks: TPaneHooks | undefined;
 	lastWritten: string | undefined;
 	reconciling: boolean;
+	navigated: boolean;
 	requested: boolean /** The layout the first restore applies: the persisted one, set at boot only when the arrival didn't name a pane. */;
 	restoreFrom?: string;
 };
@@ -38,8 +40,8 @@ export type TPanesHeld = {
 export type TPanesScope = {
 	machine: Machine<TPanesState, TPanesEvent>;
 	held: TPanesHeld;
-	/** The page's address. */
-	address: { get(): string; push(hash: string): void };
+	/** The page's address, which a write changes through a navigation or a replacement of the history's entry. */
+	address: { get(): string; write(hash: string, write: THashWrite): void };
 	/** The pane the reader acts from, which every view reads. */
 	active: ICell<string | null>;
 	/** Whether the reader minimized the pane `id` when it was last shown. */
@@ -82,10 +84,10 @@ export function openStrip(scope: TPanesScope, strip: TPaneStrip, hooks: TPaneHoo
 export function control(scope: TPanesScope, id: string, change: TPaneControl): void {
 	if ("docked" in change) {
 		move(scope, { type: PANES_EVENT.DOCK, id, docked: change.docked });
-		scheduleReconcile(scope);
+		navigated(scope);
 	} else if (synced(scope).desired.has(id)) {
 		move(scope, { type: PANES_EVENT.FLAG, id, flag: change.flag });
-		writeAddress(scope);
+		writeAddress(scope, HASH_WRITE.navigation);
 	}
 }
 
@@ -111,7 +113,7 @@ export function restoreFromAddress(scope: TPanesScope): void {
 			hash = saved;
 			seeded = true;
 			scope.held.lastWritten = saved;
-			scope.address.push(saved);
+			scope.address.write(saved, HASH_WRITE.replacement);
 		}
 	}
 	// A read of the address the page just wrote matches the machine, and a read of it during an open would remove the open pane. An
@@ -144,7 +146,7 @@ export function request(scope: TPanesScope, input: DesiredPane, from?: string): 
 	const view = scope.held.strip?.view(id);
 	if (view !== undefined) Kinds.updateView(pane, view);
 	move(scope, { type: PANES_EVENT.REQUEST, id, pane, minimizedBefore: scope.minimizedBefore(id), from });
-	scheduleReconcile(scope);
+	navigated(scope);
 }
 
 /** Shows a pane from the pane `source` is in, as a column after it: the panes after the source close, apart from a pinned
@@ -184,7 +186,7 @@ const updatePane = (strip: TPaneStrip, id: string, d: DesiredPane): boolean => s
 /** Makes `id` the active pane, as the strip or a reader chose it. */
 export function activate(scope: TPanesScope, id: string): void {
 	const before = synced(scope);
-	if (move(scope, { type: PANES_EVENT.ACTIVATE, id }) !== before) writeAddress(scope);
+	if (move(scope, { type: PANES_EVENT.ACTIVATE, id }) !== before) writeAddress(scope, HASH_WRITE.navigation);
 }
 
 /** Closes a pane. A page pane returns to where the page declares it, since the page holds it either way. */
@@ -193,6 +195,12 @@ export function dismiss(scope: TPanesScope, id: string): void {
 	if (!state.desired.has(id)) return;
 	if (state.pagePanes.has(id)) scope.held.strip?.close(id);
 	move(scope, { type: PANES_EVENT.DISMISS, id });
+	navigated(scope);
+}
+
+/** Brings the strip to a reader's change of the panes, whose address adds a history entry. */
+function navigated(scope: TPanesScope): void {
+	scope.held.navigated = true;
 	scheduleReconcile(scope);
 }
 
@@ -219,7 +227,11 @@ async function reconcile(scope: TPanesScope): Promise<void> {
 	for (const id of live) if (!scope.machine.state.get().desired.has(id)) strip.remove(id);
 	// The address is the view's state, so it is written before the panes' views load: a reader who copies the address during
 	// an open has the pane it names.
-	writeAddress(scope);
+	// U-DECISION: a reader's request, dismissal or dock adds a history entry, and a restore of the address the history arrived at
+	// replaces its entry, so Back and Forward don't add entries.
+	const write = scope.held.navigated ? HASH_WRITE.navigation : HASH_WRITE.replacement;
+	scope.held.navigated = false;
+	writeAddress(scope, write);
 	let placementChanged = false;
 	// The pass opens the panes the state names as it begins. A request during an open schedules its own pass.
 	for (const d of [...scope.machine.state.get().desired.values()]) {
@@ -260,24 +272,25 @@ async function openPane(scope: TPanesScope, strip: TPaneStrip, d: DesiredPane, i
 	await attach?.(d, view);
 }
 
-/** Writes the machine's panes and active pane into the address, once the page has read its address. A page pane the address
- *  names only where it stands other than as the page declares it. */
-function writeAddress(scope: TPanesScope): void {
+/** Writes the machine's panes and active pane into the address through the history `write` states, once the page has read
+ *  its address. A page pane the address names only where it stands other than as the page declares it. */
+function writeAddress(scope: TPanesScope, write: THashWrite): void {
 	const state = synced(scope);
 	if (!state.read) return;
 	const base = scope.address.get();
 	const params = Address.hashParams(base);
+	// The columns and then the active pane end the address, in the order `Address.panesLast` states.
 	params.delete(Address.COLUMN_PARAM);
+	params.delete(Address.ACTIVE_PARAM);
 	for (const [id, d] of state.desired) {
 		const page = state.pagePanes.get(id)?.pane;
 		if (page && Boolean(page.docked) === Boolean(d.docked) && page.flag === d.flag) continue;
 		params.append(Address.COLUMN_PARAM, `${id}${d.docked ? Address.PANE_ENDING.dock : ""}${d.flag ? Address.PANE_ENDING[d.flag] : ""}`);
 	}
 	if (state.active) params.set(Address.ACTIVE_PARAM, state.active);
-	else params.delete(Address.ACTIVE_PARAM);
 	const next = Address.hashOf(params);
 	// The address this writes is the page's own, so its arrival doesn't restore the panes again.
 	scope.held.lastWritten = next;
 	scope.layout?.write(next);
-	if (next !== base) scope.address.push(next);
+	if (next !== base) scope.address.write(next, write);
 }

@@ -437,7 +437,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			</div>
 			${
 				this.#held.length === 0
-					? emptyOrLoading(this.#deviceRead, { message: "This device doesn't hold an actuality.", next: actualityStepsNext() })
+					? emptyOrLoading(this.#deviceRead, "the actualities this device holds", { message: "This device doesn't hold an actuality.", next: actualityStepsNext() })
 					: html`<table data-testid=${IDS.HELD}>
 							<tr>
 								<th>actuality</th>
@@ -472,7 +472,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 				html`<p class="note">This build reads ${CACHE_SHAPE}; a cache written to another rule is cleared on open.</p>
 			${
 				this.#databases.length === 0
-					? emptyOrLoading(this.#deviceRead, { message: "This origin doesn't hold an IndexedDB database.", next: actualityStepsNext() })
+					? emptyOrLoading(this.#deviceRead, "this origin's IndexedDB databases", { message: "This origin doesn't hold an IndexedDB database.", next: actualityStepsNext() })
 					: html`<table>
 							<tr>
 								<th>database</th>
@@ -501,7 +501,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 				html`<p class="note">Each database holds its graph within a bound, and drops its oldest quads past it.</p>
 			${
 				this.#graphs.length === 0
-					? emptyOrLoading(this.#deviceRead, { message: "This device doesn't hold a graph.", next: actualityStepsNext() })
+					? emptyOrLoading(this.#deviceRead, "the graph this device holds", { message: "This device doesn't hold a graph.", next: actualityStepsNext() })
 					: html`<table>
 							<tr>
 								<th>database</th>

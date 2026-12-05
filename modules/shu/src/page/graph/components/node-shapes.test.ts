@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { paintMarkScene, boxShape, type NodeShapeDeps, type ShapeThree } from "./node-shapes.js";
 import type { TTextAnchor } from "./troika-label.js";
 import type { LabelVisual } from "../domains/graph-types.js";
@@ -78,8 +78,18 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 			this.children.push(o);
 		}
 	}
-	const three = { Mesh, BoxGeometry, MeshBasicMaterial } as unknown as ShapeThree;
-	return { deps: { three, makeLabel, textColor: "#111", sceneTextColor: "#eee", borderColor: "#ccc", renderOrder: 20, showLabel: true }, labels };
+	class Sprite {
+		scale = { set: () => undefined };
+		center = { set: () => undefined };
+		renderOrder = 0;
+		constructor(public material: Record<string, unknown>) {}
+	}
+	class SpriteMaterial {
+		constructor(public params: Record<string, unknown>) {}
+	}
+	class CanvasTexture {}
+	const three = { Mesh, BoxGeometry, MeshBasicMaterial, Sprite, SpriteMaterial, CanvasTexture } as unknown as ShapeThree;
+	return { deps: { three, makeLabel, textColor: "#111", sceneTextColor: "#eee", borderColor: "#ccc", fontFamily: "Theme Sans", renderOrder: 20, showLabel: true }, labels };
 };
 
 describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
@@ -127,5 +137,46 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(painted.labels).toEqual([]);
 		expect(labels).toEqual([]);
 		expect(box.children).toEqual([]);
+	});
+});
+
+describe("a lozenge's canvas", () => {
+	/** What a lozenge's canvas wrote: its font, and the colour and alpha of each fill and text. */
+	type TWritten = { fonts: string[]; fills: number[]; texts: string[] };
+	const painted = (faint: boolean): TWritten => {
+		const written: TWritten = { fonts: [], fills: [], texts: [] };
+		const ctx = {
+			globalAlpha: 1,
+			fillStyle: "",
+			set font(font: string) {
+				written.fonts.push(font);
+			},
+			measureText: () => ({ width: 100 }),
+			beginPath: () => undefined,
+			moveTo: () => undefined,
+			lineTo: () => undefined,
+			closePath: () => undefined,
+			stroke: () => undefined,
+			fill() {
+				written.fills.push(ctx.globalAlpha);
+			},
+			fillText() {
+				written.texts.push(`${ctx.fillStyle}@${ctx.globalAlpha}`);
+			},
+		};
+		vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+		paintMarkScene({ ...chipMark({ kind: "lozenge" }), faint }, harness().deps);
+		return written;
+	};
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("writes its name in the theme's typeface", () => {
+		expect(painted(false).fonts.every((font) => font.endsWith("Theme Sans"))).toBe(true);
+	});
+
+	it("fades a faint lozenge's fill alone and writes its name whole in the scene's text colour", () => {
+		expect(painted(true)).toMatchObject({ fills: [expect.any(Number)], texts: ["#eee@1"] });
+		expect(painted(true).fills[0]).toBeLessThan(1);
+		expect(painted(false)).toMatchObject({ fills: [1], texts: ["#111@1"] });
 	});
 });

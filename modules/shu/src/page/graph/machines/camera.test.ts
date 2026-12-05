@@ -364,21 +364,32 @@ describe("what the camera doesn't change on its own", () => {
 		expect(cam.worldPerPxAt(target) as number).toBeCloseTo(before, 9);
 	});
 
-	it("frames the graph once as its first layout comes to rest, and a later rest, such as after an arrival, leaves the camera where it is", () => {
+	it("keeps the graph fitted through its first load, so a rest after an arrival frames the arrival too", () => {
 		const nodes = [...SPREAD_OUT];
 		const { cam, position } = liveHarness(nodes);
-		cam.autoFitOnSettle(false);
+		cam.keepFitted(false);
 		const framed = { ...position };
-		nodes.push({ x: 400, y: 400, z: 0 });
-		cam.autoFitOnSettle(false);
-		expect(position).toMatchObject({ x: framed.x, y: framed.y, z: framed.z });
+		nodes.push({ x: 4000, y: 4000, z: 0 });
+		cam.keepFitted(false);
+		expect(position).not.toMatchObject({ x: framed.x, y: framed.y, z: framed.z });
+	});
+
+	it("leaves the camera where it is at a rest after the reader takes it", () => {
+		const nodes = [...SPREAD_OUT];
+		const { cam, position } = liveHarness(nodes);
+		cam.keepFitted(false);
+		cam.takeControl();
+		const taken = { ...position };
+		nodes.push({ x: 4000, y: 4000, z: 0 });
+		cam.keepFitted(false);
+		expect(position).toMatchObject({ x: taken.x, y: taken.y, z: taken.z });
 	});
 
 	it("leaves the camera with the reader once they open a node, so the first layout's rest doesn't frame under them", () => {
 		const { cam, position } = liveHarness(SPREAD_OUT);
 		const before = { ...position };
 		cam.takeControl();
-		cam.autoFitOnSettle(false);
+		cam.keepFitted(false);
 		expect(position).toMatchObject({ x: before.x, y: before.y, z: before.z });
 	});
 });

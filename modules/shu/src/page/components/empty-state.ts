@@ -36,13 +36,15 @@ export const waitingTpl = (reading: TemplateResult | typeof nothing): TemplateRe
 /** The control that reads again what a view couldn't read. */
 export const readAgainControl = (readAgain: () => void): TLeadsOn => html`<button type="button" @click=${readAgain}>Read again</button>`;
 
-/** An empty region: waiting while the data is read, and the empty state once it is. */
-export function emptyOrLoading(loaded: boolean, empty: TEmptyState): TemplateResult {
-	return loaded ? emptyState(empty) : waitingTpl(html`Waiting…`);
+/** An empty region: a wait that states what is being read while the data is read, and the empty state once it is. */
+// U-DECISION: a wait names what it reads, "Reading actuality's events…", rather than "Waiting…" alone, so a reader knows what the view
+// waits for while it waits.
+export function emptyOrLoading(loaded: boolean, reading: string, empty: TEmptyState): TemplateResult {
+	return loaded ? emptyState(empty) : waitingTpl(html`Reading ${reading}…`);
 }
 
 /** The same pathway for data that may be UNAVAILABLE. That is a third state, distinct from loading and from empty, and the
  *  reader is told which it is rather than shown a false "no data". */
-export function unavailableOrEmpty(loaded: boolean, unavailable: TEmptyState | undefined, empty: TEmptyState): TemplateResult {
-	return unavailable === undefined ? emptyOrLoading(loaded, empty) : unavailableState(unavailable);
+export function unavailableOrEmpty(loaded: boolean, reading: string, unavailable: TEmptyState | undefined, empty: TEmptyState): TemplateResult {
+	return unavailable === undefined ? emptyOrLoading(loaded, reading, empty) : unavailableState(unavailable);
 }

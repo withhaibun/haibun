@@ -27,7 +27,7 @@ import { CLOSED_CONVERSATION, STOPPED_BY_THE_READER, askDraft, conversationState
 import { CONVERSATION_PARAM, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { pagePreferences, embeddedPageView } from "../../root.js";
-import { hashParam, mergeHashParams } from "../../controllers/hash-controller.js";
+import { HASH_WRITE, hashParam, mergeHashParams } from "../../controllers/hash-controller.js";
 import { INITIAL_SUBJECT } from "../../machines/current-subject.js";
 import { currentSubjectState, dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { activeEntry, currentSubject, scopeEntry } from "../../derivations/current-subject.js";
@@ -154,7 +154,7 @@ beforeEach(async () => {
 	stream.finish = undefined;
 	sessionTurns = [readBack(RESTORED_TURN, undefined, [RESTORED_RECORD])];
 	pagePreferences().forget(SHU_TAG.ASK, "");
-	mergeHashParams({ [CONVERSATION_PARAM]: undefined, access: undefined });
+	mergeHashParams({ [CONVERSATION_PARAM]: undefined, access: undefined }, HASH_WRITE.replacement);
 	document.body.innerHTML = "";
 });
 afterEach(() => {
@@ -484,6 +484,10 @@ describe("the ask and the active record", () => {
 		const shown = [...(pane.shadowRoot?.querySelectorAll(".ask-files span") ?? [])];
 		expect(shown.map((span) => span.querySelector("img") !== null)).toEqual([true, false]);
 		expect(shown[1]?.textContent).toBe(LEASE.name);
+		const files = inside<HTMLDetailsElement>(pane.shadowRoot, ".ask-files details");
+		expect(inside(files, "summary").textContent?.trim(), "one line states their count and names").toBe(`2 files: ${DOOR.name}, ${LEASE.name}`);
+		expect(files.open, "each file with its Remove is behind that line").toBe(false);
+		expect([...files.querySelectorAll("li button")].map((button) => button.getAttribute("aria-label"))).toEqual([`Remove ${DOOR.name}`, `Remove ${LEASE.name}`]);
 		await submit(pane, "what does the lease say about the door");
 		expect(sent.at(-1)?.patterns, "each file is a record the question names").toEqual(
 			expect.arrayContaining([DOOR, LEASE].map((file) => ({ kind: DENOTES.individual, ...keptAs(file.name) }))),
@@ -522,7 +526,7 @@ describe("the ask and the active record", () => {
 	it("activates each note its turn records with the turn's bundle, and the note leads while the bar is open", async () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		mergeHashParams({ access: EMAIL.bundle.accessLevel });
+		mergeHashParams({ access: EMAIL.bundle.accessLevel }, HASH_WRITE.replacement);
 		const { pane } = await aPage();
 		await submit(pane, "what does this say");
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)).toEqual({ record: { id: "question-0.1.2", label: "Note" }, turn: "question-0.1.2", bundle: EMAIL.bundle });
@@ -544,7 +548,7 @@ describe("the ask and the active record", () => {
 	it("is sent at the level at which the address reads, narrowed since the record was activated, and its notes activate at that level", async () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		mergeHashParams({ access: "public" });
+		mergeHashParams({ access: "public" }, HASH_WRITE.replacement);
 		const { pane } = await aPage();
 		await submit(pane, "what does this say");
 		expect(sent.at(-1)).toMatchObject({ patterns: EMAIL.bundle.patterns, accessLevel: "public" });
@@ -786,7 +790,10 @@ describe("a question from the history sent again", () => {
 		const { pane } = await aPage();
 		await pane.fork({ prompt: "what is this", patterns: EMAIL.bundle.patterns, inReplyTo: RESTORED, send: false });
 		expect(chatInput(pane).value).toBe("what is this");
-		expect(pane.shadowRoot?.querySelector('[data-testid$="chat-forking"]'), "it shows the question replies where the earlier one did").not.toBeNull();
+		const forking = inside<HTMLElement>(pane.shadowRoot, '[data-testid$="chat-forking"]');
+		expect(forking.parentElement?.classList.contains("input-line"), "it states on one line beside the draft that Send starts a branch").toBe(true);
+		expect(forking.textContent).toContain("Send starts a branch");
+		expect(pane.shadowRoot?.activeElement, "the draft takes the focus").toBe(chatInput(pane));
 		await submit(pane, "what is this, briefly");
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
 	});

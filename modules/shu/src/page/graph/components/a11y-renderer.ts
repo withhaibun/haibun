@@ -21,7 +21,7 @@ import { READ_STATE } from "../domains/views.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
-import { SHU_ATTR } from "../../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { graphEdgeTestId, graphNodeTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 
 const HTML_BUTTON = "button";
@@ -63,6 +63,24 @@ const EDGE_KEY_ATTR = "data-edge-key";
 /** The attribute a test id is held in, by which a step finds an entry. */
 const TEST_ID_ATTR = "data-testid";
 const DIMMED: FocusState = "dimmed";
+/** The attribute that names the record whose steps a `<shu-record-steps>` offers. */
+const RECORD_ID_ATTR = "record-id";
+
+/** Holds the steps offered on `node` in `holder`, or removes them where `node` is undefined or a cluster, which isn't a record.
+ *  The reading's line of the active node and the scene's visual selection both hold them through this, so a keyboard reader and
+ *  a pointer reader reach the same steps of the same record. A holder keeps its element while its record stays the same. */
+export function holdRecordSteps(holder: Element, node: Pick<FGNode, "id" | "type" | "isCluster"> | undefined): void {
+	const held = holder.querySelector(`:scope > ${SHU_TAG.RECORD_STEPS}`);
+	const record = node === undefined || node.isCluster ? undefined : node;
+	if (held !== null && held.getAttribute(RECORD_ID_ATTR) === record?.id) return;
+	held?.remove();
+	if (record === undefined) return;
+	const steps = holder.ownerDocument.createElement(SHU_TAG.RECORD_STEPS);
+	steps.setAttribute("compact", "true");
+	if (record.type !== undefined) steps.setAttribute("label", record.type);
+	steps.setAttribute(RECORD_ID_ATTR, record.id);
+	holder.append(steps);
+}
 
 /** A button that is the way to node `id`: activating it opens the node, focusing it hovers the node. */
 const wayTo = (doc: Document, id: string): HTMLButtonElement => {
@@ -358,19 +376,9 @@ export class A11yRenderer implements TGraphRenderer {
 			];
 			entry.textContent = `${this.deps.labelOf(n)} (${states.join(", ")})`;
 			const li = entry.parentElement;
-			if (n.id === active) {
-				entry.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
-				if (li && !li.querySelector("shu-record-steps")) {
-					const stepsEl = document.createElement("shu-record-steps");
-					stepsEl.setAttribute("compact", "true");
-					if (n.type !== undefined) stepsEl.setAttribute("label", n.type);
-					stepsEl.setAttribute("record-id", n.id);
-					li.append(stepsEl);
-				}
-			} else {
-				entry.removeAttribute(SHU_ATTR.ARIA_CURRENT);
-				li?.querySelector("shu-record-steps")?.remove();
-			}
+			if (n.id === active) entry.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
+			else entry.removeAttribute(SHU_ATTR.ARIA_CURRENT);
+			if (li) holdRecordSteps(li, n.id === active ? n : undefined);
 		}
 	}
 

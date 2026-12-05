@@ -260,10 +260,19 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		return html`${safeHTML(customElementsHtml(getActionBarChatExtensionTags()))}`;
 	}
 
+	// U-DECISION: choosing a mode moves the focus to that mode's input line (the search text, the question draft or the step
+	// selector), through the same input-line interface a slash command enters text by, so a reader types at once after choosing.
 	private onModeChange = (e: Event): void => {
-		const mode = (e.target as HTMLSelectElement).value as TBarMode;
-		this.setState({ mode });
+		void this.#showMode((e.target as HTMLSelectElement).value as TBarMode).then((line) => line.focus());
 	};
+
+	/** Selects `mode`, loading the ask pane on its first use, and returns the mode's input line once the bar renders it. */
+	async #showMode(mode: TBarMode): Promise<TInputLine> {
+		if (mode === "ask") await askPane();
+		this.setState({ mode });
+		await this.updateComplete;
+		return this.#inputLine(mode);
+	}
 
 	/** Enter in an input line whose text opens with a slash runs the command, and the line's own Enter doesn't read it. A
 	 *  double slash leaves the line's text with one slash for its own Enter. */
@@ -289,10 +298,8 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		if (command.kind === "unknown") return this.setStatus(`/${command.name} isn't a command. The commands are ${commandList()}.`);
 		if (command.kind === "stop") return void dispatchConversationEvent({ type: "stop", reason: STOPPED_BY_THE_READER });
 		if (command.mode === "ask" && !this.#steps.offersAsk) return this.setStatus("actuality doesn't offer an ask step");
-		if (command.mode === "ask") await askPane();
-		this.setState({ mode: command.mode });
-		await this.updateComplete;
-		if (command.rest) await this.#inputLine(command.mode).enter(command.rest);
+		const line = await this.#showMode(command.mode);
+		if (command.rest) await line.enter(command.rest);
 	}
 
 	/** The input line of a mode. */

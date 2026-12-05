@@ -113,6 +113,11 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		this.#onInput(text);
 	}
 
+	/** Moves the focus to the input, as the reader pressing it does. */
+	focusInput(): void {
+		this.shadowRoot?.querySelector<HTMLInputElement>(".combo-input")?.focus();
+	}
+
 	/** What the closed control shows: the text its holder states, else the chosen option's label, else the value itself. */
 	get #held(): string {
 		if (this.state.shown !== "") return this.state.shown;

@@ -91,3 +91,31 @@ describe("a thread's edited record", () => {
 		expect(view.items().map((card) => [card.dataset.id, card.tabIndex])).toEqual([["first", -1]]);
 	});
 });
+
+describe("a thread card's sender", () => {
+	const PERSON = "Person";
+	const [SENDER, SUBJECT, ADDRESS] = ["from", "subject", "sender@example.com"];
+	let handle: TShuTestHandle;
+	beforeEach(() => {
+		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? SHOWN : { items: [] }) });
+		declareRegistry(SHOWN);
+		declareSpec({
+			types: [EMAIL, PERSON],
+			idFields: { [EMAIL]: "messageId", [PERSON]: "id" },
+			rels: { [EMAIL]: { messageId: LinkRelations.IDENTIFIER.rel, [SENDER]: LinkRelations.ATTRIBUTED_TO.rel, [SUBJECT]: LinkRelations.NAME.rel }, [PERSON]: {} },
+			edgeRanges: { [EMAIL]: { [SENDER]: [PERSON] } },
+		});
+	});
+	afterEach(() => {
+		handle.teardown();
+		document.body.innerHTML = "";
+	});
+
+	it("links the sender, the field its type declares with the attribution rel, in a row the virtualizer draws", async () => {
+		const thread = document.body.appendChild(new ShuThreadColumn());
+		thread.openItems([{ "@id": `ex:email/${MESSAGE}`, "@type": EMAIL, messageId: MESSAGE, [SENDER]: ADDRESS, [SUBJECT]: "hello" }], EMAIL);
+		await thread.updateComplete;
+		const sender = thread.shadowRoot?.querySelector(`shu-virtual-column [data-testid="${SHU_TEST_IDS.THREAD.SENDER}"]`);
+		expect(sender?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: PERSON, id: ADDRESS }));
+	});
+});

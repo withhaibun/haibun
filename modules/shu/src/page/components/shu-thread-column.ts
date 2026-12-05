@@ -3,7 +3,7 @@
  * Fetches thread via getRelated RPC, renders flat (chronological) or tree (indented reply structure).
  */
 import { RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
-import { html, css, unsafeCSS, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import * as z from "zod";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_SOFT_SELECTION_CSS, SHU_SLOTTED_VIEW_CSS, SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
@@ -27,7 +27,10 @@ import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { extractBodyLiterals, idOf, instanceLabel, titleFields } from "../controllers/record-controller.js";
 import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
-import { MAX_INDENT_DEPTH, spanningForest, threadRows } from "../derivations/spanning-forest.js";
+import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TThreadRow } from "../derivations/spanning-forest.js";
+import { arrayWindowedSource } from "../derivations/windowed-source.js";
+import { virtualColumnCss } from "./shu-virtual-column.js";
+import { decorative } from "./accessible-attributes.js";
 import { addsToSelection } from "../derivations/pane-kinds.js";
 import type { TThreadEdge, TThreadVertex } from "../domains/related-records.js";
 import { relatedRecords } from "../controllers/read-controller.js";
@@ -86,6 +89,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 
 	static styles = [
 		shuBaseStyles,
+		virtualColumnCss,
 		// The item's @type, so a mixed thread (a Note replying to a File, etc.) reads its kinds at a glance.
 		threadStyles,
 		css`
@@ -236,22 +240,46 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 				<label>depth <input type="number" .value=${String(depth)} min="1" max="99" style="width:40px" @change=${this.onDepthChange}></label>
 				<span class="count">${this.thread.length} items</span>
 			</div>
-			<div class="content-area">${mode === "graph" ? html`<div class="graph-container"><slot name=${THREAD_GRAPH.slot}></slot></div>` : html`<div class="thread-list">${this.renderTreeTemplate()}</div>`}</div>
+			<div class="content-area">${
+				mode === "graph"
+					? html`<div class="graph-container"><slot name=${THREAD_GRAPH.slot}></slot></div>`
+					: html`<shu-virtual-column class="thread-list" .source=${this.#rows} .renderRow=${this.#renderRow}></shu-virtual-column>`
+			}</div>
 		`;
 	}
 
 	/** The thread as the index threads a page: each record under the record it replies to, each once, a cycle of replies under its
 	 *  oldest record, indented by its depth. */
-	private renderTreeTemplate(): TemplateResult {
+	#threadRows(thread: readonly TThreadVertex[]): TThreadRow<TThreadVertex>[] {
 		const label = this.state.label;
-		const forest = spanningForest(this.thread, {
+		const forest = spanningForest(thread, {
 			idOf,
 			parentsOf: (v) => threadingEdges(v, label).map((e) => ({ id: e.targetId, persistedAs: label, rel: e.type })),
 			timeOf: (v) => String(v[getValidTimeField(persistedTypeOf(v) || label)]),
 		});
-		return html`${threadRows(forest, new Set(), MAX_INDENT_DEPTH).map(
-			(row) => html`<div style=${`margin-inline-start: calc(${row.visualDepth} * 16px * var(--shu-scale))`}>${this.renderCardTemplate(row.item)}</div>`,
-		)}`;
+		return threadRows(forest, new Set(), MAX_INDENT_DEPTH);
+	}
+
+	/** One row of the thread: its record's card, indented by its depth. An arrow, so its identity is stable across renders. */
+	#renderRow = (_index: number, row: unknown): TemplateResult => {
+		const shown = row as TThreadRow<TThreadVertex> | undefined;
+		if (shown === undefined) return html`<div class="thread-card" ${decorative()}>&nbsp;</div>`;
+		return html`<div style=${`margin-inline-start: calc(${shown.visualDepth} * 16px * var(--shu-scale))`}>${this.renderCardTemplate(shown.item)}</div>`;
+	};
+
+	// U-DECISION: the thread's rows scroll in the shu virtualizer, as the index's do, so a long thread draws only the rows in view. The
+	// rows are derived once for each read of the thread, which the virtualizer's source holds.
+	/** The thread's rows, which the virtualizer draws. */
+	readonly #rows = arrayWindowedSource<TThreadRow<TThreadVertex>>([], []);
+	/** The thread whose rows `#rows` holds. */
+	#rowsOf: readonly TThreadVertex[] | undefined = undefined;
+
+	protected override willUpdate(changed: PropertyValues): void {
+		super.willUpdate(changed);
+		const thread = this.thread;
+		if (thread === this.#rowsOf) return;
+		this.#rowsOf = thread;
+		this.#rows.set(this.#threadRows(thread));
 	}
 
 	private renderCardTemplate(v: TThreadVertex): TemplateResult {

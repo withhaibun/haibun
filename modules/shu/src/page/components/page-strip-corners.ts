@@ -9,8 +9,7 @@ import { html, nothing, type ReactiveController, type TemplateResult } from "lit
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
 import { AccessQueryLevelSchema, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { AuthorityController } from "../controllers/authority-controller.js";
-import { AWAITING_DECISION, PERMISSIONS_SLOT, SHU_TAG } from "../../domains/elements.js";
-import { MONITOR_LABEL } from "./actuality-states.js";
+import { AWAITING_DECISION, PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
 import { getUiExtensionTags } from "../controllers/catalog-controller.js";
 import { PERMISSIONS_SUMMARY, summaryOf, type TPermissionsSummary } from "./shu-permissions.js";
@@ -111,14 +110,35 @@ export function timeOffsetLabel(cursor: number | null, firstEventTime: number, l
 	return at.unit === whole.unit ? `${at.n}/${whole.n}${whole.unit}` : `${Math.round((cursor - firstEventTime) / 1000)}/${whole.n * 60}s`;
 }
 
-/** The time offset the strip shows for a cursor: `now` at the live edge, and its position along actuality otherwise.
- *  Actuality's span is read off the shared event log without registering a window, since the strip is mounted for the whole
- *  session and a window it held would load all of actuality and pin it there. */
-function timeOffsetOf(cursor: number | null): string {
-	if (cursor === null || cursor <= 0) return "now";
-	const { first, last } = actualitySpan();
-	return timeOffsetLabel(cursor, first, last);
+/** The time cursor's position along actuality in words, which the log corner's accessible name and tooltip state: its latest
+ *  moment, or the moment out of actuality's length, "11s of actuality's 40s". */
+export function timeOffsetDescription(cursor: number | null, firstEventTime: number, latestEventTime: number): string {
+	if (cursor === null || cursor <= 0 || cursor >= latestEventTime) return LATEST_MOMENT;
+	const at = spanLabel(cursor - firstEventTime);
+	const whole = spanLabel(latestEventTime - firstEventTime);
+	return at.unit === whole.unit ? `${at.n}${at.unit} of actuality's ${whole.n}${whole.unit}` : `${Math.round((cursor - firstEventTime) / 1000)}s of actuality's ${whole.n}m`;
 }
+
+/** The description of actuality's latest moment, where the time cursor follows actuality. */
+const LATEST_MOMENT = "actuality's latest moment";
+
+/** The time offset the strip shows for a cursor, as its short label and its description: `now` at the live edge, and its
+ *  position along actuality otherwise. Actuality's span is read off the shared event log without registering a window, since the
+ *  strip is mounted for the whole session and a window it held would load all of actuality and pin it there. */
+function timeOffsetOf(cursor: number | null): TTimeOffset {
+	if (cursor === null || cursor <= 0) return LIVE_OFFSET;
+	const { first, last } = actualitySpan();
+	return { label: timeOffsetLabel(cursor, first, last), described: timeOffsetDescription(cursor, first, last) };
+}
+
+/** The time offset as the log corner shows it, and as its accessible name and tooltip describe it. */
+export type TTimeOffset = { label: string; described: string };
+const LIVE_OFFSET: TTimeOffset = { label: "now", described: LATEST_MOMENT };
+
+// U-DECISION: the log corner's accessible name starts with the label it shows and then describes the moment in words, so a reader
+// who speaks the visible label reaches the control (WCAG 2.5.3, axe's label-content-name-mismatch).
+/** The log corner's accessible name: the label it shows, then the log at the moment the label describes. */
+export const timeOffsetName = (offset: TTimeOffset): string => `${offset.label}: the log at ${offset.described}`;
 
 /** What the corners read from the page strip: its test-id prefix, and the read access level and how to change it. */
 type TPageStripCornersDeps = {
@@ -147,7 +167,7 @@ export class PageStripCorners implements ReactiveController {
 	#status = "";
 	#summary: TPermissionsSummary = { holds: 0, principals: 0 };
 	#awaiting: TAwaiting = { count: 0, ref: null };
-	#timeOffset = "now";
+	#timeOffset: TTimeOffset = LIVE_OFFSET;
 	#unsubTapAction?: () => void;
 	#unsubDrawer?: () => void;
 	#trigger: HTMLElement | null = null;
@@ -228,9 +248,9 @@ export class PageStripCorners implements ReactiveController {
 
 	/** Show how far along actuality the time cursor is. */
 	showTime(cursor: number | null): void {
-		const label = timeOffsetOf(cursor);
-		if (label === this.#timeOffset) return;
-		this.#timeOffset = label;
+		const offset = timeOffsetOf(cursor);
+		if (offset.label === this.#timeOffset.label && offset.described === this.#timeOffset.described) return;
+		this.#timeOffset = offset;
 		this.#host.requestUpdate();
 	}
 
@@ -269,7 +289,7 @@ export class PageStripCorners implements ReactiveController {
 	 *  and left as the reader has it where it is. It also opens playback, the controls a rail cannot offer. */
 	onTimeOffsetClick = (e: Event): void => {
 		const tag = SHU_TAG.MONITOR_COLUMN;
-		requestPane({ paneType: "component", tag, label: MONITOR_LABEL, ...(showsPane(tag) ? {} : { flag: "min" as const }) });
+		requestPane({ paneType: "component", tag, label: SHU_VIEW_TITLE.monitor, ...(showsPane(tag) ? {} : { flag: "min" as const }) });
 		this.toggle(CORNER.PLAYBACK)(e);
 	};
 
@@ -348,7 +368,7 @@ export class PageStripCorners implements ReactiveController {
 			${iconToggle({
 				id: `${prefix}${SHU_TEST_IDS.PAGE_STRIP.SETTINGS}`,
 				glyph: SHU_TAP_ACTION_ICONS.settings,
-				title: "Page settings",
+				title: PAGE_SETTINGS_TITLE,
 				expanded: this.#open === CORNER.SETTINGS,
 				press: this.toggleSettings,
 			})}
@@ -357,9 +377,9 @@ export class PageStripCorners implements ReactiveController {
 				data-testid=${`${prefix}${ACCESS_INDICATOR}`} @click=${this.toggle(CORNER.ACCESS)}>${level}
 				${awaiting > 0 ? html`<span class="awaiting-count" title=${`${awaiting} awaiting your decision`}>${awaiting}</span>` : nothing}</button>
 
-			<button class="pane-icon corner-toggle time-offset" aria-label=${`Open the log at ${this.#timeOffset}`} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
-				title="where actuality is; opens the log, whose rail is where you move it from"
-				data-testid=${`${prefix}time-offset`} @click=${this.onTimeOffsetClick}>${this.#timeOffset}</button>
+			<button class="pane-icon corner-toggle time-offset" aria-label=${timeOffsetName(this.#timeOffset)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
+				title=${`Actuality's time: ${this.#timeOffset.described}. A press opens the log, whose rail moves the time.`}
+				data-testid=${`${prefix}time-offset`} @click=${this.onTimeOffsetClick}>${this.#timeOffset.label}</button>
 
 			<span class="tap-actions" data-tap-toolbar>
 				<button class="pane-icon corner-toggle tap-actions-toggle" aria-label=${TAP_ACTIONS_LABEL} title=${TAP_ACTIONS_LABEL} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.TAP_ACTIONS)}

@@ -94,11 +94,27 @@ const ROLE_LABEL: Record<TChatRole, string> = { user: "🧘", llm: "🤖" };
 /** What each role's icon names, as its tooltip states it. */
 export const ROLE_TITLE: Record<TChatRole, string> = { user: "The question, as the reader asked it", llm: "The model's response" };
 
+// U-DECISION: the label column holds glyphs alone, so the immediate fork states that it sends in its accessible name and its title.
 /** The controls under a question's icon that fork the conversation at it, as each is named and described. */
 export const FORK_CONTROLS = {
-	fork: { label: "Fork", title: "Fork: ask it again as a new branch" },
+	fork: { label: "Fork and send", title: "Fork and send: sends it again at once, as a new branch" },
 	editAndFork: { label: "Edit and fork", title: "Edit and fork: change it, then send it as a new branch" },
 } as const;
+
+/** The controls inside a message that act for themselves: a link, a reference, a button, a disclosure's summary and a field. */
+const NESTED_CONTROLS = "a, button, shu-ref, summary, input, textarea, select";
+
+// U-DECISION: a message activates from the keyboard as from a press, and a press or a key on a control inside it (a reference, a
+// fork, a disclosure) acts for that control alone, so a nested link doesn't activate the message as well.
+/** Whether `e` reached the message through a control inside it, which acts for itself. */
+function activatesNested(e: Event): boolean {
+	const container = e.currentTarget;
+	for (const target of e.composedPath()) {
+		if (target === container) return false;
+		if (target instanceof Element && target.matches(NESTED_CONTROLS)) return true;
+	}
+	return false;
+}
 
 /** Activate a record of the conversation in the actions bar's scope, with the bundle that its turn carried. */
 function activateRecord(label: string, id: string, turn: string, bundle: TBundle): void {
@@ -169,10 +185,19 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 	/** Activate the note this message was recorded as, with the bundle that its turn carried, in the actions bar's
 	 *  scope. The graph follows that note, and the next question replies to its turn. A message without a recorded
 	 *  note doesn't activate a note. */
-	private onSelect = (): void => {
+	private onSelect = (e: Event): void => {
+		if (activatesNested(e)) return;
 		const m = this.shown;
 		if (!m.recordId || !m.turn) return;
 		activateRecord(m.recordType, m.recordId, m.turn, m.bundle);
+	};
+
+	/** Enter or Space on the message activates it, as a click does. */
+	private onKeydown = (e: KeyboardEvent): void => {
+		if (e.key !== "Enter" && e.key !== " ") return;
+		if (activatesNested(e)) return;
+		e.preventDefault();
+		this.onSelect(e);
 	};
 
 	render(): TemplateResult {
@@ -189,7 +214,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 			else this.removeAttribute(name);
 		}
 		return html`
-			<div class="msg" @click=${this.onSelect}>
+			<div class="msg" tabindex="0" @click=${this.onSelect} @keydown=${this.onKeydown}>
 				<span class="msg-label">
 					<span class="role" title=${ROLE_TITLE[m.role]}>${m.recordId ? recordRef({ persistedAs: m.recordType, id: m.recordId }, ROLE_LABEL[m.role], SHU_TEST_IDS.APP.CHAT_RECORD) : ROLE_LABEL[m.role]}</span>
 					${

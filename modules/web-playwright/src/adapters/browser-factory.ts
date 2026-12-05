@@ -6,6 +6,7 @@
 import { chromium, devices, firefox, webkit, type Browser, type BrowserContext, type BrowserType, type LaunchOptions, type Page } from "playwright";
 import { egress } from "@haibun/core/lib/adapters/egress-gate.js";
 import { endpointAt } from "@haibun/core/lib/domains/egress.js";
+import { DEFAULT_VIEWPORT } from "../domains/web-playwright.js";
 import type { TBrowserLog, TBrowserOptions, TBrowserPages, THolding, TPageObserver } from "../ports.js";
 import { observePage } from "./page-events.js";
 import { launchRendering, type TLaunched } from "./rendering.js";
@@ -18,8 +19,6 @@ const launched = <T extends TLaunched>(browserType: TBrowserOptions["browserType
 	const own = options.args === undefined ? [] : options.args;
 	return browserType === "chromium" ? launchRendering(process.platform, (glArgs) => launch([...glArgs, ...own])) : launch(own);
 };
-/** The viewport of a context that doesn't emulate a device. */
-const VIEWPORT = { width: 1280, height: 1024 };
 /** The tab whose page a connected browser's owner holds open. */
 const ADOPTED_TAB = 0;
 
@@ -171,7 +170,7 @@ export class BrowserFactory implements TBrowserPages {
 		const held = this.#contexts.get(featureNum);
 		if (held) return held;
 		const { cdp, device, options, launchOptions, persistentDirectory, browserType, defaultTimeout } = this.#options;
-		const deviceContext = device === undefined ? { viewport: VIEWPORT } : { ...devices[device] };
+		const deviceContext = device === undefined ? { viewport: DEFAULT_VIEWPORT } : { ...devices[device] };
 		const contextOptions = { ...deviceContext, ...options, ...launchOptions };
 		const holding = this.#makes.holding();
 		let context: BrowserContext;

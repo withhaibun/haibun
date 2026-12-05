@@ -8,7 +8,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "./shu-record-card.js";
 import type { ShuRecordCard } from "./shu-record-card.js";
-import type { TCardModel } from "../derivations/card-model.js";
+import { statedCount, type TCardModel } from "../derivations/card-model.js";
+import { REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import { expectedAccess, recordAccess } from "../derivations/access.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { stepsShown, serveThePage, newPage, TestConduit } from "../../test/setup.js";
@@ -150,6 +151,11 @@ describe("a selected card's counts", () => {
 		await card.updateComplete;
 		expect(mark()).not.toBeNull();
 	});
+	it("names a reference in its scope after the relation that reaches it, so the reference doesn't read as the card's subject", async () => {
+		const scope = { field: "context", relation: "Posted in", shown: { address: { persistedAs: NOTE, id: "roadmap" }, text: "Roadmap" } };
+		const card = await mount({ ...modelOf(undefined), scope }, false);
+		expect(card.shadowRoot?.querySelector(".scope")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Posted in Roadmap");
+	});
 	const counted = (card: ShuRecordCard, testId: string) => countsOf(card)?.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 	const likes = (card: ShuRecordCard) => counted(card, cardCountTestId("likes"));
 	/** Waits for a press's call and the updates of the card and its counts. */
@@ -159,7 +165,7 @@ describe("a selected card's counts", () => {
 		await card.shadowRoot?.querySelector<ShuRecordCard>(SHU_TAG.RECORD_COUNTS)?.updateComplete;
 	};
 
-	it("shows the thread branch state without text arrow glyphs", async () => {
+	it("states a thread's replies as a card states its counts, and their collapsed state without text arrow glyphs", async () => {
 		const card = await mount(modelOf(undefined), false);
 		const place = {
 			visualDepth: 0,
@@ -175,11 +181,11 @@ describe("a selected card's counts", () => {
 		card.place = place;
 		await card.updateComplete;
 		const branch = (): HTMLButtonElement | null | undefined => card.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-n1"]`);
-		expect(branch()?.textContent?.trim()).toBe("2 replies");
+		expect(branch()?.textContent?.trim()).toBe(statedCount(REPLIES_TALLY_LABEL, 2));
 		expect(branch()?.getAttribute("aria-expanded")).toBe("true");
 		card.place = { ...place, collapsed: true };
 		await card.updateComplete;
-		expect(branch()?.textContent?.trim()).toBe("2 replies hidden");
+		expect(branch()?.textContent?.trim()).toBe(statedCount(REPLIES_TALLY_LABEL, 2));
 		expect(branch()?.getAttribute("aria-expanded")).toBe("false");
 	});
 

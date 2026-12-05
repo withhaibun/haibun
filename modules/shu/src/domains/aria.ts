@@ -20,6 +20,13 @@ export type TAriaPart = keyof typeof ARIA_PART;
 export const ARIA_PARTS = Object.fromEntries(Object.keys(ARIA_PART).map((part) => [part, part])) as { [P in TAriaPart]: P };
 const AriaPartSchema = z.enum(Object.keys(ARIA_PART) as [TAriaPart, ...TAriaPart[]]);
 
+/** The roles of ARIA's table pattern, which a grid states where a native table can't hold its rows, such as a virtualized list. */
+export const TABLE_ROLE = { table: "table", rowgroup: "rowgroup", row: "row", columnheader: "columnheader", cell: "cell" } as const;
+export type TTableRole = (typeof TABLE_ROLE)[keyof typeof TABLE_ROLE];
+/** A part's place in ARIA's table pattern: the table's count of rows, a row's index from 1, a cell's span of columns, a column
+ *  header's order of sort, and whether a row is selected. */
+export type TTablePlace = { rowcount?: number; rowindex?: number; colspan?: number; sort?: "ascending" | "descending" | "none"; selected?: boolean };
+
 /** Where a field's accessible part stands: on the element itself, or on the control inside it that sets the field. */
 export const ARIA_TARGET = { host: "host", control: "control" } as const;
 export type TAriaTarget = (typeof ARIA_TARGET)[keyof typeof ARIA_TARGET];

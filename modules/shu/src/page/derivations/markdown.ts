@@ -116,6 +116,6 @@ export function refsInContent(html: string, refs: TRefContext): TContentRef[] {
 	return [...found.values()];
 }
 
-/** The reading style of a record's body text. The body iframe's document and the inline annotated view both use it, so the
- *  annotation gutter doesn't change how the text reads. */
-export const BODY_READING_STYLE = "font-family: sans-serif; font-size: 14px; line-height: 1.5;";
+/** The reading style of a record's body text, in the page's reading font at its large size. The body iframe's document and the
+ *  inline annotated view both use it, so the annotation gutter doesn't change how the text reads. */
+export const BODY_READING_STYLE = "font-family: var(--shu-font-reading); font-size: var(--shu-font-lg); line-height: 1.5;";

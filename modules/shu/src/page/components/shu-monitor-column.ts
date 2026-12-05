@@ -132,6 +132,9 @@ export function railMarkers(rows: readonly TLogRow[], indices?: readonly number[
 	return markers;
 }
 
+/** What the monitor reads, which its wait states. */
+const ACTUALITY_EVENTS = "actuality's events";
+
 export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** The instant this view shows, which is the page's time cursor or the moment `data-snapshot-time` states. */
@@ -389,7 +392,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 			}
 			${
 				total === 0 && !spine
-					? html`<div class="log-rows">${unavailableOrEmpty(this.#run.loaded, actualityUnavailable(this.#run), { message: "Actuality doesn't hold an event at this level.", next: readAgainControl(() => void this.#run.readAt()) })}</div>`
+					? html`<div class="log-rows">${unavailableOrEmpty(this.#run.loaded, ACTUALITY_EVENTS, actualityUnavailable(this.#run), { message: "Actuality doesn't hold an event at this level.", next: readAgainControl(() => void this.#run.readAt()) })}</div>`
 					: html`<shu-virtual-column ?spine=${spine} .cursor=${this.#cursorMark} .source=${this.#source} .renderRow=${this.renderLogRow} ?follow=${this.state.tail}></shu-virtual-column>`
 			}
 		`;

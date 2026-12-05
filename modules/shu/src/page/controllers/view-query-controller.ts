@@ -4,12 +4,13 @@
  */
 import { AccessQuery, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { ViewQuerySchema, QUERY_PARAMS, type TAccessQueryLevel, type TTypeNotHeld, type TViewQuery } from "../domains/view-query.js";
-import { parseViewQuery, queryParams } from "../derivations/view-query.js";
+import { parseViewQuery, queryParams, serializeViewQuery } from "../derivations/view-query.js";
 import * as Address from "../derivations/address.js";
 import { Signal } from "@lit-labs/signals";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { pagePinned } from "../root.js";
 import * as PageHash from "./hash-controller.js";
+import type { THashWrite } from "../pipelines/page-hash.js";
 
 const VIEW_QUERY_KEY = "__SHU_VIEW_QUERY__";
 
@@ -19,8 +20,7 @@ declare global {
 	}
 }
 
-/** The view query's signals: one for each query param, and the hash the page last wrote, which a hashchange listener reads to
- *  skip the echo of its own write. */
+/** The view query's signals: one for each query param. */
 type TViewQueryStore = {
 	label: Signal.State<string | null>;
 	q: Signal.State<string | null>;
@@ -30,7 +30,6 @@ type TViewQueryStore = {
 	access: Signal.State<TAccessQueryLevel>;
 	x: Signal.State<string | null>;
 	layout: Signal.State<TIndexLayout | null>;
-	lastWrittenHash: string;
 };
 
 /** Returns the view query's signals, which the page holds once, so every importer on the page reads one instance. */
@@ -46,7 +45,6 @@ const store = (): TViewQueryStore =>
 			access: new Signal.State<TAccessQueryLevel>(d.access),
 			x: new Signal.State(d.x),
 			layout: new Signal.State<TIndexLayout | null>(d.layout),
-			lastWrittenHash: "",
 		};
 	});
 
@@ -80,7 +78,7 @@ function mergedHash(next: TViewQuery): string {
 	const merged = Address.hashParams(PageHash.getHash());
 	for (const k of QUERY_PARAMS) merged.delete(k);
 	for (const [k, v] of queryParams(next)) merged.append(k, v);
-	return merged.toString() ? Address.hashOf(merged) : "";
+	return merged.toString() ? Address.hashOf(Address.panesLast(merged)) : "";
 }
 
 export const viewQuery = {
@@ -94,25 +92,23 @@ export const viewQuery = {
 		return snapshot();
 	},
 
-	/** True when `hash` is the one last written, lets a hashchange listener skip a self-write echo. */
-	wroteHash(hash: string): boolean {
-		return store().lastWrittenHash === hash;
+	/** Whether `hash` states the query the store holds, so an arrival that changes only the panes doesn't read the query again. */
+	holds(hash: string): boolean {
+		return serializeViewQuery(parseViewQuery(hash)) === serializeViewQuery(snapshot());
 	},
 
 	/** Read the URL hash into the store (boot + back/forward). Fail-fast on a malformed param.
 	 * `open=` arrivals never reach here: view-hash canonicalizes them into col= entries at its ingress. */
 	hydrate(hash: string = PageHash.getHash()): void {
 		assign(parseViewQuery(hash));
-		store().lastWrittenHash = hash;
 	},
 
-	/** Validate + apply a partial change and write the merged hash back, preserving pane/affordance params. */
-	set(patch: Partial<TViewQuery>): void {
+	/** Validates and applies a partial change, and writes the merged hash through the history `write` states, keeping the pane
+	 *  and affordance params. */
+	set(patch: Partial<TViewQuery>, write: THashWrite): void {
 		const next = ViewQuerySchema.parse({ ...snapshot(), ...patch });
 		assign(next);
-		const hash = mergedHash(next);
-		store().lastWrittenHash = hash;
-		PageHash.pushHash(hash);
+		PageHash.writeHash(mergedHash(next), write);
 	},
 
 	/** Returns the hash a partial change states, with the pane and affordance params kept, without applying it. */
