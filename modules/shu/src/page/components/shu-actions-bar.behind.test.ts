@@ -13,13 +13,14 @@ import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { persistedTypeDefinition, serveThePage, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { CHAT_STEP, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const TYPE = "Email";
 const A_TYPE = chatDispatch(
 	(step) => {
 		throw new Error(`unexpected ${step}`);
 	},
-	{ steps: [CHAT_STEP.ask], concerns: buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(TYPE, { declared: true })])) },
+	{ steps: [CHAT_STEP.ask], concerns: buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(TYPE, { declared: true })], resolveOrigin)) },
 );
 
 /** A quad actuality recorded in `namedGraph`, as the stream carries it. */

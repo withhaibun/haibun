@@ -458,10 +458,9 @@ const STRING_KIND = { zod: () => z.string(), sql: "TEXT" };
  * The field mapped to `@id` is the identifier (required: a persisted type is invalid without one);
  * entries with a `range` are edges; others are properties whose rel comes from the IRI (canonical
  * REL_CONTEXT vocabulary). `published` (structural timeline field) is auto-injected if absent;
- * `@queryable` fields become typed sortColumns. `@disjointWith` names the declared types that don't share a record with it,
- * declared in `declaredIn`.
+ * `@queryable` fields become typed sortColumns. `@disjointWith` names the declared types that don't share a record with it.
  */
-export function hypermediaDomainFromContext(domainName: string, doc: THypermediaContext, declaredIn: string): { topology: THypermediaTopology; schema: z.ZodType } {
+export function hypermediaDomainFromContext(domainName: string, doc: THypermediaContext): { topology: THypermediaTopology; schema: z.ZodType } {
 	const ctx = doc["@context"];
 	const properties: Record<string, TRel> = {};
 	const edges: Record<string, { range: string; rel: TRel }> = {};
@@ -509,7 +508,7 @@ export function hypermediaDomainFromContext(domainName: string, doc: THypermedia
 		properties,
 		...(Object.keys(edges).length ? { edges } : {}),
 		...(queryable.length ? { sortColumns } : {}),
-		...(doc["@disjointWith"] === undefined ? {} : { disjointWith: { types: doc["@disjointWith"], declaredIn } }),
+		...(doc["@disjointWith"] === undefined ? {} : { disjointWith: doc["@disjointWith"] }),
 	};
 	// A step-declared type is persisted like any stepper-declared one, so its records state the level every persisted
 	// type carries, and registration adds the property that states it.

@@ -17,7 +17,7 @@ import { Access, AccessQueryLevelSchema, DOMAIN_PERSISTED_TYPE, LinkRelations, P
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
 import { actionNotOK, actionOKWithProducts, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
-import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, queriedList, DOMAIN_DENSITY_QUERY, DensityResultSchema } from "@haibun/core/lib/quad-types.js";
+import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, queriedList, QUERY_BOUND, DOMAIN_DENSITY_QUERY, DensityResultSchema } from "@haibun/core/lib/quad-types.js";
 import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
 import { clusteredQuads, federate, graphAxiomsOf, logicOf, recordWithFrame, selectValues, servingSite } from "./pipelines/graph-source.js";
@@ -252,7 +252,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 				"Returns the rows the graph query matched, with the count of them. The step reads the same records a page reads from its own copy of the graph, so the two never drift.",
 			fallback: true,
 			contract: { read: true, products: DOMAIN_GRAPH_ROWS },
-			takesListQuery: ({ query }: { query: TRecordQuery }, listQuery: TListQuery) => queriedList(query, listQuery),
+			takesListQuery: ({ query }: { query: TRecordQuery }, listQuery: TListQuery) => queriedList(query, listQuery, QUERY_BOUND.stated),
 			// The same records a page reads from its own copy of the graph, so the two never drift.
 			action: async ({ query }) => {
 				const store = this.getWorld().shared.getStore();

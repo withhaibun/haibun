@@ -12,14 +12,15 @@
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import * as z from "zod";
-import { FROM_FIELD, GraphQuerySchema, MAX_REACHING_RECORDS, VIA_FIELD, type TQuad, type TSearchCondition } from "../steps/domains/quad-types.js";
+import { FROM_FIELD, GraphQuerySchema, MAX_REACHING_RECORDS, PAGE_ROWS, VIA_FIELD, type TQuad, type TSearchCondition } from "../steps/domains/quad-types.js";
 import { type IQuadStore } from "../steps/ports.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS, readInPages } from "../domains/hypermedia.js";
 import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, EDGE, LinkRelations, type TRegisteredDomain } from "../domains/resources.js";
 import { ChangedSinceRead, NotUnique, referenceTo } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
-import { declareDomain } from "../domains/declared-at.js";
+import { declareDomain, withResolvedOrigin } from "../domains/declared-at.js";
+import { resolveOrigin } from "../adapters/source-files.js";
 import { unsortedRefusal } from "../records/derivations/read-records.js";
 
 /** The types the suite declares. */
@@ -48,29 +49,32 @@ const RecordSchema = z
 /** Returns the declaration of one of the suite's types. `edges` are its relations, and `unique` the sets of its properties that
  *  two of its records don't share. */
 const domainOf = (persistedAs: string, edges: Record<string, { range: string; reference?: true }>, unique?: readonly (readonly string[])[]): TRegisteredDomain =>
-	declareDomain({
-		selectors: [`conformance-${persistedAs.toLowerCase()}`],
-		schema: RecordSchema,
-		coerce: (proto) => RecordSchema.parse(proto.value),
-		description: `${persistedAs} of the quad store specification`,
-		topology: {
-			persistedAs,
-			// The suite writes each type's records at more than one level, to read a level apart from another.
-			accessLevel: ACCESS_BROADEST_FIRST,
-			id: "id",
-			properties: {
-				id: LinkRelations.IDENTIFIER.rel,
-				content: LinkRelations.CONTENT.rel,
-				author: LinkRelations.ATTRIBUTED_TO.rel,
-				// A context rel is a facet, which a store compares, so the density cases group by it.
-				status: LinkRelations.CONTEXT.rel,
-				generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
-				accessLevel: LinkRelations.ACCESS_LEVEL.rel,
+	withResolvedOrigin(
+		declareDomain({
+			selectors: [`conformance-${persistedAs.toLowerCase()}`],
+			schema: RecordSchema,
+			coerce: (proto) => RecordSchema.parse(proto.value),
+			description: `${persistedAs} of the quad store specification`,
+			topology: {
+				persistedAs,
+				// The suite writes each type's records at more than one level, to read a level apart from another.
+				accessLevel: ACCESS_BROADEST_FIRST,
+				id: "id",
+				properties: {
+					id: LinkRelations.IDENTIFIER.rel,
+					content: LinkRelations.CONTENT.rel,
+					author: LinkRelations.ATTRIBUTED_TO.rel,
+					// A context rel is a facet, which a store compares, so the density cases group by it.
+					status: LinkRelations.CONTEXT.rel,
+					generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+					accessLevel: LinkRelations.ACCESS_LEVEL.rel,
+				},
+				edges,
+				...(unique === undefined ? {} : { unique }),
 			},
-			edges,
-			...(unique === undefined ? {} : { unique }),
-		},
-	});
+		}),
+		resolveOrigin,
+	);
 
 /** The declarations every store under the suite holds. */
 export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
@@ -91,8 +95,8 @@ type TStoreNature = {
 
 const sorted = (quads: TQuad[]): string[] => quads.map((q) => `${q.namedGraph}|${q.subject}|${q.predicate}=${JSON.stringify(q.object)}`).sort();
 
-/** Returns a read request with its defaults. */
-const query = (fields: Record<string, unknown>) => GraphQuerySchema.parse(fields);
+/** Returns a read request, a page of `PAGE_ROWS` records where it doesn't state its bound. */
+const query = (fields: Record<string, unknown>) => GraphQuerySchema.parse("limit" in fields || "perType" in fields ? fields : { ...fields, limit: PAGE_ROWS });
 
 /** Returns the `id` field of each record of a page. */
 const idsOf = (vertices: ReadonlyArray<Record<string, unknown>>): unknown[] => vertices.map((vertex) => vertex.id);
@@ -363,11 +367,15 @@ export function describeQuadStore(
 			/** Writes an edge from a note to the issue. */
 			const relate = (from: string, relation: string): Promise<string> => store.merge({ "@type": MEMO, "@id": from, [relation]: referenceTo(ISSUE, "i1") });
 
-			it("rejects a limit or a perType of 0 and of MAX_PAGE_ROWS + 1, and a count ceiling above COUNT_CEILING", async () => {
+			it("refuses a read without a bound, or with both, and rejects a limit or a perType of 0 and of MAX_PAGE_ROWS + 1, and a count ceiling above COUNT_CEILING", async () => {
+				expect(GraphQuerySchema.safeParse({ label: MEMO }).success, "a read states its bound").toBe(false);
+				expect(GraphQuerySchema.safeParse({ label: MEMO, limit: 1, perType: 1 }).success, "a read states one bound").toBe(false);
 				for (const size of [0, MAX_PAGE_ROWS + 1]) {
-					const rejected = `readRecords rejects a limit of ${size} rows: a page holds 1 to ${MAX_PAGE_ROWS} rows`;
-					await expect(store.readRecords(query({ label: MEMO, limit: size }))).rejects.toThrow(rejected);
-					await expect(store.readRecords(query({ label: MEMO, perType: size }))).rejects.toThrow(rejected);
+					expect(GraphQuerySchema.safeParse({ label: MEMO, limit: size }).success, `the schema refuses a limit of ${size}`).toBe(false);
+					expect(GraphQuerySchema.safeParse({ label: MEMO, perType: size }).success, `the schema refuses a perType of ${size}`).toBe(false);
+					// A store bounds a read a caller hands it unparsed by the same rule, through its page limit or the schema it parses with.
+					await expect(store.readRecords({ label: MEMO, limit: size })).rejects.toThrow(/limit/);
+					await expect(store.readRecords({ label: MEMO, perType: size })).rejects.toThrow(/limit|perType/);
 				}
 				await expect(store.readRecords(query({ label: MEMO, countTo: COUNT_CEILING + 1 }))).rejects.toThrow(`readRecords rejects a count ceiling of ${COUNT_CEILING + 1}`);
 			});
@@ -434,6 +442,7 @@ export function describeQuadStore(
 				const walked = await readInPages(read, { offset: 0 }, MAX_PAGE_ROWS, 2);
 				expect(idsOf(walked.vertices)).toEqual(["c1", "c2", "c3"]);
 				expect({ total: walked.total, saturated: walked.saturated }).toEqual({ total: 3, saturated: false });
+				await expect(readInPages(read, { offset: 0 }, Number.POSITIVE_INFINITY, 2), "a read without a bound").rejects.toThrow("readInPages reads a bound of whole records");
 			});
 
 			it("walks pages after ids from the empty id with readInPages, in the order of the ids on every page, whatever the records' times", async () => {

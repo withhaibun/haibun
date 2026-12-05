@@ -9,7 +9,8 @@
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { ONTOLOGY_FIELD } from "@haibun/core/lib/records/domains/ontology.js";
 import { CLASS_LABEL, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { DL_SYMBOL, FRAME_KIND, type TGraphAxioms, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
+import { DL_SYMBOL, FRAME_KIND, STATED_BY, statedBySaid, type TGraphAxioms, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
+import { DeclarationOriginSchema } from "@haibun/core/lib/domains/declared-at.js";
 import { registeredVocabularies, vocabularyName, vocabularyOf } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { BETWEEN_AXIOMS, BETWEEN_FRAMES, classAxioms, individualAxioms, propertyAxioms, type TIndividualFact } from "@haibun/core/lib/records/derivations/axioms.js";
@@ -98,12 +99,13 @@ export function graphAxioms({ nodes, edges }: GraphModel, ontology: readonly TOn
 		];
 		const [source] = objectsOf(name, ONTOLOGY_FIELD.definedBy);
 		const defining = source === undefined ? undefined : registeredVocabularies().find(({ entry }) => entry.source === source);
-		// A disjointness names what states it: the vocabulary, or the declaration of either class.
+		// A disjointness names what states it: the vocabulary, or the origin of the class whose declaration states it.
 		const statedBy = (other: string): string => {
 			const held = vocabularyOf(iriOfClass(name));
-			const [declared] = [...objectsOf(name, ONTOLOGY_FIELD.disjointnessDeclaredIn), ...objectsOf(other, ONTOLOGY_FIELD.disjointnessDeclaredIn)];
 			if (held !== undefined) return ` (${vocabularyName(held.entry)})`;
-			return declared === undefined ? "" : ` (declared in ${declared})`;
+			const declaring = objectsOf(name, ONTOLOGY_FIELD.disjointWith).includes(other) ? name : other;
+			const origin = ontology.find((q) => q.subject === declaring && q.predicate === ONTOLOGY_FIELD.declaredIn)?.object;
+			return origin === undefined ? "" : ` (${statedBySaid({ by: STATED_BY.declaration, origin: DeclarationOriginSchema.parse(origin) })})`;
 		};
 		return [
 			// A path past the immediate superclass reads the chain; the immediate one the class's own axiom states.

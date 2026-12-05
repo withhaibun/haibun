@@ -103,6 +103,14 @@ describe("the language server's diagnostics", () => {
 		expect(sent[0]?.diagnostics.map((diagnostic) => diagnostic.message)).toEqual(['"not a step" doesn\'t match a step']);
 		expect(server.placedSteps(path)).toMatchObject([{ startOffset: text.indexOf("set x to 1"), length: "set x to 1".length }]);
 	});
+
+	it("sends an error across a feature's line and a kireji string whose nested statement doesn't resolve", async () => {
+		const line = 'at store "a", at store "b", not a step';
+		const { server, sent } = serverOver([new SampleStepper(), new Haibun()]);
+		await server.processDocument(featureDocument("/tmp/nested.feature", line));
+		await server.processDocument(TextDocument.create("file:///tmp/nested.feature.ts", "typescript", 1, `const steps: TKirejiStep = [${JSON.stringify(line)}];`));
+		expect(sent.map(({ diagnostics }) => diagnostics.map(({ message }) => message.includes("statement 'not a step' doesn't resolve")))).toEqual([[true], [true]]);
+	});
 });
 
 describe("the language server's documents", () => {

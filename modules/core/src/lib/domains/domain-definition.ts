@@ -4,7 +4,7 @@
  */
 import type { TComparisonOperator } from "../steps/domains/statement-ast.js";
 import type * as z from "zod";
-import type { DECLARED_AT, TCallSite } from "./declared-at.js";
+import type { TDeclarationOrigin, TDeclaredOrigin } from "./declared-at.js";
 import type { TListDeclaration, TListItem, TListQuery } from "./lists.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import type { TDomainTopology } from "./domain-topology.js";
@@ -65,8 +65,8 @@ export type TSourceProperty = {
 };
 
 export type TDomainDefinition = {
-	/** Where `declareDomain` declared the definition, which every copy of it holds. */
-	[DECLARED_AT]?: TCallSite;
+	/** Where the definition was declared. Its class's ontology node and each axiom the class states cite it. */
+	readonly origin: TDeclaredOrigin;
 	selectors: string[];
 	schema: z.ZodType;
 	/** The readable properties of a source domain, by the name a path into the domain's value takes them. A record type
@@ -132,4 +132,5 @@ export type TDomainMembers = { indexed?: readonly string[]; read: (world: TWorld
 /** A domain as registration holds it. Registration supplies a coercer from the schema where the definition doesn't state one. */
 /** A domain as actuality registers it: its definition, its coercer, and where `declareDomain` was called for it, which its declaration
  *  links as its source. */
-export type TRegisteredDomain = TDomainDefinition & { coerce: TDomainCoercer };
+/** A registered domain, whose origin registration resolved to its module's source or its feature's step. */
+export type TRegisteredDomain = Omit<TDomainDefinition, "origin"> & { readonly origin: TDeclarationOrigin; coerce: TDomainCoercer };

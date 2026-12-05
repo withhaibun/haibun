@@ -25,6 +25,7 @@ import { Hono } from "hono";
 import { actualityClock } from "../actuality/root.js";
 import { TEST_STEP } from "../test/test-step.js";
 import { declareSteps } from "../steps/domains/stepper.js";
+import { declareDomain } from "../domains/declared-at.js";
 
 const ECHOED_LABEL = "test-echoed-label";
 /** Two domains whose union a parameter takes. */
@@ -42,9 +43,9 @@ class EchoStepper extends AStepper {
 		getConcerns: () => ({
 			domains: [
 				...testDomainDefinitions,
-				{ selectors: [ECHOED_LABEL], schema: z.object({ label: z.string().nullable() }), description: "A label a step echoed" },
-				...PICKS.map((pick) => ({ selectors: [pick], schema: z.string(), description: `A value of ${pick}` })),
-				{ selectors: PICKS, schema: z.string(), description: "A value of either domain" },
+				declareDomain({ selectors: [ECHOED_LABEL], schema: z.object({ label: z.string().nullable() }), description: "A label a step echoed" }),
+				...PICKS.map((pick) => declareDomain({ selectors: [pick], schema: z.string(), description: `A value of ${pick}` })),
+				declareDomain({ selectors: PICKS, schema: z.string(), description: "A value of either domain" }),
 			],
 		}),
 	};

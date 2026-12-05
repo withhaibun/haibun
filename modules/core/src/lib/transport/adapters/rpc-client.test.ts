@@ -1,5 +1,5 @@
 import { answeringTheHandshake, HANDSHAKE_PATH, hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
-import { newActualityId, notFromActuality, PROVE_KEY, provesNothing, refusalSaid } from "../domains/rpc-wire.js";
+import { newActualityId, notFromActuality, PROVE_KEY, provesNothing, rpcRefusalSaid } from "../domains/rpc-wire.js";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
 import { CALL_TIMEOUT_MS, postRpc } from "./rpc-call.js";
@@ -146,16 +146,15 @@ describe("RpcClient.call", () => {
 	it("refuses the text response a server returns for a path it doesn't serve and names its status and body", async () => {
 		const fetchImpl: typeof fetch = () => Promise.resolve(new Response("404 Not Found", { status: 404, headers: { "Content-Type": "text/plain" } }));
 		const client = new RpcClient({ baseUrl: "http://host", fetchImpl: answeringTheHandshake(fetchImpl) });
-		await expect(client.call("Stepper-echo", {}, z.unknown(), [0])).rejects.toThrow(
-			new RpcCallFailed("Stepper-echo", "http://host", notFromActuality("Stepper-echo", 404, "text/plain", "404 Not Found").error, true),
-		);
+		const notFound = notFromActuality("Stepper-echo", 404, "text/plain", "404 Not Found");
+		await expect(client.call("Stepper-echo", {}, z.unknown(), [0])).rejects.toThrow(new RpcCallFailed("Stepper-echo", "http://host", notFound.error, true, notFound));
 	});
 
 	it("throws an application error (HTTP 422 with an error body) unchanged", async () => {
 		const { fetchImpl } = makeFakeFetch([{ ok: false, status: 422, bodyText: JSON.stringify({ error: "capability Foo required" }) }]);
 		const client = new RpcClient({ baseUrl: "http://host", fetchImpl, retry: { maxAttempts: 1 } });
 		const refused = client.call("m", {}, z.unknown(), [0]);
-		await expect(refused).rejects.toThrow(new RpcCallFailed("m", "http://host", "capability Foo required", true));
+		await expect(refused).rejects.toThrow(new RpcCallFailed("m", "http://host", "capability Foo required", true, { error: "capability Foo required" }));
 		await expect(refused, "the host responded with the refusal").rejects.toMatchObject({ answered: true });
 	});
 
@@ -163,7 +162,7 @@ describe("RpcClient.call", () => {
 		const refusal = { error: "m: the call doesn't prove a key that holds this instance's delegation", remedy: PROVE_KEY };
 		const { fetchImpl } = makeFakeFetch([{ ok: false, status: 422, bodyText: JSON.stringify(refusal) }]);
 		const client = new RpcClient({ baseUrl: "http://host", fetchImpl, retry: { maxAttempts: 1 } });
-		await expect(client.call("m", {}, z.unknown(), [0])).rejects.toMatchObject({ reason: refusalSaid(refusal) });
+		await expect(client.call("m", {}, z.unknown(), [0])).rejects.toMatchObject({ reason: rpcRefusalSaid(refusal) });
 	});
 
 	it("retries on network error and succeeds on a later attempt", async () => {

@@ -21,7 +21,7 @@ import {
 	rpcRequestSchema,
 	ActualityIdSchema,
 	callFailed,
-	refusalSaid,
+	rpcRefusalSaid,
 	OPEN_DECLARATION,
 } from "./rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
@@ -111,12 +111,12 @@ describe("a call a host parses", () => {
 	});
 
 	it("states each remedy in words where a place can't offer it as a control, and carries a step's remedy in a failed call", () => {
-		expect(refusalSaid({ error: "refused", remedy: { do: "request", action: "Pool:drain" } })).toBe("refused (request Pool:drain from a key that delegates it)");
-		expect(refusalSaid({ error: "not held", remedy: { do: "open", ref: { kind: "domain", target: { domain: "Letter" } } } })).toBe(
+		expect(rpcRefusalSaid({ error: "refused", remedy: { do: "request", action: "Pool:drain" } })).toBe("refused (request Pool:drain from a key that delegates it)");
+		expect(rpcRefusalSaid({ error: "not held", remedy: { do: "open", ref: { kind: "domain", target: { domain: "Letter" } } } })).toBe(
 			'not held (open the domain {"domain":"Letter"})',
 		);
 		const source = { package: "@haibun/e2e-tests", path: "policy-refusals/ring.feature", line: 6, href: "https://example.org/blob/main/policy-refusals/ring.feature#L6" };
-		expect(refusalSaid({ error: "Waypoint cycle", remedy: { do: OPEN_DECLARATION, source } }), "a declaration's remedy states its source link").toBe(
+		expect(rpcRefusalSaid({ error: "Waypoint cycle", remedy: { do: OPEN_DECLARATION, source } }), "a declaration's remedy states its source link").toBe(
 			`Waypoint cycle (open the declaration @haibun/e2e-tests:policy-refusals/ring.feature#L6 at ${source.href})`,
 		);
 		expect(callFailed("Pool-get", "not held", { do: "request", action: "Pool:get" })).toEqual({ error: "Pool-get: not held", remedy: { do: "request", action: "Pool:get" } });
@@ -156,6 +156,7 @@ const WIRE_AT: Record<number, string> = {
 	13: "054297ceda0b8e70",
 	14: "dbe7096c11d2da93",
 	15: "b1c6c1394b762252",
+	16: "3ee707138e8c3379",
 };
 const wireShape = (): string =>
 	createHash("sha256")

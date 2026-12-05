@@ -14,6 +14,20 @@ export const WAYPOINT_VERDICTS = "waypoints";
 /** The part of a feature's digest that holds the content digest of its file. */
 export const FEATURE_SOURCE = "source";
 
+/** The part of an actuality's digest that holds the digest of every source its features could read, each of which a feature's trace states. */
+export const ACTUALITY_SOURCES = "sources";
+
+/** The digest of an actuality: the SHA-256 of each source its features could read with its digest, sorted, so a record states one digest
+ *  however many steppers and roots its features read. */
+export const actualityDigest = (sources: TDigest): TDigest => ({
+	[ACTUALITY_SOURCES]: sha256(
+		Object.entries(sources)
+			.map((entry) => JSON.stringify(entry))
+			.sort()
+			.join("\n"),
+	),
+});
+
 /** A waypoint a level reached: its key, the line that names its head, and the verdict its proof gave. */
 export type TReachedWaypoint = { key: string; verdict: string };
 

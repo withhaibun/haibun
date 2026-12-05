@@ -10,7 +10,7 @@ import { actionNotOK, errorDetail, StatedRefusalError } from "../../domains/util
 import { listQueries, listedProducts, type TListDeclaration, type TListStage } from "../../domains/lists.js";
 import { stepList } from "../derivations/step-hypermedia.js";
 import { mayCall } from "../../domains/actions.js";
-import { refusalCarried } from "../../transport/domains/rpc-wire.js";
+import { carriedRefusal, actionRefused, REMEDY } from "../../transport/domains/rpc-wire.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
 import { stepDeclaration } from "../derivations/step-tools.js";
 import { ownRootActions } from "../derivations/own-root.js";
@@ -249,7 +249,7 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 		try {
 			const read = await argumentsOf(featureStep, world, runSteppers(world));
 			// A parameter that doesn't read is refused with the step, the parameter and the cause, which its refusal states.
-			if ("refused" in read) return actionNotOK(read.refused);
+			if ("refused" in read) return read.invalid === undefined ? actionNotOK(read.refused) : actionRefused(read.invalid, { do: REMEDY.edit, field: read.invalid.field });
 			const values = stepDef.resolvesValues === undefined ? read.args : await stepDef.resolvesValues(read.args);
 			const own = stepDef.transformsList === undefined ? [] : [{ listing: stepDef.transformsList(values), query: stepDef.listQuery?.(values) }];
 			const stages = featureStep.listings === undefined ? own : [...own, ...featureStep.listings];
@@ -281,11 +281,12 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			if (checks.length === 0 && claims === undefined) return result;
 			return { ...result, contract: { checks: checks.join("\n"), ...(claims === undefined ? {} : { assumed: claims }) } };
 		} catch (caught) {
-			// A thrown error becomes a failed result that states the step threw and carries the error's message, and the remedy
-			// where a refused call carries one. The code that presents the failure names the step, as an RPC response names
-			// its method.
-			const remedy = refusalCarried(caught)?.remedy;
+			// A refused call the step made becomes the step's refusal, with the call's cause and remedy. Another thrown error becomes a
+			// failed result that states the step threw and carries the error's message, and the remedy where a failed call carries one.
+			// The code that presents the failure names the step, as an RPC response names its method.
+			const { refused, remedy } = carriedRefusal(caught);
 			const stated = caught instanceof StatedRefusalError ? { status: caught.status, message: caught.message } : undefined;
+			if (refused !== undefined && remedy !== undefined) return actionRefused(refused, remedy, stated === undefined ? undefined : { stated });
 			return actionNotOK(`the step threw: ${errorDetail(caught)}`, { ...(remedy === undefined ? {} : { remedy }), ...(stated === undefined ? {} : { stated }) });
 		}
 	};

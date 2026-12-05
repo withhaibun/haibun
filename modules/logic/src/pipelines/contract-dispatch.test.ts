@@ -26,6 +26,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import LogicStepper from "../logic-stepper.js";
 import { reasoner } from "../root.js";
 import { derivationOfRecord } from "./registry-reads.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The grants a line names, by name. */
 const GRANTS: Record<string, Record<string, string>> = {
@@ -59,9 +60,15 @@ class Delegating extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
-				{ selectors: [GRANT_DOMAIN], schema: GrantSchema, description: "A grant a line names", written: true, coerce: (proto) => GrantSchema.parse(GRANTS[String(proto.value)]) },
-				{ selectors: [HELD_GRANT_DOMAIN], ...GRANT, description: "A grant the store holds" },
-				{
+				declareDomain({
+					selectors: [GRANT_DOMAIN],
+					schema: GrantSchema,
+					description: "A grant a line names",
+					written: true,
+					coerce: (proto) => GrantSchema.parse(GRANTS[String(proto.value)]),
+				}),
+				declareDomain({ selectors: [HELD_GRANT_DOMAIN], ...GRANT, description: "A grant the store holds" }),
+				declareDomain({
 					selectors: [DELEGATION_DOMAIN],
 					schema: DelegationSchema,
 					description: "A delegation from a grant",
@@ -71,9 +78,9 @@ class Delegating extends AStepper implements IHasCycles {
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, allowedAction: LinkRelations.ALLOWED_ACTION.rel },
 					},
-				},
-				{ selectors: [ACTION_DOMAIN], schema: z.enum(ACTIONS), values: ACTIONS, description: "An action a delegation allows" },
-				{ selectors: [GRANT_NAME_DOMAIN], schema: z.enum(Object.keys(GRANTS)), values: Object.keys(GRANTS), description: "The name of a grant" },
+				}),
+				declareDomain({ selectors: [ACTION_DOMAIN], schema: z.enum(ACTIONS), values: ACTIONS, description: "An action a delegation allows" }),
+				declareDomain({ selectors: [GRANT_NAME_DOMAIN], schema: z.enum(Object.keys(GRANTS)), values: Object.keys(GRANTS), description: "The name of a grant" }),
 			],
 			relations: [REVOKED_GRANT, ALLOWS_ACTION],
 		}),

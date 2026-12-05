@@ -20,6 +20,7 @@ import { requiredActionOf } from "../controllers/registry-controller.js";
 import { installCarriedEventStream, installServedConduit } from "../root.js";
 import "./shu-step-caller.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 /** A type a record of which the generic create writes. */
 const NOTE = "Note";
@@ -128,7 +129,7 @@ describe("shu-step-caller", () => {
 	});
 
 	it("renders the fields of the type a record's data is of, once the type is chosen", async () => {
-		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })]));
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin));
 		const caller = await aCaller(
 			{
 				method: "StoreStepper-createTyped",
@@ -167,7 +168,7 @@ describe("shu-step-caller", () => {
 	});
 
 	it("shows the id it is given for a reference parameter, though the store doesn't hold that record", async () => {
-		const domains = deriveNamingDomains(mapDefinitionsToDomains([persistedTypeDefinition(NOTE)]));
+		const domains = deriveNamingDomains(mapDefinitionsToDomains([persistedTypeDefinition(NOTE)], resolveOrigin), resolveOrigin);
 		const READ_NOTE: TStepSpec = {
 			method: "NoteStepper-readNote",
 			stepperName: "NoteStepper",
@@ -184,7 +185,7 @@ describe("shu-step-caller", () => {
 	});
 
 	it("offers the records of the type an individual's address names by their titles, and calls with the picked record's address", async () => {
-		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })]));
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin));
 		const CHECK: TStepSpec = {
 			method: "LogicStepper-individualIsA",
 			stepperName: "LogicStepper",

@@ -1,12 +1,12 @@
 /**
  * A view reads types and fields from the concern catalog (CR4), as it reads data through a controller (data-access.test.ts).
  * The scan reads shu's components and controllers for the persisted types and fields the catalog of haibun's steppers
- * supplies, and each file names them at most as often as catalog-names.baseline.json records.
+ * supplies, and no file names one.
  */
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import { expectWithinBaseline, REPOSITORY_SCAN_MS } from "@haibun/core/lib/test/baseline.js";
+import { described, REPOSITORY_SCAN_MS } from "@haibun/core/lib/test/baseline.js";
 import { DEF_PROTO_OPTIONS, getTestWorldWithOptions } from "@haibun/core/lib/test/lib.js";
 import { sourceFiles, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
 import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/domains/util.js";
@@ -49,7 +49,7 @@ const FIX = "read the type or field from the concern catalog through a controlle
 
 describe("a view's types and fields", () => {
 	it(
-		"come from the catalog, apart from the names catalog-names.baseline.json records (CR4)",
+		"come from the catalog (CR4)",
 		async () => {
 			const world = getTestWorldWithOptions(DEF_PROTO_OPTIONS);
 			const steppers = createSteppers(STEPPERS);
@@ -59,12 +59,7 @@ describe("a view's types and fields", () => {
 			expect([...names.types]).toEqual(expect.arrayContaining(["Note", "SeqPath", "Principal"]));
 			const files = sourceFiles(REPOSITORY, VIEW_SOURCES);
 			const found = catalogNameFindings(REPOSITORY, { files, packages: workspacePackages(REPOSITORY, "modules"), names });
-			await expectWithinBaseline({
-				baselineFile: join(import.meta.dirname, "catalog-names.baseline.json"),
-				found,
-				testFile: "modules/shu/src/test/catalog-names.test.ts",
-				fix: FIX,
-			});
+			expect(described(found), FIX).toEqual([]);
 		},
 		REPOSITORY_SCAN_MS,
 	);

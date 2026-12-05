@@ -174,25 +174,15 @@ describe("a suite", () => {
 		expect(await running).toBe(0);
 	});
 
-	it("doesn't start a further config after one fails, and returns its code once the running configs end", async () => {
-		const root = configsWithPorts({ a: 8100, b: 8100, c: 8300 });
+	it("runs the configs of other directories after one fails, leaves the later configs of its directory unrun, and returns its code once every lane ends", async () => {
+		const root = configsWithPorts({ a: 8100, "a/config-later.json": 8100, b: 8100, c: 8300 });
 		const ran: string[] = [];
 		const { suite, run, releasing } = runs(ran, { failing: ["a"] });
 		const error = vitest.spyOn(console, "error").mockImplementation(() => undefined);
-		expect(
-			await releasing(
-				runSuite(
-					"e2e.json",
-					["a", "b", "c"].map((config) => join(root, config)),
-					["e2e.json"],
-					root,
-					{},
-					{ fs: fileSystem, suite },
-					run,
-				),
-			),
-		).toBe(3);
-		expect(ran).toEqual([`${root}: ${join(root, "a")}`]);
+		const configs = ["a", "a/config-later.json", "b", "c"].map((config) => join(root, config));
+		expect(await releasing(runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite }, run))).toBe(3);
+		expect(ran).toEqual([`${root}: ${join(root, "a")}`, `${root}: ${join(root, "b")}`, `${root}: ${join(root, "c")}`]);
+		expect(error).toHaveBeenCalledWith(expect.stringContaining(`${join(root, "a/config-later.json")} doesn't run: it shares the files of ${join(root, "a")}`));
 		expect(error).toHaveBeenCalledWith(expect.stringContaining(`${join(root, "a")} ended with 3`));
 		error.mockRestore();
 	});

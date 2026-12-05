@@ -183,9 +183,9 @@ export type THypermediaTopology = {
 	subClassOf?: string | string[];
 	/**
 	 * owl:disjointWith: the declared types that don't share a record with this one, for a case a standard vocabulary doesn't
-	 * state, and where the declaration was made, a feature's path or a module's name, which an axiom citing it names.
+	 * state. An axiom citing it names the origin of the domain that declares it.
 	 */
-	disjointWith?: { types: readonly string[]; declaredIn: string };
+	disjointWith?: readonly string[];
 	id: string;
 	/** What identifies a record of the type, each key an owl:hasKey of its own. A store derives a record's id from the first key
 	 *  whose fields the record states, and refuses a write that states another id. Absent means a record's id is the value its id

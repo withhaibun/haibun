@@ -67,7 +67,14 @@ const recordOutcome = (v: Parameters<typeof recordActuality>[0], status: string)
 		{
 			ok: true,
 			featureResults: [
-				{ path: FEATURE, ok: status === RECORDED_STATUS.completed, steps: { count: 1 }, stepResults: [], pending: [], trace: { used: {}, generated: [], recorded: false } },
+				{
+					path: FEATURE,
+					ok: status === RECORDED_STATUS.completed,
+					steps: { count: 1 },
+					stepResults: [],
+					pending: [],
+					trace: { sources: v.digest, used: {}, generated: [], recorded: false },
+				},
 			],
 		} as never,
 		new Map([

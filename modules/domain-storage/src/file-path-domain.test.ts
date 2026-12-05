@@ -5,6 +5,7 @@ import { STORAGE_FILES } from "@haibun/core/lib/domains/storage-port.js";
 import { getCoreDomains } from "@haibun/core/lib/pipelines/core-domains.js";
 import type { TRegisteredDomain, TSourceProperty } from "@haibun/core/lib/domains/resources.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 /** The files port over one in-memory file. */
 function filesWith(content: string, at = "a.md"): TStorageFiles {
@@ -25,7 +26,7 @@ function filesWith(content: string, at = "a.md"): TStorageFiles {
 
 /** A world whose runtime holds the storage's files, as the storage publishes them at each feature's start. */
 async function worldWithStorage(content: string): Promise<TWorld> {
-	const world = { runtime: {}, domains: {} } as unknown as TWorld;
+	const world = { runtime: {}, domains: {}, resolveOrigin } as unknown as TWorld;
 	const stepper = new (class extends AStorage {})(filesWith(content));
 	await stepper.setWorld(world, []);
 	await stepper.cycles.startFeature?.({ resolvedFeature: undefined as never, index: 0 });
@@ -68,12 +69,12 @@ describe("the FilePath domain's readable properties", () => {
 	});
 
 	it("refuses a property read before any storage loaded, naming what to run", () => {
-		const bare = { runtime: {}, domains: {} } as unknown as TWorld;
+		const bare = { runtime: {}, domains: {}, resolveOrigin } as unknown as TWorld;
 		expect(() => property(filePathProperties(bare), "text").read("a.md", bare)).toThrow(/doesn't hold a storage/);
 	});
 
 	it("publishes its files on the runtime as each feature starts", async () => {
-		const world = { runtime: {}, domains: {} } as unknown as TWorld;
+		const world = { runtime: {}, domains: {}, resolveOrigin } as unknown as TWorld;
 		const files = filesWith("x");
 		const stepper = new (class extends AStorage {})(files);
 		await stepper.setWorld(world, []);

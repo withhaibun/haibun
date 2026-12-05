@@ -26,11 +26,12 @@ import {
 	PTR_POINTER,
 	RDFS_SUB_CLASS_OF,
 } from "../../domains/vocabularies.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
 
 /** The EARL types, declared so the store reads their records. */
 const EARL_TYPES = Object.fromEntries(earlDomainDefinitions.map(declaredTypeOf));
 
-const registered = Object.fromEntries(earlDomainDefinitions.map((definition) => [definition.selectors[0], toRegisteredDomain(definition)]));
+const registered = Object.fromEntries(earlDomainDefinitions.map((definition) => [definition.selectors[0], toRegisteredDomain(definition, resolveOrigin)]));
 
 const STEP = "1791034142780-1.0.1.2";
 /** The page the checker tested. */

@@ -49,7 +49,8 @@ import {
 	reasoningDomainDefinitions,
 } from "./domains/reasoning.js";
 import { DOMAIN_DERIVATION, DOMAIN_DOMAIN_GOAL, DOMAIN_LINE_STATEMENT, RESOLVE_STATEMENT, logicDomainDefinitions } from "./domains/logic.js";
-import { DOMAIN_ALTERNATIVES, DOMAIN_CONJUNCTS, DOMAIN_REFUSAL, readingDomainDefinitions } from "./domains/readings.js";
+import { DOMAIN_ALTERNATIVES, DOMAIN_CONJUNCTS, readingDomainDefinitions } from "./domains/readings.js";
+import { DOMAIN_REFUSAL } from "@haibun/core/lib/domains/refusal.js";
 import { NOT_THAT_GWTA } from "@haibun/core/lib/steps/domains/contract.js";
 import { PLAN_CHANGES } from "./domains/plan.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -197,14 +198,14 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		notThat: {
 			gwta: NOT_THAT_GWTA,
 			description:
-				"Holds where its statement is refuted, is refuted where its statement is proved, and is unknown or a contradiction where its statement is: ¬P. It negates a step's line and a statement of facts, such as `not that {capability} is revoked`. A missing fact makes a statement refuted only where its relation is declared complete. Its products hold why its statement didn't hold: its failing step's error text as refusal, that step's seqPath, and a refused claim's witness, so a feature that expects a failure confirms it was the expected error with set … from not that … and then matches ….refusal with the error's pattern.",
+				"Holds where its statement is refuted, is refuted where its statement is proved, and is unknown or a contradiction where its statement is: ¬P. It negates a step's line and a statement of facts, such as `not that {capability} is revoked`. A missing fact makes a statement refuted only where its relation is declared complete. Its products hold why its statement didn't hold: the refusal's cause with its fields and its remedy, or the cause failed, and the failing step's seqPath, so a feature that expects a refusal confirms its cause with set … from not that … and then variable ….cause and its fields.",
 			contract: { products: DOMAIN_REFUSAL, changes: [] },
 			reading: READING.notThat,
 		},
 		unknownWhether: {
 			gwta: `unknown whether {statements:${DOMAIN_STATEMENT}}`,
 			description:
-				"Holds where its statement is unknown, such as a call the gate refused, a goal without a fact or a claim the records don't entail, and is refuted where its statement has any other verdict. Its products hold why its statement is unknown: its failing step's error text as refusal, that step's seqPath, the action a refused call lacked, and a claim's witness.",
+				"Holds where its statement is unknown, such as a call the gate refused, a goal without a fact or a claim the records don't entail, and is refuted where its statement has any other verdict. Its products hold why its statement is unknown: the refusal's cause with its fields, such as the action a refused call lacked or a claim's witness, and its remedy, or the cause failed, and the failing step's seqPath.",
 			contract: { products: DOMAIN_REFUSAL, changes: [] },
 			reading: READING.unknownWhether,
 		},

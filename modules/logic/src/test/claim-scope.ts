@@ -9,9 +9,10 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { declareVocabularies } from "../root.js";
 import type { TClaimScope } from "../pipelines/claims.js";
 import type { TReasoner } from "../ports.js";
-import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { declareDomain, ORIGIN_IN } from "@haibun/core/lib/domains/declared-at.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import type { THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 /** A disjointness a type's declaration states. */
 type TDisjointWith = NonNullable<THypermediaTopology["disjointWith"]>;
@@ -38,10 +39,10 @@ const definitions = [typeOf(STEP, PROV_ACTIVITY), typeOf(NOTE, PROV_ENTITY, { [L
 
 /** A type a feature declares disjoint with a Step, a disjointness a standard vocabulary doesn't state. */
 export const TICKET = "Ticket";
-/** Where the Ticket's declaration is made, which a refused claim's witness cites. */
-export const TICKET_DECLARED_IN = "./features/tickets.feature.ts";
+/** The step of a feature that declares the Ticket, which a refused claim's witness cites. */
+export const TICKET_ORIGIN = { in: ORIGIN_IN.feature, path: "./features/tickets.feature.ts", seqPath: "0.1.4" } as const;
 /** The Ticket's declaration, which a claim scope holds where a test gives it. */
-export const ticketType = typeOf(TICKET, PROV_ENTITY, {}, { types: [STEP], declaredIn: TICKET_DECLARED_IN });
+export const ticketType = { ...typeOf(TICKET, PROV_ENTITY, {}, [STEP]), origin: TICKET_ORIGIN };
 
 /** The mailbox two Persons recorded under different ids share. */
 export const SHARED_MAILBOX = "alice@example.org";
@@ -54,5 +55,5 @@ export async function scopeWith(reasoner: TReasoner, ...declared: TDomainDefinit
 	await store.merge({ "@type": STEP, id: "s1", accessLevel: Access.private });
 	await store.merge({ "@type": NOTE, id: "n1", accessLevel: Access.private, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(STEP, "s1") });
 	for (const id of ["p1", "p2"]) await store.merge({ "@type": PERSON, id, email: SHARED_MAILBOX, accessLevel: Access.private });
-	return { reasoner, store, domains: mapDefinitionsToDomains(typed), records: HAIBUN_RECORD_NAMESPACE };
+	return { reasoner, store, domains: mapDefinitionsToDomains(typed, resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
 }

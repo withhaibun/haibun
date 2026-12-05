@@ -6,28 +6,31 @@ import * as z from "zod";
 import { buildResourceRels } from "./hypermedia.js";
 import { mapDefinitionsToDomains } from "./domains.js";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";
+import { resolveOrigin } from "../adapters/source-files.js";
+import { declareDomain } from "./declared-at.js";
 
 const [COMPLETED, FAILED] = ["schema:CompletedActionStatus", "schema:FailedActionStatus"];
 
 /** A type whose status is `status` and whose retention is `retention`. */
-const retained = (status: z.ZodType, retention: Record<string, number>): TDomainDefinition => ({
-	selectors: ["delivery"],
-	schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), endedAtTime: z.string().optional(), actionStatus: status }),
-	description: "A delivery that a store keeps by its status",
-	topology: {
-		persistedAs: "Delivery",
-		accessLevel: Access.private,
-		id: "id",
-		properties: {
-			id: LinkRelations.IDENTIFIER.rel,
-			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
-			endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
-			actionStatus: LinkRelations.ACTION_STATUS.rel,
+const retained = (status: z.ZodType, retention: Record<string, number>): TDomainDefinition =>
+	declareDomain({
+		selectors: ["delivery"],
+		schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), endedAtTime: z.string().optional(), actionStatus: status }),
+		description: "A delivery that a store keeps by its status",
+		topology: {
+			persistedAs: "Delivery",
+			accessLevel: Access.private,
+			id: "id",
+			properties: {
+				id: LinkRelations.IDENTIFIER.rel,
+				generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+				endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
+				actionStatus: LinkRelations.ACTION_STATUS.rel,
+			},
+			retention,
 		},
-		retention,
-	},
-});
-const rels = (status: z.ZodType, retention: Record<string, number>) => buildResourceRels(mapDefinitionsToDomains([retained(status, retention)]));
+	});
+const rels = (status: z.ZodType, retention: Record<string, number>) => buildResourceRels(mapDefinitionsToDomains([retained(status, retention)], resolveOrigin));
 const STATUS = z.enum([COMPLETED, FAILED]);
 
 describe("a type's retention", () => {

@@ -12,15 +12,17 @@ import type { TEntailed } from "@haibun/core/lib/actuality/ports.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { ancestorsWith, ontologyToQuads } from "@haibun/core/lib/records/derivations/ontology.js";
 import { ontologyOwl } from "@haibun/core/lib/records/derivations/owl.js";
+import { withVocabularyAxioms } from "@haibun/core/lib/records/derivations/vocabulary-axioms.js";
 import { ONTOLOGY_FIELD } from "@haibun/core/lib/records/domains/ontology.js";
-import { DL_SYMBOL, type TClaimWitness } from "@haibun/core/lib/records/domains/axioms.js";
+import { DL_SYMBOL, STATED_BY, statedBySaid, type TClaimWitness, type TStatedBy } from "@haibun/core/lib/records/domains/axioms.js";
+import { DeclarationOriginSchema, type TDeclarationOrigin } from "@haibun/core/lib/domains/declared-at.js";
 import { manchesterName } from "@haibun/core/lib/records/derivations/axioms.js";
 import { QUERY_NAMESPACE, REASONING_READ_CEILING, RULE_SET } from "../domains/reasoning.js";
 import { DataFactory } from "n3";
 import type { NamedNode, Quad, Term } from "@rdfjs/types";
 import { OWL } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordOfCurie } from "@haibun/core/lib/records/domains/unit.js";
-import { registeredVocabularies, vocabularyName, vocabularyOf } from "@haibun/core/lib/domains/vocabulary-registry.js";
+import { registeredVocabularies, vocabularyOf } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { dlOf, nameRefusal, namesOf, parseClassExpression, readingOf, resolvedExpression, type TVocabulary } from "@haibun/core/lib/records/derivations/class-expression.js";
 import type { TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import { expressionRules, frozenMembers, type TExpressionIris } from "../derivations/class-expression.js";
@@ -45,8 +47,8 @@ type TQueryBasis = {
 	closure: string;
 	/** The name of a class's or a property's IRI in the served context. */
 	nameOf: (iri: string) => string;
-	/** Where a type's declaration states the disjointness of the class an IRI names, where it states one. */
-	declaredIn: (iri: string) => string | undefined;
+	/** The origin of the type whose declaration states the disjointness of the classes two IRIs name, where a type states it. */
+	declaredIn: (a: string, b: string) => TDeclarationOrigin | undefined;
 	vocabulary: TVocabulary;
 	typesReached: (expression: TClassExpression) => string[];
 };
@@ -71,7 +73,7 @@ export function queryBasis(domains: Record<string, TRegisteredDomain>): TQueryBa
 /** Derives what a query over the declarations reads. */
 function derivedBasis(domains: Record<string, TRegisteredDomain>): TQueryBasis {
 	const context = getJsonLdContext(domains)["@context"];
-	const ontology = ontologyToQuads(domains);
+	const ontology = withVocabularyAxioms(ontologyToQuads(domains));
 	const stated = (label: string, field: string) => ontology.quads.filter((q) => q.namedGraph === label && q.predicate === field);
 	const declared = (field: string, name: string): string[] =>
 		stated(PROPERTY_LABEL, field)
@@ -95,7 +97,13 @@ function derivedBasis(domains: Record<string, TRegisteredDomain>): TQueryBasis {
 		}),
 		ancestors: (cls) => ancestorsWith(cls, supers),
 	};
-	const declaredDisjointness = new Map(stated(CLASS_LABEL, ONTOLOGY_FIELD.disjointnessDeclaredIn).map((q) => [q.subject, String(q.object)]));
+	const origins = new Map(stated(CLASS_LABEL, ONTOLOGY_FIELD.declaredIn).map((q) => [q.subject, DeclarationOriginSchema.parse(q.object)]));
+	const declaring = stated(CLASS_LABEL, ONTOLOGY_FIELD.disjointWith).filter((q) => origins.has(q.subject));
+	/** The origin of the type that states two classes disjoint, either way round. */
+	const declaredDisjointness = (a: string, b: string): TDeclarationOrigin | undefined => {
+		const stating = declaring.find((q) => (q.subject === a && q.object === b) || (q.subject === b && q.object === a));
+		return stating === undefined ? undefined : origins.get(stating.subject);
+	};
 	const labels = Object.values(domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology.persistedAs] : []));
 	const typesReached = (expression: TClassExpression): string[] => {
 		const { classes: named, properties, individuals } = namesOf(expression);
@@ -120,7 +128,7 @@ function derivedBasis(domains: Record<string, TRegisteredDomain>): TQueryBasis {
 			stated(CLASS_LABEL, ONTOLOGY_FIELD.disjointWith).map((q) => [iriIn(context, q.subject), iriIn(context, String(q.object))] as const),
 		),
 		nameOf: (iri) => nameIn(context, iri),
-		declaredIn: (iri) => declaredDisjointness.get(nameIn(context, iri)),
+		declaredIn: (a, b) => declaredDisjointness(nameIn(context, a), nameIn(context, b)),
 		vocabulary,
 		typesReached,
 	};
@@ -322,27 +330,29 @@ async function disjointnessMet(
 
 /** Returns how a proof's premises are named: each read in OWL 2 functional syntax, a record by its address and a disjointness
  *  with what states it, the vocabulary by its title and version, or the declaration of either class. */
-function premisesIn(basis: TQueryBasis, terms: TRecordTerms): { axiomOf: (read: Quad) => string; statedBy: (a: string, b: string) => string } {
+function premisesIn(basis: TQueryBasis, terms: TRecordTerms): { axiomOf: (read: Quad) => string; statedBy: (a: string, b: string) => TStatedBy } {
 	const nameOf = (term: Term): string => {
 		if (term.termType === "Literal") return JSON.stringify(term.value);
 		const address = terms.recordAt(term);
 		return manchesterName(address === undefined ? basis.nameOf(term.value) : addressText(address));
 	};
-	const statedBy = (a: string, b: string): string => {
+	const statedBy = (a: string, b: string): TStatedBy => {
 		const vocabulary = vocabularyOf(a);
-		if (vocabulary !== undefined) return vocabularyName(vocabulary.entry);
-		const declared = basis.declaredIn(a) ?? basis.declaredIn(b);
-		if (declared === undefined) throw new Error(`the disjointness of ${a} and ${b} doesn't name a vocabulary or a declaration. Declare it in a type, or register its vocabulary.`);
-		return `declared in ${declared}`;
+		if (vocabulary !== undefined) return { by: STATED_BY.vocabulary, title: vocabulary.entry.title, version: vocabulary.entry.version };
+		const origin = basis.declaredIn(a, b);
+		if (origin === undefined) throw new Error(`the disjointness of ${a} and ${b} doesn't name a vocabulary or a declaration. Declare it in a type, or register its vocabulary.`);
+		return { by: STATED_BY.declaration, origin };
 	};
 	const axiomOf = (read: Quad): string =>
-		read.predicate.value === OWL.disjointWith ? `${functionalAxiom(read, nameOf)} (${statedBy(read.subject.value, read.object.value)})` : functionalAxiom(read, nameOf);
+		read.predicate.value === OWL.disjointWith
+			? `${functionalAxiom(read, nameOf)} (${statedBySaid(statedBy(read.subject.value, read.object.value))})`
+			: functionalAxiom(read, nameOf);
 	return { axiomOf, statedBy };
 }
 
 /** What a membership of two disjoint classes states: the axioms the reasoner's proof read, and the two disjoint classes with the
  *  vocabulary that states them disjoint. */
-type TDisjointnessMet = { axioms: string[]; disjoint: { classes: [string, string]; statedBy: string } };
+type TDisjointnessMet = { axioms: string[]; disjoint: { classes: [string, string]; statedBy: TStatedBy } };
 
 /** Returns the axioms by which K entails that the record at `address` isn't a member of `text`, or undefined where it doesn't. */
 export function membershipRefuted(

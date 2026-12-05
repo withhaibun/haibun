@@ -24,6 +24,7 @@ import { servedDatabase } from "../root.js";
 import { GRAPH_BOUND } from "../ports.js";
 import { graphActualitySource } from "../controllers/actuality-controller.js";
 import { endPage } from "../../adapters/page-held.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 /** Where a case sets it, the error that fails the device's deletion of an actuality. */
 const deletion = vi.hoisted((): { fails: Error | undefined } => ({ fails: undefined }));
@@ -252,7 +253,7 @@ describe("the graph the device holds", () => {
 
 	it("states how full each database's graph is, its bound, and how many quads it dropped to keep within it", async () => {
 		// The site's declarations of an actuality's types, which state how the device's graph reads an actuality's records.
-		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS))));
+		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin))));
 		const database = servedDatabase();
 		await deviceGraph(database).setMany([{ subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 }]);
 		const view = document.body.appendChild(new ShuClientCacheColumn());

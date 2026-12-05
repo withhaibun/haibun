@@ -40,6 +40,8 @@ import {
 	type TReachingEdge,
 	type TReachingRecords,
 	type TRecordsPage,
+	type TGraphQueryFields,
+	type TPageBound,
 	type TSearchCondition,
 	type TStatedQuery,
 } from "../../steps/domains/quad-types.js";
@@ -260,8 +262,8 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 }
 
 /** Returns the page a read states. Throws where `limit` or `perType` is outside 1 to `MAX_PAGE_ROWS`. */
-export function readPage({ limit, offset, perType }: Pick<TStatedQuery, "limit" | "offset" | "perType">): TReadPage {
-	return perType === undefined ? { limit: pageLimit(READ_RECORDS, limit), offset } : { perType: pageLimit(READ_RECORDS, perType) };
+export function readPage(page: TPageBound & Pick<TStatedQuery, "offset">): TReadPage {
+	return page.perType === undefined ? { limit: pageLimit(READ_RECORDS, page.limit), offset: page.offset } : { perType: pageLimit(READ_RECORDS, page.perType) };
 }
 
 /** Returns the ceiling of a read's count. Throws where `countTo` is outside 1 to `COUNT_CEILING`. */
@@ -426,7 +428,19 @@ export function cardPageRefusal({ present, limit, perType, fields }: TGraphQuery
 
 /** Returns why a read that states `after` isn't read, or undefined where it is. A page after an id is a page of one type in the order
  *  of its ids, ascending, so a read that orders or windows its page another way doesn't state it. */
-export function keysetRefusal({ after, label, sortBy, sortOrder, offset, perType, named, textQuery, references, referencedBy, reachedFrom }: TGraphQuery): string | undefined {
+export function keysetRefusal({
+	after,
+	label,
+	sortBy,
+	sortOrder,
+	offset,
+	perType,
+	named,
+	textQuery,
+	references,
+	referencedBy,
+	reachedFrom,
+}: TGraphQueryFields & Partial<TPageBound>): string | undefined {
 	if (after === undefined) return undefined;
 	// A read after an id orders and windows its page by the id alone, so each of these, which order or window a page, is refused.
 	const ordering = { sortBy, perType, named, textQuery, references, referencedBy, reachedFrom };

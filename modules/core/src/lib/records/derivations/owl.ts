@@ -15,6 +15,8 @@ import { iriIn } from "../../domains/hypermedia.js";
 import type { TClusteredQuads, TQuad } from "../../steps/domains/quad-types.js";
 import { ONTOLOGY_FIELD } from "../domains/ontology.js";
 import { unionMembers } from "./axioms.js";
+import { STATED_BY, statedBySaid } from "../domains/axioms.js";
+import { DeclarationOriginSchema } from "../../domains/declared-at.js";
 
 /** Returns the ontology's axioms in Turtle, written by N3.js, with each term's IRI from the served context. */
 export function ontologyOwl(ontology: TClusteredQuads, context: Record<string, unknown>): string {
@@ -59,9 +61,9 @@ export function ontologyOwl(ontology: TClusteredQuads, context: Record<string, u
 	for (const q of stated(PROPERTY_LABEL, ONTOLOGY_FIELD.subPropertyOf)) axiom(property(q.subject), RDFS.subPropertyOf, property(String(q.object)));
 	// A field a key names as one its records don't share: two individuals holding one of its values are one individual.
 	for (const q of stated(PROPERTY_LABEL, ONTOLOGY_FIELD.inverseFunctional)) if (q.object === true) axiom(property(q.subject), RDF.type, namedNode(OWL.InverseFunctionalProperty));
-	// A disjointness a type's declaration states, annotated (OWL 2, axiom annotations) with where the declaration was made, so a
+	// A disjointness a type's declaration states, annotated (OWL 2, axiom annotations) with the declaring type's origin, so a
 	// reader tells it from a standard vocabulary's.
-	const declaredIn = new Map(stated(CLASS_LABEL, ONTOLOGY_FIELD.disjointnessDeclaredIn).map((q) => [q.subject, String(q.object)]));
+	const declaredIn = new Map(stated(CLASS_LABEL, ONTOLOGY_FIELD.declaredIn).map((q) => [q.subject, DeclarationOriginSchema.parse(q.object)]));
 	for (const { subject, object } of stated(CLASS_LABEL, ONTOLOGY_FIELD.disjointWith)) {
 		const [declared, other] = [ref(subject), ref(String(object))];
 		axiom(declared, OWL.disjointWith, other);
@@ -75,7 +77,7 @@ export function ontologyOwl(ontology: TClusteredQuads, context: Record<string, u
 					{ predicate: namedNode(OWL.annotatedTarget), object: other },
 				]),
 				namedNode(RDFS.comment),
-				literal(`declared in ${where}`),
+				literal(statedBySaid({ by: STATED_BY.declaration, origin: where })),
 			);
 	}
 	let turtle: string | undefined;

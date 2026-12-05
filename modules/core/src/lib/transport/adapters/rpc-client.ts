@@ -3,7 +3,7 @@ import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { errorDetail } from "../../domains/util.js";
 import { backoffMs } from "../../domains/pacing.js";
 import { callAsk, callAudience, callWriteLevel, readingAt } from "../../domains/capability-context.js";
-import { parsedAnswer, provesNothing, readNdjson, readRpcAnswer, refusalSaid, type TActualityId, type THandshake } from "../domains/rpc-wire.js";
+import { parsedAnswer, provesNothing, readNdjson, readRpcAnswer, rpcRefusalSaid, type TActualityId, type TRpcRefusal, type THandshake } from "../domains/rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt } from "./rpc-call.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
@@ -47,19 +47,20 @@ type RpcCallOptions = {
 	ofFeature?: true;
 };
 
-/** The reason a call failed and whether the host returned that reason. A reason the host returned names the method it
- *  refused. A failure without a response doesn't name the method. */
-type RpcError = { error: string; answered: boolean };
+/** The reason a call failed, whether the host returned that reason, and the refusal the host returned. A reason the host
+ *  returned names the method it refused. A failure without a response doesn't name the method. */
+type RpcError = { error: string; answered: boolean; refusal?: TRpcRefusal };
 
 /** A call that another instance refused or that didn't reach the instance after every attempt. `answered` is true when
  *  the instance returned the reason, which names the method. A reason the instance didn't return doesn't name the method
- *  or the host, so the message states both. */
+ *  or the host, so the message states both. `refusal` is the refusal the instance returned, with its cause and remedy. */
 export class RpcCallFailed extends Error {
 	constructor(
 		readonly method: string,
 		readonly url: string,
 		readonly reason: string,
 		readonly answered: boolean,
+		readonly refusal?: TRpcRefusal,
 	) {
 		super(`${method} at ${url}: ${reason}`);
 	}
@@ -123,9 +124,11 @@ export class RpcClient {
 			const res = await this.send(call.url, { ...call.init, signal });
 			const answer = await readRpcAnswer(method, res);
 			// A refusal's remedy is stated in words beside its cause, since the error of a call doesn't offer it as a control.
-			return answer.kind === "answered" ? { answered: answer.body } : { error: refusalSaid(answer), answered: true };
+			if (answer.kind === "answered") return { answered: answer.body };
+			const { kind: _refused, ...refusal } = answer;
+			return { error: rpcRefusalSaid(refusal), answered: true, refusal };
 		}, opts?.signal);
-		if ("error" in outcome) throw new RpcCallFailed(method, this.baseUrl, outcome.error, outcome.answered);
+		if ("error" in outcome) throw new RpcCallFailed(method, this.baseUrl, outcome.error, outcome.answered, outcome.refusal);
 		return parsedAnswer(method, this.baseUrl, schema, outcome.answered);
 	}
 

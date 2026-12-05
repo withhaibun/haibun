@@ -15,6 +15,7 @@ import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 /** The models actuality holds, which a read of the catalog lists. */
 let models: Array<{ id: string; displayName: string }> = [];
@@ -25,10 +26,13 @@ let providers: Array<{ id: string; answered: boolean; models: number; why?: stri
 const MODELS = "AskingModel";
 const GROUPED = LinkRelations.CONTEXT.rel;
 const MODELS_BY_PROVIDER = buildConcernCatalog(
-	mapDefinitionsToDomains([
-		persistedTypeDefinition(MODELS, { edges: { provider: { range: PROVIDER, rel: GROUPED } }, subClassOf: CONVERSATION_MODEL_CLASS, links: CONVERSE_LINKS }),
-		persistedTypeDefinition(PROVIDER),
-	]),
+	mapDefinitionsToDomains(
+		[
+			persistedTypeDefinition(MODELS, { edges: { provider: { range: PROVIDER, rel: GROUPED } }, subClassOf: CONVERSATION_MODEL_CLASS, links: CONVERSE_LINKS }),
+			persistedTypeDefinition(PROVIDER),
+		],
+		resolveOrigin,
+	),
 );
 
 let t: TShuTestHandle;

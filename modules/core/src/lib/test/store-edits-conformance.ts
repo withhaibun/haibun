@@ -29,6 +29,7 @@ import { readUpTo } from "../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { ChangedSinceRead, referenceTo } from "../records/domains/unit.js";
 import { declareDomain } from "../domains/declared-at.js";
+import { resolveOrigin } from "../adapters/source-files.js";
 
 export const [WRITTEN, EDITED] = ["2026-11-22T08:00:00.000Z", "2026-11-22T09:00:00.000Z"];
 
@@ -50,13 +51,10 @@ export const draftDefinition: TDomainDefinition = declareDomain({
 });
 /** The declarations every store under the suite holds: a Note, whose edits replace its text, with its Body; a Draft, whose edits
  *  keep each earlier state; the Revision that keeps it; and the step a Note names as its writer. */
-export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains([
-	noteDomainDefinition,
-	bodyDomainDefinition,
-	revisionDomainDefinition,
-	seqPathDomainDefinition,
-	draftDefinition,
-]);
+export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains(
+	[noteDomainDefinition, bodyDomainDefinition, revisionDomainDefinition, seqPathDomainDefinition, draftDefinition],
+	resolveOrigin,
+);
 
 const DRAFT_TYPE = { label: DRAFT, schema: DraftSchema };
 /** The author of a Note the suite writes, and the step that writes it, which its key reads. */

@@ -24,7 +24,8 @@
  * Runs are held in their own map. endFeature terminates runs under the same condition as instances.
  */
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
-import { ACTION_BEGIN, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { ACTION_BEGIN, actionRefused, REMEDY, type THandshake, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
 import path from "path";
@@ -43,7 +44,7 @@ import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, CHECK_NO, CHECK_YES 
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
-import { launchReadOf, runCommandOf, type TRunCommand } from "./pipelines/run-command.js";
+import { launchReadOf, OPTION_ONCE, runCommandOf, type TRunCommand } from "./pipelines/run-command.js";
 import { configFileFrom } from "./pipelines/specl.js";
 import { actualityEnded, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
@@ -57,10 +58,13 @@ import {
 	InstanceStartedSchema,
 	instanceDomainDefinitions,
 	KEY_ENV,
+	NOTE_CHANGED_STEP,
+	RUN_DEPENDENCIES,
 	RUN_DOMAIN,
 	RUN_TAIL_CHARS,
 	RunTail,
 	SUPERVISOR_CAPABILITIES,
+	TEST_RUN,
 	runDomainDefinitions,
 	runEnvironment,
 	withEvents,
@@ -109,7 +113,7 @@ export type TRun = {
  *  it, and, where its output's prose is printed, the label that marks each line. */
 type TRunRequest = { run: string; args: string[]; cwd: string; port: number; standing: boolean; hostId: number; env: NodeJS.ProcessEnv; refusesRepeat: boolean; label?: string };
 /** A run this process started, or why it didn't start with the exit status it takes: 0 where --once finds each feature current. */
-type TStarted = { held: TRun } | { ended: number; why: string };
+type TStarted = { held: TRun } | { ended: number; why: string; refusal?: { refused: TRefusalCause; remedy: TRemedy } };
 
 /** The exit status of a run whose process ended on a signal, and not by exiting. */
 const EXIT_SIGNALLED = -1;
@@ -327,8 +331,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				// Port 0 leaves a run on the ports its features declare. A feature that asserts a default port needs port 0. A run that isn't
 				// standing ends when its features end.
 				const env = runEnvironment(shellEnvironment(), port, standing, runHost, this.inheritedOptions());
-				const started = await this.startRun({ run, args: ["-c", config, bases.join(","), filter], cwd, port, standing, hostId: runHost, env, refusesRepeat: true });
-				if (notStarted(started)) return actionNotOK(`start run: ${started.why}`);
+				// The started process reads its features' last traces. It runs each feature whose reads changed, and each feature that read its output.
+				const args = ["-c", config, bases.join(","), filter, OPTION_ONCE];
+				const started = await this.startRun({ run, args, cwd, port, standing, hostId: runHost, env, refusesRepeat: true });
+				if (notStarted(started)) return started.refusal === undefined ? actionNotOK(`start run: ${started.why}`) : actionRefused(started.refusal.refused, started.refusal.remedy);
 				const { held } = started;
 				const products = actionOKWithProducts({
 					run,
@@ -456,7 +462,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// determines as that launcher would whether a run given --once starts, and a run that wouldn't start doesn't fork a process.
 		const command = runCommandOf(args, cwd, supervisorPorts.fs);
 		const config = configFileFrom(command.configBases, supervisorPorts.fs);
-		const refusal = await this.repeatRefusal(command, env, config, refusesRepeat);
+		const refusal = await this.repeatRefusal(run, command, env, config, refusesRepeat);
 		if (refusal !== undefined) return refusal;
 		if (port > 0) this.holdSignInAt(port, signInOf(supervisorPorts, command.configBases, cwd, env));
 		// A standing run can outlive its feature, but not this process.
@@ -496,7 +502,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Returns why a run of `command` with `env` doesn't start, with the exit status it takes, or undefined where it starts: --once finds
 	 *  each feature current, or, where `refusesRepeat` holds, the features have a recorded outcome against their present dependencies.
 	 *  Where an option or its run policy doesn't read, a supervised run starts, and its child reports why, as it does under its launcher. */
-	private async repeatRefusal(command: TRunCommand, env: NodeJS.ProcessEnv, config: string, refusesRepeat: boolean): Promise<TStarted | undefined> {
+	private async repeatRefusal(run: string, command: TRunCommand, env: NodeJS.ProcessEnv, config: string, refusesRepeat: boolean): Promise<TStarted | undefined> {
 		let read: Awaited<ReturnType<typeof launchReadOf>>;
 		try {
 			read = await launchReadOf(command, env, supervisorPorts);
@@ -505,13 +511,17 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		}
 		const { start, verification, held } = read;
 		const what = `${start.featureFilter === undefined ? "every feature" : start.featureFilter.join(",")} in ${path.dirname(config)}`;
-		if (held !== undefined) return { ended: held, why: `${what} holds as it was when it last ran, so it didn't start` };
+		// A test run's dependencies hold as they were, which a note that they changed moves, so the refusal states both and calls that note.
+		const unchanged = { cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: TEST_RUN, id: run }, state: RUN_DEPENDENCIES.unchanged, requires: [RUN_DEPENDENCIES.changed] };
+		const refusal = { refused: unchanged, remedy: { do: REMEDY.call, step: NOTE_CHANGED_STEP } };
+		if (held !== undefined) return { ended: held, why: `${what} holds as it was when it last ran, so it didn't start`, refusal };
 		// The child records each outcome with the conditions it ran under, so a run whose features have one would repeat it.
 		const ran = refusesRepeat ? recordedOutcome(supervisorPorts, verification) : undefined;
 		if (ran === undefined) return undefined;
 		return {
 			ended: 1,
 			why: `${what} ${ran} against its present dependencies. A new run would repeat that outcome. Change a dependency to run it again, or note that the group has changed.`,
+			refusal,
 		};
 	}
 

@@ -23,11 +23,12 @@ import {
 	UNDECLARED_RECORD_CHANGE,
 } from "./contract-declarations.js";
 import { sentenceTerm, statementSentence, statementTerm } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 const GrantSchema = z.object({ id: z.string(), revoked: z.string() });
 /** The edge field of a grant to the grant it is held under, which its schema doesn't hold. */
 const HELD_BY = "heldBy";
-const GRANT = {
+const GRANT = declareDomain({
 	selectors: ["grant"],
 	schema: fromJsonText(GrantSchema),
 	description: "A grant a holder acts under",
@@ -38,7 +39,7 @@ const GRANT = {
 		properties: { id: LinkRelations.IDENTIFIER.rel },
 		edges: { [HELD_BY]: { range: "Grant", rel: LinkRelations.FROM_ACTOR.rel } },
 	},
-};
+});
 const REVOKED: TRelation = { name: "revoked_grant", phrase: "{grant} is revoked", rules: "" };
 const UNDECLARED: TRelation = { name: "undeclared", phrase: "{grant} is undeclared", rules: "" };
 

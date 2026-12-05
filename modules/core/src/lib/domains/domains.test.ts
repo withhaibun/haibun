@@ -21,6 +21,8 @@ import {
 	toRegisteredDomain,
 } from "./domains.js";
 import { Access, HAIBUN_RECORD_NAMESPACE, LinkRelations, PersistedVertexSchema, type THypermediaTopology, type TPropertyDef, type TDomainDefinition } from "./resources.js";
+import { resolveOrigin } from "../adapters/source-files.js";
+import { declareDomain } from "./declared-at.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];
 
@@ -110,17 +112,20 @@ describe("domains", () => {
 
 describe("a persisted type's level property", () => {
 	const persisted = (properties: Record<string, TPropertyDef>) =>
-		toRegisteredDomain({
-			selectors: ["note"],
-			schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string() }),
-			description: "A note.",
-			topology: {
-				persistedAs: "Note",
-				accessLevel: Access.private,
-				id: "id",
-				properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
-			},
-		});
+		toRegisteredDomain(
+			declareDomain({
+				selectors: ["note"],
+				schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string() }),
+				description: "A note.",
+				topology: {
+					persistedAs: "Note",
+					accessLevel: Access.private,
+					id: "id",
+					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
+				},
+			}),
+			resolveOrigin,
+		);
 
 	it("is added where the type is registered, so a declaration doesn't repeat it", () => {
 		expect((persisted({}).topology as THypermediaTopology).properties.accessLevel).toBe(LinkRelations.ACCESS_LEVEL.rel);
@@ -129,7 +134,7 @@ describe("a persisted type's level property", () => {
 
 describe("a persisted type's keys", () => {
 	it("refuses a key declared as a property and as an edge, naming the type and the key", () => {
-		const punned: TDomainDefinition = {
+		const punned = declareDomain({
 			selectors: ["note"],
 			schema: PersistedVertexSchema.extend({ id: z.string(), author: z.string() }),
 			description: "A note.",
@@ -140,21 +145,21 @@ describe("a persisted type's keys", () => {
 				properties: { id: LinkRelations.IDENTIFIER.rel, author: LinkRelations.ATTRIBUTED_TO.rel },
 				edges: { author: { range: "Person" } },
 			},
-		};
-		expect(() => toRegisteredDomain(punned)).toThrow(/the type Note declares author as a property and as an edge/);
+		});
+		expect(() => toRegisteredDomain(punned, resolveOrigin)).toThrow(/the type Note declares author as a property and as an edge/);
 	});
 });
 
 describe("a domain's description", () => {
-	const definition = (description: string): TDomainDefinition => ({ selectors: ["note"], schema: PersistedVertexSchema.extend({ id: z.string() }), description });
+	const definition = (description: string): TDomainDefinition => declareDomain({ selectors: ["note"], schema: PersistedVertexSchema.extend({ id: z.string() }), description });
 
 	it("refuses a definition whose description is empty or only whitespace, naming its selectors and the remedy", () => {
-		expect(() => toRegisteredDomain(definition(""))).toThrow(/"note" has an empty description\. State what its values are in its description\./);
-		expect(() => toRegisteredDomain(definition("   "))).toThrow(/"note" has an empty description/);
+		expect(() => toRegisteredDomain(definition(""), resolveOrigin)).toThrow(/"note" has an empty description\. State what its values are in its description\./);
+		expect(() => toRegisteredDomain(definition("   "), resolveOrigin)).toThrow(/"note" has an empty description/);
 	});
 
 	it("registers a definition that states what its values are", () => {
-		expect(toRegisteredDomain(definition("A note.")).description).toBe("A note.");
+		expect(toRegisteredDomain(definition("A note."), resolveOrigin).description).toBe("A note.");
 	});
 });
 
@@ -164,12 +169,12 @@ describe("a reference to a record of a type", () => {
 		const world = getDefaultWorld();
 		registerDomains(world, [
 			[
-				{
+				declareDomain({
 					selectors: [RECIPE],
 					schema: z.object({ id: z.string() }),
 					description: "a recipe",
 					topology: { persistedAs: "Recipe", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
-				},
+				}),
 			],
 		]);
 		const ref = registeredDomain(world.domains, refDomainKey(RECIPE), "the test");
@@ -182,12 +187,12 @@ describe("a reference to a record of a type", () => {
 		const world = getDefaultWorld();
 		registerDomains(world, [
 			[
-				{
+				declareDomain({
 					selectors: [TICKET],
 					schema: z.object({ id: z.string().regex(/^ticket-/, "isn't a ticket id, which starts with ticket-") }),
 					description: "a ticket",
 					topology: { persistedAs: "Ticket", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
-				},
+				}),
 			],
 		]);
 		const ref = registeredDomain(world.domains, refDomainKey(TICKET), "the test");
@@ -204,12 +209,12 @@ describe("the read declarations of a world's domains", () => {
 		const registration = registrationOf(world.domains);
 		registerDomains(world, [
 			[
-				{
+				declareDomain({
 					selectors: ["memo"],
 					schema: z.object({ id: z.string() }),
 					description: "a memo",
 					topology: { persistedAs: "Memo", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
-				},
+				}),
 			],
 		]);
 		expect(registrationOf(world.domains), "a registration is counted").toBeGreaterThan(registration);
@@ -270,12 +275,15 @@ describe("what a variable step writes", () => {
 
 describe("a source domain's readable properties", () => {
 	const withCeiling = (maxBytes: number | undefined) =>
-		toRegisteredDomain({
-			selectors: ["doc"],
-			schema: z.string(),
-			description: "A document's location.",
-			properties: { text: { domain: "text", maxBytes: maxBytes as number, read: async () => "" } },
-		});
+		toRegisteredDomain(
+			declareDomain({
+				selectors: ["doc"],
+				schema: z.string(),
+				description: "A document's location.",
+				properties: { text: { domain: "text", maxBytes: maxBytes as number, read: async () => "" } },
+			}),
+			resolveOrigin,
+		);
 
 	it("refuses a property that omits maxBytes, naming the property", () => {
 		expect(() => withCeiling(undefined)).toThrow(/the source property doc\.text omits maxBytes or states/);
@@ -292,7 +300,7 @@ describe("a source domain's readable properties", () => {
 });
 
 describe("a domain two steppers declare", () => {
-	const shared: TDomainDefinition = { selectors: ["shared-question"], schema: z.string(), description: "a question two conversations take" };
+	const shared = declareDomain({ selectors: ["shared-question"], schema: z.string(), description: "a question two conversations take" });
 
 	it("registers once where both declare the one definition", () => {
 		const world = getDefaultWorld();
@@ -302,7 +310,7 @@ describe("a domain two steppers declare", () => {
 
 	it("refuses a second declaration with another schema, naming both steppers", () => {
 		const world = getDefaultWorld();
-		const other: TDomainDefinition = { ...shared, schema: z.number(), stepperName: "SecondStepper" };
+		const other = declareDomain({ ...shared, schema: z.number(), stepperName: "SecondStepper" });
 		expect(() => registerDomains(world, [[{ ...shared, stepperName: "FirstStepper" }], [other]])).toThrow(
 			"declared by FirstStepper and again, with another schema, by SecondStepper",
 		);
@@ -325,7 +333,8 @@ describe("a glob", () => {
 
 describe("a domain's UI component", () => {
 	it("registers under a custom element's name, and is refused under another, since a page renders the name as markup (review G6)", () => {
-		const declared = (component: string): TDomainDefinition => ({ selectors: [`shown-${component.length}`], schema: z.string(), description: "a shown value", ui: { component } });
+		const declared = (component: string): TDomainDefinition =>
+			declareDomain({ selectors: [`shown-${component.length}`], schema: z.string(), description: "a shown value", ui: { component } });
 		registerDomains(getDefaultWorld(), [[declared("shu-shown-value")]]);
 		expect(() => registerDomains(getDefaultWorld(), [[declared("img src=x onerror=alert(1)")]])).toThrow("which isn't a custom element's name");
 	});

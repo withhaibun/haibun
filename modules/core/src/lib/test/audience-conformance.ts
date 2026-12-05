@@ -32,6 +32,7 @@ import { referenceTo } from "../records/domains/unit.js";
 import { readUpTo } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { declareDomain } from "../domains/declared-at.js";
+import { resolveOrigin } from "../adapters/source-files.js";
 
 /** A record kept at any level outside every audience. A Note's audience edge names its audience as a Ledger. */
 export const LEDGER = "Ledger";
@@ -50,7 +51,10 @@ const ledgerDefinition: TDomainDefinition = declareDomain({
 });
 
 /** The declarations every store under the suite holds: a Note with the Body it owns, the step a Note names as its writer, and a Ledger. */
-export const AUDIENCE_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition, seqPathDomainDefinition, ledgerDefinition]);
+export const AUDIENCE_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains(
+	[noteDomainDefinition, bodyDomainDefinition, seqPathDomainDefinition, ledgerDefinition],
+	resolveOrigin,
+);
 
 const CIRCLE = "https://a.example/actors/circle";
 const OTHER = "https://a.example/actors/other";

@@ -5,6 +5,7 @@
  */
 import * as z from "zod";
 import { IndividualAddressSchema } from "../../domains/typed-links.js";
+import { DeclarationOriginSchema, originSaid } from "../../domains/declared-at.js";
 import { IndividualWithEdgesSchema } from "../../steps/domains/quad-types.js";
 
 /** The symbols of DL notation the axioms and a claim's witness write, which a graph's labels draw: subsumption and its failure,
@@ -27,9 +28,19 @@ export const DL_SYMBOL = {
  *  the wider class expression as the claim writes them, and the records the narrower holds and the wider doesn't. */
 export const ClaimWitnessSchema = z.object({ subsumption: z.string(), sub: z.string(), sup: z.string(), members: z.array(IndividualAddressSchema) }).strict();
 export type TClaimWitness = z.infer<typeof ClaimWitnessSchema>;
-/** What a claim K contradicts names as its witness: the individual entailed a member of two classes, the two classes, and the
- *  vocabulary whose axiom states them disjoint, by its title and version. */
-export const DisjointnessWitnessSchema = z.object({ individual: IndividualAddressSchema, disjoint: z.tuple([z.string(), z.string()]), statedBy: z.string() }).strict();
+/** What states two classes disjoint: a vocabulary's axiom, by the vocabulary's title and version, or a type's declaration, by its origin. */
+export const STATED_BY = { vocabulary: "vocabulary", declaration: "declaration" } as const;
+export const StatedBySchema = z.discriminatedUnion("by", [
+	z.object({ by: z.literal(STATED_BY.vocabulary), title: z.string().min(1), version: z.string().min(1) }).strict(),
+	z.object({ by: z.literal(STATED_BY.declaration), origin: DeclarationOriginSchema }).strict(),
+]);
+export type TStatedBy = z.infer<typeof StatedBySchema>;
+/** Returns what states a disjointness as text: the vocabulary's title and version, or where the declaration was made. */
+export const statedBySaid = (statedBy: TStatedBy): string =>
+	statedBy.by === STATED_BY.vocabulary ? `${statedBy.title} ${statedBy.version}` : `declared in ${originSaid(statedBy.origin)}`;
+/** What a claim K contradicts names as its witness: the individual entailed a member of two classes, the two classes, and what
+ *  states them disjoint. */
+export const DisjointnessWitnessSchema = z.object({ individual: IndividualAddressSchema, disjoint: z.tuple([z.string(), z.string()]), statedBy: StatedBySchema }).strict();
 export type TDisjointnessWitness = z.infer<typeof DisjointnessWitnessSchema>;
 
 /** The kinds of frame, as Manchester syntax names them. */

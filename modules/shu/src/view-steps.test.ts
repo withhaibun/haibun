@@ -1,13 +1,12 @@
 /**
  * shu's views driven through web-playwright's steps alone. A shu source doesn't import a page driver and doesn't wait for a
  * length of time, a view's inspect() is called only by the view's own code, and each wayfare of the waypoints of shu's
- * views calls only core's and web-playwright's steps. A file holds each finding at most as often as view-steps.baseline.json
- * records.
+ * views calls only core's and web-playwright's steps.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { expectWithinBaseline, REPOSITORY_SCAN_MS, type TFound } from "@haibun/core/lib/test/baseline.js";
+import { described, REPOSITORY_SCAN_MS, type TFound } from "@haibun/core/lib/test/baseline.js";
 import { importsOf, parsedSource, sourceFiles, TEST_MODULE } from "@haibun/core/lib/test/repository-files.js";
 import { asExpandedFeatures } from "@haibun/core/lib/test/resolver-features.js";
 import { createSteppers } from "@haibun/core/lib/domains/util.js";
@@ -24,8 +23,6 @@ const REPOSITORY = join(import.meta.dirname, "..", "..", "..");
 const SHU_SOURCE = "modules/shu/src";
 /** The code of shu's views, which alone calls a view's inspect(). */
 const VIEW_CODE = "modules/shu/src/page/";
-const TEST_FILE = "modules/shu/src/view-steps.test.ts";
-const BASELINE = join(import.meta.dirname, "view-steps.baseline.json");
 /** The page driver web-playwright holds, and its own module, which a shu source reaches only through web-playwright's steps. */
 const PAGE_DRIVERS = [/^playwright(-core)?$/, /^@playwright\//, /^@haibun\/web-playwright(\/web-playwright(-stepper)?(\.js)?)?$/];
 /** A wait for a length of time: Playwright's own, or a loop that reads again after one. */
@@ -49,26 +46,22 @@ const found = (files: readonly string[], finding: string, count: (file: string) 
 describe(
 	"shu's views driven through web-playwright's steps",
 	() => {
-		it("holds a page driver only in web-playwright, waits for a state the page exposes, and leaves inspect() to a view's code, apart from what view-steps.baseline.json records", async () => {
+		it("holds a page driver only in web-playwright, waits for a state the page exposes, and leaves inspect() to a view's code", () => {
 			const fix = "drive the view through web-playwright's steps and the waypoints of shu's views, and wait for a state the view exposes";
-			await expectWithinBaseline({
-				baselineFile: BASELINE,
-				testFile: TEST_FILE,
-				fix,
-				found: [
-					...found(
-						products,
-						"imports a page driver",
-						(file) => importsOf(parsedSource(REPOSITORY, file)).filter(({ specifier }) => PAGE_DRIVERS.some((driver) => driver.test(specifier))).length,
-					),
-					...found(products, "waits for a length of time", (file) => TIMED_WAITS.reduce((sum, wait) => sum + occurrences(file, wait), 0)),
-					...found(
-						shuFiles.filter((file) => TEST_MODULE.test(file) || !file.startsWith(VIEW_CODE)),
-						"calls a view's inspect()",
-						(file) => occurrences(file, INSPECT_CALL),
-					),
-				],
-			});
+			const findings = [
+				...found(
+					products,
+					"imports a page driver",
+					(file) => importsOf(parsedSource(REPOSITORY, file)).filter(({ specifier }) => PAGE_DRIVERS.some((driver) => driver.test(specifier))).length,
+				),
+				...found(products, "waits for a length of time", (file) => TIMED_WAITS.reduce((sum, wait) => sum + occurrences(file, wait), 0)),
+				...found(
+					shuFiles.filter((file) => TEST_MODULE.test(file) || !file.startsWith(VIEW_CODE)),
+					"calls a view's inspect()",
+					(file) => occurrences(file, INSPECT_CALL),
+				),
+			];
+			expect(described(findings), fix).toEqual([]);
 		});
 
 		it("calls only core's and web-playwright's steps in the wayfares of the waypoints of shu's views", async () => {

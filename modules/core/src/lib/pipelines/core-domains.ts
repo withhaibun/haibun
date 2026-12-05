@@ -374,4 +374,4 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 ];
 
 // Returns the core domains as registered domains, with the naming domains that deriveNamingDomains adds.
-export const getCoreDomains = (world: TWorld) => deriveNamingDomains(mapDefinitionsToDomains(getCoreDomainDefinitions(world)));
+export const getCoreDomains = (world: TWorld) => deriveNamingDomains(mapDefinitionsToDomains(getCoreDomainDefinitions(world), world.resolveOrigin), world.resolveOrigin);

@@ -12,7 +12,7 @@ import { Access, AccessLevelSchema, CLASS_LABEL, FACT_LABEL, LinkRelations, PROP
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
-import type { TDensityQuery, TQuad } from "@haibun/core/lib/quad-types.js";
+import { PAGE_ROWS, type TDensityQuery, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { MAX_PAGE_ROWS, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -24,6 +24,8 @@ import { RecordsAxiomsProductsSchema, ViewAxiomsProductsSchema, type TGraphView,
 import { augmentViewHypermedia } from "@haibun/core/lib/steps/derivations/step-hypermedia.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { graphAxiomsOf } from "./pipelines/graph-source.js";
+import { declareDomain, withResolvedOrigin } from "@haibun/core/lib/domains/declared-at.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 function mockQuadStore(overrides: Partial<IQuadStore> = {}): IQuadStore {
 	return {
@@ -61,7 +63,7 @@ describe("the values a filter offers", () => {
 
 	it("offers the conversation of a Note as its one filter value", async () => {
 		const world = stepper.getWorld();
-		world.domains = { ...world.domains, ...mapDefinitionsToDomains([noteDomainDefinition]) };
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin) };
 		world.shared.getStore = vi.fn(() => mockQuadStore());
 
 		const result = await stepper.steps.getSelectValues.action({ label: "Note" });
@@ -80,18 +82,21 @@ describe("the values a filter offers", () => {
 		const world = stepper.getWorld();
 		world.domains = {
 			...world.domains,
-			email: {
-				selectors: ["test-email"],
-				schema: z.object({ id: z.string(), account: z.string(), folder: z.string(), accessLevel: AccessLevelSchema, dateSent: z.date() }),
-				coerce: (proto: { value?: unknown }) => proto.value,
-				description: "An email message.",
-				topology: {
-					persistedAs: "Email",
-					accessLevel: Access.private,
-					id: "id",
-					properties: { id: LinkRelations.IDENTIFIER.rel, account: LinkRelations.CONTEXT.rel, folder: LinkRelations.CONTEXT.rel, accessLevel: LinkRelations.ACCESS_LEVEL.rel },
-				},
-			},
+			email: withResolvedOrigin(
+				declareDomain({
+					selectors: ["test-email"],
+					schema: z.object({ id: z.string(), account: z.string(), folder: z.string(), accessLevel: AccessLevelSchema, dateSent: z.date() }),
+					coerce: (proto: { value?: unknown }) => proto.value,
+					description: "An email message.",
+					topology: {
+						persistedAs: "Email",
+						accessLevel: Access.private,
+						id: "id",
+						properties: { id: LinkRelations.IDENTIFIER.rel, account: LinkRelations.CONTEXT.rel, folder: LinkRelations.CONTEXT.rel, accessLevel: LinkRelations.ACCESS_LEVEL.rel },
+					},
+				}),
+				resolveOrigin,
+			),
 		};
 		const distinctPropertyValues = vi.fn(async (_label: string, property: string) => distinctOf(property === "account" ? ["primary"] : ["INBOX", "Sent"]));
 		world.shared.getStore = vi.fn(() => mockQuadStore({ distinctPropertyValues }));
@@ -106,16 +111,17 @@ describe("the values a filter offers", () => {
 describe("one individual with its edges, from the store this instance holds", () => {
 	const [EMAIL, MESSAGE] = ["Email", "Message"];
 	const ABOUT = LinkRelations.TARGET.rel;
-	const declared = (persistedAs: string, edges = {}) => ({
-		selectors: [`test-${persistedAs.toLowerCase()}`],
-		schema: z.looseObject({ id: z.string() }),
-		description: `A ${persistedAs} a test reads`,
-		topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel }, edges },
-	});
+	const declared = (persistedAs: string, edges = {}) =>
+		declareDomain({
+			selectors: [`test-${persistedAs.toLowerCase()}`],
+			schema: z.looseObject({ id: z.string() }),
+			description: `A ${persistedAs} a test reads`,
+			topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel }, edges },
+		});
 	const held = async (): Promise<GraphSourceStepper> => {
 		const stepper = new GraphSourceStepper();
 		const world = getDefaultWorld();
-		world.domains = { ...world.domains, ...mapDefinitionsToDomains([declared(EMAIL), declared(MESSAGE, { about: { rel: ABOUT, range: EMAIL } })]) };
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([declared(EMAIL), declared(MESSAGE, { about: { rel: ABOUT, range: EMAIL } })], resolveOrigin) };
 		await stepper.setWorld(world, []);
 		const store = world.shared.getStore();
 		await store.merge({ "@type": EMAIL, id: "a@test.com", address: "a@test.com" });
@@ -184,7 +190,7 @@ describe("the axioms of what a graph view shows", () => {
 	});
 	const CLUSTERS = [cluster(EMAIL, [A, B, C]), cluster(FACT_LABEL, ["fact-1"]), cluster(SEQ_PATH_LABEL, ["step-1"])];
 	/** The emails' type, which declares the property and the edge their quads state, so the registry holds their predicates. */
-	const EMAIL_TYPE = {
+	const EMAIL_TYPE = declareDomain({
 		selectors: ["test-email"],
 		schema: z.looseObject({ id: z.string(), generatedAtTime: z.string() }),
 		description: "An email a test reads",
@@ -195,12 +201,12 @@ describe("the axioms of what a graph view shows", () => {
 			properties: { id: LinkRelations.IDENTIFIER.rel, subject: LinkRelations.NAME.rel },
 			edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: EMAIL } },
 		},
-	};
+	});
 
 	const axiomsFor = async (view: Pick<TGraphView, "overrides"> & Partial<TGraphView>, quads = QUADS): Promise<TViewAxioms> => {
 		const stepper = new GraphSourceStepper();
 		const world = getDefaultWorld();
-		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE]) };
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE], resolveOrigin) };
 		world.runtime.steppers = [stepper];
 		await stepper.setWorld(world, world.runtime.steppers);
 		world.shared.getStore = vi.fn(() => mockQuadStore({ getClusteredQuads: vi.fn(async () => ({ quads, clusters: CLUSTERS })) }));
@@ -209,7 +215,7 @@ describe("the axioms of what a graph view shows", () => {
 		);
 		if (!result.ok) throw new Error(result.errorMessage);
 		// The products as a caller receives them, with the markers of the domain that declares the axioms pane.
-		world.domains = { ...world.domains, ...mapDefinitionsToDomains(stepper.cycles.getConcerns?.().domains ?? []) };
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains(stepper.cycles.getConcerns?.().domains ?? [], resolveOrigin) };
 		const answered = augmentViewHypermedia(world, stepper.steps.showAxioms, result, [stepper]);
 		if (!answered.ok) throw new Error(answered.errorMessage);
 		return ViewAxiomsProductsSchema.parse(answered.products);
@@ -221,7 +227,7 @@ describe("the axioms of what a graph view shows", () => {
 		{ perTypeLimit: 4, omitted: 0 },
 	])("states the sample's omitted records when its per-type limit is $perTypeLimit", async ({ perTypeLimit, omitted }) => {
 		const world = getDefaultWorld();
-		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE]) };
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE], resolveOrigin) };
 		const store = storeOfDomains([EMAIL_TYPE], TEST_LEVELS);
 		await inTestStep("0.1", async () => {
 			for (const id of [A, B, C]) await store.create({ "@type": EMAIL, id, subject: id, generatedAtTime: "2026-01-01T00:00:00Z" });
@@ -270,7 +276,7 @@ describe("the axioms of what a graph view shows", () => {
 	it("states the axioms of the records a view presents, each read with its edges, and the records its edges reach", async () => {
 		const stepper = new GraphSourceStepper();
 		const world = getDefaultWorld();
-		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE]) };
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE], resolveOrigin) };
 		world.runtime.steppers = [stepper];
 		await stepper.setWorld(world, world.runtime.steppers);
 		const store = storeOfDomains([EMAIL_TYPE], TEST_LEVELS);
@@ -329,7 +335,7 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		const note = (id: string, generatedAtTime: string) => ({ id, author: "did:site:0", generatedAtTime, accessLevel: Access.public });
 		await store.merge({ "@type": "Note", ...note("early", "2026-01-01T00:00:00.000Z") });
 		await store.merge({ "@type": "Note", ...note("late", "2026-03-01T00:00:00.000Z") });
-		const query = JSON.stringify({ label: "Note" });
+		const query = JSON.stringify({ label: "Note", limit: PAGE_ROWS });
 		const lines = [`since "2026-02-01", graph query ${query}`, `before "2026-02-01", graph query ${query}`];
 		const ran = await testWithWorld(world, lines.join("\n"), [Haibun, ResourcesStepper, GraphSourceStepper, LogicStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
@@ -342,16 +348,24 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		expect(ids(itemAt(lines, 1))).toEqual(["early"]);
 	});
 
-	it("reads the rows of a graph query in the order, from the offset and to the limit its list combinators state, where the query doesn't state them", () => {
+	it("reads the rows of a graph query in the order, from the offset and to the limit its list combinators state, within the page the query states", () => {
 		const { takesListQuery } = new GraphSourceStepper().steps.graphQuery;
 		const order = { field: "generatedAtTime", descending: true };
-		expect(takesListQuery({ query: { label: "Note" } }, { order, skip: 1, limit: 2 })).toEqual({
+		expect(takesListQuery({ query: { label: "Note", limit: 5 } }, { order, skip: 1, limit: 2 })).toEqual({
 			query: { label: "Note", sortBy: "generatedAtTime", sortOrder: "desc", offset: 1, limit: 2 },
 		});
-		expect(takesListQuery({ query: { label: "Note", limit: 5 } }, { limit: 2 }), "a query's own page stays its list").toBeUndefined();
-		expect(takesListQuery({ query: { label: "Note", sortBy: "name" } }, { order }), "a query's own order stays its list").toBeUndefined();
-		expect(takesListQuery({ query: { label: "Note", named: ["a"] } }, { order }), "a named read orders by its names").toBeUndefined();
-		expect(takesListQuery({ query: { label: "Note" } }, { limit: 0 }), "a page holds a record at least").toBeUndefined();
+		expect(takesListQuery({ query: { label: "Note", limit: 5 } }, { skip: 4, limit: 3 }), "the rows of the query's page from the offset").toEqual({
+			query: { label: "Note", offset: 4, limit: 1 },
+		});
+		expect(takesListQuery({ query: { label: "Note", limit: 5 } }, { skip: 5 }), "an offset past the query's page").toBeUndefined();
+		expect(
+			takesListQuery({ query: { label: "Note", limit: 5 } }, { filters: [{ predicate: "name", operator: "eq", value: "a" }] }),
+			"a filter narrows the page the query states",
+		).toBeUndefined();
+		expect(takesListQuery({ query: { label: "Note", offset: 1, limit: 5 } }, { limit: 2 }), "a query's own offset stays its list").toBeUndefined();
+		expect(takesListQuery({ query: { label: "Note", sortBy: "name", limit: 5 } }, { order }), "a query's own order stays its list").toBeUndefined();
+		expect(takesListQuery({ query: { label: "Note", named: ["a"], limit: 1 } }, { order }), "a named read orders by its names").toBeUndefined();
+		expect(takesListQuery({ query: { label: "Note", limit: 5 } }, { limit: 0 }), "a page holds a record at least").toBeUndefined();
 	});
 
 	it("limits and orders the rows at the store, with the store's count of every row, as a line, as a call that states its statement as a call, and as calls nested", async () => {
@@ -362,13 +376,13 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 			["late", "2026-03-01T00:00:00.000Z"],
 		])
 			await store.merge({ "@type": "Note", id, author: "did:site:0", generatedAtTime, accessLevel: Access.public });
-		const line = `limited to 1, ordered by "generatedAtTime", graph query ${JSON.stringify({ label: "Note" })}`;
+		const line = `limited to 1, ordered by "generatedAtTime", graph query ${JSON.stringify({ label: "Note", limit: PAGE_ROWS })}`;
 		const ran = await testWithWorld(world, line, [Haibun, ResourcesStepper, GraphSourceStepper, LogicStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		const rows = (products: unknown) => z.object({ vertices: z.array(z.object({ id: z.string() })), total: z.number() }).parse(products);
 		const lined = rows((ran.world.runtime.stepResults as TStepResult[]).find((step) => step.in === line)?.products);
 		expect({ ids: lined.vertices.map(({ id }) => id), total: lined.total }).toEqual({ ids: ["early"], total: 2 });
-		const statement = { method: "GraphSourceStepper-graphQuery", params: { query: { label: "Note" } } };
+		const statement = { method: "GraphSourceStepper-graphQuery", params: { query: { label: "Note", limit: PAGE_ROWS } } };
 		const called = await runAuthorizedWith(RUN_AUTHORITY, () =>
 			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, "Haibun-limitedTo", { count: 1, statement }),
 		);
@@ -389,8 +403,8 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		const store = world.shared.getStore();
 		await store.merge({ "@type": "Note", id: "priv-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.private });
 		await store.merge({ "@type": "Note", id: "pub-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.public });
-		const pubLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.public })}`;
-		const writesLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.private, expression: 'accessKind value "write"' })}`;
+		const pubLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.public, limit: PAGE_ROWS })}`;
+		const writesLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.private, expression: 'accessKind value "write"', limit: PAGE_ROWS })}`;
 		const ran = await testWithWorld(world, `${pubLine}\n${writesLine}`, [Haibun, ResourcesStepper, GraphSourceStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		const results = ran.world.runtime.stepResults as TStepResult[];

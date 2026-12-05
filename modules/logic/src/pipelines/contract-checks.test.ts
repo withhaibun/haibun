@@ -15,6 +15,7 @@ import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { logicEngine, reasoner } from "../root.js";
 import { contractChecks, contractProofs } from "./contract-checks.js";
 import { proofFrames } from "../derivations/proof-frames.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** A grant as a call states it: the node of a stored grant. */
 const grant = (fields: Record<string, unknown>) => ({ [NODE_KEY.type]: GRANT.topology.persistedAs, ...fields });
@@ -30,7 +31,7 @@ const REVOKED_FIELD = field(GRANT, "revoked");
 
 describe("a call's check against its contract's statements", () => {
 	const world = getDefaultWorld();
-	registerDomains(world, [[{ selectors: ["test-grant"], ...GRANT, description: "A grant a call states" }]]);
+	registerDomains(world, [[declareDomain({ selectors: ["test-grant"], ...GRANT, description: "A grant a call states" })]]);
 	/** The IRI of the grant `id`, as the check names it. */
 	const iri = (id: string): string => `<${recordTermsOf(world.domains, world.runtime.records).individualAt(`${GRANT.topology.persistedAs}:${id}`).value}>`;
 	const checking = logicEngine().then((engine) => contractChecks([SHARES_ACTION, REVOKED_GRANT, CONTROLS_GRANT], reasoner(), engine));

@@ -27,6 +27,8 @@ import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { PROCESS_GRANT, AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts, boolOrError, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
+import { actionRefused, REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { callStepFrom } from "@haibun/core/lib/call-step.js";
 import { inCall, runAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
@@ -35,7 +37,7 @@ import { RECORDED_STATUS, type TRecordedStatus } from "@haibun/core/lib/domains/
 import { StepFailureSchema } from "@haibun/core/lib/actuality/domains/step-failure.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
-import { RUN_DOMAIN, SUPERVISOR_CAPABILITIES, runDomainDefinitions, runReadSchema, runStartedSchema } from "./domains/run.js";
+import { RUN_DOMAIN, SUPERVISOR_CAPABILITIES, TEST_RUN, runDomainDefinitions, runReadSchema, runStartedSchema } from "./domains/run.js";
 import { bareMethodName, hostOfMethodName, hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { isLevelEnd } from "@haibun/core/lib/actuality/machines/actuality.js";
@@ -43,6 +45,11 @@ import { locatedBase, supervisorPorts } from "./root.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+
+/** A call of the supervisor that didn't return its products: why, and the refusal its step stated, where it stated one. */
+type TNotCalled = { ok: false; why: string; refusal?: { refused: TRefusalCause; remedy: TRemedy } };
+/** The step that reads a test run that didn't pass, which such a refusal names as its remedy. */
+const EXAMINE_TEST_RUN = "TestRunnerStepper-examineTestRun";
 
 /** The InstanceStepper steps this stepper's tools call. InstanceStepper starts, reads and stops each test run. This
  *  stepper determines which test runs may start and records their outcomes. It doesn't hold a process or a port.
@@ -337,8 +344,11 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				this.finishRun();
 				// A test run that doesn't pass fails this step. An OK result would report a passing suite for a test run
 				// that didn't collect a feature.
-				if (status !== RECORDED_STATUS.completed)
-					return actionNotOK(`the test run "${tracked.filter}" ${status} (exit ${seen.exitCode}); examine it with TestRunnerStepper-examineTestRun. Its last output:\n${said}`);
+				if (status !== RECORDED_STATUS.completed) {
+					this.getWorld().eventLogger.info(`the test run "${tracked.filter}" ${status} (exit ${seen.exitCode}). Its last output:\n${said}`);
+					const record = { persistedAs: TEST_RUN, id: tracked.id };
+					return actionRefused({ cause: REFUSAL_CAUSE.lifecycle, record, state: status, requires: [RECORDED_STATUS.completed] }, { do: REMEDY.call, step: EXAMINE_TEST_RUN });
+				}
 				return actionOKWithProducts({ run: tracked.id, status, exitCode: seen.exitCode ?? null, output: said });
 			},
 		},
@@ -410,7 +420,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		noteSourceChanged: {
 			gwta: `note that {filter: ${RUN_DOMAIN.featureFilter}} in {where: ${DOMAIN_FILE_PATH}} has changed`,
 			description:
-				"Note that a change was applied to the named features, so they run again whatever their dependencies show. The supervisor refuses a test run of features against their present state until their state changes or a caller notes a change, since that test run would repeat the last outcome whether it passed or failed.",
+				"Note that a change was applied to the named features, so they run again whatever their dependencies show, with each feature that reads what they write. The supervisor refuses a test run of features against their present state until their state changes or a caller notes a change, since that test run would repeat the last outcome whether it passed or failed.",
 			// The note clears the recorded outcomes from the group's actualities file, leaving the store as it is.
 			contract: { changes: [] },
 			action: ({ filter, where }) => {
@@ -463,7 +473,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		// Records step failure details directly so subsequent steps return this cached failure rather than re-querying.
 		if (run.ok === false) {
 			this.notStarted = run.why;
-			return actionNotOK(run.why);
+			return run.refusal === undefined ? actionNotOK(run.why) : actionRefused(run.refusal.refused, run.refusal.remedy);
 		}
 		this.notStarted = undefined;
 		return actionOKWithProducts(run.started);
@@ -495,13 +505,12 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 
 	/** Calls a supervisor step or a standing test run's step, and parses its products with the given schema, so a wrong
 	 *  shape fails here. callStepFrom throws with the name of the missing step in a process that doesn't load InstanceStepper. */
-	private async callSupervisor<S extends z.ZodTypeAny>(
-		schema: S,
-		method: string,
-		input: Record<string, unknown>,
-	): Promise<{ ok: true; products: z.infer<S> } | { ok: false; why: string }> {
+	private async callSupervisor<S extends z.ZodTypeAny>(schema: S, method: string, input: Record<string, unknown>): Promise<{ ok: true; products: z.infer<S> } | TNotCalled> {
 		const called = await callStepFrom(this, method, input);
-		if (!called.result.ok) return { ok: false, why: `${method}: ${called.result.errorMessage}` };
+		if (!called.result.ok) {
+			const { errorMessage, refused, remedy } = called.result;
+			return { ok: false, why: `${method}: ${errorMessage}`, ...(refused === undefined || remedy === undefined ? {} : { refusal: { refused, remedy } }) };
+		}
 		const parsed = schema.safeParse(called.result.products);
 		if (!parsed.success) return { ok: false, why: `${method} returned products that don't match its declared schema: ${parsed.error.message}` };
 		return { ok: true, products: parsed.data as z.infer<S> };
@@ -540,7 +549,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 
 	/** Starts a test run through the supervisor, as the principal that the call's boundary verified or else attributed to this agent,
 	 *  so the record of the test run's actuality names who started it. */
-	private async startRun(where: string, filter: string): Promise<{ ok: true; started: z.infer<typeof runStartedSchema> } | { ok: false; why: string }> {
+	private async startRun(where: string, filter: string): Promise<{ ok: true; started: z.infer<typeof runStartedSchema> } | TNotCalled> {
 		await this.ensureAgentPrincipal();
 		const port = this.cap("RUN_PORT", RUNNER_DEFAULTS.port, "the ports the test run's features declare");
 		const stands = this.runStands();
@@ -552,7 +561,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		const hostId = stands ? this.cap("RUN_HOST_ID", RUNNER_DEFAULTS.hostId) : 0;
 		const start = () => this.callSupervisor(runStartedSchema, SUPERVISOR.start, { where, filter, from, port, run: id, hostId });
 		const started = inCall()?.principal === undefined ? await runAttributedTo(TEST_RUNNER_AUTHOR, start) : await start();
-		if (started.ok === false) return { ok: false, why: started.why };
+		if (started.ok === false) return started;
 		const tracked: TTrackedRun = { id, filter, where, record: started.products.record, cursor: 0, host: hostId };
 		this.inFlight = tracked;
 		this.lastRun = tracked;
@@ -561,9 +570,9 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		return { ok: true, started: started.products };
 	}
 
-	/** Deletes the recorded outcomes of the named features, so they run again whatever their state. A caller notes a
-	 *  change that doesn't show in the features' dependencies, or notes one to require another test run regardless. An
-	 *  empty filter selects every feature of the base. */
+	/** Clears the recorded source of the named features, so they run again whatever their state, or every recorded outcome of the base where
+	 *  the filter is empty. A caller notes a change that doesn't show in the features' dependencies, or notes one to require another test run
+	 *  regardless. */
 	noteApplied(filter: string, where: string): void {
 		supervisorPorts.actualities.forgetOutcomes(locatedBase(where, process.cwd()), filter || undefined);
 	}

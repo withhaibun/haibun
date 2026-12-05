@@ -77,10 +77,9 @@ describe("offeredLinksOf", () => {
 describe("a page presented as cards", () => {
 	it("holds up to MAX_CARD_PAGE_ROWS records, and reads one page", () => {
 		expect(cardPageRefusal({ present: "card", limit: MAX_CARD_PAGE_ROWS })).toBeUndefined();
-		expect(cardPageRefusal({ present: "card" }), "the page a read reads without a limit").toBeUndefined();
 		expect(cardPageRefusal({ present: "card", limit: MAX_CARD_PAGE_ROWS + 1 })).toMatch(`1 to ${MAX_CARD_PAGE_ROWS} records as cards`);
 		expect(cardPageRefusal({ present: "card", perType: 5 })).toMatch("state a limit in place of perType");
-		expect(cardPageRefusal({ present: "card", fields: ["name"] })).toMatch("leave fields out of a card page");
+		expect(cardPageRefusal({ present: "card", fields: ["name"], limit: 1 })).toMatch("leave fields out of a card page");
 		expect(cardPageRefusal({ limit: MAX_CARD_PAGE_ROWS + 1 }), "a page of rows").toBeUndefined();
 	});
 });
@@ -96,7 +95,11 @@ describe("a read of the records that several records reach", () => {
 		level: undefined,
 	});
 	const read = (records: readonly THeldRecord[], via?: string[]) =>
-		readFromRecords(records, GraphQuerySchema.parse({ reachedFrom: { records: records.map(({ label, id }) => ({ label, id })), ...(via ? { via } : {}) } }), declarations);
+		readFromRecords(
+			records,
+			GraphQuerySchema.parse({ reachedFrom: { records: records.map(({ label, id }) => ({ label, id })), ...(via ? { via } : {}) }, limit: MAX_REACHED_EDGES }),
+			declarations,
+		);
 
 	it(`is refused where its records hold more than ${MAX_REACHED_EDGES} edges through the relations it follows`, () => {
 		const held = [source("s-1", MAX_REACHED_EDGES, "refers"), source("s-2", 1, "cites")];

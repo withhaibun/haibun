@@ -15,12 +15,10 @@ import { SAVED_WAYPOINT_LABEL } from "../../domains/saved-waypoint.js";
 import type { TDeclaredLine, TSourceLink } from "../../domains/source-link.js";
 import { OPEN_DECLARATION, type TRemedy, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
-import { READING, ruleStatedAt, type TFeatureStep, type TWaypointRule } from "../../steps/domains/stepper.js";
-import { stepStatements } from "../../steps/derivations/statement-ast.js";
-import type { TWorld } from "../domains/world.js";
+import { READING, ruleStatedAt, type TParsedStep, type TWaypointRule } from "../../steps/domains/stepper.js";
 
-/** Resolves a statement to its steps, from the path of the feature that states it where it states one. */
-export type TResolveStatement = (statement: string, path?: string) => readonly TFeatureStep[];
+/** Resolves a statement to its parsed steps, from the path of the feature that states it where it states one. */
+export type TResolveStatement = (statement: string, path?: string) => readonly TParsedStep[];
 
 /** The waypoints a feature reaches, each by its key, and each line whose waypoint is built at run time. */
 export type TFeatureWaypoints = { uses: string[]; defines: string[]; establishes: string[]; unreached: string[] };
@@ -29,19 +27,15 @@ export type TFeatureWaypoints = { uses: string[]; defines: string[]; establishes
 export const FEATURE_WAYPOINTS_GRAPH = "FeatureWaypoints";
 
 type TApplied = { applied: [string, TWaypointRule][]; unreached: string[] };
-type TDomains = TWorld["domains"];
 
-/** Each waypoint `steps` apply, by its line as written, with its rule, following each statement a step takes into the waypoints it
- *  applies. An `ensure` whose statement resolves to its waypoint only at run time, such as one a variable holds, is unreached. */
-function applied(steps: readonly TFeatureStep[], resolve: TResolveStatement, domains: TDomains): TApplied {
+/** Each waypoint `steps` apply, by its line as written, with its rule, following the parsed steps of each statement a step takes into
+ *  the waypoints it applies. An `ensure` whose statement resolves to its waypoint only at run time, such as one a variable holds, is
+ *  unreached. */
+function applied(steps: readonly TParsedStep[]): TApplied {
 	const found = steps.map((step): TApplied => {
 		const { rule, reading } = step.action.step;
 		if (rule !== undefined) return { applied: [[step.in, rule]], unreached: [] };
-		const inner = applied(
-			stepStatements(step, domains).flatMap((statement) => resolve(statement, step.source?.path)),
-			resolve,
-			domains,
-		);
+		const inner = applied([...step.statements.values()].flat());
 		return reading === READING.ensure && inner.applied.length === 0 ? { ...inner, unreached: [...inner.unreached, step.in] } : inner;
 	});
 	return { applied: found.flatMap((one) => one.applied), unreached: found.flatMap((one) => one.unreached) };
@@ -49,7 +43,7 @@ function applied(steps: readonly TFeatureStep[], resolve: TResolveStatement, dom
 
 /** The waypoints a feature at `path` reaches from its resolved `steps`, with `rules` the rules in scope. A head followed once ends a
  *  proof that names it again. */
-export function featureWaypoints(path: string, steps: readonly TFeatureStep[], rules: readonly TWaypointRule[], resolve: TResolveStatement, domains: TDomains): TFeatureWaypoints {
+export function featureWaypoints(path: string, steps: readonly TParsedStep[], rules: readonly TWaypointRule[], resolve: TResolveStatement): TFeatureWaypoints {
 	const uses = new Set<string>();
 	const unreached = new Set<string>();
 	const followed = new Set<string>();
@@ -59,16 +53,10 @@ export function featureWaypoints(path: string, steps: readonly TFeatureStep[], r
 			uses.add(key);
 			if (followed.has(rule.head)) continue;
 			followed.add(rule.head);
-			follow(
-				applied(
-					rule.proof.flatMap((line) => resolve(line.in, line.source.path)),
-					resolve,
-					domains,
-				),
-			);
+			follow(applied(rule.proof.flatMap((line) => resolve(line.in, line.source.path))));
 		}
 	};
-	follow(applied(steps, resolve, domains));
+	follow(applied(steps));
 	const stated = rules.filter(({ source }) => source.path === path);
 	return {
 		uses: [...uses],
@@ -83,13 +71,13 @@ export function featureWaypoints(path: string, steps: readonly TFeatureStep[], r
  *  it again below itself, so the rules that state one are refused as they load. */
 // U-DECISION: a cycle is read between heads, so a waypoint that applies its own head with other arguments is refused as well,
 // since a head doesn't state a measure that decreases. An edge is a line of a proof or of a wayfare, as the keys of the applications
-// above a line hold both, and a statement a line nests is followed through the domains that hold statements.
-export function waypointCycles(rules: readonly TWaypointRule[], resolve: TResolveStatement, domains: TDomains): TWaypointRule[][] {
+// above a line hold both, and a statement a line nests is followed through the steps it parsed to.
+export function waypointCycles(rules: readonly TWaypointRule[], resolve: TResolveStatement): TWaypointRule[][] {
 	const byHead = new Map(rules.map((rule) => [rule.head, rule]));
 	const appliedBy = new Map(
 		rules.map(({ head, proof, wayfare }) => {
 			const lines = [...proof, ...wayfare].flatMap((line) => resolve(line.in, line.source.path));
-			return [head, [...new Set(applied(lines, resolve, domains).applied.map(([, rule]) => rule.head))]];
+			return [head, [...new Set(applied(lines).applied.map(([, rule]) => rule.head))]];
 		}),
 	);
 	const cycles: TWaypointRule[][] = [];

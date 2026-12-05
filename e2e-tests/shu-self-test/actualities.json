@@ -2,106 +2,52 @@
 	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
 	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
-		"089fd6b13ab96d61": {
-			"filter": "",
-			"actuality": {
-				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
-				"status": "failed",
-				"error": "0.1.25.9: where didn't variable index-column-actions.count is more than \"0\", click query-summary (`where didn't variable index-column-actions.count is more than \"0\", click query-summary` is refuted, since `click query-summary` is refuted: Did not click query-summary: locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('query-summary')\u001b[22m\n\u001b[2m    - locator resolved to <div class=\"index-summary\" data-testid=\"query-summary\">…</div>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not visible\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not visible\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    55 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is not visible\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n)",
-				"tookMs": 66800,
-				"digest": {
-					"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
-					"modules/core/src": "413d250bac3c473724c217f8905fab0cd5c1e19f2c94c64bd7f99abd46bbcba2",
-					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "85b47d1e5d6b9100c53eab2930cbd0d10ee63966e22f79ba82b1e96fd0cb517c",
-					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "1dc5cc05e1205c712a98062a62dd1cd83b5de1d4127653a5d2712e35aaa72b9a",
-					"modules/shu/waypoints": "9605a69f445654599cf15f7839106ad87ebdaac2ad77b75e78c404df640c1754",
-					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
-					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "ac133663463efe25b790efc5d4788a07e518b453f5188c10c3dbc24693f3aa1c",
-					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "55bdb91828fb8323a4b359a01381c9032acc9826d069858b6638516c6903cc0b"
-				}
-			},
-			"features": {
-				"/features/shu-self-test.feature.ts": {
-					"text": "Shu SPA Self-Test",
-					"status": "failed",
-					"error": "0.1.25.9: where didn't variable index-column-actions.count is more than \"0\", click query-summary (`where didn't variable index-column-actions.count is more than \"0\", click query-summary` is refuted, since `click query-summary` is refuted: Did not click query-summary: locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('query-summary')\u001b[22m\n\u001b[2m    - locator resolved to <div class=\"index-summary\" data-testid=\"query-summary\">…</div>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not visible\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not visible\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    55 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is not visible\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n)",
-					"tookMs": 66300,
-					"digest": {
-						"source": "d664e67cceadf1199c330fc94add6c8dc1a6251a"
-					},
-					"steps": 893,
-					"used": {
-						"*": "",
-						"Note": "",
-						"Principal": "",
-						"Scene": "",
-						"Domain": ""
-					},
-					"generated": [
-						"*",
-						"Body",
-						"Body:body-1796439572091-1.0.-1.425-default-application-json",
-						"Body:body-1796439572091-1.0.-1.425-result-text-plain",
-						"Body:body-1796439572091-1.0.-1.481-default-application-json",
-						"Body:body-1796439572091-1.0.-1.481.1-default-application-json",
-						"Body:body-1796439572091-1.0.-1.481.1.1-default-application-json",
-						"Body:body-1796439572091-1.0.-1.481.1.2-default-application-json",
-						"Body:body-1796439572091-1.0.-1.481.1.3-default-application-json",
-						"Body:body-1796439572091-1.0.-1.518-default-application-json",
-						"Body:body-1796439572091-1.0.-1.518-result-text-plain",
-						"Body:body-1796439572091-1.0.-1.665-default-application-json",
-						"Body:body-1796439572091-1.0.-1.665-result-text-plain",
-						"Body:body-ni:///sha-256;35S3xOy5JhysfbcjcPZfQQmY5VxB0pBeB0ZZ0xQpTLY-default-text-markdown",
-						"Body:body-ni:///sha-256;GX2tos29tpZzLFZ9KZo3gk8LIzu7nxR4cM6hi0Ope_I-default-text-markdown",
-						"Body:body-ni:///sha-256;W20W2KlRfU_h0PwPCr36w99hi5MftPWNhbvJkmnqCYk-default-text-markdown",
-						"Body:body-ni:///sha-256;yUs9Bf2urcoYVa2M-sZNAC4kleR_KPCiDf5K179CwGk-default-text-markdown",
-						"Note",
-						"Note:ni:///sha-256;35S3xOy5JhysfbcjcPZfQQmY5VxB0pBeB0ZZ0xQpTLY",
-						"Note:ni:///sha-256;GX2tos29tpZzLFZ9KZo3gk8LIzu7nxR4cM6hi0Ope_I",
-						"Note:ni:///sha-256;W20W2KlRfU_h0PwPCr36w99hi5MftPWNhbvJkmnqCYk",
-						"Note:ni:///sha-256;yUs9Bf2urcoYVa2M-sZNAC4kleR_KPCiDf5K179CwGk"
-					],
-					"recorded": false
-				}
-			}
-		},
 		"3c912ea4da3e0e98": {
 			"filter": "",
 			"actuality": {
 				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
 				"status": "passed",
-				"tookMs": 42000,
+				"tookMs": 94400,
 				"digest": {
-					"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
-					"modules/core/src": "7de69ab6b539b9d84af9cc2338d6cb33071505b972dcb603b3565de7c682182c",
-					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "598d3ecafc7346b2d823f6f86bd13d481d4ef70f8c8b26d17e1bc731adc574b2",
-					"modules/monitor-tui/src": "b4fcdad0e001f3ae7e709fd8be80a61144021ac25be4f5c63dfc294112a362df",
-					"modules/shu/src": "4257d90ee3b8a621791d258b1fe80807ec8ca7800a8717a1bde7e8e9436f3ca5",
-					"modules/shu/waypoints": "9df2822fb94dad1472c60768e41214e810dd6838fbed5b7f70b25d043e32263e",
-					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
-					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "f7e8761718776e5e25c47ea5c945de436bbbe845cc02e6ea0d3521ac7a8b4d89",
-					"modules/web-playwright/waypoints": "c861437f97fdd9f9249adba4d866b7c51d9b0014b55686889c2764869f19fc1b",
-					"modules/web-server-hono/src": "77fe58f89490162761673f1df0699e7acdc38bf4e143a3aa5700b3903d320514"
+					"sources": "4708212a01c91e523bdae8ab38d617f59fcc3413db84d84e981101d3f52ce858"
 				}
 			},
 			"features": {
 				"/features/shu-self-test.feature.ts": {
 					"text": "Shu SPA Self-Test",
 					"status": "passed",
-					"tookMs": 41000,
+					"tookMs": 93000,
 					"digest": {
 						"source": "b0a93cd5dd878c268b8e9c06822dd54389728a2e"
 					},
 					"steps": 971,
+					"sources": {
+						"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
+						"modules/core/src": "d114c3f7ce0407287977f584a30d0772980bc1943d64d077e6c2b18eb52ed074",
+						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+						"modules/logic/src": "be2ce6fc941df942b48c5ca5a95bdaab2d5c2aaddeaeb5f48fb89b5d65b3025a",
+						"modules/monitor-tui/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+						"modules/shu/src": "f95e08c673cdbf23c430051e2e38b3172899b4aa8c7b6f16efb119d11a179b10",
+						"modules/shu/waypoints": "974acb41da3e6db716bb5f2767f7a83842861014effb4491b7a06fda2109609c",
+						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
+						"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
+						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
+						"modules/web-playwright/waypoints": "c861437f97fdd9f9249adba4d866b7c51d9b0014b55686889c2764869f19fc1b",
+						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
+						"VariablesStepper": "9104ec5e0acf7ff0243e5bb76993e1f45d9c43be5b4eb5ed52ce6899975adb50",
+						"ResourcesStepper": "129d49374738c2f9b24688f6cc4d7de9288ea1b05439cef8e9c013295adf5ac8",
+						"LogicStepper": "df34723a7c4542f879370fee8066d3c387b957b18d0337bd502984bd20950b6f",
+						"Haibun": "761f54117d663b75a18410c40509996754870d36a70e1f77544ccabc3072339c",
+						"WayfareStepper": "a6d91049aec68d87edcd9000893c7552cab2a6a2c77e67bcca388ae57f57d739",
+						"WebPlaywright": "c83dd08c45a203721222a58023619eecf543383befaf8f918aa6075cfc45089c",
+						"WebServerStepper": "c98f78ac2e108ffa9a26c2cebe8d5bfb23e4750266c06b5cc878b6287d71c2ab",
+						"ShuStepper": "ad55ed270722f7c3a8594662682767957ff0251506c0394f2d75d53232b58768",
+						"MonitorStepper": "ce8b53a236d5302499167ab76635dfb123798d8aa3ca256cd312977dd8ed3d7a",
+						"GraphSourceStepper": "a10265c1c696f559f036fed45edd442b2669fb79e19e9ce98cf423ec605beb30",
+						"ClientCacheStepper": "bc976b463e922aafb6430b9a05201aeccebdfb1449e95745f1607249e2003190"
+					},
 					"used": {
 						"*": "",
-						"Note": "",
 						"Principal": "",
 						"Scene": "",
 						"Domain": "",
@@ -110,106 +56,58 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796475044717-1.0.-1.323-default-application-json",
-						"Body:body-1796475044717-1.0.-1.323-result-text-plain",
-						"Body:body-1796475044717-1.0.-1.349-default-application-json",
-						"Body:body-1796475044717-1.0.-1.349.1-default-application-json",
-						"Body:body-1796475044717-1.0.-1.349.1.1-default-application-json",
-						"Body:body-1796475044717-1.0.-1.349.1.2-default-application-json",
-						"Body:body-1796475044717-1.0.-1.349.1.3-default-application-json",
-						"Body:body-1796475044717-1.0.-1.357-default-application-json",
-						"Body:body-1796475044717-1.0.-1.357-result-text-plain",
-						"Body:body-1796475044717-1.0.-1.397-default-application-json",
-						"Body:body-1796475044717-1.0.-1.397-result-text-plain",
-						"Body:body-ni:///sha-256;D81xpD2rwIctc3n38wlFeYa4g5me5NzcALogZHOgOiY-default-text-markdown",
-						"Body:body-ni:///sha-256;H1vDElcilQFmqs-gO-Vg5csZ4-VSESIebD71MkferO0-default-text-markdown",
-						"Body:body-ni:///sha-256;R1Z_h3IPZuEbcF_ju5Q31tmdqLqus_V7pVQ4R9IqWfQ-default-text-markdown",
-						"Body:body-ni:///sha-256;mHyGz4u-H0mWv9y-F-2rFwcZ1Lr_TK03YL78flo2S1w-default-text-markdown",
+						"Body:body-1796490602375-1.0.-1.1168-default-application-json",
+						"Body:body-1796490602375-1.0.-1.1168-result-text-plain",
+						"Body:body-1796490602375-1.0.-1.680-default-application-json",
+						"Body:body-1796490602375-1.0.-1.680-result-text-plain",
+						"Body:body-1796490602375-1.0.-1.869-default-application-json",
+						"Body:body-1796490602375-1.0.-1.869.1-default-application-json",
+						"Body:body-1796490602375-1.0.-1.869.1.1-default-application-json",
+						"Body:body-1796490602375-1.0.-1.869.1.2-default-application-json",
+						"Body:body-1796490602375-1.0.-1.869.1.3-default-application-json",
+						"Body:body-1796490602375-1.0.-1.924-default-application-json",
+						"Body:body-1796490602375-1.0.-1.924-result-text-plain",
+						"Body:body-ni:///sha-256;PpNDSdmuRAGF6WkIAlHjlt65nnyj6tddhUj2OFqS5D0-default-text-markdown",
+						"Body:body-ni:///sha-256;clqs6_A27H4JpQH_fZ5g-ZAYQOCUS2KrvjXCBHsRQeE-default-text-markdown",
+						"Body:body-ni:///sha-256;ei4nsep-JyUkniGmGEg7pcmphSowgO7LUCU2__1qkPI-default-text-markdown",
+						"Body:body-ni:///sha-256;x8j9AfHR7o26V6u0rNTghRasVDbmJUHk1N5Q2HNy5uM-default-text-markdown",
 						"Note",
-						"Note:ni:///sha-256;D81xpD2rwIctc3n38wlFeYa4g5me5NzcALogZHOgOiY",
-						"Note:ni:///sha-256;H1vDElcilQFmqs-gO-Vg5csZ4-VSESIebD71MkferO0",
-						"Note:ni:///sha-256;R1Z_h3IPZuEbcF_ju5Q31tmdqLqus_V7pVQ4R9IqWfQ",
-						"Note:ni:///sha-256;mHyGz4u-H0mWv9y-F-2rFwcZ1Lr_TK03YL78flo2S1w"
+						"Note:ni:///sha-256;PpNDSdmuRAGF6WkIAlHjlt65nnyj6tddhUj2OFqS5D0",
+						"Note:ni:///sha-256;clqs6_A27H4JpQH_fZ5g-ZAYQOCUS2KrvjXCBHsRQeE",
+						"Note:ni:///sha-256;ei4nsep-JyUkniGmGEg7pcmphSowgO7LUCU2__1qkPI",
+						"Note:ni:///sha-256;x8j9AfHR7o26V6u0rNTghRasVDbmJUHk1N5Q2HNy5uM"
 					],
 					"recorded": false
 				},
 				"/features/z-post.feature.ts": {
 					"text": "Verify Shu Standalone Output Doesn't Hold Secrets",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 200,
 					"digest": {
 						"source": "ae03014a6b27f5fef1fbf692e40377ac2806a95b"
 					},
 					"steps": 8,
+					"sources": {
+						"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
+						"modules/core/src": "d114c3f7ce0407287977f584a30d0772980bc1943d64d077e6c2b18eb52ed074",
+						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+						"modules/logic/src": "be2ce6fc941df942b48c5ca5a95bdaab2d5c2aaddeaeb5f48fb89b5d65b3025a",
+						"modules/monitor-tui/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+						"modules/shu/src": "f95e08c673cdbf23c430051e2e38b3172899b4aa8c7b6f16efb119d11a179b10",
+						"modules/shu/waypoints": "974acb41da3e6db716bb5f2767f7a83842861014effb4491b7a06fda2109609c",
+						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
+						"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
+						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
+						"modules/web-playwright/waypoints": "c861437f97fdd9f9249adba4d866b7c51d9b0014b55686889c2764869f19fc1b",
+						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
+						"VariablesStepper": "9104ec5e0acf7ff0243e5bb76993e1f45d9c43be5b4eb5ed52ce6899975adb50",
+						"LogicStepper": "df34723a7c4542f879370fee8066d3c387b957b18d0337bd502984bd20950b6f",
+						"Haibun": "761f54117d663b75a18410c40509996754870d36a70e1f77544ccabc3072339c",
+						"StorageFS": "caabd9ad286d0800ef58c39de61d57ca017e06d19cdb03a21fd6fee4ebe96442"
+					},
 					"used": {},
 					"generated": [],
-					"recorded": false
-				}
-			}
-		},
-		"626f972628b4669f": {
-			"filter": "shu-self-test",
-			"actuality": {
-				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
-				"status": "passed",
-				"tookMs": 40000,
-				"digest": {
-					"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
-					"modules/core/src": "919fac601aa6e7eb2fae3f3c8a7cc00b4b76a9131e8e90809fd1714f238a212b",
-					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "fb13f8179e8adb4d4df12a8a797883f61a4b030afb5e1c26adb1438e58160cab",
-					"modules/monitor-tui/src": "0c89537d075907370635162846b32d9d3b03f1c17df2f0483ab2eaefb06d8fcb",
-					"modules/shu/src": "56914505e6c4d4b49c822d3b653d38e74b24b3ec91c25fa57875897f9a1617cb",
-					"modules/shu/waypoints": "2bcecafd9cc10183da50f9e27e03557f55ffc5cabe7cb7e797f9c345e8f69fd5",
-					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
-					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "41b67a049e4d76acb3bb9f54d27b5567a2de30a2f5b2e6aede809ff1d0d904dc",
-					"modules/web-playwright/waypoints": "adadc4830b94de96d79fcaedd32beae125adfccc61bb5e269fcc0758febcff63",
-					"modules/web-server-hono/src": "55bdb91828fb8323a4b359a01381c9032acc9826d069858b6638516c6903cc0b"
-				}
-			},
-			"features": {
-				"/features/shu-self-test.feature.ts": {
-					"text": "Shu SPA Self-Test",
-					"status": "passed",
-					"tookMs": 39500,
-					"digest": {
-						"source": "2250df3e55c83778d437babe9eecacc280a05722"
-					},
-					"steps": 882,
-					"used": {
-						"*": "",
-						"Note": "",
-						"Principal": "",
-						"Scene": "",
-						"Domain": "",
-						"SpecificResource": ""
-					},
-					"generated": [
-						"*",
-						"Body",
-						"Body:body-1796338768153-1.0.-1.405-default-application-json",
-						"Body:body-1796338768153-1.0.-1.405-result-text-plain",
-						"Body:body-1796338768153-1.0.-1.479-default-application-json",
-						"Body:body-1796338768153-1.0.-1.479.1-default-application-json",
-						"Body:body-1796338768153-1.0.-1.479.1.1-default-application-json",
-						"Body:body-1796338768153-1.0.-1.479.1.2-default-application-json",
-						"Body:body-1796338768153-1.0.-1.479.1.3-default-application-json",
-						"Body:body-1796338768153-1.0.-1.499-default-application-json",
-						"Body:body-1796338768153-1.0.-1.499-result-text-plain",
-						"Body:body-1796338768153-1.0.-1.646-default-application-json",
-						"Body:body-1796338768153-1.0.-1.646-result-text-plain",
-						"Body:body-ni:///sha-256;IBbLuUM1zlIu85FQa2FGgGSfVaw7WxHNvCcQxxz3Q2c-default-text-markdown",
-						"Body:body-ni:///sha-256;Rw_2o9Atvo3V6-uB6mGx4Dcs6hRFK6b-0wIH7qmJqMA-default-text-markdown",
-						"Body:body-ni:///sha-256;_xmvZZa8tqWNBt2_JVm95qUGj9bAXfIqtT13IGrfTNc-default-text-markdown",
-						"Body:body-ni:///sha-256;drq4bGpDN7nlNfMJW5V2YPS_Jc5D5Laz_bln_swye8A-default-text-markdown",
-						"Note",
-						"Note:ni:///sha-256;IBbLuUM1zlIu85FQa2FGgGSfVaw7WxHNvCcQxxz3Q2c",
-						"Note:ni:///sha-256;Rw_2o9Atvo3V6-uB6mGx4Dcs6hRFK6b-0wIH7qmJqMA",
-						"Note:ni:///sha-256;_xmvZZa8tqWNBt2_JVm95qUGj9bAXfIqtT13IGrfTNc",
-						"Note:ni:///sha-256;drq4bGpDN7nlNfMJW5V2YPS_Jc5D5Laz_bln_swye8A"
-					],
-					"recorded": false
+					"recorded": true
 				}
 			}
 		}

@@ -6,7 +6,7 @@
 import { RDFS_CLASS, RDF_PROPERTY, SKOS_EXACT_MATCH } from "../../domains/vocabularies.js";
 import * as z from "zod";
 import { Access, CLASS_LABEL, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, PROPERTY_LABEL, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
-import { declareDomain } from "../../domains/declared-at.js";
+import { DeclarationOriginSchema, declareDomain } from "../../domains/declared-at.js";
 
 const CLASS_DOMAIN = "ontology-class";
 const PROPERTY_DOMAIN = "ontology-property";
@@ -25,8 +25,8 @@ export const ONTOLOGY_FIELD = {
 	disjointWith: "disjointWith",
 	/** The address of the published file of the vocabulary that defines a class, as the vocabulary registry pins it. */
 	definedBy: "definedBy",
-	/** Where a type's declaration states the types it doesn't share a record with: a feature's path or a module's name. */
-	disjointnessDeclaredIn: "disjointnessDeclaredIn",
+	/** Where a type was declared: its module's source, or its feature's step. Each axiom the type states cites it. */
+	declaredIn: "declaredIn",
 	/** The classes that declare a property, whose union is its domain. */
 	domain: "domain",
 	/** The classes an edge reaches, whose union is its range. With `domain` it relates each property to the classes it connects. */
@@ -55,7 +55,8 @@ const ClassSchema = PersistedVertexSchema.extend({
 	[ONTOLOGY_FIELD.description]: z.string().min(1).optional(),
 	// A class a registered vocabulary defines names the published file of that vocabulary.
 	[ONTOLOGY_FIELD.definedBy]: z.url().optional(),
-	[ONTOLOGY_FIELD.disjointnessDeclaredIn]: z.string().min(1).optional(),
+	// A class a type declares states its declaration's origin; a class a standard vocabulary defines isn't declared here.
+	[ONTOLOGY_FIELD.declaredIn]: DeclarationOriginSchema.optional(),
 	[ONTOLOGY_FIELD.generatedAtTime]: z.string(),
 });
 
@@ -87,7 +88,7 @@ export const classDomainDefinition: TDomainDefinition = declareDomain({
 			[ONTOLOGY_FIELD.category]: LinkRelations.CONTEXT.rel,
 			[ONTOLOGY_FIELD.description]: LinkRelations.DESCRIPTION.rel,
 			[ONTOLOGY_FIELD.definedBy]: LinkRelations.IS_DEFINED_BY.rel,
-			[ONTOLOGY_FIELD.disjointnessDeclaredIn]: LinkRelations.SOURCE_PATH.rel,
+			[ONTOLOGY_FIELD.declaredIn]: LinkRelations.SOURCE_PATH.rel,
 			[ONTOLOGY_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[ONTOLOGY_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,
 		},

@@ -19,6 +19,7 @@ import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { principalDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const NOWHERE = "/nonexistent-base-for-capability-tests";
 
@@ -28,7 +29,7 @@ function supervisedWorld(): TWorld {
 	const store = new QuadStore(newStoreChain());
 	world.shared.getStore = () => store;
 	// Actuality registers the Principal domain through a stepper that this harness doesn't load.
-	world.domains = { ...world.domains, ...mapDefinitionsToDomains([principalDomainDefinition]) };
+	world.domains = { ...world.domains, ...mapDefinitionsToDomains([principalDomainDefinition], resolveOrigin) };
 	return world;
 }
 
@@ -59,7 +60,7 @@ describe("what a caller must hold to run a test", () => {
 	});
 
 	it("refuses to start a run without a capability", async () => {
-		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" })).rejects.toThrow(new RegExp(`capability ${SUPERVISOR_CAPABILITIES.run} required`));
+		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" })).rejects.toThrow(new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.run}`));
 	});
 
 	it("allows a caller that holds only the action that starts a run, and the call fails on the missing base rather than on authority", async () => {
@@ -70,30 +71,32 @@ describe("what a caller must hold to run a test", () => {
 
 	it("gates each action separately: the read action doesn't allow starting a run", async () => {
 		const reader = [SUPERVISOR_CAPABILITIES.read];
-		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, reader)).rejects.toThrow(new RegExp(`capability ${SUPERVISOR_CAPABILITIES.run} required`));
+		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, reader)).rejects.toThrow(
+			new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.run}`),
+		);
 		const read = await h.call("TestRunnerStepper-readTestRun", {}, reader);
 		expect(read.result.errorMessage, "the read passed the gate and didn't find a test run to read").toMatch(/doesn't have a test run to read/);
 	});
 
 	it("refuses a capability the agent names for itself, because the gate requires the supervisor's own action", async () => {
 		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, ["TestRunner:run"])).rejects.toThrow(
-			new RegExp(`capability ${SUPERVISOR_CAPABILITIES.run} required`),
+			new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.run}`),
 		);
 	});
 
 	it("gates the supervisor's own steps the same way, so a direct call to the supervisor doesn't bypass the agent's limits", async () => {
 		await expect(h.call("InstanceStepper-startRun", { where: NOWHERE, filter: "any", port: 0, run: "r" })).rejects.toThrow(
-			new RegExp(`capability ${SUPERVISOR_CAPABILITIES.run} required`),
+			new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.run}`),
 		);
 		await expect(h.call("InstanceStepper-startInstance", { where: NOWHERE, port: 8999, hostId: 9 })).rejects.toThrow(
-			new RegExp(`capability ${SUPERVISOR_CAPABILITIES.launch} required`),
+			new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.launch}`),
 		);
 	});
 
 	it("doesn't widen a caller's authority when capability fields are written to the world, because the gate doesn't read authorization from the world", async () => {
 		Object.assign(h.world.runtime, { activeCapability: "Instance:*", capability: "Instance:*", grantedCapability: "Instance:*" });
 		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, [SUPERVISOR_CAPABILITIES.read])).rejects.toThrow(
-			new RegExp(`capability ${SUPERVISOR_CAPABILITIES.run} required`),
+			new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.run}`),
 		);
 	});
 

@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { ANNOTATABLE, Access, LinkRelations, isPersisted, type TDomainDefinition, type TIncomingTally } from "../../domains/resources.js";
 import { actorResolversOf, assertActorResolvers, augmentedDomains } from "./augmented-domains.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const POST = "Post";
 /** A Post another package declares, with a link and an index of its own. */
-const POSTS: TDomainDefinition = {
+const POSTS = declareDomain({
 	selectors: ["post"],
 	description: "d",
 	schema: z.object({ id: z.string() }),
@@ -17,7 +18,7 @@ const POSTS: TDomainDefinition = {
 		links: { reply: { method: "Posts-reply", param: "post", summary: "Reply", changedBy: [] } },
 		index: { bodyPreviewChars: 200 },
 	},
-};
+});
 const LIKE = { method: "Likes-like", param: "post", summary: "Like", changedBy: [] };
 const LIKES: TIncomingTally = {
 	id: "likes",
@@ -35,25 +36,21 @@ const topologyOf = (definitions: TDomainDefinition[]) => {
 
 describe("what a stepper adds to a type another package declares", () => {
 	it("adds an augmentation keyed ANNOTATABLE to each type a reader annotates, and leaves plumbing", () => {
-		const plumbing: TDomainDefinition = {
-			...POSTS,
-			selectors: ["plumbing"],
-			topology: { ...topologyOf([POSTS]), persistedAs: "Plumbing", links: undefined, instrumentation: true },
-		};
-		const content: TDomainDefinition = { ...POSTS, topology: topologyOf([POSTS]) };
+		const plumbing = declareDomain({ ...POSTS, selectors: ["plumbing"], topology: { ...topologyOf([POSTS]), persistedAs: "Plumbing", links: undefined, instrumentation: true } });
+		const content = declareDomain({ ...POSTS, topology: topologyOf([POSTS]) });
 		const [post, other] = augmentedDomains([content, plumbing], [{ stepperName: "Likes", augment: { [ANNOTATABLE]: { incomingTallies: [LIKES] } } }]);
 		expect(topologyOf(post === undefined ? [] : [post]).incomingTallies, "an annotatable type").toEqual([LIKES]);
 		expect(topologyOf(other === undefined ? [] : [other]).incomingTallies, "a type that isn't annotatable").toBeUndefined();
 	});
 
 	it("reaches a type two steppers both declare once", () => {
-		const content: TDomainDefinition = { ...POSTS, topology: topologyOf([POSTS]) };
+		const content = declareDomain({ ...POSTS, topology: topologyOf([POSTS]) });
 		const [post] = augmentedDomains([content, content], [{ stepperName: "Likes", augment: { [ANNOTATABLE]: { incomingTallies: [LIKES] } } }]);
 		expect(topologyOf(post === undefined ? [] : [post]).incomingTallies).toEqual([LIKES]);
 	});
 
 	it("holds an addition keyed by a type's label over an addition keyed ANNOTATABLE of the same link or tally, whichever stepper loads first", () => {
-		const content: TDomainDefinition = { ...POSTS, topology: topologyOf([POSTS]) };
+		const content = declareDomain({ ...POSTS, topology: topologyOf([POSTS]) });
 		const BOOKMARK = { method: "Marks-bookmark", param: "post", summary: "Bookmark", changedBy: [] };
 		const trait = { stepperName: "Annotations", augment: { [ANNOTATABLE]: { links: { like: LIKE, bookmark: BOOKMARK }, incomingTallies: [LIKES] } } };
 		const named = {

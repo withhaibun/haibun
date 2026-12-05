@@ -26,8 +26,10 @@ import type { IQuadStore } from "../ports.js";
 import type { TEntailment } from "../../records/domains/claim.js";
 import type { TRelation, TStepContract } from "./contract.js";
 import type { TComparisonOperator } from "./statement-ast.js";
+import type { TRefusalCause } from "../../domains/refusal.js";
+import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { constructorName } from "../../domains/util.js";
-import { callerOf } from "../../domains/declared-at.js";
+import { declaringCaller, type TCallSite } from "../../domains/declared-at.js";
 import { DOMAIN_TITLE, type DOMAIN_STRING, type DOMAIN_UNION, type DomainTypes } from "../../domains/domains.js";
 import type { TTickerDeclaration } from "../../domains/urakata.js";
 
@@ -56,16 +58,16 @@ export abstract class AStepper {
 	kind?: TStepperKind;
 	/** The process grants this stepper needs. A stepper that starts a child process or loads a native addon states it here. */
 	processGrants: readonly TProcessGrant[] = [];
-	/** Whether each effect of this stepper's steps stays in actuality's store, so a feature's trace of the store holds all it read and
-	 *  wrote (L5). A stepper that reads or changes anything else, such as a browser's page or a mail server, leaves it unset, and a
-	 *  feature that runs it states its trace as unrecorded. */
+	/** Whether each effect of this stepper's steps that outlives its feature stays in actuality's store, so a feature's trace of the store
+	 *  holds all it read and wrote (L5). A stepper that changes anything else a later feature reads, such as a kept browser profile or a mail
+	 *  server, leaves it unset, and a feature that runs it states its trace as unrecorded. */
 	effectsStayInStore = false;
 
 	setWorld(world: TWorld, _steppers: AStepper[]): Promise<void> {
 		this.world = world;
 		return Promise.resolve();
 	}
-	abstract steps: TStepperSteps;
+	abstract steps: TStepperSteps & TStepsSource;
 	getWorld() {
 		if (!this.world) {
 			throw Error(`${constructorName(this)} doesn't have a world. Call setWorld before getWorld.`);
@@ -146,7 +148,7 @@ export function declaredDomains(stepper: AStepper): TDomainDefinition[] {
 // Resolved feature & step (stepper-protocol shapes)
 // ============================================================================
 
-export type TResolvedFeature = { path: string; base: string; name: string; featureSteps: TFeatureStep[] };
+export type TResolvedFeature = { path: string; base: string; name: string; featureSteps: TParsedStep[] };
 
 export type TFeatureStep = {
 	in: string;
@@ -171,6 +173,10 @@ export type TFeatureStep = {
 	/** True for a dispatch that doesn't run a feature for a person. `buildFeatureStepForTransport` sets it for an RPC or MCP call. A lifecycle hook that would call `world.prompter.prompt()` skips the prompt where this is set. */
 	programmatic?: boolean;
 };
+
+/** A step whose line feature load parsed: each statement a value of its line holds, by its placeholder, as the steps that statement
+ *  parses to, each parsed the same way. A reader of a step's statements reads them here and doesn't parse its line again. */
+export type TParsedStep = TFeatureStep & { statements: ReadonlyMap<string, readonly TParsedStep[]> };
 
 /** The site at which a feature step's values are coerced: its seqPath, the path of its feature, and the steppers. */
 export const coercionSite = (featureStep: TFeatureStep, steppers: AStepper[]): TCoercionSite => ({ seqPath: featureStep.seqPath, path: featureStep.source?.path, steppers });
@@ -355,15 +361,12 @@ type TActionStep = { action(args: TStepArgs, featureStep: TFeatureStep): Promise
  *  apart, from the chain of the proof's own engine, so a context scopes the call it wraps and doesn't hold a resource the calls
  *  need for as long as its step stays open. */
 export type TStepContext = <T>(run: () => Promise<T>) => Promise<T>;
+/** Why a step that reads as within doesn't open its context: a refusal's cause and remedy, or a failure's message. */
+export type TContextRefusal = { refused: TRefusalCause; remedy: TRemedy } | { refused: string };
 
 /** A step that the logic engine proves by its reading. A waypoint's step holds its rule, and a step that reads as `within`
  *  opens its context from its arguments, or refuses with the reason it can't open it. */
-type TReadingStep = {
-	reading: TReading;
-	rule?: TWaypointRule;
-	context?(args: TStepArgs, featureStep: TFeatureStep): Promise<TStepContext | { refused: string }>;
-	action?: undefined;
-};
+type TReadingStep = { reading: TReading; rule?: TWaypointRule; context?(args: TStepArgs, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal>; action?: undefined };
 
 export type TStepperStep = TStepperStepBase & (TActionStep | TReadingStep);
 
@@ -403,11 +406,14 @@ export type TRequiredTexts<P extends string> = Exclude<TPlaceholderTexts<P>, TOp
 /**
  * The arguments an action receives from its step's pattern: a property for each placeholder, by its name, of its domain's
  * value type. A placeholder inside an optional group is an optional property. A pattern without a literal type, such as one
- * a function builds, gives TStepArgs, as does a step without a pattern, whose pattern `declareSteps` infers as unknown.
+ * a function builds as a plain string, gives `never`, as does a step without a pattern, so its action can't read an argument; a
+ * function states its pattern as a template literal type to type its arguments.
  */
-export type TArgsOf<P> = P extends string ? TArgsOfPattern<P> : TStepArgs;
+// U-DECISION: declareSteps infers each pattern as `unknown` where a step doesn't state one, since a constraint of string fails the
+// whole inference there, so a pattern that isn't a literal string, absent or widened, gives `never`.
+export type TArgsOf<P> = P extends string ? TArgsOfPattern<P> : never;
 type TArgsOfPattern<P extends string> = string extends P
-	? TStepArgs
+	? never
 	: P extends `${string})?${string}`
 		? TArgsOfTexts<TRequiredTexts<P>> & Partial<TArgsOfTexts<TOptionalTexts<P>>>
 		: TArgsOfTexts<TPlaceholderTexts<P>>;
@@ -428,36 +434,35 @@ type TDeclaredAction<P, Q> = {
 	context?: undefined;
 };
 /** A reading as `declareSteps` takes it: the context it opens takes the arguments its pattern `P` states, as an action does. */
-type TDeclaredReading<P> = Omit<TReadingStep, "context"> & { context?(args: TArgsOf<P>, featureStep: TFeatureStep): Promise<TStepContext | { refused: string }> };
+type TDeclaredReading<P> = Omit<TReadingStep, "context"> & { context?(args: TArgsOf<P>, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal> };
 /** A step as `declareSteps` takes it: its pattern `P`, as a gwta or an exact line, and an action typed by that pattern, or a reading. */
 export type TDeclaredStep<P, Q = unknown> = Omit<TStepperStepBase, "takesListQuery"> & { gwta?: P; exact?: P } & (TDeclaredAction<P, Q> | TDeclaredReading<P>);
-/** A stepper's steps as `declareSteps` returns them, each by its name with its pattern `T[K]` and its list arguments `Q[K]`. */
+/** The key under which a stepper's steps hold where `declareSteps` was called, which a step's definition links as its source. */
+export const STEPS_SOURCE: unique symbol = Symbol("stepsSource");
+/** A stepper's steps as `declareSteps` takes them, each by its name with its pattern `T[K]` and its list arguments `Q[K]`. */
 type TDeclaredSteps<T extends Record<string, unknown>, Q = Record<never, never>> = { [K in keyof T]: TDeclaredStep<T[K], K extends keyof Q ? Q[K] : unknown> };
+/** A stepper's steps as `declareSteps` returns them: each typed by its literal pattern, and the call site that declared them. */
+export type TDeclaredStepsOf<T extends Record<string, unknown>, Q = Record<never, never>> = TDeclaredSteps<T, Q> & TStepsSource;
+/** Where a stepper's steps were declared, under a key that a listing of its steps by name doesn't read. */
+export type TStepsSource = { readonly [STEPS_SOURCE]: TCallSite };
 /** The list arguments each step's `takesListQuery` returns, by the step's name. */
 type TListArgsOf<Q> = { [K in keyof Q]: { takesListQuery?: (args: never, query: TListQuery) => Q[K] } };
 
 /**
- * Declares a stepper's steps. Each step's pattern is read as its literal type `T[K]`, and its action's arguments are typed from
+ * Declares a stepper's steps, recording the call site that declares them, which a step's definition links as its source. Each step's pattern is read as its literal type `T[K]`, and its action's arguments are typed from
  * the pattern's placeholders, so an action that reads a parameter its pattern doesn't state, or reads it as another type,
  * doesn't compile. TypeScript infers `T` from the patterns alone, since a pattern inferred with the rest of its step widens to
- * string. A step without a pattern, such as a prose step, doesn't give TypeScript a pattern to infer, so `T` admits unknown for it. `Q`
+ * string. A step without a pattern, such as a prose step or a rule's, takes `unknown`, whose action doesn't receive arguments. `Q`
  * is what each `takesListQuery` returns, which its action also receives. TypeScript infers it where `takesListQuery` states
  * its parameters' types, and checks those types against the pattern. `S` is each step as written, so a caller reads a step's
  * action, or its reading, by the step's name. An exact line doesn't state placeholders, so its action receives `{}`.
  */
 export const declareSteps = <const T extends Record<string, unknown>, Q, S extends Record<keyof T, object>>(
 	steps: TDeclaredSteps<T, Q> & TListArgsOf<Q> & S,
-): TDeclaredSteps<T, Q> & S => {
-	const caller = callerOf(new Error().stack);
-	if (caller !== undefined) declaredIn.set(steps, caller.module);
-	return steps;
-};
+): TDeclaredStepsOf<T, Q> & S => ({ ...steps, [STEPS_SOURCE]: declaringCaller("declareSteps", new Error().stack) });
 
-/** The module that declared each object of steps, as the stack names it: a file URL or a path. */
-const declaredIn = new WeakMap<object, string>();
-
-/** Returns the module that declared a stepper's steps, where the stack named it. */
-export const stepsDeclaredIn = (steps: object): string | undefined => declaredIn.get(steps);
+/** Returns where a stepper's steps were declared: the call site of its declareSteps. */
+export const stepsSource = (steps: AStepper["steps"]): TCallSite => steps[STEPS_SOURCE];
 
 export interface CStepper {
 	new (): AStepper;

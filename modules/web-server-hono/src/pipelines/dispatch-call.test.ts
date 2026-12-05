@@ -77,14 +77,14 @@ describe("a call's nested steps", () => {
 		expect((await relayed([RELAY], ["*"])).result).toMatchObject({ ok: true });
 	});
 
-	it("are refused where the caller holds only the action it presented, and the refusal names the action it lacks and the actions held", async () => {
+	it("are refused where the caller holds only the action it presented, and the refusal names the action it lacks", async () => {
 		const { result } = await relayed([RELAY], [RELAY]);
 		expect(result).toMatchObject({ ok: false });
-		expect("errorMessage" in result && result.errorMessage).toContain(`RelayStepper-guarded: capability ${GUARDED} required, and the caller holds ${RELAY}`);
+		expect("errorMessage" in result && result.errorMessage).toContain(`RelayStepper-guarded: the caller doesn't hold ${GUARDED}`);
 	});
 
 	it("aren't reached where the action the call presented doesn't allow the step the call names", async () => {
-		expect((await relayed([GUARDED], ["*"])).result).toEqual({ refused: `RelayStepper-relay: capability ${RELAY} required` });
+		expect((await relayed([GUARDED], ["*"])).result).toMatchObject({ refused: expect.stringContaining(`RelayStepper-relay: the caller doesn't hold ${RELAY}`) });
 	});
 
 	it("are refused once the chain the call rests on was revoked, as its revocation records state at the nested step", async () => {

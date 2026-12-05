@@ -7,7 +7,7 @@ import { claimAssertions, writeEachEarlAssertions } from "../../records/pipeline
 import type { AStepper, TStepperStep, TFeatureStep, TBeforeStep, TAfterStep, TAfterStepResult } from "../../steps/domains/stepper.js";
 import { proverOf, type TWorld } from "../domains/world.js";
 import { recordTime } from "../domains/record-time.js";
-import type { TActionResult, TStepResult, TSeqPath } from "../../domains/protocol.js";
+import { HEADINGS, type TActionResult, type TStepResult, type TSeqPath } from "../../domains/protocol.js";
 import {
 	isProseStep,
 	TRACE_SEQ_PATH,
@@ -161,9 +161,11 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// rendered document it has produced. The limit also bounds the steps held for a feature that services requests for weeks.
 	// `place` adds a step's result when the handler returns, so the step precedes the steps its cycles run. `settle` counts
 	// the outcome the cycles determine and writes it in the same position.
-	// A step that acts records its stepper in the feature's trace, and the stepper's declaration states whether the step's effects stay in the store. A read
-	// and a prose line don't act, so their steppers don't bear on the trace.
-	if (recorded && !isRead(action.step) && !isProseStep({ actionName: action.actionName, in: featureStep.in })) world.runtime.featureEffects?.ran(action.stepperName);
+	// Each step but a prose line records its stepper in the feature's trace, whose sources the feature then read, a read a page makes for the
+	// feature among them. A step that acts also states whether its effects stay in the store, as the stepper's declaration does; a read and a
+	// heading, which names the feature or scenario that follows, don't act.
+	const acts = recorded && !isRead(action.step) && !HEADINGS.includes(action.actionName);
+	if (!isProseStep({ actionName: action.actionName, in: featureStep.in })) world.runtime.featureEffects?.ran(action.stepperName, acts);
 	const place = (result: TStepResult): void => {
 		if (!recorded) return;
 		const held = world.runtime.stepResults;

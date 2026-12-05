@@ -16,7 +16,7 @@ import {
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { ActionSchema, FOLLOWS_THE_RUN, readAction } from "@haibun/core/lib/domains/actions.js";
 import { STORE_METHOD_PREFIX, STORE_READ } from "@haibun/core/lib/domains/store-protocol.js";
-import { GraphQuerySchema } from "@haibun/core/lib/quad-types.js";
+import { GraphQuerySchema, PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
 import * as z from "zod";
 import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
@@ -46,6 +46,7 @@ import { DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_STEP_METHOD, DOMAIN_TEXT } from "@ha
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** A family of protocol methods a test serves, and the action its method declares. */
 const [PROBE_PREFIX, PROBE_NAME, PROBE_ACTION] = ["probe.", "held", "Probe:held"];
@@ -421,7 +422,7 @@ class RpcVerifyStepper extends AStepper {
 				const res = await postRpc(String(url), String(method), { holder: String(holder), action: String(action) });
 				const data = await res.json();
 				if (res.status !== REFUSED_CALL_STATUS) return actionNotOK(`Expected HTTP ${REFUSED_CALL_STATUS}, got ${res.status}`);
-				if (typeof data.error !== "string" || !data.error.includes(`capability ${String(capability)} required`)) {
+				if (typeof data.error !== "string" || !data.error.includes(`the caller doesn't hold ${String(capability)}`)) {
 					return actionNotOK(`Expected capability error, got ${JSON.stringify(data)}`);
 				}
 				return OK;
@@ -628,12 +629,12 @@ class NoticeStepper extends AStepper {
 	cycles = {
 		getConcerns: () => ({
 			domains: [
-				{
+				declareDomain({
 					selectors: ["test-notice"],
 					schema: PersistedVertexSchema.extend({ id: z.string() }),
 					description: "A notice anyone may read",
 					topology: { persistedAs: NOTICE_LABEL, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel } },
-				},
+				}),
 			],
 		}),
 	};
@@ -656,7 +657,7 @@ class NoticeStepper extends AStepper {
 					count: (
 						await this.getWorld()
 							.shared.getStore()
-							.readRecords(GraphQuerySchema.parse({ label: NOTICE_LABEL }))
+							.readRecords(GraphQuerySchema.parse({ label: NOTICE_LABEL, limit: PAGE_ROWS }))
 					).vertices.length,
 				}),
 		},
@@ -665,7 +666,7 @@ class NoticeStepper extends AStepper {
 			gwta: `rpc call to {url: ${DOMAIN_LINK}} without a capability invocation is refused with the read action it lacks`,
 			action: async ({ url }) => {
 				const method = String(url).slice(String(url).lastIndexOf("/") + 1);
-				const params = method === STORE_READ_METHOD ? { query: { label: NOTICE_LABEL } } : {};
+				const params = method === STORE_READ_METHOD ? { query: { label: NOTICE_LABEL, limit: PAGE_ROWS } } : {};
 				const res = await fetch(String(url), {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },

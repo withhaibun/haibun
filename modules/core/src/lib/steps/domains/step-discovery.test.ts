@@ -19,7 +19,7 @@ class DescribedSteps extends AStepper {
 	});
 }
 
-const describedAs = (stepName: keyof DescribedSteps["steps"]) => {
+const describedAs = (stepName: keyof DescribedSteps["steps"] & string) => {
 	const stepper = new DescribedSteps();
 	return createStepTool(stepper, stepName, stepper.steps[stepName], getDefaultWorld()).descriptor;
 };

@@ -11,7 +11,7 @@ import { itemAt } from "../../domains/item-at.js";
 import { Origin, type TStepValue } from "../../domains/protocol.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { phraseParts } from "../domains/phrase.js";
-import type { TFeatureStep, TStepComparison } from "../domains/stepper.js";
+import type { TStepComparison } from "../domains/stepper.js";
 import {
 	ARITHMETIC_SYMBOL,
 	EXPR,
@@ -79,21 +79,12 @@ export function universalOf(text: string): TUniversal | undefined {
 	return { variable, domain: domain.trim(), body: listed.slice(0, -1).join(STATEMENT_SEPARATOR), head };
 }
 
-/** The lines a value states, where its domain holds statements: a statement's one line, or each line of a list of statements. */
-export function statementsOf({ domain, term }: Pick<TStepValue, "domain" | "term">, domains: TDomains): string[] | undefined {
+/** The lines a value states, where its domain holds statements: a statement's one line, or each line of a list of statements where
+ *  `listed` states that its domain holds a list of them. */
+export function statementsOf({ domain, term }: Pick<TStepValue, "domain" | "term">, listed: boolean): string[] | undefined {
 	if (domain === DOMAIN_STATEMENT) return [term];
-	return domains[domain]?.statements === true ? statementList(term) : undefined;
+	return listed ? statementList(term) : undefined;
 }
-
-/** The lines a resolved step states as its statements: each value of a domain that holds statements, in its pattern's order. A step
- *  whose pattern doesn't take a value doesn't hold a map of values. */
-export const stepStatements = ({ action: { stepValuesMap } }: TFeatureStep, domains: TDomains): string[] =>
-	stepValuesMap === undefined
-		? []
-		: Object.values(stepValuesMap).flatMap((value) => {
-				const lines = statementsOf(value, domains);
-				return lines === undefined ? [] : lines;
-			});
 
 /** Whether a value is a literal: quoted, or of a domain whose term is written as it stands, such as a variable's name. */
 const isLiteral = (value: TStepValue, domains: TDomains): boolean => value.origin === Origin.quoted || domains[value.domain]?.written === true;
@@ -114,7 +105,7 @@ export type TStated = { functor: string; values: Readonly<Record<string, TStepVa
 
 /** The expression of a value a part of domain `part` takes. */
 function exprOf(value: TStepValue, part: string, domains: TDomains, parse: TParseLine): TExpr {
-	const lines = statementsOf({ domain: part, term: value.term }, domains);
+	const lines = statementsOf({ domain: part, term: value.term }, domains[part]?.statements === true);
 	if (part === DOMAIN_STATEMENT && lines !== undefined) return { kind: EXPR.statement, statement: parse(value.term) };
 	if (lines !== undefined) return { kind: EXPR.statements, statements: lines.map(parse) };
 	if (part === DOMAIN_FIELD_COMPARISON) return comparisonOf(value.term);

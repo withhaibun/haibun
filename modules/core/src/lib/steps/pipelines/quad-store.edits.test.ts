@@ -5,16 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import {
-	Access,
-	EDIT_REVISIONS,
-	HAIBUN_RECORD_NAMESPACE,
-	LinkRelations,
-	PersistedVertexSchema,
-	REVISION_LABEL,
-	type TDomainDefinition,
-	type THypermediaTopology,
-} from "../../domains/resources.js";
+import { Access, EDIT_REVISIONS, HAIBUN_RECORD_NAMESPACE, LinkRelations, PersistedVertexSchema, REVISION_LABEL, type THypermediaTopology } from "../../domains/resources.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { accessBound, writeBound } from "../../domains/capability-context.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
@@ -23,6 +14,8 @@ import { revisionIdOf, UPDATED } from "../../records/derivations/record-edits.js
 import { DRAFT, DraftSchema, draftDefinition, EDITS_DOMAINS, describeStoreEdits, WRITTEN, type TEditClock } from "../../test/store-edits-conformance.js";
 import type { TStoreLevels } from "../ports.js";
 import { newStoreChain, QuadStore } from "./quad-store.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 /** Each type a case writes, written at public. */
 const declared = (type: string) => ({ type, levels: [Access.public] });
@@ -52,16 +45,17 @@ describe("a record a store without levels holds", () => {
 });
 
 describe("a type that states its edits or names its records from a text", () => {
-	const shaped = (fields: z.ZodRawShape, topology: Pick<THypermediaTopology, "edits" | "nameFrom">): TDomainDefinition => ({
-		...draftDefinition,
-		schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), ...fields }),
-		topology: { persistedAs: DRAFT, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel }, ...topology },
-	});
+	const shaped = (fields: z.ZodRawShape, topology: Pick<THypermediaTopology, "edits" | "nameFrom">) =>
+		declareDomain({
+			...draftDefinition,
+			schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), ...fields }),
+			topology: { persistedAs: DRAFT, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel }, ...topology },
+		});
 
 	it("is refused where its schema doesn't hold the field an edit is stamped on, or the fields a name is read from and written to", () => {
-		expect(() => mapDefinitionsToDomains([shaped({}, { edits: { revisions: EDIT_REVISIONS.replaced } })])).toThrow(`doesn't hold ${UPDATED}`);
-		expect(() => mapDefinitionsToDomains([shaped({ text: z.string() }, { nameFrom: "text" })])).toThrow("name, which its text states");
-		expect(() => mapDefinitionsToDomains([shaped({ name: z.string() }, { nameFrom: "text" })])).toThrow("text, which names its records");
+		expect(() => mapDefinitionsToDomains([shaped({}, { edits: { revisions: EDIT_REVISIONS.replaced } })], resolveOrigin)).toThrow(`doesn't hold ${UPDATED}`);
+		expect(() => mapDefinitionsToDomains([shaped({ text: z.string() }, { nameFrom: "text" })], resolveOrigin)).toThrow("name, which its text states");
+		expect(() => mapDefinitionsToDomains([shaped({ name: z.string() }, { nameFrom: "text" })], resolveOrigin)).toThrow("text, which names its records");
 	});
 
 	it("states a Revision's id as a content address regardless of the held fields' key order", () => {

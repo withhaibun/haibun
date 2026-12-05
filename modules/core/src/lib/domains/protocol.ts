@@ -1,3 +1,4 @@
+import type { TRefusalCause } from "./refusal.js";
 import type { TIndividualAddress } from "./typed-links.js";
 import type { TStoreTrace } from "../actuality/domains/feature-trace.js";
 import { MEDIA_TYPE } from "./media-types.js";
@@ -453,7 +454,7 @@ export type TStatedRefusal = { status: number; message: string };
  *  step stated for a party outside the instance where it stated one. A call whose contract holds carries the checks it ran. */
 export type TActionResult =
 	| (TActionResultCarries & { ok: true; errorMessage?: undefined; contract?: TContractChecks })
-	| (TActionResultCarries & { ok: false; errorMessage: string; remedy?: TRemedy; contract?: TContractRefusal; stated?: TStatedRefusal });
+	| (TActionResultCarries & { ok: false; errorMessage: string; refused?: TRefusalCause; remedy?: TRemedy; contract?: TContractRefusal; stated?: TStatedRefusal });
 
 export const OK: TActionResult = { ok: true };
 
@@ -522,8 +523,9 @@ export type TFeatureResult = {
 	/** Where the feature stopped at a line that is unknown because a service it reads doesn't respond: the line and why. The feature is
 	 *  untested rather than failed, so `ok` holds. */
 	untested?: { line: string; why: string };
-	/** What the feature read and wrote of the store, and whether that trace is whole (L5). */
-	trace: TStoreTrace;
+	/** What the feature read and wrote of the store, and whether that trace is whole (L5). A feature traces itself where its actuality read
+	 *  the digest of its dependencies, which is where its actuality is recorded. */
+	trace?: TStoreTrace;
 };
 
 export type TExecutorResult = {

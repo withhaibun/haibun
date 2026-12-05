@@ -17,6 +17,7 @@ import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { activePane, dockedPane, pageContext, pageDrawer, pageStatus, pageTrail, stripPanes } from "../controllers/page-cell-controller.js";
 import { openAuthority } from "../controllers/remedy-controller.js";
 import { carryAnActuality, setupShuTest, storeFields } from "../../test/setup.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 provideLayout();
 
@@ -65,7 +66,7 @@ describe("the page strip", () => {
 		teardown = setupShuTest().teardown;
 		// The page is a record of actuality, and actuality doesn't declare an extension for the strip.
 		carryAnActuality();
-		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([])));
+		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([], resolveOrigin)));
 		document.body.innerHTML = "";
 		pageContext.set(null);
 		pageStatus.set("");

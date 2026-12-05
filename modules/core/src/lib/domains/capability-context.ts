@@ -33,7 +33,7 @@ import { RestsOnSchema, type TActingFor, type TRestsOn } from "./authority-types
 import { isRefusal } from "./util.js";
 import type { THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
-import { RefusedCall, refusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { RefusedCall, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import { CaveatSchema, refusingCaveat, type TCaveat, type TOpening } from "./caveats.js";
 
 /** The actions a call names: one, several, or undefined where the call doesn't state any. */
@@ -146,7 +146,7 @@ const WITHOUT_READ: TRpcRefusal = {
 	remedy: { do: "request", action: readAction(Access.public) },
 };
 /** The message of the refusal of a read without a read action: its cause, then its remedy in words. */
-export const WITHOUT_READ_REFUSAL = refusalSaid(WITHOUT_READ);
+export const WITHOUT_READ_REFUSAL = rpcRefusalSaid(WITHOUT_READ);
 
 /** Returns the read scope at the broadest read that `held` allows, narrowed by `scope`. A scope derived from `held` itself is
  *  returned as it is, so a dispatch under the same list doesn't derive it again. Where `held` doesn't hold a read action, the

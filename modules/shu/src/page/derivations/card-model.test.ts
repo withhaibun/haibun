@@ -6,8 +6,9 @@ import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.
 import { CARD_KEY, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { cardModel, cardOf, MAX_SUMMARY_FIELDS } from "./card-model.js";
 import { ACCESS_STATE } from "./access.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
-const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition])).persisted[NOTE_LABEL];
+const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition], resolveOrigin)).persisted[NOTE_LABEL];
 if (NOTE === undefined) throw new Error("the catalog holds the Note");
 const AT = "2026-11-28T10:00:00.000Z";
 /** The relation of a Note's audience, whose edge doesn't declare a label, so the field's own name names it. */

@@ -34,9 +34,10 @@ import {
 } from "../derivations/actuality-end.js";
 import { actualityEvent, featureEvent, scenarioEvent } from "../derivations/lifecycle-events.js";
 import { moveActuality } from "./move-actuality.js";
-import { digestFields } from "../../domains/digest.js";
+import { actualityDigest, digestFields } from "../../domains/digest.js";
 import { SERVING } from "../../domains/serving.js";
 import { FeatureEffects } from "./feature-effects.js";
+import { readsOutputOf } from "../derivations/feature-currency.js";
 
 /**
  * Releases the payloads of a finished feature's passing steps. A reader reads a passing step's products and artifact while
@@ -110,16 +111,33 @@ export class Executor {
 			}),
 		);
 
-		await moveActuality(world, actualityEvent({ stage: "start" }, world.clock.now(), [...new Set(features.map((f) => f.base))].join(", ")), digestFields(world.runtime.digest));
+		await moveActuality(
+			world,
+			actualityEvent({ stage: "start" }, world.clock.now(), [...new Set(features.map((f) => f.base))].join(", ")),
+			digestFields(world.runtime.digest === undefined ? undefined : actualityDigest(world.runtime.digest)),
+		);
 		await doStepperCycle(steppers, "startActuality", features);
 		let okSoFar = true;
 		const featureResults: TFeatureResult[] = [];
 		let featureNum = 0;
 		const continueAfterError = !!world.options[CONTINUE_AFTER_ERROR];
+		// The feature of this actuality that last wrote each store key, which each feature's trace states beside a read of the key.
+		const writers = new Map<string, string>();
+		// A failed feature leaves the verdict of each later feature that may read its output open, so that feature doesn't run, and a feature
+		// whose last trace shows it doesn't read that output runs (L5). Without a plan's traces each later feature may read it.
+		const failed: TFeatureResult[] = [];
+		const traceOf = (path: string) => world.runtime.featureTraces?.find((trace) => trace.path === path);
+		const dependsOnFailed = (feature: TResolvedFeature) => !continueAfterError && failed.find(({ trace }) => readsOutputOf(trace, traceOf(feature.path)));
+		const runsAfter = (at: number) => features.slice(at).some((later) => !dependsOnFailed(later));
 
 		for (const feature of features) {
 			featureNum++;
-			const isLast = featureNum === features.length;
+			const cause = dependsOnFailed(feature);
+			if (cause) {
+				world.eventLogger.info(`${feature.path} doesn't run: it may read what ${cause.path} wrote, and ${cause.path} failed`);
+				continue;
+			}
+			const isLast = !runsAfter(featureNum);
 
 			const featureName = featureNameOf(feature);
 			const newWorld = { ...world, tag: { ...world.tag, featureNum, featureName } };
@@ -129,7 +147,7 @@ export class Executor {
 
 			await initFeatureRuntime(newWorld);
 
-			const featureExecutor = new FeatureExecutor(steppers, stepRegistry, newWorld);
+			const featureExecutor = new FeatureExecutor(steppers, stepRegistry, newWorld, writers);
 
 			await setStepperWorldsAndDomains(steppers, newWorld);
 			await doStepperCycle(steppers, "startFeature", { resolvedFeature: feature, index: featureNum });
@@ -147,15 +165,16 @@ export class Executor {
 			}
 			await moveActuality(world, featureEvent(featureNum, { path: feature.path, name: featureName }, endWith(featureEnd(featureResult)), world.clock.now()));
 			okSoFar = okSoFar && thisFeatureOK;
+			if (!thisFeatureOK) failed.push(featureResult);
 			// The feature that finished keeps its payloads for the caller that receives this result. The previous feature's
 			// payloads don't have a reader, so releasePayloads clears its passing steps' payloads.
 			const previous = featureResults[featureResults.length - 1];
 			if (previous) releasePayloads(previous);
 			featureResults.push(featureResult);
 
-			const shouldClose = calculateShouldClose({ thisFeatureOK, isLast, continueAfterError, stay: world.options[STAY] });
+			const continues = !isLast && (continueAfterError || runsAfter(featureNum));
+			const shouldClose = calculateShouldClose({ thisFeatureOK, isLast, continueAfterError: continues, stay: world.options[STAY] });
 			await doStepperCycle(steppers, "endFeature", <TEndFeature>{ featurePath: feature.path, shouldClose, isLast, okSoFar, continueAfterError, thisFeatureOK });
-			if (!okSoFar && !continueAfterError && !isLast) break;
 		}
 
 		// HAIBUN_STAY keeps the process serving requests after executeFeatures returns. An instance that stays after its features
@@ -180,6 +199,7 @@ export class FeatureExecutor {
 		private steppers: AStepper[],
 		private registry: StepRegistry,
 		private world: TWorld,
+		private writers: Map<string, string>,
 	) {}
 
 	/** Executes a feature's steps. The feature starts here and its caller ends it, after the feature's failure cycle. */
@@ -192,7 +212,7 @@ export class FeatureExecutor {
 		world.runtime.seqPaths = new Map<string, number>();
 		world.runtime.currentFeaturePath = feature.path;
 		// The feature's trace starts with the feature, and its store and each scenario's store record in it what they read and write.
-		const effects = new FeatureEffects(world);
+		const effects = new FeatureEffects(world, feature.path, this.writers);
 		world.runtime.featureEffects = effects;
 		world.shared.observeWith(effects);
 		await moveActuality(world, featureEvent(featureNum, { path: feature.path, name: featureNameOf(feature) }, { stage: "start" }, world.clock.now()));
@@ -259,6 +279,7 @@ export class FeatureExecutor {
 			if (stepDelay) await world.clock.wait(stepDelay);
 		}
 
+		const digest = world.runtime.digest;
 		const result: TFeatureResult = {
 			path: feature.path,
 			ok,
@@ -266,7 +287,14 @@ export class FeatureExecutor {
 			stepResults: world.runtime.stepResults,
 			pending,
 			...(untested === undefined ? {} : { untested }),
-			trace: effects.trace((name) => this.steppers.some((stepper) => constructorName(stepper) === name && stepper.effectsStayInStore)),
+			...(digest === undefined
+				? {}
+				: {
+						trace: effects.trace(
+							this.steppers.map((stepper) => ({ name: constructorName(stepper), effectsStayInStore: stepper.effectsStayInStore })),
+							digest,
+						),
+					}),
 		};
 		if (running) await endScenario(featureEnd(result));
 		return result;

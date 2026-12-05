@@ -4,11 +4,12 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { testRuns } from "@haibun/cli/waypoints/backgrounds/test-runs.feature.ts";
+import { NOTE_CHANGED_STEP, RUN_DEPENDENCIES } from "@haibun/cli/domains/run.js";
 
 const { noteEverythingChanged } = withAction(new TestRunnerStepper());
 const { notThat } = withAction(new LogicStepper());
 const { feature, scenario } = withAction(new Haibun());
-const { setFromStatement, matches } = withAction(new VariablesStepper());
+const { setFromStatement, is } = withAction(new VariablesStepper());
 
 const GROUP = '"@haibun/e2e-tests/once"';
 const RUN_ALL = `run all the tests in ${GROUP}`;
@@ -26,9 +27,12 @@ export const features: TKirejiExport = {
 		PASS,
 
 		scenario({ scenario: "A second run against the same state is refused" }),
-		"The group's dependencies haven't changed since the group passed. A second run would repeat that outcome, so the step that starts a run fails without starting one.",
+		"The group's features and what each read haven't changed since the group passed. Each feature holds as it was, so the step that starts a run fails without starting one.",
 		setFromStatement({ what: "secondRun", statement: notThat({ statements: RUN_ALL }) }),
-		matches({ value: "secondRun.refusal", pattern: '"*passed against its present dependencies*"' }),
+		is({ what: "secondRun.cause", value: '"lifecycle"' }),
+		is({ what: "secondRun.state", value: `"${RUN_DEPENDENCIES.unchanged}"` }),
+		is({ what: "secondRun.requires.0", value: `"${RUN_DEPENDENCIES.changed}"` }),
+		is({ what: "secondRun.remedy.step", value: `"${NOTE_CHANGED_STEP}"` }),
 
 		scenario({ scenario: "Noting that the group changed lets it run again" }),
 		noteEverythingChanged({ where: GROUP }),

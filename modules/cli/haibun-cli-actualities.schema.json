@@ -191,6 +191,15 @@
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
               },
+              "sources": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
               "used": {
                 "type": "object",
                 "propertyNames": {
@@ -215,6 +224,7 @@
               "status",
               "tookMs",
               "steps",
+              "sources",
               "used",
               "generated",
               "recorded"

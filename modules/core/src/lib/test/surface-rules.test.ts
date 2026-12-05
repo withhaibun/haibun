@@ -23,9 +23,6 @@ import {
 	RE_EXPORTS_CALL_CONTEXT,
 	READS_PROCESS_ENV,
 	routeSurfaceFindings,
-	unboundedReadFindings,
-	untypedStepsFindings,
-	UNTYPED_STEPS,
 	UNRESOLVED_LINK,
 	unresolvedLinkFindings,
 } from "./surface-rules.js";
@@ -114,31 +111,6 @@ describe("the rules over a repository's text", () => {
 	it("finds a downstream name apart from the file that states the names", () => {
 		const found = downstreamNameFindings(repository, ["features"], { names: ["Acme"], statedIn: "features/rules.test.ts" }, []);
 		expect(found.map(({ file, line }) => `${file}:${line}`)).toEqual(["features/a.feature:4"]);
-	});
-
-	it("finds a read of pages without a bound, apart from an export and a test", () => {
-		const unbounded = "readInPages(read, { offset: 0 }, Number.POSITIVE_INFINITY, 500);";
-		const texts: Record<string, string> = {
-			"src/reads.ts": unbounded,
-			"src/bounded.ts": "readInPages(read, { offset: 0 }, LIMIT, 500);",
-			"src/graph/pipelines/export-import.ts": unbounded,
-			"src/reads.test.ts": unbounded,
-		};
-		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
-		expect(unboundedReadFindings(sources).map(({ file, finding }) => `${file} ${finding}`)).toEqual(["src/reads.ts reads pages of records without a bound"]);
-	});
-
-	it("finds a stepper's steps set from an object literal or checked with satisfies, and leaves those declareSteps declares", () => {
-		const texts: Record<string, string> = {
-			"src/literal.ts": "class A { steps = { a: { gwta: 'a' } }; }",
-			"src/satisfied.ts": "class B { steps = { b: { gwta: 'b' } } as const satisfies TStepperSteps; }",
-			"src/declared-satisfied.ts": "class C { steps = declareSteps({ c: { gwta: 'c' } }) satisfies TStepperSteps; }",
-			"src/declared.test.ts": "class D { steps = declareSteps({ d: { gwta: 'd' } }); }",
-			"src/given.ts": "class E { steps = given; }",
-		};
-		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
-		expect(untypedStepsFindings(sources).map(({ file }) => file)).toEqual(["src/literal.ts", "src/satisfied.ts", "src/declared-satisfied.ts"]);
-		expect(new Set(untypedStepsFindings(sources).map(({ finding }) => finding))).toEqual(new Set([UNTYPED_STEPS]));
 	});
 
 	it("finds route mounting, .app access, and Hono construction outside allowed routeMounters", () => {

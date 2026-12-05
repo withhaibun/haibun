@@ -23,7 +23,7 @@ import { answeredFor } from "@haibun/core/lib/call-step.js";
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { statesObject, stepsInstructions, toolDefinition } from "@haibun/core/lib/step-discovery.js";
 import { callerAt, runInCall, shownTo } from "@haibun/core/lib/domains/capability-context.js";
-import { ACTUALITY_HEADER, actualityRefusal, refusalSaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { ACTUALITY_HEADER, actualityRefusal, rpcRefusalSaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.js";
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
 import { boundaryCaller, calledStep, recordedRefusal, type TCaller } from "./dispatch-call.js";
@@ -61,7 +61,7 @@ async function callTool(parts: TMcpParts, name: string, args: Record<string, unk
 	const within: DispatchContext = { registry: parts.registry(), world: parts.world, steppers: parts.steppers };
 	try {
 		const called = calledStep(within, { method: name, params: args, asks: undefined, under: undefined }, caller);
-		if ("refused" in called) return failedTool(refusalSaid(await recordedRefusal(within, caller, called)));
+		if ("refused" in called) return failedTool(rpcRefusalSaid(await recordedRefusal(within, caller, called)));
 		const result = await runInCall(callerAt(caller), async () => answeredFor(within, called.tool, await proveClaimed(within, called.featureStep)));
 		if (!result.ok) return failedTool(result.errorMessage === undefined ? `the step ${name} failed without stating why` : result.errorMessage, result.contract?.statement);
 		const products = result.products === undefined ? {} : result.products;

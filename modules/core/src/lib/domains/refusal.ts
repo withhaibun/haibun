@@ -1,0 +1,107 @@
+/**
+ * Why a step or a call was refused, as data a feature asserts and a page renders. A refusal is a decision actuality states: the
+ * cause names what the refused call lacked or conflicted with, and the refusal's remedy names what the person does next. Its display
+ * text is derived from the cause and the remedy. A failure that isn't a refusal, such as an element a page doesn't hold, states
+ * its message alone.
+ */
+import * as z from "zod";
+import { ClaimWitnessSchema, DisjointnessWitnessSchema, statedBySaid } from "../records/domains/axioms.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "./typed-links.js";
+import { VERDICT } from "./protocol.js";
+
+/** Why the statement a negation or a reading of the unknown holds over didn't hold, which each returns: the refusal's cause, remedy
+ *  and seqPath. A feature reads its fields, so `matches` refuses a value of this domain. */
+export const DOMAIN_REFUSAL = "refusal";
+
+/** The cause of each refusal, by its term. */
+export const REFUSAL_CAUSE = {
+	lacksAction: "lacks-action",
+	exceeds: "exceeds",
+	witness: "witness",
+	stated: "stated",
+	egress: "egress",
+	lifecycle: "lifecycle",
+	stale: "stale",
+	unheld: "unheld",
+	mismatch: "mismatch",
+	invalid: "invalid",
+	uninvoked: "uninvoked",
+} as const;
+
+/** The bound of a capability or a level that a call exceeds. */
+export const EXCEEDED_BOUND = { target: "target", expires: "expires", accessLevel: "accessLevel" } as const;
+/** Why the egress refuses a destination: an address on a private network, a scheme it doesn't send through, or a host its list doesn't hold. */
+export const EGRESS_BLOCK = { privateAddress: "private-address", scheme: "scheme", unlisted: "unlisted" } as const;
+
+/** Why a step or a call was refused. */
+export const RefusalCauseSchema = z.discriminatedUnion("cause", [
+	/** The caller doesn't hold the action the step requires. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.lacksAction), action: z.string().min(1) }).strict(),
+	/** The call exceeds a bound of the authority it presents: the bound, the value the call states and the value the authority holds. */
+	z
+		.object({
+			cause: z.literal(REFUSAL_CAUSE.exceeds),
+			bound: z.enum([EXCEEDED_BOUND.target, EXCEEDED_BOUND.expires, EXCEEDED_BOUND.accessLevel]),
+			stated: z.string(),
+			held: z.string(),
+		})
+		.strict(),
+	/** A claim K refutes, or whose verdict is unknown, with its witness. */
+	z
+		.object({ cause: z.literal(REFUSAL_CAUSE.witness), verdict: z.enum([VERDICT.refuted, VERDICT.unknown]), witness: z.union([ClaimWitnessSchema, DisjointnessWitnessSchema]) })
+		.strict(),
+	/** A party outside the instance refused, with its HTTP status and its code. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.stated), status: z.number().int(), code: z.string().min(1) }).strict(),
+	/** The one egress refused a destination. */
+	z
+		.object({ cause: z.literal(REFUSAL_CAUSE.egress), destination: z.string().min(1), block: z.enum([EGRESS_BLOCK.privateAddress, EGRESS_BLOCK.scheme, EGRESS_BLOCK.unlisted]) })
+		.strict(),
+	/** A record isn't in a state the step requires: the record, its state and the states the step requires. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.lifecycle), record: IndividualAddressSchema, state: z.string().min(1), requires: z.array(z.string()).min(1) }).strict(),
+	/** A record changed since the caller read it: the record, the version read and the version held. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.stale), record: IndividualAddressSchema, read: z.string().min(1), held: z.string().min(1) }).strict(),
+	/** The instance doesn't hold the record a reference names, or holds it for another holder. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.unheld), ref: IndividualAddressSchema, holder: z.string().optional() }).strict(),
+	/** A field states another value than the one the instance derives or holds for it. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.mismatch), field: z.string().min(1), expected: z.string(), stated: z.string() }).strict(),
+	/** A field's value doesn't parse, with the issue its parse states. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.invalid), field: z.string().min(1), issue: z.string().min(1) }).strict(),
+	/** The step runs only as the call another step invokes. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.uninvoked), requires: z.string().min(1) }).strict(),
+]);
+export type TRefusalCause = z.infer<typeof RefusalCauseSchema>;
+
+/** Returns an individual's address as text, `Type:id`. */
+const addressSaid = ({ persistedAs, id }: TIndividualAddress): string => `${persistedAs}:${id}`;
+
+/** Returns a refusal's cause as text, for a log, a page that can't render the cause's fields, and an MCP result. */
+export function causeSaid(refused: TRefusalCause): string {
+	switch (refused.cause) {
+		case REFUSAL_CAUSE.lacksAction:
+			return `the caller doesn't hold ${refused.action}`;
+		case REFUSAL_CAUSE.exceeds:
+			return `the call exceeds the capability by ${refused.bound}: it states ${refused.stated}, and the capability holds ${refused.held}`;
+		case REFUSAL_CAUSE.witness: {
+			const { witness } = refused;
+			return "statedBy" in witness
+				? `K is ${refused.verdict}: ${addressSaid(witness.individual)} is entailed a member of ${witness.disjoint.join(" and ")}, which ${statedBySaid(witness.statedBy)} states disjoint`
+				: `K is ${refused.verdict} on ${witness.subsumption}${witness.members.length === 0 ? "" : `, which ${witness.members.map(addressSaid).join(", ")} exceed`}`;
+		}
+		case REFUSAL_CAUSE.stated:
+			return `the party refused with ${refused.status} ${refused.code}`;
+		case REFUSAL_CAUSE.egress:
+			return `the egress refuses ${refused.destination}: ${refused.block}`;
+		case REFUSAL_CAUSE.lifecycle:
+			return `${addressSaid(refused.record)} is ${refused.state}, and the step requires ${refused.requires.join(" or ")}`;
+		case REFUSAL_CAUSE.stale:
+			return `${addressSaid(refused.record)} was read at ${refused.read} and is held at ${refused.held}`;
+		case REFUSAL_CAUSE.unheld:
+			return refused.holder === undefined ? `the instance doesn't hold ${addressSaid(refused.ref)}` : `${addressSaid(refused.ref)} isn't one of ${refused.holder}'s`;
+		case REFUSAL_CAUSE.mismatch:
+			return `${refused.field} states ${refused.stated}, and the instance holds ${refused.expected}`;
+		case REFUSAL_CAUSE.invalid:
+			return `${refused.field} is invalid: ${refused.issue}`;
+		case REFUSAL_CAUSE.uninvoked:
+			return `the step runs only as the call of ${refused.requires}`;
+	}
+}

@@ -1,7 +1,9 @@
 /**
  * A suite's run: `haibun-cli suite.json [filter]` runs each config the suite lists, each a run its supervisor starts in a process of its
  * own with the command's feature filter and options. Configs whose ports differ by more than the derived span run at once, and the configs of one directory run in
- * the order the suite lists them. After a config fails, the suite doesn't start a further config. `--list` prints the configs instead.
+ * the order the suite lists them. Configs don't share a store, so a config reads another's result only through a waypoint's proof, and
+ * after a config fails the configs of other directories still run, while the later configs of its directory, which share its files, don't.
+ * `--list` prints the configs instead.
  */
 import path from "node:path";
 import * as z from "zod";
@@ -92,21 +94,24 @@ const configsUnder = (directory: string, fs: TConfigFiles): string[] =>
 			];
 		});
 
-/** Runs a lane's configs one after another as `haibun-cli config` with `rest`, and returns the first that fails with its code. */
+/** Runs a lane's configs one after another as `haibun-cli config` with `rest`, and returns the first that fails with its code. The lane's
+ *  later configs may read the files it wrote, so they don't run, and each is reported. */
 async function runLane(suite: string, lane: TLane, rest: readonly string[], cwd: string, run: TSuiteRun): Promise<{ config: string; code: number } | undefined> {
-	for (const config of lane.configs) {
+	for (const [at, config] of lane.configs.entries()) {
 		console.info(`\n${suite}: ${config}`);
 		const code = await run([config, ...rest], cwd, `[${config}]`);
-		if (code !== 0) return { config, code };
+		if (code === 0) continue;
+		for (const later of lane.configs.slice(at + 1)) console.error(`\n${suite}: ${later} doesn't run: it shares the files of ${config}, which failed.`);
+		return { config, code };
 	}
 	return undefined;
 }
 
 /** Runs each config of the suite `suite` names as `haibun-cli config` with the other words and options of `args`, from `cwd`, the
  *  starting directory of the command, each through `run`. The suite's lanes run at once, as many as the host's processors hold, where their ports differ
- *  by more than the derived span, and each lane runs its configs in the order the suite lists them. After a config fails, the suite
- *  doesn't start a further lane, and returns the code of the first that failed once the running lanes end. Returns 0 where each passes. With `--list`, it prints the
- *  configs as a JSON array in place of running them. */
+ *  by more than the derived span, and each lane runs its configs in the order the suite lists them. After a config fails, the other lanes
+ *  still run, and the suite returns the code of the first that failed once every lane ends. Returns 0 where each passes. With `--list`, it
+ *  prints the configs as a JSON array in place of running them. */
 export async function runSuite(
 	suite: string,
 	configs: readonly string[],
@@ -125,9 +130,9 @@ export async function runSuite(
 	const waiting = await lanesOf(configs, env, ports);
 	const running = new Map<TLane, Promise<void>>();
 	const failed: { config: string; code: number }[] = [];
-	while (running.size > 0 || (waiting.length > 0 && failed.length === 0)) {
+	while (running.size > 0 || waiting.length > 0) {
 		for (const lane of [...waiting]) {
-			if (failed.length > 0 || running.size >= ports.suite.concurrency || [...running.keys()].some((other) => lanesCollide(lane, other))) continue;
+			if (running.size >= ports.suite.concurrency || [...running.keys()].some((other) => lanesCollide(lane, other))) continue;
 			waiting.splice(waiting.indexOf(lane), 1);
 			running.set(
 				lane,

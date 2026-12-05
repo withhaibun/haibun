@@ -21,6 +21,7 @@ import { DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** A delegation from a grant: its id. */
 const DelegationSchema = z.object({ id: z.string() });
@@ -41,8 +42,8 @@ class Delegating extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
-				{ selectors: [GRANT_DOMAIN], ...GRANT, description: "A grant a call states" },
-				{ selectors: [DELEGATION_DOMAIN], schema: DelegationSchema, description: "A delegation from a grant" },
+				declareDomain({ selectors: [GRANT_DOMAIN], ...GRANT, description: "A grant a call states" }),
+				declareDomain({ selectors: [DELEGATION_DOMAIN], schema: DelegationSchema, description: "A delegation from a grant" }),
 			],
 			relations: [REVOKED_GRANT],
 		}),

@@ -312,8 +312,8 @@ export type TStepWrites = {
 	readonly written: TRecordName[];
 };
 
-/** Returns the writes a step's contract allows, or undefined for a step on `contracts.baseline.json`: a write that doesn't
- *  declare `changes`, whose writes aren't checked. A read changes only its products, so it is checked as `changes: []`. */
+/** Returns the writes a step's contract allows, or undefined for a write that doesn't declare `changes`, whose writes aren't
+ *  checked, and which the repository rules refuse. A read changes only its products, so it is checked as `changes: []`. */
 export function stepWrites(step: { readonly contract?: TStepContract }, name: string, persistedAsOf: (domain: string) => string | undefined): TStepWrites | undefined {
 	const declared = step.contract?.changes;
 	if (declared === undefined && !isRead(step)) return undefined;

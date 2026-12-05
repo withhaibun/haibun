@@ -37,8 +37,11 @@ import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { WRITE_VERB, type TNode } from "@haibun/core/lib/records/domains/unit.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
-type TResult = { ok: boolean; errorMessage?: string; products?: { run: string; status: string; record: string } };
+type TResult = { ok: boolean; errorMessage?: string; refused?: TRefusalCause; remedy?: TRemedy; products?: { run: string; status: string; record: string } };
 
 /** A run's outcome from its whole output, as the supervisor accrues it chunk by chunk. */
 const outcomeOf = (output: string) => {
@@ -151,7 +154,7 @@ function harness({ supervised = true, standing = false }: { supervised?: boolean
 	// step's products domain resolves its schema through world.domains too. The harness doesn't load the stepper that
 	// declares the Principal domain, so it registers that domain here. addStepperConcerns registers the domains the
 	// harness's steppers declare, as Runner does in its Concerns phase.
-	world.domains = { ...world.domains, ...mapDefinitionsToDomains([principalDomainDefinition]) };
+	world.domains = { ...world.domains, ...mapDefinitionsToDomains([principalDomainDefinition], resolveOrigin) };
 	const steppers = supervised ? [stepper, supervisor] : [stepper];
 	addStepperConcerns(world, steppers);
 	for (const s of steppers) void s.setWorld(world, steppers);
@@ -193,12 +196,15 @@ describe("the test-runner agent's limits", () => {
 		expect(heldDigest(dir), "the supervisor doesn't refuse the test run").toBeUndefined();
 	});
 
-	it("clears the digests of the actuality of the features a noted change names, so they run again in any state", async () => {
+	it("clears the source of each feature a noted change names, so those features run again in any state, and keeps the others'", async () => {
 		const dir = testTempDir("haibun-noted-");
-		const actuality = { filter: "one", actuality: { text: "an actuality", status: "passed", tookMs: 0, digest: { features: "d" } }, features: {} };
+		const line = (source: string) => ({ text: source, status: "passed", tookMs: 0, digest: { source }, steps: 1, sources: {}, used: {}, generated: [], recorded: true });
+		const features = { "/features/one.feature": line("s1"), "/features/two.feature": line("s2") };
+		const actuality = { filter: "", actuality: { text: "an actuality", status: "passed", tookMs: 0, digest: { features: "d" } }, features };
 		nodeFS.writeFileSync(path.join(dir, ACTUALITIES_FILE), JSON.stringify({ machine: { conditions: actuality } }));
 		expect((await h.stepper.steps.noteSourceChanged.action({ filter: "one", where: dir })).ok).toBe(true);
-		expect(heldDigest(dir), "the supervisor doesn't refuse the test run").toBeUndefined();
+		const held = JSON.parse(nodeFS.readFileSync(path.join(dir, ACTUALITIES_FILE), "utf-8")).machine.conditions.features;
+		expect([held["/features/one.feature"].digest, held["/features/two.feature"].digest]).toEqual([{}, { source: "s2" }]);
 	});
 
 	it("refuses a test run past MAX_RUNS for an ask and states the reason", async () => {
@@ -273,8 +279,12 @@ describe("following a test run", () => {
 		h.supervisor.ended = 1;
 		const waited = await h.waitFor(30);
 		expect(waited.ok, "the test run's exit code determines the result; a successful wait doesn't").toBe(false);
-		expect(waited.errorMessage).toMatch(/failed \(exit 1\)/);
-		expect(waited.errorMessage, "the message holds the test run's last output, so the failure can be examined").toContain("a line of output");
+		expect(waited.ok ? undefined : waited.refused, "the test run's state and the state the step requires").toMatchObject({
+			cause: REFUSAL_CAUSE.lifecycle,
+			state: "failed",
+			requires: ["passed"],
+		});
+		expect(waited.ok ? undefined : waited.remedy, "examining the test run").toEqual({ do: REMEDY.call, step: "TestRunnerStepper-examineTestRun" });
 	});
 
 	it("runs every feature in a base through runAllTests, so a caller doesn't pass an empty filter", async () => {
@@ -407,7 +417,7 @@ describe("examining a finished test run", () => {
 			const { goalFactsOf, stepSignatures } = await import("@haibun/logic/derivations/goals.js");
 			const { reasoner } = await import("@haibun/logic/root.js");
 			const { goalProofs } = await import("@haibun/logic/pipelines/goals.js");
-			const domains = mapDefinitionsToDomains(runDomainDefinitions);
+			const domains = mapDefinitionsToDomains(runDomainDefinitions, resolveOrigin);
 			const signatures = stepSignatures([new TestRunnerStepper() as never]);
 			const producers = signatures.filter((one) => one.outputDomains.includes(DomainKeySchema.parse(RUN_DOMAIN.started))).map((one) => one.stepName);
 			expect(producers, "both steps that start a test run produce the record").toEqual(expect.arrayContaining(["runTest", "runAllTests"]));

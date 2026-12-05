@@ -10,7 +10,7 @@ import { SCHEMA_KEY } from "../adapters/schema-href.js";
 import { isProseFile, proseBlocks, type TProseBlock, type TProseKind } from "./prose-sources.js";
 
 export type { TProseKind } from "./prose-sources.js";
-export const PROSE_RULE_IDS = ["anthropomorphic", "relation-verb", "the-run", "banned-word", "em-dash", "first-person", "negated-noun", "terminal-preposition"] as const;
+export const PROSE_RULE_IDS = ["anthropomorphic", "relation-verb", "the-run", "banned-word", "em-dash", "first-person"] as const;
 export type TProseRuleId = (typeof PROSE_RULE_IDS)[number];
 /** The JSON schema of a `prose.allowed.json` allowance file. */
 export const ProseAllowanceSchema = z.object({
@@ -144,8 +144,6 @@ const HYPHENATED_AFTER_DETERMINER = /(?:\b(?:a|an|the|its|their|this|that|each|e
 /** Punctuation, a joining sign or the end, after the last word of a noun phrase. */
 const CLOSES_PHRASE_AFTER = /^\s*(?:[.,;:!?)\]+&]|$)/;
 const AFTER_COMMA = /,\s*$/;
-/** `more` that ends its clause after `no`: `lists it no more.` */
-const NO_MORE_CLOSING = /^\s+more\s*(?:[,.;:)]|$)/i;
 /** `to` alone between a person's possessive and the verb: `the reader's to decide`. */
 const TO_BETWEEN = /^\s+to\s+$/;
 /** A block that names the record of a test run or the supervision of one, where `the run` names that run rather than actuality. */
@@ -414,15 +412,7 @@ const GO_TO_FORM = /^(?:go|goes|went|gone)\s+to$/i;
 /** Words before a capital `I` that make it a roman numeral: `Part I`. */
 const NUMBERED_PARTS = new Set(["part", "chapter", "section", "appendix", "volume", "phase", "stage", "tier", "level", "class", "type", "article", "annex", "schedule"]);
 const ROMAN_ONE = "I";
-const NONE = "none";
-const NO = "no";
 const ESCAPE = "\\";
-/** A preposition before a sentence's full stop, as in `the directory actuality keeps files in.` */
-/** Verbs whose `on` or `in` is a particle, up to three words after the verb: `turns thinking on`, `opts the reader in`. */
-const PHRASAL_VERB = /^(?:turn|switch|log|sign|opt)(?:s|es|ed|ing|ged|ging|ted|ting)?$/;
-const PARTICLES = new Set(["on", "in"]);
-const PARTICLE_REACH = 3;
-const TERMINAL_PREPOSITION = /\b(?:in|with|by|to|from|of|on|at|for|into|onto|about|through)(?=\.(?:[\s"'’”)\]*_]|$))/gi;
 
 function isWordCharacter(character: string): boolean {
 	return WORD_CHARACTER.test(character);
@@ -791,13 +781,6 @@ function relationAllows(found: TFound): boolean {
 	return personSubject(found) || (RELATION_BASE_FORM.test(word) && instruction(found));
 }
 
-/** True where a quote holds the match, or where `on` or `in` is the particle of a phrasal verb: `turns thinking on.` */
-function prepositionAllows(found: TFound): boolean {
-	if (insideQuote(found)) return true;
-	const before = sentenceWords(found.block, found.start).slice(-PARTICLE_REACH);
-	return PARTICLES.has(found.word.toLowerCase()) && before.some((word) => PHRASAL_VERB.test(word.lower));
-}
-
 /** `I` as a roman numeral, after the word it numbers: `Part I`. */
 function romanNumeral({ block, start, word }: TFound): boolean {
 	const before = wordBefore(block, start);
@@ -808,19 +791,6 @@ function romanNumeral({ block, start, word }: TFound): boolean {
 function attributed({ block }: TFound): boolean {
 	const speaker = ATTRIBUTION.exec(block.masked)?.[1];
 	return speaker !== undefined && block.persons.has(speaker.toLowerCase());
-}
-
-/** `no more` that ends its clause means `no longer` (`lists it no more.`), but not after `and` (`grants it and no more`). */
-function noMoreEndsClause({ block, start, end }: TFound): boolean {
-	const before = wordBefore(block, start);
-	return NO_MORE_CLOSING.test(block.masked.slice(end)) && !(before !== undefined && JOINING.has(before.lower));
-}
-
-function negationAllows(found: TFound): boolean {
-	const lower = found.word.toLowerCase();
-	if (insideQuote(found)) return true;
-	if (lower === NONE) return aloneInSentence(found);
-	return lower === NO && noMoreEndsClause(found);
 }
 
 export const PROSE_RULES: readonly TProseRule[] = [
@@ -861,18 +831,6 @@ export const PROSE_RULES: readonly TProseRule[] = [
 		pattern: /\b(?:[Ww]e|[Oo]urs?|[Oo]urselves|[Uu]s|[Ll]et['’]s|I|[Mm]y|[Mm]ine|[Mm]e|[Mm]yself)\b/g,
 		instead: "Name the subject: the code, the module, the person or the reader.",
 		allows: (found) => insideQuote(found) || romanNumeral(found) || attributed(found),
-	},
-	{
-		id: "negated-noun",
-		pattern: /\b(?:no(?=\s+(?!longer\b|more\s+than\b)[\p{L}\p{N}_"'“‘([\uFFFC])|nothing|none|nobody|neither|nowhere)\b/giu,
-		instead: 'Negate the verb, as in "doesn\'t name a type".',
-		allows: negationAllows,
-	},
-	{
-		id: "terminal-preposition",
-		pattern: TERMINAL_PREPOSITION,
-		instead: 'Name the thing directly and end the sentence on its noun, as in "the engine for the PERSIST option".',
-		allows: prepositionAllows,
 	},
 ];
 

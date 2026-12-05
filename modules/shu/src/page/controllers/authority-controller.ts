@@ -6,6 +6,7 @@ import { capabilityAllows, delegatedActions, readAction, recordReadAction } from
 import { getAvailableSteps } from "./registry-controller.js";
 import { pageAuthorityPort } from "../root.js";
 import { queryGraph } from "./read-controller.js";
+import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
 
@@ -72,7 +73,7 @@ export class AuthorityController implements ReactiveController {
 	async read(): Promise<TAuthority> {
 		await getAvailableSteps();
 		const authority = await pageAuthorityReady();
-		const principals = pageMay(readAction(Access.public)) ? (await queryGraph(principalsQuery())).vertices.map(principalRow) : [];
+		const principals = pageMay(readAction(Access.public)) ? (await queryGraph({ ...principalsQuery(), limit: PAGE_ROWS })).vertices.map(principalRow) : [];
 		return { controller: authority?.controller, holds: pageHolds(), grantedBy: delegationsOf(authority), principals };
 	}
 

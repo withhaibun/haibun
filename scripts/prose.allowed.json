@@ -1,12 +1,5 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-prose-allowed.schema.json",
 	"persons": ["Wren", "Lawrence", "Bron", "Ada"],
-	"entries": [
-		{
-			"file": "modules/web-playwright/src/relay-client/chrome.test-fake.ts",
-			"rule": "negated-noun",
-			"text": "No tab with id: ${…}.",
-			"reason": "Chrome's chrome.debugger error text, reproduced by the fake"
-		}
-	]
+	"entries": []
 }

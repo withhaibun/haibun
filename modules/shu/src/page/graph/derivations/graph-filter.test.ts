@@ -10,6 +10,7 @@ import { NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECT
 import { principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { projectFilterClusters, effectiveHiddenTypes, parseRecencyPreset, filterQuadsByAccess, accessKeysOf } from "./graph-filter.js";
 import { getTitledBy, instrumentationTypes } from "../../controllers/catalog-controller.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 function quad(namedGraph: string, subject: string, timestamp = 1): TQuad {
 	return { namedGraph, subject, predicate: "p", object: "o", timestamp };
@@ -99,7 +100,7 @@ describe("projectFilterClusters", () => {
 describe("effectiveHiddenTypes (instrumentation default + user overrides)", () => {
 	const types = ["Person", "SeqPath", "facts"];
 	// SeqPath and the facts each declare instrumentation in the topology, which the page reads from the catalog.
-	beforeEach(() => declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition, factDomainDefinition]))));
+	beforeEach(() => declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition, factDomainDefinition], resolveOrigin))));
 
 	it("hides instrumentation by default without user overrides, and the default is not a stored choice", () => {
 		expect(effectiveHiddenTypes(types, {}, instrumentationTypes()).sort()).toEqual(["SeqPath", "facts"]);
@@ -118,7 +119,7 @@ describe("effectiveHiddenTypes (instrumentation default + user overrides)", () =
 	});
 
 	it("shows a type the catalog doesn't declare instrumentation, whatever its name", () => {
-		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([])));
+		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([], resolveOrigin)));
 		expect(effectiveHiddenTypes(["SeqPath"], {}, instrumentationTypes()), "the declaration hides a type, not a list of names").toEqual([]);
 	});
 
@@ -129,7 +130,10 @@ describe("effectiveHiddenTypes (instrumentation default + user overrides)", () =
 
 describe("declared labeling property (topology.displayLabel) reaches the browser", () => {
 	const concerns = buildConcernCatalog(
-		mapDefinitionsToDomains([noteDomainDefinition, principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition]),
+		mapDefinitionsToDomains(
+			[noteDomainDefinition, principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition],
+			resolveOrigin,
+		),
 	);
 	const types = [NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL];
 

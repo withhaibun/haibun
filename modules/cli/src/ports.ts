@@ -4,6 +4,7 @@
  * prompter and event sink of the actuality it runs, the run of each config of a suite, the watch of its event loop, and
  * the hosts a supervisor calls.
  */
+import type { TResolveOrigin } from "@haibun/core/lib/domains/declared-at.js";
 import type { TGrants } from "./domains/permission.js";
 import type { ChildProcess } from "node:child_process";
 import type nodeFS from "node:fs";
@@ -46,6 +47,7 @@ export type TCliPorts = {
 	steppers: typeof getSteppers;
 	actualities: TActualities;
 	clock: TClock;
+	resolveOrigin: TResolveOrigin;
 	prompter: IPrompter;
 	events: TEventSink;
 	suite: TSuite;

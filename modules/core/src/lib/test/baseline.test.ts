@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,6 +41,17 @@ describe("findings held to a baseline", () => {
 		record(exceeded);
 		await expect(check(FOUND)).rejects.toThrow(/exceed what[\s\S]*b\.ts: imports a view 1 -> 2\n {4}b\.ts:7\n {4}b\.ts:9/);
 		expect(JSON.parse(readFileSync(baselineFile(), "utf-8"))).toEqual(exceeded);
+	});
+
+	it("read a baseline file that doesn't exist as no findings: pass an empty result, fail a finding, and write no file", async () => {
+		await expect(check([])).resolves.toBeUndefined();
+		await expect(check(FOUND.slice(0, 1))).rejects.toThrow(/a\.ts: unpositioned 0 -> 1/);
+		expect(existsSync(baselineFile()), "an absent baseline stays absent").toBe(false);
+	});
+
+	it("fail where every count reaches zero, until the baseline file is deleted", async () => {
+		record(RECORDED);
+		await expect(check([])).rejects.toThrow("delete it, so the rule states an empty result");
 	});
 
 	it("fail where a finding in a file the baseline doesn't name appears", async () => {

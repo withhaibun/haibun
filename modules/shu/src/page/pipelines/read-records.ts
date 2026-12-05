@@ -13,7 +13,8 @@ import {
 	GraphQuerySchema,
 	IncomingEdgesSchema,
 	IndividualWithEdgesSchema,
-	type TRecordQuery,
+	type TPageBound,
+	type TRecordQueryFields,
 	type TDensityRequest,
 	type TDensityResult,
 	type TGraphQueryResult,
@@ -72,7 +73,7 @@ const declares = (scope: TReadScope, label: string): boolean => scope.catalog().
 export type TPageDensity = Omit<TDensityRequest, "expression"> & { expression?: TClassExpression };
 
 /** A read as the page states it: a record query whose expression the page builds as its parts, or a reader typed as text. */
-export type TPageQuery = Omit<TRecordQuery, "expression"> & { expression?: TClassExpression | string };
+export type TPageQuery = Omit<TRecordQueryFields, "expression"> & TPageBound & { expression?: TClassExpression | string };
 
 /** Returns a page-built expression compiled within `label` by what the catalog declares. The graph the page holds is read only
  *  where the site doesn't respond, so its compiler loads on that path. */

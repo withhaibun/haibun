@@ -8,6 +8,7 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { registerDomains } from "../../domains/domains.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { concernCatalogOf } from "./discover-steps.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 describe("the concern catalog discovery reads", () => {
 	it("is built once while the registered domains don't change, and again once a domain is registered", () => {
@@ -16,7 +17,7 @@ describe("the concern catalog discovery reads", () => {
 		expect(concernCatalogOf(world.domains), "the held catalog").toBe(catalog);
 		registerDomains(world, [
 			[
-				{
+				declareDomain({
 					selectors: ["Gadget"],
 					schema: z.object({ id: z.string(), name: z.string(), generatedAtTime: z.string() }),
 					description: "A gadget a test declares",
@@ -26,7 +27,7 @@ describe("the concern catalog discovery reads", () => {
 						accessLevel: Access.private,
 						properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 					},
-				},
+				}),
 			],
 		]);
 		const rebuilt = concernCatalogOf(world.domains);

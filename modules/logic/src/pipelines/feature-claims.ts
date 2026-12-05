@@ -7,10 +7,11 @@
  * negation, and is unknown otherwise. An unknown claim names the first fact between its individuals that the chain doesn't derive,
  * and the step whose contract doesn't state it.
  */
-import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
+import type { AStepper, TParsedStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { VERDICT, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import { DOMAIN_STATEMENT, DOMAIN_VARIABLE_NAME } from "@haibun/core/lib/domains/domains.js";
+import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { statementNotation, type TRelation, type TStatement } from "@haibun/core/lib/steps/domains/contract.js";
 import { findFeatureStepsFromStatement } from "@haibun/core/lib/actuality/pipelines/resolver.js";
@@ -54,7 +55,7 @@ const UNSTORED: TIndividualOf = ({ label, id }) => {
 };
 
 /** Applies the contract of each step of `steps` in order, and returns the individual the last step's products are. */
-function apply(chain: TChain, steps: readonly TFeatureStep[], resolve: (line: string) => TFeatureStep[]): string | undefined {
+function apply(chain: TChain, steps: readonly TParsedStep[]): string | undefined {
 	let last: string | undefined;
 	for (const featureStep of steps) {
 		const { step, stepValuesMap } = featureStep.action;
@@ -64,7 +65,7 @@ function apply(chain: TChain, steps: readonly TFeatureStep[], resolve: (line: st
 			return value.term;
 		};
 		const parts = stepParts(step);
-		const stated = parts.flatMap(({ name, domain }) => (domain === DOMAIN_STATEMENT ? [apply(chain, resolve(termOf(name)), resolve)] : []));
+		const stated = parts.flatMap(({ name, domain }) => (domain === DOMAIN_STATEMENT ? [apply(chain, valueAt(featureStep.statements, name, "a statement the step holds"))] : []));
 		const variable = parts.find(({ domain }) => domain === DOMAIN_VARIABLE_NAME);
 		const [statedProducts] = stated;
 		chain.steps += 1;
@@ -111,9 +112,8 @@ function pathOf(producedBy: ReadonlyMap<string, TApplication>, from: string, to:
  *  relations `steppers` declare chain. */
 export async function featureClaim(world: TWorld, steppers: AStepper[], reasoner: TReasoner, feature: string, claim: string): Promise<TActionResult> {
 	const relations = [...declaredRelations(steppers)];
-	const resolve = (line: string) => findFeatureStepsFromStatement(line, steppers, world, undefined, [0]);
 	const chain: TChain = { named: new Map(), facts: [], negations: [], producedBy: new Map(), fresh: [], steps: 0 };
-	apply(chain, resolve(`Backgrounds: ${feature}`), resolve);
+	apply(chain, findFeatureStepsFromStatement(`Backgrounds: ${feature}`, steppers, world, undefined, [0]));
 	const form = CLAIM_FORM.exec(claim.trim());
 	const relation = form === null ? undefined : relations.find(({ name }) => name === form[2]);
 	if (form === null || relation === undefined)

@@ -11,6 +11,7 @@ import { QuadStore, newStoreChain } from "../lib/steps/pipelines/quad-store.js";
 import { TEST_LEVELS } from "../lib/test/declared-types.js";
 import { getTestWorldWithOptions, testWithWorld } from "../lib/test/lib.js";
 import Haibun from "./haibun-stepper.js";
+import { resolveOrigin } from "../lib/adapters/source-files.js";
 
 class ReadsNamedStore extends AStepper {
 	description = "Reads from the currently scoped named store.";
@@ -30,7 +31,7 @@ class ReadsNamedStore extends AStepper {
 describe("named stores and at store combinator", () => {
 	it("registers, resolves, and isolates named stores with at store", async () => {
 		const world = getTestWorldWithOptions();
-		const domains = mapDefinitionsToDomains([principalDomainDefinition]);
+		const domains = mapDefinitionsToDomains([principalDomainDefinition], resolveOrigin);
 		const archive = new QuadStore(
 			newStoreChain(),
 			TEST_LEVELS,

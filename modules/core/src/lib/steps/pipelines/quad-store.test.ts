@@ -2,7 +2,7 @@ import * as z from "zod";
 import { QuadStore, newStoreChain } from "./quad-store.js";
 import { heldRecordIri, storeDeclaring } from "../../test/declared-types.js";
 import { bucketOf } from "../derivations/quad-sample.js";
-import { GraphQuerySchema } from "../domains/quad-types.js";
+import { GraphQuerySchema, PAGE_ROWS } from "../domains/quad-types.js";
 import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
 import { accessBound, runAuthorizedWith, runReadingAt, writeBound } from "../../domains/capability-context.js";
@@ -190,12 +190,14 @@ describe("the page a store of quads returns for a graph query", () => {
 	});
 
 	it("lists a type's records, narrowed by equality and windowed", async () => {
-		expect((await store.readRecords(GraphQuerySchema.parse({ label: "Letter" }))).total).toBe(2);
+		expect((await store.readRecords(GraphQuerySchema.parse({ label: "Letter", limit: PAGE_ROWS }))).total).toBe(2);
 		const [inbox, sent] = [
 			{ "@id": heldRecordIri("Letter", "a"), "@type": "Letter", id: "a", folder: "INBOX" },
 			{ "@id": heldRecordIri("Letter", "b"), "@type": "Letter", id: "b", folder: "Sent" },
 		];
-		expect((await store.readRecords(GraphQuerySchema.parse({ label: "Letter", filters: [{ predicate: "folder", operator: "eq", value: "Sent" }] }))).vertices).toEqual([sent]);
+		expect(
+			(await store.readRecords(GraphQuerySchema.parse({ label: "Letter", filters: [{ predicate: "folder", operator: "eq", value: "Sent" }], limit: PAGE_ROWS }))).vertices,
+		).toEqual([sent]);
 		expect(
 			(await store.readRecords(GraphQuerySchema.parse({ label: "Letter", limit: 1, offset: 1 }))).vertices,
 			"each row carries its type, and records without a time order by id",
@@ -204,7 +206,13 @@ describe("the page a store of quads returns for a graph query", () => {
 
 	it("reads a range of time, which paging through a long run by time reads", async () => {
 		const at = (t: string) =>
-			GraphQuerySchema.parse({ label: "Note", filters: [{ predicate: "generatedAtTime", operator: "gt", value: t }], sortBy: "generatedAtTime", sortOrder: "asc" });
+			GraphQuerySchema.parse({
+				label: "Note",
+				filters: [{ predicate: "generatedAtTime", operator: "gt", value: t }],
+				sortBy: "generatedAtTime",
+				sortOrder: "asc",
+				limit: PAGE_ROWS,
+			});
 		const times = storeDeclaring(declared);
 		await times.merge({ "@type": "Note", id: "a", generatedAtTime: "2026-01-01T00:00:00.000Z" });
 		await times.merge({ "@type": "Note", id: "b", generatedAtTime: "2026-06-01T00:00:00.000Z" });
@@ -213,6 +221,7 @@ describe("the page a store of quads returns for a graph query", () => {
 		const between = GraphQuerySchema.parse({
 			label: "Note",
 			filters: [{ predicate: "generatedAtTime", operator: "between", value: "2026-02-01T00:00:00.000Z", value2: "2026-07-01T00:00:00.000Z" }],
+			limit: PAGE_ROWS,
 		});
 		expect((await times.readRecords(between)).vertices.map((v) => v.id)).toEqual(["b"]);
 	});

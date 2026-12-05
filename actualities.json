@@ -6,24 +6,31 @@
 			"actuality": {
 				"text": "AGENTS.md",
 				"status": "passed",
-				"tookMs": 1500,
+				"tookMs": 1700,
 				"digest": {
-					"AGENTS.md": "f36a88e3515c9565838cba054a9dcc868658391e7f1609f0a53be171023934fa",
-					"modules/core/src": "5b2fb61d356b33e468cafc76cc8957bb18f38ecade7bb4df28fb079936b3a8fc",
-					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "598d3ecafc7346b2d823f6f86bd13d481d4ef70f8c8b26d17e1bc731adc574b2",
-					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
-					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "f7e8761718776e5e25c47ea5c945de436bbbe845cc02e6ea0d3521ac7a8b4d89",
-					"modules/web-server-hono/src": "ac30904fd95a05027f20dcde8af57c0f8f62163d8810fd4abff3e635d4182aa2"
+					"sources": "f3e15c8472cc328a65eefbca3ecd979dc7b9046922a77f562c07ddfe3953e1f0"
 				}
 			},
 			"features": {
 				"/AGENTS.md": {
 					"text": "/AGENTS",
 					"status": "passed",
-					"tookMs": 1500,
+					"tookMs": 1600,
 					"steps": 393,
+					"sources": {
+						"AGENTS.md": "f36a88e3515c9565838cba054a9dcc868658391e7f1609f0a53be171023934fa",
+						"modules/core/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+						"modules/logic/src": "be2ce6fc941df942b48c5ca5a95bdaab2d5c2aaddeaeb5f48fb89b5d65b3025a",
+						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
+						"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
+						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
+						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
+						"VariablesStepper": "9104ec5e0acf7ff0243e5bb76993e1f45d9c43be5b4eb5ed52ce6899975adb50",
+						"LogicStepper": "df34723a7c4542f879370fee8066d3c387b957b18d0337bd502984bd20950b6f",
+						"Haibun": "761f54117d663b75a18410c40509996754870d36a70e1f77544ccabc3072339c",
+						"WayfareStepper": "a6d91049aec68d87edcd9000893c7552cab2a6a2c77e67bcca388ae57f57d739"
+					},
 					"used": {},
 					"generated": [],
 					"recorded": false

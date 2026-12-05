@@ -134,11 +134,7 @@ const READINGS: [string, string, boolean][] = [
 		`${FEATURE_HEADING.wayfare}: Count\nset runs to "1"\nwaypoint Counted with variable runs is "1"\nensure Counted\nvariable runs is "1"`,
 		true,
 	],
-	[
-		"ensure is unknown where the wayfare doesn't prove the proof",
-		`${UNKNOWN}set outcome from unknown whether ensure It is set\nmatches outcome.refusal with "*variable left is \\"yes\\"*"`,
-		true,
-	],
+	["ensure is unknown where the wayfare doesn't prove the proof", `${UNKNOWN}set outcome from unknown whether ensure It is set\nvariable outcome.cause is "failed"`, true],
 	[
 		"ensure binds a waypoint's placeholder",
 		`${FEATURE_HEADING.wayfare}: Greet\nset greeted to {who}\nwaypoint Greeted {who} with variable greeted is {who}\nensure Greeted "Ada"\nvariable greeted is "Ada"`,
@@ -151,17 +147,19 @@ const READINGS: [string, string, boolean][] = [
 ];
 
 describe("the readings of the logic engine", () => {
-	it("returns from not that why its statement didn't hold, as a refused call's error text and seqPath, which a feature that expects a failure matches", async () => {
-		const refusal = await passWithDefaults('set refusal from not that fails\nvariable refusal.refusal is "test fail"\nmatches refusal.seqPath with "*.*"', STEPPERS);
-		expect(refusal.ok, "the products of not that").toBe(true);
-		const thrown = await passWithDefaults('set thrown from not that throw an exception\nmatches thrown.refusal with "the step threw: *"', STEPPERS);
-		expect(thrown.ok, "a thrown error's message").toBe(true);
-		const differs = await failWithDefaults('set refusal from not that fails\nmatches refusal.refusal with "*isn\'t permitted*"', STEPPERS);
-		expect(differs.ok, "a refusal other than the expected error").toBe(false);
+	it("returns from not that a failure without a refusal's cause as its cause and seqPath, without its text", async () => {
+		const failed = await passWithDefaults('set refusal from not that fails\nvariable refusal.cause is "failed"\nmatches refusal.seqPath with "*.*"', STEPPERS);
+		expect(failed.ok, "the products of not that").toBe(true);
+		const thrown = await passWithDefaults('set thrown from not that throw an exception\nvariable thrown.cause is "failed"', STEPPERS);
+		expect(thrown.ok, "a thrown error's cause").toBe(true);
+		const differs = await failWithDefaults('set refusal from not that fails\nvariable refusal.cause is "lacks-action"', STEPPERS);
+		expect(differs.ok, "a cause other than the failure's").toBe(false);
+		const matched = await failWithDefaults('set refusal from not that fails\nmatches refusal with "*"', STEPPERS);
+		expect(matched.ok, "a refusal matched as text").toBe(false);
 	});
 
 	it("types a refusal by the action its call lacked, which a claim reads in place of the refusal's text", async () => {
-		const content = 'set refused from unknown whether holding only "Read:public", set x to "2"\nvariable refused.lacksAction is "VariablesStepper:set"';
+		const content = 'set refused from unknown whether holding only "Read:public", set x to "2"\nvariable refused.action is "VariablesStepper:set"';
 		const typed = await passWithDefaults(content, [...STEPPERS, AuthorityStepper]);
 		expect(typed.ok, JSON.stringify(typed.failure)).toBe(true);
 	});

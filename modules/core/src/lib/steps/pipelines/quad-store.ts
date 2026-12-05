@@ -10,7 +10,7 @@
  */
 import { actingFor } from "../../domains/capability-context.js";
 import { attributedNode, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
-import { levelBoundBreach, levelBreachRefusal } from "../../records/derivations/level-bounds.js";
+import { levelBoundBreach, levelBreachRefused } from "../../records/derivations/level-bounds.js";
 import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
 import { schemaRecord } from "../../domains/json-text.js";
@@ -70,7 +70,6 @@ import { withProvenance, type TProvenance } from "../../records/derivations/prov
 import { editedParts } from "../../records/derivations/record-edits.js";
 import {
 	ACCESS_KIND,
-	ACCESS_RING_CAPACITY,
 	ACCESS_SCOPE,
 	STORE_ACCESS_FIELD,
 	STORE_ACCESS_LABEL,
@@ -109,9 +108,6 @@ const quadPart = (quad: TQuad): TPart => ({
 		quad.objectType === undefined ? [] : [{ rel: quad.predicate, label: String(quad.objectType), id: String(quad.object), ...edgeWriteOf({ reference: true, functional: false }) }],
 });
 
-/** The fingerprint of a read that doesn't state a record's version, which a plan reads as changed until reads state versions. */
-const UNVERSIONED = "";
-
 export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private readonly versions = new RecordVersions();
 	/** The trace of the feature in flight, in which this store records each read and write (L5), where a feature observes it. */
@@ -139,9 +135,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		this.observer = observer;
 	}
 
-	/** Records a read of `key` in the observer, with the version read or `UNVERSIONED` as its fingerprint. */
-	private observeRead(key: string, fingerprint: string): void {
-		this.observer?.read(key, fingerprint);
+	/** Records a read of `key` in the observer. */
+	private observeRead(key: string): void {
+		this.observer?.read(key);
 	}
 
 	/** Returns the reader of derived records where core derives a type's records from the declarations and this store holds
@@ -324,7 +320,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private async refuseLevelBreach(parts: readonly TPart[], written: readonly TPart[]): Promise<void> {
 		if (!this.levels) return;
 		const breach = await levelBoundBreach(parts, (name) => this.boundingLevelOf(written, name));
-		if (breach !== undefined) throw new Error(levelBreachRefusal(breach));
+		if (breach !== undefined) throw levelBreachRefused(breach);
 	}
 
 	/** Makes each removal, one after another, and returns how each ended. */
@@ -485,12 +481,12 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		this.refuseDerived(name.label);
 		const backing = this.storeFor(name.label);
 		const version = backing ? await backing.versionOf(name) : this.versions.of(name, this.holds(name));
-		this.observeRead(curieOf(name), String(version));
+		this.observeRead(curieOf(name));
 		return version;
 	}
 
 	get(subject: string, predicate: string, namedGraph?: string): Promise<unknown | undefined> {
-		this.observeRead(namedGraph === undefined ? STORE_WIDE : namedGraph, UNVERSIONED);
+		this.observeRead(namedGraph === undefined ? STORE_WIDE : namedGraph);
 		if (namedGraph) {
 			const backing = this.storeFor(namedGraph);
 			if (backing) return backing.get(subject, predicate, namedGraph);
@@ -517,7 +513,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	async query(pattern: TQuadPattern): Promise<TQuad[]> {
-		this.observeRead(pattern.namedGraph === undefined ? STORE_WIDE : pattern.namedGraph, UNVERSIONED);
+		this.observeRead(pattern.namedGraph === undefined ? STORE_WIDE : pattern.namedGraph);
 		if (pattern.namedGraph) {
 			const backing = this.storeFor(pattern.namedGraph);
 			if (backing) return backing.query(pattern);
@@ -609,7 +605,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	async all(): Promise<TQuad[]> {
-		this.observeRead(STORE_WIDE, UNVERSIONED);
+		this.observeRead(STORE_WIDE);
 		const local = [...this.quads].filter(this.seen(undefined));
 		const backingResults = await Promise.all(this.allStores.map((s) => s.all()));
 		return [...local, ...backingResults.flat()].sort((a, b) => a.timestamp - b.timestamp);
@@ -623,7 +619,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 * record that another store holds from that store.
 	 */
 	async readRecords(query: TGraphQuery): Promise<TRecordsPage> {
-		for (const key of query.label !== undefined ? [query.label] : query.types !== undefined ? query.types : [STORE_WIDE]) this.observeRead(key, UNVERSIONED);
+		for (const key of query.label !== undefined ? [query.label] : query.types !== undefined ? query.types : [STORE_WIDE]) this.observeRead(key);
 		if (query.label === STORE_ACCESS_LABEL) return await this.readStoreAccess(query);
 		const routed = this.routeOf(query);
 		if (routed) return await routed.readRecords(query);
@@ -644,7 +640,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 				if (Number.isFinite(parsed)) since = filter.operator === "gt" ? parsed + 1 : parsed;
 			}
 		}
-		const limit = query.limit === undefined ? ACCESS_RING_CAPACITY : query.limit;
+		// The access ring is one type, so a read of each type's first records reads its first `perType`.
+		const limit = query.perType === undefined ? query.limit : query.perType;
 		const accessLevel = query.accessLevel === undefined ? AccessQuery.all : query.accessLevel;
 		const entries = await this.recentAccess({ limit, since, scope, accessLevel });
 		const { declarations } = this;
@@ -704,7 +701,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	async readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel?: AccessQueryLevel): Promise<z.output<S> | undefined> {
-		this.observeRead(curieOf({ label: type.label, id }), UNVERSIONED);
+		this.observeRead(curieOf({ label: type.label, id }));
 		const backing = this.storeFor(type.label);
 		if (backing) return await backing.readRecord(type, id, accessLevel);
 		assertRegisteredSchema(this.declarations?.(), type);
@@ -782,7 +779,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 * slice a sample.
 	 */
 	async getClusteredQuads(opts: TClusteredQuadsOpts): Promise<TClusteredQuads> {
-		this.observeRead(STORE_WIDE, UNVERSIONED);
+		this.observeRead(STORE_WIDE);
 		const allQuads: TQuad[] = [];
 		const clustersByType = new Map<string, TCluster>();
 		const mergeCluster = (c: TCluster) => {
@@ -828,7 +825,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	async distinctPropertyValues(label: string, property: string): Promise<TDistinctValues> {
-		this.observeRead(label, UNVERSIONED);
+		this.observeRead(label);
 		const backing = this.storeFor(label);
 		if (backing) return backing.distinctPropertyValues(label, property);
 		const quads = await this.query({ predicate: property, namedGraph: label });
@@ -836,7 +833,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	async recentAccess(opts: TRecentAccessOpts): Promise<TAccessEntry[]> {
-		this.observeRead(STORE_WIDE, UNVERSIONED);
+		this.observeRead(STORE_WIDE);
 		const level = opts.accessLevel === AccessQuery.all ? this.levels?.bound().ceiling : this.levels ? seenAt(opts.accessLevel, this.levels.bound().ceiling) : opts.accessLevel;
 		// The ring of recent reads doesn't hold a record's audience, so a read confined to an audience reads its public and opened entries alone.
 		const confined = this.levels?.bound().audience !== undefined;

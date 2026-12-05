@@ -17,37 +17,32 @@ import { reasoner } from "../root.js";
 import { goalProofs, heldDerivations, lintFindings } from "./goals.js";
 import type { TReasoner } from "../ports.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 const action = async () => OK;
 /** A composite domain whose key holds a slash, as a namespaced domain's does. */
 const SLASHED = "crate/label";
-const value = (selector: string) => ({ selectors: [selector], schema: z.object({ id: z.string() }), description: selector });
-const thing = (selector: string) => ({
-	selectors: [selector],
-	schema: z.unknown(),
-	description: selector,
-	topology: { persistedAs: selector, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
-});
+const value = (selector: string) => declareDomain({ selectors: [selector], schema: z.object({ id: z.string() }), description: selector });
+const thing = (selector: string) =>
+	declareDomain({
+		selectors: [selector],
+		schema: z.unknown(),
+		description: selector,
+		topology: { persistedAs: selector, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+	});
 
 /** A composite that steps don't return: its required field ranges over orders, and its optional note is its caller's. */
-const shipment = {
+const shipment = declareDomain({
 	selectors: ["shipment"],
 	schema: z.object({ order: z.string(), note: z.string().optional() }),
 	description: "shipment",
 	topology: { ranges: { order: "order" } },
-};
-const domains = mapDefinitionsToDomains([
-	value("cart"),
-	value("order"),
-	value("receipt"),
-	value("loop-a"),
-	value("loop-b"),
-	value("orphan"),
-	value("delivery"),
-	value(SLASHED),
-	shipment,
-	thing("ledger"),
-]);
+});
+const domains = mapDefinitionsToDomains(
+	[value("cart"), value("order"), value("receipt"), value("loop-a"), value("loop-b"), value("orphan"), value("delivery"), value(SLASHED), shipment, thing("ledger")],
+	resolveOrigin,
+);
 
 class Shop extends AStepper {
 	description = "Fills a cart, places an order from it, and prints its receipt.";

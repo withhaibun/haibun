@@ -1,5 +1,5 @@
 import { itemAt } from "./item-at.js";
-import { declareDomain } from "./declared-at.js";
+import { declareDomain, resolvedOrigin, type TResolveOrigin } from "./declared-at.js";
 import * as z from "zod";
 import {
 	AccessLevelSchema,
@@ -262,10 +262,10 @@ export const registerDomains = (world: TWorld, results: TDomainDefinition[][]) =
 				throw new Error(
 					`the domain ${domainKey} names its UI component ${String(component)}, which isn't a custom element's name. Name it in lower case, with a hyphen, as customElements.define takes it`,
 				);
-			world.domains[domainKey] = toRegisteredDomain(definition);
+			world.domains[domainKey] = toRegisteredDomain(definition, world.resolveOrigin);
 		}
 	}
-	deriveNamingDomains(world.domains);
+	deriveNamingDomains(world.domains, world.resolveOrigin);
 };
 
 /** The type a reference domain refers to: the stored type its `topology.ranges.id` names, where the domain itself
@@ -296,18 +296,22 @@ export function refDomainKey<K extends string>(domainKey: K): `${K}${typeof REF_
  * or domain; the Domain records list them. `persisted-type` is open to any type name, since the store holds what exists and
  * records of a type an earlier session declared stay readable; a bare word naming a declared type is that type.
  */
-export const deriveNamingDomains = (domains: Record<string, TRegisteredDomain>) => {
+export const deriveNamingDomains = (domains: Record<string, TRegisteredDomain>, resolve: TResolveOrigin) => {
 	for (const [key, domain] of Object.entries(domains)) {
 		if (!isPersisted(domain.topology)) continue;
 		const ref = refDomainKey(key);
 		// A reference checks its id by the type's id field, so a record not yet stored is named by an id the type would hold.
 		const id = unwrapToShape(domain.schema)?.[domain.topology.id];
 		if (id === undefined) throw new Error(`${key}'s schema doesn't state its id field ${domain.topology.id}`);
-		domains[ref] = toRegisteredDomain(individualRefDomain(ref, key, id as z.ZodType<string>, `A reference to a ${domain.topology.persistedAs} by its id`));
+		domains[ref] = toRegisteredDomain(
+			{ ...individualRefDomain(ref, key, id as z.ZodType<string>, `A reference to a ${domain.topology.persistedAs} by its id`), origin: domain.origin },
+			resolve,
+		);
 	}
 	const types = new Set(getPersistedDomains(domains).map((domain) => domain.topology.persistedAs));
 	domains[DOMAIN_PERSISTED_TYPE] = toRegisteredDomain(
 		declareDomain({ selectors: [DOMAIN_PERSISTED_TYPE], schema: NameSchema, names: (term) => types.has(term), description: "The type a record persists as" }),
+		resolve,
 	);
 	const registered = (key: string) => key !== DOMAIN_DOMAIN_KEY && domains[key] !== undefined;
 	domains[DOMAIN_DOMAIN_KEY] = toRegisteredDomain(
@@ -317,6 +321,7 @@ export const deriveNamingDomains = (domains: Record<string, TRegisteredDomain>) 
 			names: registered,
 			description: "A registered domain's key; the Domain records list them",
 		}),
+		resolve,
 	);
 	countRegistration(domains);
 	return domains;
@@ -329,6 +334,7 @@ export const namesMember = (domain: TRegisteredDomain | undefined, term: string)
 export const registerStepperNames = (world: TWorld, names: string[]) => {
 	world.domains[DOMAIN_STEPPER_NAME] = toRegisteredDomain(
 		createEnumDomainDefinition({ name: DOMAIN_STEPPER_NAME, values: [...new Set(names)], description: "A loaded stepper's name" }),
+		world.resolveOrigin,
 	);
 	countRegistration(world.domains);
 };
@@ -421,7 +427,8 @@ function withRecordProperties(topology: TDomainTopology | undefined): TDomainTop
 	};
 }
 
-export const toRegisteredDomain = (definition: TDomainDefinition): TRegisteredDomain => {
+/** Registers a definition: checks its description, its source properties and its type's keys, and resolves its origin through `resolve`. */
+export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TResolveOrigin): TRegisteredDomain => {
 	// A declaration registers only with a description, which states what its records' values are.
 	if (definition.description.trim() === "")
 		throw new Error(`the domain ${definition.selectors.map((selector) => `"${selector}"`).join(" | ")} has an empty description. State what its values are in its description.`);
@@ -447,16 +454,17 @@ export const toRegisteredDomain = (definition: TDomainDefinition): TRegisteredDo
 	}
 	return {
 		...definition,
+		origin: resolvedOrigin(definition.origin, resolve),
 		selectors: [...definition.selectors],
 		coerce: definition.coerce ?? ((proto) => definition.schema.parse(proto.value)),
 		topology: withRecordProperties(definition.topology),
 	};
 };
 
-export const mapDefinitionsToDomains = (definitions: TDomainDefinition[]) => {
+export const mapDefinitionsToDomains = (definitions: TDomainDefinition[], resolve: TResolveOrigin) => {
 	return definitions.reduce<Record<string, TRegisteredDomain>>((acc, definition) => {
 		const domainKey = asDomainKey(definition.selectors);
-		acc[domainKey] = toRegisteredDomain(definition);
+		acc[domainKey] = toRegisteredDomain(definition, resolve);
 		return acc;
 	}, {});
 };

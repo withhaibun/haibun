@@ -33,6 +33,8 @@ import {
 	type TDestination,
 } from "../domains/egress.js";
 import { siblingModule } from "../workers/domains/worker-task.js";
+import { EGRESS_BLOCK, REFUSAL_CAUSE } from "../domains/refusal.js";
+import { CausedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 
 /** Where code runs: in the zone, and inside the exit for `destination` where it states one. */
 type TZone = { destination?: TDestination };
@@ -44,8 +46,19 @@ const WHOLE_PROCESS: TZone = {};
 const GATED = Symbol.for("haibun.egress-gate");
 export const WHOLE_PROCESS_MARK = Symbol.for("haibun.egress-gate.whole-process");
 
-/** A connection the zone's code opened outside an exit, or inside an exit for another destination. */
-export class EgressRefused extends Error {}
+/** The destination of a connection that doesn't state a host and port, as one to a socket file doesn't. */
+const UNSTATED_DESTINATION = "a socket file";
+/** The field a refused connection's opener corrects: the destination of the exit it opens the connection inside. */
+const EXIT_DESTINATION = "destination";
+
+/** A connection the zone's code opened outside an exit, or inside an exit for another destination. Its cause states the destination,
+ *  which the exit doesn't list, and its message states the code that opened it, since that code is what changes. */
+export class EgressRefused extends CausedRefusal {
+	constructor(destination: string, detail: string) {
+		// U-DECISION: the remedy names the exit's destination, since the opener opens the connection inside egress(destination, act).
+		super({ cause: REFUSAL_CAUSE.egress, destination, block: EGRESS_BLOCK.unlisted }, { do: REMEDY.edit, field: EXIT_DESTINATION }, detail);
+	}
+}
 
 const zoneNow = (): TZone | undefined => {
 	const at = zone.getStore();
@@ -98,6 +111,7 @@ function refusalOf(to: TConnection | undefined, through: string): EgressRefused 
 	const refused = to === undefined ? "a connection that doesn't state a host and port" : `a connection to ${to.host}:${to.port}`;
 	const why = destination === undefined ? "it is outside an exit" : `the exit it is in admits ${destinationText(destination)} alone`;
 	return new EgressRefused(
+		to === undefined ? UNSTATED_DESTINATION : `${to.host}:${to.port}`,
 		`${refused} through ${through}, opened by ${opener()}, is refused: ${why}. Open it inside egress(destination, act) with the destination it leaves for, one of ${KINDS}.`,
 	);
 }

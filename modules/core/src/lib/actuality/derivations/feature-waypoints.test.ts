@@ -51,14 +51,14 @@ async function resolved(libraryLines: readonly string[], content: string) {
 
 /** The waypoints of the feature `content` states, beside the library's rules. */
 async function reached(content: string) {
-	const { world, feature, rules, resolve } = await resolved(LIBRARY_LINES, content);
-	return featureWaypoints(`${feature?.base}${feature?.path}`, feature?.featureSteps ?? [], rules, resolve, world.domains);
+	const { feature, rules, resolve } = await resolved(LIBRARY_LINES, content);
+	return featureWaypoints(`${feature?.base}${feature?.path}`, feature?.featureSteps ?? [], rules, resolve);
 }
 
 /** The heads of each cycle among the rules the library's lines and a feature's lines state. */
 async function cyclesOf(libraryLines: readonly string[], content = "") {
-	const { world, rules, resolve } = await resolved(libraryLines, content);
-	return waypointCycles(rules, resolve, world.domains).map((cycle) => cycle.map(({ head }) => head));
+	const { rules, resolve } = await resolved(libraryLines, content);
+	return waypointCycles(rules, resolve).map((cycle) => cycle.map(({ head }) => head));
 }
 
 describe("a feature's waypoints", () => {
@@ -115,8 +115,8 @@ describe("a cycle of waypoints", () => {
 	});
 
 	it("is refused, naming each waypoint and where it is stated, with a remedy that opens the first declaration whose line links", async () => {
-		const { world, rules, resolve } = await resolved(["waypoint The ring is closed with The link is made", "waypoint The link is made with The ring is closed"], "");
-		const cycles = waypointCycles(rules, resolve, world.domains);
+		const { rules, resolve } = await resolved(["waypoint The ring is closed with The link is made", "waypoint The link is made with The ring is closed"], "");
+		const cycles = waypointCycles(rules, resolve);
 		const { path } = itemAt(rules, 0).source;
 		const linkOf = ({ lineNumber }: TDeclaredLine) => ({
 			package: "@haibun/example",

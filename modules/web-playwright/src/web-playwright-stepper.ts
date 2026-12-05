@@ -123,6 +123,8 @@ const BROWSER_RELAY = "BROWSER_RELAY";
 export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 	/** It starts a child process: a browser it launches. */
 	processGrants = [PROCESS_GRANT.childProcess];
+	/** It loads pages, so a feature that runs its steps reads the browser bundles a page loads. */
+	kind = StepperKinds.BROWSER;
 	static PERSISTENT_DIRECTORY = "PERSISTENT_DIRECTORY";
 	description = "Navigate pages, click elements, fill forms, capture screenshots, and make REST API calls";
 	cyclesWhen = { startActuality: CycleWhen.FIRST - 1, startFeature: CycleWhen.FIRST - 1 };
@@ -197,6 +199,9 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			...(timeout === undefined ? {} : { defaultTimeout: Number(timeout) }),
 			...(persistentDirectory === undefined ? {} : { persistentDirectory }),
 		};
+		// U-DECISION: a feature's page closes with its context as the feature ends, and a page changes actuality through steps its dispatch
+		// records, so the effects stay in the store, except where a profile directory or an attached browser keeps the page's state.
+		this.effectsStayInStore = persistentDirectory === undefined;
 		this.#ports = browserPorts(
 			world,
 			() => this.#browserOptions,
@@ -280,6 +285,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		const connected = connecting(options, cdp, { CAPTURE_VIDEO: this.captureVideo, TWIN: this.twin, PERSISTENT_DIRECTORY: options.persistentDirectory !== undefined });
 		if ("refusal" in connected) return actionNotOK(connected.refusal);
 		this.#options = connected.options;
+		this.effectsStayInStore = false;
 		return OK;
 	}
 

@@ -72,7 +72,11 @@ export const MAX_REACHED_EDGES = MAX_PAGE_ROWS;
 const ReachingRecordsSchema = z.object({ records: z.array(NamedRecordSchema).min(1), via: ViaSchema.optional() });
 export type TReachingRecords = z.infer<typeof ReachingRecordsSchema>;
 
-export const GraphQuerySchema = z
+/** The bound of a page: from 1 to `MAX_PAGE_ROWS` records, so one rule bounds every read. */
+export const PageBoundSchema = z.number().int().min(1).max(MAX_PAGE_ROWS);
+
+/** The parts of a graph query apart from its bound, which a reader that pages a read states as it reads each page. */
+export const GraphQueryFieldsSchema = z
 	.object({
 		label: z.string().optional(),
 		/** The conditions each record of the page satisfies. A read without conditions reads every record of its type. */
@@ -87,9 +91,6 @@ export const GraphQuerySchema = z
 		sortBy: z.string().min(1).optional(),
 		/** The direction of the sort. A page that doesn't state it sorts descending, the latest first. */
 		sortOrder: SortOrderSchema.optional(),
-		/** The records of a page. A store's `pageLimit` rejects a limit outside 1 to `MAX_PAGE_ROWS`, so one rule bounds every read.
-		 *  A read that doesn't state a limit reads a page of `PAGE_ROWS`. */
-		limit: z.number().int().optional(),
 		/** The position of the page's first record. A read that doesn't state an offset reads from the first record. */
 		offset: z.number().int().nonnegative().optional(),
 		/** The id after which a page of one type starts, in the order of its records' ids, ascending. A reader that reads a type in
@@ -97,8 +98,6 @@ export const GraphQuerySchema = z
 		 *  another past the reader and isn't read twice, and states the empty id for the first page. A read that states it sorts
 		 *  ascending, and doesn't state a sort field, an offset, perType, named records, a term or a reference. */
 		after: z.string().optional(),
-		/** The first records of each type, in place of `limit` and `offset`. `pageLimit` bounds it as it bounds `limit`. */
-		perType: z.number().int().optional(),
 		/** The ceiling of the count, from 1 to `COUNT_CEILING`. A count stops at `COUNT_CEILING` where the query doesn't state one. */
 		countTo: z.number().int().optional(),
 		// The schema doesn't state a level where the query doesn't: each read determines what an unstated level reads. A graph
@@ -130,15 +129,28 @@ export const GraphQuerySchema = z
 		present: uiOnly(ReadPresentationSchema.optional()),
 	})
 	.strict();
-export type TGraphQuery = z.infer<typeof GraphQuerySchema>;
+
+/** A graph query states its bound, one of two: `limit`, the records of a page, or `perType`, the first records of each type in place
+ *  of `limit` and `offset`. A read that doesn't state one is refused, so no read is unbounded. */
+export const GraphQuerySchema = z.union([GraphQueryFieldsSchema.extend({ limit: PageBoundSchema }).strict(), GraphQueryFieldsSchema.extend({ perType: PageBoundSchema }).strict()]);
+/** The bound a query states, one of the two, so a reader that reads one narrows the other away. */
+export type TPageBound = { limit: number; perType?: never } | { perType: number; limit?: never };
+export type TGraphQueryFields = z.infer<typeof GraphQueryFieldsSchema>;
+export type TGraphQuery = TGraphQueryFields & TPageBound;
 
 /** A read as a caller states it: the records a class expression in Manchester syntax states, within the type `label` names where
  *  it names one, and the rest of a graph query's page. The instance compiles the expression to the filters a store's index runs,
  *  and the reasoner reads the part that needs entailment, so a caller doesn't write a filter. */
-export const RecordQuerySchema = /* @__PURE__ */ GraphQuerySchema.omit({ filters: true, after: true })
-	.extend({ expression: z.string().min(1).optional().describe("The class expression the records are members of, in Manchester syntax.") })
-	.strict();
-export type TRecordQuery = z.infer<typeof RecordQuerySchema>;
+const RecordFieldsSchema = /* @__PURE__ */ GraphQueryFieldsSchema.omit({ filters: true, after: true }).extend({
+	expression: z.string().min(1).optional().describe("The class expression the records are members of, in Manchester syntax."),
+});
+export const RecordQuerySchema = /* @__PURE__ */ z.union([
+	RecordFieldsSchema.extend({ limit: PageBoundSchema }).strict(),
+	RecordFieldsSchema.extend({ perType: PageBoundSchema }).strict(),
+]);
+/** The parts of a record query apart from its bound. */
+export type TRecordQueryFields = z.infer<typeof RecordFieldsSchema>;
+export type TRecordQuery = TRecordQueryFields & TPageBound;
 
 /** Where each part of a read's expression ran: the store's index, and the reasoner, each in Manchester syntax. A part that
  *  doesn't run there isn't stated. */
@@ -148,27 +160,28 @@ export type TRan = z.infer<typeof RanSchema>;
 /** A type a typed read names: its label, and the schema its domain registers, whose output the read returns. */
 export type TRecordType<S extends z.ZodType> = { label: string; schema: S };
 /** A graph query as a caller states it, before the schema parses it. */
-export type TGraphQueryInput = z.input<typeof GraphQuerySchema>;
+export type TGraphQueryFieldsInput = z.input<typeof GraphQueryFieldsSchema>;
+export type TGraphQueryInput = TGraphQueryFieldsInput & TPageBound;
 
-/** The records of a page whose read doesn't state a limit. */
+/** The records of a page a reader states where it reads one page of a type for a person, such as a view's first page. */
 export const PAGE_ROWS = 50;
 /** The direction a page sorts in where its read doesn't state one. */
 const UNSTATED_SORT_ORDER: TSortOrder = DEFAULT_SORT_ORDER;
 
 /** A graph query with each part a store reads stated. */
-export type TStatedQuery = TGraphQuery & Required<Pick<TGraphQuery, "filters" | "words" | "sortOrder" | "limit" | "offset" | "explain" | "skipCount">>;
+type TStatedFields = Required<Pick<TGraphQueryFields, "filters" | "words" | "sortOrder" | "offset" | "explain" | "skipCount">>;
+export type TStatedQuery = TGraphQuery & TStatedFields;
 
 /** A graph query with each part it doesn't state read by its rule: without a filter it reads every record, a term reads the
- *  records that hold every word, a page sorts descending, a page holds `PAGE_ROWS` records from the first, and a read
- *  counts its records and doesn't state its plan. Every store reads a query through this one function. */
-export function statedQuery(query: TGraphQuery): TStatedQuery {
-	const { filters, words, sortOrder, limit, offset } = query;
+ *  records that hold every word, a page sorts descending from the first record, and a read counts its records and doesn't
+ *  state its plan. A query states its own bound. Every store reads a query through this one function. */
+export function statedQuery<Q extends TGraphQueryFields>(query: Q): Q & TStatedFields {
+	const { filters, words, sortOrder, offset } = query;
 	return {
 		...query,
 		filters: filters === undefined ? [] : filters,
 		words: words === undefined ? TERM_WORDS.every : words,
 		sortOrder: sortOrder === undefined ? UNSTATED_SORT_ORDER : sortOrder,
-		limit: limit === undefined ? PAGE_ROWS : limit,
 		offset: offset === undefined ? 0 : offset,
 		explain: query.explain === true,
 		skipCount: query.skipCount === true,
@@ -483,25 +496,40 @@ export function compareByOrder<T>(keys: readonly TOrderKey[], keyValue: (key: st
 	};
 }
 
+/** The sort a list's order states, as a graph query states it. */
+export const listOrder = (order: TListQuery["order"]): Pick<TGraphQuery, "sortBy" | "sortOrder"> =>
+	order === undefined ? {} : { sortBy: order.field, sortOrder: order.descending ? SortOrderSchema.enum.desc : SortOrderSchema.enum.asc };
+
+/** Which bound a query states where a list query applies to it: `stated`, the reader's own page, within which a list's offset and limit
+ *  read and which a list's filters don't narrow at the store, or `unstated`, the page a step reads where no list states a limit,
+ *  which a list's limit replaces. */
+export const QUERY_BOUND = { stated: "stated", unstated: "unstated" } as const;
+type TQueryBound = (typeof QUERY_BOUND)[keyof typeof QUERY_BOUND];
+
 /**
  * A graph query that reads the rows its list query's filters keep, in the order, from the offset and to the limit it states, so
- * the store counts every row the query matches. Undefined where the query states the part the list query would replace, where
- * it pages its rows before the filters would narrow them, where a named, term or reference read orders its rows by its own
- * keys, or where the limit is below a page's least.
+ * the store counts every row the query matches. A stated bound holds the list's offset and limit within its page, as the list
+ * would read them from that page. Undefined where the query states the part the list query would replace, where it pages its
+ * rows before the filters would narrow them, where a named, term or reference read orders its rows by its own keys, or where
+ * the limit is below a page's least.
  */
-export function queriedList(query: TRecordQuery, { filters, order, skip, limit }: TListQuery): { query: TRecordQuery } | undefined {
+export function queriedList(query: TRecordQuery, { filters, order, skip, limit }: TListQuery, bound: TQueryBound): { query: TRecordQuery } | undefined {
 	const ordersOwn = query.named !== undefined || query.textQuery !== undefined || query.references !== undefined || query.referencedBy !== undefined;
 	if (order !== undefined && (ordersOwn || query.sortBy !== undefined || query.sortOrder !== undefined)) return undefined;
-	const pagesOwn = query.limit !== undefined || query.offset !== undefined || query.perType !== undefined;
-	if ((filters !== undefined || skip !== undefined || limit !== undefined) && pagesOwn) return undefined;
-	if (limit !== undefined && limit < 1) return undefined;
+	if (query.perType !== undefined) return filters === undefined && skip === undefined && limit === undefined ? { query: { ...query, ...listOrder(order) } } : undefined;
+	if ((filters !== undefined || skip !== undefined || limit !== undefined) && query.offset !== undefined) return undefined;
+	// A filter over a stated page narrows that page, which a store's filter over every row doesn't read.
+	if (filters !== undefined && bound === QUERY_BOUND.stated) return undefined;
+	// A stated page holds the rows from the list's offset to its own end; an unstated page gives way to the list's limit.
+	const room = bound === QUERY_BOUND.stated ? query.limit - (skip === undefined ? 0 : skip) : undefined;
+	const paged = room === undefined ? (limit === undefined ? query.limit : limit) : Math.min(limit === undefined ? room : limit, room);
+	if (paged < 1) return undefined;
 	// A list's filter narrows the read's expression, each a conjunct of it; a comparison of text doesn't compile, so the list applies it.
 	const conjuncts = (filters === undefined ? [] : filters).map(conditionExpression);
 	if (conjuncts.some((conjunct) => conjunct === undefined)) return undefined;
 	const written = [...(query.expression === undefined ? [] : [query.expression]), ...conjuncts.flatMap((conjunct) => (conjunct === undefined ? [] : [manchesterOf(conjunct)]))];
 	const narrowed = filters === undefined ? {} : { expression: written.map((text) => `(${text})`).join(` ${KEYWORD.and} `) };
-	const sorted = order === undefined ? {} : { sortBy: order.field, sortOrder: order.descending ? SortOrderSchema.enum.desc : SortOrderSchema.enum.asc };
-	return { query: { ...query, ...narrowed, ...sorted, ...(skip === undefined ? {} : { offset: skip }), ...(limit === undefined ? {} : { limit }) } };
+	return { query: { ...query, ...narrowed, ...listOrder(order), ...(skip === undefined ? {} : { offset: skip }), limit: paged } };
 }
 
 /** The level a read states, where it states one. */

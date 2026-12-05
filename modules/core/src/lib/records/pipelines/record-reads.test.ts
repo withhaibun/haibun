@@ -47,7 +47,7 @@ describe("a read of a unit", () => {
 	});
 
 	it("is refused for a read that doesn't name its records", async () => {
-		await expect(store().readRecords(GraphQuerySchema.parse({ label: NOTE, owned: true }))).rejects.toThrow("name the records in named");
+		await expect(store().readRecords(GraphQuerySchema.parse({ label: NOTE, owned: true, limit: 1 }))).rejects.toThrow("name the records in named");
 	});
 });
 

@@ -20,6 +20,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { ORDER_DIRECTION } from "../derivations/index-query.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const make = () => new ShuGraphQuery();
 
@@ -62,7 +63,7 @@ describe("shu-graph-query → viewQuery", () => {
 	});
 
 	it("keeps layout controls in its column's settings, which stay shown when a query is refused", async () => {
-		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")]));
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin));
 		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
 		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue({ vertices: [], total: 0, saturated: false });
 		viewQuery.set({ label: "Memo" }, HASH_WRITE.replacement);
@@ -97,7 +98,7 @@ describe("shu-graph-query → viewQuery", () => {
 		/** The folder each record is filed in, whose values the sub-searches offer, and a subject a written expression names. */
 		const FILED = { folder: LinkRelations.CONTEXT.rel, subject: LinkRelations.NAME.rel };
 		const SELECT_VALUES = { method: "GraphSourceStepper-getSelectValues", stepperName: "GraphSourceStepper", stepName: "getSelectValues", pattern: "getSelectValues" };
-		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email", { properties: FILED }), persistedTypeDefinition("Memo")]));
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email", { properties: FILED }), persistedTypeDefinition("Memo")], resolveOrigin));
 		/** How many times the index read the values its sub-searches offer. */
 		let valueReads = 0;
 		const byTestId = <T extends Element>(el: ShuGraphQuery, id: string) => el.shadowRoot?.querySelector<T>(`[data-testid="${id}"]`) ?? undefined;

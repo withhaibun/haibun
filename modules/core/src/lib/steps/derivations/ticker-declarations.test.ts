@@ -4,12 +4,14 @@ import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { Access, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
 import { RETAINED_TYPES, URAKATA_LABEL, urakataTaskDomainDefinition } from "../../domains/urakata.js";
 import { requireTargetTypes, tickerRefusals, type TDeclaredTicker } from "./ticker-declarations.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 /** Domains that declare the Urakata type, which records actuality itself. */
-const DOMAINS = mapDefinitionsToDomains([urakataTaskDomainDefinition]);
+const DOMAINS = mapDefinitionsToDomains([urakataTaskDomainDefinition], resolveOrigin);
 /** A type that declares the days its completed records are kept. */
 const COMPLETED = "schema:CompletedActionStatus";
-const retainedDefinition = {
+const retainedDefinition = declareDomain({
 	selectors: ["delivery"],
 	schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), endedAtTime: z.string().optional(), actionStatus: z.enum([COMPLETED]) }),
 	description: "A delivery that a store keeps by its status",
@@ -25,7 +27,7 @@ const retainedDefinition = {
 		},
 		retention: { [COMPLETED]: 14 },
 	},
-};
+});
 const ticker = (id: string, starts: boolean, stepper = "AStepper"): TDeclaredTicker => ({ stepper, id, targetCollection: [URAKATA_LABEL], starts });
 
 describe("the tickers steppers declare", () => {
@@ -37,7 +39,10 @@ describe("the tickers steppers declare", () => {
 	});
 
 	it("name the retained types: each instrumentation type and each type that declares its retention", () => {
-		expect(requireTargetTypes(RETAINED_TYPES, mapDefinitionsToDomains([urakataTaskDomainDefinition, retainedDefinition]), "retention")).toEqual([URAKATA_LABEL, "Delivery"]);
+		expect(requireTargetTypes(RETAINED_TYPES, mapDefinitionsToDomains([urakataTaskDomainDefinition, retainedDefinition], resolveOrigin), "retention")).toEqual([
+			URAKATA_LABEL,
+			"Delivery",
+		]);
 		expect(() => requireTargetTypes(RETAINED_TYPES, {}, "retention")).toThrow("the ticker retention works over the retained types, and a loaded stepper doesn't declare one");
 	});
 

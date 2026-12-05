@@ -1,6 +1,6 @@
 import type { TExpandedFeature, TExpandedLine, TFeatures, TFeature } from "../domains/actuality.js";
 import type { TWorld } from "../domains/world.js";
-import { TStepValue, SCENARIO_START, HEADINGS, Origin, isPendingScenario } from "../../domains/protocol.js";
+import { type TSeqPath, SCENARIO_START, HEADINGS, Origin, isPendingScenario } from "../../domains/protocol.js";
 import {
 	AStepper,
 	READING,
@@ -8,6 +8,7 @@ import {
 	TResolvedFeature,
 	TStepperStep,
 	TFeatureStep,
+	TParsedStep,
 	UNTIL_DURATION,
 	declaredDomains,
 	untilWithoutDuration,
@@ -19,7 +20,7 @@ import { itemAt } from "../../domains/item-at.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
 import { heldPerEntries, heldPerSteps } from "../../steps/derivations/held-per-entries.js";
 import { declaredSteps } from "../../steps/derivations/predicate-registry.js";
-import { quotedValuesOf } from "../../steps/derivations/statement-ast.js";
+import { quotedValuesOf, statementsOf } from "../../steps/derivations/statement-ast.js";
 import type { TWaypointCallStatement } from "../../steps/domains/statement-value.js";
 import { expandLine } from "../../domains/features.js";
 
@@ -139,7 +140,7 @@ export class Resolver {
 		}
 	}
 
-	public async findFeatureSteps(feature: TExpandedFeature): Promise<TFeatureStep[]> {
+	public async findFeatureSteps(feature: TExpandedFeature): Promise<TParsedStep[]> {
 		const { steps, errors } = await this.findFeatureStepsTolerant(feature);
 		const [firstError] = errors;
 		if (firstError) {
@@ -149,12 +150,12 @@ export class Resolver {
 		return steps.filter((s) => s.action.stepperName !== "Directive");
 	}
 
-	public findFeatureStepsTolerant(feature: TExpandedFeature): Promise<{ steps: TFeatureStep[]; errors: { featureLine: TExpandedLine; error: Error }[] }> {
+	public findFeatureStepsTolerant(feature: TExpandedFeature): Promise<{ steps: TParsedStep[]; errors: { featureLine: TExpandedLine; error: Error }[] }> {
 		return Promise.resolve(this.findFeatureStepsTolerantSync(feature));
 	}
 
-	public findFeatureStepsTolerantSync(feature: TExpandedFeature): { steps: TFeatureStep[]; errors: { featureLine: TExpandedLine; error: Error }[] } {
-		const steps: TFeatureStep[] = [];
+	public findFeatureStepsTolerantSync(feature: TExpandedFeature): { steps: TParsedStep[]; errors: { featureLine: TExpandedLine; error: Error }[] } {
+		const steps: TParsedStep[] = [];
 		const errors: { featureLine: TExpandedLine; error: Error }[] = [];
 		const allLines = feature.expanded.map((fl) => fl.line);
 		let seq = 0;
@@ -188,6 +189,7 @@ export class Resolver {
 							action: async () => ({ ok: true }),
 						},
 					},
+					statements: new Map(),
 				});
 				continue;
 			}
@@ -203,28 +205,13 @@ export class Resolver {
 			seq++;
 
 			try {
-				const stepAction = this.findSingleStepAction(actionable);
-
-				if (stepAction.actionName === SCENARIO_START) {
+				const action = this.findSingleStepAction(actionable);
+				if (action.actionName === SCENARIO_START) {
 					seq = 0;
 					pending = isPendingScenario(actionable);
 				}
-
-				if (stepAction.stepValuesMap) {
-					const statements = Object.values(stepAction.stepValuesMap).filter((v: TStepValue & { label?: string }) => v.domain === DOMAIN_STATEMENT && v.term);
-					for (const ph of statements) {
-						const rawVal = ph.term as string;
-						try {
-							this.callResolveFeatureLine(rawVal, feature.path);
-							this.findSingleStepAction(rawVal);
-						} catch (e) {
-							throw Error(`statement '${rawVal}' doesn't resolve: ${errorDetail(e)}`);
-						}
-					}
-				}
-
-				const featureStep = this.getFeatureStep(featureLine, seq, stepAction);
-				steps.push(featureStep);
+				const source = { path: featureLine.feature.base + featureLine.feature.path, lineNumber: featureLine.lineNumber };
+				steps.push(this.withStatements({ source, in: featureLine.line, seqPath: [seq], action }));
 			} catch (e) {
 				errors.push({ featureLine, error: asError(e) });
 			}
@@ -334,10 +321,46 @@ export class Resolver {
 		return itemAt(stepActions, 0);
 	}
 
-	/** The step of a feature's line, recorded at that line, whether its step is its own or a waypoint's rule it applies. */
-	getFeatureStep(featureLine: TExpandedLine, seq: number, action: TStepAction): TFeatureStep {
-		return { source: { path: featureLine.feature.base + featureLine.feature.path, lineNumber: featureLine.lineNumber }, in: featureLine.line, seqPath: [seq], action };
+	/** The step a line parses to at `seqPath`, with each statement it holds parsed to its steps. Throws where the line, or a statement
+	 *  it holds at any depth, doesn't resolve to one step, or where a domain refuses a term the line writes. */
+	parsedStep(line: string, source: TFeatureStep["source"], seqPath: TSeqPath): TParsedStep {
+		return this.withStatements({ source, in: line, seqPath, action: this.findSingleStepAction(line) });
 	}
+
+	/** A step with each statement a value of its line holds parsed to its steps, by its placeholder: a statement's one line, or each line
+	 *  of a list of statements. Throws where a statement doesn't resolve to one step, naming the statement. */
+	private withStatements(step: TFeatureStep): TParsedStep {
+		const { stepValuesMap } = step.action;
+		const lists = this.statementLists(this.steppers);
+		const statements = new Map(
+			Object.entries(stepValuesMap === undefined ? {} : stepValuesMap).flatMap(([name, value]) => {
+				const lines = statementsOf(value, lists.has(value.domain));
+				return lines === undefined ? [] : [[name, lines.map((line, at) => this.statementStep(line, step, at))] as const];
+			}),
+		);
+		return { ...step, statements };
+	}
+
+	// U-DECISION: a statement a line holds resolves to one step as it loads, and its terms are held to their domains where it runs, as
+	// a line resolves then. A domain's refusal reads the world as it stands, and a statement runs after the lines before it, which can
+	// declare the class or the domain its term names, as `set of Ticket …` declares the class a later statement names.
+	/** The step a statement `step` holds parses to, at the statement's place below the step. Each resolveFeatureLine hook reads the
+	 *  statement first, so a nested `Backgrounds:` line's names are checked as it loads. */
+	private statementStep(line: string, { source, seqPath }: TFeatureStep, at: number): TParsedStep {
+		try {
+			this.callResolveFeatureLine(line, source === undefined ? WITHOUT_SOURCE : source.path);
+			return this.withStatements({ source, in: line, seqPath: [...seqPath, at], action: statingDuration(line, this.parsedStepAction(line)) });
+		} catch (e) {
+			throw Error(`statement '${line}' doesn't resolve: ${errorDetail(e)}`);
+		}
+	}
+
+	/** The domains the steppers declare whose value is a list of statements, by name, derived again only where the steppers change. */
+	private readonly statementLists = heldPerEntries(
+		(steppers: readonly AStepper[]) => steppers,
+		(steppers: readonly AStepper[]): ReadonlySet<string> =>
+			new Set(steppers.flatMap((stepper) => declaredDomains(stepper).flatMap(({ selectors, statements }) => (statements === true ? selectors : [])))),
+	);
 
 	/** Each step that `offers` allows and the stepper that declares it, indexed by the first character of the lines it matches, and
 	 *  each step that declares resolveFeatureLine with its stepper, in the steppers' order. Both are derived again only where a
@@ -400,8 +423,8 @@ function patternApplies(pattern: string, line: string, actionName: string, stepp
 /** The step a line that doesn't resolve becomes, whose action returns the resolution's error. */
 export const UNRESOLVED_STEP = { stepperName: "Resolver", actionName: "error" } as const;
 
-export function findFeatureStepsFromStatement(statement: string, steppers: AStepper[], world: TWorld, base: string | undefined, seqStart: number[]): TFeatureStep[] {
-	const featureSteps: TFeatureStep[] = [];
+export function findFeatureStepsFromStatement(statement: string, steppers: AStepper[], world: TWorld, base: string | undefined, seqStart: number[]): TParsedStep[] {
+	const featureSteps: TParsedStep[] = [];
 	if (!world.runtime.backgrounds) {
 		throw new Error("runtime.backgrounds is undefined, so an inline Backgrounds: line can't expand. Set world.runtime.backgrounds before resolving a statement.");
 	}
@@ -423,10 +446,10 @@ export function findFeatureStepsFromStatement(statement: string, steppers: AStep
 	return featureSteps;
 }
 
-/** The feature step a line resolves to at `seqPath`, or, where it doesn't resolve to one step, a Resolver error step. */
-export function featureStepOfLine(resolver: Resolver, line: string, source: TFeatureStep["source"], seqPath: number[]): TFeatureStep {
+/** The step a line parses to at `seqPath`, or, where it or a statement it holds doesn't resolve to one step, a Resolver error step. */
+export function featureStepOfLine(resolver: Resolver, line: string, source: TFeatureStep["source"], seqPath: number[]): TParsedStep {
 	try {
-		return { source, in: line, seqPath, action: resolver.findSingleStepAction(line) };
+		return resolver.parsedStep(line, source, seqPath);
 	} catch (e) {
 		return unresolvedStep(line, source, seqPath, errorDetail(e));
 	}
@@ -434,8 +457,9 @@ export function featureStepOfLine(resolver: Resolver, line: string, source: TFea
 
 /** The Resolver error step of a line that doesn't resolve to one step. The registry doesn't hold that step, and its action returns
  *  the resolution's error. */
-function unresolvedStep(line: string, source: TFeatureStep["source"], seqPath: number[], why: string): TFeatureStep {
-	return { source, in: line, seqPath, action: { ...UNRESOLVED_STEP, step: { description: why, action: async () => actionNotOK(`"${line}" doesn't resolve to a step: ${why}`) } } };
+function unresolvedStep(line: string, source: TFeatureStep["source"], seqPath: number[], why: string): TParsedStep {
+	const step = { description: why, action: async () => actionNotOK(`"${line}" doesn't resolve to a step: ${why}`) };
+	return { source, in: line, seqPath, action: { ...UNRESOLVED_STEP, step }, statements: new Map() };
 }
 
 // U-DECISION: a call names its waypoint by the head the waypoint states, as an offer and the affordances state it, so a statement reaches

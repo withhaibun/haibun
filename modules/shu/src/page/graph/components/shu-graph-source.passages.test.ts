@@ -17,6 +17,12 @@ import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { RPC_METHOD, SHU_TAG } from "../../../domains/elements.js";
 import { graphSourceLineTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import "./shu-graph-source.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
+import type { TRefusal } from "@haibun/logic/domains/readings.js";
+
+/** The action the refused reading names. */
+const TASK_READ = "Task:read";
 
 /** The step whose proof the pane reads. */
 const PROVED_STEP = "1795000000000-1.0.2";
@@ -41,13 +47,13 @@ const DERIVATION = {
 	],
 };
 
-/** Why the assumption's claim doesn't hold, as `not that` returns it. */
-const REFUSAL = "t1 isn't a member of Task";
+/** Why the assumption's claim doesn't hold, as `not that` returns it: the caller doesn't hold the read of the Task it names. */
+const REFUSED: TRefusal = { cause: REFUSAL_CAUSE.lacksAction, action: TASK_READ, remedy: requestRemedy(TASK_READ), seqPath: "0.1" };
 
 describe("shu-graph-source passages", () => {
 	let handle: TShuTestHandle;
 	const concerns = catalogOf({ ...QUOTED_TASK_SPEC, rels: { Task: { [EVIDENCE_EDGE.rel]: EVIDENCE_EDGE.rel } }, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
-	const evaluated = { verdict: VERDICT.refuted, reason: REFUSAL };
+	const evaluated = { verdict: VERDICT.refuted, refused: REFUSED };
 	beforeEach(() => {
 		endPage();
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, evaluated, concerns }) });

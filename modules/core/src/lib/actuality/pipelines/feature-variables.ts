@@ -33,10 +33,10 @@ import { EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted } from "../../domains
 import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
-import { quadObservation, SHARED_GRAPH, type TGraphQuery } from "../../steps/domains/quad-types.js";
+import { listOrder, PAGE_ROWS, quadObservation, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { recordOfCurie, referenceTo } from "../../records/domains/unit.js";
 import { actingPrincipal } from "../../pipelines/principal.js";
-import { listed, listQueries, queriedFields, type TListItem, type TListStage } from "../../domains/lists.js";
+import { listed, listQueries, queriedFields, type TListItem, type TListQuery, type TListStage } from "../../domains/lists.js";
 import type { TFeatureEffects } from "../domains/feature-trace.js";
 
 export { SHARED_GRAPH };
@@ -519,18 +519,28 @@ export class FeatureVariables {
 			members !== undefined
 				? await members.read(this.world, endedBy, taken === undefined ? {} : taken.query)
 				: persisted !== undefined
-					? await this.recordItems(persisted.persistedAs, taken === undefined ? undefined : taken.query)
+					? await this.recordItems(persisted.persistedAs, taken === undefined ? {} : taken.query)
 					: await this.valueItems(domainName);
 		const list = listed({ items, total: items.length, saturated: false }, stages.slice(taken === undefined ? 0 : taken.stated));
 		if ("refused" in list) throw new Error(`the members of ${domainName}: ${list.refused}`);
 		return list.items;
 	}
 
-	/** The store's records of the type a domain persists, each as an item of its fields. The query's filters and order reach the
-	 *  store; where the read's page leaves records out, the quantifier holds the page it read. */
-	private async recordItems(persistedAs: string, query?: TGraphQuery): Promise<TListItem[]> {
-		const page = await this.world.shared.getStore().readRecords({ label: persistedAs, ...(query === undefined ? {} : query), skipCount: true });
-		return page.vertices;
+	/** The store's records of the type a domain persists, each as an item of its fields. The query's filters, order, offset and limit
+	 *  reach the store, and a page of `PAGE_ROWS` where it states no limit; where the read's page leaves records out, the quantifier
+	 *  holds the page it read. */
+	private async recordItems(persistedAs: string, query: TListQuery): Promise<TListItem[]> {
+		const { filters, order, skip, limit } = query;
+		// U-DECISION: a quantifier's read states PAGE_ROWS where its list states no limit, the page the store read where a query stated none.
+		const read = {
+			label: persistedAs,
+			...(filters === undefined ? {} : { filters }),
+			...listOrder(order),
+			...(skip === undefined ? {} : { offset: skip }),
+			limit: limit === undefined ? PAGE_ROWS : limit,
+			skipCount: true,
+		};
+		return (await this.world.shared.getStore().readRecords(read)).vertices;
 	}
 
 	/** A domain's values, each as an item of its id. */

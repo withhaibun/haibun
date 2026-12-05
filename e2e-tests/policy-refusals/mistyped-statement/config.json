@@ -1,0 +1,6 @@
+{
+	"$schema": "../../../node_modules/@haibun/core/haibun-core-specl.schema.json",
+	"extends": "@haibun/cli/config.base.json",
+	"description": "A run whose feature nests a statement that doesn't resolve to a step: it refuses to start its features.",
+	"steppers": []
+}

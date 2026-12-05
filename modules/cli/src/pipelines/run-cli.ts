@@ -175,6 +175,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const collected = [...new Set(featuresBackgrounds.features.map(({ path: at }) => at))];
 		const planned = evidence === undefined ? undefined : planOf(evidence, collected).map(({ path: at }) => at);
 		if (planned !== undefined) world.runtime.featuresToRun = planned;
+		if (evidence !== undefined) world.runtime.featureTraces = evidence.traces;
 		const left = planned === undefined ? [] : collected.filter((at) => !planned.includes(at));
 
 		if (parsed.dryRun) return dryRun(featuresBackgrounds, policyConfig, featureFilter);
@@ -370,6 +371,7 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 		prompter: new Prompter(ports.prompter),
 		...protoOptions,
 		clock: ports.clock,
+		resolveOrigin: ports.resolveOrigin,
 		bases,
 	};
 	world.eventLogger = new EventLogger(secretsOf(world), ports.events, protoOptions.options[NDJSON] === true);
@@ -429,7 +431,10 @@ const FILTER_WORD = "[filter[,filter]]";
 /** What each word of a run names. */
 const RUN_WORDS_HELP: readonly THelpEntry[] = [
 	{ name: CONFIG_WORD, does: "a config, which runs from its directory with the bases, filter and clears it states" },
-	{ name: SUITE_WORD, does: 'a JSON file whose "configs" lists configs, which run in that order with the filter and options, until one fails' },
+	{
+		name: SUITE_WORD,
+		does: 'a JSON file whose "configs" lists configs, which run with the filter and options, the configs of one directory in that order until one of them fails',
+	},
 	{ name: "base[,base]", does: "each a directory that holds features or backgrounds, or a package's export, such as @haibun/shu/waypoints" },
 	{ name: FILTER_WORD, does: "regular expressions of feature paths; ^(?!.*name) leaves out each feature whose path holds name" },
 ];

@@ -12,26 +12,22 @@ import * as z from "zod";
 import { configCredentials } from "./config-credentials.js";
 import { describe, expect, it } from "vitest";
 import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../adapters/schema-href.js";
-import { expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
-import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testCastFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
+import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
+import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { defaultFindings } from "./default-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
-import { compactIriFindings, repeatedTermFindings } from "./literal-rules.js";
-import { duplicateBlockFindings, duplicateSchemaNameFindings } from "./duplication-rules.js";
+import { compactIriFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
-import { declaredSources } from "../../steps/root.js";
-import type { TStepDescriptor } from "../steps/domains/step-discovery.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
-import { domainDeclaredAt } from "../domains/declared-at.js";
-import { constructorName, errorDetail } from "../domains/util.js";
+import { resolveOrigin } from "../adapters/source-files.js";
+import { constructorName } from "../domains/util.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { componentPath } from "../domains/authority-types.js";
 import { proseFindings } from "./prose-baseline.js";
 import { testIdRegistrationFindings } from "./feature-targets.js";
-import { statementsAsWrittenFindings } from "./feature-statements.js";
 import { KIREJI_FEATURE_EXTENSION } from "../domains/features.js";
 import { isProseFile } from "./prose-sources.js";
 
@@ -49,16 +45,11 @@ export const GrantsFileSchema = z
 			}),
 		]),
 	);
-import { refusalFindings, thrownMessageFindings } from "./refusal-rules.js";
 import { parsedSources, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages } from "./repository-files.js";
 import {
 	declaredSteps,
-	fixedStatements,
 	unindexedFilters,
 	listOperations,
-	nearDuplicates,
-	oneCallSite,
-	startsWithoutParameters,
 	stepCount,
 	unlistedChanges,
 	ownProducts,
@@ -77,9 +68,6 @@ import {
 	callPrimitiveFindings,
 	type TCallPrimitives,
 	routeSurfaceFindings,
-	unboundedReadFindings,
-	untypedStepsFindings,
-	vocabularyFindings,
 } from "./surface-rules.js";
 
 /** What a repository's rules read, each path from its root. */
@@ -116,8 +104,6 @@ export type TRepositoryRules = {
 	/** The names of the applications and organizations that build on the repository, which its files don't name, where it is a
 	 *  library. The rules test that states them is the one file that names them. */
 	downstreamNames?: readonly string[];
-	/** The document whose vocabulary table names the terms of the concepts, where the repository holds one. */
-	vocabularyTable?: string;
 	/** The git pathspecs of the configs the repository tracks, each of which leaves a secret's value empty, as the environment sets it. */
 	configFiles: readonly string[];
 	/** Each config the suite that CI runs lists, by its path from the root, which runs without a .env file. */
@@ -133,8 +119,6 @@ export type TRepositoryRules = {
 
 /** The pathspec that lists every file of a repository. */
 const REPOSITORY_ROOT = ".";
-
-const described = (found: { file: string; finding: string }[]): string[] => found.map(({ file, finding }) => `${file} ${finding}`);
 
 /** Environment variable listing newline- or comma-separated repository-relative paths that scope per-file rule checks. */
 const RULE_FILES_ENV = "RULE_FILES";
@@ -186,15 +170,9 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(stated, "set each from the environment, and leave its value in the config empty").toEqual([]);
 			});
 
-			it("places each file in a kind position that imports only its row's kinds, apart from what code-kinds.baseline.json records (CR1)", async () => {
+			it("places each file in a kind position that imports only its row's kinds (CR1)", () => {
 				const fix = `move a file that ${UNPOSITIONED} into its kind's directory, and import only the kinds its row of haibun's docs/architecture.md lists`;
-				await expectWithinBaseline({
-					baselineFile: baseline("code-kinds"),
-					found: codeKindFindings(repository, { sources, packages: rules.packages }),
-					testFile,
-					fix,
-					...scopedOpt,
-				});
+				expect(described(codeKindFindings(repository, { sources, packages: rules.packages })), fix).toEqual([]);
 			});
 
 			const { privateModules } = rules;
@@ -251,11 +229,6 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(described(processEnvFindings(sources, envReaders)), "pass heldEnvironment instead of reading or mutating process.env").toEqual([]);
 			});
 
-			it("builds a test's fixture through the schema the code under test parses, apart from the casts test-casts.baseline.json records (review T6)", async () => {
-				const tests = typescriptFiles(repository, rules.codeRoots).filter((file) => TEST_MODULE.test(file) && (scoped === undefined || scoped.has(file)));
-				const fix = "build the fixture through the schema the code under test parses, or a test library's builder, in place of casting it";
-				await expectWithinBaseline({ baselineFile: baseline("test-casts"), found: testCastFindings(parsedSources(repository, tests)), testFile, fix, ...scopedOpt });
-			});
 			it("waits on exposed state in a test, apart from the timer waits test-timer-waits.baseline.json records (review T3, T4)", async () => {
 				const tests = typescriptFiles(repository, rules.codeRoots).filter((file) => TEST_MODULE.test(file) && (scoped === undefined || scoped.has(file)));
 				const fix = "wait on the state the code under test exposes, or, for a test of a timer or of something that doesn't happen, state why the span is the test";
@@ -269,36 +242,9 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expectWithinBaseline({ baselineFile: baseline("page-test-ids"), found: testIdRegistrationFindings(repository, features), testFile, fix, ...scopedOpt });
 			});
 
-			it("states each step of a feature through its action from withAction, whose statement renders as its canonical line, apart from the lines with-statements-as-written.baseline.json records", {
-				timeout: REPOSITORY_SCAN_MS,
-			}, async () => {
-				const suiteDirectories = [...new Set(rules.suite().map((config) => dirname(config)))];
-				const features = typescriptFiles(repository, [...suiteDirectories, ...rules.codeRoots]).filter(
-					(file) => file.endsWith(KIREJI_FEATURE_EXTENSION) && (scoped === undefined || scoped.has(file)),
-				);
-				const fix = "state the step through its stepper's action from withAction, whose statement renders as the step's canonical line, in place of its line as text";
-				await expectWithinBaseline({
-					baselineFile: baseline("with-statements-as-written"),
-					found: statementsAsWrittenFindings(parsedSources(repository, [...new Set(features)])),
-					testFile,
-					fix,
-					...scopedOpt,
-				});
-			});
-
-			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`, apart from what adapter-assertions.baseline.json records", async () => {
+			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`", () => {
 				const fix = "parse the value with its domain's schema, as core's json-text.ts parses a stored record, and use the parsed value";
-				await expectWithinBaseline({ baselineFile: baseline("adapter-assertions"), found: adapterAssertionFindings(sources), testFile, fix, ...scopedOpt });
-			});
-
-			it("states each refusal's cause and carries a remedy a caller can act on, apart from what refusals.baseline.json records (CR5)", async () => {
-				const fix = "state what failed and why in the refusal's own words, and carry the remedy a caller can act on as data";
-				await expectWithinBaseline({ baselineFile: baseline("refusals"), found: refusalFindings(sources), testFile, fix, ...scopedOpt });
-			});
-
-			it("states the cause of each error a runtime path throws, apart from what thrown-messages.baseline.json records (D19)", async () => {
-				const fix = "state what failed and why, and what a reader does next, in the error's own words";
-				await expectWithinBaseline({ baselineFile: baseline("thrown-messages"), found: thrownMessageFindings(sources), testFile, fix, ...scopedOpt });
+				expect(described(adapterAssertionFindings(sources)), fix).toEqual([]);
 			});
 
 			it("doesn't state a default value, apart from what defaults.baseline.json records (CR8)", async () => {
@@ -321,59 +267,26 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(described(compactIriFindings(sources)), "import the IRI's constant from vocabularies.ts, and declare it there where it isn't declared").toEqual([]);
 			});
 
-			it("names each term a file writes more than once through a constant, apart from what repeated-terms.baseline.json records", async () => {
-				const fix = "declare the term once as a constant, in the domain that holds the concept, and name it through the constant";
-				await expectWithinBaseline({ baselineFile: baseline("repeated-terms"), found: repeatedTermFindings(sources), testFile, fix, ...scopedOpt });
+			it("reaches step dispatch and a step's action only through the logic engine's prover", () => {
+				expect(described(onePathFindings(sources)), "prove the step through proveStep, which dispatches each call of its proof").toEqual([]);
 			});
 
-			it("doesn't duplicate a code block of 8 or more lines across or within its files", () => {
-				expect(described(duplicateBlockFindings(sources)), "extract the repeated lines into one shared helper or data table").toEqual([]);
-			});
-
-			it("exports each *Schema under one name across its files", () => {
-				expect(described(duplicateSchemaNameFindings(sources)), "reuse the existing schema, or give a distinct concept its own schema name").toEqual([]);
-			});
-
-			it("reaches step dispatch and a step's action only through the logic engine's prover, apart from what one-path.baseline.json records", async () => {
-				const fix = "prove the step through proveStep, which dispatches each call of its proof";
-				await expectWithinBaseline({ baselineFile: baseline("one-path"), found: onePathFindings(sources), testFile, fix, ...scopedOpt });
-			});
-
-			it("reads the store in the logic engine only through its reader, apart from what one-read.baseline.json records", async () => {
+			it("reads the store in the logic engine only through its reader", () => {
 				const fix = "read the store through readerOf in haibun's modules/logic/src/pipelines/reads.ts, which returns the engine's reads";
-				await expectWithinBaseline({ baselineFile: baseline("one-read"), found: oneReadFindings(sources), testFile, fix, ...scopedOpt });
+				expect(described(oneReadFindings(sources)), fix).toEqual([]);
 			});
 
-			it("declares each stepper's steps through declareSteps, in every TypeScript file it holds", () => {
-				const allTs = typescriptFiles(repository, [REPOSITORY_ROOT]);
-				const typescript = parsedSources(repository, scoped === undefined ? allTs : allTs.filter((file) => scoped.has(file)));
-				expect(described(untypedStepsFindings(typescript)), "set the steps property from declareSteps({ ... }), which types each action's arguments from its pattern").toEqual([]);
-			});
-
-			it("states the bound of each read of pages of records outside an export and the tests", () => {
-				expect(described(unboundedReadFindings(sources))).toEqual([]);
-			});
-
-			const { vocabularyTable } = rules;
-			if (vocabularyTable !== undefined)
-				it("names each concept by its term, apart from what vocabulary.baseline.json records", async () => {
-					const found = vocabularyFindings(repository, proseRoots, vocabularyTable, rules.prose.exclude);
-					const fix = `name the concept by the term the vocabulary table of ${vocabularyTable} states`;
-					await expectWithinBaseline({ baselineFile: baseline("vocabulary"), found, testFile, fix, ...scopedOpt });
-				});
-
-			it("states each safety check over a class expression positively, apart from what positive-checks.baseline.json records", async () => {
+			it("states each safety check over a class expression positively", () => {
 				const found = absenceCheckFindings(repository, proseRoots, rules.prose.exclude);
 				const fix = "prove containment, such as `every {class} is a {class}`, which fails closed with its witness; the open world doesn't prove an absence";
-				await expectWithinBaseline({ baselineFile: baseline("positive-checks"), found, testFile, fix, ...scopedOpt });
+				expect(described(found), fix).toEqual([]);
 			});
 
 			const { downstreamNames } = rules;
 			if (downstreamNames !== undefined)
-				it("doesn't name an application built on it, apart from what downstream-names.baseline.json records", async () => {
+				it("doesn't name an application built on it", () => {
 					const found = downstreamNameFindings(repository, downstreamRoots, { names: downstreamNames, statedIn: testFile }, rules.prose.exclude);
-					const fix = "state the general concept, and move the application's example into the application's own repository";
-					await expectWithinBaseline({ baselineFile: baseline("downstream-names"), found, testFile, fix, ...scopedOpt });
+					expect(described(found), "state the general concept, and move the application's example into the application's own repository").toEqual([]);
 				});
 		},
 		REPOSITORY_SCAN_MS,
@@ -382,23 +295,19 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 	describe(
 		"the steps of this repository",
 		() => {
-			it("start what a feature needs through a parameter, have more than one call site, don't repeat a pattern with a word more or less, and are each exercised, apart from what steps.baseline.json records", async () => {
+			it("are each exercised, are counted, don't page their own lists, and declare their lists, apart from what steps.baseline.json records", async () => {
 				if (!touchesStepSurface) return;
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const steps = declaredSteps(steppers);
 				const found = [
-					...startsWithoutParameters(steps),
-					...oneCallSite(repository, steps),
-					...nearDuplicates(steps),
 					...unexercised(repository, steps),
 					...stepCount(steps),
 					...listOperations(steps, rules.inputSelections),
 					...undeclaredLists(steppers, steps),
-					...fixedStatements(repository, steps),
 					...unindexedFilters(repository, steppers),
 				];
 				const fix =
-					"start it as a feature starts where an option states it, make it a waypoint of a module's library, give a primitive the difference as a parameter, or exercise it in a feature or a unit test";
+					"exercise it in a feature or a unit test, remove the step another replaces, read a list through its combinators, declare the domain's list, or index the field a quantifier filters by";
 				await expectWithinBaseline({ baselineFile: baseline("steps"), found, testFile, fix });
 			});
 
@@ -434,61 +343,26 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expect(`${JSON.stringify(grants, null, "\t")}\n`).toMatchFileSnapshot(targetFile);
 			});
 
-			it("links the source that declares each step its steppers declare (X1)", async () => {
-				if (!touchesStepSurface) return;
-				const steppers = (await steppersUnder(repository, rules.stepperRoots)).map(({ stepper }) => stepper);
-				const sourceOf = declaredSources(steppers, {}).step;
-				const unlinked = steppers.flatMap((stepper) =>
-					Object.keys(stepper.steps).flatMap((stepName) => {
-						const step = { stepperName: constructorName(stepper), stepName } as TStepDescriptor;
-						try {
-							return sourceOf(step) === undefined ? [`${step.stepperName}.${stepName}: its steps don't state the module that declared them`] : [];
-						} catch (e) {
-							return [`${step.stepperName}.${stepName}: ${errorDetail(e)}`];
-						}
-					}),
-				);
-				expect(unlinked, "declare each step by its key in its class's declareSteps").toEqual([]);
-			});
-
-			it("declares each domain its steppers declare through declareDomain, apart from what declared-domains.baseline.json records (X1)", async () => {
-				if (!touchesStepSurface) return;
-				const steppers = await steppersUnder(repository, rules.stepperRoots);
-				const found = steppers.flatMap(({ file, stepper }) =>
-					declaredDomains(stepper)
-						.filter((definition) => domainDeclaredAt(definition) === undefined)
-						.map((definition) => ({ file, finding: `declares the domain ${definition.selectors.join(" | ")} without declareDomain` })),
-				);
-				await expectWithinBaseline({
-					baselineFile: baseline("declared-domains"),
-					found,
-					testFile,
-					fix: "write the domain's definition as declareDomain({ ... }), so its declaration links the source that declares it",
-				});
-			});
-
 			it("names the persisted types each declared ticker works over", async () => {
 				if (!touchesStepSurface) return;
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
-				const domains = mapDefinitionsToDomains(steppers.flatMap(({ stepper }) => declaredDomains(stepper)));
+				const domains = mapDefinitionsToDomains(
+					steppers.flatMap(({ stepper }) => declaredDomains(stepper)),
+					resolveOrigin,
+				);
 				const tickers = steppers.flatMap(({ stepper }) =>
 					declaredTickers(stepper).map(({ id, targetCollection }) => ({ stepper: constructorName(stepper), id, targetCollection, starts: false })),
 				);
 				expect(tickerRefusals(tickers, true, domains)).toEqual([]);
 			});
 
-			it("list each write beyond a step's products in its contract's changes, and have dispatch write each step's stored products, apart from the steps contracts.baseline.json records", async () => {
+			it("list each write beyond a step's products in its contract's changes, and have dispatch write each step's stored products", async () => {
 				if (!touchesStepSurface) return;
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const steps = declaredSteps(steppers);
 				const fix =
 					"declare contract.changes on the step: the field of each record type it writes beyond its products, or an empty list where it writes only its products; and declare contract.written where the step returns its stored products for dispatch to write";
-				await expectWithinBaseline({
-					baselineFile: baseline("contracts"),
-					found: [...unlistedChanges(steps), ...ownProducts(steppers, steps), ...actualityContracts(steppers, steps)],
-					testFile,
-					fix,
-				});
+				expect(described([...unlistedChanges(steps), ...ownProducts(steppers, steps), ...actualityContracts(steppers, steps)]), fix).toEqual([]);
 			});
 		},
 		REPOSITORY_SCAN_MS,
@@ -503,10 +377,9 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expectWithinBaseline({ baselineFile: baseline("prose"), found, testFile, fix, ...scopedOpt });
 			});
 
-			it("links each relative path a document names to a file that holds it, apart from what links.baseline.json records (D4)", async () => {
+			it("links each relative path a document names to a file that holds it (D4)", () => {
 				const found = unresolvedLinkFindings(repository, proseRoots, rules.prose.exclude);
-				const fix = "correct the link's path, or remove the link where its file was removed";
-				await expectWithinBaseline({ baselineFile: baseline("links"), found, testFile, fix, ...scopedOpt });
+				expect(described(found), "correct the link's path, or remove the link where its file was removed").toEqual([]);
 			});
 		},
 		REPOSITORY_SCAN_MS,

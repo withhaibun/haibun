@@ -11,7 +11,7 @@ import { getDefaultWorld, testWithWorld } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { resolveSitePrincipal } from "../lib/domains/host-id.js";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "../lib/steps/domains/stepper.js";
-import { Access, NOTE_LABEL, LinkRelations, type TDomainDefinition } from "../lib/domains/resources.js";
+import { Access, NOTE_LABEL, LinkRelations } from "../lib/domains/resources.js";
 import { getAuthority } from "../lib/domains/session-authority.js";
 import { readAction } from "../lib/domains/actions.js";
 import type { TAuthorityEvidence } from "../lib/domains/authority-types.js";
@@ -22,14 +22,15 @@ import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import AuthorityStepper from "./authority-stepper.js";
 import ResourcesStepper from "./resources-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
+import { declareDomain } from "../lib/domains/declared-at.js";
 
 const TEST_NODE_LABEL = "TestNode";
-const testNodeDomain: TDomainDefinition = {
+const testNodeDomain = declareDomain({
 	selectors: ["test-node"],
 	schema: z.object({ id: z.string() }),
 	description: "Minimal persisted type for signed-capability attribution tests",
 	topology: { persistedAs: TEST_NODE_LABEL, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
-};
+});
 
 class TestNodeStepper extends AStepper implements IHasCycles {
 	description = "Declares a minimal persisted type for attribution tests.";
@@ -121,7 +122,7 @@ holding capability cap at "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" wit
 		const result = await testWithWorld(world, [feature], STEPPERS);
 		expect(result.ok).toBe(false);
 		const refusals = result.featureResults?.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage]))) ?? [];
-		expect(refusals.join("\n")).toContain("its use exceeds the capability by target urn:res:2");
+		expect(refusals.join("\n")).toContain("the call exceeds the capability by target: it states urn:res:2");
 		expect(await readUpTo(world.shared.getStore(), { label: NOTE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
 

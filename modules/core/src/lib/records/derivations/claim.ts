@@ -3,9 +3,13 @@
  * Manchester syntax where a frame states it, and the entailment in DL notation; and the result of a claim from how its check
  * ended, which its step returns and its record states.
  */
+import { actionRefused } from "../../transport/domains/rpc-wire.js";
 import { VERDICT, type TActionResult } from "../../domains/protocol.js";
-import { actionNotOK, actionOKWithProducts, actionUnknown } from "../../domains/util.js";
-import { DL_SYMBOL, FRAME_KIND } from "../domains/axioms.js";
+import { actionNotOK, actionOKWithProducts } from "../../domains/util.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
+import type { TRemedy } from "../../transport/domains/rpc-wire.js";
+import { DL_SYMBOL, FRAME_KIND, type TClaimWitness, type TDisjointnessWitness } from "../domains/axioms.js";
 import { manchesterOf, type TClassExpression } from "../domains/class-expression.js";
 import { CLAIM_VERDICT, ClaimProductsSchema, REASONING_TASK, type TClaimOutcome, type TClaimVerdict, type TEntailment } from "../domains/claim.js";
 import { BETWEEN_AXIOMS, manchesterName } from "./axioms.js";
@@ -75,12 +79,28 @@ export const claimText = (claim: TClaimOutcome): string =>
 
 /** Returns what a claim's step returns from how its check ended: it passes where the claim holds, and otherwise fails with its text as
  *  the reason, unknown or refuted. Its products hold how it ended beside `products`. */
-export function claimResult(entailment: TEntailment, verdict: TClaimVerdict, proof: string, products?: Record<string, unknown>): TActionResult {
+export function claimResult(
+	entailment: TEntailment,
+	verdict: TClaimVerdict,
+	proof: string,
+	products?: Record<string, unknown> & { witness?: TClaimWitness | TDisjointnessWitness },
+): TActionResult {
 	const claim: TClaimOutcome = { ...entailment, verdict, proof };
 	const held = { ...products, claim };
 	if (verdict === VERDICT.proved) return actionOKWithProducts(held);
-	return { ...(verdict === VERDICT.unknown ? actionUnknown(claimText(claim)) : actionNotOK(claimText(claim))), products: held };
+	const witness = products?.witness;
+	const failed =
+		witness === undefined ? actionNotOK(claimText(claim)) : actionRefused({ cause: REFUSAL_CAUSE.witness, verdict, witness }, witnessRemedy(witness), { products: held });
+	return { ...failed, products: held, ...(verdict === VERDICT.unknown ? { verdict } : {}) };
 }
+
+/** The remedy of a claim's witness: open the individual entailed a member of two disjoint classes, the first record that exceeds a
+ *  subsumption, or the wider class where no record does. */
+const witnessRemedy = (witness: TClaimWitness | TDisjointnessWitness): TRemedy => {
+	if ("individual" in witness) return individualRemedy(witness.individual);
+	const [member] = witness.members;
+	return member === undefined ? typeCollectionRemedy(witness.sup) : individualRemedy(member);
+};
 
 /** The entailment a step's record states: its claim's result as text, where its products hold a claim's outcome. */
 export function entailmentRecorded(products: Record<string, unknown> | undefined): { entailment?: string } {

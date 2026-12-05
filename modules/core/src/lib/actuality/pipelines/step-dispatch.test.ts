@@ -18,7 +18,7 @@ import { LogicStepper } from "../../test/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "../../test/test-domains.js";
 import { DOMAIN_DOMAIN_KEY, DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_RECORD_ID, DOMAIN_STATEMENT, DOMAIN_STRING, individualRefDomain, registerDomains } from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
-import { Access, NOTE_LABEL, DOMAIN_PERSISTED_TYPE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
+import { Access, NOTE_LABEL, DOMAIN_PERSISTED_TYPE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, formatRecordName } from "../domains/seq-path.js";
 import { readUpTo, equalTo } from "../../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
@@ -35,6 +35,7 @@ import { bodyByMediaType } from "../../records/pipelines/body-reads.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
 import { typeOfChange } from "../../steps/domains/contract.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 // --- Test Steppers ---
 
@@ -221,21 +222,21 @@ describe("step-dispatch", () => {
 
 		it("rejects missing or wrong capability", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-protectedPing"), capability: ActionSchema.parse("CapabilityStepper:protected") };
-			expect(() => authorizeToolCapability(tool, { capabilityAction: undefined, held: undefined }, undefined)).toThrow(/capability CapabilityStepper:protected required/);
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "Other:*", held: "Other:*" }, undefined)).toThrow(/capability CapabilityStepper:protected required/);
+			expect(() => authorizeToolCapability(tool, { capabilityAction: undefined, held: undefined }, undefined)).toThrow(/the caller doesn't hold CapabilityStepper:protected/);
+			expect(() => authorizeToolCapability(tool, { capabilityAction: "Other:*", held: "Other:*" }, undefined)).toThrow(/the caller doesn't hold CapabilityStepper:protected/);
 		});
 
 		it("authorizes a call for the action it invoked, and not for another its caller holds", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-protectedPing"), capability: ActionSchema.parse("CapabilityStepper:protected") };
 			const held = ["CapabilityStepper:protected", "LlmStepper:ask"];
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "LlmStepper:ask", held }, undefined)).toThrow(/capability CapabilityStepper:protected required/);
+			expect(() => authorizeToolCapability(tool, { capabilityAction: "LlmStepper:ask", held }, undefined)).toThrow(/the caller doesn't hold CapabilityStepper:protected/);
 			expect(() => authorizeToolCapability(tool, { capabilityAction: "CapabilityStepper:protected", held }, undefined)).not.toThrow();
 		});
 
 		it("refuses a step that reads above its caller's read or above the read ceiling in force for the call", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-look"), capability: ActionSchema.parse("CapabilityStepper:look"), readsAt: Access.private };
 			const invoked = "CapabilityStepper:look";
-			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:public"] }, undefined)).toThrow(/capability Read:private required/);
+			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:public"] }, undefined)).toThrow(/the caller doesn't hold Read:private/);
 			expect(
 				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:private"] }, undefined),
 				"the read is bounded by what the caller holds",
@@ -294,7 +295,7 @@ describe("step-dispatch", () => {
 			const tool = toolTaking(`test {x: ${DOMAIN_DOMAIN_KEY}}`, w);
 			const LATER = "declared-later";
 			expect(() => validateToolInput([], tool, { x: LATER }, w, []), "before it is declared").toThrow(/validation failed/);
-			registerDomains(w, [[{ selectors: [LATER], schema: z.string(), description: "a domain a feature declares" }]]);
+			registerDomains(w, [[declareDomain({ selectors: [LATER], schema: z.string(), description: "a domain a feature declares" })]]);
 			expect(validateToolInput([], tool, { x: LATER }, w, []).x).toBe(LATER);
 		});
 
@@ -311,7 +312,9 @@ describe("step-dispatch", () => {
 
 		it("applies domain.coerce() when world is provided", () => {
 			const w = getDefaultWorld();
-			registerDomains(w, [[{ selectors: ["myDomain"], schema: z.string(), coerce: (proto) => String(proto.value).toUpperCase(), description: "a value upper-cased" }]]);
+			registerDomains(w, [
+				[declareDomain({ selectors: ["myDomain"], schema: z.string(), coerce: (proto) => String(proto.value).toUpperCase(), description: "a value upper-cased" })],
+			]);
 			const stepper = new (class extends AStepper {
 				description = "A step taking a value of a domain that upper-cases it.";
 				steps = declareSteps({ doIt: { description: TEST_STEP, gwta: "do it with {val: myDomain}", action: async () => OK } });
@@ -362,7 +365,7 @@ describe("step-dispatch", () => {
 	describe("stepDefinitions", () => {
 		it("returns steps and domains", () => {
 			const w = getDefaultWorld();
-			registerDomains(w, [[{ selectors: ["color"], schema: z.enum(["red", "green", "blue"]), values: ["red", "green", "blue"], description: "A colour" }]]);
+			registerDomains(w, [[declareDomain({ selectors: ["color"], schema: z.enum(["red", "green", "blue"]), values: ["red", "green", "blue"], description: "A colour" })]]);
 			const stepper = new PlainStepper();
 			const discovery = stepDefinitions(w, new StepRegistry([stepper], w), RUN_AUTHORITY);
 			expect(Array.isArray(discovery.steps)).toBe(true);
@@ -373,7 +376,7 @@ describe("step-dispatch", () => {
 
 		it("extracts enum values from a z.enum domain schema when the domain doesn't set values", () => {
 			const w = getDefaultWorld();
-			registerDomains(w, [[{ selectors: ["size"], schema: z.enum(["small", "medium", "large"]), description: "T-shirt size" }]]);
+			registerDomains(w, [[declareDomain({ selectors: ["size"], schema: z.enum(["small", "medium", "large"]), description: "T-shirt size" })]]);
 			const stepper = new PlainStepper();
 			const discovery = stepDefinitions(w, new StepRegistry([stepper], w), RUN_AUTHORITY);
 			expect(discovery.domains["size"]).toMatchObject({ description: "T-shirt size", values: ["small", "medium", "large"] });
@@ -511,12 +514,12 @@ describe("step-dispatch", () => {
 			expect((await invoke([INVOKED, NESTED])).ok, "the caller's chain holds the nested step's action").toBe(true);
 			const refused = await invoke([INVOKED]);
 			expect(refused.ok).toBe(false);
-			expect(refused.errorMessage).toContain(`capability ${NESTED} required`);
+			expect(refused.errorMessage).toContain(`the caller doesn't hold ${NESTED}`);
 		});
 
 		it("validates an empty value that a caller writes against its domain, since a fact doesn't stand for a written value", async () => {
 			const FILTER = "empty-means-every";
-			registerDomains(world, [[{ selectors: [FILTER], schema: z.string(), description: "a filter whose empty value matches everything" }]]);
+			registerDomains(world, [[declareDomain({ selectors: [FILTER], schema: z.string(), description: "a filter whose empty value matches everything" })]]);
 			const stepper = new (class extends AStepper {
 				description = "A step that filters by a value its domain validates.";
 				steps = declareSteps({
@@ -647,7 +650,7 @@ describe("step-dispatch", () => {
 			if (!tool) throw new Error("Expected protected tool to be registered");
 
 			const featureStep = buildFeatureStepForTransport(tool, {}, [0, 1]);
-			await expect(dispatchStep({ registry, world, steppers }, featureStep)).rejects.toThrow(/capability CapabilityStepper:protected required/);
+			await expect(dispatchStep({ registry, world, steppers }, featureStep)).rejects.toThrow(/the caller doesn't hold CapabilityStepper:protected/);
 		});
 
 		it("records a call a transport carries with its parameters, its result, its ask, its agent, its delegation and its read level, and a refused call with the refusal", async () => {
@@ -675,9 +678,9 @@ describe("step-dispatch", () => {
 			expect(JSON.parse(String(await bodyOf([0, 30, 2], MEDIA_TYPE.plain))), "the result it read back").toMatchObject({ count: 42 });
 			expect(await fieldOf([0, 30, 2], LinkRelations.ACCESS_LEVEL.rel), "actuality's own call reads at private").toBe(Access.private);
 			const refused = buildFeatureStepForTransport(toolOf("CapabilityStepper-protectedPing"), {}, [0, 30, 3]);
-			await expect(dispatchStep({ registry, world, steppers }, refused)).rejects.toThrow(/capability CapabilityStepper:protected required/);
+			await expect(dispatchStep({ registry, world, steppers }, refused)).rejects.toThrow(/the caller doesn't hold CapabilityStepper:protected/);
 			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.actionStatus), "a refused call is recorded as failed").toBe(RECORDED_STATUS.failed);
-			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.error), "with the refusal").toMatch(/capability CapabilityStepper:protected required/);
+			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.error), "with the refusal").toMatch(/the caller doesn't hold CapabilityStepper:protected/);
 		});
 
 		it("states the agent of an attributed call on its step, and on a step that step dispatches beneath it, as a combinator does", async () => {
@@ -784,12 +787,12 @@ describe("step-dispatch", () => {
 		describe("what the caller holds", () => {
 			const NOTICE_LABEL = "HeldNotice";
 			const NOTICE_ID = "notice-1";
-			const NOTICE_DOMAIN: TDomainDefinition = {
+			const NOTICE_DOMAIN = declareDomain({
 				selectors: ["held-notice"],
 				schema: PersistedVertexSchema.extend({ id: z.string() }),
 				description: "A notice a caller writes",
 				topology: { persistedAs: NOTICE_LABEL, id: "id", accessLevel: Access.opened, properties: { id: LinkRelations.IDENTIFIER.rel } },
-			};
+			});
 			class Held extends AStepper {
 				description = "A step that reads at the caller's ceiling, a step that reads records, a step that writes a record, and a read step at private.";
 				steps = declareSteps({
@@ -830,9 +833,9 @@ describe("step-dispatch", () => {
 
 			it("refuses a step that doesn't declare a capability to a caller not holding its name, and a read to a caller that doesn't hold a read", async () => {
 				const { call } = held();
-				await expect(call("readsAtCeiling", [], [0, 20, 1])).rejects.toThrow(/capability Held:readsAtCeiling required/);
+				await expect(call("readsAtCeiling", [], [0, 20, 1])).rejects.toThrow(/the caller doesn't hold Held:readsAtCeiling/);
 				await expect(call("describesItself", [], [0, 20, 2]), "a read at private is refused to a caller that doesn't hold Read:private").rejects.toThrow(
-					/capability Read:private required/,
+					/the caller doesn't hold Read:private/,
 				);
 				expect((await call("describesItself", ["Read:private"], [0, 20, 3])).ok, "a broader read allows it").toBe(true);
 			});
@@ -1155,11 +1158,11 @@ describe("step-dispatch", () => {
 		}
 
 		beforeEach(() => {
-			registerDomains(world, [[{ selectors: ["test-letter"], schema: TestEmailSchema, description: "Test letter" }]]);
+			registerDomains(world, [[declareDomain({ selectors: ["test-letter"], schema: TestEmailSchema, description: "Test letter" })]]);
 		});
 
 		it("records the view a step showed by its declared name", async () => {
-			registerDomains(world, [[{ selectors: ["test-view"], schema: z.object({}), description: "A view", ui: { component: "test-view-element" } }]]);
+			registerDomains(world, [[declareDomain({ selectors: ["test-view"], schema: z.object({}), description: "A view", ui: { component: "test-view-element" } })]]);
 			class ShowsAView extends AStepper {
 				description = "A step that shows a view.";
 				steps = declareSteps({ showIt: { description: TEST_STEP, gwta: "show the view", contract: { products: "test-view" }, action: () => actionOKWithProducts({}) } });
@@ -1235,8 +1238,8 @@ describe("step-dispatch", () => {
 		beforeEach(() => {
 			registerDomains(world, [
 				[
-					{ selectors: ["demo-permit"], schema: PermitSchema, description: "Verifiable permit vertex" },
-					{ selectors: ["demo-permit-ref"], schema: PermitRefSchema, description: "Permit reference" },
+					declareDomain({ selectors: ["demo-permit"], schema: PermitSchema, description: "Verifiable permit vertex" }),
+					declareDomain({ selectors: ["demo-permit-ref"], schema: PermitRefSchema, description: "Permit reference" }),
 				],
 			]);
 		});
@@ -1281,7 +1284,7 @@ describe("step-dispatch", () => {
 					produce: { description: TEST_STEP, gwta: "produce a lone product", contract: { products: "lone-domain" }, action: () => actionOKWithProducts({ id: "x" }) },
 				});
 			}
-			registerDomains(world, [[{ selectors: ["lone-domain"], schema: z.object({ id: z.string() }), description: "Lone" }]]);
+			registerDomains(world, [[declareDomain({ selectors: ["lone-domain"], schema: z.object({ id: z.string() }), description: "Lone" })]]);
 			const stepper = new IsolatedStepper();
 			const steppers = [stepper];
 			const registry = new StepRegistry(steppers, world);
@@ -1313,9 +1316,14 @@ describe("step-dispatch", () => {
 			}
 			registerDomains(world, [
 				[
-					{ selectors: ["permit-vertex"], schema: z.object({ id: z.string() }), description: "Permit vertex" },
-					{ selectors: ["permit-ref"], schema: z.object({ id: z.string() }), description: "Reference to a permit by id", topology: { ranges: { id: "permit-vertex" } } },
-					{ selectors: ["permit-revocation"], schema: z.object({ revoked: z.boolean() }), description: "Revocation outcome" },
+					declareDomain({ selectors: ["permit-vertex"], schema: z.object({ id: z.string() }), description: "Permit vertex" }),
+					declareDomain({
+						selectors: ["permit-ref"],
+						schema: z.object({ id: z.string() }),
+						description: "Reference to a permit by id",
+						topology: { ranges: { id: "permit-vertex" } },
+					}),
+					declareDomain({ selectors: ["permit-revocation"], schema: z.object({ revoked: z.boolean() }), description: "Revocation outcome" }),
 				],
 			]);
 			const stepper = new VertexRefStepper();
@@ -1349,7 +1357,7 @@ describe("step-dispatch", () => {
 					consume: { description: TEST_STEP, gwta: "consume {what: idless}", action: () => OK },
 				});
 			}
-			registerDomains(world, [[{ selectors: ["idless"], schema: z.object({ name: z.string() }), description: "Idless" }]]);
+			registerDomains(world, [[declareDomain({ selectors: ["idless"], schema: z.object({ name: z.string() }), description: "Idless" })]]);
 			const stepper = new IdlessStepper();
 			const steppers = [stepper];
 			const registry = new StepRegistry(steppers, world);

@@ -13,7 +13,10 @@ import { constructorName } from "../lib/domains/util.js";
 import { declaredSources } from "./root.js";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
-import { declareDomain } from "../lib/domains/declared-at.js";
+import { declareDomain, ORIGIN_IN } from "../lib/domains/declared-at.js";
+import { resolveOrigin } from "../lib/adapters/source-files.js";
+import { buildConcernCatalog, getJsonLdContext } from "../lib/domains/hypermedia.js";
+import { domainRecords } from "../lib/records/derivations/domain-records.js";
 
 /** Each stepper of core's steps directory, constructed. */
 const coreSteppers = async (): Promise<AStepper[]> => {
@@ -54,10 +57,15 @@ describe("the source that declares a step", () => {
 		expect(href && fileURLToPath(href.replace(/#L\d+$/, ""))).toBe(join(import.meta.dirname, "haibun-stepper.ts"));
 	});
 
-	it("is the line where declareDomain declares a domain, and isn't linked for a domain declared without it", () => {
+	it("is the line where declareDomain declares a domain, and isn't linked for a domain a feature declares", () => {
 		const declared = declareDomain({ selectors: ["source-probe"], schema: z.string(), description: "a domain whose source a test reads" });
-		const written = { selectors: ["unlinked-probe"], schema: z.string(), description: "a domain declared without declareDomain" };
-		const domains = mapDefinitionsToDomains([declared, written]);
+		const written = {
+			selectors: ["unlinked-probe"],
+			schema: z.string(),
+			description: "a domain a feature declares",
+			origin: { in: ORIGIN_IN.feature, path: "features/probe.feature", seqPath: "0.1.1" } as const,
+		};
+		const domains = mapDefinitionsToDomains([declared, written], resolveOrigin);
 		const sources = declaredSources([], {});
 		const source = sources.domain(domains["source-probe"] as NonNullable<(typeof domains)[string]>);
 		const line = source === undefined ? undefined : readFileSync(fileURLToPath(source.href.replace(/#L\d+$/, "")), "utf-8").split("\n")[source.line - 1];
@@ -82,6 +90,28 @@ describe("the source that declares a step", () => {
 		const line = source === undefined ? undefined : readFileSync(fileURLToPath(source.href.replace(/#L\d+$/, "")), "utf-8").split("\n")[source.line - 1];
 		expect(world.domains["registered-probe"]?.stepperName, "registration copies the definition with its stepper").toBe("Declaring");
 		expect(line, "the copy holds the line of its declareDomain call").toContain('declareDomain({ selectors: ["registered-probe"]');
+	});
+
+	it("states a domain's origin as its module's source, and keeps it out of what a reader reads of the domain", () => {
+		class Declaring extends AStepper implements IHasCycles {
+			description = "declares a domain in its concerns";
+			cycles: IStepperCycles = {
+				getConcerns: () => ({ domains: [declareDomain({ selectors: ["origin-probe"], schema: z.string(), description: "a domain whose origin a reader doesn't read" })] }),
+			};
+			steps = declareSteps({});
+		}
+		const stepper = new Declaring();
+		const world = getDefaultWorld();
+		addStepperConcerns(world, [stepper]);
+		const origin = world.domains["origin-probe"]?.origin;
+		expect(origin, "registration resolves the call site to the module's source").toMatchObject({ in: ORIGIN_IN.module, module: "@haibun/core/steps/root.test.ts" });
+		const read = JSON.stringify([
+			stepDefinitions(world, new StepRegistry([stepper], world), RUN_AUTHORITY),
+			buildConcernCatalog(world.domains),
+			domainRecords(world.domains),
+			getJsonLdContext(world.domains),
+		]);
+		expect(read, "step definitions, the catalog, the Domain records and the context don't state an origin").not.toContain('"in":"module"');
 	});
 });
 

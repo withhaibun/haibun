@@ -13,6 +13,7 @@ import { urakataOf } from "../lib/pipelines/urakata.js";
 import { EVENT_ATTRIBUTE, HYPERMEDIA, type TStepResult } from "../lib/domains/protocol.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
+import { resolveOrigin } from "../lib/adapters/source-files.js";
 /** The type of the records a test ticker writes. */
 const TICKED = [URAKATA_LABEL];
 
@@ -162,7 +163,7 @@ const START_FEATURE: TStartFeature = { resolvedFeature: { path: "/features/main.
 describe("urakata-stepper's reporter", () => {
 	it("logs a task that stops while its ticks fail, with how many failed and the latest error", async () => {
 		const world = getDefaultWorld();
-		world.domains = { ...world.domains, ...mapDefinitionsToDomains([urakataTaskDomainDefinition]) };
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([urakataTaskDomainDefinition], resolveOrigin) };
 		const stepper = new UrakataStepper();
 		await stepper.setWorld(world, [stepper]);
 		await stepper.cycles.startFeature?.(START_FEATURE);

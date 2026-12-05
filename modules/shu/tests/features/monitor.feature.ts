@@ -8,6 +8,8 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { carries, createStepUI, hidden, holdsText, lacks, registerTestIds, SETTLES_WITHIN, stateIs, stepCall, tapAction, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES, tapUndoTestId } from "@haibun/shu/domains/test-ids.js";
+import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
+import { CLASS_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { SHU_ATTR, SHU_TAG, SHU_VIEW_TITLE } from "@haibun/shu/domains/elements.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
@@ -75,7 +77,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "The ontology is records a read returns" }),
 		"The ontology is records like any other, the Class and Property records the declarations derive, which the class browser draws. A read narrows the classes to those that hold a text and keeps the first of them.",
-		`set ontology from limited to 1, matching "${SEQ_PATH_LABEL}", graph query {"label":"Class"}`,
+		`set ontology from limited to 1, matching "${SEQ_PATH_LABEL}", graph query ${JSON.stringify({ label: CLASS_LABEL, limit: PAGE_ROWS })}`,
 		`variable ontology.vertices.0.name is "${SEQ_PATH_LABEL}"`,
 		ontology.of(`"${SEQ_PATH_LABEL}"`),
 		"A class expression returns the records it entails as its members, through the reasoner over the ontology and the records its names reach. Others may exist that the records don't entail.",

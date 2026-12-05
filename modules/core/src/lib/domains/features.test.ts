@@ -131,6 +131,7 @@ describe("a resolved feature as data", () => {
 					in: "reads json",
 					seqPath: [0, 1, 1],
 					action: { stepperName: "JsonSteps", actionName: "readsJson", step: { description: TEST_STEP, exact: "reads json", action: () => OK }, stepValuesMap: {} },
+					statements: new Map(),
 				},
 			],
 		};

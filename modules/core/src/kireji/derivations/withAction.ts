@@ -56,7 +56,7 @@ type TPatternOf<S> = S extends { gwta?: infer L } ? Exclude<L, undefined> : neve
 /** The action of each step `declareSteps` declares with a literal pattern, by the step's name. A step whose pattern isn't a
  *  literal type, or that doesn't state a pattern, doesn't have one. */
 type TActionsFromStepper<T extends AStepper> = {
-	[K in keyof T["steps"]]: TPatternOf<T["steps"][K]> extends infer L extends string ? (string extends L ? never : TCurriedAction<L>) : never;
+	[K in keyof T["steps"] & string]: TPatternOf<T["steps"][K]> extends infer L extends string ? (string extends L ? never : TCurriedAction<L>) : never;
 };
 
 type TActionFactory = (args: Record<string, TNestedArgValue>) => TActionExecutor<string>;

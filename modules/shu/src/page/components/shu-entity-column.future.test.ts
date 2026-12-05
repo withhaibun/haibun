@@ -10,6 +10,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { persistedTypeDefinition } from "../../test/setup.js";
 import { timeCursor } from "../root.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const MADE_AT = "2026-03-01T12:00:00.000Z";
 const BEFORE = Date.parse(MADE_AT) - 60_000;
@@ -22,7 +23,7 @@ describe("an entity column's record after the time cursor", () => {
 	beforeEach(() => {
 		document.body.innerHTML = "";
 		timeCursor.set(null);
-		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Widget", { properties: { name: LinkRelations.NAME.rel } })])));
+		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Widget", { properties: { name: LinkRelations.NAME.rel } })], resolveOrigin)));
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 	});
 

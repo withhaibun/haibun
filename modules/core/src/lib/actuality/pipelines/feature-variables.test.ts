@@ -13,7 +13,9 @@ import type { IQuadStore } from "../../steps/ports.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { whoseItems, whoseQuery, type TListQuery, type TListStage } from "../../domains/lists.js";
 import type { TDomainMembers } from "../../domains/resources.js";
-import { satisfies } from "../../steps/domains/quad-types.js";
+import { PAGE_ROWS, satisfies } from "../../steps/domains/quad-types.js";
+import { declareDomain, withResolvedOrigin } from "../../domains/declared-at.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
 
 /** A named graph a backing store holds. */
 const BACKED = "Backed";
@@ -405,7 +407,10 @@ describe("FeatureVariables", () => {
 		const WAY = "test-way";
 		const resolveBare = (term: string) => variables.resolveVariable({ term, origin: Origin.defined, domain: WAY }, mockFeatureStep);
 		beforeEach(() => {
-			world.domains[WAY] = { selectors: [WAY], schema: z.enum(["placeholder", "role"]), values: ["placeholder", "role"], coerce: (p) => p.value, description: "a way to find" };
+			world.domains[WAY] = withResolvedOrigin(
+				declareDomain({ selectors: [WAY], schema: z.enum(["placeholder", "role"]), values: ["placeholder", "role"], coerce: (p) => p.value, description: "a way to find" }),
+				resolveOrigin,
+			);
 		});
 
 		it("is the value of its parameter's own domain it names", async () => {
@@ -416,12 +421,12 @@ describe("FeatureVariables", () => {
 			const NOTE = "note";
 			registerDomains(world, [
 				[
-					{
+					declareDomain({
 						selectors: [NOTE],
 						schema: z.object({ id: z.string() }),
 						description: "a note",
 						topology: { persistedAs: "Note", accessLevel: Access.private, id: "id", properties: {} },
-					},
+					}),
 				],
 			]);
 			const resolveType = (term: string) => variables.resolveVariable({ term, origin: Origin.defined, domain: DOMAIN_PERSISTED_TYPE }, mockFeatureStep);
@@ -431,7 +436,7 @@ describe("FeatureVariables", () => {
 
 		it("is the words its line writes where its parameter's domain is written, even where they name a variable", async () => {
 			const NOTE = "written-note";
-			registerDomains(world, [[{ selectors: [NOTE], schema: z.string(), written: true, description: "a note as its line writes it" }]]);
+			registerDomains(world, [[declareDomain({ selectors: [NOTE], schema: z.string(), written: true, description: "a note as its line writes it" })]]);
 			await variables.set({ term: "role", value: "placeholder", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [0], when: "test" });
 			expect(await variables.resolveVariable({ term: "role", origin: Origin.defined, domain: NOTE }, mockFeatureStep)).toMatchObject({ value: "role", domain: NOTE });
 		});
@@ -460,7 +465,7 @@ describe("FeatureVariables", () => {
 					return Promise.resolve(ITEMS.filter((item) => (query.filters === undefined ? [] : query.filters).every((filter) => satisfies(item[filter.predicate as "kind"], filter))));
 				},
 			};
-			registerDomains(world, [[{ selectors: [selector], schema: z.string(), description: "counted members", members }]]);
+			registerDomains(world, [[declareDomain({ selectors: [selector], schema: z.string(), description: "counted members", members })]]);
 			return read;
 		};
 		const kindX: TListStage = { listing: whoseItems("kind", { operator: "eq", value: "x" }), query: whoseQuery("kind", { operator: "eq", value: "x" }) };
@@ -480,19 +485,19 @@ describe("FeatureVariables", () => {
 		});
 
 		it("are a domain's values, each an item of its id, where the domain doesn't read members", async () => {
-			registerDomains(world, [[{ selectors: ["citrus"], schema: z.string(), values: ["lemon", "lime"], description: "citrus" }]]);
+			registerDomains(world, [[declareDomain({ selectors: ["citrus"], schema: z.string(), values: ["lemon", "lime"], description: "citrus" })]]);
 			expect(await variables.getDomainMembers("citrus", 0, [])).toEqual([{ id: "lemon" }, { id: "lime" }]);
 		});
 
 		it("are the store's records of a domain whose topology persists a type, read through the store that holds them", async () => {
 			registerDomains(world, [
 				[
-					{
+					declareDomain({
 						selectors: ["persisted-note"],
 						schema: z.object({ id: z.string(), kind: z.string().optional() }),
 						description: "a persisted note",
 						topology: { persistedAs: "PersistedNote", accessLevel: Access.public, id: "id", properties: { kind: LinkRelations.NAME.rel } },
-					},
+					}),
 				],
 			]);
 			const held = [
@@ -512,7 +517,7 @@ describe("FeatureVariables", () => {
 			await store.registerStore(backing as unknown as IQuadStore, ["PersistedNote"]);
 			const items = await variables.getDomainMembers("persisted-note", 0, []);
 			expect(items).toEqual(held);
-			expect(queries, "the read names the persisted type").toEqual([{ label: "PersistedNote", skipCount: true }]);
+			expect(queries, "the read names the persisted type").toEqual([{ label: "PersistedNote", limit: PAGE_ROWS, skipCount: true }]);
 		});
 	});
 

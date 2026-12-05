@@ -16,10 +16,12 @@ import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { TRequestHandler, IWebServer } from "@haibun/web-server-hono/defs.js";
 import { restRoutes } from "./rest.js";
 import { createDynamicAuthMiddleware, authSchemes, type TSchemeType, type AuthSchemeLogout } from "./authSchemes.js";
-import { AStepper, type TStepperSteps } from "@haibun/core/lib/astepper.js";
+import { AStepper } from "@haibun/core/lib/astepper.js";
 import { FakeInvoker, DOMAIN_FAKE_HOLDER } from "@haibun/core/lib/test/fake-authority.js";
 import { TEST_DOMAIN, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
-import { REFUSED_CALL_STATUS, REFUSED_INVOCATION, RPC_PROTOCOL, refusalSaid } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSED_CALL_STATUS, REFUSED_INVOCATION, RPC_PROTOCOL, requestRemedy, rpcRefusalSaid, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { holds, parameter, PRODUCTS, RELATION_NAMESPACE, type TRelation } from "@haibun/core/lib/steps/domains/contract.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -34,6 +36,7 @@ import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { nextSeqPath, proveStep, stepperContext } from "@haibun/core/lib/step-dispatch.js";
 import { streamContext, streamOver } from "@haibun/core/lib/step-stream-context.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The times a step's record states once the step ended. */
 const EndedSchema = z.object({ generatedAtTime: z.string(), endedAtTime: z.string() });
@@ -102,11 +105,15 @@ const mcpText = (response: Record<string, unknown>): string => {
 	return content?.type === "text" ? (content.text ?? "") : "";
 };
 
-/** Returns OK when the status is REFUSED_CALL_STATUS and the error includes `capability ${capability} required`. Returns a failure with the status and the error otherwise. */
-const deniedFor = (status: number, error: unknown, capability: string) =>
-	status === REFUSED_CALL_STATUS && typeof error === "string" && error.includes(`capability ${capability} required`)
+/** Returns OK when the status is REFUSED_CALL_STATUS and the body is the gate's refusal of a caller that lacks `capability`: that cause,
+ *  with the request of `capability` as its remedy. Returns a failure with the status and the body otherwise. */
+const deniedFor = (status: number, body: unknown, capability: string) => {
+	const denied = StructuredRefusalSchema.safeParse(body).data;
+	const expected = { refused: { cause: REFUSAL_CAUSE.lacksAction, action: capability }, remedy: requestRemedy(capability) };
+	return status === REFUSED_CALL_STATUS && isDeepStrictEqual({ refused: denied?.refused, remedy: denied?.remedy }, expected)
 		? actionOK()
-		: actionNotOK(`Expected a denial for ${capability}, got ${status} ${String(error)}`);
+		: actionNotOK(`Expected status ${REFUSED_CALL_STATUS} with ${JSON.stringify(expected)}, got ${status} ${JSON.stringify(body)}`);
+};
 
 /** An authentication scheme the test server applies to its protected routes. */
 const DOMAIN_AUTH_SCHEME = "test-auth-scheme";
@@ -131,8 +138,8 @@ const cycles = (ts: TestServer): IStepperCycles => ({
 				values: Object.keys(authSchemes),
 				description: "An authentication scheme the test server applies to its protected routes",
 			}),
-			{ selectors: [DOMAIN_NODE], schema: z.string(), description: "A node a line names", written: true },
-			{ selectors: [DOMAIN_PLACED_NODE], schema: z.object({ id: z.string() }), description: "A node placed under another" },
+			declareDomain({ selectors: [DOMAIN_NODE], schema: z.string(), description: "A node a line names", written: true }),
+			declareDomain({ selectors: [DOMAIN_PLACED_NODE], schema: z.object({ id: z.string() }), description: "A node placed under another" }),
 		],
 		relations: [BELOW],
 	}),
@@ -281,7 +288,7 @@ class TestServer extends AStepper {
 		return c.html('<a id="to-download" href="/download">Uploaded file</a>');
 	};
 
-	steps: TStepperSteps = declareSteps({
+	steps = declareSteps({
 		placeNode: {
 			gwta: `place a node under {parent: ${DOMAIN_NODE}}`,
 			description: "Returns a node placed under the parent, whose contract states that the node is below the parent.",
@@ -323,7 +330,7 @@ class TestServer extends AStepper {
 				"Calls the tool of the MCP endpoint at the URL without a capability invocation, and proves that the response's tool result is an error that holds the refusal's error and its remedy as text.",
 			action: async ({ url, toolName }) => {
 				const response = await mcpCallTool(String(url), String(toolName));
-				const expected = refusalSaid(refusal(String(toolName), undefined, undefined));
+				const expected = rpcRefusalSaid(refusal(String(toolName), undefined, undefined));
 				return mcpToolResult(response).isError && mcpText(response) === expected ? actionOK() : actionNotOK(`Expected "${expected}", got ${JSON.stringify(response)}`);
 			},
 		},
@@ -333,9 +340,8 @@ class TestServer extends AStepper {
 				"Calls the tool of the MCP endpoint at the URL, signed by the holder for the action, and proves that the response's tool result is an error that denies the call for the capability named.",
 			action: async ({ url, toolName, capability, holder, action }) => {
 				const response = await mcpCallTool(String(url), String(toolName), { holder: String(holder), action: String(action) });
-				return mcpToolResult(response).isError
-					? deniedFor(REFUSED_CALL_STATUS, mcpText(response), String(capability))
-					: actionNotOK(`Expected MCP denial, got ${JSON.stringify(response)}`);
+				const expected = rpcRefusalSaid(refusal(String(toolName), String(capability), String(holder)));
+				return mcpToolResult(response).isError && mcpText(response) === expected ? actionOK() : actionNotOK(`Expected "${expected}", got ${JSON.stringify(response)}`);
 			},
 		},
 		mcpAllowedSigned: {
@@ -422,10 +428,10 @@ class TestServer extends AStepper {
 		rpcDeniedSigned: {
 			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} is denied for capability {capability: ${TEST_DOMAIN.action}} when signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}}`,
 			description:
-				"Calls the method over RPC at the URL, signed by the holder for the action, and proves that the response denies the call for the capability named, with its status and error.",
+				"Calls the method over RPC at the URL, signed by the holder for the action, and proves that the response refuses the call with the refused call's status, the capability named as the action its caller lacks, and the request of that capability as its remedy.",
 			action: async ({ url, method, capability, holder, action }) => {
 				const response = await post(String(url), await rpcCall(String(url), "rpc-denied", String(method)), { holder: String(holder), action: String(action) });
-				return deniedFor(response.status, ((await response.json()) as { error?: unknown }).error, String(capability));
+				return deniedFor(response.status, await response.json(), String(capability));
 			},
 		},
 		rpcRefusedSigned: {

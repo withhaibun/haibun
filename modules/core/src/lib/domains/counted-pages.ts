@@ -84,8 +84,8 @@ export type TCountedPage<T> = { vertices: readonly T[] } & TCounted;
 export type TPageStart<T> = { offset: number } | { after: string; cursorOf: (row: T) => string };
 
 /** Reads `count` records from `start` in pages of at most `size` records, in order: `readPage` reads `limit` records from where
- *  each page starts. Stops at the first page shorter than its limit, which is the end of the data. Returns the records with the
- *  last page's count. A keyset read states the same order on every page, so a record written or removed between two pages
+ *  each page starts. Stops at the first page shorter than its limit, which is the end of the data. Throws where `count` isn't a
+ *  whole number of records, so no read pages without a bound. Returns the records with the last page's count. A keyset read states the same order on every page, so a record written or removed between two pages
  *  doesn't move another past the read. */
 export async function readInPages<T, S extends { offset: number } | { after: string }>(
 	readPage: (at: S, limit: number) => Promise<TCountedPage<T>>,
@@ -94,6 +94,7 @@ export async function readInPages<T, S extends { offset: number } | { after: str
 	size: number,
 ): Promise<{ vertices: T[] } & TCounted> {
 	pageLimit("readInPages", size);
+	if (!Number.isSafeInteger(count) || count < 0) throw new Error(`readInPages reads a bound of whole records, and this read states ${count}; state how many records it reads`);
 	const vertices: T[] = [];
 	let last = counted(0);
 	let at = start;

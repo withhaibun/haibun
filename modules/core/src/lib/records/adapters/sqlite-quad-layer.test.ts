@@ -9,8 +9,9 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { CONFORMANCE_DOMAINS, CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
 import { TEST_LEVELS } from "../../test/declared-types.js";
 import { SqliteQuadLayer } from "./sqlite-quad-layer.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
 
-const domains = mapDefinitionsToDomains(Object.values(CONFORMANCE_DOMAINS));
+const domains = mapDefinitionsToDomains(Object.values(CONFORMANCE_DOMAINS), resolveOrigin);
 const storeOf = (path: string, opts: { wal: boolean; readOnly: boolean }) =>
 	new QuadStore(
 		newStoreChain(),

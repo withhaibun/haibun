@@ -1,14 +1,10 @@
 /**
- * The rules of a repository's steps, read from its steppers and from the features, the tests and the code that call them. A step that
- * starts or keeps something and doesn't return a product takes a parameter, since a stepper starts what each feature needs as
- * the feature starts, where an option states it (lifecycle). A step has more than one call site, since what one feature alone states is a waypoint of that
- * feature or of a module's library (one call site). A step's pattern isn't another step's with a word more or less, since one
- * primitive takes the difference as a parameter (near-duplicate). A feature line, a kireji call, a waypoint or a unit test
- * exercises every step, since a step that doesn't run isn't shown to work (unexercised). The count of declared steps only falls,
- * so a change that adds a step removes one that it replaces (step count). A step's pattern doesn't filter, bound, page, order or count
- * its own list, since a combinator applies each of those to a plain read (list operation). A domain whose products hold a list
- * of records or a count declares its list, so a combinator reads it (undeclared list). A step whose action only states other
- * steps with fixed arguments is a waypoint of a module's library (fixed statement).
+ * The rules of a repository's steps, read from its steppers and from the features and the tests that call them. A feature line, a
+ * kireji call, a waypoint or a unit test exercises every step, since a step that doesn't run isn't shown to work (unexercised). The
+ * count of declared steps only falls, so a change that adds a step removes one that it replaces (step count). A step's pattern
+ * doesn't filter, bound, page, order or count its own list, since a combinator applies each of those to a plain read (list
+ * operation). A domain whose products hold a list of records or a count declares its list, so a combinator reads it (undeclared
+ * list).
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -22,20 +18,16 @@ import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";
 import { constructorName } from "../domains/util.js";
 import type { TFound } from "./baseline.js";
-import { sourceFiles, TEST_MODULE, unwrapped } from "./repository-files.js";
+import { sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
 import { isRead } from "../domains/actions.js";
 
-export const STARTS_WITHOUT_PARAMETERS = "starts or keeps something without a parameter";
-export const ONE_CALL_SITE = "has at most one call site";
-export const NEAR_DUPLICATE = "states another step's pattern with a word more or less";
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
 export const DECLARED_STEPS = "declares steps";
 export const UNLISTED_CHANGES = "writes without listing its writes beyond its products in contract.changes";
 export const OWN_PRODUCTS = "returns records of a stored type without contract.written, so it writes them itself";
 export const LIST_OPERATION = "filters, bounds, pages, orders or counts its own list";
 export const UNDECLARED_LIST = "returns a list of records or a count its domain doesn't declare as a list";
-export const FIXED_STATEMENT = "only states other steps with fixed arguments";
 export const UNINDEXED_FILTER = "filters or orders a quantifier's members by a field its domain doesn't index";
 export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn't operate on a list";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
@@ -68,8 +60,6 @@ export type TDeclaredStep = {
 	written: boolean;
 };
 
-/** A line that starts or keeps something, which a stepper's start cycle does where an option states it. */
-const STARTS = /^(create|discover|enable|keep|mount|open|register|serve|start|subscribe|watch|this feature runs)\b/i;
 /** A feature source: a feature file, a kireji feature or background, a waypoint library's background, or a guide run as a feature. */
 const FEATURE_SOURCE = /\.feature(\.ts)?$|\/(features|backgrounds)\/[^/]+\.ts$|^AGENTS\.md$/;
 const SOURCE = /\.tsx?$/;
@@ -130,47 +120,6 @@ function declaringStepper(stepper: AStepper, key: string, pattern: string | unde
 		declaredBy = parent.name;
 	}
 	return declaredBy;
-}
-
-/** Each step without a parameter, not a read and without a product, whose line starts or keeps something. A step that returns
- *  what it opened, such as a key, returns it to its caller, which an option doesn't do. */
-export function startsWithoutParameters(steps: readonly TDeclaredStep[]): TFound[] {
-	return steps
-		.filter((s) => !s.parameters && !s.read && !s.products && STARTS.test(s.pattern))
-		.map((s) => ({ file: s.file, finding: `${STARTS_WITHOUT_PARAMETERS}: ${s.stepper}.${s.key}` }));
-}
-
-/** A pattern's words: a placeholder is `{}`, and an optional group isn't a word. */
-const wordsOf = (pattern: string): string[] =>
-	pattern
-		.replace(/\([^()]*\)\?/g, "")
-		.replace(/\{[^}]*\}/g, " {} ")
-		.toLowerCase()
-		.split(/\s+/)
-		.filter(Boolean);
-
-/** Whether `longer` is `shorter` with one word more that isn't a placeholder. */
-function oneWordMore(longer: readonly string[], shorter: readonly string[]): boolean {
-	if (longer.length !== shorter.length + 1) return false;
-	const at = longer.findIndex((word, i) => word !== shorter[i]);
-	const extra = at === -1 ? longer.length - 1 : at;
-	return longer[extra] !== "{}" && longer.every((word, i) => i === extra || word === shorter[i < extra ? i : i - 1]);
-}
-
-/** Each pair of steps whose patterns are the same words, or one's words with one word more, where one doesn't preclude the other.
- *  A pattern without a word, such as the empty line's, isn't a phrase another repeats. */
-export function nearDuplicates(steps: readonly TDeclaredStep[]): TFound[] {
-	const worded = steps.map((step) => ({ step, words: wordsOf(step.pattern) })).filter(({ words }) => words.length > 0);
-	const precluded = (a: TDeclaredStep, b: TDeclaredStep) => a.precludes.some((p) => p === `${b.stepper}.${b.key}`) || b.precludes.some((p) => p === `${a.stepper}.${a.key}`);
-	return worded.flatMap(({ step: a, words: aw }, i) =>
-		worded
-			.slice(i + 1)
-			.filter(({ step: b, words: bw }) => !precluded(a, b) && (aw.join(" ") === bw.join(" ") || oneWordMore(aw, bw) || oneWordMore(bw, aw)))
-			.map(({ step: b, words: bw }) => {
-				const [longer, shorter] = bw.length > aw.length ? [b, a] : [a, b];
-				return { file: longer.file, finding: `${NEAR_DUPLICATE}: ${longer.stepper}.${longer.key} ~ ${shorter.stepper}.${shorter.key}` };
-			}),
-	);
 }
 
 /** The files of a repository that git tracks or would track, by their paths from the repository root. */
@@ -259,42 +208,6 @@ function matcherOf({ kind, pattern }: TDeclaredStep): (line: string) => boolean 
 	return (line) => regex.test(line);
 }
 
-/** A string that names a step: its key, or its key after its stepper's name and a dash, as a call over RPC names it. */
-const NAMED_KEY = /^(?:[A-Za-z]\w*-)?([A-Za-z]\w*)$/;
-
-/** Each naming of a step in the initializer of a top-level constant of a source, with the name code reads it through: the
- *  constant, or the constant and the property of its object that holds the naming, and the statement that declares it. */
-function constantNamings(file: string, text: string, keys: ReadonlySet<string>): { key: string; read: string; declaration: string }[] {
-	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-	return source.statements.filter(ts.isVariableStatement).flatMap((statement) =>
-		statement.declarationList.declarations.flatMap((declaration) => {
-			if (!ts.isIdentifier(declaration.name) || declaration.initializer === undefined) return [];
-			const constant = declaration.name.text;
-			const object = unwrapped(declaration.initializer);
-			const found: { key: string; read: string; declaration: string }[] = [];
-			const visit = (node: ts.Node, read: string): void => {
-				const key = ts.isStringLiteralLike(node) ? NAMED_KEY.exec(node.text)?.[1] : undefined;
-				if (key !== undefined && keys.has(key)) found.push({ key, read, declaration: statement.getText(source) });
-				ts.forEachChild(node, (child) => visit(child, node === object && ts.isPropertyAssignment(child) ? `${constant}.${child.name.getText(source)}` : read));
-			};
-			visit(object, constant);
-			return found;
-		}),
-	);
-}
-
-/** A whole name in code, and the property of it that code reads. */
-const READ_NAME = /(?<![\w$.])([A-Za-z_$][\w$]*)(?:\.([A-Za-z_$][\w$]*))?/g;
-
-/** How many times code reads each name, and each name with a property, in `texts`. */
-function namesRead(texts: readonly string[]): Map<string, number> {
-	const reads = new Map<string, number>();
-	for (const text of texts)
-		for (const [, name, property] of text.matchAll(READ_NAME))
-			for (const read of property === undefined ? [name] : [name, `${name}.${property}`]) if (read !== undefined) reads.set(read, (reads.get(read) ?? 0) + 1);
-	return reads;
-}
-
 /** A naming of a step's key: after a quote, as a string names it, after a dot, as a property access names it, or after a dash,
  *  after its stepper's name, as a call over RPC names it. */
 const KEY_NAMING = /["'`.-]([A-Za-z]\w*)\b/g;
@@ -306,53 +219,19 @@ function keysNamed(text: string, keys: ReadonlySet<string>): Map<string, number>
 	return counts;
 }
 
-/** How many times the code of a repository, apart from each step's own stepper and the tests, calls each step: each naming of
- *  its key. A naming in the initializer of a top-level constant calls the step wherever code reads the constant, or the
- *  property of it that holds the naming, such as each call a page makes through the constant that names a step's method. */
-function codeNaming(code: readonly TFileText[], steps: readonly TDeclaredStep[]): Map<TDeclaredStep, number> {
-	const keys = new Set(steps.map((s) => s.key));
-	const reads = namesRead(code.map(({ text }) => text));
-	const named = new Map<string, Map<string, number>>();
-	for (const { file, text } of code) {
-		const counts = keysNamed(text, keys);
-		for (const { key, read, declaration } of constantNamings(file, text, keys)) {
-			const elsewhere = (reads.get(read) ?? 0) - (namesRead([declaration]).get(read) ?? 0);
-			counts.set(key, (counts.get(key) ?? 0) + Math.max(1, elsewhere) - 1);
-		}
-		named.set(file, counts);
-	}
-	return new Map(steps.map((step) => [step, [...named].filter(([file]) => file !== step.file).reduce((sum, [, counts]) => sum + (counts.get(step.key) ?? 0), 0)]));
-}
-
-/** A repository's feature sources, its code apart from them and the tests, and its tests, each with its text, read once. */
-function sourcesOf(repository: string): { features: TFileText[]; code: TFileText[]; tests: TFileText[] } {
+/** A repository's feature sources and its tests, each with its text, read once. */
+function sourcesOf(repository: string): { features: TFileText[]; tests: TFileText[] } {
 	const files = repositoryFiles(repository);
-	const sources = files.filter((file) => SOURCE.test(file) && !FEATURE_SOURCE.test(file));
 	return {
 		features: textsOf(
 			repository,
 			files.filter((file) => FEATURE_SOURCE.test(file)),
 		),
-		code: textsOf(
-			repository,
-			sources.filter((file) => !TEST_MODULE.test(file)),
-		),
 		tests: textsOf(
 			repository,
-			sources.filter((file) => TEST_MODULE.test(file)),
+			files.filter((file) => SOURCE.test(file) && !FEATURE_SOURCE.test(file) && TEST_MODULE.test(file)),
 		),
 	};
-}
-
-/** Each step with at most one call site: lines of features that state it, kireji calls of it, and the code that names it. */
-export function oneCallSite(repository: string, steps: readonly TDeclaredStep[]): TFound[] {
-	const { features, code } = sourcesOf(repository);
-	const { lines, calls } = statedIn(features);
-	const stating = linesStating(steps, lines);
-	const naming = codeNaming(code, steps);
-	return steps
-		.filter((step) => (stating.get(step) ?? 0) + calls.filter((key) => key === step.key).length + (naming.get(step) ?? 0) <= 1)
-		.map((step) => ({ file: step.file, finding: `${ONE_CALL_SITE}: ${step.stepper}.${step.key}` }));
 }
 
 /** Each step that doesn't run: a feature line or a waypoint doesn't state it, a kireji call doesn't call it, and a unit test
@@ -476,56 +355,6 @@ export function undeclaredLists(steppers: readonly { stepper: AStepper }[], step
 			})
 			.map((name) => ({ file: s.file, finding: `${UNDECLARED_LIST}: ${s.stepper}.${s.key} (${name})` })),
 	);
-}
-
-/** The calls that state steps: resolving a statement's line, and calling a step's action. */
-const STATING_CALL = /^(?:findFeatureStepsFromStatement|.*\.steps\.\w+\.action)$/;
-
-/** Whether an argument is fixed: a literal, or an object or array of literals. */
-function fixedArgument(node: ts.Expression): boolean {
-	if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node) || node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword) return true;
-	if (ts.isArrayLiteralExpression(node)) return node.elements.every(fixedArgument);
-	if (ts.isObjectLiteralExpression(node)) return node.properties.every((p) => ts.isPropertyAssignment(p) && fixedArgument(p.initializer));
-	return false;
-}
-
-/** Each step of a stepper source whose action ignores its input and states other steps with fixed arguments, which is a waypoint
- *  of a module's library rather than a step. */
-export function fixedStatements(repository: string, steps: readonly TDeclaredStep[]): TFound[] {
-	const byFile = Map.groupBy(steps, (s) => s.file);
-	return [...byFile].flatMap(([file, declared]) => {
-		const source = ts.createSourceFile(file, readFileSync(join(repository, file), "utf-8"), ts.ScriptTarget.Latest, true);
-		const keys = new Set(declared.map((s) => s.key));
-		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
-			if (ts.isPropertyAssignment(node) && keys.has(node.name.getText(source)) && ts.isObjectLiteralExpression(node.initializer)) {
-				const action = node.initializer.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(source) === "action");
-				const fn = action?.initializer;
-				if (fn !== undefined && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && ignoresInput(fn) && statesFixed(fn, source))
-					found.push({ file, finding: `${FIXED_STATEMENT}: ${declared.find((s) => s.key === node.name.getText(source))?.stepper}.${node.name.getText(source)}` });
-			}
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
-		return found;
-	});
-}
-
-/** Whether an action ignores its input: its first parameter is absent, an empty pattern, or a name that starts with an underscore. */
-const ignoresInput = (fn: ts.ArrowFunction | ts.FunctionExpression): boolean => {
-	const [first] = fn.parameters;
-	return first === undefined || (ts.isObjectBindingPattern(first.name) && first.name.elements.length === 0) || (ts.isIdentifier(first.name) && first.name.text.startsWith("_"));
-};
-
-/** Whether an action states a step, and every step it states, with fixed arguments. */
-function statesFixed(fn: ts.ArrowFunction | ts.FunctionExpression, source: ts.SourceFile): boolean {
-	const calls: ts.CallExpression[] = [];
-	const visit = (node: ts.Node): void => {
-		if (ts.isCallExpression(node) && STATING_CALL.test(node.expression.getText(source))) calls.push(node);
-		ts.forEachChild(node, visit);
-	};
-	visit(fn.body);
-	return calls.length > 0 && calls.every((call) => call.arguments.length > 0 && fixedArgument(call.arguments[0] as ts.Expression));
 }
 
 /** A quantifier as a line states it, with the domain it ranges over. */

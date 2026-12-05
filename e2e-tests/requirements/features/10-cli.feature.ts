@@ -15,5 +15,13 @@ export const features: TKirejiExport = {
 		`note that the tests in ${GROUP} have changed`,
 		testRuns.pass(GROUP, "120"),
 		`not that run all the tests in ${GROUP}`,
+
+		scenario({ scenario: "A run repeats the features whose reads changed" }),
+		"Essential, for --once. A run reads each feature's last trace, so after a change to one feature it runs that feature, and the features that read what it wrote, alone. Source: feature-currency.ts and actualities.ts.",
+		`note that "second" in ${GROUP} has changed`,
+		`run all the tests in ${GROUP}`,
+		"wait until the test run ends within 120 seconds",
+		"set examined from examine the test run",
+		"variable examined.features is 1",
 	],
 };

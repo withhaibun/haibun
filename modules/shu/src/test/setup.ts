@@ -142,6 +142,7 @@ import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import type { TStatedContract } from "@haibun/core/lib/contract.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { ContextEvent } from "@lit/context";
+import { refusalReason, type TRefusal } from "@haibun/logic/domains/readings.js";
 import { GraphScopeContext, type TGraphScope } from "../page/graph/controllers/graph-scope.js";
 
 type TShuTestConfig = {
@@ -194,7 +195,7 @@ export const stepsReadAgain = (): Promise<void> =>
  * A persisted type as a stepper defines it: its label, the selector its domain is declared under (the label in lower case
  * unless given), its description, each property beside the id and the time every persisted type records by the rel it
  * maps to, each edge, and whether a feature declared it at run time. Core's
- * `buildConcernCatalog(mapDefinitionsToDomains([...]))` makes the catalog a run states from it.
+ * `buildConcernCatalog(mapDefinitionsToDomains([...], resolveOrigin))` makes the catalog a run states from it.
  */
 export function persistedTypeDefinition(
 	label: string,
@@ -319,8 +320,8 @@ export function makeEntityDispatch(over: {
 	claims?: (subject: string) => readonly TRecordClaim[];
 	/** The derivation recorded for the step the call names. */
 	derivation?: (params: Record<string, unknown>) => unknown;
-	/** The verdict of each claim the page evaluates, and why it doesn't hold where it doesn't. */
-	evaluated?: { verdict: TVerdict; reason: string };
+	/** The verdict of each claim the page evaluates, and the refusal a reading returns where the claim doesn't hold. */
+	evaluated?: { verdict: TVerdict; refused: TRefusal };
 	concerns?: TConcernCatalog;
 }): TDispatch {
 	const claimsOf = (subject: string) => (over.claims === undefined ? [] : over.claims(subject));
@@ -330,7 +331,7 @@ export function makeEntityDispatch(over: {
 			return steps.length === ENTITY_STEPS.length && over.concerns === undefined ? ENTITY_STEP_LIST : stepsShown(steps, {}, over.concerns);
 		if (method === RPC_METHOD.RECORDED_DERIVATION && over.derivation !== undefined) return over.derivation(params);
 		if (over.evaluated !== undefined) {
-			const { verdict, reason } = over.evaluated;
+			const { verdict, refused } = over.evaluated;
 			// A claim's step holds where it is proved, and each reading holds over a claim whose verdict it states.
 			const holdsAt = new Map<string, TVerdict>([
 				[RPC_METHOD.INDIVIDUAL_IS_A, VERDICT.proved],
@@ -339,8 +340,8 @@ export function makeEntityDispatch(over: {
 				[RPC_METHOD.UNKNOWN_WHETHER, VERDICT.unknown],
 			]).get(method);
 			if (holdsAt !== undefined) {
-				if (holdsAt !== verdict) throw new Error(reason);
-				return { refusal: reason, seqPath: "0.1" };
+				if (holdsAt !== verdict) throw new Error(refusalReason(refused));
+				return refused;
 			}
 		}
 		// The claims about a record are the EARL assertions whose subject is the record, read as the edges that reach its test subject.

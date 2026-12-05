@@ -60,6 +60,6 @@ describe("how a place on a page is found", () => {
 			{ value: "Saved", locatorDomain: DOMAIN_PAGE_TEXT },
 		]);
 		const refused = await failWithDefaults([{ path: "/features/f.feature", content: "set count as number to 3\naim at count" }], [Targets, VariablesStepper, LogicStepper]);
-		expect(refused.failure?.error.message).toMatch(/refuses count/);
+		expect(refused.failure?.error.message).toMatch(/target is invalid: invalid_type/);
 	});
 });

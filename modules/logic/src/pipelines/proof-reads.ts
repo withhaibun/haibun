@@ -7,18 +7,17 @@
 import { isRead } from "@haibun/core/lib/domains/actions.js";
 import { LINT_FINDING, LINT_FINDING_FIX, lintFindingLine, type ProvidesWaypoints, type TLintFinding } from "@haibun/core/lib/domains/goal-resolution.js";
 import { findFeatureStepsFromStatement, UNRESOLVED_STEP } from "@haibun/core/lib/actuality/pipelines/resolver.js";
-import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
+import type { AStepper, TParsedStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { stepStatements } from "@haibun/core/lib/steps/derivations/statement-ast.js";
 
 /** Resolves a line of a proof, from the path of the feature that states it where it states one. */
-type TResolveLine = (statement: string, path?: string) => readonly TFeatureStep[];
+type TResolveLine = (statement: string, path?: string) => readonly TParsedStep[];
 
 /** Each line of `steps` that runs a step that isn't a read: a step that declares `read: true` reads, a waypoint's head reads where
  *  its own proof reads, since a proof proves a head it names and doesn't run its wayfare, a line that doesn't resolve isn't judged,
- *  and a combinator reads where each of its statements, resolved by `resolve`, reads. A head already followed reads, so a proof
- *  that names a head above it ends. */
-export function unreadLines(steps: readonly TFeatureStep[], resolve: TResolveLine, domains: TWorld["domains"], followed: ReadonlySet<string>): string[] {
+ *  and a combinator reads where the steps each of its statements parsed to read. A head already followed reads, so a proof that
+ *  names a head above it ends. A line of a rule's proof is resolved by `resolve`. */
+export function unreadLines(steps: readonly TParsedStep[], resolve: TResolveLine, followed: ReadonlySet<string>): string[] {
 	return steps.flatMap((step) => {
 		const { step: declared, stepperName } = step.action;
 		// A line a config's steppers don't resolve isn't a step here, so a use of its waypoint states the resolution's error instead.
@@ -30,12 +29,11 @@ export function unreadLines(steps: readonly TFeatureStep[], resolve: TResolveLin
 				: unreadLines(
 						rule.proof.flatMap((line) => resolve(line.in, line.source.path)),
 						resolve,
-						domains,
 						new Set([...followed, rule.head]),
 					);
-		const statements = stepStatements(step, domains);
+		const statements = [...step.statements.values()].flat();
 		if (declared.reading === undefined || statements.length === 0) return [step.in];
-		return statements.flatMap((statement) => unreadLines(resolve(statement), resolve, domains, followed));
+		return unreadLines(statements, resolve, followed);
 	});
 }
 
@@ -47,7 +45,6 @@ export function impureProofs(providers: readonly ProvidesWaypoints[], steppers: 
 			const lines = unreadLines(
 				proof.flatMap((line) => resolve(line.in, line.source.path)),
 				resolve,
-				world.domains,
 				new Set([head]),
 			);
 			return [...new Set(lines)].map((line) => ({ kind: LINT_FINDING.IMPURE_PROOF, waypoint: head, line }));

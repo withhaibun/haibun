@@ -44,5 +44,5 @@ export function principalRow(record: Record<string, unknown>): TPrincipalRow {
 /** The address of the principal `id` names, which a reference opens. */
 export const principalAddress = (id: string): { persistedAs: string; id: string } => ({ persistedAs: PRINCIPAL_LABEL, id });
 
-/** The graph query of the principals actuality holds. */
+/** The graph query of the principals actuality holds, apart from its bound, which its reader states. */
 export const principalsQuery = (): { label: string } => ({ label: PRINCIPAL_LABEL });

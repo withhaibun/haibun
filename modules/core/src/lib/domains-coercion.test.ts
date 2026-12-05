@@ -7,8 +7,9 @@ import type { TWorld } from "./actuality/domains/world.js";
 import { Origin, TStepValue } from "./domains/protocol.js";
 import { FeatureVariables } from "./actuality/pipelines/feature-variables.js";
 import { fromJsonText } from "./domains/json-text.js";
-import { DOMAIN_GRAPH_QUERY, type TGraphQuery } from "./steps/domains/quad-types.js";
+import { DOMAIN_GRAPH_QUERY, PAGE_ROWS, type TGraphQuery } from "./steps/domains/quad-types.js";
 import { STRING_TEST_VALUE } from "./domains/vocabularies.js";
+import { declareDomain } from "./domains/declared-at.js";
 
 const p = (value: string, domain = DOMAIN_STRING): TStepValue => ({ term: String(value), value, domain, origin: Origin.var });
 
@@ -73,13 +74,13 @@ describe("domain coercion", () => {
 		const mixed = [DOMAIN_STRING, DOMAIN_NOTSTRING];
 		const testWorld = getDefaultWorld();
 		const domains: TDomainDefinition[] = [
-			{
+			declareDomain({
 				selectors: mixed,
 				schema: z.string(),
 				coerce: (proto: TStepValue) => (proto.domain === DOMAIN_NOTSTRING ? `notstring:${String(proto.value)}` : `string:${String(proto.value)}`),
 				description: "a string or a selector",
-			},
-			{ selectors: [DOMAIN_NOTSTRING], schema: z.string(), coerce: (proto: TStepValue) => `selector:${String(proto.value)}`, description: "a selector" },
+			}),
+			declareDomain({ selectors: [DOMAIN_NOTSTRING], schema: z.string(), coerce: (proto: TStepValue) => `selector:${String(proto.value)}`, description: "a selector" }),
 		];
 		registerDomains(testWorld, [domains]);
 
@@ -121,15 +122,19 @@ describe("domain coercion", () => {
 		const q = (query: object) => domainOf(DOMAIN_GRAPH_QUERY).coerce(p(JSON.stringify(query), DOMAIN_GRAPH_QUERY)) as TGraphQuery;
 
 		it("leaves an unstated access level unstated", () => {
-			expect(q({ label: "Letter" }).accessLevel).toBeUndefined();
+			expect(q({ label: "Letter", limit: PAGE_ROWS }).accessLevel).toBeUndefined();
 		});
 
 		it("keeps a stated access level", () => {
-			expect(q({ label: "Letter", accessLevel: "public" }).accessLevel).toBe("public");
+			expect(q({ label: "Letter", accessLevel: "public", limit: PAGE_ROWS }).accessLevel).toBe("public");
 		});
 
 		it("refuses a key the query does not declare", () => {
-			expect(() => q({ label: "Letter", account: "acl" })).toThrow(/account/);
+			expect(() => q({ label: "Letter", account: "acl", limit: PAGE_ROWS })).toThrow(/account/);
+		});
+
+		it("refuses a query that states no bound", () => {
+			expect(() => q({ label: "Letter" })).toThrow(/limit/);
 		});
 	});
 
@@ -138,7 +143,7 @@ describe("domain coercion", () => {
 		const structuredSchema = z.object({ conditions: z.array(z.object({ field: z.string(), value: z.string() })).default([]), type: z.string().optional() });
 
 		const structuredWorld = getDefaultWorld();
-		registerDomains(structuredWorld, [[{ selectors: [DOMAIN_STRUCTURED], schema: fromJsonText(structuredSchema), description: "a structured object" }]]);
+		registerDomains(structuredWorld, [[declareDomain({ selectors: [DOMAIN_STRUCTURED], schema: fromJsonText(structuredSchema), description: "a structured object" })]]);
 
 		it("parses JSON string into validated object", () => {
 			const json = JSON.stringify({ conditions: [{ field: "a", value: "b" }], type: "Letter" });
@@ -173,7 +178,7 @@ describe("domain coercion", () => {
 		const structuredSchema = z.object({ items: z.array(z.string()).default([]) });
 
 		const testWorld = getDefaultWorld();
-		registerDomains(testWorld, [[{ selectors: [DOMAIN_STRUCTURED], schema: fromJsonText(structuredSchema), description: "a structured object" }]]);
+		registerDomains(testWorld, [[declareDomain({ selectors: [DOMAIN_STRUCTURED], schema: fromJsonText(structuredSchema), description: "a structured object" })]]);
 
 		it("coerces JSON string through structured domain when declared", async () => {
 			const fv = new FeatureVariables(testWorld);

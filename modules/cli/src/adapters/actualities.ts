@@ -21,7 +21,7 @@ import * as z from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { EVENT_TYPE, NDJSON, PORT_OFFSET, RECORDED_STATUS, STAY, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
-import { ACTUALITIES_FILE, dependencyRoots, dependencyState, featureSources, reachedSourceFiles, repositoryTop } from "@haibun/core/lib/adapters/dependency-state.js";
+import { ACTUALITIES_FILE, dependencyRoots, dependencyState, featureSources, repositoryTop, sourceReach, stepperSources } from "@haibun/core/lib/adapters/dependency-state.js";
 import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-path.js";
 import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -37,9 +37,15 @@ export type TGroupEnded = typeof RECORDED_STATUS.completed | typeof RECORDED_STA
  *  second, so two actualities whose durations round to the same tenth write the same line, and its record's digests. The
  *  line of an actuality that didn't reach its features or whose outcome was cleared doesn't hold its digests. */
 const LevelLineSchema = StepLineSchema.omit({ began: true, ended: true }).extend({ tookMs: z.number(), digest: DigestSchema.optional() });
-/** A feature's line, with the number of steps it ran and its trace of the store (L5): each key it read with the fingerprint it read,
- *  each key it wrote, and whether each stepper it ran declares that its effects stay in the store. */
-const FeatureLineSchema = LevelLineSchema.extend({ steps: z.number().int(), used: z.record(z.string(), z.string()), generated: z.array(z.string()), recorded: z.boolean() });
+/** A feature's line, with the number of steps it ran and its trace (L5): each source it read with its digest, each store key it read with
+ *  the feature that wrote what it read, each key it wrote, and whether each stepper whose steps acted declares that its effects stay in the store. */
+const FeatureLineSchema = LevelLineSchema.extend({
+	steps: z.number().int(),
+	sources: z.record(z.string(), z.string()),
+	used: z.record(z.string(), z.string()),
+	generated: z.array(z.string()),
+	recorded: z.boolean(),
+});
 /** An actuality of a group: its filter, and the lines of its own record and of each feature by its path. */
 const ActualityEntrySchema = z.object({ filter: z.string(), actuality: LevelLineSchema, features: z.record(z.string(), FeatureLineSchema) });
 type TActualityEntry = z.infer<typeof ActualityEntrySchema>;
@@ -146,7 +152,8 @@ export async function verificationOf(c: TActualityConditions): Promise<TVerifica
 	const top = await repositoryTop(configDir);
 	const roots = dependencyRoots(c.specl, c.bases, configDir, c.cwd);
 	const sources = await featureSources(c.bases, c.cwd);
-	const digest = sources === undefined ? undefined : await dependencyState(roots, reachedSourceFiles(c.specl, c.bases, configDir, c.cwd), sources.dirs);
+	const reach = sourceReach(await stepperSources(c.specl, c.cwd), c.bases, c.cwd);
+	const digest = sources === undefined ? undefined : await dependencyState(roots, reach, sources.dirs);
 	if (top === undefined || sources === undefined || digest === undefined) return undefined;
 	const fromTop = (at: string) => path.join(".", path.relative(top, path.resolve(c.cwd, at)));
 	const conditions = actualityConditions({ ...c, configPath: fromTop(c.configPath) });
@@ -158,7 +165,7 @@ export async function verificationOf(c: TActualityConditions): Promise<TVerifica
  *  traces is read as missing evidence rather than failing the file. */
 const ActualityFileReadSchema = z.object({ [SCHEMA_KEY]: z.string().optional() }).catchall(z.record(z.string(), z.unknown()));
 /** The fields a feature's line states of its trace, which a line written before traces doesn't hold. */
-const TRACE_FIELDS: ReadonlySet<PropertyKey> = new Set(["used", "generated", "recorded"]);
+const TRACE_FIELDS: ReadonlySet<PropertyKey> = new Set(["sources", "used", "generated", "recorded"]);
 /** Whether an entry fails only where its features' lines don't hold their traces' fields, as an entry written before traces. */
 const statesTraceAlone = (error: z.ZodError): boolean =>
 	error.issues.every((issue) => {
@@ -221,14 +228,15 @@ function lastEntry(v: TVerification): (TActualityEntry & { read: TDigest }) | un
 	return entry === undefined || read === undefined ? undefined : { ...entry, read };
 }
 
-/** Each feature's trace in an actuality's entry: the dependencies' digests its actuality read, beside what it read of the store, what it
- *  wrote there, and whether those are whole. A trace that isn't whole may have read what each feature listed before it wrote. */
-const tracesOf = ({ features, read }: TActualityEntry & { read: TDigest }): TFeatureTrace[] =>
-	Object.entries(features).map(([at, { status, digest, used, generated, recorded }]) => ({
+/** Each feature's trace in an actuality's entry: the sources it read, what it read of the store, what it wrote there, and whether those
+ *  are whole. A trace that isn't whole may have read what each feature listed before it wrote. */
+const tracesOf = ({ features }: TActualityEntry): TFeatureTrace[] =>
+	Object.entries(features).map(([at, { status, digest, sources, used, generated, recorded }]) => ({
 		path: at,
 		passed: status === RECORDED_STATUS.completed,
 		source: digest?.[FEATURE_SOURCE],
-		used: { ...read, ...used },
+		sources,
+		used,
 		generated,
 		recorded,
 	}));
@@ -274,6 +282,7 @@ function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecord
 		if (record[SEQ_PATH_FIELD.actualityLevel] !== EVENT_TYPE.feature) return [];
 		const ran = result.featureResults.find((feature) => feature.path === record[SEQ_PATH_FIELD.path]);
 		if (ran === undefined) throw new Error(`the feature record ${String(record[SEQ_PATH_FIELD.id])} names ${String(record[SEQ_PATH_FIELD.path])}, which the results don't hold`);
+		if (ran.trace === undefined) throw new Error(`the feature ${ran.path} ran without the digest of its dependencies, so it holds no trace for its actuality to record`);
 		const line = levelLine(record);
 		const source = v.sources[ran.path];
 		return [[ran.path, { ...line, digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source }, steps: ran.steps.count, ...ran.trace }]];
@@ -331,21 +340,28 @@ export function mergeActualityFiles(base: string, current: string, other: string
 	writeActualities(current, mergeActualities(held.actualities, kept.actualities, taken.actualities), schema);
 }
 
-/** Clears the digests of each actuality that `held` selects, so it isn't evidence about a state, and keeps its durations. */
-function forgetWhere(file: string, held: (machine: string, conditions: string, entry: TActualityEntry) => boolean): void {
+/** Changes each actuality as `forget` states, so what it clears isn't evidence about a state, and keeps its durations. */
+function forgetWhere(file: string, forget: (machine: string, conditions: string, entry: TActualityEntry) => void): void {
 	const actualities = readActualities(file);
-	for (const [machine, entries] of Object.entries(actualities))
-		for (const [conditions, entry] of Object.entries(entries)) if (held(machine, conditions, entry)) delete entry.actuality.digest;
+	for (const [machine, entries] of Object.entries(actualities)) for (const [conditions, entry] of Object.entries(entries)) forget(machine, conditions, entry);
 	if (Object.keys(actualities).length > 0) writeActualities(file, actualities, schemaHrefFor(file, SCHEMA_PACKAGES.cli, CLI_SCHEMAS.actualities));
 }
 
 /** Clears the digests of an actuality under these conditions on this machine. An actuality that didn't reach its features
  *  isn't evidence about the state. */
-export const forgetOutcome = (v: TVerification): void => forgetWhere(v.file, (machine, conditions) => machine === v.machine && conditions === v.conditions);
+export const forgetOutcome = (v: TVerification): void =>
+	forgetWhere(v.file, (machine, conditions, entry) => {
+		if (machine === v.machine && conditions === v.conditions) delete entry.actuality.digest;
+	});
 
-/** Clears the digests of actualities so a group's features run again in any state. Without a filter, it clears every
- *  actuality of the group. With a filter, it clears the actualities narrowed to that filter and the actualities of the whole
- *  group, because an actuality of the whole group includes those features. */
+/** Clears what a group's actualities hold of the features `filter` selects, so they run again in any state. Without a filter, it clears
+ *  each actuality's digests, so every feature runs again. With a filter, it clears the source digest of each feature the filter selects in
+ *  every actuality, so a run given --once runs those features again, and the features that read what they wrote. */
 export function forgetOutcomes(configDir: string, filter?: string): void {
-	forgetWhere(path.join(configDir, ACTUALITIES_FILE), (_machine, _conditions, entry) => !filter || entry.filter === filter || entry.filter === "");
+	forgetWhere(path.join(configDir, ACTUALITIES_FILE), (_machine, _conditions, entry) => {
+		if (filter === undefined) delete entry.actuality.digest;
+		else
+			for (const [at, line] of Object.entries(entry.features))
+				if (shouldProcess(at, EVENT_TYPE.feature, filter.split(",")) && line.digest !== undefined) delete line.digest[FEATURE_SOURCE];
+	});
 }

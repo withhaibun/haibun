@@ -46,7 +46,6 @@ describeRepositoryRules({
 		"WebPlaywright.requestsMatching": "matching names the requests a route writes their state for",
 	},
 	prose: { roots: [...sources, ...features, "e2e-tests", "docs", "scripts"], exclude: [] },
-	vocabularyTable: "docs/architecture.md",
 	downstreamNames: ["spopg", "muskeg", "Triton"],
 	configFiles: [":(glob)**/config*.json"],
 	suite: () => suiteConfigFiles(join(REPOSITORY, "e2e.json"), fileSystem).map((config) => relative(REPOSITORY, config)),

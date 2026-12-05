@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { OK } from "../../domains/protocol.js";
-import { AStepper, TStepperStep } from "../domains/stepper.js";
+import { AStepper } from "../domains/stepper.js";
 import { passWithDefaults, DEF_PROTO_OPTIONS, failWithDefaults } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
@@ -9,7 +9,7 @@ import { declareSteps } from "../domains/stepper.js";
 
 class StatementTestStepper extends AStepper {
 	description = "Steps alpha and beta, and a step taking two statements.";
-	steps: Record<string, TStepperStep> = declareSteps({
+	steps = declareSteps({
 		alpha: { description: TEST_STEP, exact: "alpha", action: () => OK },
 		beta: { description: TEST_STEP, exact: "beta", action: () => OK },
 		compound: {

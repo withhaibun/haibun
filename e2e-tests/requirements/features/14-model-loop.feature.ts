@@ -13,7 +13,7 @@ export const features: TKirejiExport = {
 		'holding only "VariablesStepper:set,Read:public", set x to "1"',
 		'variable x is "1"',
 		'set proposal from unknown whether holding only "Read:public", set x to "2"',
-		'variable proposal.lacksAction is "VariablesStepper:set"',
+		'variable proposal.action is "VariablesStepper:set"',
 		'variable x is "1"',
 
 		"Pending scenario: A model's output enters as a fact derived by a model",

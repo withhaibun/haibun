@@ -21,8 +21,9 @@ import path from "node:path";
 import * as z from "zod";
 import { FEATURES_DIR, namesPackage, type TSpecl } from "../actuality/domains/actuality.js";
 import { gitEnv } from "./listed-files.js";
-import { errorDetail } from "../domains/util.js";
-import { getModuleLocation, packageLocation } from "./workspace-lib.js";
+import { constructorName, createSteppers, errorDetail } from "../domains/util.js";
+import { StepperKinds } from "../steps/domains/stepper.js";
+import { getModuleLocation, getSteppers, packageLocation } from "./workspace-lib.js";
 import { itemAt } from "../domains/item-at.js";
 import { sha256, type TDigest } from "../domains/digest.js";
 
@@ -137,12 +138,18 @@ function sourcesOf(moduleDir: string): string {
 const TS_EXTENSIONS = [".ts", ".tsx", ".mts"] as const;
 /** The script, from a module's directory, that builds the bundles a browser loads. */
 const BUNDLE_SCRIPT = path.join("scripts", "bundles.ts");
+/** Where a module's bundle builds write their metafiles, each naming the inputs of its bundle, as `@haibun/tooling/bundles.js` writes them. */
+const BUNDLE_METAFILES = path.join("build", "metafiles");
+const METAFILE_SUFFIX = ".meta.json";
+const MetafileSchema = z.object({ inputs: z.record(z.string(), z.unknown()) });
 /** Whether a file is a source an import reaches. Any other file under a root, such as a rule file a module reads as it runs, is part
  *  of the root's state whether or not a source names it. */
 const isSource = (file: string): boolean => TS_EXTENSIONS.some((ext) => file.endsWith(ext));
 const JS_EXTENSION = /\.(?:m|c)?js$/;
 const STATIC_IMPORT_SPECIFIER = /(?:from\s+|^\s*import\s+)["']([^"']+)["']/gm;
 const DYNAMIC_IMPORT_SPECIFIER = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
+/** A module a source starts as a worker or a child, which it names by its URL from the source's own. */
+const MODULE_URL_SPECIFIER = /\bnew\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g;
 
 /** Resolves a candidate file path (with or without extension, or `.js` mapped to `.ts`) to an existing real path. */
 function existingSourceFile(candidate: string): string | undefined {
@@ -166,17 +173,11 @@ function toSourceFile(location: string, moduleDir: string): string | undefined {
 	return existingSourceFile(path.join(rootDir, rel));
 }
 
-/** Extracts static ES import/export and string-literal `import()` specifiers from TypeScript source text. */
-function importSpecifiersOf(text: string): string[] {
-	const found: string[] = [];
-	for (const match of text.matchAll(STATIC_IMPORT_SPECIFIER)) {
-		if (match[1] !== undefined) found.push(match[1]);
-	}
-	for (const match of text.matchAll(DYNAMIC_IMPORT_SPECIFIER)) {
-		if (match[1] !== undefined) found.push(match[1]);
-	}
-	return found;
-}
+/** Extracts the static ES import and export, the string-literal `import()` and the module URL specifiers from TypeScript source text. */
+const importSpecifiersOf = (text: string): string[] =>
+	[STATIC_IMPORT_SPECIFIER, DYNAMIC_IMPORT_SPECIFIER, MODULE_URL_SPECIFIER].flatMap((pattern) =>
+		[...text.matchAll(pattern)].flatMap((match) => (match[1] === undefined ? [] : [match[1]])),
+	);
 
 /** Collects TypeScript files under a directory or single file path, skipping `node_modules` and hidden directories. */
 function tsFilesUnder(at: string): string[] {
@@ -193,67 +194,91 @@ function tsFilesUnder(at: string): string[] {
 	return found;
 }
 
+/** The files a source names by its imports, each resolved to a source file of a linked module. An installed package is outside the state. */
+function importedFiles(file: string): string[] {
+	const fromDir = path.dirname(file);
+	return importSpecifiersOf(nodeFS.readFileSync(file, UTF8)).flatMap((specifier) => {
+		if (specifier.startsWith(".")) return [existingSourceFile(path.resolve(fromDir, specifier))].filter((at) => at !== undefined);
+		if (!namesPackage(specifier)) return [];
+		try {
+			const loc = packageLocation(specifier, fromDir, nodeFS);
+			const mod = moduleRootOf(whereItIs(loc));
+			return mod === undefined || mod.split(path.sep).includes(NODE_MODULES) ? [] : [toSourceFile(loc, mod)].filter((at) => at !== undefined);
+		} catch {
+			// An external or unexported package is outside the state, as an installed package is.
+			return [];
+		}
+	});
+}
+
+/** A stepper a config lists, as a feature's reads of the sources name it: the key the digests state it by, the entry the config names it
+ *  by, and whether it loads pages, so a feature that runs its steps reads the browser bundles too. */
+export type TStepperSource = { key: string; entry: string; pages: boolean };
+
+/** What a config's features can read of its sources: the files each listed stepper's imports reach, by its key, with the inputs of the
+ *  browser bundles where it loads pages; and the files each base's sources import, which every feature reads. */
+export type TSourceReach = { steppers: ReadonlyMap<string, ReadonlySet<string>>; bases: ReadonlySet<string> };
+
+/** Returns each stepper of `specl` that runs in this process as a feature's reads name it: by its name, with whether it loads pages. A remote
+ *  stepper runs in another instance, which verifies its own dependencies. A stepper named by a relative path resolves against `cwd`. */
+export async function stepperSources(specl: TSpecl, cwd: string): Promise<TStepperSource[]> {
+	const entries = specl.steppers.filter((entry) => typeof entry === "string");
+	return await Promise.all(
+		entries.map(async (entry) => {
+			const [stepper] = createSteppers(await getSteppers([entry.startsWith(".") ? path.resolve(cwd, entry) : entry]));
+			if (stepper === undefined) throw new Error(`the stepper ${entry} didn't load, so the sources its features read can't be determined. Correct the config's steppers.`);
+			return { key: constructorName(stepper), entry, pages: stepper.kind === StepperKinds.BROWSER };
+		}),
+	);
+}
+
+/** Returns the inputs of each browser bundle a module builds, from the metafiles its build writes, or its whole source directory where it
+ *  hasn't built them. An installed package's input is outside the state. */
+function bundleInputs(moduleDir: string): string[] {
+	const metafiles = path.join(moduleDir, BUNDLE_METAFILES);
+	if (!nodeFS.existsSync(metafiles)) return tsFilesUnder(sourcesOf(moduleDir));
+	const files = nodeFS.readdirSync(metafiles, { recursive: true, encoding: UTF8 }).filter((file) => file.endsWith(METAFILE_SUFFIX));
+	const inputs = files.flatMap((file) => Object.keys(MetafileSchema.parse(JSON.parse(nodeFS.readFileSync(path.join(metafiles, file), UTF8))).inputs));
+	return [...new Set(inputs)].flatMap((input) => {
+		const at = path.resolve(moduleDir, input);
+		return input.split("/").includes(NODE_MODULES) || !nodeFS.existsSync(at) ? [] : [nodeFS.realpathSync(at)];
+	});
+}
+
 /**
- * Walks static imports from each stepper in `specl` and each TypeScript file under `bases`, returning the reached real
- * file paths grouped by their module's `rootDir`. A module whose stepper didn't map to a TypeScript source file is omitted
- * so `dependencyState` hashes its full `rootDir`, and so is a module that builds browser bundles (`BUNDLE_SCRIPT`): a page reads its
+ * Walks the imports of each stepper in `steppers` and of each TypeScript file under `bases`, returning the real path of each source each
+ * reaches. A stepper whose entry doesn't map to a TypeScript source reaches its module's whole source directory. A stepper that loads pages
+ * also reaches the inputs of the browser bundles of each module the walks reach that builds them (`BUNDLE_SCRIPT`), since a page reads its
  * sources through a bundle, which an import from a stepper doesn't name.
  */
-export function reachedSourceFiles(specl: TSpecl, bases: readonly string[], _configDir: string, cwd: string): Map<string, Set<string>> {
-	const queue: string[] = [];
-	const unmappedRoots = new Set<string>();
-	for (const base of bases) queue.push(...tsFilesUnder(whereItIs(path.resolve(cwd, base))));
-	for (const entry of specl.steppers) {
-		if (typeof entry !== "string") continue;
-		const resolved = entry.startsWith(".") ? path.resolve(cwd, entry) : getModuleLocation(entry);
-		const real = whereItIs(resolved);
-		const moduleDir = moduleRootOf(real);
-		if (moduleDir === undefined) continue;
-		const source = toSourceFile(resolved, moduleDir);
-		if (source === undefined) unmappedRoots.add(sourcesOf(moduleDir));
-		else queue.push(source);
-	}
-	const visited = new Set<string>();
-	const byRoot = new Map<string, Set<string>>();
-	const record = (file: string): void => {
-		const moduleDir = moduleRootOf(file);
-		if (moduleDir === undefined) return;
-		const rootDir = sourcesOf(moduleDir);
-		if (nodeFS.existsSync(path.join(moduleDir, BUNDLE_SCRIPT))) unmappedRoots.add(rootDir);
-		if (file !== rootDir && !file.startsWith(`${rootDir}${path.sep}`)) return;
-		let set = byRoot.get(rootDir);
-		if (set === undefined) {
-			set = new Set<string>();
-			byRoot.set(rootDir, set);
+export function sourceReach(steppers: readonly TStepperSource[], bases: readonly string[], cwd: string): TSourceReach {
+	const imports = new Map<string, string[]>();
+	const closureOf = (starts: readonly string[]): Set<string> => {
+		const reached = new Set<string>();
+		const queue = [...starts];
+		for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+			if (reached.has(file)) continue;
+			reached.add(file);
+			if (!isSource(file)) continue;
+			const named = imports.get(file) ?? importedFiles(file);
+			imports.set(file, named);
+			queue.push(...named);
 		}
-		set.add(file);
+		return reached;
 	};
-	while (queue.length > 0) {
-		const current = queue.pop();
-		if (current === undefined || visited.has(current)) continue;
-		visited.add(current);
-		record(current);
-		if (!isSource(current)) continue;
-		const text = nodeFS.readFileSync(current, UTF8);
-		const fromDir = path.dirname(current);
-		for (const specifier of importSpecifiersOf(text)) {
-			let target: string | undefined;
-			if (specifier.startsWith(".")) {
-				target = existingSourceFile(path.resolve(fromDir, specifier));
-			} else if (namesPackage(specifier)) {
-				try {
-					const loc = packageLocation(specifier, fromDir, nodeFS);
-					const mod = moduleRootOf(whereItIs(loc));
-					if (mod !== undefined && !mod.split(path.sep).includes(NODE_MODULES)) target = toSourceFile(loc, mod);
-				} catch {
-					// External or unexported package: covered by package dependencies.
-				}
-			}
-			if (target !== undefined && !visited.has(target)) queue.push(target);
-		}
-	}
-	for (const root of unmappedRoots) byRoot.delete(root);
-	return byRoot;
+	const closures = steppers.map(({ key, entry, pages: loads }) => {
+		const resolved = entry.startsWith(".") ? path.resolve(cwd, entry) : getModuleLocation(entry);
+		const moduleDir = moduleRootOf(whereItIs(resolved));
+		const source = moduleDir === undefined ? undefined : toSourceFile(resolved, moduleDir);
+		const starts = source !== undefined ? [source] : moduleDir === undefined ? [] : tsFilesUnder(sourcesOf(moduleDir));
+		return { key, loads, files: closureOf(starts) };
+	});
+	const fromBases = closureOf(bases.flatMap((base) => tsFilesUnder(whereItIs(path.resolve(cwd, base)))));
+	const bundling = new Set(
+		[...closures.map(({ files }) => files), fromBases].flatMap((files) => [...files].flatMap((file) => [moduleRootOf(file)].filter((dir) => dir !== undefined))),
+	);
+	const pages = [...bundling].filter((dir) => nodeFS.existsSync(path.join(dir, BUNDLE_SCRIPT))).flatMap(bundleInputs);
+	return { steppers: new Map(closures.map(({ key, loads, files }) => [key, loads ? new Set([...files, ...pages]) : files])), bases: fromBases };
 }
 
 /**
@@ -324,14 +349,11 @@ type TRepositoryFile = { file: string; digest: string };
 const unnameable = (file: string): boolean => file.includes("\n") || file.startsWith('"');
 
 /** Returns the root's repository's top, the root's path relative to it, and the path and the working-tree content digest of each file
- *  at or under the root, a file or a directory, that its repository tracks or would track, other than a file under an `excluded` directory. A symbolic link's digest is its target path. A listed directory is a nested repository or a submodule.
+ *  at or under the root, a file or a directory, that its repository tracks or would track, other than a file under an `excluded` directory.
+ *  A symbolic link's digest is its target path. A listed directory is a nested repository or a submodule.
  *  The result skips it, because that directory's own repository holds its content. The result excludes the files an actuality
  *  writes about itself. Returns undefined where the root isn't in a repository. */
-async function repositoryFiles(
-	root: string,
-	reached?: ReadonlySet<string>,
-	excluded?: readonly string[],
-): Promise<{ top: string; rel: string; files: TRepositoryFile[] } | undefined> {
+async function repositoryFiles(root: string, excluded?: readonly string[]): Promise<{ top: string; rel: string; files: TRepositoryFile[] } | undefined> {
 	const dir = nodeFS.existsSync(root) && !nodeFS.statSync(root).isDirectory() ? path.dirname(root) : root;
 	const top = await repositoryTop(dir);
 	if (top === undefined) return undefined;
@@ -342,7 +364,7 @@ async function repositoryFiles(
 		if (listed.length === 0 || path.basename(listed) === ACTUALITIES_FILE) continue;
 		const file = path.join(path.relative(top, dir), listed);
 		const abs = path.join(top, file);
-		if ((reached !== undefined && isSource(abs) && !reached.has(abs)) || excluded?.some((dir) => abs.startsWith(`${dir}${path.sep}`)) === true) continue;
+		if (excluded?.some((dir) => abs.startsWith(`${dir}${path.sep}`)) === true) continue;
 		let stat: nodeFS.Stats;
 		try {
 			stat = nodeFS.lstatSync(abs);
@@ -359,30 +381,45 @@ async function repositoryFiles(
 	return { top, rel, files: [...out, ...links].sort((a, b) => (a.file < b.file ? -1 : 1)) };
 }
 
+/** The SHA-256 of each file's content digest and its path from its repository's top, in order. */
+const digestOfFiles = (files: readonly TRepositoryFile[]): string => sha256(files.map(({ file, digest }) => `${digest} ${file}\n`).join(""));
+
 /**
- * Returns the digest of each root by its path relative to its repository's top: the SHA-256 of the path and the content
- * digest of each file at or under it (its sources narrowed to `reachedByRoot` where provided, and every other file whole), other than a file under an `excluded` directory, whose digest a
- * caller holds apart. A checkout at another directory gives the same digests. Throws where git fails in a root
- * for a reason other than a missing repository, and where two roots have one path in their repositories.
+ * Returns the digest of each source a feature can read: each root by its path relative to its repository's top, and each stepper
+ * of `reach` by its key. A digest is the SHA-256 of the path and the content digest of each file it holds, other than a file under
+ * an `excluded` directory, whose digest a caller holds apart. A stepper's digest holds each file of a root that its reach holds. A root's
+ * digest, which every feature reads, holds each of its files that isn't a source, and each source the bases reach and no stepper does; a
+ * root whose sources nothing reaches holds every file. A source nothing reaches isn't read. A checkout
+ * at another directory gives the same digests. Throws where git fails in a root for a reason other than a missing repository, and where
+ * two roots, or a root and a stepper, have one key.
  *
  * Returns undefined where a root's state can't be read. Undefined is an unknown state and differs from an empty state.
  * A root's state can't be read where the root isn't in a repository or doesn't contain a file its repository tracks or
  * would track. An installed module that the repository ignores is such a root. A group that depends on such a root
  * runs every time, rather than never.
  */
-export async function dependencyState(
-	roots: readonly string[],
-	reachedByRoot?: ReadonlyMap<string, ReadonlySet<string>>,
-	excluded?: readonly string[],
-): Promise<TDigest | undefined> {
+export async function dependencyState(roots: readonly string[], reach: TSourceReach, excluded?: readonly string[]): Promise<TDigest | undefined> {
 	// Each root's files are read at once, and digested in the roots' order.
-	const read = await Promise.all(roots.map((root) => repositoryFiles(root, reachedByRoot?.get(root), excluded)));
+	const read = await Promise.all(roots.map((root) => repositoryFiles(root, excluded)));
+	const closed = new Set([...reach.steppers.values()].flatMap((files) => [...files]));
+	const reached = new Set([...closed, ...reach.bases]);
+	const listed = new Map<string, TRepositoryFile>();
 	const digests: TDigest = {};
+	const hold = (key: string, digest: string) => {
+		if (digests[key] !== undefined) throw new Error(`two sources are keyed ${key}, and one digest would replace the other. Move one root, or rename one stepper.`);
+		digests[key] = digest;
+	};
 	for (const held of read) {
 		if (held === undefined || held.files.length === 0) return undefined;
-		const at = path.join(".", held.rel);
-		if (digests[at] !== undefined) throw new Error(`two dependency roots are at ${at} in their repositories, and one digest would replace the other. Move one root.`);
-		digests[at] = sha256(held.files.map(({ file, digest }) => `${digest} ${file}\n`).join(""));
+		const absOf = ({ file }: TRepositoryFile) => path.join(held.top, file);
+		for (const file of held.files) listed.set(absOf(file), file);
+		const narrowed = held.files.some((file) => reached.has(absOf(file)));
+		const common = narrowed ? held.files.filter((file) => !isSource(file.file) || (reach.bases.has(absOf(file)) && !closed.has(absOf(file)))) : held.files;
+		hold(path.join(".", held.rel), digestOfFiles(common));
+	}
+	for (const [key, files] of reach.steppers) {
+		const held = [...files].flatMap((file) => [listed.get(file)].filter((one) => one !== undefined)).sort((a, b) => (a.file < b.file ? -1 : 1));
+		hold(key, digestOfFiles(held));
 	}
 	return digests;
 }

@@ -1,9 +1,11 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { RPC_ROUTE } from "@haibun/core/lib/rpc-wire.js";
 import { configuredServiceHost } from "@haibun/shu/test/step-ui.js";
 
 const { feature, scenario } = withAction(new Haibun());
+const { is } = withAction(new VariablesStepper());
 const ORIGIN = configuredServiceHost();
 const RPC = `${ORIGIN}${RPC_ROUTE}`;
 const capability = (id: string, allowedAction: string[], more: Record<string, string> = {}) =>
@@ -25,7 +27,7 @@ export const features: TKirejiExport = {
 		"Essential, for every surface. A step that reads a variable requires the read action at its level, so a statement that holds only a write action is refused the read. Source: requiredAction in actions.ts and mayRun in capability-context.ts.",
 		'holding only "VariablesStepper:set,Read:private", set narrowed to "yes"',
 		'set narrowedRefusal from unknown whether holding only "VariablesStepper:set", variable narrowed is "yes"',
-		'variable narrowedRefusal.lacksAction is "Read:private"',
+		'variable narrowedRefusal.action is "Read:private"',
 
 		scenario({ scenario: "A signed call holds only what its proof grants, and a refusal names the action to request" }),
 		"Essential, for RPC and MCP. Source: gate.ts:153 and identity-and-capability.feature.ts.",
@@ -41,15 +43,16 @@ export const features: TKirejiExport = {
 		`holding capability ${CAPABILITY} ${AT}, set presented to "yes"`,
 		'variable presented is "yes"',
 		`set presentedRefusal from unknown whether holding capability ${SETS_ONLY} ${AT}, variable presented is "yes"`,
-		'variable presentedRefusal.lacksAction is "Read:private"',
+		'variable presentedRefusal.action is "Read:private"',
 
 		scenario({ scenario: "A presented capability covers only its target, until it expires" }),
 		"Essential, for a page and another instance that present a capability. The reasoner proves the use at its target and time contained in the capability, as ODRL reads it, and a refusal names what exceeds it. Source: authority-stepper.ts, holdingCapability, and logic's containment.ts.",
 		'accept authority from "ranger" for "VariablesStepper:set,Read:private"',
 		`set elsewhere from unknown whether holding capability ${ELSEWHERE} ${AT}, set elsewhere to "yes"`,
-		`matches elsewhere.refusal with "*exceeds the capability by target ${ORIGIN}*"`,
+		is({ what: "elsewhere.bound", value: '"target"' }),
+		is({ what: "elsewhere.stated", value: `"${ORIGIN}"` }),
 		`set expired from unknown whether holding capability ${EXPIRED} ${AT}, set expired to "yes"`,
-		'matches expired.refusal with "*exceeds the capability by expires*"',
+		is({ what: "expired.bound", value: '"expires"' }),
 
 		scenario({ scenario: "A capability presented inside another parses one way and holds only what it delegates" }),
 		"Essential, for a page that presents a capability within a statement another capability allows. Each quoted term ends at its own closing quote, so the outer target doesn't take the inner capability. Source: named-vars.ts, quotedGroup.",
@@ -57,7 +60,7 @@ export const features: TKirejiExport = {
 		`holding capability ${NESTING} ${AT}, holding capability ${SETS_ONLY} ${AT}, set nested to "yes"`,
 		'variable nested is "yes"',
 		`set nestedRefusal from unknown whether holding capability ${NESTING} ${AT}, holding capability ${SETS_ONLY} ${AT}, variable nested is "yes"`,
-		'variable nestedRefusal.lacksAction is "Read:private"',
+		'variable nestedRefusal.action is "Read:private"',
 
 		scenario({ scenario: "A source read above the held capability is refused with the read to request" }),
 		"Essential, for every surface. A quantifier reads its observation source under what its statement holds, and a statement that doesn't hold a read action doesn't read records. Source: prove.ts, members, and capability-context.ts, WITHOUT_READ.",

@@ -38,8 +38,8 @@ function aGroup(): { dir: string; config: string } {
 	nodeFS.writeFileSync(path.join(dir, "lib/a.ts"), "export {};\n");
 	return { dir, config: path.join(dir, "config.json") };
 }
-/** The trace of a feature whose steppers don't each declare that their effects stay in the store. */
-const UNRECORDED = { used: {}, generated: [], recorded: false };
+/** The trace of a feature that read no source, whose steppers don't each declare that their effects stay in the store. */
+const UNRECORDED = { sources: {}, used: {}, generated: [], recorded: false };
 const specl = { steppers: [] };
 const conditions = (dir: string, config: string, more: Partial<Parameters<typeof verificationOf>[0]> = {}) => ({
 	configPath: config,
@@ -69,12 +69,13 @@ const level = (actualityLevel: string, id: string, stepText: string, status: str
 	endedAtTime: new Date(ms).toISOString(),
 	...stated,
 });
-/** Records an actuality of features, each by its path and how long it took, whose own record states the digests `v` read. */
+/** Records an actuality of features, each by its path and how long it took and reading each source `v` read, whose own record states the
+ *  digests `v` read. */
 function recordFeatures(v: Awaited<ReturnType<typeof verified>>, status: string, features: Record<string, number>, featureStatus = status, left: string[] = []) {
 	const levels = new Map<string, Record<string, unknown>>([["actuality", level("actuality", "1-0", "tests", status, 9000, digestFields(v.digest))]]);
 	const featureResults = Object.entries(features).map(([featurePath, ms], at) => {
 		levels.set(`feat-${at + 1}`, level("feature", `1-${at + 1}.0.${at + 1}.0`, featurePath, featureStatus, ms, { path: featurePath }));
-		return { path: featurePath, ok: true, steps: { count: 2 }, stepResults: [], pending: [], trace: UNRECORDED };
+		return { path: featurePath, ok: true, steps: { count: 2 }, stepResults: [], pending: [], trace: { ...UNRECORDED, sources: v.digest } };
 	});
 	return recordActuality(v, { ok: status === RECORDED_STATUS.completed, featureResults } as never, levels, left);
 }
@@ -182,19 +183,27 @@ describe("how a group last ran against its state", () => {
 		expect(c({ DEST: "d" })).not.toBe(c({ DEST: "e" }));
 	});
 
-	it("clears the actualities of the named features and of the whole group that includes them, and an actuality that didn't reach its features, and keeps their durations", async () => {
+	it("clears the source of the named features in each actuality, every digest without a name, and an actuality that didn't reach its features, and keeps their durations", async () => {
 		const { dir, config } = aGroup();
-		const [whole, a, b] = [await verified(dir, config), await verified(dir, config, { filter: ["a"] }), await verified(dir, config, { filter: ["b"] })];
-		for (const v of [whole, a, b]) recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
-		forgetOutcomes(dir, "a");
-		expect([outcomeAgainst(a), outcomeAgainst(whole), outcomeAgainst(b)], "the whole group includes a, and b wasn't named").toEqual([
+		for (const name of ["one", "two"]) nodeFS.writeFileSync(path.join(dir, `features/${name}.feature`), `Feature: ${name}\n`);
+		const [a, b] = ["/features/one.feature", "/features/two.feature"];
+		const [whole, filtered] = [await verified(dir, config), await verified(dir, config, { filter: ["two"] })];
+		for (const v of [whole, filtered]) recordFeatures(v, RECORDED_STATUS.completed, { [a]: 1000, [b]: 1000 });
+		const sourceOf = (v: typeof whole, at: string) => actualitiesIn(dir)[machineKey()][v.conditions].features[at].digest[FEATURE_SOURCE];
+		forgetOutcomes(dir, "one");
+		expect([sourceOf(whole, a), sourceOf(filtered, a), sourceOf(whole, b)], "one's source is cleared in each actuality, and two's kept").toEqual([
 			undefined,
 			undefined,
-			RECORDED_STATUS.completed,
+			whole.sources[b],
 		]);
-		forgetOutcome(b);
-		expect(outcomeAgainst(b), "an actuality that didn't reach its features isn't evidence about the state").toBeUndefined();
-		expect(actualitiesIn(dir)[machineKey()][b.conditions].features["/features/a.feature"].tookMs).toBe(1000);
+		expect(planAgainst(whole)?.[0], "one runs again for its source").toEqual({ path: a, why: RERUN.source });
+		expect(outcomeAgainst(filtered), "two's actuality reads one's line too").toBeUndefined();
+		forgetOutcomes(dir);
+		expect(actualitiesIn(dir)[machineKey()][whole.conditions].actuality.digest, "without a name, every feature runs again").toBeUndefined();
+		recordFeatures(filtered, RECORDED_STATUS.completed, { [b]: 1000 });
+		forgetOutcome(filtered);
+		expect(outcomeAgainst(filtered), "an actuality that didn't reach its features isn't evidence about the state").toBeUndefined();
+		expect(actualitiesIn(dir)[machineKey()][filtered.conditions].features[b].tookMs).toBe(1000);
 	});
 
 	it("doesn't verify a group outside a git repository against a state", async () => {
@@ -220,6 +229,7 @@ describe("how long a group's features took", () => {
 					steps: 2,
 					digest: { [FEATURE_SOURCE]: v.sources["/features/a.feature"] },
 					...UNRECORDED,
+					sources: v.digest,
 				},
 			},
 		});

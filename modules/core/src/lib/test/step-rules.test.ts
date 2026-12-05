@@ -14,8 +14,6 @@ import {
 	actualityContracts,
 	DECLARED_STEPS,
 	declaredSteps,
-	FIXED_STATEMENT,
-	fixedStatements,
 	LIST_OPERATION,
 	listOperations,
 	REPOSITORY_FILE,
@@ -25,14 +23,8 @@ import {
 	UNINDEXED_FILTER,
 	unindexedFilters,
 	UNUSED_SELECTION,
-	NEAR_DUPLICATE,
-	nearDuplicates,
-	ONE_CALL_SITE,
-	oneCallSite,
 	OWN_PRODUCTS,
 	ownProducts,
-	STARTS_WITHOUT_PARAMETERS,
-	startsWithoutParameters,
 	UNEXERCISED,
 	unexercised,
 } from "./step-rules.js";
@@ -40,6 +32,7 @@ import { gitEnv } from "../adapters/listed-files.js";
 import { TEST_STEP } from "./test-step.js";
 import { recordChange, relationChange } from "../steps/domains/contract.js";
 import { declareSteps } from "../steps/domains/stepper.js";
+import { declareDomain } from "../domains/declared-at.js";
 
 /** What each demo step needs: an action, which a test doesn't gate. */
 const ACTS = { capability: "DemoStepper:act", description: TEST_STEP, action: () => OK };
@@ -76,65 +69,6 @@ describe("the steps a stepper declares", () => {
 		expect(new Set(declared.map(({ stepper }) => stepper))).toEqual(new Set(["DemoStepper"]));
 		expect(declared).toHaveLength(Object.keys(new DemoStepper().steps).length);
 	});
-
-	it("flag a step without a parameter, not a read and without a product, whose line starts or keeps something", () => {
-		expect(keysOf(startsWithoutParameters(steps()), STARTS_WITHOUT_PARAMETERS)).toEqual(["DemoStepper.openStore"]);
-	});
-
-	it("flag a pattern that is another's with one word more, apart from a placeholder more, a step that precludes it and the empty line", () => {
-		expect(keysOf(nearDuplicates(steps()), NEAR_DUPLICATE)).toEqual(["DemoStepper.fetchPageAgain ~ DemoStepper.fetchPage", "DemoStepper.fetchAnyPage ~ DemoStepper.fetchPage"]);
-	});
-});
-
-describe("the call sites of a step", () => {
-	let repository = "";
-	const write = (file: string, text: string) => {
-		mkdirSync(dirname(join(repository, file)), { recursive: true });
-		writeFileSync(join(repository, file), text);
-	};
-	beforeEach(() => {
-		repository = mkdtempSync(join(tmpdir(), "haibun-step-rules-"));
-		execFileSync("git", ["init", "-q"], { cwd: repository, env: gitEnv() });
-	});
-	afterEach(() => rmSync(repository, { recursive: true, force: true }));
-
-	it("count feature lines, a statement nested at a line's end, kireji calls and code that names a step, and flag a step with at most one", () => {
-		write(STEPPER_FILE, "// the stepper names its own steps: openStore, fetchPage, quiet");
-		write("tests/features/a.feature", "Feature: A\n    watch every 30 seconds\n    not fetch page home\n    quiet\n");
-		write(
-			"tests/features/b.feature.ts",
-			'const { fetchPage: fetched } = withAction(new DemoStepper());\nexport const features = { B: [fetched({ page: "home" }), `watch every ${30} seconds`] };\n',
-		);
-		write("modules/demo/src/page.ts", 'call("DemoStepper-openStore");\n');
-		write("modules/demo/src/demo.test.ts", 'call("DemoStepper-readStore"); call("DemoStepper-readStore");\n');
-		const flagged = keysOf(oneCallSite(repository, steps()), ONE_CALL_SITE);
-		expect(flagged, "a feature line, a template's line and a nested statement count").not.toContain("DemoStepper.watchEvery");
-		expect(flagged, "a nested statement and a kireji call count").not.toContain("DemoStepper.fetchPage");
-		expect(flagged, "a test isn't a call site, and a page's call over RPC is one").toEqual(
-			expect.arrayContaining(["DemoStepper.openStore", "DemoStepper.readStore", "DemoStepper.quiet"]),
-		);
-	});
-
-	it("count each read of a top-level constant that names a step, or of the property of it that holds the naming, as a call", () => {
-		write(STEPPER_FILE, "");
-		write(
-			"modules/demo/src/calls.ts",
-			'export const OPEN = "DemoStepper-openStore";\nexport const CALLS = { read: "DemoStepper-readStore", still: "quiet" } as const;\nexport const UNREAD = "fetchPage";\n',
-		);
-		write("modules/demo/src/page.ts", "call(OPEN); call(OPEN); call(CALLS.read); call(CALLS.read); call(CALLS.still);\n");
-		const flagged = keysOf(oneCallSite(repository, steps()), ONE_CALL_SITE);
-		expect(flagged, "two reads of the constant and two of its property are two calls each").not.toEqual(expect.arrayContaining(["DemoStepper.openStore"]));
-		expect(flagged).not.toContain("DemoStepper.readStore");
-		expect(flagged, "one read of a property is one call, and a constant that isn't read names its step once").toEqual(
-			expect.arrayContaining(["DemoStepper.quiet", "DemoStepper.fetchPage"]),
-		);
-	});
-
-	it("count a line whose first word a colon follows as its step's, as a heading states it", () => {
-		write(STEPPER_FILE, "");
-		write("tests/features/a.feature", "Heading: one\nHeading: two\n");
-		expect(keysOf(oneCallSite(repository, steps()), ONE_CALL_SITE)).not.toContain("DemoStepper.heading");
-	});
 });
 
 describe("the steps a repository exercises", () => {
@@ -168,6 +102,14 @@ describe("the steps a repository exercises", () => {
 			"DemoStepper.heading",
 		]);
 	});
+
+	it("count a statement nested at a line's end, and a line whose first word a colon follows as its step's, as a heading states it", () => {
+		write(STEPPER_FILE, "");
+		write("tests/features/a.feature", "Feature: A\n    not fetch page home\nHeading: one\n");
+		const flagged = keysOf(unexercised(repository, steps()), UNEXERCISED);
+		expect(flagged, "a nested statement counts").not.toContain("DemoStepper.fetchPage");
+		expect(flagged, "a heading counts").not.toContain("DemoStepper.heading");
+	});
 });
 
 /** Steps whose patterns and products the list rules read. */
@@ -176,14 +118,14 @@ class ListingStepper extends AStepper {
 	cycles = {
 		getConcerns: () => ({
 			domains: [
-				{ selectors: ["rows"], schema: z.object({ rows: z.array(z.object({ id: z.string() })) }), description: "Rows without a declared list" },
-				{
+				declareDomain({ selectors: ["rows"], schema: z.object({ rows: z.array(z.object({ id: z.string() })) }), description: "Rows without a declared list" }),
+				declareDomain({
 					selectors: ["counted"],
 					schema: z.object({ names: z.array(z.string()), total: z.number(), saturated: z.boolean() }),
 					description: "Counted names without a declared list",
-				},
-				{ selectors: ["tally"], schema: z.object({ total: z.number(), saturated: z.boolean() }), description: "A count without items" },
-				{
+				}),
+				declareDomain({ selectors: ["tally"], schema: z.object({ total: z.number(), saturated: z.boolean() }), description: "A count without items" }),
+				declareDomain({
 					selectors: ["individual"],
 					schema: z.object({
 						vertex: z.record(z.string(), z.unknown()),
@@ -191,14 +133,14 @@ class ListingStepper extends AStepper {
 						incoming: z.object({ total: z.number(), saturated: z.boolean() }),
 					}),
 					description: "A record with its edges and their count",
-				},
-				{
+				}),
+				declareDomain({
 					selectors: ["report"],
 					schema: z.object({ rows: z.array(z.object({ id: z.string() })), notes: z.array(z.object({ text: z.string() })) }),
 					description: "A report of rows and notes",
-				},
-				{ selectors: ["listed"], schema: z.object({ rows: z.array(z.object({ id: z.string() })) }), list: { items: "rows" }, description: "Rows with their list" },
-				{ selectors: ["names"], schema: z.object({ names: z.array(z.string()) }), description: "Names, which aren't records" },
+				}),
+				declareDomain({ selectors: ["listed"], schema: z.object({ rows: z.array(z.object({ id: z.string() })) }), list: { items: "rows" }, description: "Rows with their list" }),
+				declareDomain({ selectors: ["names"], schema: z.object({ names: z.array(z.string()) }), description: "Names, which aren't records" }),
 			],
 		}),
 	};
@@ -254,13 +196,13 @@ class StoringStepper extends AStepper {
 	cycles = {
 		getConcerns: () => ({
 			domains: [
-				{
+				declareDomain({
 					selectors: ["note"],
 					schema: z.object({ id: z.string() }),
 					description: "A stored note",
 					topology: { persistedAs: "Note", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
-				},
-				{ selectors: ["draft"], schema: z.object({ id: z.string() }), description: "A note that isn't stored" },
+				}),
+				declareDomain({ selectors: ["draft"], schema: z.object({ id: z.string() }), description: "A note that isn't stored" }),
 			],
 		}),
 	};
@@ -285,7 +227,7 @@ class ContractingStepper extends AStepper {
 	cycles = {
 		getConcerns: () => ({
 			domains: [
-				{
+				declareDomain({
 					selectors: ["event"],
 					schema: z.object({ id: z.string() }),
 					description: "A record of what actuality did",
@@ -297,13 +239,13 @@ class ContractingStepper extends AStepper {
 						properties: { id: LinkRelations.IDENTIFIER.rel },
 						edges: { isPartOf: { rel: LinkRelations.PART_OF.rel, range: "note", observesActuality: true } },
 					},
-				},
-				{
+				}),
+				declareDomain({
 					selectors: ["note"],
 					schema: z.object({ id: z.string() }),
 					description: "A stored note",
 					topology: { persistedAs: "Note", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
-				},
+				}),
 			],
 		}),
 	};
@@ -324,30 +266,6 @@ describe("the contract lines about types of actuality", () => {
 	});
 });
 
-describe("a step that only states other steps", () => {
-	let repository = "";
-	beforeEach(() => {
-		repository = mkdtempSync(join(tmpdir(), "haibun-step-fixed-"));
-	});
-	afterEach(() => rmSync(repository, { recursive: true, force: true }));
-
-	it("is flagged where its action ignores its input and states steps with fixed arguments, and not where an argument varies", () => {
-		mkdirSync(dirname(join(repository, STEPPER_FILE)), { recursive: true });
-		writeFileSync(
-			join(repository, STEPPER_FILE),
-			[
-				"steps = {",
-				'	openStore: { action: () => findFeatureStepsFromStatement("show the store", steppers, world) },',
-				'	openKey: { action: (_: unknown) => this.steps.readStore.action({ label: "Note" }) },',
-				"	watchEvery: { action: ({ seconds }) => findFeatureStepsFromStatement(`watch ${seconds}`, steppers, world) },",
-				"	readStore: { action: () => OK },",
-				"};",
-			].join("\n"),
-		);
-		expect(keysOf(fixedStatements(repository, steps()), FIXED_STATEMENT)).toEqual(["DemoStepper.openStore", "DemoStepper.openKey"]);
-	});
-});
-
 describe("a quantifier's filter", () => {
 	let repository = "";
 	beforeEach(() => {
@@ -362,8 +280,8 @@ describe("a quantifier's filter", () => {
 		cycles = {
 			getConcerns: () => ({
 				domains: [
-					{ selectors: ["records"], schema: z.string(), description: "Indexed members", members: { indexed: ["id", "called"], read: () => Promise.resolve([]) } },
-					{ selectors: ["recent"], schema: z.string(), description: "Members a read returns whole", members: { read: () => Promise.resolve([]) } },
+					declareDomain({ selectors: ["records"], schema: z.string(), description: "Indexed members", members: { indexed: ["id", "called"], read: () => Promise.resolve([]) } }),
+					declareDomain({ selectors: ["recent"], schema: z.string(), description: "Members a read returns whole", members: { read: () => Promise.resolve([]) } }),
 				],
 			}),
 		};

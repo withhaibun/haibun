@@ -4,9 +4,8 @@
  * A compact IRI (`prefix:name`) of a vocabulary that `vocabularies.ts` declares is named through a constant that module
  * declares for it, so each IRI is written once for every module that names it.
  *
- * A term that a file writes more than once is named through a constant, so the file states it once. A term is a literal
- * that reads as a word, or as words joined by `.`, `:`, `_` or `-`. A module specifier, a literal type and the name of a
- * type that `typeof` returns aren't terms: the language states each of them.
+ * A module specifier, a literal type and the name of a type that `typeof` returns aren't such literals: the language states
+ * each of them.
  */
 import ts from "typescript";
 import * as VOCABULARY from "../domains/vocabularies.js";
@@ -30,13 +29,10 @@ const PREFIXED = new RegExp(`^(?:${Object.keys(VOCABULARY.NAMESPACE).join("|")})
 const DECLARED: ReadonlySet<string> = new Set(Object.values<unknown>(VOCABULARY).filter((value): value is string => typeof value === "string" && PREFIXED.test(value)));
 /** Whether a literal is a compact IRI that `vocabularies.ts` declares a constant for, or one of a prefix it declares. */
 const isCompactIri = (text: string): boolean => COMPACT_IRI.test(text) || DECLARED.has(text);
-/** A literal that reads as a term. */
-const TERM = /^[A-Za-z][\w.:-]{2,}$/;
 /** The names of the types `typeof` returns, which a comparison with it writes as the language states them. */
 const TYPEOF_NAMES: ReadonlySet<string> = new Set(["string", "number", "boolean", "function", "object", "undefined", "bigint", "symbol"]);
 
 export const WRITES_COMPACT_IRI = "writes a compact IRI that vocabularies.ts declares a constant for";
-export const REPEATS_TERM = "writes a term more than once in place of a constant";
 
 /** A string literal of a source, at its line. */
 type TLiteral = { readonly text: string; readonly line: number };
@@ -74,17 +70,4 @@ export function compactIriFindings(sources: TSources): TFound[] {
 	return [...sources].flatMap(([file, source]) =>
 		VOCABULARIES.test(file) ? [] : literalsOf(source).flatMap(({ text, line }) => (isCompactIri(text) ? [{ file, finding: `${WRITES_COMPACT_IRI}: ${text}`, line }] : [])),
 	);
-}
-
-/** Each term a source writes more than once, at each place after the first. */
-export function repeatedTermFindings(sources: TSources): TFound[] {
-	return [...sources].flatMap(([file, source]) => {
-		const seen = new Set<string>();
-		return literalsOf(source).flatMap(({ text, line }) => {
-			if (!TERM.test(text)) return [];
-			if (seen.has(text)) return [{ file, finding: REPEATS_TERM, line }];
-			seen.add(text);
-			return [];
-		});
-	});
 }

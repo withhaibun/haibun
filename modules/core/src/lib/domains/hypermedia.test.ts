@@ -20,6 +20,8 @@ import { mapDefinitionsToDomains } from "./domains.js";
 import { Access, isPersisted, LinkRelations, MAX_CARD_PREVIEW_CHARS, noteDomainDefinition } from "./resources.js";
 import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, principalDomainDefinition } from "./resource-domains.js";
 import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT } from "./vocabularies.js";
+import { resolveOrigin } from "../adapters/source-files.js";
+import { declareDomain } from "./declared-at.js";
 
 const props = (o: Record<string, unknown>) => (f: string) => o[f];
 
@@ -126,7 +128,10 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 			properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 			displayLabel: "exact",
 		};
-		const domains = mapDefinitionsToDomains([{ selectors: ["thing"], description: "d", schema: z.object({ id: z.string(), generatedAtTime: z.string() }), topology }]);
+		const domains = mapDefinitionsToDomains(
+			[declareDomain({ selectors: ["thing"], description: "d", schema: z.object({ id: z.string(), generatedAtTime: z.string() }), topology })],
+			resolveOrigin,
+		);
 		expect(() => buildConcernCatalog(domains)).toThrow(/displayLabel "exact", which isn't one of its properties or edges/);
 	});
 
@@ -184,19 +189,20 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 describe("validTimeField: the catalog names the field that places a type's individuals in time", () => {
 	it("is the declared defaultSort when present, and generatedAtTime otherwise", () => {
 		const schema = z.object({ id: z.string(), receivedAt: z.coerce.date(), generatedAtTime: z.coerce.date().default(() => new Date()) });
-		const make = (persistedAs: string, defaultSort?: string): TDomainDefinition => ({
-			selectors: [persistedAs.toLowerCase()],
-			schema,
-			description: persistedAs,
-			topology: {
-				persistedAs,
-				accessLevel: Access.private,
-				id: "id",
-				properties: { id: LinkRelations.IDENTIFIER.rel, receivedAt: LinkRelations.PUBLISHED.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
-				...(defaultSort ? { defaultSort } : {}),
-			},
-		});
-		const cat = buildConcernCatalog(mapDefinitionsToDomains([make("Message", "receivedAt"), make("Note")]));
+		const make = (persistedAs: string, defaultSort?: string): TDomainDefinition =>
+			declareDomain({
+				selectors: [persistedAs.toLowerCase()],
+				schema,
+				description: persistedAs,
+				topology: {
+					persistedAs,
+					accessLevel: Access.private,
+					id: "id",
+					properties: { id: LinkRelations.IDENTIFIER.rel, receivedAt: LinkRelations.PUBLISHED.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
+					...(defaultSort ? { defaultSort } : {}),
+				},
+			});
+		const cat = buildConcernCatalog(mapDefinitionsToDomains([make("Message", "receivedAt"), make("Note")], resolveOrigin));
 		expect(cat.persisted.Message?.validTimeField).toBe("receivedAt");
 		expect(cat.persisted.Note?.validTimeField).toBe(LinkRelations.GENERATED_AT_TIME.rel);
 	});
@@ -213,7 +219,7 @@ describe("the sort contract: the catalog states the fields a read orders a type 
 			urgent: z.boolean(),
 			generatedAtTime: z.coerce.date().default(() => new Date()),
 		});
-		const message: TDomainDefinition = {
+		const message = declareDomain({
 			selectors: ["message"],
 			schema,
 			description: "Message",
@@ -233,8 +239,8 @@ describe("the sort contract: the catalog states the fields a read orders a type 
 				defaultSort: "receivedAt",
 				sortColumns: { size: "INTEGER" },
 			},
-		};
-		const concern = buildConcernCatalog(mapDefinitionsToDomains([message])).persisted.Message;
+		});
+		const concern = buildConcernCatalog(mapDefinitionsToDomains([message], resolveOrigin)).persisted.Message;
 		expect(concern?.queryable, "a filter compares weight and urgent").toEqual(expect.arrayContaining(["weight", "urgent"]));
 		expect(concern?.sortable).toEqual([LinkRelations.GENERATED_AT_TIME.rel, "receivedAt", "sentAt", "size"]);
 		expect(concern?.defaultOrder).toEqual({ field: "receivedAt", order: "desc" });
@@ -242,15 +248,16 @@ describe("the sort contract: the catalog states the fields a read orders a type 
 });
 
 describe("the access contract: the catalog states the levels at which a type declares its records", () => {
-	const typed = (accessLevel: THypermediaTopology["accessLevel"]): TDomainDefinition => ({
-		selectors: ["memo"],
-		schema: z.object({ id: z.string(), generatedAtTime: z.coerce.date() }),
-		description: "Memo",
-		topology: { persistedAs: "Memo", accessLevel, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } },
-	});
+	const typed = (accessLevel: THypermediaTopology["accessLevel"]): TDomainDefinition =>
+		declareDomain({
+			selectors: ["memo"],
+			schema: z.object({ id: z.string(), generatedAtTime: z.coerce.date() }),
+			description: "Memo",
+			topology: { persistedAs: "Memo", accessLevel, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } },
+		});
 	it("states a type's one level, and each level of a type that declares several", () => {
-		expect(buildConcernCatalog(mapDefinitionsToDomains([typed(Access.public)])).persisted.Memo?.accessLevels).toEqual([Access.public]);
-		const several = buildConcernCatalog(mapDefinitionsToDomains([typed([Access.private, Access.opened])])).persisted.Memo;
+		expect(buildConcernCatalog(mapDefinitionsToDomains([typed(Access.public)], resolveOrigin)).persisted.Memo?.accessLevels).toEqual([Access.public]);
+		const several = buildConcernCatalog(mapDefinitionsToDomains([typed([Access.private, Access.opened])], resolveOrigin)).persisted.Memo;
 		expect(several?.accessLevels).toEqual([Access.private, Access.opened]);
 	});
 });
@@ -262,20 +269,23 @@ describe("the access contract: the catalog states the levels at which a type dec
  */
 describe("buildConcernCatalog vocabulary binding", () => {
 	const domain = (topology: Partial<THypermediaTopology>) =>
-		mapDefinitionsToDomains([
-			{
-				selectors: ["thing"],
-				description: "d",
-				schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
-				topology: {
-					persistedAs: "Thing",
-					accessLevel: Access.private,
-					id: "id",
-					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
-					...topology,
-				} as THypermediaTopology,
-			},
-		]);
+		mapDefinitionsToDomains(
+			[
+				declareDomain({
+					selectors: ["thing"],
+					description: "d",
+					schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
+					topology: {
+						persistedAs: "Thing",
+						accessLevel: Access.private,
+						id: "id",
+						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
+						...topology,
+					} as THypermediaTopology,
+				}),
+			],
+			resolveOrigin,
+		);
 
 	it("rejects a class named in a vocabulary the type never bound", () => {
 		expect(() => buildConcernCatalog(domain({ type: "vcard:Individual" }))).toThrow(/"vcard:" vocabulary is not bound/);
@@ -310,20 +320,23 @@ describe("buildConcernCatalog field declarations", () => {
 	const ADDRESS = "url";
 	const KEY = "publicKeyMultibase";
 	const domain = (field: string, { properties, edges }: Pick<THypermediaTopology, "properties" | "edges">) =>
-		mapDefinitionsToDomains([
-			{
-				selectors: ["thing"],
-				description: "d",
-				schema: z.object({ id: z.string(), [field]: z.string(), generatedAtTime: z.string() }),
-				topology: {
-					persistedAs: "Thing",
-					accessLevel: Access.private,
-					id: "id",
-					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
-					edges,
-				},
-			},
-		]);
+		mapDefinitionsToDomains(
+			[
+				declareDomain({
+					selectors: ["thing"],
+					description: "d",
+					schema: z.object({ id: z.string(), [field]: z.string(), generatedAtTime: z.string() }),
+					topology: {
+						persistedAs: "Thing",
+						accessLevel: Access.private,
+						id: "id",
+						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
+						edges,
+					},
+				}),
+			],
+			resolveOrigin,
+		);
 
 	it("rejects a schema field that the topology doesn't name, and names the field and the change", () => {
 		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: {} }))).toThrow(
@@ -388,21 +401,24 @@ describe("a type's index declaration", () => {
 	const POST = "Post";
 	/** A Post that replies to a Post and mentions any record, and the index the case declares for it. */
 	const posts = (index?: THypermediaTopology["index"], reply: string = POST) =>
-		mapDefinitionsToDomains([
-			{
-				selectors: ["post"],
-				description: "d",
-				schema: z.object({ id: z.string(), generatedAtTime: z.string(), name: z.string(), inReplyTo: z.string(), mentions: z.string() }),
-				topology: {
-					persistedAs: POST,
-					accessLevel: Access.private,
-					id: "id",
-					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel },
-					edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: reply }, mentions: { rel: LinkRelations.MENTIONS.rel, range: "Other" } },
-					...(index === undefined ? {} : { index }),
-				},
-			},
-		]);
+		mapDefinitionsToDomains(
+			[
+				declareDomain({
+					selectors: ["post"],
+					description: "d",
+					schema: z.object({ id: z.string(), generatedAtTime: z.string(), name: z.string(), inReplyTo: z.string(), mentions: z.string() }),
+					topology: {
+						persistedAs: POST,
+						accessLevel: Access.private,
+						id: "id",
+						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel },
+						edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: reply }, mentions: { rel: LinkRelations.MENTIONS.rel, range: "Other" } },
+						...(index === undefined ? {} : { index }),
+					},
+				}),
+			],
+			resolveOrigin,
+		);
 	const concernOf = (index?: THypermediaTopology["index"], reply?: string) => itemAt(Object.values(buildConcernCatalog(posts(index, reply)).persisted), 0);
 
 	it("threads by the type's reply edges that reach its records, and by the edges it declares in their place", () => {
@@ -436,34 +452,37 @@ describe("a type's tallies", () => {
 	 *  tallies the case declares on the Post. */
 	const catalogOf = (incomingTallies: TIncomingTally[]) =>
 		buildConcernCatalog(
-			mapDefinitionsToDomains([
-				{
-					selectors: ["post"],
-					description: "d",
-					schema: z.object({ ...own, inReplyTo: z.string() }),
-					topology: {
-						persistedAs: POST,
-						accessLevel: Access.private,
-						id: "id",
-						properties: ids,
-						edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: POST } },
-						links: { like: { method: "Likes-like", param: "post", summary: "Like", changedBy: [] }, ...WAYPOINT_LINKS },
-						incomingTallies,
-					},
-				},
-				{
-					selectors: ["like"],
-					description: "d",
-					schema: z.object({ ...own, object: z.string(), actor: z.string() }),
-					topology: {
-						persistedAs: LIKE,
-						accessLevel: Access.private,
-						id: "id",
-						properties: ids,
-						edges: { object: { rel: LinkRelations.TARGET.rel, range: POST, functional: true }, actor: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: "Actor" } },
-					},
-				},
-			]),
+			mapDefinitionsToDomains(
+				[
+					declareDomain({
+						selectors: ["post"],
+						description: "d",
+						schema: z.object({ ...own, inReplyTo: z.string() }),
+						topology: {
+							persistedAs: POST,
+							accessLevel: Access.private,
+							id: "id",
+							properties: ids,
+							edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: POST } },
+							links: { like: { method: "Likes-like", param: "post", summary: "Like", changedBy: [] }, ...WAYPOINT_LINKS },
+							incomingTallies,
+						},
+					}),
+					declareDomain({
+						selectors: ["like"],
+						description: "d",
+						schema: z.object({ ...own, object: z.string(), actor: z.string() }),
+						topology: {
+							persistedAs: LIKE,
+							accessLevel: Access.private,
+							id: "id",
+							properties: ids,
+							edges: { object: { rel: LinkRelations.TARGET.rel, range: POST, functional: true }, actor: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: "Actor" } },
+						},
+					}),
+				],
+				resolveOrigin,
+			),
 		).persisted;
 	const LIKES: TIncomingTally = {
 		id: "likes",

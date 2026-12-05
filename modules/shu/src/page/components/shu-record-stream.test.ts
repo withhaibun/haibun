@@ -24,8 +24,9 @@ import { currentSubjectState, dispatchSubjectEvent } from "../controllers/subjec
 import { INITIAL_SUBJECT } from "../machines/current-subject.js";
 import { SCOPE, entryOf } from "../domains/current-subject.js";
 import { installTestMediaQueries } from "../../test/jsdom-layout.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
-const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition])).persisted[NOTE_LABEL];
+const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition], resolveOrigin)).persisted[NOTE_LABEL];
 if (NOTE === undefined) throw new Error("the catalog holds the Note");
 const REPLY = "narrate";
 

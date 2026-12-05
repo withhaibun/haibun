@@ -7,6 +7,9 @@ import { readMoreWidely, type AccessLevel } from "../../domains/access-levels.js
 import type { TRecordName } from "../domains/unit.js";
 import type { TPart, TUnitEdge } from "./unit-parts.js";
 import { EDGE_TARGET } from "./edge-declarations.js";
+import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { individualRemedy } from "../../domains/typed-links.js";
+import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 
 /** A part a write would read more widely than a record its bounding edge reaches, or whose target's level a store can't read. */
 export type TLevelBreach = { part: TRecordName; level: AccessLevel; edge: TUnitEdge; target: AccessLevel | undefined };
@@ -28,8 +31,21 @@ export async function levelBoundBreach(parts: readonly TPart[], levelOf: (name: 
 	return undefined;
 }
 
-/** States why a write is refused for `breach`. */
-export const levelBreachRefusal = ({ part, level, edge, target }: TLevelBreach): string =>
+/** The field a refusal of a level breach names: the level the part is written at. */
+const WRITTEN_LEVEL = "accessLevel";
+
+/** Returns the refusal of a write for `breach`: the part's level exceeds the level of the record its edge reaches, or the store doesn't
+ *  read that record's level. Its message states the part, the edge and the level to write at. */
+export const levelBreachRefused = ({ part, level, edge, target }: TLevelBreach): CausedRefusal =>
 	target === undefined
-		? `${part.label} "${part.id}" is written at ${level} and its ${edge.rel} reaches ${edge.label} "${edge.id}", whose level the store can't read, so it is refused`
-		: `${part.label} "${part.id}" is written at ${level}, read more widely than ${edge.label} "${edge.id}", which its ${edge.rel} reaches at ${target}: write it at ${target} or narrower`;
+		? new CausedRefusal(
+				{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: edge.label, id: edge.id } },
+				individualRemedy({ persistedAs: edge.label, id: edge.id }),
+				`${part.label} "${part.id}" is written at ${level} and its ${edge.rel} reaches ${edge.label} "${edge.id}", whose level the store can't read, so it is refused`,
+			)
+		: // U-DECISION: the remedy corrects the part's level, since a part written at its target's level or narrower is written.
+			new CausedRefusal(
+				{ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: level, held: target },
+				{ do: REMEDY.edit, field: WRITTEN_LEVEL },
+				`${part.label} "${part.id}" is written at ${level}, read more widely than ${edge.label} "${edge.id}", which its ${edge.rel} reaches at ${target}: write it at ${target} or narrower`,
+			);

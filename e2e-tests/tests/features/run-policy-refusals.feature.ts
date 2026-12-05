@@ -50,4 +50,12 @@ export const features: TKirejiExport = {
 		),
 		matches({ value: "ring.output", pattern: '"*open the declaration @haibun/e2e-tests:e2e-tests/policy-refusals/waypoint-cycle/features/ring.feature#L6 at *"' }),
 	],
+	"A run refuses a statement nested in another that doesn't resolve": [
+		feature({ feature: "A run refuses a statement nested in another that doesn't resolve" }),
+
+		"Feature load parses each line to its statement, and each statement a line holds, at any depth, through the same steps. A run refuses a feature whose nested statement doesn't resolve to one step before its first step, naming the line's source and each statement that holds it.",
+
+		scenario({ scenario: "A negation of a negation of a line that doesn't match a step" }),
+		...refused("mistyped", `${REFUSALS}/mistyped-statement`, "mistyped.feature:6: statement 'not that sett greeting' doesn't resolve: statement 'sett greeting' doesn't resolve"),
+	],
 };

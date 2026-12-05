@@ -6,7 +6,7 @@ import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { RpcCallFailed, RpcClient } from "@haibun/core/lib/rpc-client.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
-import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
+import { rpcRefusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
 import { RecordsPageSchema, type TRecordsPage } from "@haibun/core/lib/quad-types.js";
@@ -119,7 +119,7 @@ probe the delegated store surface
 		// The main itself holds the record, read directly under the satellite's delegation.
 		expect(heldByMain).toHaveLength(1);
 		// Without a grant a caller doesn't have access: reads and writes are refused a caller that doesn't present one, and the refusal doesn't state more.
-		expect(deniedRead).toBe(refusalSaid(refusal("store.readRecords", undefined, undefined)));
-		expect(deniedWrite).toBe(refusalSaid(refusal("store.write", undefined, undefined)));
+		expect(deniedRead).toBe(rpcRefusalSaid(refusal("store.readRecords", undefined, undefined)));
+		expect(deniedWrite).toBe(rpcRefusalSaid(refusal("store.write", undefined, undefined)));
 	});
 });

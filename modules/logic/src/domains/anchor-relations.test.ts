@@ -30,6 +30,7 @@ import { contractChecks, contractProofs } from "../pipelines/contract-checks.js"
 import { proofFrames } from "../derivations/proof-frames.js";
 import { recordTermsOf } from "../derivations/n3.js";
 import { ANCHOR_RELATIONS, anchorCurrentCheck } from "./anchor-relations.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The Body the anchors quote, as it reads, and as an edit of it reads. */
 const BODY = {
@@ -43,7 +44,7 @@ const BODY = {
 const EDITED = { ...BODY, content: "The rationale, edited after the grant." };
 
 /** A type whose records cite passages as evidence of their values. */
-const FINDING = {
+const FINDING = declareDomain({
 	selectors: ["finding"],
 	schema: z.object({ id: z.string(), generatedAtTime: GeneratedAtTimeTextSchema }),
 	description: "A finding that cites the passages of its values",
@@ -54,7 +55,7 @@ const FINDING = {
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 		edges: { [EVIDENCE_EDGE.rel]: { rel: EVIDENCE_EDGE.rel, range: SPECIFIC_RESOURCE_LABEL } },
 	},
-};
+});
 
 describe("anchor_current", () => {
 	const world = getDefaultWorld();

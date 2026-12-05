@@ -3,7 +3,7 @@ import type { TDeclaredSources } from "../../steps/domains/step-discovery.js";
 import type { TActualityId } from "../../transport/domains/rpc-wire.js";
 import type { TTag } from "../../domains/ttag.js";
 import type { FeatureVariables } from "../pipelines/feature-variables.js";
-import type { TFeatureEffects } from "./feature-trace.js";
+import type { TFeatureEffects, TFeatureTrace } from "./feature-trace.js";
 import type { Prompter } from "../../prompts/pipelines/prompter.js";
 import type { IEventLogger } from "../../steps/ports.js";
 import type { TStepResult, TFeatureSteps } from "../../domains/protocol.js";
@@ -16,6 +16,7 @@ import type { TActualityMachine } from "../machines/actuality.js";
 import type { TLevelRecords } from "../pipelines/move-actuality.js";
 import type { TDigest } from "../../domains/digest.js";
 import type { TClock, TProver } from "../ports.js";
+import type { TResolveOrigin } from "../../domains/declared-at.js";
 
 export type TWorld = {
 	tag: TTag;
@@ -26,6 +27,8 @@ export type TWorld = {
 	moduleOptions: TModuleOptions;
 	/** The clock of actuality's events and records, which actuality's composition root builds. */
 	clock: TClock;
+	/** Resolves where declareDomain was called to the module's source, as its package names it, which actuality's composition root builds. */
+	resolveOrigin: TResolveOrigin;
 	bases: TBase;
 	domains: Record<string, TRegisteredDomain>;
 	eventLogger: IEventLogger;
@@ -42,11 +45,14 @@ export type TRuntime = {
 	actuality: TActualityMachine;
 	/** The records of actuality's levels by their events' id. A level's end extends its start's record. */
 	levels: TLevelRecords;
-	/** The digest of each dependency root of the features, which the actuality's record states, where the caller read them. */
+	/** The digest of each source the features read, by the dependency root every feature reads or the stepper whose steps a feature runs,
+	 *  which the actuality's record states, where the caller read them. */
 	digest?: TDigest;
 	/** The paths of the features a run given --once executes, in order, where its caller planned them from the features' last traces
 	 *  (`featuresToRun`). Actuality executes every feature as listed where it is unset. */
 	featuresToRun?: readonly string[];
+	/** Each feature's trace from the actuality the plan read, so a feature whose trace shows it doesn't read a failed feature's output still runs. */
+	featureTraces?: readonly TFeatureTrace[];
 	/** The actor resolvers the steppers register, by name, which a card's tallies read. Actuality sets them as it registers its domains. */
 	actorResolvers?: Readonly<Record<string, TActorResolver>>;
 	/** The source that declares each step and each domain, which the Haibun stepper holds, and which their definitions link. */

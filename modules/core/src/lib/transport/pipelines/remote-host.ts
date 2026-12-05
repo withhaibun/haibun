@@ -14,6 +14,7 @@ import { callInput } from "../../steps/pipelines/populate-action-args.js";
 import { ShownStepDefinitionsSchema, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, type TStepDescriptor } from "../../steps/domains/step-discovery.js";
 import { NO_INPUT } from "../../steps/pipelines/call-step.js";
 import type { TRemoteSteps } from "../ports.js";
+import { actionRefused, type TRpcRefusal } from "../domains/rpc-wire.js";
 import { contractProducts } from "../../steps/domains/contract.js";
 
 /** A remote host as this process reads it: its host id, which prefixes its registry keys, and the steps it offers this process. */
@@ -57,16 +58,20 @@ export function remoteTools(rpc: TRemoteSteps, remoteUrl: string, { hostId, desc
 	);
 }
 
+/** A remote call the host didn't serve, as this step's result: the host's structured refusal, with its cause and remedy, or its failure's words. */
+const unserved = ({ reason, refusal }: { reason: string; refusal?: TRpcRefusal }): TActionResult =>
+	refusal !== undefined && "refused" in refusal ? actionRefused(refusal.refused, refusal.remedy) : actionNotOK(reason);
+
 /** Calls a step on the remote host and invokes the capability the step declares. The remote step's refusal is this step's
- *  failure, in the host's words where the host gave them. A step that doesn't declare products doesn't return them,
+ *  refusal, and its failure is this step's failure, in the host's words where the host gave them. A step that doesn't declare products doesn't return them,
  *  whatever the host's response carries in their place. */
 async function callRemote(rpc: TRemoteSteps, descriptor: TStepDescriptor, params: Record<string, unknown>, under: number[]): Promise<TActionResult> {
 	const { method, capability } = descriptor;
 	const answersWithProducts = descriptor.outputSchema !== undefined || contractProducts(descriptor).of !== undefined;
 	if (!answersWithProducts) {
 		const called = await rpc.call(method, params, z.unknown(), under, capability);
-		return called.served ? { ok: true } : actionNotOK(called.reason);
+		return called.served ? { ok: true } : unserved(called);
 	}
 	const called = await rpc.call(method, params, RecordSchema, under, capability);
-	return called.served ? { ok: true, products: called.result } : actionNotOK(called.reason);
+	return called.served ? { ok: true, products: called.result } : unserved(called);
 }

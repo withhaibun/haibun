@@ -19,6 +19,7 @@ import { carryAnActuality, persistedTypeDefinition, setupShuTest, type TShuTestH
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { conversationState, dispatchConversationEvent, followRunningTurns, gainedSince, openConversation } from "../controllers/conversation-controller.js";
 import type { TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 /** The turns the store returns for the session and the number of times the page read the session. */
 const read: { turns: TSessionTurn[]; reads: number } = { turns: [], reads: 0 };
@@ -133,10 +134,16 @@ const DELIVERED = "Reply";
 const writeOf = (namedGraph: string) => quadObservation(`${namedGraph}.q`, 1, [{ subject: `${namedGraph}-1`, predicate: "content", object: "a reply", namedGraph, timestamp: 1 }]);
 /** A catalog whose model type's `converse` link states that a write of a `Reply` changes its sessions. */
 const CHANGED_BY_REPLY = buildConcernCatalog(
-	mapDefinitionsToDomains([
-		persistedTypeDefinition(MODEL_TYPE, { subClassOf: CONVERSATION_MODEL_CLASS, links: { [CONVERSATION_LINK]: { ...CONVERSE_LINKS[CONVERSATION_LINK], changedBy: [DELIVERED] } } }),
-		persistedTypeDefinition(DELIVERED),
-	]),
+	mapDefinitionsToDomains(
+		[
+			persistedTypeDefinition(MODEL_TYPE, {
+				subClassOf: CONVERSATION_MODEL_CLASS,
+				links: { [CONVERSATION_LINK]: { ...CONVERSE_LINKS[CONVERSATION_LINK], changedBy: [DELIVERED] } },
+			}),
+			persistedTypeDefinition(DELIVERED),
+		],
+		resolveOrigin,
+	),
 );
 
 describe("the page follows the writes of the types its conversation's link names as changing its sessions", () => {

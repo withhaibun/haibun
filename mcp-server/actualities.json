@@ -6,27 +6,35 @@
 			"actuality": {
 				"text": "mcp-server",
 				"status": "passed",
-				"tookMs": 700,
+				"tookMs": 800,
 				"digest": {
-					"mcp-server": "daf6e204f7b8ff4106d4ebb9f642c90c190a1fff0872c55a4a1cf67722333692",
-					"modules/core/src": "c32e2b15876bcd422cb3854285ab00d5bf4fb4aa604a78ecf8c8c82c33d3599a",
-					"modules/domain-storage/src": "a5ff770b54848535192d22d5daf4ec622e8899d9afd3032a68f825b8f2422ae5",
-					"modules/logic/src": "598d3ecafc7346b2d823f6f86bd13d481d4ef70f8c8b26d17e1bc731adc574b2",
-					"modules/storage-fs/src": "cada19869a6db11f79fbaf3bf242c8cb39f5dff6be20111a2167c67598d23dba",
-					"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
-					"modules/web-playwright/src": "f7e8761718776e5e25c47ea5c945de436bbbe845cc02e6ea0d3521ac7a8b4d89",
-					"modules/web-server-hono/src": "131c067e9c133fb985fbc525c41921b4e2ac6fb3ceda7fbe9e9ff6c75a8650f9"
+					"sources": "3a514943fe74560d9a8ea78a854b48bbdc988a565c3ca31aa953dec74cc8d598"
 				}
 			},
 			"features": {
 				"/features/mcp-client.feature.ts": {
 					"text": "The MCP server responds to an MCP client",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 700,
 					"digest": {
 						"source": "b66c66b94c6d55b3907f66e6b6edec2cd47b63ee"
 					},
 					"steps": 9,
+					"sources": {
+						"mcp-server": "daf6e204f7b8ff4106d4ebb9f642c90c190a1fff0872c55a4a1cf67722333692",
+						"modules/core/src": "d114c3f7ce0407287977f584a30d0772980bc1943d64d077e6c2b18eb52ed074",
+						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+						"modules/logic/src": "be2ce6fc941df942b48c5ca5a95bdaab2d5c2aaddeaeb5f48fb89b5d65b3025a",
+						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
+						"modules/storage-mem/src": "59c96c04ed0a96e6e728c970c729e3b1480c89a225353ba9700bf493ef64a92c",
+						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
+						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
+						"WebServerStepper": "c98f78ac2e108ffa9a26c2cebe8d5bfb23e4750266c06b5cc878b6287d71c2ab",
+						"WebPlaywright": "a3777cb672818e72dfd07276f5ae877b029b054cb272616618fb6d39ef152f00",
+						"Haibun": "761f54117d663b75a18410c40509996754870d36a70e1f77544ccabc3072339c",
+						"VariablesStepper": "9104ec5e0acf7ff0243e5bb76993e1f45d9c43be5b4eb5ed52ce6899975adb50",
+						"McpStepper": "f14d35678213c2cb10b4d0a5f26e8c3c892974554798c111dfd583308d5f234e"
+					},
 					"used": {},
 					"generated": [],
 					"recorded": false

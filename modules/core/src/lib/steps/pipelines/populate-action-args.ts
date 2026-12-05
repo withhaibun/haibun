@@ -8,18 +8,36 @@ import { Origin, type TStepArgs, type TStepValue } from "../../domains/protocol.
 import { DOMAIN_VALUE_TERM, STEP_VALUE_DOMAINS, domainParts, isPrimitiveDomain, paramDomainKey, registeredDomain } from "../../domains/domains.js";
 import { errorDetail, isRefusal } from "../../domains/util.js";
 import { valueTerm } from "../domains/statement-ast.js";
+import * as z from "zod";
+import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import { valueOfTerm } from "./value-terms.js";
 
 /** One parameter read: its name, the domain it takes, and its resolved value coerced to that domain. */
 type TParam = { name: string; takes: string; read: TStepValue };
 /** What a read of a step's parameters returns: each parameter, or the refusal of the first that doesn't read. */
-type TParamsRead = { params: TParam[] } | { refused: string };
+type TParamsRead = { params: TParam[] } | TParamRefused;
+/** The refusal of a parameter that doesn't read: its text, and, where its domain's schema refused the value, the field and the issue. */
+type TParamRefused = { refused: string; invalid?: TInvalidCause };
+type TInvalidCause = Extract<TRefusalCause, { cause: typeof REFUSAL_CAUSE.invalid }>;
 /** What a read of a step's arguments returns: the arguments, or the refusal of the first parameter that doesn't read. */
-type TArgumentsRead = { args: TStepArgs } | { refused: string };
+type TArgumentsRead = { args: TStepArgs } | TParamRefused;
 
-/** Resolves a term's value, or states why it doesn't resolve. An unquoted value of a value term's domain that states a value term is
+/** The cause of a value a domain's schema refused: the field its first issue is at, under the parameter, and the issue's code. */
+function invalidOf(name: string, e: unknown): { invalid?: TInvalidCause } {
+	const [issue] = e instanceof z.ZodError ? e.issues : [];
+	return issue === undefined ? {} : { invalid: { cause: REFUSAL_CAUSE.invalid, field: [name, ...issue.path.map(String)].join("."), issue: issue.code } };
+}
+
+/** Resolves a term's value, or states why it doesn't resolve, with the field and the issue where a domain's schema refused it. An unquoted value of a value term's domain that states a value term is
  *  the value the term computes. */
-async function resolvedOf(inStep: string, actionVal: TStepValue, featureStep: TFeatureStep, world: TWorld, steppers: AStepper[]): Promise<TStepValue | { refused: string }> {
+async function resolvedOf(
+	inStep: string,
+	name: string,
+	actionVal: TStepValue,
+	featureStep: TFeatureStep,
+	world: TWorld,
+	steppers: AStepper[],
+): Promise<TStepValue | TParamRefused> {
 	if (actionVal.value !== undefined) return actionVal;
 	const computes = paramDomainKey(actionVal.domain) === DOMAIN_VALUE_TERM && actionVal.origin === Origin.defined ? valueTerm(actionVal.term) : undefined;
 	if (computes !== undefined) {
@@ -29,7 +47,7 @@ async function resolvedOf(inStep: string, actionVal: TStepValue, featureStep: TF
 	try {
 		return await world.shared.resolveVariable(actionVal, featureStep, steppers, { secure: true });
 	} catch (e) {
-		return { refused: `${inStep} refuses ${actionVal.term}: ${errorDetail(e)}` };
+		return { refused: `${inStep} refuses ${actionVal.term}: ${errorDetail(e)}`, ...invalidOf(name, e) };
 	}
 }
 
@@ -41,7 +59,7 @@ async function readParams(featureStep: TFeatureStep, world: TWorld, steppers: AS
 	const params: TParam[] = [];
 	for (const [name, actionVal] of entries) {
 		const inStep = `step ${stepperName}.${actionName}: {${name}}`;
-		const resolved = await resolvedOf(inStep, actionVal, featureStep, world, steppers);
+		const resolved = await resolvedOf(inStep, name, actionVal, featureStep, world, steppers);
 		if ("refused" in resolved) return resolved;
 		if (resolved.value === undefined) {
 			const reason = (await world.shared.namesAMissingField(actionVal.term))
@@ -50,7 +68,7 @@ async function readParams(featureStep: TFeatureStep, world: TWorld, steppers: AS
 			return { refused: `${inStep}: ${reason}. Quote it to pass it as a literal.` };
 		}
 		const takes = paramDomainKey(actionVal.domain);
-		const coerced = readInDomain(inStep, takes, resolved, world, featureStep, steppers);
+		const coerced = readInDomain(inStep, name, takes, resolved, world, featureStep, steppers);
 		if ("refused" in coerced) return coerced;
 		params.push({ name, takes, read: { ...resolved, value: coerced.value } });
 	}
@@ -95,12 +113,13 @@ export async function callInput(featureStep: TFeatureStep, world: TWorld, steppe
  */
 function readInDomain(
 	inStep: string,
+	name: string,
 	takes: string,
 	resolved: TStepValue,
 	world: TWorld,
 	featureStep: TFeatureStep,
 	steppers: AStepper[],
-): { value: unknown } | { refused: string } {
+): { value: unknown } | TParamRefused {
 	const holds = resolved.domain;
 	const parts = domainParts(takes);
 	if (holds === takes || parts.includes(holds) || parts.some((part) => world.domains[part]?.takesAny === true)) return { value: resolved.value };
@@ -109,6 +128,6 @@ function readInDomain(
 	try {
 		return { value: domain.coerce({ ...resolved, domain: takes }, coercionSite(featureStep, steppers)) };
 	} catch (e) {
-		return { refused: `${inStep} takes ${takes}, and refuses ${resolved.term}: ${errorDetail(e)}` };
+		return { refused: `${inStep} takes ${takes}, and refuses ${resolved.term}: ${errorDetail(e)}`, ...invalidOf(name, e) };
 	}
 }

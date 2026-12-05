@@ -13,19 +13,22 @@ import { DataFactory } from "n3";
 import { LOG } from "@haibun/core/lib/domains/vocabularies.js";
 import { reasoner } from "../root.js";
 import { listItems, pattern, patternText, quadsOf, quadsText, recordTerms, recordTermsOf, ruleText } from "./n3.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
-const typeOf = (persistedAs: string) => ({
-	selectors: [persistedAs],
-	schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
-	description: persistedAs,
-	topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
-});
+const typeOf = (persistedAs: string) =>
+	declareDomain({
+		selectors: [persistedAs],
+		schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
+		description: persistedAs,
+		topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+	});
 const RECORDS = { prefix: "record", namespace: "https://records.example/records/" };
 const ID = "work/INBOX é";
 
 describe("recordTerms", () => {
 	it("names a record by its record IRI under an HTTP namespace, and reads its address back from it", () => {
-		const domains = mapDefinitionsToDomains([typeOf("Mailbox")]);
+		const domains = mapDefinitionsToDomains([typeOf("Mailbox")], resolveOrigin);
 		const context = getJsonLdContext(domains, undefined, RECORDS)["@context"];
 		const terms = recordTerms(buildConcernCatalog(domains), context, RECORDS);
 		const individual = terms.individualAt(`Mailbox:${ID}`);
@@ -36,7 +39,7 @@ describe("recordTerms", () => {
 	});
 
 	it("refuses a context that doesn't bind the records' prefix, and two types whose labels are one label in lower case", () => {
-		const domains = mapDefinitionsToDomains([typeOf("Mailbox"), typeOf("MailBox")]);
+		const domains = mapDefinitionsToDomains([typeOf("Mailbox"), typeOf("MailBox")], resolveOrigin);
 		expect(() => recordTerms(buildConcernCatalog(domains), getJsonLdContext(domains)["@context"], RECORDS)).toThrow(/doesn't bind the records' prefix record/);
 		expect(() => recordTerms(buildConcernCatalog(domains), getJsonLdContext(domains, undefined, RECORDS)["@context"], RECORDS)).toThrow(/share a label in lower case/);
 	});
@@ -44,11 +47,11 @@ describe("recordTerms", () => {
 
 describe("recordTermsOf", () => {
 	it("holds the terms of a set of domains, and makes them again once a feature declares a type after a read of them", () => {
-		const domains = mapDefinitionsToDomains([typeOf("Mailbox")]);
+		const domains = mapDefinitionsToDomains([typeOf("Mailbox")], resolveOrigin);
 		const before = recordTermsOf(domains, RECORDS);
 		expect(recordTermsOf(domains, RECORDS), "a second read of the same domains reads the terms it made").toBe(before);
 		// A feature declares a type into the world's domains as it runs.
-		Object.assign(domains, mapDefinitionsToDomains([typeOf("Ticket")]));
+		Object.assign(domains, mapDefinitionsToDomains([typeOf("Ticket")], resolveOrigin));
 		expect(() => before.classIri("Ticket")).toThrow(/Ticket isn't a persisted type/);
 		expect(recordTermsOf(domains, RECORDS).classIri("Ticket").value.endsWith("Ticket")).toBe(true);
 	});

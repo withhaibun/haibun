@@ -16,23 +16,26 @@ import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { Quad, Term } from "@rdfjs/types";
 import { reasoner } from "../root.js";
 import { explain, reason } from "./reason.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 const [STEP, NOTE] = ["Step", "Note"];
-const typeOf = (persistedAs: string, complete: boolean) => ({
-	selectors: [persistedAs.toLowerCase()],
-	schema: z.object({ id: z.string(), outcome: z.string().optional(), content: z.string().optional(), about: z.string().optional(), generatedAtTime: GeneratedAtTimeSchema }),
-	description: persistedAs,
-	topology: {
-		persistedAs,
-		id: "id",
-		accessLevel: Access.private,
-		...(complete ? { complete } : {}),
-		properties: { id: LinkRelations.IDENTIFIER.rel, outcome: LinkRelations.OUTCOME.rel, content: LinkRelations.CONTENT.rel },
-		edges: { about: { rel: LinkRelations.PART_OF.rel, range: STEP } },
-	},
-});
+const typeOf = (persistedAs: string, complete: boolean) =>
+	declareDomain({
+		selectors: [persistedAs.toLowerCase()],
+		schema: z.object({ id: z.string(), outcome: z.string().optional(), content: z.string().optional(), about: z.string().optional(), generatedAtTime: GeneratedAtTimeSchema }),
+		description: persistedAs,
+		topology: {
+			persistedAs,
+			id: "id",
+			accessLevel: Access.private,
+			...(complete ? { complete } : {}),
+			properties: { id: LinkRelations.IDENTIFIER.rel, outcome: LinkRelations.OUTCOME.rel, content: LinkRelations.CONTENT.rel },
+			edges: { about: { rel: LinkRelations.PART_OF.rel, range: STEP } },
+		},
+	});
 const definitions = [typeOf(STEP, true), typeOf(NOTE, false)];
-const domains = mapDefinitionsToDomains(definitions);
+const domains = mapDefinitionsToDomains(definitions, resolveOrigin);
 const context = getJsonLdContext(domains)["@context"];
 const iri = (term: string): string => iriIn(context, term);
 const [stepClass, outcome, content, about] = [

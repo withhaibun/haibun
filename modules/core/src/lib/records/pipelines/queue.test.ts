@@ -4,17 +4,18 @@
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
+import { Access, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
 import { storeOfDomains } from "../../test/declared-types.js";
 import { QUEUE_ORDER, QUEUED_PROPERTIES, QUEUED_SORT_COLUMNS, QUEUED_STATUS, QueuedFields, type TAttemptOutcome, type TQueue } from "../domains/queue.js";
 import { NODE_KEY, type TUnitWrite } from "../domains/unit.js";
 import { attemptDue, type TQueueAt } from "./queue.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const JOB = "Job";
 /** A job, which may be a part of another job: its whole. */
 const JobSchema = PersistedVertexSchema.extend({ ...QueuedFields, host: z.string(), partOf: z.string().optional() });
 type TJob = z.infer<typeof JobSchema>;
-const JOB_DOMAIN: TDomainDefinition = {
+const JOB_DOMAIN = declareDomain({
 	selectors: ["job"],
 	schema: JobSchema,
 	description: "A job a test's queue attempts.",
@@ -26,7 +27,7 @@ const JOB_DOMAIN: TDomainDefinition = {
 		edges: { partOf: { rel: LinkRelations.PART_OF.rel, range: [JOB], functional: true } },
 		sortColumns: QUEUED_SORT_COLUMNS,
 	},
-};
+});
 const QUEUE: TQueue<TJob> = {
 	label: JOB,
 	parse: (vertex) => JobSchema.parse(vertex),

@@ -6,7 +6,7 @@
  */
 import { TextDocumentSyncKind, type Diagnostic, type InitializeResult } from "vscode-languageserver/node.js";
 import type { TextDocument } from "vscode-languageserver-textdocument";
-import type { AStepper, TFeatureStep } from "@haibun/core/lib/astepper.js";
+import type { AStepper } from "@haibun/core/lib/astepper.js";
 import type { TExpandedFeature, TExpandedLine, TFeature } from "@haibun/core/lib/actuality.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -194,10 +194,9 @@ export class LanguageServer {
 		for (const line of kirejiLines(path, text)) {
 			const start = document.positionAt(line.offset);
 			try {
-				const action = resolver.findSingleStepAction(line.text);
-				const step: TFeatureStep = { action, source: { lineNumber: start.line + 1, path }, in: line.text, seqPath: [0] };
+				const step = resolver.parsedStep(line.text, { lineNumber: start.line + 1, path }, [0]);
 				placed.push({ step, startOffset: start.character, length: line.text.length });
-				this.#log.debug(`[LspStepper] "${line.text}" resolves to ${action.actionName}`);
+				this.#log.debug(`[LspStepper] "${line.text}" resolves to ${step.action.actionName}`);
 			} catch (err) {
 				diagnostics.push(unresolvedString({ start, end: document.positionAt(line.offset + line.text.length) }, errorDetail(err)));
 			}

@@ -18,9 +18,10 @@ import {
 	SortOrderSchema,
 	levelOf,
 	statedQuery,
+	GraphQueryFieldsSchema,
 	VIA_FIELD,
 	type TGraphQuery,
-	type TGraphQueryInput,
+	type TGraphQueryFieldsInput,
 	type TIncomingEdges,
 	type TIndividualWithEdges,
 	type TQuad,
@@ -234,10 +235,9 @@ const FIRST_ID = "";
 /** Reads the records of a read, a page at a time, up to `bound` records. A read that `keysetRefusal` admits reads each page after
  *  the last id of the page before, from the id it states or the first, and any other read reads from its offset. Throws where the
  *  store holds more than `bound` records of the read, since a caller that acted on part of what it reads would act on part of the
- *  records, and throws for a `perType` read, which states the first records of each type. */
-export async function readUpTo(store: TRecordReader, input: TGraphQueryInput, bound: number): Promise<Record<string, unknown>[]> {
-	const query = GraphQuerySchema.parse(input);
-	if (query.perType !== undefined) throw new Error("readUpTo reads the records of a read, and a perType read states the first records of each type");
+ *  records. The read states no bound of its own, since this reader states each page's. */
+export async function readUpTo(store: TRecordReader, input: TGraphQueryFieldsInput, bound: number): Promise<Record<string, unknown>[]> {
+	const query = GraphQueryFieldsSchema.parse(input);
 	const after = query.after === undefined ? FIRST_ID : query.after;
 	const { vertices } =
 		keysetRefusal({ ...query, after }) === undefined
@@ -283,7 +283,7 @@ export function recordMembers(
 /** Reads every record of a type that ended at or before `at`, an epoch time in milliseconds, under the read's conditions. An
  *  observation source reads these for a step that started at `at`, so the step doesn't read its own record, its parts or a later
  *  step. Throws for a type that doesn't persist its records. */
-function readEndedBy(store: TRecordReader, type: TDomainDefinition, at: number, read: Omit<TGraphQueryInput, "label">, bound: number): Promise<Record<string, unknown>[]> {
+function readEndedBy(store: TRecordReader, type: TDomainDefinition, at: number, read: Omit<TGraphQueryFieldsInput, "label">, bound: number): Promise<Record<string, unknown>[]> {
 	const { topology } = type;
 	if (!isPersisted(topology)) throw new Error(`${type.selectors.join(", ")} doesn't persist its records, so a read can't bound them by when they ended`);
 	const ended: TSearchCondition = { predicate: endFieldOf(topology), operator: "lte", value: new Date(at).toISOString() };

@@ -8,7 +8,7 @@ import { stepDefinitions, stepSummaries, steppersOf } from "./discover-steps.js"
 import { hostScopedMethodName } from "../domains/step-method.js";
 import { AStepper, type TFeatureStep } from "../domains/stepper.js";
 import { StatedRefusalError, actionNotOK, actionOK } from "../../domains/util.js";
-import { PROVE_KEY, RefusedCall, refusalSaid } from "../../transport/domains/rpc-wire.js";
+import { PROVE_KEY, RefusedCall, refusalSaid, rpcRefusalSaid } from "../../transport/domains/rpc-wire.js";
 import { typeCollectionRemedy } from "../../domains/typed-links.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import type { TWorld } from "../../actuality/domains/world.js";
@@ -18,6 +18,7 @@ import { RUN_AUTHORITY } from "../../domains/capability-context.js";
 import { ActionSchema } from "../../domains/actions.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../domains/stepper.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 
 /** A domain with date fields and a defaulted field. A persisted type's generatedAtTime is a defaulted date field. */
 const RecordSchema = z.object({ subject: z.string(), dateSent: z.coerce.date(), generatedAtTime: z.coerce.date().default(() => new Date()) }).strict();
@@ -271,14 +272,16 @@ describe("the refusal a caller from outside actuality receives", () => {
 		const registered = refusal("Pool-drain", "Pool:drain", undefined);
 		const unregistered = refusal("Pool-nowhere", undefined, undefined);
 		expect(registered).toEqual({ error: "Pool-drain: the call doesn't prove a key that holds this instance's delegation", remedy: PROVE_KEY });
-		expect(refusalSaid(registered), "the refusal and its remedy's detail").toBe(refusalSaid(unregistered).replace("Pool-nowhere", "Pool-drain"));
-		expect(refusalSaid(registered), "and doesn't name an action the caller could request").not.toContain("Pool:drain");
+		expect(rpcRefusalSaid(registered), "the refusal and its remedy's detail").toBe(rpcRefusalSaid(unregistered).replace("Pool-nowhere", "Pool-drain"));
+		expect(rpcRefusalSaid(registered), "and doesn't name an action the caller could request").not.toContain("Pool:drain");
 	});
 
 	it("names the action a caller with a proven key lacks with its request as the remedy, or states that the step doesn't exist", () => {
+		const remedy = { do: "request", action: "Pool:drain" } as const;
 		expect(refusal("Pool-drain", "Pool:drain", "did:key:zSwimmer")).toEqual({
-			error: "Pool-drain: capability Pool:drain required",
-			remedy: { do: "request", action: "Pool:drain" },
+			refused: { cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain" },
+			remedy,
+			error: `Pool-drain: ${refusalSaid({ cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain" }, remedy)}`,
 		});
 		expect(refusal("Pool-nowhere", undefined, "did:key:zSwimmer")).toEqual({
 			error: "Pool-nowhere: actuality doesn't register a step of this method; show steps lists the methods it registers",
@@ -304,7 +307,7 @@ describe("a step's refusal", () => {
 	it("carries the remedy a step states, and the remedy a refused call it threw carries (CA1G6)", async () => {
 		const world = getDefaultWorld();
 		const stepper = new RefusingStepper();
-		const featureStepOf = (name: keyof RefusingStepper["steps"]): TFeatureStep => ({
+		const featureStepOf = (name: keyof RefusingStepper["steps"] & string): TFeatureStep => ({
 			in: name,
 			seqPath: [0, 1],
 			action: { stepperName: "RefusingStepper", actionName: name, step: stepper.steps[name] },
@@ -322,7 +325,7 @@ describe("a step's refusal", () => {
 	it("carries the status and words of a refusal a step states for a party outside the instance, and leaves them out for an error it threw", async () => {
 		const world = getDefaultWorld();
 		const stepper = new RefusingStepper();
-		const featureStepOf = (name: keyof RefusingStepper["steps"]): TFeatureStep => ({
+		const featureStepOf = (name: keyof RefusingStepper["steps"] & string): TFeatureStep => ({
 			in: name,
 			seqPath: [0, 1],
 			action: { stepperName: "RefusingStepper", actionName: name, step: stepper.steps[name] },

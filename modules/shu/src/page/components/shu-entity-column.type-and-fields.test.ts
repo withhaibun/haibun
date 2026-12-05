@@ -17,6 +17,7 @@ import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import type { ShuRefusal } from "./shu-refusal.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 /** The href of a link to a type's view, as the column's markup serializes it. */
 const typeHref = (domain: string) => `href="${refHref({ kind: REF_DENOTES.type, target: { domain } })}"`;
@@ -37,12 +38,15 @@ describe("shu-entity-column type and fields", () => {
 		document.body.innerHTML = "";
 		declareCatalog(
 			buildConcernCatalog(
-				mapDefinitionsToDomains([
-					persistedTypeDefinition("Widget", {
-						description: "A widget.",
-						properties: { name: LinkRelations.NAME.rel, note: LinkRelations.CONTEXT.rel, error: LinkRelations.ERROR.rel, sent: LinkRelations.PUBLISHED.rel },
-					}),
-				]),
+				mapDefinitionsToDomains(
+					[
+						persistedTypeDefinition("Widget", {
+							description: "A widget.",
+							properties: { name: LinkRelations.NAME.rel, note: LinkRelations.CONTEXT.rel, error: LinkRelations.ERROR.rel, sent: LinkRelations.PUBLISHED.rel },
+						}),
+					],
+					resolveOrigin,
+				),
 			),
 		);
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
@@ -199,9 +203,10 @@ describe("a field whose relation points at a record (HM17)", () => {
 		document.body.innerHTML = "";
 		declareCatalog(
 			buildConcernCatalog(
-				mapDefinitionsToDomains([
-					persistedTypeDefinition("Widget", { description: "A widget.", properties: { name: LinkRelations.NAME.rel, owner: LinkRelations.ATTRIBUTED_TO.rel } }),
-				]),
+				mapDefinitionsToDomains(
+					[persistedTypeDefinition("Widget", { description: "A widget.", properties: { name: LinkRelations.NAME.rel, owner: LinkRelations.ATTRIBUTED_TO.rel } })],
+					resolveOrigin,
+				),
 			),
 		);
 	});

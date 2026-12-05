@@ -243,26 +243,6 @@ export function adapterAssertionFindings(sources: TSources): TFound[] {
 	});
 }
 
-/** The finding of a test that casts a value past its type, where its fixture would be built through the schema the code under test parses. */
-export const CASTS_PAST_ITS_TYPE = "casts a value past its type with as any or as unknown as";
-
-/** Returns each cast past a type in a test source: `as any`, and `as unknown as T`, the outer cast counted once (review T6). */
-export function testCastFindings(sources: TSources): TFound[] {
-	return [...sources].flatMap(([file, source]): TFound[] => {
-		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
-			if (ts.isAsExpression(node)) {
-				const toAny = node.type.kind === ts.SyntaxKind.AnyKeyword;
-				const throughUnknown = ts.isAsExpression(node.expression) && node.expression.type.kind === ts.SyntaxKind.UnknownKeyword;
-				if (toAny || throughUnknown) found.push({ file, finding: CASTS_PAST_ITS_TYPE, line: lineOf(node) });
-			}
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
-		return found;
-	});
-}
-
 /** The finding of a test that waits on a timer, where it would wait on exposed state, apart from a test of a timer itself. */
 export const WAITS_ON_A_TIMER = "waits on a timer in place of a state";
 

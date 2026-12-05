@@ -12,17 +12,20 @@ import { registerVocabulary, vocabularyEntry } from "../../domains/vocabulary-re
 import { ONTOLOGY_FIELD } from "../domains/ontology.js";
 import { ontologyToQuads } from "./ontology.js";
 import { withVocabularyAxioms } from "./vocabulary-axioms.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const PROV = NAMESPACE.prov;
-const typeOf = (persistedAs: string, subClassOf: string) => ({
-	selectors: [persistedAs.toLowerCase()],
-	schema: z.object({ id: z.string() }),
-	description: persistedAs,
-	topology: { persistedAs, subClassOf, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
-});
+const typeOf = (persistedAs: string, subClassOf: string) =>
+	declareDomain({
+		selectors: [persistedAs.toLowerCase()],
+		schema: z.object({ id: z.string() }),
+		description: persistedAs,
+		topology: { persistedAs, subClassOf, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+	});
 const entry = vocabularyEntry("prov");
 registerVocabulary({ entry, subClassOf: [[`${PROV}Plan`, `${PROV}Entity`]], disjointWith: [[`${PROV}Activity`, `${PROV}Entity`]], inverseFunctional: [], stated: 3 });
-const ontology = withVocabularyAxioms(ontologyToQuads(mapDefinitionsToDomains([typeOf("Step", PROV_ACTIVITY), typeOf("Recipe", PROV_PLAN)])));
+const ontology = withVocabularyAxioms(ontologyToQuads(mapDefinitionsToDomains([typeOf("Step", PROV_ACTIVITY), typeOf("Recipe", PROV_PLAN)], resolveOrigin)));
 const stated = (subject: string, predicate: string) =>
 	ontology.quads.filter((q) => q.namedGraph === CLASS_LABEL && q.subject === subject && q.predicate === predicate).map((q) => q.object);
 

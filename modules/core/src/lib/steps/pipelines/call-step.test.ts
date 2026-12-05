@@ -13,6 +13,7 @@ import { heldAuthority } from "../../domains/session-authority.js";
 import { runSteppers } from "../../actuality/domains/world.js";
 import AuthorityStepper from "../../../steps/authority-stepper.js";
 import { callStepAsComponent, componentGrants } from "./call-step.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 /** A record type the component's step changes, stored public. */
 const NOTICE = "Notice";
@@ -30,12 +31,12 @@ class ComponentStepper extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
-				{
+				declareDomain({
 					selectors: ["notice"],
 					schema: z.object({ id: z.string() }),
 					topology: { persistedAs: NOTICE, id: "id", properties: {}, accessLevel: Access.public },
 					description: "A notice a component posts",
-				},
+				}),
 			],
 			components: [{ component: POSTER, allows: { steps: ["postNotice", "readNotice"] }, because: "the test's protocol proves who posts a notice" }],
 		}),

@@ -8,29 +8,34 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, GeneratedAtTimeSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
 import { reasoner } from "../root.js";
 import { countedMembers, entailedMembers, expressionCompletions, subsumes, truncationOf } from "./members.js";
 import { REASONING_READ_CEILING } from "../domains/reasoning.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
-import { PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
+import { NAMESPACE, PROV_ACTIVITY, PROV_ENTITY, PROV_PLAN } from "@haibun/core/lib/domains/vocabularies.js";
+import { registerVocabulary, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 const [STEP, NOTE] = ["Step", "Note"];
-const typeOf = (persistedAs: string, type: string) => ({
-	selectors: [persistedAs.toLowerCase()],
-	schema: z.object({ id: z.string(), content: z.string().optional(), kind: z.string().optional(), about: z.string().optional(), generatedAtTime: GeneratedAtTimeSchema }),
-	description: persistedAs,
-	topology: {
-		persistedAs,
-		type,
-		id: "id",
-		accessLevel: Access.private,
-		properties: { id: LinkRelations.IDENTIFIER.rel, content: LinkRelations.CONTENT.rel, kind: LinkRelations.CONTEXT.rel },
-		edges: { about: { rel: LinkRelations.PART_OF.rel, range: STEP } },
-	},
-});
+const typeOf = (persistedAs: string, type: string) =>
+	declareDomain({
+		selectors: [persistedAs.toLowerCase()],
+		schema: z.object({ id: z.string(), content: z.string().optional(), kind: z.string().optional(), about: z.string().optional(), generatedAtTime: GeneratedAtTimeSchema }),
+		description: persistedAs,
+		topology: {
+			persistedAs,
+			type,
+			id: "id",
+			accessLevel: Access.private,
+			properties: { id: LinkRelations.IDENTIFIER.rel, content: LinkRelations.CONTENT.rel, kind: LinkRelations.CONTEXT.rel },
+			edges: { about: { rel: LinkRelations.PART_OF.rel, range: STEP } },
+		},
+	});
 const definitions = [typeOf(STEP, PROV_ACTIVITY), typeOf(NOTE, PROV_ENTITY)];
-const domains = mapDefinitionsToDomains(definitions);
+const domains = mapDefinitionsToDomains(definitions, resolveOrigin);
 /** Two steps, and a note about the second. */
 const FACTS: [string, string, string, string][] = [
 	["s1", "id", "s1", STEP],
@@ -124,9 +129,23 @@ describe("a record query's expression", () => {
 			["kind", "kept"],
 		] as const)
 			await store.merge({ "@type": NOTE, "@id": "n2", [predicate]: object, accessLevel: Access.private });
-		const read = (text: string) => readRecordQuery(worldOver(store), { label: NOTE, expression: text }, (query) => store.readRecords(query));
+		const read = (text: string) => readRecordQuery(worldOver(store), { label: NOTE, expression: text, limit: PAGE_ROWS }, (query) => store.readRecords(query));
 		expect(await read('kind value "kept"')).toMatchObject({ vertices: [{ id: "n2" }], ran: { index: 'kind value "kept"' } });
 		expect(await read("about some Step")).toMatchObject({ vertices: [{ id: "n1" }], ran: { reasoner: "about some Step" } });
 		expect(await read("about only Step")).toMatchObject({ refused: expect.stringMatching(/uses `only`/) });
+	});
+});
+
+describe("the classes a class expression names", () => {
+	it("hold each superclass a registered vocabulary states above a type's class, as the graph's frames entail them", () => {
+		registerVocabulary({ entry: vocabularyEntry("prov"), subClassOf: [[`${NAMESPACE.prov}Plan`, `${NAMESPACE.prov}Entity`]], disjointWith: [], inverseFunctional: [], stated: 1 });
+		const recipe = declareDomain({
+			selectors: ["recipe"],
+			schema: z.object({ id: z.string() }),
+			description: "Recipe",
+			topology: { persistedAs: "Recipe", subClassOf: PROV_PLAN, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+		});
+		const planned = mapDefinitionsToDomains([recipe], resolveOrigin);
+		expect(expressionCompletions("prov:Ent", planned)).toEqual([PROV_ENTITY]);
 	});
 });

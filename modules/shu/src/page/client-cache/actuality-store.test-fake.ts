@@ -14,6 +14,7 @@ import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { logMessageDomainDefinition } from "@haibun/core/lib/domains/log-message.js";
 import { runArtifactDomainDefinition } from "@haibun/core/lib/domains/run-artifact.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 /** The declarations of the types actuality writes as it runs: its steps, what it logged and what it produced. */
 export const ACTUALITY_DOMAIN_DEFINITIONS: TDomainDefinition[] = [seqPathDomainDefinition, logMessageDomainDefinition, runArtifactDomainDefinition];
@@ -22,11 +23,12 @@ export const ACTUALITY_DOMAIN_DEFINITIONS: TDomainDefinition[] = [seqPathDomainD
 export const actualityStore = () => storeOfDomains(ACTUALITY_DOMAIN_DEFINITIONS);
 
 /** The types actuality writes and the fields a filter of each names, against which a page-built expression compiles. */
-export const actualityFilterable = (): TFilterable => filterableOf(readDeclarationsOf(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS), HAIBUN_RECORD_NAMESPACE));
+export const actualityFilterable = (): TFilterable =>
+	filterableOf(readDeclarationsOf(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin), HAIBUN_RECORD_NAMESPACE));
 
 /** Each type actuality writes, with its fields by relation, as a test's catalog states them. */
 export const ACTUALITY_RELS: Record<string, Record<string, string>> = Object.fromEntries(
-	Object.entries(buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS)).persisted).map(([label, concern]) => [
+	Object.entries(buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin)).persisted).map(([label, concern]) => [
 		label,
 		Object.fromEntries(Object.entries(concern.properties).map(([field, { rel }]) => [field, rel])),
 	]),

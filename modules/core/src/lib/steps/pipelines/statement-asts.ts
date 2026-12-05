@@ -7,7 +7,8 @@
  */
 import { Resolver } from "../../actuality/pipelines/resolver.js";
 import type { TWorld } from "../../actuality/domains/world.js";
-import { statedOptions, type AStepper } from "../domains/stepper.js";
+import { statedOptions, type AStepper, type TParsedStep } from "../domains/stepper.js";
+import { valueAt } from "../../domains/item-at.js";
 import type { TStatementAst } from "../domains/statement-ast.js";
 import { declaredSteps, patternOfStep, predicateOf, predicatePatterns } from "../derivations/predicate-registry.js";
 import { astOfValues, astToLine, sameStatement, universalOf } from "../derivations/statement-ast.js";
@@ -25,17 +26,19 @@ import { mapInputToStepValues } from "../derivations/named-vars.js";
 import { runRegistry } from "./step-registry.js";
 import { statedLines } from "./call-step.js";
 
+/** The statement a parsed step states: the predicate its step proves, or the head of the waypoint it applies, with each statement it
+ *  holds read from the steps that statement parsed to, so a step's line isn't parsed again. */
+export function statementOf({ action, statements }: TParsedStep, domains: TWorld["domains"]): TStatementAst {
+	const { rule, compares } = action.step;
+	const byLine = new Map([...statements.values()].flat().map((step) => [step.in, step]));
+	const stated = { functor: rule === undefined ? predicateOf(action) : rule.head, values: action.stepValuesMap, options: statedOptions(action), compares };
+	return astOfValues(stated, patternOfStep(action, rule), domains, (line) => statementOf(valueAt(byLine, line, "a statement the step holds"), domains));
+}
+
 /** Parses lines through the steps of `steppers`, each through the one step that resolves it. */
 function lineParser(world: TWorld, steppers: AStepper[]): (line: string) => TStatementAst {
 	const resolver = new Resolver(steppers, []);
-	const parse = (line: string): TStatementAst => {
-		const resolved = resolver.findSingleStepAction(line);
-		const { rule } = resolved.step;
-		const functor = rule === undefined ? predicateOf(resolved) : rule.head;
-		const stated = { functor, values: resolved.stepValuesMap, options: statedOptions(resolved), compares: resolved.step.compares };
-		return astOfValues(stated, patternOfStep(resolved, rule), world.domains, parse);
-	};
-	return parse;
+	return (line) => statementOf(resolver.parsedStep(line, undefined, [0]), world.domains);
 }
 
 /** The statement a line states, through the step that resolves it. Throws where the line, or a line it nests, doesn't resolve to one step. */

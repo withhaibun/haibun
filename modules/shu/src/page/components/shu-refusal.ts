@@ -12,7 +12,8 @@ import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { OPEN_ADDRESS, READ_AGAIN, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
-import { OPEN_DECLARATION, PROVE_KEY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { openAuthority, reloadFor } from "../controllers/remedy-controller.js";
@@ -81,6 +82,10 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		if (remedy.do === "request") return refTpl({ kind: "action", target: { action: ActionSchema.parse(remedy.action) } }, `Request ${remedy.action}`, id);
 		if (remedy.do === PROVE_KEY.do) return pageKeyControl(id);
 		if (remedy.do === OPEN_DECLARATION) return sourceRef(remedy.source, id);
+		if (remedy.do === REMEDY.call) return refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, id);
+		// U-DECISION: an edit remedy names the input field the person corrects, which the form that sent the call holds, so the
+		// refusal states the field rather than a control of its own.
+		if (remedy.do === REMEDY.edit) return html`<span data-testid=${id}>Correct ${remedy.field}</span>`;
 		const ref = refOf(remedy.ref.kind, remedy.ref.target);
 		if (ref === undefined) throw new Error(`<shu-refusal> opens a reference of the kind ${remedy.ref.kind}, which doesn't name its target`);
 		return refTpl(ref, `Open ${refLabel(ref)}`, id);

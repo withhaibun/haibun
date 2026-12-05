@@ -27,6 +27,8 @@ import {
 	type TWriteVerb,
 } from "../domains/unit.js";
 import { contentAddress } from "../../domains/content-address.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { textDigestOf } from "../../domains/body-digest.js";
 import { LinkRelations, SEQ_PATH_LABEL, textName, type TRecordKey } from "../../domains/resources.js";
 
@@ -138,7 +140,11 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 	const keys = declaration?.keys;
 	const derived = keys === undefined ? stated : keyedId(label, keys, asGenerated(node, label, step));
 	if (keys !== undefined && derived !== undefined && stated !== undefined && stated !== derived)
-		throw new Error(`a ${label} record's id is derived from its key ${keysNamed(keys)}, which names ${derived}, and this record states the id ${stated}. Leave the id out`);
+		throw new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.mismatch, field: idField, expected: derived, stated },
+			{ do: REMEDY.edit, field: idField },
+			`a ${label} record's id is derived from its key ${keysNamed(keys)}, which names ${derived}, and this record states the id ${stated}. Leave the id out`,
+		);
 	if (derived !== undefined) return derived;
 	const namesHeld =
 		verb === WRITE_VERB.update ||

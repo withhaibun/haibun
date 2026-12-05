@@ -45,6 +45,9 @@ const openRemedy = (kind: string, target: Record<string, unknown>): TRemedy => (
  *  states the values it takes. */
 export const typeCollectionRemedy = (persistedAs: string): TRemedy => openRemedy(REF_DENOTES.type, { domain: persistedAs });
 
+/** The remedy that opens an individual, such as a refusal's witness or a record whose state refused a step. */
+export const individualRemedy = (address: { persistedAs: string; id: string }): TRemedy => openRemedy(REF_DENOTES.individual, { persistedAs: address.persistedAs, id: address.id });
+
 export const DOMAIN_INDIVIDUAL_ADDRESS = "individual-address";
 
 /** An individual's address: the type it is persisted as and its id. Every surface names an individual by this pair. A

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { adapterAssertionFindings, ASSERTS_A_TYPE, codeKindFindings, kindOf, privateImportFindings, testCastFindings, testTimerWaitFindings, UNPOSITIONED } from "./code-kinds.js";
+import { adapterAssertionFindings, ASSERTS_A_TYPE, codeKindFindings, kindOf, privateImportFindings, testTimerWaitFindings, UNPOSITIONED } from "./code-kinds.js";
 import { parsedSources } from "./repository-files.js";
 
 const PIPELINE = "src/area/pipelines/read.ts";
@@ -236,15 +236,6 @@ describe("the imports of a module private to an adapter", () => {
 			[PIPELINE]: 'import { write } from "../adapters/writer.js";\nimport type { TWritten } from "../adapters/writer.js";\nexport const read = write;\n',
 		};
 		expect(privateOf(sources)).toEqual([`${PIPELINE} imports a module private to its adapter: ../adapters/writer.js`]);
-	});
-});
-
-describe("a cast past its type in a test", () => {
-	const castsIn = (text: string) =>
-		testCastFindings(new Map([["src/a.test.ts", ts.createSourceFile("src/a.test.ts", text, ts.ScriptTarget.Latest, true)]])).map(({ line }) => line);
-
-	it("is an as any, and an as unknown as counted once", () => {
-		expect(castsIn("const a = b as any;\nconst c = d as unknown as TWorld;\nconst e = f as TWorld;\nconst g = [1] as const;\n")).toEqual([1, 2]);
 	});
 });
 

@@ -12,11 +12,13 @@ import { Access, GeneratedAtTimeSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations }
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { ClaimProductsSchema } from "@haibun/core/lib/records/domains/claim.js";
-import { ClaimWitnessSchema, DisjointnessWitnessSchema } from "@haibun/core/lib/records/domains/axioms.js";
+import { ClaimWitnessSchema, DisjointnessWitnessSchema, STATED_BY } from "@haibun/core/lib/records/domains/axioms.js";
 import { reasoner } from "../root.js";
 import { instanceChecked, subsumptionChecked } from "./claims.js";
-import { NOTE, PERSON, SHARED_MAILBOX, STEP, TICKET, TICKET_DECLARED_IN, scopeWith, ticketType } from "../test/claim-scope.js";
+import { NOTE, PERSON, SHARED_MAILBOX, STEP, TICKET, TICKET_ORIGIN, scopeWith, ticketType } from "../test/claim-scope.js";
 import { PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 const outcomeOf = (result: TActionResult) => ClaimProductsSchema.parse(result.products).claim;
 
@@ -25,24 +27,25 @@ const DID_IRI = "https://example.org/ns#did";
 const SHARED_DID = "did:key:z6MkShared";
 const [MEMBER, HOLDER] = ["Member", "Holder"];
 /** A type whose records its DID identifies, under the one IRI each such type declares for it. */
-const keyedType = (persistedAs: string) => ({
-	selectors: [persistedAs.toLowerCase()],
-	schema: z.object({ id: z.string(), holderDid: z.string(), generatedAtTime: GeneratedAtTimeSchema }),
-	description: persistedAs,
-	topology: {
-		persistedAs,
-		id: "id",
-		accessLevel: Access.private,
-		keys: [{ inverseFunctional: "holderDid" }],
-		properties: { id: LinkRelations.IDENTIFIER.rel, holderDid: { rel: LinkRelations.IDENTIFIER.rel, iri: DID_IRI } },
-	},
-});
+const keyedType = (persistedAs: string) =>
+	declareDomain({
+		selectors: [persistedAs.toLowerCase()],
+		schema: z.object({ id: z.string(), holderDid: z.string(), generatedAtTime: GeneratedAtTimeSchema }),
+		description: persistedAs,
+		topology: {
+			persistedAs,
+			id: "id",
+			accessLevel: Access.private,
+			keys: [{ inverseFunctional: "holderDid" }],
+			properties: { id: LinkRelations.IDENTIFIER.rel, holderDid: { rel: LinkRelations.IDENTIFIER.rel, iri: DID_IRI } },
+		},
+	});
 /** Returns the claim scope of a Member and a Holder, each recorded with the one DID. */
 async function keyedScope() {
 	const definitions = [keyedType(MEMBER), keyedType(HOLDER)];
 	const store = storeOfDomains(definitions);
 	for (const label of [MEMBER, HOLDER]) await store.merge({ "@type": label, holderDid: SHARED_DID, accessLevel: Access.private });
-	return { reasoner: reasoner(), store, domains: mapDefinitionsToDomains(definitions), records: HAIBUN_RECORD_NAMESPACE };
+	return { reasoner: reasoner(), store, domains: mapDefinitionsToDomains(definitions, resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
 }
 /** The axioms that refute a Note's membership of Step: PROV-O's disjointness, and the superclass each type declares. */
 const DISJOINT = "DisjointClasses(prov:Activity prov:Entity) (PROV-O W3C Recommendation 2013-04-30), SubClassOf(Note prov:Entity), SubClassOf(Step prov:Activity)";
@@ -85,11 +88,15 @@ describe("claims K contradicts", () => {
 		const { verdict, proof } = outcomeOf(result);
 		expect(verdict).toBe(VERDICT.refuted);
 		expect(proof).toContain(`from ClassAssertion(Note Note:n1), ${DISJOINT}`);
-		expect(result.ok ? "" : result.errorMessage).toContain(`instance check · K ⊨ ClassAssertion(Step Note:n1) · refuted · ${proof}`);
+		expect(result.ok ? undefined : result.refused, "its refusal states the witness as its cause").toMatchObject({
+			cause: "witness",
+			verdict: VERDICT.refuted,
+			witness: { individual: { persistedAs: NOTE, id: "n1" } },
+		});
 		expect(DisjointnessWitnessSchema.parse(z.object({ witness: z.unknown() }).parse(result.products).witness), "the clash the DL view lights").toEqual({
 			individual: { persistedAs: NOTE, id: "n1" },
 			disjoint: [PROV_ACTIVITY, PROV_ENTITY],
-			statedBy: "PROV-O W3C Recommendation 2013-04-30",
+			statedBy: { by: STATED_BY.vocabulary, title: "PROV-O", version: "W3C Recommendation 2013-04-30" },
 		});
 	});
 
@@ -106,7 +113,10 @@ describe("claims K contradicts", () => {
 	it("refutes a membership of a type a declaration states disjoint, naming the declaration as what states it", { timeout: 60_000 }, async () => {
 		const result = await instanceChecked(await scopeWith(reasoner(), ticketType), { persistedAs: STEP, id: "s1" }, TICKET);
 		expect(outcomeOf(result).verdict).toBe(VERDICT.refuted);
-		expect(DisjointnessWitnessSchema.parse(z.object({ witness: z.unknown() }).parse(result.products).witness).statedBy).toBe(`declared in ${TICKET_DECLARED_IN}`);
+		expect(DisjointnessWitnessSchema.parse(z.object({ witness: z.unknown() }).parse(result.products).witness).statedBy).toEqual({
+			by: STATED_BY.declaration,
+			origin: TICKET_ORIGIN,
+		});
 	});
 
 	it("leaves unknown a claim whose classes a standard doesn't state disjoint, as PROV-O doesn't state an entity and an agent", { timeout: 60_000 }, async () => {

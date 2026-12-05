@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import * as z from "zod";
 import { extractQuadsFromEvents, eventsAffectLabel } from "../derivations/quad-events.js";
-import { type TQuad, matchesQuadPattern, OBSERVATION_VALUE_MAX, quadObservation } from "./quad-types.js";
+import { GraphQuerySchema, RecordQuerySchema, type TQuad, matchesQuadPattern, OBSERVATION_VALUE_MAX, quadObservation } from "./quad-types.js";
+import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
 
 const quad = (subject: string, object: unknown, namedGraph: string, timestamp: number): TQuad => ({ subject, predicate: "name", object, namedGraph, timestamp });
@@ -101,5 +103,23 @@ describe("matching a quad against a pattern", () => {
 		expect(matchesQuadPattern(quad("one"), {})).toBe(true);
 		expect(matchesQuadPattern(quad("one"), { subject: "s", predicate: "q" })).toBe(false);
 		expect(matchesQuadPattern(quad("one"), { namedGraph: "H" })).toBe(false);
+	});
+});
+
+describe("the bound of a read, as JSON Schema states it to a caller", () => {
+	/** The bound members a branch of a read's schema requires, with the range each states and whether it admits other members. */
+	const branches = (schema: z.ZodType) =>
+		z
+			.object({ anyOf: z.array(z.object({ required: z.array(z.string()), additionalProperties: z.literal(false), properties: z.record(z.string(), z.unknown()) })) })
+			.parse(z.toJSONSchema(schema, { io: "input" }))
+			.anyOf.map(({ required, properties }) => ({ required, limit: properties.limit, perType: properties.perType }));
+	const BOUND = { type: "integer", minimum: 1, maximum: MAX_PAGE_ROWS };
+
+	it("states two closed branches, one requiring limit and one requiring perType, each from 1 to MAX_PAGE_ROWS, and no member that admits nothing", () => {
+		for (const schema of [GraphQuerySchema, RecordQuerySchema])
+			expect(branches(schema)).toEqual([
+				{ required: ["limit"], limit: BOUND, perType: undefined },
+				{ required: ["perType"], limit: undefined, perType: BOUND },
+			]);
 	});
 });

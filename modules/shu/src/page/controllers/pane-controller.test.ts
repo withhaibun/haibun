@@ -23,6 +23,7 @@ import type { TStripElement } from "../ports.js";
 import { activePane } from "../root.js";
 import { LAYOUT_KEY, PANE_CONTEXT, paneOfEntry, activatePane, dismissPane, openStrip, relabelPane, requestPane, requestPaneFrom, restorePanes } from "./pane-controller.js";
 import { columnEntryOf, DesiredPaneSchema, paneIdOf, tagOf, labelOf } from "../derivations/pane-kinds.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import "../graph/components/shu-graph-source.js";
 
 /** Offline is which TConduit is installed: a serialized one doesn't have a location to mutate, a live one does. */
@@ -54,7 +55,7 @@ describe("derived helpers", () => {
 	});
 
 	it("opens a step's address as its SeqPath record, in the view SeqPath's declaration names (CA4D9)", () => {
-		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition])));
+		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition], resolveOrigin)));
 		const step = paneOfEntry("e:SeqPath:1790000000000-1.0.1.2");
 		expect(step).toEqual({ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: "1790000000000-1.0.1.2" });
 		expect(step === null ? undefined : tagOf(step, PANE_CONTEXT)).toBe(SHU_TAG.STEP_DETAIL);

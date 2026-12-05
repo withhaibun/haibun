@@ -53,6 +53,8 @@ describe("waypoints' proofs on the reasoner", () => {
 		// Each head's proof nests the next of a chain of more heads than the bound, so the bound refuses before the chain's last head.
 		const chain = MAX_NESTED_SESSIONS + 2;
 		const nests = Array.from({ length: chain }, (_, at) => `waypoint Nest ${at} with ${at === chain - 1 ? "variable nested is set" : `not that not that Nest ${at + 1}`}`);
-		await passes(wayfareHeading("Nest"), ...nests, "set nested from unknown whether Nest 0", 'matches nested.refusal with "*the bound of nesting*"');
+		const result = await passWithDefaults([wayfareHeading("Nest"), ...nests, "Nest 0"].join("\n"), STEPPERS);
+		expect(result.ok).toBe(false);
+		expect(result.failure?.error.message).toContain("the bound of nesting");
 	});
 });

@@ -21,6 +21,7 @@ import { buildFeatureStepForTransport } from "@haibun/core/lib/steps/pipelines/c
 import { dispatchStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { StoreClosingError } from "@haibun/core/lib/domains/store-closing.js";
 import MonitorStepper from "./monitor-stepper.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 const said = (over: Partial<THaibunEvent> = {}): THaibunEvent =>
 	({ id: "0.1.2", timestamp: 1700, kind: "log", level: "warn", message: "what it said", ...over }) as unknown as THaibunEvent;
@@ -241,11 +242,11 @@ describe("what a page logs, as a call a transport carries", () => {
 		const world = getDefaultWorld();
 		registerDomains(world, [
 			[
-				{
+				declareDomain({
 					selectors: ["shu-log-event"],
 					schema: z.object({ level: z.enum(HAIBUN_LOG_LEVELS), message: z.string(), source: z.string().optional(), attributes: z.record(z.string(), z.unknown()).optional() }),
 					description: "Client-side log event forwarded from the SPA",
-				},
+				}),
 			],
 		]);
 		const monitor = new MonitorStepper();

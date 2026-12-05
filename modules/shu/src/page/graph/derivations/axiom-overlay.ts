@@ -6,7 +6,7 @@
  * with the vocabulary that states it, and a derivation's witness marks the records its proof wrote with the axioms of their frames. A node or
  * an edge the scene doesn't draw doesn't carry an axiom.
  */
-import { DL_SYMBOL, FRAME_KIND, type TClaimWitness, type TDisjointnessWitness, type TFrame, type TGraphAxioms } from "@haibun/core/lib/records/domains/axioms.js";
+import { DL_SYMBOL, FRAME_KIND, statedBySaid, type TClaimWitness, type TDisjointnessWitness, type TFrame, type TGraphAxioms } from "@haibun/core/lib/records/domains/axioms.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { BETWEEN_AXIOMS } from "@haibun/core/lib/records/derivations/axioms.js";
 import { edgeKey } from "./focus-policy.js";
@@ -62,7 +62,7 @@ export function axiomOverlay(drawn: TDrawn, axioms: TGraphAxioms, witness: TWitn
 	} else if (witness !== undefined && "disjointness" in witness) {
 		const { individual, disjoint, statedBy } = witness.disjointness;
 		const [a, b] = disjoint;
-		const axiom = `${a} ${DL_SYMBOL.intersection} ${b} ${DL_SYMBOL.subsumedBy} ${DL_SYMBOL.bottom} (${statedBy})`;
+		const axiom = `${a} ${DL_SYMBOL.intersection} ${b} ${DL_SYMBOL.subsumedBy} ${DL_SYMBOL.bottom} (${statedBySaid(statedBy)})`;
 		mark(individual.id, [`${DL_SYMBOL.member} ${a}`, `${DL_SYMBOL.member} ${b}`, axiom], FRAME_KIND.individual);
 		for (const cls of disjoint) mark(cls, [axiom], FRAME_KIND.class);
 		for (const key of [edgeKey(a, LinkRelations.DISJOINT_WITH.rel, b), edgeKey(b, LinkRelations.DISJOINT_WITH.rel, a)])

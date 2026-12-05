@@ -13,6 +13,6 @@ import { waypointCycleRefusal, waypointCycles, type TResolveStatement } from "..
 /** Throws the refused call of each cycle among `rules`, the rules of one scope, with each line resolved by `resolve`. A rule's line
  *  links its source where `world`'s runtime holds the declared sources. */
 export function refuseWaypointCycles(rules: readonly TWaypointRule[], resolve: TResolveStatement, world: TWorld): void {
-	const cycles = waypointCycles(rules, resolve, world.domains);
+	const cycles = waypointCycles(rules, resolve);
 	if (cycles.length > 0) throw new RefusedCall(waypointCycleRefusal(cycles, (line) => world.runtime.declaredSources?.line(line)));
 }

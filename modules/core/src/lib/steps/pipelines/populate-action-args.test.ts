@@ -7,6 +7,7 @@ import { AStepper, type TFeatureStep } from "../domains/stepper.js";
 import { DOMAIN_NUMBER, DOMAIN_STRING, DOMAIN_TITLE, DOMAIN_VARIABLE_NAME, individualRefDomain, registerDomains } from "../../domains/domains.js";
 import { fromJsonText } from "../../domains/json-text.js";
 import { TEST_STEP } from "../../test/test-step.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 function makeStep(name: string, label: string, domain: string, origin: TOrigin): TFeatureStep {
 	return {
@@ -65,11 +66,11 @@ describe("a parameter's domain", () => {
 		const world = getDefaultWorld();
 		registerDomains(world, [
 			[
-				{ selectors: ["thing"], schema: z.object({ id: z.string(), name: z.string() }), description: "a thing" },
+				declareDomain({ selectors: ["thing"], schema: z.object({ id: z.string(), name: z.string() }), description: "a thing" }),
 				individualRefDomain("thing-ref", "thing", z.string(), "a reference to a thing"),
-				{ selectors: ["other"], schema: z.object({ id: z.string() }), description: "another thing" },
-				{ selectors: ["pair"], schema: fromJsonText(z.object({ a: z.number(), b: z.number() })), description: "two numbers" },
-				{ selectors: ["anything"], schema: z.unknown(), takesAny: true, description: "a value of any domain" },
+				declareDomain({ selectors: ["other"], schema: z.object({ id: z.string() }), description: "another thing" }),
+				declareDomain({ selectors: ["pair"], schema: fromJsonText(z.object({ a: z.number(), b: z.number() })), description: "two numbers" }),
+				declareDomain({ selectors: ["anything"], schema: z.unknown(), takesAny: true, description: "a value of any domain" }),
 			],
 		]);
 		for (const variable of variables) await world.shared.set({ ...variable, origin: Origin.var }, PROVENANCE);

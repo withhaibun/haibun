@@ -1,15 +1,16 @@
 /** A read of a threaded type in thread order, as the in-memory store reads it: the order the graph store's statement reads. */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
+import { Access, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
 import { THREAD_ORDER } from "../../domains/hypermedia.js";
 import { storeOfDomains } from "../../test/declared-types.js";
 import { NODE_KEY, referenceTo } from "../domains/unit.js";
 import { unthreadedRefusal } from "./read-records.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const POST = "Post";
 const ITEM = "Item";
-const POST_DOMAIN: TDomainDefinition = {
+const POST_DOMAIN = declareDomain({
 	selectors: ["post"],
 	schema: PersistedVertexSchema.extend({ id: z.string(), published: z.number(), inReplyTo: z.unknown().optional() }),
 	description: "A post a test reads in thread order.",
@@ -21,13 +22,13 @@ const POST_DOMAIN: TDomainDefinition = {
 		properties: { id: LinkRelations.IDENTIFIER.rel, published: LinkRelations.PUBLISHED.rel },
 		edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: POST } },
 	},
-};
-const ITEM_DOMAIN: TDomainDefinition = {
+});
+const ITEM_DOMAIN = declareDomain({
 	selectors: ["item"],
 	schema: PersistedVertexSchema.extend({ id: z.string() }),
 	description: "An item that doesn't thread its records.",
 	topology: { persistedAs: ITEM, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
-};
+});
 /** Each post, when it was published, and the post to which it replies. c1 and c2 reply to each other, a closed cycle. */
 const POSTS: ReadonlyArray<{ id: string; published: number; inReplyTo?: string }> = [
 	{ id: "a1", published: 1 },

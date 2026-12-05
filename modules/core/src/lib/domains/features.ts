@@ -7,10 +7,11 @@ import { backgroundNamesSchema } from "./domains.js";
 export const KIREJI_FEATURE_EXTENSION = ".feature.ts";
 
 /** A resolved feature as data: each step's action names its stepper and step and holds its values, without the step's
- *  definition, which holds functions and schemas. A recursive schema a step has parsed with holds a reference cycle, so
- *  a feature written with its definitions fails to serialize once a run has used that schema. */
+ *  definition, which holds functions and schemas, and without the steps its statements parse to, whose actions hold their own. A
+ *  recursive schema a step has parsed with holds a reference cycle, so a feature written with its definitions fails to serialize once
+ *  a run has used that schema. */
 export function featureAsData({ featureSteps, ...feature }: TResolvedFeature) {
-	return { ...feature, featureSteps: featureSteps.map(({ action: { step: _definition, ...action }, ...featureStep }) => ({ ...featureStep, action })) };
+	return { ...feature, featureSteps: featureSteps.map(({ action: { step: _definition, ...action }, statements: _statements, ...featureStep }) => ({ ...featureStep, action })) };
 }
 
 export async function expand({ features, backgrounds }: { features: TFeatures; backgrounds: TFeatures }): Promise<TExpandedFeature[]> {

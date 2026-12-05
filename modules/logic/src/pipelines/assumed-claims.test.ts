@@ -24,29 +24,32 @@ import { assumedClaims, claimProofs, type TAnchorCheck } from "./assumed-claims.
 import { proofFrames } from "../derivations/proof-frames.js";
 import { recordTermsOf } from "../derivations/n3.js";
 import { FOAF_MBOX, PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** A type a declaration makes both a PROV activity and a PROV entity, which PROV-O states disjoint. */
 const HYBRID = "Hybrid";
-const hybridType = {
+const hybridType = declareDomain({
 	selectors: ["hybrid"],
 	schema: z.object({ id: z.string(), generatedAtTime: GeneratedAtTimeSchema }),
 	description: HYBRID,
 	topology: { persistedAs: HYBRID, subClassOf: [PROV_ACTIVITY, PROV_ENTITY], id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
-};
+});
 
 /** A type with a mailbox: a Member is a feature's data, and an Observation records what actuality did. */
-const mailboxType = (persistedAs: string, observesActuality?: true) => ({
-	selectors: [persistedAs.toLowerCase()],
-	schema: z.object({ id: z.string(), email: z.string(), generatedAtTime: GeneratedAtTimeSchema }),
-	description: persistedAs,
-	topology: {
-		persistedAs,
-		id: "id",
-		accessLevel: Access.private,
-		...(observesActuality === undefined ? {} : { observesActuality }),
-		properties: { id: LinkRelations.IDENTIFIER.rel, email: { rel: LinkRelations.IDENTIFIER.rel, iri: FOAF_MBOX } },
-	},
-});
+const mailboxType = (persistedAs: string, observesActuality?: true) =>
+	declareDomain({
+		selectors: [persistedAs.toLowerCase()],
+		schema: z.object({ id: z.string(), email: z.string(), generatedAtTime: GeneratedAtTimeSchema }),
+		description: persistedAs,
+		topology: {
+			persistedAs,
+			id: "id",
+			accessLevel: Access.private,
+			...(observesActuality === undefined ? {} : { observesActuality }),
+			properties: { id: LinkRelations.IDENTIFIER.rel, email: { rel: LinkRelations.IDENTIFIER.rel, iri: FOAF_MBOX } },
+		},
+	});
 const [MEMBER, OBSERVATION] = [mailboxType("Member"), mailboxType("Observation", true)];
 
 /** The check of a record's passages, which these records don't cite, so a claim doesn't call it. */
@@ -61,7 +64,7 @@ describe("the claims about the records an assumed step wrote", () => {
 	it("refutes a record whose type is a member of two classes a standard states disjoint, with the axioms of the contradiction", { timeout: 60_000 }, async () => {
 		const store = storeOfDomains([hybridType]);
 		await store.merge({ "@type": HYBRID, id: "h1", accessLevel: Access.private });
-		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([hybridType]), records: HAIBUN_RECORD_NAMESPACE };
+		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([hybridType], resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
 		const {
 			claims: [claim],
 		} = await assumedClaims(scope, [{ label: HYBRID, id: "h1" }], UNCALLED_CHECK);
@@ -79,7 +82,7 @@ describe("the claims about the records an assumed step wrote", () => {
 	it("doesn't read a record of what actuality did as an individual a written record is the same as", { timeout: 60_000 }, async () => {
 		const store = storeOfDomains([MEMBER, OBSERVATION]);
 		for (const type of [MEMBER, OBSERVATION]) await store.merge({ "@type": type.topology.persistedAs, id: "x1", email: SHARED_MAILBOX, accessLevel: Access.private });
-		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([MEMBER, OBSERVATION]), records: HAIBUN_RECORD_NAMESPACE };
+		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([MEMBER, OBSERVATION], resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
 		const { claims } = await assumedClaims(scope, [{ label: MEMBER.topology.persistedAs, id: "x1" }], UNCALLED_CHECK);
 		expect(claims.map(({ test }) => test)).toEqual([`the ${MEMBER.topology.persistedAs} is consistent with the ontology`]);
 	});
@@ -119,7 +122,9 @@ const WIDGET = {
 class ReadsWidgets extends AStepper implements IHasCycles {
 	description = "Reads a widget from outside input into a Widget record.";
 	cycles: IStepperCycles = {
-		getConcerns: () => ({ domains: [{ selectors: ["assumed-widget"], ...WIDGET, topology: { ...WIDGET.topology, required: WIDGET.required }, description: "A widget" }] }),
+		getConcerns: () => ({
+			domains: [declareDomain({ selectors: ["assumed-widget"], ...WIDGET, topology: { ...WIDGET.topology, required: WIDGET.required }, description: "A widget" })],
+		}),
 	};
 	steps = declareSteps({
 		read: {

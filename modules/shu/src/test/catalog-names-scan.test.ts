@@ -7,13 +7,14 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { persistedTypeDefinition } from "./setup.js";
 import { catalogNameFindings, catalogNames } from "./catalog-names-scan.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const NOTE = "Note";
 const VIEW = "src/components/shu-note.ts";
 const DECLARATION = "src/domains/note.ts";
 const names = catalogNames(
 	buildConcernCatalog(
-		mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { attributedTo: LinkRelations.ATTRIBUTED_TO.rel, content: LinkRelations.CONTENT.rel } })]),
+		mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { attributedTo: LinkRelations.ATTRIBUTED_TO.rel, content: LinkRelations.CONTENT.rel } })], resolveOrigin),
 	),
 );
 

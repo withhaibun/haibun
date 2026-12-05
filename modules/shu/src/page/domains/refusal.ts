@@ -4,7 +4,7 @@
  * didn't reach the site, or the page's own addresses where the page refuses a query before it reads.
  */
 import * as z from "zod";
-import { RemedySchema, RpcRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { FailedCallSchema, RemedySchema, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
 
 /** An address of the page a refused query offers in its place: what it opens, the address, and the test id that names it. */
 export const RemedyAddressSchema = z.object({ label: z.string().min(1), href: z.string().min(1), testid: z.string().min(1) });
@@ -21,7 +21,8 @@ const PageRemedySchema = z.union([
 ]);
 export type TPageRemedy = z.infer<typeof PageRemedySchema>;
 
-export const PageRefusalSchema = RpcRefusalSchema.extend({ remedy: PageRemedySchema.optional() });
+/** A refusal the site states, whose cause the page renders beside its remedy, or a failure, whose remedy may be the page's own. */
+export const PageRefusalSchema = z.union([StructuredRefusalSchema, FailedCallSchema.extend({ remedy: PageRemedySchema.optional() })]);
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 
 /** The remedy of a read that didn't reach the site. */

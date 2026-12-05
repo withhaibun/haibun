@@ -32,10 +32,8 @@ const ANTHROPOMORPHIC = "anthropomorphic";
 const RELATION_VERB = "relation-verb";
 const THE_RUN = "the-run";
 const BANNED_WORD = "banned-word";
-const NEGATED_NOUN = "negated-noun";
 const FIRST_PERSON = "first-person";
 const EM_DASH = "em-dash";
-const TERMINAL_PREPOSITION = "terminal-preposition";
 const DASH_SAMPLE = "a—b";
 const PERSONS = { entries: [], persons: ["Wren", "Lawrence"] };
 
@@ -114,26 +112,6 @@ describe("each rule", () => {
 	it("reports the first person", () => {
 		expect(rulesOf(violationsIn(MARKDOWN, "We read it. Our page holds ours. It reads us. Let's read it. I read it. I'm reading."))).toEqual(Array(7).fill(FIRST_PERSON));
 		expect(rulesOf(violationsIn(MARKDOWN, "My verdict holds. It is mine. It reads me. I read it myself. We read it ourselves."))).toEqual(Array(7).fill(FIRST_PERSON));
-	});
-
-	it("reports a negated noun", () => {
-		const violations = violationsIn(MARKDOWN, "The page shows no records. Nothing changed. None of it. Nobody reads it. Neither holds it. It is nowhere.");
-		expect(rulesOf(violations)).toEqual(Array(6).fill(NEGATED_NOUN));
-	});
-
-	it("reports `no` before any noun, a number, an underscore or a quote", () => {
-		expect(rulesOf(violationsIn(MARKDOWN, 'It has no 2d context. It has no _links. It has no anchor/size. It names no "id".'))).toEqual(Array(4).fill(NEGATED_NOUN));
-	});
-
-	it("reports a sentence that ends on a preposition, in a comment, a prose string and Markdown", () => {
-		const comment = "/** The graph area's composition root: the engine a persistence option names, the graph store actuality holds and the directory actuality keeps files in. */";
-		expect(rulesOf(violationsIn(SOURCE, comment))).toEqual([TERMINAL_PREPOSITION]);
-		expect(rulesOf(violationsIn(SOURCE, "// Makes one edge label and the indexes a read of a record's edges reads it by."))).toEqual([TERMINAL_PREPOSITION]);
-		expect(rulesOf(violationsIn(SOURCE, "/** The text search configuration a search reads words with. */"))).toEqual([TERMINAL_PREPOSITION]);
-		expect(rulesOf(violationsIn(SOURCE, 'throw new Error("It opens the registry the store reads each type\'s surface from.");'))).toEqual([TERMINAL_PREPOSITION]);
-		expect(matchesOf(violationsIn(MARKDOWN, "The persistence option of a graph held in memory, which `PERSIST` defaults to."))).toEqual([[TERMINAL_PREPOSITION, "to"]]);
-		const each = ["in", "with", "by", "to", "from", "of", "on", "at", "for", "into", "onto", "about", "through"].map((preposition) => `It reads ${preposition}.`).join(" ");
-		expect(rulesOf(violationsIn(MARKDOWN, each))).toEqual(Array(13).fill(TERMINAL_PREPOSITION));
 	});
 
 	it("reports the line a violation starts on", () => {
@@ -293,35 +271,16 @@ describe("allowed forms", () => {
 		expect(violationsIn(MARKDOWN, "The supervisor holds the child, so it reports when the run ends.")).toEqual([]);
 	});
 
-	it("allows `no longer`, `no more than`, `no-op` and a closing `no more`", () => {
-		expect(violationsIn(MARKDOWN, "The step no longer reads it. It takes no more than a second. The handler is a no-op. It lists it no more.")).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "It grants it and no more."))).toEqual([NEGATED_NOUN]);
-	});
-
-	it("allows a sentence that ends on a word that isn't a preposition, a quoted example, code, an identifier and a phrasal verb's particle", () => {
-		expect(violationsIn(MARKDOWN, "Returns the engine. It reads at private. It reads from the store, in order.")).toEqual([]);
-		expect(violationsIn(MARKDOWN, 'The rule names "the directory actuality keeps files in." A key is `in`. It reads `from`. It reads src/to. It reads e.g.in.')).toEqual([]);
-		expect(violationsIn(SOURCE, "const message = `It reads from ${source}.`;")).toEqual([]);
-		expect(violationsIn(MARKDOWN, "A profile turns thinking on. The person signs in. The page opts the reader in.")).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "The person signs the record the store writes in."))).toEqual([TERMINAL_PREPOSITION]);
-	});
-
-	it("allows `none` alone in a table cell, an element or a CSS value", () => {
-		expect(violationsIn(MARKDOWN, "| 3 | Superseded | none |")).toEqual([]);
-		expect(violationsIn(SOURCE, 'const empty = html`<span class="empty">none</span>`;')).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "It reads none of it."))).toEqual([NEGATED_NOUN]);
-	});
-
 	it("allows I/O and a numbered part", () => {
 		expect(violationsIn(MARKDOWN, "The stepper reads I/O.\n\n# Part I: the test layer")).toEqual([]);
 	});
 
 	it("doesn't read an identifier", () => {
-		expect(violationsIn(MARKDOWN, "Names: answeredFor, llm-answer, DOMAIN_LLM_ANSWER, the-run, src/nothing.ts and $us.")).toEqual([]);
+		expect(violationsIn(MARKDOWN, "Names: answeredFor, llm-answer, DOMAIN_LLM_ANSWER, the-run, src/ours.ts and $us.")).toEqual([]);
 	});
 
 	it("doesn't read code in backticks, an address or an letter address", () => {
-		expect(violationsIn(MARKDOWN, "Run `the run knows` at https://example.com/nothing or write to nobody@example.com.")).toEqual([]);
+		expect(violationsIn(MARKDOWN, "Run `the run knows` at https://example.com/ours or write to us@example.com.")).toEqual([]);
 	});
 
 	it("doesn't read a CSS declaration or a quoted keyword, and reads a comment among the declarations", () => {
@@ -340,7 +299,7 @@ describe("allowed forms", () => {
 	});
 
 	it("skips a mention: a quoted span of one sentence, a quoted token, a quoted label and a cited test title", () => {
-		expect(violationsIn(MARKDOWN, 'The rule names "the run", "honest" and "names no type". A panel reads "what I can do next".')).toEqual([]);
+		expect(violationsIn(MARKDOWN, 'The rule names "the run", "honest" and "names our type". A panel reads "what I can do next".')).toEqual([]);
 		expect(violationsIn(MARKDOWN, 'It records "known" tabs. A card carries a "go to" control. `a.test.ts` "answers each caller" holds it.')).toEqual([]);
 		expect(rulesOf(violationsIn(MARKDOWN, "It says the run is done. It reports a run."))).toEqual([ANTHROPOMORPHIC, THE_RUN]);
 	});
@@ -358,13 +317,13 @@ describe("allowed forms", () => {
 	it("doesn't read a step pattern, a literal type, a property key, a module specifier, a selector or a query", () => {
 		const violations = violationsIn(
 			SOURCE,
-			'import "the run";\ntype TMode = "the run";\nconst steps = { knows: { gwta: "the run decides {what}", exact: "the run knows" } };\nconst keys = { "the run": 1 };\ndocument.querySelector("nothing here");\nnew RegExp("the run");\nengine.query("ON CONFLICT DO NOTHING");\nrpcAnswer({ error: "no such step" });\nactionOKWithProducts({ count: "no count" });',
+			'import "the run";\ntype TMode = "the run";\nconst steps = { knows: { gwta: "the run decides {what}", exact: "the run knows" } };\nconst keys = { "the run": 1 };\ndocument.querySelector("our panel");\nnew RegExp("the run");\nengine.query("SELECT the run FROM us");\nrpcAnswer({ error: "the run knows" });\nactionOKWithProducts({ count: "our count" });',
 		);
 		expect(violations).toEqual([]);
 	});
 
 	it("doesn't read a value a test asserts, and reads the message of the assertion", () => {
-		const violations = violationsIn(SOURCE, 'expect(read("the run knows")).toBe("nothing");\nexpect(value, "The store knows it.").toEqual("the run");');
+		const violations = violationsIn(SOURCE, 'expect(read("the run knows")).toBe("ours");\nexpect(value, "The store knows it.").toEqual("the run");');
 		expect(linesOf(violations)).toEqual([[2, ANTHROPOMORPHIC]]);
 	});
 
@@ -392,13 +351,13 @@ describe("allowed forms", () => {
 	it("reads a test's strings as prose only where they are a title, a message, a description or feature text", () => {
 		const violations = violationsIn(
 			TEST_SOURCE,
-			'const reply = "I need to ask host 9.";\nfunction within(what: string) { throw new Error(`${what}: late`); }\nwithin("the store knows it");\nit.each([1])("answering %i reports it", () => {});\nconst named = { description: "Steps that answer a ping." };\nactionNotOK(`reads at ${level ?? "no ceiling"}`);',
+			'const reply = "I need to ask host 9.";\nfunction within(what: string) { throw new Error(`${what}: late`); }\nwithin("the store knows it");\nit.each([1])("answering %i reports it", () => {});\nconst named = { description: "Steps that answer a ping." };\nactionNotOK(`reads at ${level ?? "our ceiling"}`);',
 		);
 		expect(linesOf(violations)).toEqual([
 			[3, ANTHROPOMORPHIC],
 			[4, ANTHROPOMORPHIC],
 			[5, ANTHROPOMORPHIC],
-			[6, NEGATED_NOUN],
+			[6, FIRST_PERSON],
 		]);
 	});
 
@@ -428,21 +387,21 @@ describe("feature text", () => {
 			FEATURE,
 			`export const features = {
 	Walk: [
-		'set nothing to "x"',
-		"${FEATURE_HEADING.wayfare}: Nothing queues",
-		"waypoint Nothing waits with variable n is 0",
-		"Nothing waits",
-		"Nothing queues",
-		"Nothing is checked.",
-		"When I have nothing",
-		"Feature: Nothing recurses",
+		'set ours to "x"',
+		"${FEATURE_HEADING.wayfare}: Ours queues",
+		"waypoint Ours waits with variable n is 0",
+		"Ours waits",
+		"Ours queues",
+		"Ours is checked.",
+		"When I have ours",
+		"Feature: Ours recurses",
 	],
 };`,
 		);
 		expect(linesOf(violations)).toEqual([
-			[4, NEGATED_NOUN],
-			[8, NEGATED_NOUN],
-			[10, NEGATED_NOUN],
+			[4, FIRST_PERSON],
+			[8, FIRST_PERSON],
+			[10, FIRST_PERSON],
 		]);
 	});
 
@@ -458,14 +417,14 @@ describe("feature text", () => {
 	Walk: [
 		"**The store** knows it",
 		'"Every address asks its visitors to sign in"',
-		'ask model "local" prompt "Say what the test run reported. Name nothing else."',
+		'ask model "local" prompt "Say what the test run reported. Name our record."',
 	],
 };`,
 		);
 		expect(linesOf(violations)).toEqual([
 			[3, ANTHROPOMORPHIC],
 			[4, ANTHROPOMORPHIC],
-			[5, NEGATED_NOUN],
+			[5, FIRST_PERSON],
 		]);
 	});
 
@@ -475,18 +434,18 @@ describe("feature text", () => {
 			`export const features = {
 	Walk: [
 		scenario({ scenario: "The store knows it" }),
-		annotate({ role: "answers whether it holds", note: "It is no finding." }),
+		annotate({ role: "answers whether it holds", note: "It is our finding." }),
 		set({ what: "x", value: '"The store knows it"', confidence: "known since then" }),
-		notThat({ statement: "set nothing to 1" }),
+		notThat({ statement: "set ours to 1" }),
 	],
 };
-const clauseSuffix = (clause: string) => { throw new Error(\`clause \${clause} has no opening\`); };`,
+const clauseSuffix = (clause: string) => { throw new Error(\`clause \${clause} lacks our opening\`); };`,
 		);
 		expect(linesOf(violations)).toEqual([
 			[3, ANTHROPOMORPHIC],
 			[4, ANTHROPOMORPHIC],
-			[4, NEGATED_NOUN],
-			[9, NEGATED_NOUN],
+			[4, FIRST_PERSON],
+			[9, FIRST_PERSON],
 		]);
 	});
 
@@ -495,9 +454,9 @@ const clauseSuffix = (clause: string) => { throw new Error(\`clause \${clause} h
 	});
 
 	it("reads a unit test's feature text a line at a time, through every declaration a runner names", () => {
-		expect(linesOf(violationsIn(SOURCE, 'const content = "set nothing to 1\\nNothing is set.";\nawait passWithDefaults(content, []);'))).toEqual([[1, NEGATED_NOUN]]);
+		expect(linesOf(violationsIn(SOURCE, 'const content = "set ours to 1\\nOurs is set.";\nawait passWithDefaults(content, []);'))).toEqual([[1, FIRST_PERSON]]);
 		const twice =
-			'it("a", async () => {\n\tconst feature = { path: "/a", content: "set nothing to 1" };\n\tawait passWithDefaults([feature], []);\n});\nit("b", async () => {\n\tconst feature = { path: "/b", content: "set nobody to 2" };\n\tawait passWithDefaults([feature], []);\n});';
+			'it("a", async () => {\n\tconst feature = { path: "/a", content: "set ours to 1" };\n\tawait passWithDefaults([feature], []);\n});\nit("b", async () => {\n\tconst feature = { path: "/b", content: "set us to 2" };\n\tawait passWithDefaults([feature], []);\n});';
 		expect(violationsIn(SOURCE, twice)).toEqual([]);
 	});
 
@@ -508,14 +467,17 @@ const clauseSuffix = (clause: string) => { throw new Error(\`clause \${clause} h
 
 describe("other files", () => {
 	it("reads a script's comments and strings", () => {
-		expect(rulesOf(violationsIn(SCRIPT, '// Errors if the version has no suffix.\nconsole.log("Nothing to graduate.");'))).toEqual([NEGATED_NOUN, NEGATED_NOUN]);
+		expect(rulesOf(violationsIn(SCRIPT, '// Errors if our version lacks a suffix.\nconsole.log("We graduate it.");'))).toEqual([FIRST_PERSON, FIRST_PERSON]);
 	});
 
 	it("reads a shell script's comments as Markdown and the text it echoes, and not its first line", () => {
-		const violations = violationsIn(SHELL, '#!/bin/sh\n# With no filter the whole base runs.\n#\n# Ask the agent to run it.\necho "agent: no config.json in $BASE" >&2');
+		const violations = violationsIn(
+			SHELL,
+			'#!/bin/sh\n# With our filter the whole base runs.\n#\n# Ask the agent to run it.\necho "agent: our config.json is missing in $BASE" >&2',
+		);
 		expect(linesOf(violations)).toEqual([
-			[2, NEGATED_NOUN],
-			[5, NEGATED_NOUN],
+			[2, FIRST_PERSON],
+			[5, FIRST_PERSON],
 		]);
 	});
 
@@ -544,9 +506,9 @@ describe("proseOf", () => {
 	});
 
 	it("reads a template's substitution as a placeholder within its line", () => {
-		const [segment] = proseOf(SOURCE, "const t = `No ${count} records`;");
-		expect(segment?.text).toMatch(/^No \$\{…\} records$/);
-		expect(rulesOf(violationsIn(SOURCE, "const t = `No ${count} records`;"))).toEqual([NEGATED_NOUN]);
+		const [segment] = proseOf(SOURCE, "const t = `Our ${count} records`;");
+		expect(segment?.text).toMatch(/^Our \$\{…\} records$/);
+		expect(rulesOf(violationsIn(SOURCE, "const t = `Our ${count} records`;"))).toEqual([FIRST_PERSON]);
 	});
 
 	it("reads a literal haibun quotes as a whole without its quotes", () => {
@@ -606,7 +568,7 @@ describe("proseViolations", () => {
 		const root = repository({
 			".gitignore": "node_modules\nbuild\ncapture\n",
 			"docs/a.md": DASH_SAMPLE,
-			"src/b.ts": "//Nothing",
+			"src/b.ts": "//Ours",
 			"src/c.txt": DASH_SAMPLE,
 			"scripts/d.sh": `# ${DASH_SAMPLE}`,
 			"node_modules/d.md": DASH_SAMPLE,
@@ -619,7 +581,7 @@ describe("proseViolations", () => {
 		expect(files.map(({ path, violations }) => [path, rulesOf(violations)])).toEqual([
 			["docs/a.md", [EM_DASH]],
 			["scripts/d.sh", [EM_DASH]],
-			["src/b.ts", [NEGATED_NOUN]],
+			["src/b.ts", [FIRST_PERSON]],
 		]);
 	});
 

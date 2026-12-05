@@ -15,10 +15,11 @@ import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { urakataTaskDomainDefinition } from "../domains/urakata.js";
 import { actualityClock } from "../actuality/root.js";
 import { nextSeqPath } from "../actuality/pipelines/step-dispatch.js";
+import { resolveOrigin } from "../adapters/source-files.js";
 /** A world that declares the Urakata type, the type of the records a test ticker writes. */
 const getDefaultWorld = () => {
 	const world = defaultWorld();
-	world.domains = { ...world.domains, ...mapDefinitionsToDomains([urakataTaskDomainDefinition]) };
+	world.domains = { ...world.domains, ...mapDefinitionsToDomains([urakataTaskDomainDefinition], resolveOrigin) };
 	return world;
 };
 /** The type of the records a test ticker writes. */

@@ -22,9 +22,10 @@ import * as z from "zod";
 import McpStepper from "./mcp-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";
 import { DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
-import { ACTUALITY_HEADER, REFUSED_INVOCATION, refusalSaid } from "@haibun/core/lib/rpc-wire.js";
+import { ACTUALITY_HEADER, REFUSED_INVOCATION, rpcRefusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** Two calls in flight at once: each call that arrives waits until the other has arrived too. */
 const CALLS_IN_FLIGHT = 2;
@@ -107,7 +108,7 @@ class ProtectedStepper extends AStepper {
 				for (const tool of ["ProtectedStepper-protectedAction", "Nowhere-nothing"]) {
 					const toolResult = getToolResult(await callTool(String(port), tool));
 					const text = toolResult.content?.[0]?.type === "text" ? toolResult.content[0].text : "";
-					if (!toolResult.isError || text !== refusalSaid(refusal(tool, undefined, undefined)))
+					if (!toolResult.isError || text !== rpcRefusalSaid(refusal(tool, undefined, undefined)))
 						throw new Error(`Expected ${tool} refused alike, got ${JSON.stringify(toolResult)}`);
 				}
 				return OK;
@@ -149,7 +150,7 @@ class ProtectedStepper extends AStepper {
 					throw new Error(`Expected admin tool denial, got ${JSON.stringify(result)}`);
 				}
 				const first = toolResult.content?.[0];
-				if (first?.type !== "text" || !first.text?.includes("capability ProtectedStepper:admin required")) {
+				if (first?.type !== "text" || !first.text?.includes("the caller doesn't hold ProtectedStepper:admin")) {
 					throw new Error(`Expected admin capability denial, got ${JSON.stringify(result)}`);
 				}
 				return OK;
@@ -170,7 +171,7 @@ class AudienceConfinedStepper extends AStepper {
 			domains: [
 				...testDomainDefinitions,
 				noteDomainDefinition,
-				{ selectors: [CONFINED_DOMAIN], schema: ConfinedRecordsSchema, description: "The audience and Note ids returned to a confined caller" },
+				declareDomain({ selectors: [CONFINED_DOMAIN], schema: ConfinedRecordsSchema, description: "The audience and Note ids returned to a confined caller" }),
 			],
 		}),
 	};

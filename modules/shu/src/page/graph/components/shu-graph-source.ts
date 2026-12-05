@@ -49,6 +49,7 @@ import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import type { TGraphEdgeChosen } from "../domains/graph-types.js";
 import { AnnounceController } from "../../controllers/announce-controller.js";
 import { POLITENESS } from "../../../domains/announcement.js";
+import { RefusalSchema, refusalReason } from "@haibun/logic/domains/readings.js";
 
 /** The axioms the pane shows, and the view they state where they state one. */
 const PaneAxiomsSchema = z.object({ ...GraphAxiomsSchema.shape, graphView: GraphViewSchema.optional() });
@@ -72,8 +73,6 @@ type TEvaluated = { verdict: TVerdict; reason?: string };
 /** A line's claim while its evaluation runs. */
 const EVALUATING = { running: true } as const;
 type TEvaluation = typeof EVALUATING | TCallOutcome<TEvaluated>;
-/** Why a statement under `not that` or `unknown whether` didn't hold, as each returns it. */
-const RefusedSchema = z.object({ refusal: z.string() });
 /** The readings a claim that doesn't hold is proved under, in order, each with the verdict of the claim where the reading holds. */
 const UNHELD_READINGS = [
 	{ method: RPC_METHOD.NOT_THAT, verdict: VERDICT.refuted },
@@ -345,8 +344,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	 *  own refusal where each reading refuses it. */
 	private async unheld(claim: TFrameClaim, why: string, refused: Extract<TCallOutcome<unknown>, { ok: false }>): Promise<TCallOutcome<TEvaluated>> {
 		for (const { method, verdict } of UNHELD_READINGS) {
-			const read = await callStep(method, { statements: claim }, why, RefusedSchema);
-			if (read.ok) return { ok: true, value: { verdict, reason: read.value.refusal } };
+			const read = await callStep(method, { statements: claim }, why, RefusalSchema);
+			if (read.ok) return { ok: true, value: { verdict, reason: refusalReason(read.value) } };
 		}
 		return refused;
 	}

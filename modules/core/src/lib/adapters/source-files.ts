@@ -1,6 +1,6 @@
 /**
  * Reads where a stepper declares a step: the package that holds the declaring file, the file's path from the top of its git
- * repository, and the line of the step's key. A stepper's steps state the module that declared them (`stepsDeclaredIn` in `stepper.ts`), which is a
+ * repository, and the line of the step's key. A stepper's steps state the call site that declared them (`stepsSource` in `stepper.ts`), which is a
  * built file where the stepper runs from its build, so the adapter reads the file of the module's sources that the build compiled.
  */
 import nodeFS from "node:fs";
@@ -9,8 +9,8 @@ import { SourceMap } from "node:module";
 import { fileURLToPath } from "node:url";
 import { moduleDirsOf, moduleRootOf } from "./dependency-state.js";
 import type { TDeclaredLine, TDeclaredSource } from "../domains/source-link.js";
-import type { TCallSite } from "../domains/declared-at.js";
-import { packageNameOf } from "./workspace-lib.js";
+import { ORIGIN_IN, type TCallSite, type TModuleOrigin, type TResolveOrigin } from "../domains/declared-at.js";
+import { packageLocation, packageNameOf } from "./workspace-lib.js";
 
 /** The directory or file git holds a repository's data in; a linked worktree holds a file of that name. */
 const GIT_DIR = ".git";
@@ -122,13 +122,73 @@ export function stepLocation(module: string, classNames: readonly string[], step
 	return declaredSource(file, stepLineIn(file, classNames, stepName));
 }
 
-/** Returns the source line of a call: its own line where its module is a source, or the line its module's source map names where the
+/** The source map of each built file the adapter read, by the map's path. A built file doesn't change while actuality runs. */
+const mapsByFile = new Map<string, SourceMap>();
+const sourceMapOf = (map: string): SourceMap => {
+	const held = mapsByFile.get(map);
+	if (held !== undefined) return held;
+	const read = new SourceMap(JSON.parse(nodeFS.readFileSync(map, UTF8)));
+	mapsByFile.set(map, read);
+	return read;
+};
+
+/** A source file, and the line and column of a call in it, counted from 1. */
+type TSourcePosition = { file: string; line: number; column: number };
+
+/** Returns the source position of a call: its own where its module is a source, or the one its module's source map names where the
  *  module is built, read from the map tsc writes beside the built file. */
-export function callLocation({ module, line, column }: TCallSite): TDeclaredSource {
+function callPosition({ module, line, column }: TCallSite): TSourcePosition {
 	const built = nodeFS.realpathSync(pathOf(module));
 	const map = `${built}.map`;
-	if (!built.endsWith(".js") || !nodeFS.existsSync(map)) return declaredSource(sourceFileOf(module), line);
-	const entry = new SourceMap(JSON.parse(nodeFS.readFileSync(map, UTF8))).findEntry(line - 1, column - 1);
+	if (!built.endsWith(".js") || !nodeFS.existsSync(map)) return { file: sourceFileOf(module), line, column };
+	const entry = sourceMapOf(map).findEntry(line - 1, column - 1);
 	if (!("originalSource" in entry)) throw new Error(`${map} doesn't map line ${line} of ${built} to a source. Build the package again.`);
-	return declaredSource(path.resolve(path.dirname(built), pathOf(entry.originalSource)), entry.originalLine + 1);
+	return { file: path.resolve(path.dirname(built), pathOf(entry.originalSource)), line: entry.originalLine + 1, column: entry.originalColumn + 1 };
+}
+
+/** Returns the source line of a call, with its package and its path from its repository's top. */
+export function callLocation(site: TCallSite): TDeclaredSource {
+	const { file, line } = callPosition(site);
+	return declaredSource(file, line);
+}
+
+/** The separator of a package's name and a path within it. */
+const SEP = "/";
+/** The prefix of a scoped package's name, whose name holds two segments. */
+const SCOPE = "@";
+
+/** Resolves a call site to its module's source as its package names it, such as `@haibun/core/lib/domains/resources.ts`: the package's
+ *  name and the source's path from the package's source root, with the source's line and column. */
+export const resolveOrigin: TResolveOrigin = (site) => {
+	const key = `${site.module}:${site.line}:${site.column}`;
+	const held = originsBySite.get(key);
+	if (held !== undefined) return held;
+	const { file, line, column } = callPosition(site);
+	const origin: TModuleOrigin = { in: ORIGIN_IN.module, module: packagedModuleOf(file), line, column };
+	originsBySite.set(key, origin);
+	return origin;
+};
+/** The origin of each call site the adapter resolved, by the site. A module's sources don't change while actuality runs, and a
+ *  domain's registration resolves its call site each time actuality registers domains. */
+const originsBySite = new Map<string, TModuleOrigin>();
+
+/** The module each source file is, as its package names it, by the file. */
+const modulesByFile = new Map<string, string>();
+function packagedModuleOf(file: string): string {
+	const held = modulesByFile.get(file);
+	if (held !== undefined) return held;
+	const root = moduleRootOf(file);
+	const pkg = packageNameOf(file);
+	if (root === undefined || pkg === undefined) throw new Error(`${file} isn't inside a named package, so its origin can't name one. Name the package in its package.json.`);
+	const module = [pkg, ...path.relative(moduleDirsOf(root).rootDir, file).split(path.sep)].join(SEP);
+	modulesByFile.set(file, module);
+	return module;
+}
+
+/** Returns the source a module origin names, finding its package from the working directory. */
+export function originLocation({ module, line }: TModuleOrigin): TDeclaredSource {
+	const parts = module.split(SEP);
+	const named = module.startsWith(SCOPE) ? 2 : 1;
+	const pkgDir = nodeFS.realpathSync(packageLocation(parts.slice(0, named).join(SEP), process.cwd(), nodeFS));
+	return declaredSource(path.join(moduleDirsOf(pkgDir).rootDir, ...parts.slice(named)), line);
 }

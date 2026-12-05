@@ -19,6 +19,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { ACTUALITY_DOMAIN_DEFINITIONS } from "../actuality-store.test-fake.js";
 import { setupShuTest, stepsShown, type TShuTestHandle } from "../../../test/setup.js";
 import { pageActualityGraph } from "../../controllers/read-controller.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const ACTUALITY_FEATURE = "1700000000000-1";
 const iso = (n: number): string => new Date(n).toISOString();
@@ -51,7 +52,7 @@ describe("an actuality carried in a page", () => {
 		});
 		// What the site declared, which a report carries as its registry: the graph's reads, and the declarations through which
 		// the page reads a carried actuality's records.
-		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS))));
+		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin))));
 	});
 	afterEach(() => {
 		handle.teardown();

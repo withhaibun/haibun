@@ -11,10 +11,11 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/resources.js";
-import { VERDICT } from "../../domains/protocol.js";
+import { VERDICT, type TActionResult, type TArtifactEvent, type TContractRefusal, type TStatedRefusal } from "../../domains/protocol.js";
 import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
 import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
+import { causeSaid, REFUSAL_CAUSE, RefusalCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
  *  across processes replaces it with the id stored beside those records. */
@@ -42,7 +43,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 15;
+export const RPC_PROTOCOL = 16;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -105,6 +106,9 @@ export const OPEN_DECLARATION = "open-declaration";
  *  only that. */
 export const UNPROVEN_REFUSAL = "the call doesn't prove a key that holds this instance's delegation";
 
+/** The remedies that name a step to call and an input field to correct. */
+export const REMEDY = { call: "call", edit: "edit" } as const;
+
 /** What the person can do about a refused call or a refused step. A page offers each remedy as a control. `sign-in` holds
  *  the URL of the site where the person signs in. That site responded in front of the instance. `reload` names what the
  *  caller reads again: the client, the actuality or the authority. A client older than the instance reloads itself. A
@@ -114,7 +118,8 @@ export const UNPROVEN_REFUSAL = "the call doesn't prove a key that holds this in
  *  doesn't prove a key holding this instance's delegation: the caller presents a key that a holder delegated to, and the
  *  remedy doesn't name an action, so it reads the same whether the step exists. `open` names a reference to open in place of
  *  what was refused, such as the collection of a type whose record actuality doesn't hold. `open-declaration` holds the source link
- *  of a refused declaration, which opens the file and line that state it. */
+ *  of a refused declaration, which opens the file and line that state it. `call` names the step that reads further or acts next, by
+ *  its method, such as the step that examines a failed test run. `edit` names the input field the person corrects. */
 export const RemedySchema = z.discriminatedUnion("do", [
 	z.object({ do: z.literal("sign-in"), at: z.url() }),
 	z.object({ do: z.literal("reload"), what: z.enum(["client", "actuality", "authority"]) }),
@@ -122,6 +127,8 @@ export const RemedySchema = z.discriminatedUnion("do", [
 	z.object({ do: z.literal(PROVE_KEY.do) }),
 	z.object({ do: z.literal("open"), ref: z.object({ kind: z.string().min(1), target: z.record(z.string(), z.unknown()) }) }),
 	z.object({ do: z.literal(OPEN_DECLARATION), source: SourceLinkSchema }),
+	z.object({ do: z.literal(REMEDY.call), step: z.string().min(1) }),
+	z.object({ do: z.literal(REMEDY.edit), field: z.string().min(1) }),
 ]);
 export type TRemedy = z.infer<typeof RemedySchema>;
 
@@ -176,10 +183,16 @@ const heldActuality = (actualityId: TActualityId) => z.literal(actualityId, { er
  *  the step returns products. This result doesn't state that. */
 export const ANSWERED_WITHOUT_PRODUCTS = { ok: true } as const;
 
-/** A host's response to a call it didn't serve. `error` states why. `remedy` states what the person can do, where a remedy exists.
+/** A host's response to a call it didn't serve: a refusal, whose `refused` states its cause and `remedy` what the person does, or a
+ *  failure, whose `error` states why. Each states `error` as text. `remedy` states what the person can do, where a remedy exists.
  *  `step` is the id of the refused step's record, where actuality recorded the step. A reader reads the step's proof from that record.
  *  `statement` is the statement of the step's contract that refused the call, where one did. */
-export const RpcRefusalSchema = z.object({ error: z.string().min(1), remedy: RemedySchema.optional(), step: z.string().optional(), statement: StatementRefusalSchema.optional() });
+const RefusalContextSchema = z.object({ step: z.string().optional(), statement: StatementRefusalSchema.optional() });
+/** A refusal actuality states: its cause and its remedy as data, and `error`, their text, which a client that reads only text shows. */
+export const StructuredRefusalSchema = RefusalContextSchema.extend({ refused: RefusalCauseSchema, remedy: RemedySchema, error: z.string().min(1) });
+/** A call that failed without a refusal's cause: its message, and a remedy where one exists. */
+export const FailedCallSchema = RefusalContextSchema.extend({ error: z.string().min(1), remedy: RemedySchema.optional() });
+export const RpcRefusalSchema = z.union([StructuredRefusalSchema, FailedCallSchema]);
 export type TRpcRefusal = z.infer<typeof RpcRefusalSchema>;
 
 /** A host's response to a call: its body, or its refusal. */
@@ -193,6 +206,8 @@ export function remedySaid(remedy: TRemedy): string {
 		return "sign the call with a key that holds this instance's delegation. A refusal of a call without that proof leaves out whether the step exists and the action it requires";
 	if (remedy.do === "open") return `open the ${remedy.ref.kind} ${JSON.stringify(remedy.ref.target)}`;
 	if (remedy.do === OPEN_DECLARATION) return `open the declaration ${sourceLinkSaid(remedy.source)} at ${remedy.source.href}`;
+	if (remedy.do === REMEDY.call) return `call ${remedy.step}`;
+	if (remedy.do === REMEDY.edit) return `correct ${remedy.field}`;
 	return remedy.what === "client" ? "reload the client" : `read the ${remedy.what} again`;
 }
 
@@ -200,8 +215,13 @@ export function remedySaid(remedy: TRemedy): string {
  *  The refusal and its remedy are the same whatever `requested` names exists, so they don't reveal what actuality holds. */
 export const unprovenRefusal = (requested: string): TRpcRefusal => ({ error: `${requested}: ${UNPROVEN_REFUSAL}`, remedy: PROVE_KEY });
 
-/** A refusal as a place that can't offer its remedy as a control states it: its cause, then its remedy in words. */
-export const refusalSaid = ({ error, remedy }: TRpcRefusal): string => (remedy === undefined ? error : `${error} (${remedySaid(remedy)})`);
+/** A refusal's text, as a log, a page that can't render its fields and an MCP result state it: its cause, then its remedy in words. */
+export const refusalSaid = (refused: TRefusalCause, remedy: TRemedy): string => `${causeSaid(refused)} (${remedySaid(remedy)})`;
+
+/** A host's refusal as a place that can't offer its remedy as a control states it: a refusal's text, which states its remedy, or a
+ *  failure's message, then its remedy in words. */
+export const rpcRefusalSaid = (refusal: TRpcRefusal): string =>
+	"refused" in refusal || refusal.remedy === undefined ? refusal.error : `${refusal.error} (${remedySaid(refusal.remedy)})`;
 
 const REFUSED_CALL = "RefusedCall";
 
@@ -210,10 +230,10 @@ export class RefusedCall extends Error {
 	readonly refusal: TRpcRefusal;
 	/** Takes a refusal or a refused response and keeps its reason, its remedy, its step's path and the statement that refused it.
 	 *  The message appends the remedy as text. */
-	constructor({ error, remedy, step, statement }: TRpcRefusal) {
-		super(refusalSaid({ error, remedy }));
+	constructor(refusal: TRpcRefusal) {
+		super(rpcRefusalSaid(refusal));
 		this.name = REFUSED_CALL;
-		this.refusal = { error, remedy, step, ...(statement === undefined ? {} : { statement }) };
+		this.refusal = refusal;
 	}
 }
 
@@ -221,6 +241,34 @@ const RefusedCallSchema = z.object({ name: z.literal(REFUSED_CALL), refusal: Rpc
 /** Returns the refusal a failure carries where the failure is a refused call. It matches the failure by its name because
  *  each page bundle holds its own copy of the class. */
 export const refusalCarried = (err: unknown): TRpcRefusal | undefined => RefusedCallSchema.safeParse(err).data?.refusal;
+
+const CAUSED_REFUSAL = "CausedRefusal";
+
+/** The error of a refusal code throws below a step, such as the egress's refusal of a destination or a store's refusal of a write
+ *  over a changed record: its cause and its remedy. Its message is the detail the thrower states for the code that called it, or
+ *  else their text. The step it ends returns the cause and the remedy as its refusal, whose text is derived from them. */
+export class CausedRefusal extends Error {
+	constructor(
+		readonly refused: TRefusalCause,
+		readonly remedy: TRemedy,
+		detail?: string,
+	) {
+		super(detail ?? refusalSaid(refused, remedy));
+		this.name = CAUSED_REFUSAL;
+	}
+}
+const CausedRefusalSchema = z.object({ name: z.literal(CAUSED_REFUSAL), refused: RefusalCauseSchema, remedy: RemedySchema });
+
+/** The cause and remedy a failure carries, as a failed result states them: a thrown refusal's or a refused call's cause and remedy, a
+ *  failed call's remedy where it states one, or neither. A thrown refusal is matched by its name, as a refused call is. */
+export function carriedRefusal(err: unknown): { refused?: TRefusalCause; remedy?: TRemedy } {
+	const caused = CausedRefusalSchema.safeParse(err).data;
+	if (caused !== undefined) return { refused: caused.refused, remedy: caused.remedy };
+	const refusal = refusalCarried(err);
+	if (refusal === undefined) return {};
+	if ("refused" in refusal) return { refused: refusal.refused, remedy: refusal.remedy };
+	return refusal.remedy === undefined ? {} : { remedy: refusal.remedy };
+}
 
 /** Whether a refusal reports presented authority that failed verification. */
 export const authorityFailed = (refusal: TRpcRefusal | undefined): boolean => refusal?.remedy?.do === "reload" && refusal.remedy.what === RELOAD.authority.what;
@@ -238,6 +286,41 @@ export const authorityRefusal = (error: string): TRpcRefusal => ({ error, remedy
 
 /** Returns the refusal of a call that failed. The error names the method, so a page shows which call failed, `step` names the
  *  failed step's record where actuality recorded the step, and `statement` the contract's statement that refused the call. */
+/** Returns the refusal of a call a step refused: its cause and remedy, with their text under the method, the refused step's record
+ *  and the contract's statement that refused it, where there are. */
+export const callRefused = (method: string, refused: TRefusalCause, remedy: TRemedy, step?: string, statement?: TStatementRefusal): TRpcRefusal => ({
+	refused,
+	remedy,
+	error: `${method}: ${refusalSaid(refused, remedy)}`,
+	...(step === undefined ? {} : { step }),
+	...(statement === undefined ? {} : { statement }),
+});
+
+/** The result of a step actuality refused: the cause and the remedy as data, which a feature asserts and a page renders, and their text
+ *  as the result's message. A failure that isn't a refusal states its message through actionNotOK. */
+export function actionRefused(
+	refused: TRefusalCause,
+	remedy: TRemedy,
+	w?: { artifact?: TArtifactEvent; contract?: TContractRefusal; stated?: TStatedRefusal; products?: Record<string, unknown> },
+): TActionResult {
+	return {
+		ok: false,
+		errorMessage: refusalSaid(refused, remedy),
+		refused,
+		remedy,
+		...(w?.artifact === undefined ? {} : { artifact: w.artifact }),
+		...(w?.contract === undefined ? {} : { contract: w.contract }),
+		...(w?.stated === undefined ? {} : { stated: w.stated }),
+		...(w?.products === undefined ? {} : { products: w.products }),
+	};
+}
+
+/** The remedy of a refusal of an action its caller doesn't hold: request that action from a key that delegates it. */
+export const requestRemedy = (action: string): TRemedy => ({ do: "request", action });
+
+/** The result of a step refused for an action its caller doesn't hold, with the request of that action as its remedy. */
+export const lacksActionRefused = (action: string): TActionResult => actionRefused({ cause: REFUSAL_CAUSE.lacksAction, action }, requestRemedy(action));
+
 export const callFailed = (method: string, failure: string, remedy?: TRemedy, step?: string, statement?: TStatementRefusal): TRpcRefusal => ({
 	error: `${method}: ${failure}`,
 	...(remedy === undefined ? {} : { remedy }),
@@ -403,4 +486,4 @@ export function isServerUnreachable(err: unknown): boolean {
 
 /** A call to a remote host's step: its result where the host served it, or the reason it failed, which names the step and
  *  the host. */
-export type TRemoteCall<T> = { served: true; result: T } | { served: false; reason: string };
+export type TRemoteCall<T> = { served: true; result: T } | { served: false; reason: string; refusal?: TRpcRefusal };

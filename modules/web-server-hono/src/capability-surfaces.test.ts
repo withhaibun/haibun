@@ -72,7 +72,7 @@ class SurfacesStepper extends AStepper {
 					const { method } = descriptor;
 					const input = Object.fromEntries(Object.keys(descriptor.paramDomains).map((name) => [name, "x"]));
 					const inProcess = await refusedFor(() => runAuthorizedWith(undefined, () => callStepFrom(this, method, input)));
-					if (inProcess?.includes(`capability ${descriptor.capability} required`) !== true) unrefused.push(`${method} in process`);
+					if (inProcess?.includes(`the caller doesn't hold ${descriptor.capability}`) !== true) unrefused.push(`${method} in process`);
 					const rpc = await posted(
 						`${base}/rpc/${method}`,
 						{ "content-type": "application/json" },

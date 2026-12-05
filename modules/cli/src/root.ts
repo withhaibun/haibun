@@ -9,7 +9,7 @@ import { holdSignIn, releaseSignIn } from "@haibun/core/lib/transport/adapters/r
 import { RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
 import { remoteSteps } from "@haibun/core/lib/transport/root.js";
 import { getSteppers } from "@haibun/core/lib/adapters/workspace-lib.js";
-import { actualityClock, featureSource } from "@haibun/core/lib/actuality/root.js";
+import { actualityClock, declarationOrigins, featureSource } from "@haibun/core/lib/actuality/root.js";
 import { consolePrompter } from "@haibun/core/lib/prompts/root.js";
 import { eventSink } from "@haibun/core/lib/steps/root.js";
 import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
@@ -35,6 +35,7 @@ export const cliPorts = (): TCliPorts => ({
 	steppers: getSteppers,
 	actualities,
 	clock: actualityClock(),
+	resolveOrigin: declarationOrigins(),
 	prompter: consolePrompter(),
 	events: eventSink(),
 	suite: suiteLanes,

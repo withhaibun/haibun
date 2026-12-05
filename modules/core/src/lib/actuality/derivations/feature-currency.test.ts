@@ -1,29 +1,31 @@
 /**
  * Which features run again, from each feature's trace and what holds now, one complexity to a test. The store of each case is a
- * mail index: `index` generates `Email` from the input `mailbox`, `search` and `digest` each used `Email`, `report` used `Summary`,
- * which `digest` generated, and `lone` used the input `clock` alone.
+ * mail index: `index` generates `Email` from the source `mailbox`, `search` and `digest` each used the `Email` that `index` wrote,
+ * `report` used the `Summary` that `digest` wrote, and `lone` read the source `clock` alone.
  */
 import { describe, expect, it } from "vitest";
-import { featuresToRun } from "./feature-currency.js";
-import { RERUN, type TFeatureTrace, type TPresent } from "../domains/feature-trace.js";
+import { featuresToRun, outputRead, readsOutputOf } from "./feature-currency.js";
+import { READ_AS_STARTED, RERUN, type TFeatureTrace, type TPresent } from "../domains/feature-trace.js";
 
 const LISTED = ["index", "search", "digest", "report", "lone"];
 const SOURCE = "source-1";
 
-const trace = (path: string, used: Record<string, string>, generated: string[] = [], passed = true): TFeatureTrace => ({
+/** The trace of a feature at `path` that read `sources` and the store keys `used`, each with the feature that wrote what it read. */
+const trace = (path: string, sources: Record<string, string>, used: Record<string, string>, generated: string[] = [], passed = true): TFeatureTrace => ({
 	path,
 	passed,
 	source: SOURCE,
+	sources,
 	used,
 	generated,
 	recorded: true,
 });
 const TRACES = [
-	trace("index", { mailbox: "m1" }, ["Email"]),
-	trace("search", { Email: "e1" }),
-	trace("digest", { Email: "e1" }, ["Summary"]),
-	trace("report", { Summary: "s1" }),
-	trace("lone", { clock: "c1" }),
+	trace("index", { mailbox: "m1" }, {}, ["Email"]),
+	trace("search", {}, { Email: "index" }),
+	trace("digest", {}, { Email: "index" }, ["Summary"]),
+	trace("report", {}, { Summary: "digest" }),
+	trace("lone", { clock: "c1" }, {}),
 ];
 
 /** What holds now: every listed feature's source and every input as the traces read them, and a store that holds what was generated,
@@ -69,8 +71,8 @@ describe("the features that run again", () => {
 		]);
 	});
 
-	it("reads a generated thing by its generator's currency, and leaves the fingerprint its reader recorded unread", () => {
-		const traces = TRACES.map((one) => (one.path === "search" ? trace("search", { Email: "a fingerprint the store never gave again" }) : one));
+	it("reads a key the store held as actuality started as the sources derive it, so it holds while they hold", () => {
+		const traces = TRACES.map((one) => (one.path === "search" ? trace("search", {}, { Email: READ_AS_STARTED }) : one));
 		expect(featuresToRun(LISTED, traces, present())).toEqual([]);
 	});
 
@@ -107,7 +109,7 @@ describe("the features that run again", () => {
 	});
 
 	it("runs a reader where either of two generators of what it used runs again", () => {
-		const traces = [...TRACES, trace("import", { archive: "a1" }, ["Email"])];
+		const traces = [...TRACES, trace("import", { archive: "a1" }, {}, ["Email"])];
 		const listed = [...LISTED, "import"];
 		const now = present({ sources: { ...present().sources, import: SOURCE }, fingerprints: { mailbox: "m1", clock: "c1", archive: "a2" } });
 		expect(paths(featuresToRun(listed, traces, now))).toEqual(["import", "search", "digest", "report"]);
@@ -122,15 +124,15 @@ describe("the features that run again", () => {
 		]);
 	});
 
-	it("checks what a feature read before writing it as an input, apart from its own writing of it", () => {
-		const counter = trace("counter", { Count: "n1" }, ["Count"]);
-		const now = (count: string): TPresent => ({ sources: { counter: SOURCE }, fingerprints: { Count: count }, held: new Set(["Count"]) });
-		expect(featuresToRun(["counter"], [counter], now("n1"))).toEqual([]);
-		expect(featuresToRun(["counter"], [counter], now("n2"))).toEqual([{ path: "counter", why: RERUN.input, of: "Count" }]);
+	it("reads a key a feature read as actuality started, before writing it, through the sources that derive it", () => {
+		const counter = trace("counter", { roots: "r1" }, { Count: READ_AS_STARTED }, ["Count"]);
+		const now = (roots: string): TPresent => ({ sources: { counter: SOURCE }, fingerprints: { roots }, held: new Set() });
+		expect(featuresToRun(["counter"], [counter], now("r1"))).toEqual([]);
+		expect(featuresToRun(["counter"], [counter], now("r2"))).toEqual([{ path: "counter", why: RERUN.input, of: "roots" }]);
 	});
 
 	it("reruns every feature, in listed order, where a change reaches a config whose traces record their inputs alone", () => {
-		const inputsAlone = (path: string): TFeatureTrace => ({ path, passed: true, source: SOURCE, used: { roots: "r1" }, generated: [], recorded: false });
+		const inputsAlone = (path: string): TFeatureTrace => ({ path, passed: true, source: SOURCE, sources: { roots: "r1" }, used: {}, generated: [], recorded: false });
 		const listed = ["first", "second", "third"];
 		const now = (sources: Record<string, string>, roots: string): TPresent => ({ sources, fingerprints: { roots }, held: new Set() });
 		const unchanged = Object.fromEntries(listed.map((path) => [path, SOURCE]));
@@ -144,11 +146,30 @@ describe("the features that run again", () => {
 	});
 
 	it("keeps the listed order of features that each used what the other generated", () => {
-		const traces = [trace("ping", { Pong: "p1" }, ["Ping"]), trace("pong", { Ping: "p1" }, ["Pong"])];
+		const traces = [trace("ping", {}, { Pong: READ_AS_STARTED }, ["Ping"]), trace("pong", {}, { Ping: "ping" }, ["Pong"])];
 		const now: TPresent = { sources: { ping: "source-2", pong: SOURCE }, fingerprints: {}, held: new Set(["Ping", "Pong"]) };
 		expect(featuresToRun(["ping", "pong"], traces, now)).toEqual([
 			{ path: "ping", why: RERUN.source },
 			{ path: "pong", why: RERUN.informed, of: "ping" },
 		]);
+	});
+});
+
+describe("a feature that may read a failed feature's output", () => {
+	const traceAt = (path: string): TFeatureTrace => {
+		const found = TRACES.find((one) => one.path === path);
+		if (found === undefined) throw new Error(`the traces don't hold ${path}`);
+		return found;
+	};
+
+	it("is a reader of a recorded generator's key, and isn't where it reads none of its keys", () => {
+		expect(outputRead(traceAt("index"), traceAt("search"))).toEqual(["Email"]);
+		expect(readsOutputOf(traceAt("index"), traceAt("lone")), "lone reads only the source clock").toBe(false);
+	});
+
+	it("is any reader where the generator's writes, or the reader's reads, aren't recorded whole", () => {
+		expect(readsOutputOf({ ...traceAt("index"), recorded: false }, traceAt("lone")), "an unrecorded generator may have written what any feature reads").toBe(true);
+		expect(readsOutputOf(traceAt("index"), undefined), "a reader without a trace may read anything").toBe(true);
+		expect(readsOutputOf(traceAt("index"), { ...traceAt("search"), passed: false }), "a reader that failed partway may have read anything").toBe(true);
 	});
 });

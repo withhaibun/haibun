@@ -2,34 +2,12 @@
 	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
 	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
-		"2a037a2351cd0c2b": {
-			"filter": "",
-			"actuality": {
-				"text": "e2e-tests/once",
-				"status": "passed",
-				"tookMs": 0
-			},
-			"features": {
-				"/features/once.feature": {
-					"text": "/features/once",
-					"status": "passed",
-					"tookMs": 0,
-					"digest": {
-						"source": "b69edad64446259116afe9faed1a7739b05007dd"
-					},
-					"steps": 1,
-					"used": {},
-					"generated": [],
-					"recorded": false
-				}
-			}
-		},
 		"7473cd0685407c1a": {
 			"filter": "",
 			"actuality": {
 				"text": "e2e-tests/once",
 				"status": "passed",
-				"tookMs": 0
+				"tookMs": 100
 			},
 			"features": {
 				"/features/once.feature": {
@@ -37,12 +15,36 @@
 					"status": "passed",
 					"tookMs": 0,
 					"digest": {
-						"source": "b69edad64446259116afe9faed1a7739b05007dd"
+						"source": "bf628e10c2086cbedfe7d9f7028c4e0f1f821b7b"
 					},
 					"steps": 1,
+					"sources": {
+						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
+						"modules/core/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+						"modules/logic/src": "be2ce6fc941df942b48c5ca5a95bdaab2d5c2aaddeaeb5f48fb89b5d65b3025a",
+						"Haibun": "761f54117d663b75a18410c40509996754870d36a70e1f77544ccabc3072339c"
+					},
 					"used": {},
 					"generated": [],
-					"recorded": false
+					"recorded": true
+				},
+				"/features/second.feature": {
+					"text": "/features/second",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "9ae7d46174210f50ff07afb78597b79a11ec05b9"
+					},
+					"steps": 1,
+					"sources": {
+						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
+						"modules/core/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+						"modules/logic/src": "be2ce6fc941df942b48c5ca5a95bdaab2d5c2aaddeaeb5f48fb89b5d65b3025a",
+						"Haibun": "761f54117d663b75a18410c40509996754870d36a70e1f77544ccabc3072339c"
+					},
+					"used": {},
+					"generated": [],
+					"recorded": true
 				}
 			}
 		}

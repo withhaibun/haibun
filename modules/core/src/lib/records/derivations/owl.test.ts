@@ -12,23 +12,28 @@ import { ontologyOwl } from "./owl.js";
 import { DataFactory, Parser, Store } from "n3";
 import type { NamedNode, Quad_Object, Term } from "@rdfjs/types";
 import { CRED_THING, OWL, PROV_AGENT, PROV_ENTITY, RDF, RDFS } from "../../domains/vocabularies.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
+import { declareDomain, ORIGIN_IN } from "../../domains/declared-at.js";
 
 const { namedNode, quad, literal } = DataFactory;
+/** The step of a feature that declares the Memo type. */
+const MEMO_ORIGIN = { in: ORIGIN_IN.feature, path: "features/memo.feature", seqPath: "0.1.2" } as const;
 
-const typeOf = (persistedAs: string, extra: { subClassOf?: string }) => ({
-	selectors: [persistedAs.toLowerCase()],
-	schema: z.object({ id: z.string(), content: z.string(), generatedAtTime: z.string() }),
-	description: persistedAs,
-	topology: {
-		persistedAs,
-		type: PROV_ENTITY,
-		id: "id",
-		accessLevel: Access.private,
-		properties: { id: LinkRelations.IDENTIFIER.rel, content: LinkRelations.CONTENT.rel },
-		...extra,
-	},
-});
-const domains = mapDefinitionsToDomains([typeOf("Note", {}), typeOf("Memo", { subClassOf: PROV_AGENT })]);
+const typeOf = (persistedAs: string, extra: { subClassOf?: string }) =>
+	declareDomain({
+		selectors: [persistedAs.toLowerCase()],
+		schema: z.object({ id: z.string(), content: z.string(), generatedAtTime: z.string() }),
+		description: persistedAs,
+		topology: {
+			persistedAs,
+			type: PROV_ENTITY,
+			id: "id",
+			accessLevel: Access.private,
+			properties: { id: LinkRelations.IDENTIFIER.rel, content: LinkRelations.CONTENT.rel },
+			...extra,
+		},
+	});
+const domains = mapDefinitionsToDomains([typeOf("Note", {}), typeOf("Memo", { subClassOf: PROV_AGENT })], resolveOrigin);
 const context = getJsonLdContext(domains)["@context"];
 const owl = new Store(new Parser().parse(ontologyOwl(ontologyToQuads(domains), context)));
 const ref = (term: string) => namedNode(iriIn(context, term));
@@ -50,7 +55,7 @@ describe("ontologyOwl", () => {
 			...typeOf(persistedAs, {}),
 			topology: { ...typeOf(persistedAs, {}).topology, edges: { inReplyTo: { range: "Note" }, follows: { rel: LinkRelations.IN_REPLY_TO.rel, range: "Note" } } },
 		});
-		const declared = mapDefinitionsToDomains([replies("Note"), replies("Memo")]);
+		const declared = mapDefinitionsToDomains([replies("Note"), replies("Memo")], resolveOrigin);
 		const replyContext = getJsonLdContext(declared)["@context"];
 		const exported = new Store(new Parser().parse(ontologyOwl(ontologyToQuads(declared), replyContext)));
 		const inReplyTo = namedNode(iriIn(replyContext, LinkRelations.IN_REPLY_TO.uri));
@@ -81,17 +86,15 @@ describe("ontologyOwl", () => {
 		expect(owl.getObjects(entity, namedNode(RDFS.comment), null)).toEqual([]);
 	});
 
-	it("writes a disjointness a type's declaration states as owl:disjointWith, annotated with where it was declared", () => {
-		const declared = mapDefinitionsToDomains([
-			typeOf("Note", {}),
-			{ ...typeOf("Memo", {}), topology: { ...typeOf("Memo", {}).topology, disjointWith: { types: ["Note"], declaredIn: "features/memo.feature" } } },
-		]);
+	it("writes a disjointness a type's declaration states as owl:disjointWith, annotated with the declaring type's origin", () => {
+		const memo = { ...typeOf("Memo", {}), origin: MEMO_ORIGIN };
+		const declared = mapDefinitionsToDomains([typeOf("Note", {}), { ...memo, topology: { ...memo.topology, disjointWith: ["Note"] } }], resolveOrigin);
 		const declaredContext = getJsonLdContext(declared)["@context"];
 		const exported = new Store(new Parser().parse(ontologyOwl(ontologyToQuads(declared), declaredContext)));
 		const [memoClass, noteClass] = [namedNode(iriIn(declaredContext, "Memo")), namedNode(iriIn(declaredContext, "Note"))];
 		expect(exported.has(quad(memoClass, namedNode(OWL.disjointWith), noteClass))).toBe(true);
 		const [annotation] = exported.getSubjects(namedNode(OWL.annotatedSource), memoClass, null);
 		if (annotation === undefined) throw new Error("the export doesn't annotate the declared disjointness");
-		expect(exported.getObjects(annotation, namedNode(RDFS.comment), null).map((term) => term.value)).toEqual(["declared in features/memo.feature"]);
+		expect(exported.getObjects(annotation, namedNode(RDFS.comment), null).map((term) => term.value)).toEqual([`declared in ${MEMO_ORIGIN.path} at step ${MEMO_ORIGIN.seqPath}`]);
 	});
 });

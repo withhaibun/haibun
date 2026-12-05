@@ -16,6 +16,7 @@ import { passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
+import { declareDomain } from "../lib/domains/declared-at.js";
 
 const PersonSchema = z.object({ did: z.url(), name: z.string() }).strict();
 
@@ -32,7 +33,9 @@ let lastReceived: { did: string; name: string } | undefined;
 class PersonStepper extends AStepper {
 	description = "Takes a person given as JSON.";
 	cycles: IStepperCycles = {
-		getConcerns: () => ({ domains: [{ selectors: [DOMAIN_PERSON_INPUT], schema: fromJsonText(PersonSchema), description: "A person identified by DID with a display name." }] }),
+		getConcerns: () => ({
+			domains: [declareDomain({ selectors: [DOMAIN_PERSON_INPUT], schema: fromJsonText(PersonSchema), description: "A person identified by DID with a display name." })],
+		}),
 	};
 	steps = declareSteps({
 		registerPerson: {

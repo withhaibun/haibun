@@ -1,3 +1,4 @@
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { describe, expect, it } from "vitest";
 import { RECORDED_STATUS, VERDICT } from "../../domains/protocol.js";
 import { SEQ_PATH_FIELD } from "../../actuality/domains/seq-path.js";
@@ -66,9 +67,11 @@ describe("a claim's result", () => {
 	});
 
 	it("is unknown where K doesn't entail the axiom and doesn't contradict it, and keeps its own products", () => {
-		const result = claimResult(entailment, VERDICT.unknown, UNDETERMINED, { witness: "w" });
-		expect([result.ok, result.verdict, result.products?.witness]).toEqual([false, VERDICT.unknown, "w"]);
-		expect(result.errorMessage).toBe(`instance check · K ⊨ ClassAssertion(Note SeqPath:s1) · unknown · ${UNDETERMINED}`);
+		const witness = { subsumption: "A ⊑ B", sub: "A", sup: "B", members: [] };
+		const result = claimResult(entailment, VERDICT.unknown, UNDETERMINED, { witness });
+		expect([result.ok, result.verdict, result.products?.witness]).toEqual([false, VERDICT.unknown, witness]);
+		expect(result.ok ? undefined : result.refused, "its refusal states the witness as its cause").toEqual({ cause: REFUSAL_CAUSE.witness, verdict: VERDICT.unknown, witness });
+		expect(result.errorMessage, "its text is derived from its cause").toContain("K is unknown on A ⊑ B");
 	});
 
 	it("is refuted where the axiom contradicts the knowledge", () => {

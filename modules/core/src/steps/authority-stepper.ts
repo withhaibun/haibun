@@ -3,7 +3,7 @@ import * as z from "zod";
 import { fromJsonText } from "../lib/domains/json-text.js";
 import { persistPrincipalIndividual } from "../lib/domains/principal-individual.js";
 import { proverOf, type TWorld } from "../lib/actuality/domains/world.js";
-import { AStepper, READING, type IHasCycles, type IStepperCycles, type TStepContext, type TEndFeature, declareSteps } from "../lib/steps/domains/stepper.js";
+import { AStepper, READING, type IHasCycles, type IStepperCycles, type TStepContext, type TContextRefusal, type TEndFeature, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOKWithProducts, isRefusal } from "../lib/domains/util.js";
 import { counted, CountedFields } from "../lib/domains/hypermedia.js";
 import { SessionAuthority } from "../lib/pipelines/session-authority.js";
@@ -11,7 +11,9 @@ import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, type IAuthority } from "../lib/domains/authority-types.js";
 import { DOMAIN_ACTIONS, DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
 import { actingFor, confinedCall, inCall, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
-import { AUTHORITY_CAPABILITIES, delegatedActions, permissionOf, readAction, witnessOf } from "../lib/domains/actions.js";
+import { AUTHORITY_CAPABILITIES, delegatedActions, EXCEEDS, permissionOf, readAction, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
+import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
+import { RELOAD } from "../lib/transport/domains/rpc-wire.js";
 import { activeSitePrincipal, SITE_DID_PREFIX } from "../lib/domains/host-id.js";
 import { Access, PRINCIPAL_LABEL } from "../lib/domains/resources.js";
 import { principalDomainDefinition } from "../lib/domains/resource-domains.js";
@@ -179,7 +181,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 	 * cryptography, so verification depends on the registered verifier. Refuses a document that doesn't parse, a caller that
 	 * doesn't prove a key, and evidence the verifier refuses.
 	 */
-	private async underCapability(cap: unknown, target: string): Promise<TStepContext | { refused: string }> {
+	private async underCapability(cap: unknown, target: string): Promise<TStepContext | TContextRefusal> {
 		// A variable keeps its own domain. A record stores a signed document as JSON text, so `cap` can hold that text.
 		// fromJsonText parses the text as the document.
 		const parsed = fromJsonText(signedCapabilitySchema).safeParse(cap);
@@ -192,14 +194,15 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		if (!presenter)
 			return { refused: "holding capability: the caller isn't the root and doesn't prove a key, so the verifier can't check who presents the capability. Sign the call." };
 		const verified = await this.getAuthority().verifyEvidence({ kind: "document", document: capability, target, presenter });
-		if (!verified.ok) return { refused: `holding capability: the evidence was refused, ${verified.error}` };
+		if (!verified.ok)
+			return "refused" in verified ? { refused: verified.refused, remedy: verified.remedy } : { refused: `holding capability: the evidence was refused, ${verified.error}` };
 		// The use at the target and the present time is contained in the capability, which the reasoner proves: the capability
 		// covers the target and hasn't expired.
 		const world = this.getWorld();
 		const use = { actions: [], target, usedAt: new Date(world.clock.now()).toISOString() };
-		const beyond = await proverOf(world).exceeding(use, permissionOf(capability));
-		if (beyond.length > 0)
-			return { refused: `holding capability: its use exceeds the capability by ${witnessOf(beyond)}. Present a capability whose target covers ${target} and that hasn't expired.` };
+		const permission = permissionOf(capability);
+		const beyond = await proverOf(world).exceeding(use, permission);
+		if (beyond.length > 0) return exceededBy(beyond, permission);
 		// The statements run with the actions the verifier allows, or the capability's delegated actions where the verifier
 		// doesn't list them. They run as the principal the verifier returns, or as the capability's controller.
 		const allowed = verified.allowedAction ?? delegatedActions(capability);
@@ -217,6 +220,19 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		}
 		return this.authority;
 	}
+}
+
+/** The kinds of bound a capability's use exceeds: its use states no action, so it exceeds only a target or an expiry. */
+type TUseExceeding = TExceeding & { kind: typeof EXCEEDS.target | typeof EXCEEDS.expires };
+
+/** The refusal of a capability's use that exceeds the capability: the first bound it exceeds, the value the use states and the value
+ *  the capability holds. */
+function exceededBy(beyond: readonly TExceeding[], permission: TPermission): TContextRefusal {
+	const exceeded = beyond.find((one): one is TUseExceeding => one.kind !== EXCEEDS.action);
+	const held = exceeded === undefined ? undefined : permission[exceeded.kind];
+	if (exceeded === undefined || held === undefined) throw new Error(`a capability's use exceeds the capability by ${witnessOf(beyond)}, which isn't its target or its expiry`);
+	// U-DECISION: the remedy reads what the key holds again, since the person presents another capability, one whose target covers the use and that hasn't expired.
+	return { refused: { cause: REFUSAL_CAUSE.exceeds, bound: exceeded.kind, stated: exceeded.value, held }, remedy: RELOAD.authority };
 }
 
 export default AuthorityStepper;

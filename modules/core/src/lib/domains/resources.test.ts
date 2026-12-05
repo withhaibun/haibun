@@ -77,6 +77,7 @@ import {
 	SCHEMA_NAME,
 	SEC_CONTROLLER,
 } from "./vocabularies.js";
+import { resolveOrigin } from "../adapters/source-files.js";
 
 describe("LinkRelations extensions", () => {
 	// These tests don't restate the vocabulary. A copy would make every addition a two-file edit and would assert only
@@ -358,7 +359,7 @@ describe("getJsonLdContext ontology @graph: each type's own class, with its decl
 	});
 
 	it("declares the Principal's class a sec:Controller and a prov:Agent, so the wasAttributedTo target is well-formed", () => {
-		const out = getJsonLdContext(mapDefinitionsToDomains([principalDomainDefinition])) as TOut;
+		const out = getJsonLdContext(mapDefinitionsToDomains([principalDomainDefinition], resolveOrigin)) as TOut;
 		expect(out["@context"][PRINCIPAL_LABEL]?.["@id"]).toBe(`hbn:${PRINCIPAL_LABEL}`);
 		expect(out["@graph"].find((n) => n["@id"] === `hbn:${PRINCIPAL_LABEL}`)?.[RDFS_SUB_CLASS_OF]).toEqual([{ "@id": SEC_CONTROLLER }, { "@id": PROV_AGENT }]);
 	});
@@ -532,12 +533,12 @@ describe("noteDomainDefinition", () => {
 	});
 
 	it("passes buildConcernCatalog validation", () => {
-		const cat = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition]));
+		const cat = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin));
 		expect(cat.persisted[NOTE_LABEL]).toBeDefined();
 	});
 
 	it("declares Note a subclass of oa:Annotation: it carries oa:hasBody and oa:hasTarget", () => {
-		const domains = mapDefinitionsToDomains([noteDomainDefinition]);
+		const domains = mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin);
 		const out = getJsonLdContext(domains) as { "@graph": Array<Record<string, unknown>> };
 		const classNode = out["@graph"].find((n) => n[RDFS_SUB_CLASS_OF] !== undefined && JSON.stringify(n).includes(OA_ANNOTATION));
 		expect(classNode?.[RDFS_SUB_CLASS_OF]).toContainEqual({ "@id": OA_ANNOTATION });
@@ -608,7 +609,7 @@ describe("Web Annotation domain definitions", () => {
 	});
 
 	it("both pass buildConcernCatalog validation and SpecificResourceSchema accepts a minimal individual", () => {
-		const domains = mapDefinitionsToDomains([specificResourceDomainDefinition, textQuoteSelectorDomainDefinition]);
+		const domains = mapDefinitionsToDomains([specificResourceDomainDefinition, textQuoteSelectorDomainDefinition], resolveOrigin);
 		const cat = buildConcernCatalog(domains as Parameters<typeof buildConcernCatalog>[0]);
 		expect(cat.persisted[SPECIFIC_RESOURCE_LABEL]).toBeDefined();
 		expect(cat.persisted[TEXT_QUOTE_SELECTOR_LABEL]).toBeDefined();

@@ -8,6 +8,8 @@ import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { Access, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "../../domains/resources.js";
 import { recordIri, recordOfIri } from "./record-iri.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const PREFIX = "record";
 /** An id holding each kind of character a path segment reserves, a space, a non-ASCII letter and a percent sign. */
@@ -36,20 +38,23 @@ describe("recordIri", () => {
 	});
 
 	it("refuses records named under a prefix a type binds to its vocabulary", () => {
-		const domains = mapDefinitionsToDomains([
-			{
-				selectors: ["note"],
-				schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
-				description: "Note",
-				topology: {
-					persistedAs: "Note",
-					id: "id",
-					accessLevel: Access.private,
-					namespaces: { [PREFIX]: "https://vocabulary.example/" },
-					properties: { id: LinkRelations.IDENTIFIER.rel },
-				},
-			},
-		]);
+		const domains = mapDefinitionsToDomains(
+			[
+				declareDomain({
+					selectors: ["note"],
+					schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
+					description: "Note",
+					topology: {
+						persistedAs: "Note",
+						id: "id",
+						accessLevel: Access.private,
+						namespaces: { [PREFIX]: "https://vocabulary.example/" },
+						properties: { id: LinkRelations.IDENTIFIER.rel },
+					},
+				}),
+			],
+			resolveOrigin,
+		);
 		expect(() => getJsonLdContext(domains, undefined, { prefix: PREFIX, namespace: "urn:records:" })).toThrow(
 			/Note binds record to https:\/\/vocabulary.example\/, which the records' @ids name/,
 		);

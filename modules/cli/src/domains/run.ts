@@ -24,6 +24,14 @@ const INHERITED_OPTIONS_ENV = `${BASE_PREFIX}${INHERITED_OPTIONS}`;
 /** The environment name of a process's key, which names its actuality and so its records. */
 export const KEY_ENV = `${BASE_PREFIX}KEY`;
 
+/** A test run, as a refusal names it: of a step that requires it to have passed, or of a run whose features' dependencies hold as
+ *  they were when its group last ran. */
+export const TEST_RUN = "TestRun";
+/** The states of a group's dependencies against its recorded outcome: unchanged, which refuses a run that would repeat it, or changed. */
+export const RUN_DEPENDENCIES = { unchanged: "unchanged", changed: "changed" } as const;
+/** The step that notes a group's dependencies changed, which the refusal of a repeated run names as its remedy. */
+export const NOTE_CHANGED_STEP = "TestRunnerStepper-noteEverythingChanged";
+
 /**
  * The environment variable that holds an instance's serving port. It is the web server's own option.
  * This file names it because a launcher assigns a port to an instance whose steppers the launcher doesn't hold.

@@ -24,6 +24,7 @@ import { EVERY_ACTION } from "../../domains/actions.js";
 import { ChangedSinceRead, WRITE_VERB, WriteOutsideContract, type TUnitWrite } from "../../records/domains/unit.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const sign = new FakeInvoker("satellite").sign;
 const WIDGETS = { Widget: { filters: ["id"] } };
@@ -159,7 +160,9 @@ describe("RemoteQuadStore", () => {
 		class ReadsWidgets extends AStepper implements IHasCycles {
 			description = "Reads a widget from outside input into a Widget record that a serving instance's store holds.";
 			cycles: IStepperCycles = {
-				getConcerns: () => ({ domains: [{ selectors: ["remote-widget"], ...WIDGET, topology: { ...WIDGET.topology, required: WIDGET.required }, description: "A widget" }] }),
+				getConcerns: () => ({
+					domains: [declareDomain({ selectors: ["remote-widget"], ...WIDGET, topology: { ...WIDGET.topology, required: WIDGET.required }, description: "A widget" })],
+				}),
 				startActuality: async () => {
 					const store = this.getWorld().shared.getStore();
 					if (!(store instanceof QuadStore)) throw new Error("the world's store isn't a QuadStore, which routes a graph to a backing store");

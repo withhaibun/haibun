@@ -29,9 +29,7 @@
               "the-run",
               "banned-word",
               "em-dash",
-              "first-person",
-              "negated-noun",
-              "terminal-preposition"
+              "first-person"
             ]
           },
           "text": {

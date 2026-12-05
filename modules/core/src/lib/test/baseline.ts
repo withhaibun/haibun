@@ -13,6 +13,8 @@ import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../ada
 export type TFindings = Record<string, Record<string, number>>;
 /** One finding in a file, at the line it starts on where it has one. */
 export type TFound = { file: string; finding: string; line?: number };
+/** Each finding as its file and what it found, so a rule whose findings must be none states them in its failure. */
+export const described = (found: readonly TFound[]): string[] => found.map(({ file, finding }) => `${file} ${finding}`);
 
 /** The JSON schema of a baseline file: an optional `$schema` string beside each file's positive integer finding counts. */
 export const BaselineFileSchema = z.object({ [SCHEMA_KEY]: z.string().optional() }).catchall(z.record(z.string(), z.number().int().positive()));
@@ -102,14 +104,16 @@ function resolveBaseline(check: TBaselineInput): { sites: readonly TFound[]; fin
 }
 
 /** Fails where a count exceeds its record in the baseline file, and otherwise holds the file as a file snapshot of the counts: a lower
- *  count fails as a snapshot that differs does, until an update writes it, and an update writes a baseline that doesn't exist. */
+ *  count fails as a snapshot that differs does, until an update writes it. A baseline file that doesn't exist records no finding,
+ *  so its rule states an empty result, and a rule whose findings reach zero fails until its baseline file is deleted. */
 export async function expectWithinBaseline(check: TBaselineCheck): Promise<void> {
 	const { baselineFile, testFile, fix, scopedFiles } = check;
 	const { sites, findings, previous } = resolveBaseline(check);
-	const exceeding = previous === undefined ? [] : differences(findings, previous.findings, "exceeds");
+	const exceeding = differences(findings, previous === undefined ? {} : previous.findings, "exceeds");
 	if (exceeding.length > 0)
 		throw new Error([`These counts exceed what ${baselineFile} records. Fix each: ${fix}.`, ...exceeding.flatMap((over) => exceedingLines(over, sites))].join("\n"));
-	if (scopedFiles !== undefined) return;
+	if (scopedFiles !== undefined || previous === undefined) return;
+	if (Object.keys(findings).length === 0) throw new Error(`${baselineFile} records findings the rule no longer finds: delete it, so the rule states an empty result`);
 	const schema = schemaHrefFor(baselineFile, SCHEMA_PACKAGES.core, CORE_SCHEMAS.baseline) ?? previous?.schema;
 	const written = schema === undefined ? sorted(findings) : { [SCHEMA_KEY]: schema, ...sorted(findings) };
 	await expect(`${JSON.stringify(written, null, "\t")}\n`, `the counts are lower than ${baselineFile} records: write them with ${lowerCommand(testFile)}`).toMatchFileSnapshot(

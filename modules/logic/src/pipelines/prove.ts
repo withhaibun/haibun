@@ -7,9 +7,8 @@
  * in the proof, which fixes its step, its arguments and the capability it runs under. A call runs in the waypoint scope of its
  * position: the keys of the applications above it, across the proofs that nest it, and how many waypoint sessions enclose it.
  */
+import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { AsyncLocalStorage } from "node:async_hooks";
-import * as z from "zod";
-import { ClaimWitnessSchema, DisjointnessWitnessSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import type { DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { dispatchStep, nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { resumingCall, runNested } from "@haibun/core/lib/domains/capability-context.js";
@@ -24,12 +23,22 @@ import { findFeatureStepsFromStatement } from "@haibun/core/lib/actuality/pipeli
 import { argumentsOf } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
 import { StatementStepsSchema } from "@haibun/core/lib/steps/derivations/tool-validation.js";
 import { VERDICT, verdictOf, type TActionResult, type TContractRefusal, type TStepArgs, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { refusalCarried, type TRemedy } from "@haibun/core/lib/rpc-wire.js";
+import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { carriedRefusal, type TRemedy } from "@haibun/core/lib/rpc-wire.js";
+import type { TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { checkedRelations } from "../derivations/contract-declarations.js";
 import { contractChecks } from "./contract-checks.js";
 import { assumedClaims } from "./assumed-claims.js";
-import { READING, UNTIL_DURATION, untilWithoutDuration, type AStepper, type TStepContext, type TFeatureStep, type TWaypointRule } from "@haibun/core/lib/steps/domains/stepper.js";
+import {
+	READING,
+	UNTIL_DURATION,
+	untilWithoutDuration,
+	type AStepper,
+	type TStepContext,
+	type TContextRefusal,
+	type TFeatureStep,
+	type TWaypointRule,
+} from "@haibun/core/lib/steps/domains/stepper.js";
 import { formatSeqPath } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import {
 	APPLY_MODE,
@@ -44,7 +53,7 @@ import {
 	type TNodeRequest,
 	type TWaypointEffect,
 } from "../domains/logic.js";
-import { quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
+import { FAILED_CAUSE, quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
 import { statementList } from "@haibun/core/lib/steps/derivations/statement-ast.js";
 import { atom, list, partTerm, whyText } from "../derivations/terms.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
@@ -308,9 +317,15 @@ class Proof {
 	 *  reports a refused call. */
 	private refused(path: readonly number[], step: TFeatureStep, caught: unknown): string {
 		if (path.length === 0) throw caught;
-		const remedy = refusalCarried(caught)?.remedy;
-		const result = { ok: false as const, errorMessage: errorDetail(caught), name: step.action.actionName, in: step.in, seqPath: step.seqPath, verdict: VERDICT.unknown };
-		this.hold(path, remedy === undefined ? result : { ...result, remedy });
+		this.hold(path, {
+			ok: false,
+			errorMessage: errorDetail(caught),
+			name: step.action.actionName,
+			in: step.in,
+			seqPath: step.seqPath,
+			verdict: VERDICT.unknown,
+			...carriedRefusal(caught),
+		});
 		return CALL_OUTCOME.refused;
 	}
 
@@ -343,7 +358,7 @@ class Proof {
 			dispatchStep(this.ctx, step, () => {
 				if (path.length === 0) this.lineWork = resumingCall();
 				begun.resolve("begun");
-				return "refused" in opening ? Promise.resolve({ ok: false, errorMessage: opening.refused, verdict: VERDICT.unknown }) : closed.promise;
+				return "refused" in opening ? Promise.resolve({ ...contextRefused(opening), verdict: VERDICT.unknown }) : closed.promise;
 			}),
 		);
 		let first: "begun" | "ended";
@@ -364,7 +379,7 @@ class Proof {
 
 	/** A node's arguments and the context it opens: a step that reads as within opens its own, and every other node runs its
 	 *  calls as they are. */
-	private async contextOf(node: TNode, step: TFeatureStep): Promise<{ context: TStepContext; args: TStepArgs } | { refused: string }> {
+	private async contextOf(node: TNode, step: TFeatureStep): Promise<{ context: TStepContext; args: TStepArgs } | TContextRefusal> {
 		const read = await argumentsOf(step, this.ctx.world, this.ctx.steppers);
 		if ("refused" in read) return read;
 		const { context } = node.step.action.step;
@@ -405,12 +420,13 @@ class Proof {
 		return refusalOf(part);
 	}
 
-	/** The remedy and the contract's refusing statement of the part that determined a node's verdict, where that part carries them,
-	 *  so a refusal's type and its statement reach the line. */
-	private refusedBy({ why }: TCloseRequest): { remedy?: TRemedy; contract?: TContractRefusal } {
+	/** The refusal's cause, the remedy and the contract's refusing statement of the part that determined a node's verdict, where that
+	 *  part carries them, so a refusal's cause and its statement reach the line. */
+	private refusedBy({ why }: TCloseRequest): { refused?: TRefusalCause; remedy?: TRemedy; contract?: TContractRefusal } {
 		const part = Array.isArray(why) ? this.results.get(keyOf(why)) : undefined;
 		if (part === undefined || part.ok) return {};
-		return { ...(part.remedy === undefined ? {} : { remedy: part.remedy }), ...(part.contract === undefined ? {} : { contract: part.contract }) };
+		const { refused, remedy, contract } = part;
+		return { ...(refused === undefined ? {} : { refused }), ...(remedy === undefined ? {} : { remedy }), ...(contract === undefined ? {} : { contract }) };
 	}
 
 	/** Why a node's verdict isn't proved: the part that determined it, with that part's own reason, or the reason the engine states. */
@@ -671,20 +687,15 @@ export async function proved(engine: TLogicEngine, term: string, perform: (need:
 	}
 }
 
-/** Why a statement didn't hold: its failing step's error text and seqPath, the action the gate refused it for, where it did, and
- *  the witness a refused claim's products hold, where they hold one. */
-function refusalOf(failed: TStepResult & { ok: false }): TRefusal {
-	const witness = WitnessProductsSchema.safeParse(failed.products).data?.witness;
-	return {
-		refusal: failed.errorMessage,
-		seqPath: formatSeqPath(failed.seqPath),
-		...(failed.remedy?.do === "request" ? { lacksAction: failed.remedy.action } : {}),
-		...(witness === undefined ? {} : { witness }),
-	};
-}
+/** The failed result of a step whose context didn't open: its refusal, with its cause and remedy where it states them. */
+const contextRefused = (opening: TContextRefusal): TActionResult => ("remedy" in opening ? actionRefused(opening.refused, opening.remedy) : actionNotOK(opening.refused));
 
-/** The products of a refused claim, which hold its witness: a subsumption's, or the disjointness of a refuted membership. */
-const WitnessProductsSchema = z.object({ witness: z.union([ClaimWitnessSchema, DisjointnessWitnessSchema]) });
+/** Why a statement didn't hold: the failed step's cause and remedy with its seqPath, or, where it failed without a refusal's cause,
+ *  its seqPath alone. */
+function refusalOf(failed: TStepResult & { ok: false }): TRefusal {
+	const seqPath = formatSeqPath(failed.seqPath);
+	return failed.refused === undefined || failed.remedy === undefined ? { cause: FAILED_CAUSE, seqPath } : { ...failed.refused, remedy: failed.remedy, seqPath };
+}
 
 /** The prover of an engine, which proves a permission's containment through the reasoner and checks a call against its step's
  *  contract over the rules of the relations `steppers` declare and of each field their types state every member has. */

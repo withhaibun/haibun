@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { heldPerEntries, heldPerSteps, recordEntries } from "./held-per-entries.js";
-import { AStepper, declareSteps, type TStepperSteps } from "../domains/stepper.js";
+import { AStepper, declareSteps } from "../domains/stepper.js";
 import { OK } from "../../domains/protocol.js";
 import { TEST_STEP } from "../../test/test-step.js";
 
@@ -48,7 +48,7 @@ describe("a derivation held per entries", () => {
 describe("a derivation held per steppers' steps", () => {
 	class Held extends AStepper {
 		description = "Holds steps that a test adds, replaces and removes.";
-		steps: TStepperSteps = declareSteps({ one: { description: TEST_STEP, exact: "one", action: async () => Promise.resolve(OK) } });
+		steps: AStepper["steps"] = declareSteps({ one: { description: TEST_STEP, exact: "one", action: async () => Promise.resolve(OK) } });
 	}
 	const counting = () => {
 		let derivations = 0;

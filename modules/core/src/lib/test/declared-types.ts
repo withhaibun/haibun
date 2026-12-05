@@ -26,6 +26,7 @@ import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { readDeclarationsOf, servedIdOf, type TReadDeclarations } from "../records/derivations/read-records.js";
 import { recordIri } from "../records/derivations/record-iri.js";
 import { edgeDeclarationsOf, type TEdgeDeclaration } from "../records/derivations/edge-declarations.js";
+import { resolveOrigin } from "../adapters/source-files.js";
 
 /** The fields and relations of one test type, the field that identifies its records where it isn't `id`, the domain time
  *  field that places its records in time where it isn't `generatedAtTime`, and the sets of fields that two of its records don't share.
@@ -157,6 +158,6 @@ export function storeDeclaring(types: Record<string, TDeclaredType>, levels?: TS
 
 /** Returns an in-memory store that reads the records of the persisted types `definitions` declares. */
 export function storeOfDomains(definitions: TDomainDefinition[], levels?: TStoreLevels): QuadStore {
-	const declarations = readDeclarationsOf(mapDefinitionsToDomains(definitions), HAIBUN_RECORD_NAMESPACE);
+	const declarations = readDeclarationsOf(mapDefinitionsToDomains(definitions, resolveOrigin), HAIBUN_RECORD_NAMESPACE);
 	return new QuadStore(newStoreChain(), levels, () => declarations);
 }

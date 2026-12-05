@@ -16,12 +16,13 @@ import type { TFeatureSteps, TStepResult } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
+import { declareDomain } from "../../domains/declared-at.js";
 
 const LARGE_ANSWER = "test-large-answer";
 
 class ProducingStepper extends AStepper {
 	description = "Produces a large product, and refuses with a large product.";
-	cycles = { getConcerns: () => ({ domains: [{ selectors: [LARGE_ANSWER], schema: z.object({ big: z.string() }), description: "A large product" }] }) };
+	cycles = { getConcerns: () => ({ domains: [declareDomain({ selectors: [LARGE_ANSWER], schema: z.object({ big: z.string() }), description: "A large product" })] }) };
 	steps = declareSteps({
 		produces: {
 			description: TEST_STEP,
@@ -86,7 +87,7 @@ describe("the finished step results actuality holds", () => {
 	it("clears every passing step's payload and keeps a failed step's payload", () => {
 		const step = { name: "s", in: "a step", path: "/f", seqPath: [0, 1, 1], ok: true, products: { big: "x" } } as unknown as TStepResult;
 		const failed = { ...step, ok: false, products: { big: "y" } } as TStepResult;
-		releasePayloads({ path: "/f", ok: false, steps: { count: 2 }, stepResults: [step, failed], pending: [], trace: { used: {}, generated: [], recorded: false } });
+		releasePayloads({ path: "/f", ok: false, steps: { count: 2 }, stepResults: [step, failed], pending: [], trace: { sources: {}, used: {}, generated: [], recorded: false } });
 		expect(step.products, "releasePayloads clears a passing step's products").toBeUndefined();
 		expect(failed.products, "a failed step keeps its products").toEqual({ big: "y" });
 	});

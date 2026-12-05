@@ -4,7 +4,8 @@ import { nextSeqPath } from "./step-dispatch.js";
 import { foldStep } from "../derivations/step-results.js";
 import { STAY_ALWAYS, STAY_FAILURE, type TFeatureResult, type TFeatureSteps, type TStepResult } from "../../domains/protocol.js";
 import { calculateShouldClose, actualityFailure, staysAfterActuality } from "../derivations/actuality-end.js";
-import { passWithDefaults, failWithDefaults } from "../../test/lib.js";
+import { passWithDefaults, failWithDefaults, getTestWorldWithOptions, testWithWorld } from "../../test/lib.js";
+import VariablesStepper from "../../../steps/variables-stepper.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { scenarioEventId } from "../derivations/lifecycle-events.js";
 import { equalTo, readUpTo } from "../../records/pipelines/record-reads.js";
@@ -254,5 +255,24 @@ describe("a pending scenario", () => {
 		const feature = itemAt(result.featureResults, 0);
 		expect(feature.pending).toEqual(["Later"]);
 		expect(feature.stepResults.map((step) => step.in)).not.toContain("a line that names no step");
+	});
+});
+
+describe("the features after a failed feature", () => {
+	const FEATURES = ["failing", "apart", "untraced"].map((name) => ({ path: `/features/${name}`, content: name === "failing" ? "set x to 1\nvariable x is 2" : "set y to 1" }));
+
+	it("run where their last trace shows they don't read the failed feature's output, and don't run where they may", async () => {
+		const world = getTestWorldWithOptions();
+		const apart = { path: "/features/apart", passed: true, source: "s", sources: {}, used: {}, generated: [], recorded: true };
+		world.runtime.featureTraces = [apart];
+		world.runtime.digest = {};
+		const ran = await testWithWorld(world, FEATURES, [Haibun, VariablesStepper]);
+		expect(ran.ok).toBe(false);
+		expect(ran.featureResults.map(({ path }) => path)).toEqual(["/features/failing", "/features/apart"]);
+	});
+
+	it("don't run without a plan's traces, since each may read the failed feature's output", async () => {
+		const ran = await failWithDefaults(FEATURES, [Haibun, VariablesStepper]);
+		expect(ran.featureResults.map(({ path }) => path)).toEqual(["/features/failing"]);
 	});
 });
