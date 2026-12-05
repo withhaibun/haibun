@@ -1,0 +1,47 @@
+/**
+ * A statement as data: a list of statements separates at its commas outside a quoted term or a JSON value, two statements are
+ * the same where their functors and arguments are, a comparison renders through `whose`'s phrase for its operator, and the
+ * schema holds each kind of expression. Parsing a line through the steps it resolves to is in `statement-asts.test.ts`.
+ */
+import { describe, expect, it } from "vitest";
+import { EXPR, StatementAstSchema, WHOSE_OPERATOR, type TStatementAst } from "../domains/statement-ast.js";
+import { astToLine, sameStatement, statementList } from "./statement-ast.js";
+
+const term = (text: string) => ({ kind: EXPR.term, text }) as const;
+const ast = (functor: string, ...args: [string, TStatementAst["args"][number]["expr"]][]): TStatementAst => ({ functor, args: args.map(([name, expr]) => ({ name, expr })) });
+
+describe("a list of statements", () => {
+	it("is separated at its commas, apart from a comma inside a quoted or backticked term or a JSON value", () => {
+		expect(statementList('fails, variable pair is "a,b", `x,y`, set j to {"a": 1, "b": [2, 3]}')).toEqual([
+			"fails",
+			'variable pair is "a,b"',
+			"`x,y`",
+			'set j to {"a": 1, "b": [2, 3]}',
+		]);
+		expect(statementList('"at least 1, show steps", passes')).toEqual(['"at least 1, show steps"', "passes"]);
+	});
+});
+
+describe("a statement", () => {
+	const nested = ast("outer", ["statement", { kind: EXPR.statement, statement: ast("inner", ["x", term("a")]) }]);
+
+	it("is the same as another with its functor and the same expression for each argument in order", () => {
+		expect(sameStatement(nested, structuredClone(nested))).toBe(true);
+		expect(sameStatement(ast("inner", ["x", term("a")]), ast("inner", ["x", { kind: EXPR.literal, text: "a" }])), "a term and a literal of one text differ").toBe(false);
+		expect(sameStatement(nested, ast("outer", ["statement", { kind: EXPR.statement, statement: ast("inner", ["x", term("b")]) }]))).toBe(false);
+	});
+
+	it("validates each kind of expression, and refuses a comparison by an operator the comparisons don't state", () => {
+		const compared = ast("whose", ["comparison", { kind: EXPR.comparison, operator: "gt", value: term("3") }]);
+		const listed = ast("each", ["statements", { kind: EXPR.statements, statements: [nested, nested] }]);
+		for (const one of [nested, compared, listed]) expect(StatementAstSchema.parse(one)).toEqual(one);
+		expect(StatementAstSchema.safeParse(ast("whose", ["comparison", { kind: EXPR.comparison, operator: "near" as "gt", value: term("3") }])).success).toBe(false);
+	});
+
+	it("renders a comparison through the phrase whose states its operator by, and refuses an operator whose doesn't state", () => {
+		const pattern = "whose {field} {comparison}";
+		const compared = (operator: "gt" | "gte") => ast("whose", ["field", term("total")], ["comparison", { kind: EXPR.comparison, operator, value: term("3") }]);
+		expect(astToLine(compared("gt"), () => pattern, {})).toBe("whose total is more than 3");
+		expect(() => astToLine(compared("gte"), () => pattern, {})).toThrow(`whose doesn't compare by gte. State one of ${Object.keys(WHOSE_OPERATOR).join(", ")}.`);
+	});
+});

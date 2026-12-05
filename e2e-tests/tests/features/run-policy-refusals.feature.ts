@@ -37,4 +37,16 @@ export const features: TKirejiExport = {
 		...ended("withoutPolicy", WITHOUT_POLICY, "the variable THIS_PLACE isn't set"),
 		is({ what: "withoutPolicy.actuality", value: '"failed"' }),
 	],
+	"A run refuses waypoints that apply each other": [
+		feature({ feature: "A run refuses waypoints that apply each other" }),
+
+		"A waypoint whose proof or wayfare applies itself again, directly or through other waypoints, states a cycle. Proving it would apply it below itself without end, so a run refuses the rules that state one before its features, naming each waypoint of the cycle and where it is stated.",
+
+		scenario({ scenario: "Two waypoints whose proofs apply each other" }),
+		...refused(
+			"ring",
+			`${REFUSALS}/waypoint-cycle`,
+			'\\"The ring is closed\\" (*ring.feature:6) applies \\"The link is made\\" (*ring.feature:7) applies \\"The ring is closed\\"',
+		),
+	],
 };

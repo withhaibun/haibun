@@ -27,10 +27,14 @@ export const SHARED_GRAPH = "variables";
 
 export const DOMAIN_GRAPH_QUERY = "graph-query";
 
+/** The operators of a store's filter. The comparisons of `whose`, a variable's comparisons and a class expression's facets each map
+ *  to one of them. */
+export const FILTER_OPERATORS = ["eq", "contains", "gt", "lt", "gte", "lte", "between", "in"] as const;
+
 export const SearchConditionSchema = z
 	.object({
 		predicate: z.string().min(1),
-		operator: z.enum(["eq", "contains", "gt", "lt", "gte", "lte", "between", "in"]),
+		operator: z.enum(FILTER_OPERATORS),
 		value: z.string(),
 		value2: z.string().optional(),
 		/** The values of an `in` condition: the field holds any one of them. A view of three levels sends one condition with

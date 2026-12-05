@@ -28,6 +28,9 @@ export const pageHolds = (): TAction[] => Authority.pageHolds(authorityScope());
 /** Whether the page holds what `action` requires. */
 export const pageMay = (action: string): boolean => Authority.pageMay(authorityScope(), action);
 
+/** Whether the page's key proves a delegation of this instance. */
+export const pageProvesDelegation = (): boolean => Authority.pageProvesDelegation(authorityScope());
+
 /** Holds a delegation the embedding page gave the page's key, in place of `replacing`. */
 export const holdGiven = (delegation: TDelegation, replacing: TDelegation | undefined): void => Authority.holdGiven(authorityScope(), delegation, replacing);
 
@@ -50,6 +53,7 @@ export const keep = (name: string, value: unknown): Promise<void> => pageKeyStor
 export const authorityPort = (): TAuthority => ({
 	may: pageMay,
 	holds: pageHolds,
+	provesDelegation: pageProvesDelegation,
 	ready: pageAuthorityReady,
 	hold: holdGiven,
 	forget: forgetPageAuthority,

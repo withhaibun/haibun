@@ -25,6 +25,7 @@ import { itemAt } from "./item-at.js";
 import type { TPart, TQuoteAnchor, TRelRange } from "./resources.js";
 import { MEDIA_FRAGMENTS, isFragment, type TFragment } from "./media-fragments.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
+import type { TSourceLocation } from "../actuality/domains/actuality.js";
 
 /**
  * What a reference denotes: one persisted individual or a type. Every surface that distinguishes the two uses these
@@ -37,10 +38,21 @@ export const DENOTES = { individual: "individual", type: "type" } as const;
  */
 export const REF_DENOTES = { individual: "entity", type: "domain" } as const;
 
+/** The remedy that opens a reference of `kind` to `target`. */
+const openRemedy = (kind: string, target: Record<string, unknown>): TRemedy => ({ do: "open", ref: { kind, target } });
+
 /** The remedy that opens a domain. A refused read of a record that actuality doesn't hold opens the collection of the
  *  record's type, which lists the records actuality holds (CA1G6). A value that a domain rejects opens the domain, which
  *  states the values it takes. */
-export const typeCollectionRemedy = (persistedAs: string): TRemedy => ({ do: "open", ref: { kind: REF_DENOTES.type, target: { domain: persistedAs } } });
+export const typeCollectionRemedy = (persistedAs: string): TRemedy => openRemedy(REF_DENOTES.type, { domain: persistedAs });
+
+// U-DECISION: a declaration's source is a reference of its own kind, `source`, whose target is the path and line a feature line's
+// source states. A page renders the kinds `<shu-ref>` names, so a page that shows this remedy adds the kind to them first.
+/** The kind of a reference to the source that declares something, as a step definition links its source under `_links.source`. */
+export const REF_SOURCE = "source";
+/** The remedy that opens a declaration's source: its path, and its line where the source states one. A refusal of a declaration,
+ *  such as a waypoint whose proof applies itself, opens the line that declares it. */
+export const sourceRemedy = (source: TSourceLocation["source"]): TRemedy => openRemedy(REF_SOURCE, { ...source });
 
 export const DOMAIN_INDIVIDUAL_ADDRESS = "individual-address";
 

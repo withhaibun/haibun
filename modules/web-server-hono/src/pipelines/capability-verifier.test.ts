@@ -9,7 +9,7 @@ import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import { grantedCapabilityForRequest, requiring } from "./capability-verifier.js";
 import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-types.js";
-import { PROVE_KEY, REFUSED_INVOCATION, RELOAD } from "@haibun/core/lib/rpc-wire.js";
+import { PROVE_KEY, REFUSED_INVOCATION, RELOAD, UNPROVEN_REFUSAL } from "@haibun/core/lib/rpc-wire.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import { admitOpening, callerAt, inCall, runInCall } from "@haibun/core/lib/domains/capability-context.js";
@@ -21,7 +21,6 @@ import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import type { IAuthorityVerifier, TAuthorityEvidence, TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
-import { UNPROVEN_REFUSAL } from "@haibun/core/lib/steps/pipelines/gate.js";
 
 const READER = "did:key:zReader";
 const ACTION = "note.grant";

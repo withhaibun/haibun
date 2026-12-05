@@ -32,11 +32,8 @@ describe("a waypoint's proof", () => {
 		expect(result.failure?.error.message).toContain(impureProofsRefusal(impure));
 	});
 
-	it("follows a head a proof names into its own proof, and ends where a head repeats", async () => {
-		const result = await passWithDefaults(
-			proofs(READ, "waypoint Ring with Ring", "waypoint Names with Read", 'waypoint Writes with set left to "no"', "waypoint Inherits with Writes"),
-			STEPPERS,
-		);
+	it("follows a head a proof names into its own proof", async () => {
+		const result = await passWithDefaults(proofs(READ, "waypoint Names with Read", 'waypoint Writes with set left to "no"', "waypoint Inherits with Writes"), STEPPERS);
 		const steppers = result.world.runtime.steppers ?? [];
 		expect(impureProofs(steppers.filter(providesWaypoints), steppers, result.world)).toEqual([
 			{ kind: LINT_FINDING.IMPURE_PROOF, waypoint: "Writes", line: 'set left to "no"' },

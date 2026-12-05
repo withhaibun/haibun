@@ -1,0 +1,88 @@
+/**
+ * A line parses to its statement through the step it resolves to and renders back as written, each line it nests parses the same
+ * way, a list of statements parses each of them, `whose`'s comparison parses to its operator and the value it compares by, a line
+ * that applies a waypoint is named by the waypoint's head, and a call a transport carries parses to the statement of the line it
+ * states.
+ */
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import { passWithDefaults } from "../../test/lib.js";
+import { LogicStepper } from "../../test/logic-stepper.js";
+import { TEST_STEP } from "../../test/test-step.js";
+import { actionOK } from "../../domains/util.js";
+import { declareDomain } from "../../domains/declared-at.js";
+import { wayfareHeading } from "../../domains/feature-headings.js";
+import { AStepper, declareSteps, type IHasCycles } from "../domains/stepper.js";
+import { EXPR, StatementAstSchema } from "../domains/statement-ast.js";
+import { sameStatement } from "../derivations/statement-ast.js";
+import Haibun from "../../../steps/haibun-stepper.js";
+import VariablesStepper from "../../../steps/variables-stepper.js";
+import WayfareStepper from "../../../steps/wayfare-stepper.js";
+import { callAst, lineAst, lineOfAst } from "./statement-asts.js";
+
+/** A domain whose written term is a list of statements, as a conjunction's is. */
+const DOMAIN_TEST_STATEMENTS = "test-statements";
+
+class EachOf extends AStepper implements IHasCycles {
+	description = "Takes a list of statements, as a conjunction does.";
+	cycles = {
+		getConcerns: () => ({
+			domains: [declareDomain({ selectors: [DOMAIN_TEST_STATEMENTS], schema: z.string().min(1), written: true, statements: true, description: "Statements its commas separate" })],
+		}),
+	};
+	steps = declareSteps({ eachOf: { description: TEST_STEP, gwta: `each of {statements: ${DOMAIN_TEST_STATEMENTS}}`, action: () => actionOK() } });
+}
+
+const TABLE = "The table is laid";
+
+/** Actuality after a feature that states a waypoint, whose steppers parse and render the lines of a test. */
+async function parsing() {
+	const content = [wayfareHeading("Lay the table"), 'set laid to "yes"', `waypoint ${TABLE} with variable laid is "yes"`, `ensure ${TABLE}`].join("\n");
+	const result = await passWithDefaults([{ path: "/features/table.feature", content }], [Haibun, VariablesStepper, WayfareStepper, LogicStepper, EachOf]);
+	expect(result.ok).toBe(true);
+	const { world } = result;
+	const steppers = world.runtime.steppers ?? [];
+	return { world, steppers, parse: (line: string) => lineAst(world, steppers, line) };
+}
+
+describe("a line's statement", () => {
+	it("renders back as the line it parses from, through the step each line it states resolves to", async () => {
+		const { world, steppers, parse } = await parsing();
+		const lines = [
+			'set greeting to "hello"',
+			'whose "method" matches "Haibun-show", show steps',
+			'whose "total" is more than 3, show steps',
+			'each of set laid to "yes", variable laid is "yes"',
+			`ensure ${TABLE}`,
+			TABLE,
+		];
+		for (const line of lines) expect(lineOfAst(world, steppers, StatementAstSchema.parse(parse(line))), line).toBe(line);
+	});
+
+	it("nests a statement, each of a list of statements, and whose comparison as its operator and value", async () => {
+		const { parse } = await parsing();
+		const [whose, each] = [parse('whose "total" is more than 3, show steps'), parse('each of set laid to "yes", variable laid is "yes"')];
+		expect(whose.args.map(({ expr }) => expr.kind)).toEqual([EXPR.literal, EXPR.comparison, EXPR.statement]);
+		expect(whose.args[1]?.expr).toEqual({ kind: EXPR.comparison, operator: "gt", value: { kind: EXPR.term, text: "3" } });
+		expect(each.args[0]?.expr.kind === EXPR.statements && each.args[0].expr.statements.map(({ functor }) => functor)).toEqual(["VariablesStepper-set", "VariablesStepper-is"]);
+	});
+
+	it("names a line that applies a waypoint by the waypoint's head, nested in ensure", async () => {
+		const { parse } = await parsing();
+		expect(parse(TABLE).functor).toBe(TABLE);
+		expect(parse(`ensure ${TABLE}`).args[0]?.expr).toEqual({ kind: EXPR.statement, statement: { functor: TABLE, args: [] } });
+	});
+
+	it("is the statement of a call that states the same values, and differs from one that states others", async () => {
+		const { world, steppers, parse } = await parsing();
+		const call = callAst(world, steppers, "VariablesStepper-set", { what: "laid", value: "yes" });
+		expect(sameStatement(call, parse('set laid to "yes"'))).toBe(true);
+		expect(sameStatement(call, parse('set laid to "no"'))).toBe(false);
+		expect(lineOfAst(world, steppers, call)).toBe('set laid to "yes"');
+	});
+
+	it("refuses a line that doesn't resolve to one step", async () => {
+		const { parse } = await parsing();
+		expect(() => parse("frobnicate the widget")).toThrow();
+	});
+});

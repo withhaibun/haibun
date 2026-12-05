@@ -32,7 +32,8 @@ import { stepMembers } from "./pipelines/reads.js";
 import { applicableStepsAt, ensured, planAdvanced, planBegun, resolved, type TGoalScope } from "./pipelines/goals.js";
 import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { proverOf } from "./pipelines/prove.js";
-import { callTerm, derivationOfRecord, derivationUnder, lineTerm, refuseDeclarations } from "./pipelines/registry-reads.js";
+import { derivationOfRecord, derivationUnder, refuseDeclarations } from "./pipelines/registry-reads.js";
+import { callAndLine, lineAst, lineOfAst } from "@haibun/core/lib/steps/pipelines/statement-asts.js";
 import { declareVocabularies, logicEngine, reasoner } from "./root.js";
 import { checkedExpression, countedMembers, entailedMembers, expressionCompletions, expressionReading, queryBasis } from "./pipelines/members.js";
 import { claimEntailment, instanceChecked, retrievalChecked, subsumptionChecked, type TClaimScope } from "./pipelines/claims.js";
@@ -47,7 +48,7 @@ import {
 	classExpressionDomainDefinition,
 	reasoningDomainDefinitions,
 } from "./domains/reasoning.js";
-import { DOMAIN_DERIVATION, DOMAIN_DOMAIN_GOAL, DOMAIN_LINE_TERM, RESOLVE_STATEMENT, logicDomainDefinitions } from "./domains/logic.js";
+import { DOMAIN_DERIVATION, DOMAIN_DOMAIN_GOAL, DOMAIN_LINE_STATEMENT, RESOLVE_STATEMENT, logicDomainDefinitions } from "./domains/logic.js";
 import { DOMAIN_ALTERNATIVES, DOMAIN_CONJUNCTS, DOMAIN_REFUSAL, DOMAIN_STATUS, readingDomainDefinitions } from "./domains/readings.js";
 import { NEGATION_GWTA } from "@haibun/core/lib/steps/domains/contract.js";
 import { PLAN_CHANGES } from "./domains/plan.js";
@@ -329,24 +330,31 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		lineRendersAsWritten: {
 			readsAt: Access.public,
 			gwta: `line {line: ${DOMAIN_TEXT}} renders from its term as written`,
-			description: "Parses a line to its term through the step it resolves to, renders the term through the same step's pattern, and holds where the line renders as written.",
-			contract: { read: true, products: DOMAIN_LINE_TERM },
+			description:
+				"Parses a line to its statement through the step it resolves to, renders the statement as its canonical line through the same step's pattern, and holds where the line is its canonical line.",
+			contract: { read: true, products: DOMAIN_LINE_STATEMENT },
 			action: ({ line }) => {
-				const { term, rendered } = lineTerm(this.getWorld(), this.steppers, line);
-				if (rendered === line) return actionOKWithProducts({ line, term, rendered });
-				return actionNotOK(`\`${line}\` renders from its term ${term} as \`${rendered}\`. Give its step a pattern that renders the line as written.`);
+				const world = this.getWorld();
+				const statement = lineAst(world, this.steppers, line);
+				const rendered = lineOfAst(world, this.steppers, statement);
+				if (rendered === line) return actionOKWithProducts({ line, statement, rendered });
+				return actionNotOK(
+					`\`${line}\` renders from its statement as \`${rendered}\`. Write the line as its canonical line, or give its step a pattern that renders it as written.`,
+				);
 			},
 		},
 		callIsLine: {
 			contract: { read: true },
 			readsAt: Access.public,
 			gwta: `call {method: ${DOMAIN_STEP_METHOD}} with {input: ${DOMAIN_JSON_OBJECT}} is the line {line: ${DOMAIN_TEXT}}`,
-			description: "Holds where a call a transport carries, a method with its named parameters, and a line parse to the same term, as a model's tool call and a line do.",
+			description: "Holds where a call a transport carries, a method with its named parameters, and a line parse to the same statement, as a model's tool call and a line do.",
 			action: ({ method, input, line }) => {
 				const world = this.getWorld();
-				const [call, written] = [callTerm(world, method, input), lineTerm(world, this.steppers, line).term];
-				if (call === written) return actionOK();
-				return actionNotOK(`The call ${method} parses to ${call}, and \`${line}\` parses to ${written}. Give the call the values the line states.`);
+				const { call, written, same } = callAndLine(world, this.steppers, method, input, line);
+				if (same) return actionOK();
+				return actionNotOK(
+					`The call ${method} states \`${lineOfAst(world, this.steppers, call)}\`, and \`${line}\` states \`${lineOfAst(world, this.steppers, written)}\`. Give the call the values the line states.`,
+				);
 			},
 		},
 	});

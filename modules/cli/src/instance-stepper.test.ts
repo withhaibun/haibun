@@ -7,7 +7,7 @@
  * A caller starts a run, reads its output from a cursor while it executes, and stops it. The caller doesn't await a
  * run. RunTail holds a run's output. A read returns the cursor for the next read, so a reader doesn't re-read output.
  * RunTail counts the characters it drops. A read returns the number of requested characters that RunTail dropped.
- * These tests cover RunTail, runEnvironment, verifiedRun, the steps against a held run, and a launch against a child that
+ * These tests cover RunTail, runEnvironment, a run's recorded outcome, a run to its end, the steps against a held run, and a launch against a child that
  * writes events, which ends where the child stops before it serves. The feature tests fork a real cli.
  */
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
@@ -16,7 +16,8 @@ import type { z } from "zod";
 import InstanceStepper, { type TRun } from "./instance-stepper.js";
 import { RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
-import { verifiedRun } from "./pipelines/run-conditions.js";
+import { recordedOutcome } from "./pipelines/run-conditions.js";
+import { launchReadOf, runCommandOf } from "./pipelines/run-command.js";
 import { supervisorPorts } from "./root.js";
 import { execFileSync } from "node:child_process";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
@@ -38,6 +39,8 @@ import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js
 import { digestFields } from "@haibun/core/lib/domains/digest.js";
 import type { ChildProcess } from "child_process";
 import { EventEmitter } from "node:events";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { PassThrough } from "node:stream";
 import { newActualityId, RPC_PROTOCOL, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
 /** The feature each group of these tests holds. */
@@ -74,6 +77,9 @@ const recordOutcome = (v: Parameters<typeof recordActuality>[0], status: string)
 		[],
 	);
 
+/** A child process for a test: an EventEmitter with `fields`, which emits what a test emits as a child process does. */
+const aChild = (fields: Record<string, unknown>): ChildProcess => Object.assign(new EventEmitter(), fields) as unknown as ChildProcess;
+
 /** The names of a held run's records: its key and its host. */
 const HELD_NAMING = { key: "1700000000000", hostId: 0 };
 
@@ -83,7 +89,7 @@ class SupervisorWithHeldRun extends InstanceStepper {
 	hold(run: string, said = "", ended: number | null = null) {
 		// A held run replaces a forked run in these tests. Its EventEmitter child emits `exit` when the held run ends, as a
 		// child process does.
-		const child: ChildProcess = Object.assign(new EventEmitter(), { exitCode: null, kill: () => child.emit("exit", null) }) as unknown as ChildProcess;
+		const child: ChildProcess = aChild({ exitCode: null, kill: () => child.emit("exit", null) });
 		const held: TRun = {
 			child,
 			tail: new RunTail(RUN_TAIL_CHARS),
@@ -251,35 +257,39 @@ describe("restarting an instance", () => {
 	});
 });
 
+/** Creates a group of features in its own git repository, so its state depends only on its own files. The repository ignores
+ *  its .env file, as a repository that holds a group does. */
+const aGroup = () => {
+	const dir = testTempDir("haibun-verified-run-");
+	execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
+	nodeFS.writeFileSync(path.join(dir, ".gitignore"), ".env\n");
+	const config = path.join(dir, "config.json");
+	nodeFS.writeFileSync(config, JSON.stringify({ steppers: [] }));
+	nodeFS.mkdirSync(path.join(dir, "features"));
+	nodeFS.writeFileSync(path.join(dir, `.${FEATURE}`), "Feature: a\n");
+	return { dir, config };
+};
+
 describe("whether a run would repeat the outcome of an earlier run", () => {
-	/** Creates a group of features in its own git repository, so its state depends only on its own files. The repository ignores
-	 *  its .env file, as a repository that holds a group does. */
-	const aGroup = () => {
-		const dir = testTempDir("haibun-verified-run-");
-		execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
-		nodeFS.writeFileSync(path.join(dir, ".gitignore"), ".env\n");
-		const config = path.join(dir, "config.json");
-		nodeFS.writeFileSync(config, JSON.stringify({ steppers: [] }));
-		nodeFS.mkdirSync(path.join(dir, "features"));
-		nodeFS.writeFileSync(path.join(dir, `.${FEATURE}`), "Feature: a\n");
-		return { dir, config };
-	};
+	/** The outcome a supervisor reads before it starts a run of `config` with `filter` from `dir`, as startRun reads it. */
+	const outcomeAt = async (config: string, dir: string, filter: string, env: NodeJS.ProcessEnv) =>
+		recordedOutcome(supervisorPorts, (await launchReadOf(runCommandOf(["-c", config, dir, filter], dir, fileSystem), env, supervisorPorts)).verification);
 
 	it("starts features that haven't run against their present state, and refuses features that have, whether they passed or failed", async () => {
 		const { dir, config } = aGroup();
 		const env = runEnvironment({}, 0, false, undefined, []);
-		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env)).toBeUndefined();
+		expect(await outcomeAt(config, dir, "", env)).toBeUndefined();
 		// v() computes the verification that the child would record from the same environment.
 		const { options, moduleOptions } = processBaseEnvToOptionsAndErrors(env, getConfigFromBase([dir], fileSystem));
 		const v = async () =>
 			(await verificationOf({ configPath: config, specl: getConfigFromBase([dir], fileSystem), bases: [dir], cwd: dir, filter: [], options, moduleOptions })) as never;
 		recordOutcome(await v(), "failed");
-		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env), "a run that failed against this state would fail the same way").toBe("failed");
+		expect(await outcomeAt(config, dir, "", env), "a run that failed against this state would fail the same way").toBe("failed");
 		recordOutcome(await v(), "passed");
-		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env), "verifiedRun returns the recorded pass for the same features, state and conditions").toBe("passed");
-		expect(await verifiedRun(supervisorPorts, config, [dir], "a", dir, env), "a run narrowed to some of the features is a different run").toBeUndefined();
+		expect(await outcomeAt(config, dir, "", env), "the supervisor reads the recorded pass for the same features, state and conditions").toBe("passed");
+		expect(await outcomeAt(config, dir, "a", env), "a run narrowed to some of the features is a different run").toBeUndefined();
 		nodeFS.writeFileSync(path.join(dir, `.${FEATURE}`), "Feature: a, changed\n");
-		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env), "a changed dependency makes a new state that doesn't have a recorded outcome").toBeUndefined();
+		expect(await outcomeAt(config, dir, "", env), "a changed dependency makes a new state that doesn't have a recorded outcome").toBeUndefined();
 	});
 
 	it("reads the .env file in a run's starting directory where its config states dotenv, as the child does", async () => {
@@ -295,16 +305,76 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 		const dotenv = path.join(dir, ".env");
 		await passed();
 		nodeFS.writeFileSync(dotenv, "HAIBUN_O_WEBSERVERSTEPPER_PORT=8399\n");
-		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env), "a config without dotenv doesn't read the file, so its conditions stay the same").toBe("passed");
+		expect(await outcomeAt(config, dir, "", env), "a config without dotenv doesn't read the file, so its conditions stay the same").toBe("passed");
 		nodeFS.rmSync(dotenv);
 		nodeFS.writeFileSync(config, JSON.stringify({ steppers: [], dotenv: true }));
 		await passed();
-		expect(await verifiedRun(supervisorPorts, config, [dir], "", dir, env)).toBe("passed");
+		expect(await outcomeAt(config, dir, "", env)).toBe("passed");
 		nodeFS.writeFileSync(dotenv, "HAIBUN_O_WEBSERVERSTEPPER_PORT=8399\n");
+		expect(await outcomeAt(config, dir, "", env), "the child would read that file, so its conditions differ from the recorded conditions").toBeUndefined();
+	});
+});
+
+describe("a suite's run of a config to its end", () => {
+	afterEach(() => vi.restoreAllMocks());
+	const LABEL = "[tests]";
+	const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1700000000000, ...fields })}\n`;
+	const [ACTUALITY] = ACTUALITY_LEVELS;
+
+	/** Runs the group's config with `rest` to its end through a supervisor whose child writes `said` and exits with `code`, and returns
+	 *  the exit code, the supervisor, what it forked, and what it printed. */
+	const runToEnd = async (rest: string[], code: number, said: string, shell: NodeJS.ProcessEnv = {}) => {
+		const { dir, config } = aGroup();
+		const [stdout, stderr] = [new PassThrough(), new PassThrough()];
+		const child = aChild({ stdout, stderr, exitCode: null, signalCode: null });
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
+			setImmediate(() => {
+				stdout.end(said);
+				stderr.end();
+				child.emit("exit", code);
+				stdout.once("close", () => setImmediate(() => child.emit("close", code)));
+			});
+			return child;
+		});
+		const printed = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+		const supervisor = stepper();
+		const ended = await supervisor.runToEnd([config, ...rest], dir, LABEL, shell);
+		const lines = printed.mock.calls.map(([text]) => String(text));
+		printed.mockRestore();
+		return { ended, supervisor, forked, lines, config, dir };
+	};
+	const ran = event({ id: ACTUALITY, type: ACTUALITY, stage: "start", status: LEVEL_STATUS.running, in: "/tests" });
+
+	it("returns 0 from a child that exits 0, prints its prose marked with its label and not its events, and holds the records of its levels", async () => {
+		const { ended, supervisor, lines } = await runToEnd([], 0, `${ran}all passed\n`);
+		expect(ended).toBe(0);
+		expect(lines).toEqual([`${LABEL} all passed\n`]);
+		const records = await readUpTo(supervisor.getWorld().shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		expect(
-			await verifiedRun(supervisorPorts, config, [dir], "", dir, env),
-			"the child would read that file, so its conditions differ from the recorded conditions",
-		).toBeUndefined();
+			records.map((r) => r[SEQ_PATH_FIELD.stepText]),
+			"the supervisor's store holds the child's actuality",
+		).toEqual(["/tests"]);
+	});
+
+	it("returns 1 from a child that exits 1", async () => {
+		expect((await runToEnd([], 1, "a feature failed\n")).ended).toBe(1);
+	});
+
+	it("forks the config named directly, so the child clears what its config clears, with the command's options and the shell's variables, its events requested", async () => {
+		const { forked, config } = await runToEnd(["a-filter", "--with-steppers", "x"], 0, "", { HAIBUN_O_ASTEPPER_SHOWN: "yes" });
+		const [args, { env }] = itemAt(forked.mock.calls, 0);
+		expect(args).toEqual([config, "a-filter", "--with-steppers", "x"]);
+		expect(env).toMatchObject({ HAIBUN_O_ASTEPPER_SHOWN: "yes", HAIBUN_NDJSON: "true" });
+	});
+
+	it("doesn't fork a config given --once whose features each hold as they were when they passed, and returns 0", async () => {
+		const { dir, config } = aGroup();
+		const command = runCommandOf([config, "--once"], dir, fileSystem);
+		recordOutcome((await launchReadOf(command, {}, supervisorPorts)).verification as never, "passed");
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
+		vi.spyOn(console, "info").mockImplementation(() => undefined);
+		expect(await stepper().runToEnd([config, "--once"], dir, LABEL, {})).toBe(0);
+		expect(forked).not.toHaveBeenCalled();
 	});
 });
 
@@ -460,7 +530,7 @@ describe("launching an instance", () => {
 	/** Starts an instance as `launching` does, through `supervisor`. */
 	const launchingBy = (supervisor: SupervisorWithHeldRun, begin: () => Promise<THandshake>, named: (where: string) => string[]) => {
 		const stdout = new EventEmitter();
-		const child = Object.assign(new EventEmitter(), { stdout, stderr: new EventEmitter(), exitCode: null }) as unknown as ChildProcess;
+		const child = aChild({ stdout, stderr: new EventEmitter(), exitCode: null });
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockReturnValue(child);
 		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation(begin);
 		const where = testTempDir("haibun-launch-");
@@ -523,9 +593,7 @@ describe("launching an instance", () => {
 			{ port: 8295, hostId: 12 },
 			{ port: 8296, hostId: 13 },
 		];
-		const forked = vi
-			.spyOn(supervisorPorts.processes, "forkCli")
-			.mockImplementation(() => Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), exitCode: null }) as unknown as ChildProcess);
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({ stdout: new EventEmitter(), stderr: new EventEmitter(), exitCode: null }));
 		// An instance serves once each instance is forked, so a start that waited for one before it forked the next wouldn't return.
 		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation((origin) => {
 			const launch = LAUNCHES.find(({ port }) => origin === `http://localhost:${port}`);

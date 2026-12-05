@@ -37,10 +37,3 @@ export const ViewQuerySchema = z.object({
 export type TViewQuery = z.infer<typeof ViewQuerySchema>;
 
 export const QUERY_PARAMS = ["label", "q", "sort", "order", "offset", "access", "x", "layout"] as const;
-
-/** A link a refused query offers in its place: what it opens, the address it opens, and the test id that names it. */
-export type TRemedyLink = { label: string; href: string; testid: string };
-
-/** What a page shows for an address that names a type actuality doesn't hold: the cause, and a link to the query of each
- *  type actuality holds. An address outlives the actuality it was made in, so the page keeps the type the address names. */
-export type TTypeNotHeld = { error: string; held: TRemedyLink[] };

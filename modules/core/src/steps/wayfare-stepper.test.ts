@@ -150,4 +150,14 @@ variable held is "another value"`,
 			expect(result.ok, result.failure?.error?.message).toBe(true);
 		});
 	});
+
+	describe("a cycle of waypoints", () => {
+		it("refuses actuality before its features where a waypoint's proof applies itself through another, naming each waypoint", async () => {
+			const feature = [wayfareHeading("Close the ring"), "waypoint The ring is closed with The link is made", "waypoint The link is made with The ring is closed"].join("\n");
+			const result = await passWithDefaults(feature, [WayfareStepper, VariablesStepper, Haibun, LogicStepper]);
+			expect(result.ok).toBe(false);
+			expect(result.failure?.error.message).toMatch(/"The ring is closed" \(\S+:2\) applies "The link is made" \(\S+:3\) applies "The ring is closed"/);
+			expect(result.featureResults ?? [], "a feature doesn't start").toEqual([]);
+		});
+	});
 });

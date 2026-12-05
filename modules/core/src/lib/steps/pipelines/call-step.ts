@@ -46,7 +46,7 @@ export const validatedFeatureStep = (tool: StepTool, input: Record<string, unkno
 	featureStepOfCall(tool, statedLines(tool, input, world), validateToolInput(seqPath, tool, input, world, steppers), seqPath);
 
 /** A call's input with each statement it states as a call stated as that call's line, so the line of the call states it. */
-const statedLines = (tool: StepTool, input: Record<string, unknown>, world: TWorld): Record<string, unknown> =>
+export const statedLines = (tool: StepTool, input: Record<string, unknown>, world: TWorld): Record<string, unknown> =>
 	Object.fromEntries(
 		Object.entries(input).map(([key, value]) =>
 			tool.paramDomainKeys.get(key) === DOMAIN_STATEMENT && typeof value !== "string"

@@ -1,12 +1,24 @@
 /**
  * A refusal as the page shows it (CA4D5): its cause in words, its remedy as data, and the id of the refused step's record
- * where actuality recorded it. A remedy is the site's, which includes a reference to open, or a read again where the page
- * didn't reach the site.
+ * where actuality recorded it. A remedy is the site's, which includes a reference to open, a read again where the page
+ * didn't reach the site, or the page's own addresses where the page refuses a query before it reads.
  */
 import * as z from "zod";
 import { RemedySchema, RpcRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
 
-const PageRemedySchema = z.union([RemedySchema, z.object({ do: z.literal("read-again") })]);
+/** An address of the page a refused query offers in its place: what it opens, the address, and the test id that names it. */
+export const RemedyAddressSchema = z.object({ label: z.string().min(1), href: z.string().min(1), testid: z.string().min(1) });
+export type TRemedyAddress = z.infer<typeof RemedyAddressSchema>;
+
+/** The remedy of a query the page refuses before it reads: one of the page's own addresses, each the page's state with the refused
+ *  part replaced, such as the index of each type actuality holds. */
+export const OPEN_ADDRESS = "open-address";
+
+const PageRemedySchema = z.union([
+	RemedySchema,
+	z.object({ do: z.literal("read-again") }),
+	z.object({ do: z.literal(OPEN_ADDRESS), addresses: z.array(RemedyAddressSchema).min(1) }),
+]);
 export type TPageRemedy = z.infer<typeof PageRemedySchema>;
 
 export const PageRefusalSchema = RpcRefusalSchema.extend({ remedy: PageRemedySchema.optional() });

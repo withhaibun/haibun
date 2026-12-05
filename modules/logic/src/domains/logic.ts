@@ -2,6 +2,7 @@
  * The logic engine's declarations: what a query of a line's proof returns, the effects a proof requests, and the
  * derivation a proof writes as records.
  */
+import { StatementAstSchema } from "@haibun/core/lib/steps/domains/statement-ast.js";
 import * as z from "zod";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
@@ -114,12 +115,14 @@ export const DerivationSchema = GraphAxiomsSchema.extend({
 });
 export type TDerivation = z.infer<typeof DerivationSchema>;
 
-/** The domain of a statement's derivation, which showDerivation returns, and of a line with its term. */
+/** The domain of a statement's derivation, which showDerivation returns, and of a line with its statement. */
 export const DOMAIN_DERIVATION = "derivation";
-export const DOMAIN_LINE_TERM = "line-term";
+export const DOMAIN_LINE_STATEMENT = "line-statement";
 
-/** A line and the term it parses to, with the line the term renders as. */
-const LineTermSchema = z.object({ line: z.string(), term: z.string(), rendered: z.string() });
+// U-DECISION: the step `line {line} renders from its term as written` keeps its pattern, which features state, and returns the
+// line's statement in place of the term's text.
+/** A line and the statement it parses to, with the canonical line the statement renders as. */
+const LineStatementSchema = z.object({ line: z.string(), statement: StatementAstSchema, rendered: z.string() }).strict();
 
 export const logicDomainDefinitions: TDomainDefinition[] = [
 	planDomainDefinition,
@@ -131,7 +134,11 @@ export const logicDomainDefinitions: TDomainDefinition[] = [
 		list: listOf(DerivationSchema, "frames"),
 		description: "A statement's verdict, the frames of the records its proof wrote, its calls, and the first goal it couldn't prove with its reason",
 	}),
-	declareDomain({ selectors: [DOMAIN_LINE_TERM], schema: LineTermSchema, description: "A line, the term the registry parses it to, and the line the term renders as" }),
+	declareDomain({
+		selectors: [DOMAIN_LINE_STATEMENT],
+		schema: LineStatementSchema,
+		description: "A line, the statement its step parses it to, and the canonical line the statement renders as",
+	}),
 ];
 
 /** The namespace of the IRIs a proof's N3 export names. */

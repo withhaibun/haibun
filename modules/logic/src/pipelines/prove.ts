@@ -43,7 +43,8 @@ import {
 	type TNodeRequest,
 	type TWaypointEffect,
 } from "../domains/logic.js";
-import { quantifierOf, statementList, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
+import { quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
+import { statementList } from "@haibun/core/lib/steps/derivations/statement-ast.js";
 import { atom, list, whyText } from "../derivations/terms.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { containment } from "./containment.js";
@@ -497,7 +498,6 @@ class Proof {
 		const opened = this.applied(path, node, rule.head);
 		const { ancestors } = this.scopeAt(path);
 		const established = async (): Promise<{ verdict: TVerdict; why: TWhy }> => {
-			if (ancestors.includes(opened.key)) return { verdict: VERDICT.unknown, why: "cycle" };
 			if (ancestors.length >= MAX_APPLICATIONS) return { verdict: VERDICT.unknown, why: `depth(${MAX_APPLICATIONS})` };
 			const hasProof = rule.proof.length > 0;
 			if (!hasProof && (mode === APPLY_MODE.ensure || rule.wayfare.length === 0))

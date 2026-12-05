@@ -23,6 +23,28 @@
 					"recorded": false
 				}
 			}
+		},
+		"7473cd0685407c1a": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/once",
+				"status": "passed",
+				"tookMs": 100
+			},
+			"features": {
+				"/features/once.feature": {
+					"text": "/features/once",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b69edad64446259116afe9faed1a7739b05007dd"
+					},
+					"steps": 1,
+					"used": {},
+					"generated": [],
+					"recorded": false
+				}
+			}
 		}
 	},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},

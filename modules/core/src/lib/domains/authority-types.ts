@@ -99,6 +99,14 @@ export const DELEGATIONS_READ_METHOD = "AuthorityStepper-delegationsTo";
  */
 export const DELEGATIONS_READ_ACTION = "Authority:readOwnDelegations";
 
+/** Whether a key that holds `held` proves a delegation of this instance: it holds an action beyond what every caller holds here
+ *  without a delegation, `withoutDelegation`, and the read of its own delegations, which a key holds without being delegated
+ *  anything. A refusal names a step and its action only to a key that proves a delegation. */
+export function provesDelegation(held: readonly string[], withoutDelegation: readonly string[]): boolean {
+	const everyCaller = new Set<string>([...withoutDelegation, DELEGATIONS_READ_ACTION]);
+	return held.some((action) => !everyCaller.has(action));
+}
+
 /**
  * The capabilities on which a verified proof rests. `capabilities` lists the capabilities of its chain from the root
  * down. `expires` is the earliest expiry among them. `delegation` names the record of the delegation the proof presents,

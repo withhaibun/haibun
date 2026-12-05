@@ -5,7 +5,7 @@
  * needs the key.
  */
 import { ActionSchema, actionUnder, capabilityAllows, delegatedActions, type TAction, type TDelegation } from "@haibun/core/lib/domains/actions.js";
-import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD, type TDelegationRecord, type TDelegations } from "@haibun/core/lib/domains/authority-types.js";
+import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD, provesDelegation, type TDelegationRecord, type TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { didKeyOf } from "../derivations/did-key.js";
 import type { TInvocationSigner, TKeyStore, TProvedRequest, TSigningKey } from "../ports.js";
@@ -72,6 +72,13 @@ export function pageHolds(scope: TAuthorityScope): TAction[] {
 
 /** Whether the page holds what `action` requires. */
 export const pageMay = (scope: TAuthorityScope, action: string): boolean => capabilityAllows(pageHolds(scope), action);
+
+/** Whether the page's key proves a delegation of this instance, as a site determines it of a caller: a page that doesn't is
+ *  refused without the name of a step, an action or a type, whatever it requests. A page that hasn't read what it holds doesn't. */
+export function pageProvesDelegation(scope: TAuthorityScope): boolean {
+	const authority = pageAuthority(scope);
+	return authority !== undefined && provesDelegation(authority.delegations.flatMap(delegatedActions), authority.withoutDelegation);
+}
 
 /** Holds a delegation the embedding page gave the page's key, in place of `replacing`, the one it gave before, or beside
  *  what the page holds where `replacing` is undefined. Throws for a delegation to another key, and for a page that hasn't

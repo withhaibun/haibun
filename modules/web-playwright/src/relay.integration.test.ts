@@ -28,7 +28,7 @@ import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { DOMAIN_LINK, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { UNPROVEN_REFUSAL } from "@haibun/core/lib/steps/pipelines/gate.js";
+import { UNPROVEN_REFUSAL } from "@haibun/core/lib/rpc-wire.js";
 
 const PAGE = `<title>attached</title><button onclick="this.textContent='pressed'">press me</button><input aria-label="note" oninput="document.getElementById('echo').textContent=this.value"><p id="echo"></p>`;
 

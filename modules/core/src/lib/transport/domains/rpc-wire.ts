@@ -97,6 +97,10 @@ export type THandshake = z.infer<typeof HandshakeSchema>;
 /** The remedy of a call that doesn't prove a key holding this instance's delegation. */
 export const PROVE_KEY = { do: "prove-key" } as const;
 
+/** Why a call that doesn't prove a key is refused: the proof the call lacked. The remedy's detail states why the refusal names
+ *  only that. */
+export const UNPROVEN_REFUSAL = "the call doesn't prove a key that holds this instance's delegation";
+
 /** What the person can do about a refused call or a refused step. A page offers each remedy as a control. `sign-in` holds
  *  the URL of the site where the person signs in. That site responded in front of the instance. `reload` names what the
  *  caller reads again: the client, the actuality or the authority. A client older than the instance reloads itself. A
@@ -184,6 +188,10 @@ export function remedySaid(remedy: TRemedy): string {
 	if (remedy.do === "open") return `open the ${remedy.ref.kind} ${JSON.stringify(remedy.ref.target)}`;
 	return remedy.what === "client" ? "reload the client" : `read the ${remedy.what} again`;
 }
+
+/** The refusal of a request of `requested` by a caller that doesn't prove a key: the proof it lacked, with proving a key as its remedy.
+ *  The refusal and its remedy are the same whatever `requested` names exists, so they don't reveal what actuality holds. */
+export const unprovenRefusal = (requested: string): TRpcRefusal => ({ error: `${requested}: ${UNPROVEN_REFUSAL}`, remedy: PROVE_KEY });
 
 /** A refusal as a place that can't offer its remedy as a control states it: its cause, then its remedy in words. */
 export const refusalSaid = ({ error, remedy }: TRpcRefusal): string => (remedy === undefined ? error : `${error} (${remedySaid(remedy)})`);

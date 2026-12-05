@@ -15,7 +15,7 @@ import { eventSink } from "@haibun/core/lib/steps/root.js";
 import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 import * as actualities from "./adapters/actualities.js";
 import { fileSystem, processes } from "./adapters/processes.js";
-import { permission, suiteRuns } from "./adapters/suite.js";
+import { permission, suiteLanes } from "./adapters/suite.js";
 import { dockerContainers } from "./adapters/docker-containers.js";
 import type { TCliPorts, TContainerPorts, THosts, TSupervisorPorts } from "./ports.js";
 import path from "node:path";
@@ -37,7 +37,7 @@ export const cliPorts = (): TCliPorts => ({
 	clock: actualityClock(),
 	prompter: consolePrompter(),
 	events: eventSink(),
-	suite: suiteRuns,
+	suite: suiteLanes,
 	eventLoop: watchEventLoop,
 	permission,
 });

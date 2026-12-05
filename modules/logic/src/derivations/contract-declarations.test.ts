@@ -22,8 +22,7 @@ import {
 	UNSTATED_RELATION,
 	UNDECLARED_RECORD_CHANGE,
 } from "./contract-declarations.js";
-import { sentenceTerm, statementSentence, statementTerm, type TLineTerm } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
-import { termText } from "./registry.js";
+import { sentenceTerm, statementSentence, statementTerm } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 
 const GrantSchema = z.object({ id: z.string(), revoked: z.string() });
 /** The edge field of a grant to the grant it is held under, which its schema doesn't hold. */
@@ -93,6 +92,6 @@ describe("the declarations check of contracts", () => {
 	it("renders a negated statement inside the didn't combinator, and parses it back to its negated term", () => {
 		const negated = doesntHold(REVOKED, parameter("grant"));
 		expect(statementSentence(negated)).toBe("didn't grant is revoked");
-		expect(termText(sentenceTerm([REVOKED], statementSentence(negated)) as TLineTerm)).toBe(termText(statementTerm(negated)));
+		expect(sentenceTerm([REVOKED], statementSentence(negated))).toEqual(statementTerm(negated));
 	});
 });

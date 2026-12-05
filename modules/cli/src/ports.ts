@@ -26,9 +26,11 @@ type TActualities = Pick<
 	"verificationOf" | "handOver" | "handedOver" | "evidenceAgainst" | "lastResultsAgainst" | "recordActuality" | "forgetOutcome" | "forgetOutcomes"
 >;
 
-/** The processes a supervisor starts: a forked cli that ends with this process, its termination, and what holds a port. */
+/** The processes a supervisor starts: a forked cli that ends with this process, the lines of its output this process prints as they
+ *  arrive, each `shown` line marked with `label`, its termination, and what holds a port. */
 export type TProcesses = {
 	forkCli(args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): ChildProcess;
+	print(child: ChildProcess, label: string, shown: (line: string) => boolean): void;
 	terminate(child: ChildProcess): Promise<void>;
 	occupant(port: number): Promise<string | undefined>;
 };
@@ -62,14 +64,13 @@ export type TPermission = {
 	run(args: readonly string[], grants: TGrants, cwd: string, env: NodeJS.ProcessEnv): Promise<number>;
 };
 
-/** The runs of a suite's configs: a run of one config, by the arguments of its command line, from a directory, with each line of its
- *  output marked with its label, which returns its exit code; how many lanes run at once on this host; and each option that the
- *  steppers a config lists declare as a port, with the port a stepper listens on where the option is unset. */
-export type TSuite = {
-	run(args: readonly string[], cwd: string, label: string): Promise<number>;
-	concurrency: number;
-	portOptions(steppers: readonly TStepperEntry[]): Promise<TDeclaredPort[]>;
-};
+/** A supervised run of one config of a suite, by the arguments of its command line, from a directory, with each line of its output
+ *  marked with its label, which returns its exit code. */
+export type TSuiteRun = (args: readonly string[], cwd: string, label: string) => Promise<number>;
+
+/** The lanes of a suite's configs: how many run at once on this host, and each option that the steppers a config lists declare as a
+ *  port, with the port a stepper listens on where the option is unset. */
+export type TSuite = { concurrency: number; portOptions(steppers: readonly TStepperEntry[]): Promise<TDeclaredPort[]> };
 
 /** The hosts a supervisor calls: one handshake attempt with an instance, and the steps of a host, each call signed through `sign`. */
 export type THosts = { begin(origin: string): Promise<THandshake>; steps(origin: string, sign: TRequestSigner): TRemoteSteps };

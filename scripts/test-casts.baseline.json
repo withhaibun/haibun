@@ -1,7 +1,7 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	"modules/cli/src/instance-stepper.test.ts": {
-		"casts a value past its type with as any or as unknown as": 3
+		"casts a value past its type with as any or as unknown as": 1
 	},
 	"modules/core/src/kireji/kireji.test.ts": {
 		"casts a value past its type with as any or as unknown as": 1

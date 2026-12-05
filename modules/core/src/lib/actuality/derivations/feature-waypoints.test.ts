@@ -14,26 +14,29 @@ import { WAYPOINT_TERMS } from "../../domains/vocabularies.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
-import { FEATURE_WAYPOINTS_GRAPH, featureWaypointQuads, featureWaypoints, unreachedWaypoints } from "./feature-waypoints.js";
+import { FEATURE_WAYPOINTS_GRAPH, featureWaypointQuads, featureWaypoints, unreachedWaypoints, waypointCycleRefusal, waypointCycles } from "./feature-waypoints.js";
+import { REF_SOURCE } from "../../domains/typed-links.js";
+import { itemAt } from "../../domains/item-at.js";
 import { LINT_FINDING } from "../../domains/goal-resolution.js";
 
 const LIBRARY = "/backgrounds/library.feature";
 const FEATURE = "/features/reaches.feature";
 
-/** The waypoints of the feature `content` states, beside the library's rules. */
-async function reached(content: string) {
+const LIBRARY_LINES = [
+	'set opened to "yes"',
+	'waypoint The door is open with variable opened is "yes"',
+	"waypoint The room is lit with variable lit is set",
+	"waypoint The house is ready with The door is open",
+	"waypoint Ring with Ring",
+];
+
+/** The library's rules and the feature `content` states, resolved, with the resolution of a statement. */
+async function resolved(libraryLines: readonly string[], content: string) {
 	const world = getDefaultWorld();
 	world.runtime.backgrounds = [];
 	const steppers = createSteppers([Haibun, VariablesStepper, WayfareStepper]);
 	await setStepperWorldsAndDomains(steppers, world);
-	const library = [
-		`${FEATURE_HEADING.wayfare}: Library`,
-		'set opened to "yes"',
-		'waypoint The door is open with variable opened is "yes"',
-		"waypoint The room is lit with variable lit is set",
-		"waypoint The house is ready with The door is open",
-		"waypoint Ring with Ring",
-	].join("\n");
+	const library = [`${FEATURE_HEADING.wayfare}: Library`, ...libraryLines].join("\n");
 	const [, feature] = await new Resolver(steppers, []).resolveStepsFromFeatures(
 		asExpandedFeatures([
 			{ path: LIBRARY, content: library },
@@ -42,7 +45,19 @@ async function reached(content: string) {
 	);
 	const wayfare = steppers.find((stepper) => stepper instanceof WayfareStepper) as WayfareStepper;
 	const resolve = (statement: string, path?: string) => findFeatureStepsFromStatement(statement, steppers, world, path, [0]);
-	return featureWaypoints(`${feature?.base}${feature?.path}`, feature?.featureSteps ?? [], wayfare.waypointRules(), resolve);
+	return { world, feature, rules: wayfare.waypointRules(), resolve };
+}
+
+/** The waypoints of the feature `content` states, beside the library's rules. */
+async function reached(content: string) {
+	const { world, feature, rules, resolve } = await resolved(LIBRARY_LINES, content);
+	return featureWaypoints(`${feature?.base}${feature?.path}`, feature?.featureSteps ?? [], rules, resolve, world.domains);
+}
+
+/** The heads of each cycle among the rules the library's lines and a feature's lines state. */
+async function cyclesOf(libraryLines: readonly string[], content = "") {
+	const { world, rules, resolve } = await resolved(libraryLines, content);
+	return waypointCycles(rules, resolve, world.domains).map((cycle) => cycle.map(({ head }) => head));
 }
 
 describe("a feature's waypoints", () => {
@@ -71,5 +86,38 @@ describe("a feature's waypoints", () => {
 			{ subject: FEATURE, predicate: WAYPOINT_TERMS.uses, object: "A", namedGraph: FEATURE_WAYPOINTS_GRAPH, timestamp: 1 },
 			{ subject: FEATURE, predicate: WAYPOINT_TERMS.defines, object: "B", namedGraph: FEATURE_WAYPOINTS_GRAPH, timestamp: 1 },
 		]);
+	});
+});
+
+describe("a cycle of waypoints", () => {
+	it("is a waypoint whose proof applies itself, directly or through other waypoints", async () => {
+		expect(await cyclesOf(["waypoint Ring with Ring"])).toEqual([["Ring"]]);
+		expect(await cyclesOf(["waypoint The ring is closed with The link is made", "waypoint The link is made with The ring is closed"])).toEqual([
+			["The ring is closed", "The link is made"],
+		]);
+	});
+
+	it("is followed through a statement a line nests and through a wayfare's lines", async () => {
+		expect(await cyclesOf(["waypoint Ring with ensure Ring"])).toEqual([["Ring"]]);
+		const lines = ["Link", "waypoint Ring with variable ring is set", `${FEATURE_HEADING.wayfare}: Link`, "waypoint Link with Ring"];
+		expect(await cyclesOf(lines), "Ring's wayfare runs Link, whose proof applies Ring").toEqual([["Ring", "Link"]]);
+	});
+
+	it("isn't a waypoint that two others apply, or a feature's line that applies a waypoint", async () => {
+		expect(
+			await cyclesOf(
+				LIBRARY_LINES.filter((line) => !line.includes("Ring")),
+				"ensure The house is ready",
+			),
+		).toEqual([]);
+		expect(await cyclesOf(["waypoint Lit with variable lit is set", "waypoint Both with Lit", "waypoint Either with Lit"])).toEqual([]);
+	});
+
+	it("is refused, naming each waypoint and where it is stated, with a remedy that opens the first waypoint's declaration", async () => {
+		const { world, rules, resolve } = await resolved(["waypoint The ring is closed with The link is made", "waypoint The link is made with The ring is closed"], "");
+		const refusal = waypointCycleRefusal(waypointCycles(rules, resolve, world.domains));
+		const { path } = itemAt(rules, 0).source;
+		expect(refusal.error).toContain(`"The ring is closed" (${path}:2) applies "The link is made" (${path}:3) applies "The ring is closed" (${path}:2)`);
+		expect(refusal.remedy).toEqual({ do: "open", ref: { kind: REF_SOURCE, target: { path, lineNumber: 2 } } });
 	});
 });

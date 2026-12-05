@@ -16,7 +16,6 @@ export const list = (terms: readonly string[]): string => `[${terms.join(", ")}]
 /** What each reason the engine states means, as a line reads. */
 const REASONS: Record<string, string> = {
 	empty: "its domain doesn't hold a value to check",
-	cycle: "its waypoint applies itself again with the same values",
 	refused: "its step was refused",
 	no_proof: "its waypoint doesn't have a proof",
 	not_waypoint: "its statement isn't a waypoint's head. State a waypoint's head to ensure it",

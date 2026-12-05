@@ -33,8 +33,10 @@ checks each of them in reference order.
 `e2e-tests`, shu's `tests*`, `mcp-server` and `config.agents.json`, which runs the examples of `AGENTS.md`. It runs each config in
 the order the suite lists, from the config's directory with the `bases`, `filter` and `clears` the config states, and stops at the
 first that fails. A word after the suite is the feature filter each config runs, `--list` prints the configs, and every other
-option, such as `--once` or `--with-steppers=debugger-stepper`, reaches each run. `haibun-cli modules/shu/tests` runs one config
-the same way, and `haibun-cli modules/shu/tests a-` runs its features whose path holds `a-`. Their browsers come from Playwright:
+option, such as `--once` or `--with-steppers=debugger-stepper`, reaches each run. The suite's process supervises each config's run
+through `InstanceStepper`, as `start a haibun run` does: it prints each config's log marked with its name, reads its events into its own
+store, and, given `--once`, reports a config whose features each hold without starting its process. `haibun-cli modules/shu/tests`
+runs one config the same way, and `haibun-cli modules/shu/tests a-` runs its features whose path holds `a-`. Their browsers come from Playwright:
 `npx playwright install chromium`.
 
 `npm run depcruise` writes `dependency-graph.html`, a graph of the modules' imports, which needs Graphviz's `dot`.

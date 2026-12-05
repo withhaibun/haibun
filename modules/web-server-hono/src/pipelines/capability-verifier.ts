@@ -11,7 +11,7 @@ import type { TRuntime } from "@haibun/core/lib/world.js";
 import { audienceFields, capabilityAllows } from "@haibun/core/lib/domains/actions.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { getAuthority, heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
-import { DELEGATIONS_READ_ACTION, type TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
+import { provesDelegation, type TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
 import type { Context, TAuthorizedRequest, TCapabilityVerifier, TRequestAuthority, TRequestHeaders, TServed } from "../ports.js";
 
@@ -91,8 +91,7 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
  * actuality for it.
  */
 export function delegateOf({ held, principal }: Pick<TRequestAuthority, "held" | "principal">, served: TServed): string | undefined {
-	const everyCaller = new Set<string>([...served.allowedWithoutDelegation, DELEGATIONS_READ_ACTION]);
-	return held.some((action) => !everyCaller.has(action)) ? principal : undefined;
+	return provesDelegation(held, served.allowedWithoutDelegation) ? principal : undefined;
 }
 
 /** The response to a request whose presented authority failed verification, naming why, with the remedy that reads again

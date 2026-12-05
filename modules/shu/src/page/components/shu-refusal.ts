@@ -2,14 +2,15 @@
  * <shu-refusal>: a refusal's cause, a control that copies it, its remedy as a native control (CA4F4), the remedy and the refusing
  * statement in words on demand, and, for a step actuality recorded, the control that opens why it was refused. A remedy is a link
  * that signs in, a button that reloads or reads again, a link to the action to request, a control that opens this page's key, or
- * a link to what a reference names. The page performs a reload and opens its authority through its remedies.
+ * a link to what a reference names, or a link to each of the page's own addresses that replaces what the page refused. The page
+ * performs a reload and opens its authority through its remedies.
  */
 import { verdictStatusTpl } from "./verdict-status.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import { READ_AGAIN, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
+import { OPEN_ADDRESS, READ_AGAIN, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
 import { PROVE_KEY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -65,6 +66,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	// that names a system term renders the link the rest of the page renders for that term.
 	private remedyControl(remedy: TPageRemedy): TemplateResult {
 		const id = SHU_TEST_IDS.REFUSAL.REMEDY;
+		if (remedy.do === OPEN_ADDRESS) return html`${remedy.addresses.map(({ label, href, testid }) => html`<a href=${href} data-testid=${testid}>${label}</a>`)}`;
 		if (remedy.do === "sign-in") return html`<a href=${remedy.at} data-testid=${id}>Sign in</a>`;
 		if (remedy.do === "reload") return html`<button type="button" data-testid=${id} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
 		if (remedy.do === READ_AGAIN.do) {
@@ -79,12 +81,12 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		return refTpl(ref, `Open ${refLabel(ref)}`, id);
 	}
 
-	/** The remedy and the statement that refused the call, in words, which a reader opens on demand. A read again is the page's own
-	 *  remedy and states itself on its control. */
+	/** The remedy and the statement that refused the call, in words, which a reader opens on demand. A read again and the page's
+	 *  addresses are the page's own remedies, which state themselves on their controls. */
 	// U-DECISION: the detail reads core's `remedySaid`, the text a log states for the same remedy, so the page doesn't hold a
 	// second wording of a remedy.
 	private detailTpl({ remedy, statement }: TPageRefusal): TemplateResult | typeof nothing {
-		const said = remedy === undefined || remedy.do === READ_AGAIN.do ? undefined : remedySaid(remedy);
+		const said = remedy === undefined || remedy.do === READ_AGAIN.do || remedy.do === OPEN_ADDRESS ? undefined : remedySaid(remedy);
 		if (said === undefined && statement === undefined) return nothing;
 		return html`<details class="detail"><summary>Detail</summary>
 			${said === undefined ? nothing : html`<p>Remedy: ${said}.</p>`}

@@ -16,6 +16,7 @@ import { SpeclSchema, type TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TProtoOptions } from "@haibun/core/lib/world.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import * as lib from "./run-cli.js";
+import * as command from "./run-command.js";
 import { getConfigFromBase, readsDotenv } from "./specl.js";
 import { processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
@@ -89,21 +90,21 @@ describe("processEnv", () => {
 	});
 	it("runs once when HAIBUN_ONCE or --once is set, so a script can set HAIBUN_ONCE for every run it chains", () => {
 		const { options } = processBaseEnvToOptionsAndErrors({ HAIBUN_ONCE: "true" }, NO_CONFIG);
-		expect(lib.runsOnce({ once: false }, options), "the environment alone").toBe(true);
-		expect(lib.runsOnce({ once: true }, processBaseEnvToOptionsAndErrors({}, NO_CONFIG).options), "the command line alone").toBe(true);
-		expect(lib.runsOnce({ once: false }, processBaseEnvToOptionsAndErrors({}, NO_CONFIG).options), "without either").toBe(false);
-		expect(lib.runsOnce({ once: false }, processBaseEnvToOptionsAndErrors({ HAIBUN_ONCE: "false" }, NO_CONFIG).options), "the environment set to false").toBe(false);
+		expect(command.runsOnce({ once: false }, options), "the environment alone").toBe(true);
+		expect(command.runsOnce({ once: true }, processBaseEnvToOptionsAndErrors({}, NO_CONFIG).options), "the command line alone").toBe(true);
+		expect(command.runsOnce({ once: false }, processBaseEnvToOptionsAndErrors({}, NO_CONFIG).options), "without either").toBe(false);
+		expect(command.runsOnce({ once: false }, processBaseEnvToOptionsAndErrors({ HAIBUN_ONCE: "false" }, NO_CONFIG).options), "the environment set to false").toBe(false);
 		expect(() => processBaseEnvToOptionsAndErrors({ HAIBUN_ONCE: "yes" }, NO_CONFIG), "a value other than true or false").toThrow();
 	});
 	it("doesn't let a recorded pass skip a run that stays to serve, a rehearsal, statements or a run whose dependencies can't be read", () => {
 		const options = (env: Record<string, string>) => processBaseEnvToOptionsAndErrors(env, NO_CONFIG).options;
 		const features = { dryRun: false, statements: [] };
-		expect(lib.runsRegardless(features, options({}), true), "a run of features against its dependencies").toBeUndefined();
-		expect(lib.runsRegardless(features, options({ [`HAIBUN_${STAY}`]: STAY_FAILURE }), true), "a run that stays only after a failure").toBeUndefined();
-		expect(lib.runsRegardless(features, options({ [`HAIBUN_${STAY}`]: STAY_ALWAYS }), true), "a launched instance or a service").toMatch(/stays after its features end/);
-		expect(lib.runsRegardless(features, options({}), false)).toMatch(/untracked directory/);
-		expect(lib.runsRegardless({ dryRun: true, statements: [] }, options({}), false)).toMatch(/rehearsal/);
-		expect(lib.runsRegardless({ dryRun: false, statements: ["a line"] }, options({}), false)).toMatch(/statements/);
+		expect(command.runsRegardless(features, options({}), true), "a run of features against its dependencies").toBeUndefined();
+		expect(command.runsRegardless(features, options({ [`HAIBUN_${STAY}`]: STAY_FAILURE }), true), "a run that stays only after a failure").toBeUndefined();
+		expect(command.runsRegardless(features, options({ [`HAIBUN_${STAY}`]: STAY_ALWAYS }), true), "a launched instance or a service").toMatch(/stays after its features end/);
+		expect(command.runsRegardless(features, options({}), false)).toMatch(/untracked directory/);
+		expect(command.runsRegardless({ dryRun: true, statements: [] }, options({}), false)).toMatch(/rehearsal/);
+		expect(command.runsRegardless({ dryRun: false, statements: ["a line"] }, options({}), false)).toMatch(/statements/);
 	});
 	it("assigns int", () => {
 		const { options } = processBaseEnvToOptionsAndErrors({ [`HAIBUN_${STEP_DELAY}`]: "1" }, NO_CONFIG);
@@ -147,50 +148,50 @@ describe("collect", () => {
 
 describe("processArgs", () => {
 	it("finds help", () => {
-		const { showHelp } = lib.processArgs(s("--help"));
+		const { showHelp } = command.processArgs(s("--help"));
 		expect(showHelp).toBe(true);
 	});
 	it("specifies config", () => {
-		const { configLoc } = lib.processArgs(s("--config boo"));
+		const { configLoc } = command.processArgs(s("--config boo"));
 		expect(configLoc).toBe("boo");
 	});
 	it("get config as filename", () => {
-		const { configLoc } = lib.processArgs(s("--config boo/config.json"));
+		const { configLoc } = command.processArgs(s("--config boo/config.json"));
 		expect(configLoc).toBe("boo");
 	});
 	it("gets help and specifies config", () => {
-		const { showHelp, configLoc } = lib.processArgs(s("--config boo --help"));
+		const { showHelp, configLoc } = command.processArgs(s("--config boo --help"));
 		expect(configLoc).toBe("boo");
 		expect(showHelp).toBe(true);
 	});
 	it("takes several statements in the order given", () => {
-		const { statements } = lib.processArgs(["--statement", "set one to 1", "--statement", "set two to 2"]);
+		const { statements } = command.processArgs(["--statement", "set one to 1", "--statement", "set two to 2"]);
 		expect(statements).toEqual(["set one to 1", "set two to 2"]);
 	});
 	it("takes a statement joined to the option by an equals sign as one argument", () => {
-		const { statements } = lib.processArgs(["--statement=set one to 1"]);
+		const { statements } = command.processArgs(["--statement=set one to 1"]);
 		expect(statements).toEqual(["set one to 1"]);
 	});
 	it("refuses a statement option without a value, rather than running an empty feature", () => {
-		expect(() => lib.processArgs(["--statement"])).toThrow(/requires a statement/);
+		expect(() => command.processArgs(["--statement"])).toThrow(/requires a statement/);
 	});
 	it("gets parameters", () => {
-		const { params } = lib.processArgs(s("foo bar"));
+		const { params } = command.processArgs(s("foo bar"));
 		expect(params).toEqual(["foo", "bar"]);
 	});
 	it("takes --once as an option rather than a base", () => {
-		const { once, params } = lib.processArgs(s("--once tests"));
+		const { once, params } = command.processArgs(s("--once tests"));
 		expect(once).toBe(true);
 		expect(params).toEqual(["tests"]);
 	});
 	it("gets args and parameters", () => {
-		const { showHelp, configLoc, params } = lib.processArgs(s("--config boo --help foo bar"));
+		const { showHelp, configLoc, params } = command.processArgs(s("--config boo --help foo bar"));
 		expect(params).toEqual(["foo", "bar"]);
 		expect(configLoc).toBe("boo");
 		expect(showHelp).toBe(true);
 	});
 	it("parses --run-policy with two args", () => {
-		const { policyConfig, params } = lib.processArgs(s(`${OPTION_RUN_POLICY} prod smoke:r,api:a foo`));
+		const { policyConfig, params } = command.processArgs(s(`${OPTION_RUN_POLICY} prod smoke:r,api:a foo`));
 		expect(policyConfig).toBeDefined();
 		const config = policyConfig as NonNullable<typeof policyConfig>;
 		expect(config.place).toBe("prod");
@@ -201,16 +202,16 @@ describe("processArgs", () => {
 		expect(params).toEqual(["foo"]);
 	});
 	it(`returns undefined policyConfig when ${OPTION_RUN_POLICY} not specified`, () => {
-		const { policyConfig } = lib.processArgs(s("foo"));
+		const { policyConfig } = command.processArgs(s("foo"));
 		expect(policyConfig).toBeUndefined();
 	});
 	it("parses --dry-run flag", () => {
-		const { dryRun, policyConfig } = lib.processArgs(s(`${OPTION_DRY_RUN} ${OPTION_RUN_POLICY} prod smoke:r foo`));
+		const { dryRun, policyConfig } = command.processArgs(s(`${OPTION_DRY_RUN} ${OPTION_RUN_POLICY} prod smoke:r foo`));
 		expect(dryRun).toBe(true);
 		expect(policyConfig).toBeDefined();
 	});
 	it("returns dryRun false by default", () => {
-		const { dryRun } = lib.processArgs(s("foo"));
+		const { dryRun } = command.processArgs(s("foo"));
 		expect(dryRun).toBe(false);
 	});
 });
@@ -252,7 +253,7 @@ describe("resolveRunPolicy", () => {
 		const specl = { steppers: [], runPolicy: "test-policy.json", appParameters: { prod: { API_KEY: "secret-123", TIMEOUT: "5000" } } } as TSpecl;
 		const policyConfig = { place: "prod", dirFilters: [] } as TRunPolicyConfig;
 
-		lib.resolveRunPolicy(policyConfig, protoOptions, specl, fileSystem, process.cwd());
+		command.resolveRunPolicy(policyConfig, protoOptions, specl, fileSystem, process.cwd());
 
 		expect(protoOptions.options.envVariables?.API_KEY).toBe("secret-123");
 		expect(protoOptions.options.envVariables?.TIMEOUT).toBe("5000");
@@ -261,7 +262,7 @@ describe("resolveRunPolicy", () => {
 
 describe("runBases", () => {
 	it("names a base by its path, or by a package's export, which it finds from the directory its features run in", () => {
-		expect(lib.runBases("tests,@haibun/shu/waypoints/", fileSystem, process.cwd())).toEqual(["tests", join(process.cwd(), "node_modules/@haibun/shu/waypoints")]);
+		expect(command.runBases("tests,@haibun/shu/waypoints/", fileSystem, process.cwd())).toEqual(["tests", join(process.cwd(), "node_modules/@haibun/shu/waypoints")]);
 	});
 });
 

@@ -412,24 +412,27 @@ export function findFeatureStepsFromStatement(statement: string, steppers: AStep
 	// Increments the last segment of seqStart for each expanded line that resolves to a step.
 	const prefix = seqStart.slice(0, -1);
 	let latest = itemAt(seqStart, seqStart.length - 1);
+	const resolver = new Resolver(steppers, []);
 	for (const x of expanded) {
-		const seqPath = [...prefix, latest];
-		const fullPath = x.feature.base + x.feature.path;
-		try {
-			const action = new Resolver(steppers, []).findSingleStepAction(x.line);
-			latest += 1;
-			featureSteps.push({ source: { path: fullPath, lineNumber: x.lineNumber }, in: x.line, seqPath, action });
-		} catch (e) {
-			const why = errorDetail(e);
-			featureSteps.push({
-				source: { path: fullPath, lineNumber: x.lineNumber },
-				in: x.line,
-				seqPath,
-				// The line didn't resolve to a step, so it becomes a Resolver error step. The registry doesn't hold that step. Its
-				// action returns the resolution error.
-				action: { ...UNRESOLVED_STEP, step: { description: why, action: async () => actionNotOK(`"${x.line}" doesn't resolve to a step: ${why}`) } },
-			});
-		}
+		const step = featureStepOfLine(resolver, x.line, { path: x.feature.base + x.feature.path, lineNumber: x.lineNumber }, [...prefix, latest]);
+		if (step.action.stepperName !== UNRESOLVED_STEP.stepperName) latest += 1;
+		featureSteps.push(step);
 	}
 	return featureSteps;
+}
+
+/** The feature step a line resolves to at `seqPath`, or, where it doesn't resolve to one step, a Resolver error step. The registry
+ *  doesn't hold that step, and its action returns the resolution's error. */
+export function featureStepOfLine(resolver: Resolver, line: string, source: TFeatureStep["source"], seqPath: number[]): TFeatureStep {
+	try {
+		return { source, in: line, seqPath, action: resolver.findSingleStepAction(line) };
+	} catch (e) {
+		const why = errorDetail(e);
+		return {
+			source,
+			in: line,
+			seqPath,
+			action: { ...UNRESOLVED_STEP, step: { description: why, action: async () => actionNotOK(`"${line}" doesn't resolve to a step: ${why}`) } },
+		};
+	}
 }

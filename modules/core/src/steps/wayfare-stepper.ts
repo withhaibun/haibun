@@ -4,7 +4,7 @@ import { runSteppers, type TWorld } from "../lib/actuality/domains/world.js";
 import { OK } from "../lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
 import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE, DOMAIN_UNIVERSAL, UNIVERSAL } from "../lib/domains/domains.js";
-import { Resolver, findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
+import { Resolver, featureStepOfLine, findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
 import type { TWaypointEntry } from "../lib/domains/goal-resolution.js";
@@ -19,6 +19,7 @@ import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { packageOf } from "./root.js";
 import { FEATURE_HEADING, FEATURE_HEADING_LINE, WAYFARE_HEADING_LINE } from "../lib/domains/feature-headings.js";
 import { itemAt } from "../lib/domains/item-at.js";
+import { refuseWaypointCycles } from "../lib/actuality/pipelines/waypoint-cycles.js";
 
 /** The source path a saved waypoint holds where the step that saves it doesn't have a source path. */
 const SAVED_WAYPOINT_SOURCE = "a saved waypoint";
@@ -87,6 +88,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({ domains: [savedWaypointDomainDefinition] }),
+		// Each feature's and each background's rules are stated as the features resolve, so their cycles are refused before actuality starts.
+		startActuality: () => this.refuseCycles(),
 		// States each saved waypoint's rule from its record once, as the first feature starts, so a read of every record doesn't
 		// grow each later feature's start with the records the store holds. A store opens as its feature starts, so this cycle
 		// runs last.
@@ -345,8 +348,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			}),
 		]);
 		if (refused.length > 0) throw new Error(refused.join("; "));
-		for (const { id, lines, source } of saved)
-			this.state({
+		const stating = saved.map(
+			({ id, lines, source }): TWaypointRule => ({
 				...headOf(id),
 				description: id,
 				proof: [],
@@ -354,7 +357,38 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				source: { path: source },
 				library: SAVED,
 				saved: true,
-			});
+			}),
+		);
+		for (const rule of stating) this.state(rule);
+		try {
+			this.refuseCycles();
+		} catch (refusal) {
+			this.rules = this.rules.filter((rule) => !stating.includes(rule));
+			throw refusal;
+		}
+	}
+
+	// U-DECISION: each feature's rules are read with that feature in scope, since the apply step resolves a head through the rules
+	// in scope, and the feature in scope returns to the one that resolves once the check ends.
+	/** Refuses the rules where a waypoint's proof or wayfare applies itself again, directly or through other waypoints, in the rules
+	 *  of a feature with the backgrounds' and the saved ones. A line resolves to the rules of the feature whose lines resolve, so each
+	 *  feature's rules are read with that feature's. */
+	private refuseCycles(): void {
+		const world = this.getWorld();
+		// Each line of a proof or a wayfare resolves to one step without expanding backgrounds, so the check runs where actuality
+		// doesn't hold backgrounds, as the language server's actuality doesn't.
+		const resolver = new Resolver(this.steppers, []);
+		const resolve = (statement: string, path?: string) => [featureStepOfLine(resolver, statement, path === undefined ? undefined : { path }, [0])];
+		const scoped = [...new Set(this.rules.flatMap(({ scope }) => (scope === undefined ? [] : [scope])))];
+		const resolving = this.feature;
+		try {
+			for (const feature of scoped.length === 0 ? [resolving] : scoped) {
+				this.feature = feature;
+				refuseWaypointCycles(this.waypointRules(), resolve, world.domains);
+			}
+		} finally {
+			this.feature = resolving;
+		}
 	}
 }
 

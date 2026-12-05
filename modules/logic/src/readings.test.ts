@@ -6,7 +6,7 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { failWithDefaults, getDefaultWorld, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { statementList, UNTIL_RETRY_MS } from "./domains/readings.js";
+import { UNTIL_RETRY_MS } from "./domains/readings.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
@@ -218,17 +218,5 @@ describe("the readings of the logic engine", () => {
 			[".2.1", "refuted"],
 			[".2.1.1", "proved"],
 		]);
-	});
-});
-
-describe("a list of statements", () => {
-	it("is separated at its commas, apart from a comma inside a quoted or backticked term or a JSON value", () => {
-		expect(statementList('fails, variable pair is "a,b", `x,y`, set j to {"a": 1, "b": [2, 3]}')).toEqual([
-			"fails",
-			'variable pair is "a,b"',
-			"`x,y`",
-			'set j to {"a": 1, "b": [2, 3]}',
-		]);
-		expect(statementList('"at least 1, show steps", passes')).toEqual(['"at least 1, show steps"', "passes"]);
 	});
 });

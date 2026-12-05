@@ -10,6 +10,8 @@
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, AccessLevelSchema, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { levelsOf, subjectKey } from "../client-cache/derivations/quads.js";
 
 /** How a record's level reads against what its scope expects. `ordinary` is the one level expected. `permitted` is one of several
  *  levels the type declares. `unexpected` is a level outside what is expected. `unknown` is a record that doesn't state a level the
@@ -96,3 +98,26 @@ export function accessScope(accesses: readonly TRecordAccess[]): TAccessScope {
  *  than one level, and an ordinary level never, since the scope states it once. */
 export const marksRecord = (access: TRecordAccess, scope: Pick<TAccessScope, "mixed">): boolean =>
 	isAccessAnomaly(access) || (access.state === ACCESS_STATE.permitted && scope.mixed);
+
+/** Returns the access of a scope's records as a view writes it once for the scope: their one level, else the count of each level, and
+ *  the count of anomalies where there are any. */
+export function accessScopeText(scope: TAccessScope): string {
+	const levels = scope.ordinary === undefined ? Object.entries(scope.counts).map(([level, count]) => `${level} ${count}`) : [scope.ordinary];
+	return [...levels, ...anomaliesText(scope)].join(", ");
+}
+
+/** Returns the count of a scope's anomalies as a view writes it, where the scope holds any. */
+export const anomaliesText = (scope: Pick<TAccessScope, "anomalies">): string[] => (scope.anomalies === 0 ? [] : [`⚠ ${scope.anomalies} unexpected`]);
+
+// U-DECISION: a named graph the catalog doesn't declare, such as a graph a host feeds its own view, doesn't state the levels its
+// records are expected at, so the scope of quads reads the records of the declared types alone.
+/** Returns the access of each record `quads` state, against the levels its type declares, as `concernOf` returns the type's concern,
+ *  with each record's level read through `levelsOf`. */
+export function quadsAccess(quads: readonly TQuad[], concernOf: (label: string) => Pick<THypermediaConcern, "accessLevels"> | undefined): TRecordAccess[] {
+	const levels = levelsOf(quads);
+	const records = new Map(quads.map((quad) => [subjectKey(quad), quad.namedGraph]));
+	return [...records].flatMap(([key, label]) => {
+		const concern = concernOf(label);
+		return concern === undefined ? [] : [recordAccess(levels.get(key), expectedAccess(concern.accessLevels))];
+	});
+}

@@ -6,9 +6,10 @@ import { installRemedies } from "../root.js";
 import { newPage } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
-import type { TPageRefusal } from "../domains/refusal.js";
+import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
+import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
-import { PROVE_KEY, remedySaid } from "@haibun/core/lib/rpc-wire.js";
+import { PROVE_KEY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
@@ -109,5 +110,27 @@ describe("<shu-refusal>", () => {
 		expect((await shown({ error: "refused", statement })).shadowRoot?.querySelector("details")?.textContent).toContain("determined by cap revoked true: delegate again");
 		expect((await shown({ error: "the record isn't held here" })).shadowRoot?.querySelector("details")).toBeNull();
 		expect((await shown({ error: "the site didn't respond", remedy: { do: "read-again" } }, () => undefined)).shadowRoot?.querySelector("details")).toBeNull();
+	});
+
+	it("offers each of the page's own addresses that replaces what the page refused, as a link, without a detail", async () => {
+		const addresses = [
+			{ label: "Note", href: "#?label=Note", testid: "held-Note" },
+			{ label: "Email", href: "#?label=Email", testid: "held-Email" },
+		];
+		const view = await shown({ error: "the address names a type actuality doesn't hold", remedy: { do: OPEN_ADDRESS, addresses } });
+		const links = [...(view.shadowRoot?.querySelectorAll("a") ?? [])].map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("data-testid")]);
+		expect(links).toEqual(addresses.map(({ label, href, testid }) => [label, href, testid]));
+		expect(view.shadowRoot?.querySelector("details")).toBeNull();
+	});
+
+	it("refuses a page that doesn't read an index as a site refuses a caller without proof, without naming whether actuality holds the type", async () => {
+		const held = [{ label: "Note", href: "#?label=Note", testid: "held-Note" }];
+		expect(typeNotHeldRefusal("Nonesuch", held, true)).toEqual({ error: typeNotHeldCause("Nonesuch"), remedy: { do: OPEN_ADDRESS, addresses: held } });
+		const unproven = typeNotHeldRefusal("Nonesuch", held, false);
+		expect(unproven).toEqual(unprovenRefusal("The address names the type Nonesuch"));
+		const view = await shown(unproven);
+		expect(view.shadowRoot?.textContent).not.toContain("doesn't hold");
+		expect(view.shadowRoot?.querySelector("a")).toBeNull();
+		expect(remedyOf(view)?.tagName, "the remedy opens the page's key").toBe("BUTTON");
 	});
 });

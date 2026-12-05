@@ -7,7 +7,7 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import "fake-indexeddb/auto";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { actualityOf } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
@@ -24,6 +24,16 @@ import { servedDatabase } from "../root.js";
 import { GRAPH_BOUND } from "../ports.js";
 import { graphActualitySource } from "../controllers/actuality-controller.js";
 import { endPage } from "../../adapters/page-held.js";
+
+/** Where a case sets it, the error that fails the device's deletion of an actuality. */
+const deletion = vi.hoisted((): { fails: Error | undefined } => ({ fails: undefined }));
+vi.mock("../controllers/held-actualities-controller.js", async (importOriginal) => {
+	const original = await importOriginal<typeof import("../controllers/held-actualities-controller.js")>();
+	return {
+		...original,
+		deleteActuality: (held: Parameters<typeof original.deleteActuality>[0]) => (deletion.fails === undefined ? original.deleteActuality(held) : Promise.reject(deletion.fails)),
+	};
+});
 
 const IDS = SHU_TEST_IDS.CLIENT_CACHE;
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
@@ -166,6 +176,43 @@ describe("the client cache view", () => {
 		expect(currentActualityFeature(), "the reader's actuality is read from its newest actuality feature").toBe(EARLIER);
 		expect(value(view, `${earlier}-reading`)).toBe("reading");
 		expect(value(view, `${earlier}-features`), "an actuality is presented by the features it ran").toBe("An earlier actuality");
+	});
+
+	it("deletes an actuality only once a reader confirms it, keeps it where the reader cancels, and states a failed deletion with its remedy", async () => {
+		await readingTheActuality();
+		const view = await open();
+		await settle();
+		const earlier = `${IDS.ACTUALITY}${actualityOf(EARLIER)}`;
+		const press = async (testId: string): Promise<void> => {
+			const control = view.shadowRoot?.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
+			if (control === null || control === undefined) throw new Error(`the view doesn't show ${testId}`);
+			control.click();
+			await view.updateComplete;
+		};
+		const remove = `${earlier}-delete`;
+		await press(remove);
+		expect(value(view, `${earlier}-confirming`), "a press shows the confirmation").toContain("delete it?");
+		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.DELETE_CONFIRM}"]`)?.getAttribute("aria-label")).toBe(
+			`delete actuality ${actualityOf(EARLIER)} and its records on this device`,
+		);
+		await press(IDS.DELETE_CANCEL);
+		expect(view.shadowRoot?.querySelector(`[data-testid="${remove}"]`), "a cancel keeps the actuality and its control").not.toBeNull();
+		deletion.fails = new Error("the database is closed");
+		try {
+			await press(remove);
+			await press(IDS.DELETE_CONFIRM);
+			await flush();
+			const refused = view.shadowRoot?.querySelector(`[data-testid="${IDS.DELETE_REFUSED}"]`) as HTMLElement & { refusal: { error: string; remedy: unknown } };
+			expect(refused.refusal).toEqual({ error: `This device didn't delete actuality ${actualityOf(EARLIER)}: the database is closed`, remedy: { do: "read-again" } });
+			expect(view.shadowRoot?.querySelector(`[data-testid="${earlier}"]`), "the actuality stays listed").not.toBeNull();
+		} finally {
+			deletion.fails = undefined;
+		}
+		await press(remove);
+		await press(IDS.DELETE_CONFIRM);
+		await settle();
+		expect(value(view, IDS.DELETED)).toContain(`actuality ${actualityOf(EARLIER)}`);
+		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.DELETE_REFUSED}"]`), "a deletion that succeeds clears the failure").toBeNull();
 	});
 
 	it("every instant it reports is clickable: clicking one scrubs every view to that moment, and the live edge is one click away", async () => {

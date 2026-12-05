@@ -1,7 +1,7 @@
 /**
- * The runs of a suite's configs: the built cli, started from a directory in its own process, each line of its output marked with its
- * config. A run ends its process, and each holds its own options and steppers, so each config of a suite runs in a process of its own,
- * and a suite runs as many at once as this host's processors hold.
+ * The lanes of a suite's configs on this host, and a run's permissions under Node's permission model. A suite's supervisor starts each
+ * config's run in a process of its own, since a run ends its process and holds its own options and steppers, and a suite runs as many
+ * at once as this host's processors hold.
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { superviseChild } from "@haibun/core/lib/adapters/owned-children.js";
@@ -9,8 +9,6 @@ import nodeFS from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import readline from "node:readline";
-import type { Readable, Writable } from "node:stream";
 import { getSteppers } from "@haibun/core/lib/adapters/workspace-lib.js";
 import { workspaceRoot } from "@haibun/core/lib/adapters/workspace-lib.js";
 import type { TPermission, TSuite } from "../ports.js";
@@ -28,27 +26,15 @@ const exitOf = (child: ChildProcess, args: readonly string[]): Promise<number> =
 		child.on("exit", (code, signal) => (code === null ? reject(new Error(`${args.join(" ")} ended on ${signal}`)) : resolve(code)));
 	});
 
-/** A child's output stream that this process reads, so it marks each line. */
-const PIPED = "pipe";
 /** A child's stream that is this process's own. */
 const INHERITED = "inherit";
 
-/** Writes each line of `from` to `to`, marked with `label`. */
-const marked = (from: Readable, to: Writable, label: string) => readline.createInterface({ input: from }).on("line", (line) => to.write(`${label} ${line}\n`));
-
-export const suiteRuns: TSuite = {
-	run: (args, cwd, label) => {
-		const child = spawn(process.execPath, [cliEntry(), ...args], { cwd, stdio: [INHERITED, PIPED, PIPED] });
-		superviseChild(child);
-		marked(child.stdout, process.stdout, label);
-		marked(child.stderr, process.stderr, label);
-		return exitOf(child, args);
-	},
+export const suiteLanes: TSuite = {
 	concurrency: Math.max(1, Math.floor(os.availableParallelism() / PROCESSORS_PER_CONFIG)),
 	portOptions: async (steppers) => declaredPorts(await getSteppers([...steppers])),
 };
 
-/** The built cli, which a suite's run and a permitted run start. */
+/** The built cli, which a permitted run starts. */
 const cliEntry = (): string => createRequire(import.meta.url).resolve("@haibun/cli");
 
 /** Returns the repository that holds `dir`: the nearest directory above it that holds `.git`, or `dir` itself, outside a repository. */

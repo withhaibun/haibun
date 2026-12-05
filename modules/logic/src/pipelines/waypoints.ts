@@ -3,8 +3,9 @@
  * runs a session of `src/rules/waypoints.n3` over the proofs of the waypoints the head reaches: a nested head is a backward goal
  * of the same session, and a step is a call of the line's proof. Each effect of the session is
  * performed once for its request, since EYE may evaluate a rule's body again. The session passes down the keys of the
- * applications above each, across the proofs of steps whose statements nest a session of their own, so a cycle that crosses
- * sessions is unknown, and it refuses a session nested past `MAX_NESTED_SESSIONS`.
+ * applications above each, across the proofs of steps whose statements nest a session of their own, so the bound of nested
+ * applications holds across sessions, and it refuses a session nested past `MAX_NESTED_SESSIONS`. The rules' load refuses a
+ * waypoint that applies itself again, so a cycle doesn't reach a session.
  */
 import { DataFactory } from "n3";
 import type { Quad, Term } from "@rdfjs/types";

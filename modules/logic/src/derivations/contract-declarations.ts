@@ -26,7 +26,7 @@ import { statementPredicates } from "@haibun/core/lib/steps/derivations/statemen
 import { phraseParts, stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { declaredSteps, sentenceTerm, statementSentence, statementTerm } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
-import { termText } from "./registry.js";
+import { sameStatement } from "@haibun/core/lib/steps/derivations/statement-ast.js";
 
 type TContractFinding = { method: string; finding: string };
 
@@ -52,7 +52,7 @@ export function relationFindings(relations: readonly TRelation[]): TContractFind
 		const statements = [holds, doesntHold].map((form) => form(relation, ...places.map(parameter)));
 		const parsed = (statement: TStatement): boolean => {
 			const term = sentenceTerm(relations, statementSentence(statement));
-			return term !== undefined && termText(term) === termText(statementTerm(statement));
+			return term !== undefined && sameStatement(term, statementTerm(statement));
 		};
 		return statements.every(parsed) ? [] : [{ method: relation.name, finding: UNPARSED_SENTENCE }];
 	});

@@ -37,8 +37,8 @@ const RefusalSchema = z.object({
 export type TRefusal = z.infer<typeof RefusalSchema>;
 
 export const readingDomainDefinitions: TDomainDefinition[] = [
-	declareDomain({ selectors: [DOMAIN_ALTERNATIVES], schema: z.string().min(1), written: true, description: "The comma-separated statements of a disjunction" }),
-	declareDomain({ selectors: [DOMAIN_CONJUNCTS], schema: z.string().min(1), written: true, description: "The comma-separated statements of a conjunction" }),
+	declareDomain({ selectors: [DOMAIN_ALTERNATIVES], schema: z.string().min(1), written: true, statements: true, description: "The comma-separated statements of a disjunction" }),
+	declareDomain({ selectors: [DOMAIN_CONJUNCTS], schema: z.string().min(1), written: true, statements: true, description: "The comma-separated statements of a conjunction" }),
 	declareDomain({
 		selectors: [DOMAIN_STATUS],
 		schema: z.object({ verdict: z.enum(VERDICT), ...RefusalSchema.partial().shape }),
@@ -57,30 +57,6 @@ type TQuantifier = { what: string; domain: string };
 
 /** Reads a quantifier's variable and domain from its arguments. */
 export const quantifierOf = (args: TStepArgs): TQuantifier => ({ what: String(args.what), domain: String(args.domain) });
-
-/** The delimiters a statement list reads past a comma within: a quoted or backticked term, and a JSON value. */
-const PAIRED: Readonly<Record<string, string>> = { '"': '"', "`": "`", "{": "}", "[": "]" };
-
-/** Reads a list of statements: the statements its commas separate. A comma inside a quoted or backticked term or a JSON
- *  value doesn't separate statements. */
-export function statementList(text: string): string[] {
-	const statements: string[] = [];
-	const open: string[] = [];
-	let start = 0;
-	for (let at = 0; at < text.length; at++) {
-		const char = text.charAt(at);
-		const closing = open.at(-1);
-		if (closing === '"' || closing === "`") {
-			if (char === closing) open.pop();
-		} else if (char === closing) open.pop();
-		else if (PAIRED[char] !== undefined) open.push(PAIRED[char]);
-		else if (char === "," && open.length === 0) {
-			statements.push(text.slice(start, at).trim());
-			start = at + 1;
-		}
-	}
-	return [...statements, text.slice(start).trim()];
-}
 
 /** The parameters of a step whose domain is a statement, in the order its phrase names them. */
 export const statementParams = (step: TStepperStep): string[] => stepParts(step).flatMap(({ name, domain }) => (domain === DOMAIN_STATEMENT ? [name] : []));

@@ -121,6 +121,8 @@ export type TAuthority = {
 	may(action: string): boolean;
 	/** Returns each action the page holds. */
 	holds(): TAction[];
+	/** Whether the page's key proves a delegation of this instance. */
+	provesDelegation(): boolean;
 	/** Returns what the page holds once the read the page started ends, or undefined where the page didn't start one. */
 	ready(): Promise<TPageAuthority | undefined>;
 	/** Holds a delegation the embedding page gave the page's key, in place of `replacing`. */

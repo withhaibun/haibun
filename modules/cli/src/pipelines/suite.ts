@@ -1,6 +1,6 @@
 /**
- * A suite's run: `haibun-cli suite.json [filter]` runs each config the suite lists, each in its own process with the command's feature
- * filter and options. Configs whose ports differ by more than the derived span run at once, and the configs of one directory run in
+ * A suite's run: `haibun-cli suite.json [filter]` runs each config the suite lists, each a run its supervisor starts in a process of its
+ * own with the command's feature filter and options. Configs whose ports differ by more than the derived span run at once, and the configs of one directory run in
  * the order the suite lists them. After a config fails, the suite doesn't start a further config. `--list` prints the configs instead.
  */
 import path from "node:path";
@@ -8,7 +8,7 @@ import * as z from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CLI } from "../domains/help.js";
 import { lanesCollide, OPTION_LIST, SUITE_KEY, SuiteSchema, type TLane } from "../domains/suite.js";
-import type { TCliPorts, TConfigFiles, TSuite } from "../ports.js";
+import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
 import { configFileFrom, getConfigFromBase, locatedBases, namedConfig } from "./specl.js";
 import { offsetPorts } from "../domains/listening-ports.js";
 
@@ -93,17 +93,17 @@ const configsUnder = (directory: string, fs: TConfigFiles): string[] =>
 		});
 
 /** Runs a lane's configs one after another as `haibun-cli config` with `rest`, and returns the first that fails with its code. */
-async function runLane(suite: string, lane: TLane, rest: readonly string[], cwd: string, runs: TSuite): Promise<{ config: string; code: number } | undefined> {
+async function runLane(suite: string, lane: TLane, rest: readonly string[], cwd: string, run: TSuiteRun): Promise<{ config: string; code: number } | undefined> {
 	for (const config of lane.configs) {
 		console.info(`\n${suite}: ${config}`);
-		const code = await runs.run([config, ...rest], cwd, `[${config}]`);
+		const code = await run([config, ...rest], cwd, `[${config}]`);
 		if (code !== 0) return { config, code };
 	}
 	return undefined;
 }
 
 /** Runs each config of the suite `suite` names as `haibun-cli config` with the other words and options of `args`, from `cwd`, the
- *  starting directory of the command. The suite's lanes run at once, as many as the host's processors hold, where their ports differ
+ *  starting directory of the command, each through `run`. The suite's lanes run at once, as many as the host's processors hold, where their ports differ
  *  by more than the derived span, and each lane runs its configs in the order the suite lists them. After a config fails, the suite
  *  doesn't start a further lane, and returns the code of the first that failed once the running lanes end. Returns 0 where each passes. With `--list`, it prints the
  *  configs as a JSON array in place of running them. */
@@ -114,6 +114,7 @@ export async function runSuite(
 	cwd: string,
 	env: NodeJS.ProcessEnv,
 	ports: Pick<TCliPorts, "fs" | "suite">,
+	run: TSuiteRun,
 ): Promise<number> {
 	if (args.includes(OPTION_LIST)) {
 		console.info(JSON.stringify(configs));
@@ -130,7 +131,7 @@ export async function runSuite(
 			waiting.splice(waiting.indexOf(lane), 1);
 			running.set(
 				lane,
-				runLane(suite, lane, rest, cwd, ports.suite).then((ended) => {
+				runLane(suite, lane, rest, cwd, run).then((ended) => {
 					if (ended !== undefined) failed.push(ended);
 					running.delete(lane);
 				}),

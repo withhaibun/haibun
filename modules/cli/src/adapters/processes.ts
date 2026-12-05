@@ -1,10 +1,11 @@
 /**
  * This process's file system, with where a package's export is as Node finds it, and the processes a supervisor starts: a forked cli,
- * which ends with this process.
+ * which ends with this process, and the lines of its output this process prints.
  */
 import nodeFS from "node:fs";
 import { fork } from "node:child_process";
 import { createRequire } from "node:module";
+import readline from "node:readline";
 import { superviseChild, terminate } from "@haibun/core/lib/adapters/owned-children.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { packageLocation } from "@haibun/core/lib/adapters/workspace-lib.js";
@@ -25,6 +26,13 @@ export const processes: TProcesses = {
 		const child = fork(createRequire(import.meta.url).resolve("@haibun/cli"), args, { cwd, env, silent: true, execArgv: [] });
 		superviseChild(child);
 		return child;
+	},
+	print: (child, label, shown) => {
+		for (const [from, to] of [
+			[child.stdout, process.stdout],
+			[child.stderr, process.stderr],
+		] as const)
+			if (from !== null) readline.createInterface({ input: from }).on("line", (line) => shown(line) && to.write(`${label} ${line}\n`));
 	},
 	terminate,
 	occupant: (port) => describePortOccupant(port, PROBE_TIMEOUT_MS),

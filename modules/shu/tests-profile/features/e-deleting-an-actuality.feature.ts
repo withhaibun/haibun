@@ -40,8 +40,15 @@ export const features: TKirejiExport = {
 		`set heldBefore to ${IDS.CLIENT_CACHE.HELD}.text`,
 		'matches heldBefore with "*An actuality to come back to*"',
 
+		"A deletion removes data this device holds and isn't undone, so a press of delete shows a confirmation before it deletes. Keeping the actuality leaves it listed with its delete control.",
+		click({ target: OLDEST_DELETE }),
+		click({ target: IDS.CLIENT_CACHE.DELETE_CANCEL }),
+		`set heldKept to ${IDS.CLIENT_CACHE.HELD}.text`,
+		'matches heldKept with "*An actuality to come back to*"',
+
 		"Deleting an actuality removes its records from this device: its own record and the records of every feature, scenario and step it ran. The view reports what went once it has read the actualities again, so what a reader sees after the deletion is what the device holds. The deleted actuality is no longer listed, and the actuality read after it is still there.",
 		click({ target: OLDEST_DELETE }),
+		click({ target: IDS.CLIENT_CACHE.DELETE_CONFIRM }),
 		`wait for ${IDS.CLIENT_CACHE.DELETED}`,
 		`set heldAfter to ${IDS.CLIENT_CACHE.HELD}.text`,
 		'didn\'t matches heldAfter with "*An actuality to come back to*"',

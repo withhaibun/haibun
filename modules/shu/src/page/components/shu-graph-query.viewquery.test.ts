@@ -195,6 +195,22 @@ describe("shu-graph-query → viewQuery", () => {
 			}
 		});
 
+		it("opens the control each part of the summary states: a sub-search's, the written expression's and the order's", async () => {
+			const { el, done } = await anIndex(`#?label=Email&x=${encodeURIComponent('(subject value "Minutes") and (folder value "INBOX")')}`);
+			try {
+				el.applyTapAction("settings");
+				await el.updateComplete;
+				expect(byTestId(el, SHU_TEST_IDS.QUERY.SETTINGS), "the settings are closed").toBeUndefined();
+				for (const setting of [`${SHU_TEST_IDS.APP.SUB_SEARCH}-folder`, SHU_TEST_IDS.APP.EXPRESSION, SHU_TEST_IDS.QUERY.SORT]) {
+					byTestId<HTMLButtonElement>(el, `${SHU_TEST_IDS.QUERY.SUMMARY}-${setting}`)?.click();
+					await vi.waitFor(() => expect(el.shadowRoot?.activeElement?.getAttribute("data-testid")).toBe(setting));
+					expect(byTestId(el, SHU_TEST_IDS.QUERY.SETTINGS), "the part opens the settings").toBeDefined();
+				}
+			} finally {
+				await done();
+			}
+		});
+
 		it("reads its sub-searches' values again where a batch changes a record of its type, since a write can add a value", async () => {
 			const { done, services } = await anIndex("#?label=Email");
 			try {

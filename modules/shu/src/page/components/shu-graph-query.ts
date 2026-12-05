@@ -39,7 +39,7 @@ import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conv
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
 import { getHash, HASH_WRITE } from "../controllers/hash-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
-import type { TAccessQueryLevel, TRemedyLink, TViewQuery } from "../domains/view-query.js";
+import type { TAccessQueryLevel, TViewQuery } from "../domains/view-query.js";
 import { DEFAULT_INDEX_LAYOUT, INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
@@ -67,13 +67,13 @@ import { countRef } from "./shu-ref.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageQuery } from "../pipelines/read-records.js";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
-import type { TPageRefusal } from "../domains/refusal.js";
+import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import "./shu-field.js";
 import "./shu-combobox.js";
 import "./shu-index-summary.js";
-import { accessScopeText, joinedParts, subSearchFields, summaryParts } from "./shu-index-summary.js";
+import { joinedParts, subSearchFields, subSearchTestId, summaryParts } from "./shu-index-summary.js";
 import { INDEX_ORDER, indexOrder, ORDER_DIRECTION, orderText, queryOfType, searchExpression, subSearchesOf, type TIndexOrder } from "../derivations/index-query.js";
-import { accessOf, accessScope, type TAccessScope } from "../derivations/access.js";
+import { accessOf, accessScope, accessScopeText, type TAccessScope } from "../derivations/access.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 
@@ -113,7 +113,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		css`
 		:host { height: 100%; overflow: hidden; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
-		.remedies { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-2) var(--shu-space-4); }
 		.index-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-2); }
 		.index-summary { padding: var(--shu-space-1) var(--shu-space-2); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); overflow-wrap: anywhere; }
 		.index-summary .summary-control { font: inherit; color: var(--shu-fg); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline dotted; }
@@ -166,8 +165,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	#refusal: TPageRefusal | undefined = undefined;
 	readonly #table = createRef<ShuResultTable>();
 	readonly #stream = createRef<ShuRecordStream>();
-	/** The links a refusal offers: the query of each type actuality holds, where the address names a type it doesn't hold. */
-	#remedies: TRemedyLink[] = [];
 
 	// The query (type, search, sort, page, access, expression) IS the hash-backed viewQuery store: the single,
 	// schema-validated, reload-safe source of truth. These getters read it; writes call viewQuery.set().
@@ -268,7 +265,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	 *  The Index settings' type control calls it. */
 	chooseType(label: string): void {
 		const concern = getConcernCatalog().persisted[label];
-		if (concern === undefined) return this.#refuse(typeNotHeld(label, this.labels).error, typeNotHeld(label, this.labels).held);
+		if (concern === undefined) return this.#refuse(typeNotHeld(label, this.labels));
 		this.#apply(queryOfType(viewQuery.current, concern));
 		this.#loadSubSearchValues(true);
 	}
@@ -385,18 +382,18 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// The server rejects a query that doesn't name a type or text, or a type actuality doesn't hold; querying anyway fails
 		// identically on every retrigger (each SSE batch fires one), flooding the server and actuality log. Report why once
 		// instead. An address outlives the actuality it was made in, so it keeps the type it names.
-		if (!label && !textQuery?.trim()) return this.#refuse("a query needs a record type or search text");
-		if (label && !this.labels.includes(label)) {
-			const refusal = typeNotHeld(label, this.labels);
-			return this.#refuse(refusal.error, refusal.held);
-		}
+		if (!label && !textQuery?.trim()) return this.#refuse({ error: "a query needs a record type or search text" });
+		if (label && !this.labels.includes(label)) return this.#refuse(typeNotHeld(label, this.labels));
 		// An address that names a layout the type doesn't have is refused with a link to each layout it has.
 		const layout = resolveLayout(viewQuery.signals.layout.get(), this.indexedType);
 		if (!layout.ok)
-			return this.#refuse(
-				layout.reason,
-				layout.remedies.map((shown) => ({ label: shown, href: viewQuery.hashWith({ layout: shown }), testid: `${SHU_TEST_IDS.QUERY.LAYOUT}-${shown}` })),
-			);
+			return this.#refuse({
+				error: layout.reason,
+				remedy: {
+					do: OPEN_ADDRESS,
+					addresses: layout.remedies.map((shown) => ({ label: shown, href: viewQuery.hashWith({ layout: shown }), testid: `${SHU_TEST_IDS.QUERY.LAYOUT}-${shown}` })),
+				},
+			});
 		// A thread layout reads whole threads, newest activity first, so a thread stands together across pages; the reader's sort
 		// orders the other layouts.
 		const threaded = layout.layout === INDEX_LAYOUT.thread;
@@ -426,7 +423,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			this.requestUpdate();
 		}
 		this.#refusal = undefined;
-		this.#remedies = [];
 		const payload: TPageQuery = {
 			accessLevel: this.qAccess,
 			label,
@@ -564,10 +560,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			openRef(e.target as Element, { kind: REF_DENOTES.individual, target: { persistedAs: this.qLabel ?? firstDeclaredType(), id: vid } }, ctrlKey === true);
 	};
 
-	/** Show why the query wasn't sent, with the links that remedy it, and clear the rows. */
-	#refuse(why: string, remedies: TRemedyLink[] = []): void {
-		this.#refusal = { error: why };
-		this.#remedies = remedies;
+	/** Shows why the query wasn't sent, with its remedy, and clears the rows. */
+	#refuse(refusal: TPageRefusal): void {
+		this.#refusal = refusal;
 		this.results = [];
 		this.#counted = counted(0);
 		this.#source = arrayWindowedSource<VertexRow>([], []);
@@ -610,10 +605,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 	render(): TemplateResult {
 		const refusal = this.#refusal;
-		if (refusal !== undefined) {
-			const links = this.#remedies.map(({ label, href, testid }) => html`<a href=${href} data-testid=${testid}>${label}</a>`);
-			return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal>${links.length === 0 ? nothing : html`<nav class="remedies">${links}</nav>`}</div>`;
-		}
+		if (refusal !== undefined)
+			return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal></div>`;
 		// A stream shows one type's records, so a text query across every type shows the table.
 		const streamed = this.#layout !== INDEX_LAYOUT.table && this.indexedType !== undefined;
 		// The stream's element upgrades once its module loads, and its host then gives it its records.
@@ -637,15 +630,22 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return shown.ok ? indexOrder(viewQuery.current, this.indexedType, shown.layout) : undefined;
 	}
 
-	/** Shows the Index settings, which a part of the summary that a setting changes opens. */
-	#openSettings = (): void => {
+	// U-DECISION: a part of the summary names its setting by the test id of the setting's control, as the view drawer finds the control
+	// it returns the focus to, so the summary and the settings don't hold a second name for one control.
+	/** Shows the Index settings and moves the focus to the control `setting` names, which the part of the summary that states it opens. */
+	#openSetting = async (setting: string): Promise<void> => {
 		if (!this.showControls) this.setState({ showControls: true });
+		await this.updateComplete;
+		const control = this.renderRoot.querySelector<HTMLElement>(`[data-testid="${setting}"]`);
+		if (control === null) throw new Error(`the Index settings don't show the control ${setting} that the summary opens`);
+		control.focus();
 	};
 
 	/** The line above the records, outside the settings: the type as a link to it, each sub-search, the text, the order, the access of
-	 *  the records and the count. A part a setting changes opens the settings. */
+	 *  the records and the count. A part a setting changes opens that setting's control. */
 	#summary(): TemplateResult {
-		const control = (text: string) => html`<button type="button" class="summary-control" @click=${this.#openSettings}>${text}</button>`;
+		const control = (text: string, setting: string) =>
+			html`<button type="button" class="summary-control" data-testid=${`${SHU_TEST_IDS.QUERY.SUMMARY}-${setting}`} @click=${() => void this.#openSetting(setting)}>${text}</button>`;
 		// U-DECISION: the access the summary states is of the records the index read, its first page, which the count bounds.
 		const access = this.#counted.total === 0 ? [] : [accessScopeText(this.#accessScope)];
 		// U-DECISION: a page in thread order holds whole threads and isn't windowed, so the summary states how many of the counted
@@ -672,9 +672,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			${fields.map(([field, values]) => {
 				const current = selected[field];
 				return html`<shu-field label=${field}
-					><select data-testid=${`${SHU_TEST_IDS.APP.SUB_SEARCH}-${field}`} @change=${(e: Event) => this.#applySubSearch(field, (e.target as HTMLSelectElement).value)}>
+					><select data-testid=${subSearchTestId(field)} @change=${(e: Event) => this.#applySubSearch(field, (e.target as HTMLSelectElement).value)}>
 						<option value="" ?selected=${current === undefined}>all ${field}s</option>
-						${values.map((v) => html`<option value=${v} ?selected=${v === current} data-testid=${`${SHU_TEST_IDS.APP.SUB_SEARCH}-${field}-option-${v}`}>${v}</option>`)}
+						${values.map((v) => html`<option value=${v} ?selected=${v === current} data-testid=${`${subSearchTestId(field)}-option-${v}`}>${v}</option>`)}
 					</select></shu-field
 				>`;
 			})}
@@ -698,7 +698,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// U-DECISION: the thread layout reads in THREAD_ORDER, newest first, and a search ranks by match. The settings state that fixed
 		// order in place of the field and the direction, which apply to the table and the cards.
 		if (order.kind !== INDEX_ORDER.field)
-			return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}><span data-testid=${SHU_TEST_IDS.QUERY.SORT}>${orderText(order)}</span></shu-field>`;
+			return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}><span tabindex="-1" data-testid=${SHU_TEST_IDS.QUERY.SORT}>${orderText(order)}</span></shu-field>`;
 		const directions = SortOrderSchema.options.map((value) => ({ value, label: ORDER_DIRECTION[value], testId: `${SHU_TEST_IDS.QUERY.ORDER}-${value}` }));
 		return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}
 				><select data-testid=${SHU_TEST_IDS.QUERY.SORT} @change=${(e: Event) => this.#apply({ sort: (e.target as HTMLSelectElement).value })}>

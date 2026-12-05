@@ -3,8 +3,11 @@
  * the access level the address states.
  */
 import { AccessQuery, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
-import { ViewQuerySchema, QUERY_PARAMS, type TAccessQueryLevel, type TTypeNotHeld, type TViewQuery } from "../domains/view-query.js";
-import { parseViewQuery, queryParams, serializeViewQuery } from "../derivations/view-query.js";
+import { ViewQuerySchema, QUERY_PARAMS, type TAccessQueryLevel, type TViewQuery } from "../domains/view-query.js";
+import type { TPageRefusal } from "../domains/refusal.js";
+import { parseViewQuery, queryParams, serializeViewQuery, typeNotHeldRefusal } from "../derivations/view-query.js";
+import { readCeilingOf } from "@haibun/core/lib/domains/actions.js";
+import { pageHolds, pageProvesDelegation } from "./authority-controller.js";
 import * as Address from "../derivations/address.js";
 import { Signal } from "@lit-labs/signals";
 import { SHU_TEST_IDS } from "../../domains/test-ids.js";
@@ -48,12 +51,15 @@ const store = (): TViewQueryStore =>
 		};
 	});
 
-/** Returns what a page shows for an address that names `label`, where actuality holds the types `held`. */
-export function typeNotHeld(label: string, held: readonly string[]): TTypeNotHeld {
-	return {
-		error: `The address names the type ${label}, and actuality doesn't hold that type.`,
-		held: held.map((type) => ({ label: type, href: viewQuery.hashWith({ label: type, sort: null, offset: 0, layout: null }), testid: `${SHU_TEST_IDS.QUERY.HELD_TYPE}-${type}` })),
-	};
+/** Returns the page's refusal of an address that names `label`, where actuality holds the types `held`: the index of each to a page
+ *  whose key proves a delegation or that holds a read, and the refusal of a caller without proof to any other page. */
+export function typeNotHeld(label: string, held: readonly string[]): TPageRefusal {
+	const addresses = held.map((type) => ({
+		label: type,
+		href: viewQuery.hashWith({ label: type, sort: null, offset: 0, layout: null }),
+		testid: `${SHU_TEST_IDS.QUERY.HELD_TYPE}-${type}`,
+	}));
+	return typeNotHeldRefusal(label, addresses, pageProvesDelegation() || readCeilingOf(pageHolds()) !== undefined);
 }
 
 function snapshot(): TViewQuery {

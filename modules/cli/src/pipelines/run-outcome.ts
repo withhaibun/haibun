@@ -36,6 +36,9 @@ function eventOf(line: string): TRunEvent | undefined {
 	}
 }
 
+/** Returns whether a line of a run's output is an event, and not console prose. */
+export const isEvent = (line: string): boolean => eventOf(line) !== undefined;
+
 /** Returns the events in a run's output. Lines of console prose are skipped. */
 export function runEvents(output: string): TRunEvent[] {
 	return output.split("\n").flatMap((line): TRunEvent[] => {

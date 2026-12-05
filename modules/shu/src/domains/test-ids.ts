@@ -111,7 +111,8 @@ export const SHU_TEST_IDS = {
 		LAYOUT: "query-layout",
 		/** The cards or the threads of the index, which a card or thread layout shows in place of the table. */
 		STREAM: "query-stream",
-		/** The line above the index's records that states its type, sub-searches, order, access and count. */
+		/** The line above the index's records that states its type, sub-searches, order, access and count. A part that a setting
+		 *  changes is this id, a hyphen and the test id of the setting's control, which the part opens. */
 		SUMMARY: "query-summary",
 		/** The field the index orders its records by, in its settings. */
 		SORT: "query-sort",
@@ -319,7 +320,8 @@ export const SHU_TEST_IDS = {
 		 *  length of time. */
 		SOURCE: "client-cache-source-",
 		/** One held actuality's row: this prefix and its key, then `-features`, `-reading`, `-began`, `-newest`, `-read`, or
-		 *  `-delete` on every actuality but the one being read. */
+		 *  `-delete` on every actuality but the one being read, which a press replaces with `-confirming` until a reader confirms or
+		 *  cancels the deletion. */
 		ACTUALITY: "client-cache-actuality-",
 		/** The list of actualities this device holds. It is there once the device holds one, so it states that an actuality
 		 *  a page read has been written to the device and that the page can return to it. */
@@ -332,6 +334,12 @@ export const SHU_TEST_IDS = {
 		 *  deleted an actuality and the actualities have been read again, so it is the state that shows the list no longer
 		 *  holds that actuality. */
 		DELETED: "client-cache-deleted",
+		/** The control that deletes the actuality whose delete a reader pressed. One deletion waits for its confirmation at a time. */
+		DELETE_CONFIRM: "client-cache-delete-confirm",
+		/** The control that keeps the actuality whose delete a reader pressed. */
+		DELETE_CANCEL: "client-cache-delete-cancel",
+		/** Why this device didn't delete the actuality a reader confirmed, with the read of the device again as its remedy. */
+		DELETE_REFUSED: "client-cache-delete-refused",
 		IDB: "client-cache-idb-",
 		/** One database's graph: this prefix and the database's name, then `-held`, `-bound` or `-dropped`, the count of the
 		 *  oldest quads it dropped to keep within its bound. */
@@ -376,6 +384,8 @@ export const SHU_TEST_IDS = {
 		EDGE: "polymorphic-edge-",
 		/** What the axes mean where a view gives them a meaning: the gantt's calendar span and how many tasks it places. */
 		AXIS_LEGEND: "polymorphic-axis-legend",
+		/** The status line: what the graph shows, what it omits and the access of its records, once for the graph. */
+		COUNTS: "polymorphic-counts",
 		CAMERA: "polymorphic-main-cam",
 		VIEW_TYPE: "polymorphic-view-type",
 		FLATTEN: "polymorphic-flatten",

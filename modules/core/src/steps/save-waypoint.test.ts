@@ -24,6 +24,8 @@ import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { QuadStore, newStoreChain } from "../lib/steps/pipelines/quad-store.js";
 import { readDeclarationsOf } from "../lib/records/derivations/read-records.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
+import { wayfareHeading } from "../lib/domains/feature-headings.js";
+import { REF_SOURCE } from "../lib/domains/typed-links.js";
 
 const OUTCOME = "Knock twice";
 const KNOCK_LINE = 'set knocks to "2"';
@@ -119,5 +121,16 @@ describe("a waypoint a step saves", () => {
 		expect(JSON.stringify(twice.featureResults?.[0]?.stepResults)).toContain(`the outcome \\"${OUTCOME}\\" is already registered`);
 		const kept = await readUpTo(twice.world.shared.getStore(), { label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS);
 		expect(kept, "the refused save doesn't write its lines").toMatchObject([{ id: OUTCOME, lines: [KNOCK_LINE] }]);
+	});
+
+	it("is refused where its lines apply a waypoint whose proof applies it again, with a remedy that opens the cycle's declaration", async () => {
+		const door = "The door is open";
+		const feature = [wayfareHeading("Open the door"), `waypoint ${door} with ${OUTCOME}`, `save waypoint "${OUTCOME}" doing [${JSON.stringify(door)}]`].join("\n");
+		const refused = await failWithDefaults(feature, STEPPERS);
+		const saving = refused.featureResults?.[0]?.stepResults.find(({ in: line }) => line.startsWith("save waypoint"));
+		expect(saving?.ok).toBe(false);
+		expect(JSON.stringify(saving)).toContain(`applies \\"${door}\\"`);
+		expect(saving?.ok === false && saving.remedy).toMatchObject({ do: "open", ref: { kind: REF_SOURCE } });
+		expect(await readUpTo(refused.world.shared.getStore(), { label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS), "the refused save doesn't write its record").toEqual([]);
 	});
 });

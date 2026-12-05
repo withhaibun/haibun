@@ -5,12 +5,10 @@
  * predicate of each rule's head, named by the head as written, with the library that states the rule. precedes(D, A, B) holds where the order of the domain D puts A
  * before B, as `ordered set of` declares it, and a line doesn't state it.
  *
- * A term's line renders through its pattern, and a line parses back to the same term. A contract statement's term is its
- * relation's name, with `¬` before a negation, and its sentence is the relation's phrase for a statement that holds or one that
- * doesn't, with each argument stated by its term.
+ * A contract statement's statement (`StatementAst`) is its relation's name, with `¬` before a negation, and each argument by its
+ * term, and its sentence is the relation's phrase for a statement that holds or one that doesn't.
  */
 import { DOMAIN_DOMAIN_KEY, DOMAIN_VARIABLE_VALUE } from "../../domains/domains.js";
-import { Origin, type TStepValue } from "../../domains/protocol.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { constructorName } from "../../domains/util.js";
@@ -19,7 +17,9 @@ import { stepMethodName } from "../domains/step-method.js";
 import { phraseParts, stepParts, type TPart } from "../domains/phrase.js";
 import type { TPredicate } from "../domains/step-discovery.js";
 import { argumentTerm, NEGATED_PLACE, NEGATION_GWTA, type TRelation, type TStatement } from "../domains/contract.js";
-import { literalTerm, phraseValues, renderStepLine } from "./named-vars.js";
+import { phraseValues, renderStepLine } from "./named-vars.js";
+import { EXPR, type TStatementAst } from "../domains/statement-ast.js";
+import { astOfValues, astToLine } from "./statement-ast.js";
 
 /** A part that takes a member of a domain. */
 const member = (name: string): TPart => ({ name, domain: DOMAIN_VARIABLE_VALUE, optional: false });
@@ -54,67 +54,59 @@ export function predicatesOf(steps: readonly TStepAction[]): TPredicate[] {
 	return [...steps.flatMap(stepPredicates), PRECEDES];
 }
 
-/** An argument of a line's term: a literal the line states, or a term the line resolves, such as a variable's name. */
-type TTermArg = { literal: boolean; term: string };
-/** A line's term: the method of its step and each argument by the name its pattern gives it, in the pattern's order. */
-export type TLineTerm = { functor: string; args: [string, TTermArg][] };
+/** The pattern a step parses its lines by and renders its statements through: a rule's pattern, or the step's own pattern or exact
+ *  line. Throws for a step that doesn't state a line, such as a prose step. */
+export function patternOfStep({ step, stepperName, actionName }: TStepAction, rule?: { pattern: string }): string {
+	const pattern = rule !== undefined ? rule.pattern : step.gwta !== undefined ? step.gwta : step.exact;
+	if (pattern === undefined) throw new Error(`${stepMethodName(stepperName, actionName)} doesn't state a line to parse or render. Give the step a pattern.`);
+	return pattern;
+}
+
+/** The pattern of each predicate a line states, by its name: each rule's head with the rule's pattern, and each other step's own. */
+export function predicatePatterns(steps: readonly TStepAction[]): Map<string, string> {
+	return new Map(
+		steps.flatMap((declared): [string, string][] => {
+			const { step } = declared;
+			if (step.rules !== undefined) return step.rules().map((rule) => [rule.head, patternOfStep(declared, rule)]);
+			return step.gwta === undefined && step.exact === undefined ? [] : [[predicateOf(declared), patternOfStep(declared)]];
+		}),
+	);
+}
 
 type TDomains = Readonly<Record<string, TRegisteredDomain>>;
-
-/** Whether a value is a literal: quoted, or of a domain whose term is written as it stands, such as a variable's name. */
-const isLiteral = (value: TStepValue, domains: TDomains): boolean => value.origin === Origin.quoted || domains[value.domain]?.written === true;
-
-/** The term of a resolved line or of a call a transport built, named by the predicate its step proves, with each argument in its
- *  pattern's order. */
-export function termOfAction(functor: string, values: Record<string, TStepValue> | undefined, gwta: string, domains: TDomains): TLineTerm {
-	return {
-		functor,
-		args: phraseParts(gwta).map(({ name }) => {
-			const value = values?.[name];
-			if (value === undefined) throw new Error(`A line of the pattern \`${gwta}\` doesn't state {${name}}. State a value for {${name}} in the line.`);
-			return [name, { literal: isLiteral(value, domains), term: value.term }];
-		}),
-	};
-}
-
-/** The line a term renders as: a literal of a domain that isn't written as it stands is quoted, and every other term is stated as it is. */
-export function lineOfTerm(gwta: string, term: TLineTerm, domains: TDomains): string {
-	const parts = new Map(phraseParts(gwta).map(({ name, domain }) => [name, domain]));
-	const stated = term.args.map(([name, arg]): [string, string] => {
-		const domain = parts.get(name);
-		const written = domain !== undefined && domains[domain]?.written === true;
-		return [name, arg.literal && !written ? literalTerm(arg.term, domain) : arg.term];
-	});
-	return renderStepLine(gwta, Object.fromEntries(stated));
-}
 
 /** The mark before the functor of a negated statement's term. */
 const NEGATION = "¬";
 /** A statement's sentence states its arguments as the terms a declaration names them by, so it doesn't read a domain's form. */
 const SENTENCE_DOMAINS: TDomains = {};
 
-/** A statement's term: its relation's name, with `¬` before a negation, and each argument's term by the place of the relation's
- *  phrase it fills. */
-export function statementTerm({ relation, args, negated }: TStatement): TLineTerm {
+/** A relation's phrase doesn't take a statement, so a sentence's statement doesn't nest one. */
+const unnested = (line: string): never => {
+	throw new Error(`A relation's phrase states \`${line}\` as a statement. Give the relation's places values that aren't statements.`);
+};
+
+/** A contract statement as a statement: its relation's name, with `¬` before a negation, and each argument's term by the place of
+ *  the relation's phrase it fills. */
+export function statementTerm({ relation, args, negated }: TStatement): TStatementAst {
 	const places = phraseParts(relation.phrase);
 	if (places.length !== args.length) throw new Error(`${relation.name} takes ${places.length} arguments, and the statement gives ${args.length}`);
-	return { functor: `${negated ? NEGATION : ""}${relation.name}`, args: places.map(({ name }, at) => [name, { literal: false, term: argumentTerm(itemAt(args, at)) }]) };
+	return { functor: `${negated ? NEGATION : ""}${relation.name}`, args: places.map(({ name }, at) => ({ name, expr: { kind: EXPR.term, text: argumentTerm(itemAt(args, at)) } })) };
 }
 
 /** The sentence a statement renders as: its relation's phrase, inside the `didn't` combinator where the statement is negated. */
 export function statementSentence(statement: TStatement): string {
-	const held = lineOfTerm(statement.relation.phrase, statementTerm(statement), SENTENCE_DOMAINS);
+	const held = astToLine(statementTerm(statement), () => statement.relation.phrase, SENTENCE_DOMAINS);
 	return statement.negated ? renderStepLine(NEGATION_GWTA, { [NEGATED_PLACE]: held }) : held;
 }
 
-/** The term of the statement a sentence states through the first of `relations`' phrases that parses it, read inside the
- *  `didn't` combinator where the sentence states a negation, or undefined where each phrase refuses it. */
-export function sentenceTerm(relations: Iterable<TRelation>, sentence: string): TLineTerm | undefined {
+/** The statement a sentence states through the first of `relations`' phrases that parses it, read inside the `didn't` combinator
+ *  where the sentence states a negation, or undefined where each phrase refuses it. */
+export function sentenceTerm(relations: Iterable<TRelation>, sentence: string): TStatementAst | undefined {
 	const negation = phraseValues(NEGATION_GWTA, sentence)?.[NEGATED_PLACE];
 	const stated = negation === undefined ? sentence : negation.term;
 	for (const { name, phrase } of relations) {
 		const values = phraseValues(phrase, stated);
-		if (values !== undefined) return termOfAction(`${negation === undefined ? "" : NEGATION}${name}`, values, phrase, SENTENCE_DOMAINS);
+		if (values !== undefined) return astOfValues(`${negation === undefined ? "" : NEGATION}${name}`, values, phrase, SENTENCE_DOMAINS, unnested);
 	}
 	return undefined;
 }

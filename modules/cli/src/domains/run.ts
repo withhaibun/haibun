@@ -42,6 +42,9 @@ export function resolvedSiteKey(siteKey: string, moduleOptions: Record<string, s
 	return withSelfPorts(siteKey, Number(port));
 }
 
+/** The stepper that supervises runs and instances, by the entry a config lists it under. A suite's process loads it to start each config's run. */
+export const SUPERVISOR_STEPPER = "@haibun/cli/instance-stepper";
+
 /** The number of characters of a run's output that RunTail keeps. RunTail drops older output. A read from a cursor
  *  before the kept output returns the dropped count, so a gap doesn't read as complete output. */
 export const RUN_TAIL_CHARS = 200_000;
@@ -180,11 +183,12 @@ export function runEnvironment(shell: NodeJS.ProcessEnv, port: number, standing:
 	// A child with a host id is a separate host. Its seqPaths identify the host that produced them, and this process can register its
 	// steps under that id.
 	if (hostId !== undefined) env[HAIBUN_HOST_ID_ENV] = String(hostId);
-	// This process reads the child's output, so the child writes its events as well as its formatted log. Only the events carry the
-	// failures, their seqPaths and the final outcome.
-	env[NDJSON_ENV] = "true";
-	return env;
+	return withEvents(env);
 }
+
+/** Returns the environment `env` of a child whose output this process reads, which states that the child writes its events as well as
+ *  its formatted log. Only the events carry the failures, their seqPaths and the final outcome. */
+export const withEvents = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...env, [NDJSON_ENV]: "true" });
 
 /** The domains of a run's name, its feature filter, and the products that starting, reading and stopping a run return.
  *  The test double of this supervisor in test-runner-stepper.test.ts declares them too. */

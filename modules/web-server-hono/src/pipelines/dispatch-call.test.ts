@@ -14,8 +14,7 @@ import { callWriteLevel } from "@haibun/core/lib/domains/capability-context.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { boundaryCaller, calledStep, dispatchCall, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { UNPROVEN_REFUSAL } from "@haibun/core/lib/steps/pipelines/gate.js";
-import { PROVE_KEY } from "@haibun/core/lib/rpc-wire.js";
+import { PROVE_KEY, UNPROVEN_REFUSAL } from "@haibun/core/lib/rpc-wire.js";
 
 const RELAY = "Relay:run";
 const GUARDED = "Relay:guarded";

@@ -160,8 +160,17 @@ export const CONCEPT_COMPARISON = "falls under";
  *  or a concept that falls under it, and is more than and is less than order by it, numbers by size and any other value by its text.
  *  The longer comparisons come before is, which begins them. */
 const FIELD_COMPARISONS = { matches: "contains", "is more than": "gt", "is less than": "lt", "is one of": "in", [CONCEPT_COMPARISON]: "in", is: "eq" } as const;
+/** A comparison's phrase as `whose` states it, such as `is more than`. */
+export type TFieldComparisonPhrase = keyof typeof FIELD_COMPARISONS;
 const COMPARED_BY = new RegExp(`^(${Object.keys(FIELD_COMPARISONS).join("|")}) (.+)$`);
-const QUOTED = /^"(.*)"$/;
+/** A value a line quotes. */
+export const QUOTED = /^"(.*)"$/;
+/** A comparison as a line states it, split into its phrase and the value as written, or undefined where it doesn't start with a phrase. */
+export function comparisonParts(written: string): { phrase: TFieldComparisonPhrase; value: string } | undefined {
+	const compared = COMPARED_BY.exec(written.trim());
+	const [phrase, value] = compared === null ? [] : [compared[1], compared[2]];
+	return phrase === undefined || value === undefined ? undefined : { phrase: phrase as TFieldComparisonPhrase, value };
+}
 /** A field's comparison with a value: the store's operator and the value. */
 /** The value a comparison names as whoever calls the step, written bare: `is the caller`. */
 export const CALLER_TERM = "the caller";
@@ -178,13 +187,13 @@ export type TFieldComparison = z.infer<typeof FieldComparisonSchema>;
 /** Reads a comparison as a line states it, such as `is more than 3` or `matches "Ada"`, into its operator and value. */
 export const fieldComparisonSchema = z.preprocess((written, ctx) => {
 	if (typeof written !== "string") return written;
-	const compared = COMPARED_BY.exec(written.trim());
-	const [, comparison, value] = compared === null ? [] : compared;
-	if (comparison === undefined || value === undefined) {
+	const parts = comparisonParts(written);
+	if (parts === undefined) {
 		ctx.addIssue({ code: "custom", message: `${JSON.stringify(written)} isn't a comparison: state ${Object.keys(FIELD_COMPARISONS).join(", ")}, then the value` });
 		return written;
 	}
-	const operator = FIELD_COMPARISONS[comparison as keyof typeof FIELD_COMPARISONS];
+	const { phrase: comparison, value } = parts;
+	const operator = FIELD_COMPARISONS[comparison];
 	if (operator === FIELD_COMPARISONS.is && value === CALLER_TERM) return { operator, value: "", caller: true };
 	const unquoted = QUOTED.exec(value)?.[1] ?? value;
 	// U-DECISION (reactions-and-tags step 6): `falls under` names one concept, which compares as itself until the step expands it.

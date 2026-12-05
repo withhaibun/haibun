@@ -29,32 +29,29 @@ import type { TViewQuery } from "../domains/view-query.js";
  *  would otherwise be the only column that does not show what it is. */
 const INDEX_NAME = "Index";
 
-/** Returns the access of the index's records as the summary writes it: their one level, else the count of each level, and the count
- *  of anomalies where there are any. */
-export function accessScopeText(scope: TAccessScope): string {
-	const levels = scope.ordinary === undefined ? Object.entries(scope.counts).map(([level, count]) => `${level} ${count}`) : [scope.ordinary];
-	return [...levels, ...(scope.anomalies === 0 ? [] : [`⚠ ${scope.anomalies} unexpected`])].join(", ");
-}
-
 /** The fields whose sub-searches the page holds values of, for the type `label`. */
 export const subSearchFields = (label: string): string[] => (hasSelectValues(label) ? Object.keys(getSelectValues(label)) : []);
+
+/** The test id of the Index settings' control of the sub-search over `field`. */
+export const subSearchTestId = (field: string): string => `${SHU_TEST_IDS.APP.SUB_SEARCH}-${field}`;
 
 /** What the index found, which the summary states after the search: the count, and the access of the records the index holds. */
 export type TIndexFound = { total: TCounted; access?: TAccessScope };
 
 /** Returns the parts of the summary of `query`: the type as a link to it, each sub-search, the text, the written expression, the order
- *  and a read scope other than every level. `control` renders a part that a setting changes, so it opens that setting. */
-export function summaryParts(query: TViewQuery, control: (text: string) => TemplateResult | string): Array<TemplateResult | string> {
+ *  and a read scope other than every level. `control` renders a part that a setting changes, with the test id of the setting's own
+ *  control, so it opens that control. */
+export function summaryParts(query: TViewQuery, control: (text: string, setting: string) => TemplateResult | string): Array<TemplateResult | string> {
 	const label = query.label;
 	const concern = label !== null && hasCatalog() ? getConcernCatalog().persisted[label] : undefined;
 	const { selected, written } = subSearchesOf(query.x, label === null ? [] : subSearchFields(label));
 	const layout = resolveLayout(query.layout, concern);
 	return [
 		...(label === null ? [] : [typeRef(label)]),
-		...Object.entries(selected).map(([field, value]) => control(`${field}: ${value}`)),
+		...Object.entries(selected).map(([field, value]) => control(`${field}: ${value}`, subSearchTestId(field))),
 		...(query.q === null ? [] : [`"${query.q}"`]),
-		...(written === undefined ? [] : [control(written)]),
-		...(concern === undefined || !layout.ok ? [] : [control(orderText(indexOrder(query, concern, layout.layout)))]),
+		...(written === undefined ? [] : [control(written, SHU_TEST_IDS.APP.EXPRESSION)]),
+		...(concern === undefined || !layout.ok ? [] : [control(orderText(indexOrder(query, concern, layout.layout)), SHU_TEST_IDS.QUERY.SORT)]),
 		...(query.access === AccessQuery.all ? [] : [query.access]),
 	];
 }

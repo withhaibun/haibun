@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Access } from "@haibun/core/lib/domains/resources.js";
-import { ACCESS_STATE, EXPECTED_FROM, accessOf, accessScope, expectedAccess, marksRecord, recordAccess } from "./access.js";
+import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { ACCESS_STATE, EXPECTED_FROM, accessOf, accessScope, accessScopeText, expectedAccess, marksRecord, quadsAccess, recordAccess } from "./access.js";
 
 describe("the access a scope expects of its records", () => {
 	it("expects a type's one declared level", () => {
@@ -71,5 +72,42 @@ describe("the access of a scope", () => {
 		expect(scope).toEqual({ counts: { private: 1 }, unknown: 1, anomalies: 1, mixed: false });
 		expect(marksRecord(recordAccess(undefined, permitted), scope)).toBe(true);
 		expect(marksRecord(recordAccess(Access.private, expectedAccess([Access.private])), scope), "an ordinary record").toBe(false);
+	});
+});
+
+describe("the access of the records a graph's quads state", () => {
+	const quad = (namedGraph: string, subject: string, predicate: string, object: unknown, accessLevel?: typeof Access.private): TQuad => ({
+		namedGraph,
+		subject,
+		predicate,
+		object,
+		timestamp: 0,
+		...(accessLevel === undefined ? {} : { accessLevel }),
+	});
+	const declared = { Note: { accessLevels: [Access.private] }, Email: { accessLevels: [Access.private, Access.public] } };
+	const concernOf = (label: string) => declared[label as keyof typeof declared];
+
+	it("reads each record once, its level from its field or its quads, against its type's declared levels", () => {
+		const accesses = quadsAccess(
+			[
+				quad("Note", "n1", "content", "a", Access.private),
+				quad("Note", "n1", LinkRelations.ACCESS_LEVEL.rel, Access.private),
+				quad("Note", "n2", LinkRelations.ACCESS_LEVEL.rel, Access.public),
+				quad("Email", "e1", "subject", "s", Access.private),
+			],
+			concernOf,
+		);
+		expect(accesses.map((access) => access.state)).toEqual([ACCESS_STATE.ordinary, ACCESS_STATE.unexpected, ACCESS_STATE.permitted]);
+		expect(accessScopeText(accessScope(accesses))).toBe("private 2, public 1, ⚠ 1 unexpected");
+	});
+
+	it("leaves out a record of a type the catalog doesn't declare, and states a record without a level as an anomaly", () => {
+		const accesses = quadsAccess([quad("Scratch", "s1", "content", "a"), quad("Note", "n1", "content", "a")], concernOf);
+		expect(accesses).toEqual([{ state: ACCESS_STATE.unknown, expected: [Access.private] }]);
+		expect(accessScopeText(accessScope(accesses))).toBe("⚠ 1 unexpected");
+	});
+
+	it("states one level once where every record states it", () => {
+		expect(accessScopeText(accessScope(quadsAccess([quad("Note", "n1", "content", "a", Access.private)], concernOf)))).toBe(Access.private);
 	});
 });

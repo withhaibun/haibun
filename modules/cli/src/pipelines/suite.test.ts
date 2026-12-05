@@ -4,7 +4,7 @@ import { describe, expect, it, vitest } from "vitest";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { fileSystem } from "../adapters/processes.js";
 import { SuiteSchema } from "../domains/suite.js";
-import type { TSuite } from "../ports.js";
+import type { TSuite, TSuiteRun } from "../ports.js";
 import { runSuite, suiteConfigFiles, suiteConfigs } from "./suite.js";
 
 /** A directory that holds a suite of two configs, `tests` by its directory and `profile/config-reopened.json` by its file, and a config. */
@@ -27,15 +27,12 @@ const DEFAULT_PORT = 8000;
  *  directory, holds until the test releases it, and fails with 3 for each config `failing` names. */
 function runs(ran: string[], { failing = [], concurrency = 1 }: { failing?: readonly string[]; concurrency?: number } = {}) {
 	const started: { config: string; release: () => void }[] = [];
-	const suite: TSuite = {
-		run: (args, cwd) => {
-			ran.push(`${cwd}: ${args.join(" ")}`);
-			const config = String(args[0]);
-			return new Promise((resolve) => started.push({ config, release: () => resolve(failing.some((named) => config.endsWith(named)) ? 3 : 0) }));
-		},
-		concurrency,
-		portOptions: () => Promise.resolve([{ option: PORT_OPTION, unset: DEFAULT_PORT }]),
+	const run: TSuiteRun = (args, cwd) => {
+		ran.push(`${cwd}: ${args.join(" ")}`);
+		const config = String(args[0]);
+		return new Promise((resolve) => started.push({ config, release: () => resolve(failing.some((named) => config.endsWith(named)) ? 3 : 0) }));
 	};
+	const suite: TSuite = { concurrency, portOptions: () => Promise.resolve([{ option: PORT_OPTION, unset: DEFAULT_PORT }]) };
 	/** Releases each run that has started and not ended, until the suite ends. */
 	const releasing = async <T>(running: Promise<T>): Promise<T> => {
 		let ended = false;
@@ -48,7 +45,7 @@ function runs(ran: string[], { failing = [], concurrency = 1 }: { failing?: read
 		}
 		return result;
 	};
-	return { suite, started, releasing };
+	return { suite, run, started, releasing };
 }
 
 /** A directory of configs, each by its path with the port it states, or without a port where the value is undefined. */
@@ -81,9 +78,9 @@ describe("a suite", () => {
 	it("runs each config with the filter and options the command gives, from the command's directory", async () => {
 		const ran: string[] = [];
 		const root = configsWithPorts({ tests: 8100 });
-		const { suite, releasing } = runs(ran);
+		const { suite, run, releasing } = runs(ran);
 		const args = ["--once", "e2e.json", "agent-", "--with-steppers=debugger-stepper"];
-		expect(await releasing(runSuite("e2e.json", [join(root, "tests")], args, root, {}, { fs: fileSystem, suite }))).toBe(0);
+		expect(await releasing(runSuite("e2e.json", [join(root, "tests")], args, root, {}, { fs: fileSystem, suite }, run))).toBe(0);
 		expect(ran).toEqual([`${root}: ${join(root, "tests")} --once agent- --with-steppers=debugger-stepper`]);
 	});
 
@@ -91,8 +88,8 @@ describe("a suite", () => {
 		const root = configsWithPorts({ a: 8100, b: 8200, "c/config.json": 8300, "c/config-reopened.json": 8300, d: 8400 });
 		const configs = ["a", "b", "c/config.json", "c/config-reopened.json", "d"].map((config) => join(root, config));
 		const ran: string[] = [];
-		const { suite, started } = runs(ran, { concurrency: 3 });
-		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite });
+		const { suite, run, started } = runs(ran, { concurrency: 3 });
+		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite }, run);
 		await vitest.waitFor(() => expect(started.map(({ config }) => config)).toEqual([configs[0], configs[1], configs[2]]));
 		started.splice(0).forEach(({ release }) => release());
 		await vitest.waitFor(() => expect(started.map(({ config }) => config)).toEqual([configs[3], configs[4]]));
@@ -104,8 +101,8 @@ describe("a suite", () => {
 		const root = configsWithPorts({ a: 8100, b: 8120, c: undefined, d: 8010 });
 		const configs = ["a", "b", "c", "d"].map((config) => join(root, config));
 		const ran: string[] = [];
-		const { suite, started } = runs(ran, { concurrency: 1 + configs.length });
-		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite });
+		const { suite, run, started } = runs(ran, { concurrency: 1 + configs.length });
+		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite }, run);
 		const [a, b, c, d] = configs;
 		await vitest.waitFor(() =>
 			expect(
@@ -131,8 +128,8 @@ describe("a suite", () => {
 			);
 		}
 		const configs = ["a", "b", "c"].map((config) => join(root, config));
-		const { suite, started } = runs([], { concurrency: configs.length });
-		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite });
+		const { suite, run, started } = runs([], { concurrency: configs.length });
+		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite }, run);
 		const [a, b, c] = configs;
 		await vitest.waitFor(() =>
 			expect(
@@ -150,8 +147,8 @@ describe("a suite", () => {
 		const root = configsWithPorts({ a: 8100, "a/stated/config.json": 8040, "a/launched/config.json": undefined, b: undefined, d: 8060 });
 		const configs = ["a", "b", "d"].map((config) => join(root, config));
 		const ran: string[] = [];
-		const { suite, started } = runs(ran, { concurrency: 3 });
-		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite });
+		const { suite, run, started } = runs(ran, { concurrency: 3 });
+		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite }, run);
 		const [a, b, d] = configs;
 		await vitest.waitFor(() =>
 			expect(
@@ -168,8 +165,8 @@ describe("a suite", () => {
 	it("reads a port the environment states for every config, so the configs run one after another", async () => {
 		const root = configsWithPorts({ a: 8100, b: 8200 });
 		const ran: string[] = [];
-		const { suite, started } = runs(ran, { concurrency: 2 });
-		const running = runSuite("e2e.json", [join(root, "a"), join(root, "b")], ["e2e.json"], root, { [PORT_OPTION]: "8300" }, { fs: fileSystem, suite });
+		const { suite, run, started } = runs(ran, { concurrency: 2 });
+		const running = runSuite("e2e.json", [join(root, "a"), join(root, "b")], ["e2e.json"], root, { [PORT_OPTION]: "8300" }, { fs: fileSystem, suite }, run);
 		await vitest.waitFor(() => expect(started).toHaveLength(1));
 		started.splice(0).forEach(({ release }) => release());
 		await vitest.waitFor(() => expect(started).toHaveLength(1));
@@ -180,7 +177,7 @@ describe("a suite", () => {
 	it("doesn't start a further config after one fails, and returns its code once the running configs end", async () => {
 		const root = configsWithPorts({ a: 8100, b: 8100, c: 8300 });
 		const ran: string[] = [];
-		const { suite, releasing } = runs(ran, { failing: ["a"] });
+		const { suite, run, releasing } = runs(ran, { failing: ["a"] });
 		const error = vitest.spyOn(console, "error").mockImplementation(() => undefined);
 		expect(
 			await releasing(
@@ -191,6 +188,7 @@ describe("a suite", () => {
 					root,
 					{},
 					{ fs: fileSystem, suite },
+					run,
 				),
 			),
 		).toBe(3);
@@ -202,7 +200,8 @@ describe("a suite", () => {
 	it("prints the configs it lists as a JSON array with --list, in place of running them", async () => {
 		const ran: string[] = [];
 		const info = vitest.spyOn(console, "info").mockImplementation(() => undefined);
-		expect(await runSuite("e2e.json", ["tests", "profile/config-reopened.json"], ["e2e.json", "--list"], "/from", {}, { fs: fileSystem, suite: runs(ran).suite })).toBe(0);
+		const { suite, run } = runs(ran);
+		expect(await runSuite("e2e.json", ["tests", "profile/config-reopened.json"], ["e2e.json", "--list"], "/from", {}, { fs: fileSystem, suite }, run)).toBe(0);
 		expect(info).toHaveBeenCalledWith('["tests","profile/config-reopened.json"]');
 		expect(ran).toEqual([]);
 		info.mockRestore();

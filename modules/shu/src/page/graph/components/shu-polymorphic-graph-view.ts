@@ -4,6 +4,8 @@ import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import { statedRecords, type TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
+import { accessScope, accessScopeText, quadsAccess, type TAccessScope } from "../../derivations/access.js";
+import { getConcernCatalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { LOGIC_VIEW, logicViewLabel, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
@@ -15,12 +17,13 @@ import { sceneType, type TSceneState } from "../derivations/scenes.js";
 /** The time a reader is looking at, held in a scene beside the views' own options. It is not an element's option but the shared time signal, so it is recorded under its own key. */
 const TIME_CURSOR_KEY = "time-cursor";
 
-/** What the status line states of what the graph shows: its nodes, its edges and their types, what it omits, and the nodes
- *  that prune removes where prune is set. */
-function countsText(c: GraphSceneChangedDetail["counts"], prune: boolean): string {
+/** What the status line states of what the graph shows: its nodes, its edges and their types, what it omits, the nodes that prune
+ *  removes where prune is set, and the access of its records, once for the graph. */
+function countsText(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope): string {
 	const omitted = c.omitted.total > 0 ? [`${statedRecords(c.omitted)} omitted`] : [];
 	const pruned = prune ? [`${c.pruned} pruned`] : [];
-	return [`${c.nodes} nodes`, `${c.edges} edges (${c.relTypes} ${c.relTypes === 1 ? "type" : "types"})`, ...omitted, ...pruned].join(" · ");
+	const levels = accessScopeText(access);
+	return [`${c.nodes} nodes`, `${c.edges} edges (${c.relTypes} ${c.relTypes === 1 ? "type" : "types"})`, ...omitted, ...pruned, ...(levels === "" ? [] : [levels])].join(" · ");
 }
 
 const POLYMORPHIC_IDS = SHU_TEST_IDS.POLYMORPHIC_VIEW;
@@ -179,6 +182,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private forces: TViewForces = {};
 	/** What the graph shows, as the scene last counted it, which the status line states. */
 	private counts: GraphSceneChangedDetail["counts"] | null = null;
+	/** The access of the records the graph shows, against their types' declared levels, which the status line states once for the graph. */
+	#access: TAccessScope = accessScope([]);
 	private latestStep: string | null = null;
 	private sceneConfig!: GraphSceneConfig;
 	/** The page's clock, which holds the coalesced read of the axioms and cancels it as the view leaves the page. */
@@ -341,7 +346,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	override render(): TemplateResult {
 		const open = this.state.openSettings;
-		const counts = this.counts === null ? "" : countsText(this.counts, this.state.prune);
+		const counts = this.counts === null ? "" : countsText(this.counts, this.state.prune, this.#access);
 		return html`
 			${safeHTML(styleHtml(FISHEYE_CSS))}
 			<div class="view-root">
@@ -403,7 +408,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				}
 				<div class="view-status">
 					${this.#axioms.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => this.readAxioms()}></shu-refusal>` })}
-					<span id="polymorphic-counts" title=${counts}>${counts}</span>
+					<span id="polymorphic-counts" data-testid=${POLYMORPHIC_IDS.COUNTS} title=${counts}>${counts}</span>
 					<span id="polymorphic-step" data-testid=${POLYMORPHIC_IDS.LATEST_STEP} ?hidden=${!this.latestStep}>${this.latestStep}</span>
 				</div>
 			</div>
@@ -512,6 +517,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (d.groupByAxes.join("\0") !== this.groupByAxes.join("\0")) this.groupByAxes = d.groupByAxes;
 		this.forces = d.forces;
 		this.counts = d.counts;
+		// U-DECISION: the graph states its records' access once, on the status line above both of its media, the canvas and the
+		// guide, as the index states it above its records; a record's own level stays in its pane's Details.
+		this.#access = accessScope(quadsAccess(this.visibleQuads, (label) => (hasCatalog() ? getConcernCatalog().persisted[label] : undefined)));
 		this.latestStep = d.latestStep;
 		// Persist the user's drag-pins (a page-wide layout choice) whenever they change: a dragged layout then survives a reload.
 		if (JSON.stringify(d.pins) !== JSON.stringify(this.state.pins)) this.setState({ pins: d.pins });

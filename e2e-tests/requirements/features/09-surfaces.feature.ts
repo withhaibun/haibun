@@ -38,7 +38,7 @@ export const features: TKirejiExport = {
 		"set shown from show step definitions",
 		'matches shown.predicates with "*\\"name\\":\\"member_of\\"*\\"method\\":\\"VariablesStepper-isIn\\"*"',
 		'set membership from line "\\"soup\\" is in courses" renders from its term as written',
-		"matches membership.term with \"'member_of'(*\"",
+		'variable membership.statement.functor is "member_of"',
 
 		scenario({ scenario: "A list a read returns is narrowed, ordered, skipped, limited, counted and iterated by combinators that compose with the read" }),
 		"Essential, for a person, a model and the page reading a list. Source: domains/lists.ts and the combinators of haibun-stepper.ts.",

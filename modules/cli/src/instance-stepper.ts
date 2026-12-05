@@ -31,7 +31,7 @@ import path from "path";
 import * as z from "zod";
 import { PROCESS_GRANT, AStepper, type IHasCycles, type IHasOptions, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { actionNotOK, actionOKWithProducts, basesFrom, getStepperOption, inheritedOptionNames, intOrError } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts, basesFrom, errorDetail, getStepperOption, inheritedOptionNames, intOrError } from "@haibun/core/lib/domains/util.js";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { instanceSignIns, locatedBase, supervisorPorts } from "./root.js";
@@ -39,16 +39,18 @@ import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { readRemoteHost, remoteTools } from "@haibun/core/lib/transport/pipelines/remote-host.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
-import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
+import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, CHECK_NO, CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
-import { type TRunOutcome, emptyOutcome, firstFailure, readRunOutput } from "./pipelines/run-outcome.js";
+import { type TRunOutcome, emptyOutcome, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
+import { launchReadOf, runCommandOf, type TRunCommand } from "./pipelines/run-command.js";
+import { configFileFrom } from "./pipelines/specl.js";
 import { actualityEnded, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { admitOpening, inCall, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
-import { signInOf, verifiedRun } from "./pipelines/run-conditions.js";
+import { recordedOutcome, signInOf } from "./pipelines/run-conditions.js";
 import {
 	INSTANCE_DOMAIN,
 	INSTANCE_PORT_ENV,
@@ -61,6 +63,7 @@ import {
 	SUPERVISOR_CAPABILITIES,
 	runDomainDefinitions,
 	runEnvironment,
+	withEvents,
 } from "./domains/run.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { DOMAIN_FILE_PATH, DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
@@ -100,6 +103,19 @@ export type TRun = {
 	levels: TLevelRecords;
 	writing: Promise<unknown>;
 };
+
+/** A run this process starts: its name, its child's command line and starting directory, its port and host id, whether it stays up
+ *  after its features end, the environment its child receives, whether a recorded outcome against its present dependencies refuses
+ *  it, and, where its output's prose is printed, the label that marks each line. */
+type TRunRequest = { run: string; args: string[]; cwd: string; port: number; standing: boolean; hostId: number; env: NodeJS.ProcessEnv; refusesRepeat: boolean; label?: string };
+/** A run this process started, or why it didn't start with the exit status it takes: 0 where --once finds each feature current. */
+type TStarted = { held: TRun } | { ended: number; why: string };
+
+/** The exit status of a run whose process ended on a signal, and not by exiting. */
+const EXIT_SIGNALLED = -1;
+
+/** Whether a run didn't start. */
+const notStarted = (started: TStarted): started is Exclude<TStarted, { held: TRun }> => !("held" in started);
 
 /** The arguments with which an instance was launched. restartInstance launches the same instance again from them. */
 /** The directory a child starts in, the config.json it reads and the bases it runs. */
@@ -205,6 +221,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return held;
 	}
 
+	/** Returns why a run can't take the name `run` where this process holds a run of that name, or undefined where it doesn't. */
+	private heldName(run: string): string | undefined {
+		return this.runs.has(run) ? `this process already holds a run named "${run}". Read it, stop it, or choose another name` : undefined;
+	}
+
 	/** Returns the instance this process launched on `port`. Throws with `doing` as the prefix when this process didn't launch one there. */
 	private launchedInstance(doing: string, port: number): { child: ChildProcess; label: string; launch: TLaunch } {
 		const held = this.children.find((c) => c.launch.port === port);
@@ -295,13 +316,31 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			action: async ({ where, filter, from, port, run, hostId }) => {
 				const standing = hostId > 0;
 				if (standing && port <= 0) return actionNotOK("start run: a run with a host above 0 stays up and needs a port above 0. Pass a port, or use host 0");
-				const started = await this.startRun({ where, filter, from, port, run, standing, hostId: standing ? hostId : DEFAULT_HOST_ID });
-				if (!started.ok || !standing) return started;
+				const named = this.heldName(run);
+				if (named !== undefined) return actionNotOK(`start run: ${named}`);
+				const { dir, config, bases } = configIn("start run", where);
+				const runHost = standing ? hostId : DEFAULT_HOST_ID;
+				// A run's starting directory determines how its relative paths resolve, so the caller passes it. An empty `from` uses this
+				// process's directory.
+				const cwd = from ? locatedBase(from, process.cwd()) : process.cwd();
+				// A port above zero makes a run addressable. A standing run also gets STAY, so its endpoint stays up after its features finish.
+				// Port 0 leaves a run on the ports its features declare. A feature that asserts a default port needs port 0. A run that isn't
+				// standing ends when its features end.
+				const env = runEnvironment(shellEnvironment(), port, standing, runHost, this.inheritedOptions());
+				const started = await this.startRun({ run, args: ["-c", config, bases.join(","), filter], cwd, port, standing, hostId: runHost, env, refusesRepeat: true });
+				if (notStarted(started)) return actionNotOK(`start run: ${started.why}`);
+				const { held } = started;
+				const products = actionOKWithProducts({
+					run,
+					where: dir,
+					filter,
+					record: formatRecordName({ actuality: actualityFeatureOf({ key: held.naming.key, featureNum: 0 }), path: [] }),
+				});
+				if (!standing) return products;
 				// Callers call a standing run's steps. A standing run whose steps don't register fails at start rather than at a
 				// later call. The child is terminated so it doesn't hold a port that a caller can't reach.
-				const held = this.startedRun("start run", run);
 				const unregistered = await this.registerRunHost(held, port);
-				if (unregistered === undefined) return started;
+				if (unregistered === undefined) return products;
 				const said = held.tail.since(0).output.slice(-STDERR_TAIL_CHARS);
 				await supervisorPorts.processes.terminate(held.child);
 				this.runs.delete(run);
@@ -362,57 +401,67 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		},
 	});
 
-	/** Forks the CLI with a feature filter and doesn't await the child. This process supervises the child, and readRun reads its output. */
-	private async startRun({
-		where,
-		filter,
-		from,
-		port,
-		run,
-		standing,
-		hostId,
-	}: {
-		where: string;
-		filter: string;
-		from: string;
-		port: number;
-		run: string;
-		standing: boolean;
-		hostId: number;
-	}) {
-		if (this.runs.has(run)) return actionNotOK(`start run: this process already holds a run named "${run}". Read it, stop it, or choose another name`);
-		const { dir, config, bases } = configIn("start run", where);
+	/** Runs a config of a suite to its end: the command line `args` from `cwd`, with the shell's environment `shell`, as a run of this
+	 *  process named and its output's prose marked with `label`. Returns its exit code, or 0 where --once finds each of its features
+	 *  current, so its process doesn't start. The records of its levels are in this process's store once it returns. */
+	async runToEnd(args: readonly string[], cwd: string, label: string, shell: NodeJS.ProcessEnv): Promise<number> {
+		let started: TStarted;
+		try {
+			// U-DECISION: a suite's config reads the shell environment a person started the suite from, as it did when the suite spawned
+			// it, and not only the operating system's variables that runEnvironment passes a run a feature starts.
+			started = await this.startRun({ run: label, args: [...args], cwd, port: 0, standing: false, hostId: DEFAULT_HOST_ID, env: withEvents(shell), refusesRepeat: false, label });
+		} catch (e) {
+			console.error(`${label} ${errorDetail(e)}`);
+			return 1;
+		}
+		if (notStarted(started)) {
+			if (started.ended !== 0) console.error(`${label} ${started.why}`);
+			return started.ended;
+		}
+		const { held } = started;
+		// The child's streams close after it exits, so its last output is read, and the records of its last moves written, once they close.
+		if (held.child.exitCode === null && held.child.signalCode === null) await new Promise((resolve) => held.child.once("close", resolve));
+		await held.writing;
+		this.runs.delete(label);
+		const ended = held.ended === null ? EXIT_SIGNALLED : held.ended;
+		// A run's log is its monitor's, which a run that writes its events may leave out, so its outcome is stated from its events.
+		const { features, failures } = held.outcome.actuality;
+		const failed = firstFailure(held.outcome.actuality);
+		console.info(
+			`${label} ${ended === 0 ? CHECK_YES : CHECK_NO} ${features.length} features ran, ${failures.length} steps failed${failed === undefined ? "" : `, first ${failed}`}, exit ${ended}`,
+		);
+		return ended;
+	}
+
+	/** Forks the CLI with the command line `args` from `cwd`, and doesn't await the child. This process supervises the child, and readRun
+	 *  reads its output. It doesn't fork where --once finds each feature current, or, where `refusesRepeat` holds, where the features have
+	 *  a recorded outcome against their present dependencies, and returns why with the exit status the run takes. */
+	private async startRun({ run, args, cwd, port, standing, hostId, env: given, refusesRepeat, label }: TRunRequest): Promise<TStarted> {
+		const named = this.heldName(run);
+		if (named !== undefined) return { ended: 1, why: named };
 		// A run given a port in use fails at boot, and its own output holds the EADDRINUSE error. This refusal describes
 		// the process on the port and the remedy instead.
 		if (port > 0) {
 			const answering = await supervisorPorts.processes.occupant(port);
-			if (answering) return actionNotOK(`start run: port ${port} is already in use: ${answering}. Stop the process on that port, or choose another port`);
+			if (answering) return { ended: 1, why: `port ${port} is already in use: ${answering}. Stop the process on that port, or choose another port` };
 		}
-		// A port above zero makes a run addressable. A standing run also gets STAY, so its endpoint stays up after its
-		// features finish. Port 0 leaves a run on the ports its features declare. A feature that asserts a default port
-		// needs port 0. A run that isn't standing ends when its features end.
+		if (!supervisorPorts.fs.existsSync(cwd)) return { ended: 1, why: `the starting directory ${cwd} doesn't exist. Pass an existing starting directory` };
 		// A run's key names the child's actuality and each of its actuality features, so this process writes the records of
 		// the actuality's levels under the names the child's own records take. A key is the time a run started, later than
 		// every key this process gave before.
 		this.lastKey = Math.max(this.getWorld().clock.now(), this.lastKey + 1);
 		const naming = { key: String(this.lastKey), hostId };
-		const env = { ...runEnvironment(shellEnvironment(), port, standing, hostId, this.inheritedOptions()), [KEY_ENV]: naming.key };
-		// A run whose features have a recorded outcome against their present dependencies isn't started, since it would
-		// repeat that outcome. The child records each outcome with the conditions it ran under. verifiedRun computes
-		// those conditions from the environment the child would receive, and looks up an outcome under them.
-		// A run's starting directory determines how its relative paths resolve, so the caller passes it. An empty `from`
-		// uses this process's directory.
-		const cwd = from ? locatedBase(from, process.cwd()) : process.cwd();
-		if (!supervisorPorts.fs.existsSync(cwd)) return actionNotOK(`start run: the starting directory ${cwd} doesn't exist. Pass an existing starting directory`);
-		const ran = await verifiedRun(supervisorPorts, config, bases, filter, cwd, env);
-		if (ran)
-			return actionNotOK(
-				`start run: ${filter === "" ? "every feature" : filter} in ${dir} ${ran} against its present dependencies. A new run would repeat that outcome. Change a dependency to run it again, or note that the group has changed.`,
-			);
-		if (port > 0) this.holdSignInAt(port, signInOf(supervisorPorts, bases, cwd, env));
+		const env = { ...given, [KEY_ENV]: naming.key };
+		// This process reads what the child's launcher reads before its features run, from the environment the child receives, so it
+		// determines as that launcher would whether a run given --once starts, and a run that wouldn't start doesn't fork a process.
+		const command = runCommandOf(args, cwd, supervisorPorts.fs);
+		const config = configFileFrom(command.configBases, supervisorPorts.fs);
+		const refusal = await this.repeatRefusal(command, env, config, refusesRepeat);
+		if (refusal !== undefined) return refusal;
+		if (port > 0) this.holdSignInAt(port, signInOf(supervisorPorts, command.configBases, cwd, env));
 		// A standing run can outlive its feature, but not this process.
 		admitOpening({ action: CAVEATED_ACTION.spawn, what: `a run of ${config} in ${cwd}`, executable: process.execPath, ...(port > 0 ? { port } : {}) });
-		const child = supervisorPorts.processes.forkCli(["-c", config, bases.join(","), filter], { cwd, env });
+		const child = supervisorPorts.processes.forkCli(args, { cwd, env });
 		// A run is performed by the principal its caller proved, else by the agent its call is attributed to, such as the test runner.
 		const performedBy = inCall()?.principal ?? stepAttributedTo();
 		const ask = inCall()?.ask;
@@ -435,11 +484,35 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const take = (data: Buffer): void => this.take(held, data.toString());
 		child.stdout?.on("data", take);
 		child.stderr?.on("data", take);
+		// A person reads a supervised run's log as it arrives while this process reads its events.
+		if (label !== undefined) supervisorPorts.processes.print(child, label, (line) => !isEvent(line));
 		child.once("exit", (code) => {
-			held.ended = typeof code === "number" ? code : -1;
+			held.ended = typeof code === "number" ? code : EXIT_SIGNALLED;
 		});
 		this.runs.set(run, held);
-		return actionOKWithProducts({ run, where: dir, filter, record: formatRecordName({ actuality: actualityFeatureOf({ key: naming.key, featureNum: 0 }), path: [] }) });
+		return { held };
+	}
+
+	/** Returns why a run of `command` with `env` doesn't start, with the exit status it takes, or undefined where it starts: --once finds
+	 *  each feature current, or, where `refusesRepeat` holds, the features have a recorded outcome against their present dependencies.
+	 *  Where an option or its run policy doesn't read, a supervised run starts, and its child reports why, as it does under its launcher. */
+	private async repeatRefusal(command: TRunCommand, env: NodeJS.ProcessEnv, config: string, refusesRepeat: boolean): Promise<TStarted | undefined> {
+		let read: Awaited<ReturnType<typeof launchReadOf>>;
+		try {
+			read = await launchReadOf(command, env, supervisorPorts);
+		} catch {
+			return undefined;
+		}
+		const { start, verification, held } = read;
+		const what = `${start.featureFilter === undefined ? "every feature" : start.featureFilter.join(",")} in ${path.dirname(config)}`;
+		if (held !== undefined) return { ended: held, why: `${what} holds as it was when it last ran, so it didn't start` };
+		// The child records each outcome with the conditions it ran under, so a run whose features have one would repeat it.
+		const ran = refusesRepeat ? recordedOutcome(supervisorPorts, verification) : undefined;
+		if (ran === undefined) return undefined;
+		return {
+			ended: 1,
+			why: `${what} ${ran} against its present dependencies. A new run would repeat that outcome. Change a dependency to run it again, or note that the group has changed.`,
+		};
 	}
 
 	/** Reads a chunk of a run's output: it keeps the chunk in its tail, moves its machine, writes the records of the levels

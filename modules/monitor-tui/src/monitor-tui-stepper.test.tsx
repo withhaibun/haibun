@@ -19,7 +19,7 @@ describe("TuiMonitorStepper", () => {
 
 	beforeEach(() => {
 		stepper = new TuiMonitorStepper();
-		mockWorld = { prompter: { subscribe: vi.fn() }, eventLogger: { suppressConsole: false } } as unknown as TWorld;
+		mockWorld = { prompter: { subscribe: vi.fn() } } as unknown as TWorld;
 	});
 
 	it("subscribes to world prompter on setWorld", async () => {

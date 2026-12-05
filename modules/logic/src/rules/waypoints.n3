@@ -2,7 +2,7 @@
 # proof hold, and ensure, which runs it, stay haibun's. Each waypoint states its proof as `h:proof`, a list of its lines in
 # order: "call", a step haibun calls, or "apply", a waypoint's head applied beneath it. An application's record opens with the
 # arguments it read and closes with its verdict, a step's call is read through `h:effect`, and an application's key, its head
-# with its arguments, joins the ancestors its proof passes down, which refuse it again below itself. A verdict is a list of its
+# with its arguments, joins the ancestors its proof passes down, which bound how deep applications nest. A verdict is a list of its
 # value and why: "none", a reason the engine states, or the position of the line that gave it.
 @prefix h: <urn:haibun:> .
 @prefix list: <http://www.w3.org/2000/10/swap/list#> .
@@ -14,10 +14,8 @@
 { ("refused" ?Ancestors) h:opened ("unknown" "refused") } <= {} .
 { ((?App ?Key ?Head) ?Ancestors) h:opened ?Result } <= { (?App ?Key ?Head ?Ancestors) h:verdict ?Result . (h:close ?App ?Result) h:effect ?closed } .
 
-# A head applied again with the same arguments below itself is unknown, and so is one past the bound of nested applications.
-{ (?Key ?Ancestors) h:bound ("unknown" "cycle") } <= { ?Ancestors list:member ?Key } .
-{ (?Key ?Ancestors) h:bound ("unknown" "depth") } <= {
-    ?Ancestors list:notMember ?Key . ?Ancestors list:length ?Depth . h:session h:maxDepth ?Max . ?Depth math:notLessThan ?Max } .
+# A head applied past the bound of nested applications is unknown. The rules' load refuses a waypoint that applies itself again.
+{ (?Key ?Ancestors) h:bound ("unknown" "depth") } <= { ?Ancestors list:length ?Depth . h:session h:maxDepth ?Max . ?Depth math:notLessThan ?Max } .
 
 # An application's verdict is its check, open world: a head whose proof is refuted is unknown, since a proof that doesn't hold
 # doesn't make its head false. Its check is its proof alone, as a line run alone reads it.

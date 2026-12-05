@@ -26,6 +26,10 @@ import { emptyOrLoading, emptyState } from "../../components/empty-state.js";
 import { actualityStepsNext } from "../../components/actuality-states.js";
 import { atLiveEdge, actualityReadingAt, actualitySources, subscribeActualitySources, type ActualitySource } from "../controllers/actuality-controller.js";
 import { actualityOf } from "@haibun/core/lib/seq-path.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { labelledAs } from "../../components/accessible-attributes.js";
+import { READ_AGAIN, type TPageRefusal } from "../../domains/refusal.js";
+import "../../components/shu-refusal.js";
 import { actualitiesHeld, deleteActuality, FEATURES_READ, readHeldActuality, type THeldActuality } from "../controllers/held-actualities-controller.js";
 import {
 	CACHE_SHAPE,
@@ -126,6 +130,10 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	#liveByLevel = new Map<string, { count: number; newest?: number }>(); // what the live stream delivered since this view opened
 	#openedAt = 0; // the device's time when this view opened: what "since this view opened" is measured from
 	#deleted: { actuality: string; records: number } | undefined; // what the last deletion removed
+	/** The actuality whose deletion a reader pressed, which waits for the reader to confirm it. */
+	#confirming: string | undefined;
+	/** Why this device didn't delete the actuality a reader last confirmed. */
+	#deleteRefused: TPageRefusal | undefined;
 
 	static styles = [
 		shuBaseStyles,
@@ -260,12 +268,40 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	 *  a reader reads another actuality first, so an actuality isn't deleted under a view drawing it. The actualities are
 	 *  read again here rather than on the ordinary cadence, so the list a reader sees after the deletion is the list the
 	 *  device holds. */
+	// U-DECISION: a failed deletion reads the device again as its remedy, since a deletion that stopped part way leaves what the
+	// device holds unknown until the device is read; the actuality's delete control stays, so a reader deletes it again from there.
 	async #delete(held: THeldActuality): Promise<void> {
-		const records = await deleteActuality(held);
+		this.#confirming = undefined;
+		this.#deleteRefused = undefined;
+		const deleting = await deleteActuality(held).then(
+			(records) => ({ records }),
+			(error: unknown) => ({ error: `This device didn't delete actuality ${held.actuality}: ${errorDetail(error)}` }),
+		);
+		if ("error" in deleting) {
+			this.#deleteRefused = { error: deleting.error, remedy: READ_AGAIN };
+			return this.requestUpdate();
+		}
 		// The read after the deletion replaces a read begun before it, which still lists the actuality.
 		await this.#device.refresh();
-		this.#deleted = { actuality: held.actuality, records };
+		this.#deleted = { actuality: held.actuality, records: deleting.records };
 		this.requestUpdate();
+	}
+
+	/** Holds the deletion of `actuality` until a reader confirms it, or, as `actuality` is undefined, cancels the one held. */
+	#confirm(actuality: string | undefined): void {
+		this.#confirming = actuality;
+		this.requestUpdate();
+	}
+
+	/** The delete control of a held actuality other than the one being read, or the confirmation of its deletion where a reader pressed it. */
+	#deleteControl(held: THeldActuality, id: (field: string) => string): TemplateResult {
+		const what = `actuality ${held.actuality} and its records on this device`;
+		if (this.#confirming !== held.actuality)
+			return html`<button class="link" data-testid=${id("delete")} title=${`delete ${what}`} @click=${() => this.#confirm(held.actuality)}>delete</button>`;
+		return html`<span data-testid=${id("confirming")}
+			>delete it? <button class="link" data-testid=${IDS.DELETE_CONFIRM} ${labelledAs(`delete ${what}`)} @click=${() => void this.#delete(held)}>delete</button>
+			<button class="link" data-testid=${IDS.DELETE_CANCEL} ${labelledAs(`keep ${what}`)} @click=${() => this.#confirm(undefined)}>keep</button></span
+		>`;
 	}
 
 	/** The cursor's row in a source, among the rows it caches: -1 where the cursor isn't on a cached row (the live edge, or before the first cached). */
@@ -456,13 +492,14 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 								${cell(id("features"), a.features.join(", "))}${cell(id("reading"), a.actuality === reading ? "reading" : "")}
 								${this.#instant(id("began"), a.first)}${this.#instant(id("newest"), a.last)}
 								<td>
-									${a.actuality === reading ? "" : html`<button class="link" data-testid=${id("delete")} title="delete on this device" @click=${() => void this.#delete(a)}>delete</button>`}
+									${a.actuality === reading ? "" : this.#deleteControl(a, id)}
 								</td>
 							</tr>`;
 							})}
 						</table>`
 			}
 			${this.#deleted === undefined ? "" : html`<div data-testid=${IDS.DELETED}>actuality ${this.#deleted.actuality} and its ${this.#deleted.records} records are deleted</div>`}
+			${this.#deleteRefused === undefined ? "" : html`<shu-refusal data-testid=${IDS.DELETE_REFUSED} .refusal=${this.#deleteRefused} .readAgain=${() => void this.#readDevice()}></shu-refusal>`}
 			`,
 				this.#deviceRead ? this.#held.length : undefined,
 			)}

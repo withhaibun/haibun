@@ -106,7 +106,6 @@ export default class TuiMonitorStepper extends AStepper implements IHasCycles, I
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
 		world.prompter.subscribe(this);
-		world.eventLogger.suppressConsole = true;
 	}
 
 	prompt(prompt: TPrompt): Promise<TPromptResponse> {

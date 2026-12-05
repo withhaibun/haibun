@@ -15,6 +15,9 @@ export const pageMay = (action: string): boolean => pageAuthorityPort().may(acti
 /** Returns each action the page holds. */
 export const pageHolds = (): TAction[] => pageAuthorityPort().holds();
 
+/** Whether the page's key proves a delegation of this instance, which a refusal the page states reads as a site's refusal does. */
+export const pageProvesDelegation = (): boolean => pageAuthorityPort().provesDelegation();
+
 const pageAuthorityReady = () => pageAuthorityPort().ready();
 
 export type { TPrincipalRow };
