@@ -38,6 +38,16 @@ describe("QuadGraphModel", () => {
 		expect(m.quads).toHaveLength(1);
 	});
 
+	it("labels a subject in each type's cluster that samples it, where the subject holds quads in more than one type's graph", () => {
+		const m = new QuadGraphModel(2, noRels, noTitles);
+		m.merge([q("s", "name", "the assertion", "Assertion"), q("s", "name", "the step", "SeqPath")]);
+		for (const type of ["Assertion", "SeqPath"]) {
+			const c = m.clusters.find((c) => c.type === type);
+			expect(c?.sampledSubjects, type).toEqual(["s"]);
+			expect(typeof c?.displayLabels["s"], type).toBe("string");
+		}
+	});
+
 	it("keeps a pinned subject's quad as an extra even when its type is at its limit", () => {
 		const m = new QuadGraphModel(1, noRels, noTitles);
 		m.pin(["b"]);

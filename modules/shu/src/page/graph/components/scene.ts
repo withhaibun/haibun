@@ -9,7 +9,7 @@ import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
 import { SITE_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { omittedOf } from "../../../derivations/graph-model.js";
-import { latestStepLabel, readsEveryStatement, statedAboutFirst, visibleGraphLd, type TVisibleGraphLd } from "../derivations/summary.js";
+import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd, type TLatestStep, type TVisibleGraphLd } from "../derivations/summary.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE, entryOf } from "../../domains/current-subject.js";
@@ -25,7 +25,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { type GroupKeyMode, groupKeyOf, groupTitles } from "../derivations/grouping.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
-import { quadsToGanttModel, cascadeReschedule } from "../derivations/gantt-model.js";
+import { quadsToGanttModel, cascadeReschedule, type TGanttTask, type TStatesOf } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
 import { ganttBarSpan, ganttExtentOf, type GanttTarget } from "../derivations/gantt-layout.js";
 import type { Adornment } from "../derivations/graph-layout.js";
@@ -114,6 +114,8 @@ export interface GraphSceneModel {
 	site?: string;
 	perTypeLimit: number;
 	timeCursor: number | null;
+	/** The task states of each subject the host's read of the snapshot states, which a node's mark and a gantt task read. */
+	taskStates: TStatesOf;
 }
 
 /** The layout choices, owned and persisted by the host, pushed down as a plain object so the scene doesn't hold persisted state. */
@@ -153,7 +155,7 @@ export interface GraphSceneChangedDetail {
 	forces: TViewForces;
 	paintOptions: Array<{ id: string; label: string }>;
 	counts: { nodes: number; edges: number; relTypes: number; omitted: TCounted; pruned: number };
-	latestStep: string | null;
+	latestStep: TLatestStep;
 	axisLegend: { from: string; to: string; count: number } | null;
 	/** The user's drag-pins (id → [x,y]) so the host can persist them across reloads. */
 	pins: Record<string, [number, number]>;
@@ -242,6 +244,7 @@ const DEFAULT_MODEL: GraphSceneModel = {
 	hiddenPredicates: [],
 	perTypeLimit: DEFAULT_PER_TYPE_LIMIT,
 	timeCursor: null,
+	taskStates: new Map(),
 };
 const DEFAULT_CONFIG: GraphSceneConfig = {
 	viewType: VIEW.force,
@@ -402,6 +405,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		timeCursor: () => this.model.timeCursor, // the pinning-aware cursor the host resolved (a snapshot-pinned view reads its frozen instant)
 		zBasis: () => this.config.zBasis,
 		relationOf: relationOfPredicate,
+		taskStates: () => this.model.taskStates,
 		validTimeFieldFor: (type) => validTimeFieldOf(type),
 		groupAnchors: () => this.enclosureCtl.anchors,
 		groupSizes: () => this.enclosureCtl.sizes,
@@ -901,6 +905,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
 			onFocus: (id) => this.setHoveredNode(id),
+			reschedulable: (n) => this.reschedulable(n),
+			onReschedule: (n, deltaMs) => this.rescheduleTask(n, deltaMs),
 		});
 		this.renderer ??= compositeRenderer(
 			threeRenderer(this.graph, (n) => this.nodeObject(n)),
@@ -1205,20 +1211,33 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	/** A gantt bar dragged along the time axis: map its new centre z back to a start/end (preserving its duration), then
-	 *  emit the reschedule for the host to persist and refetch. Reschedules the bar AND every task that depends on it by
-	 *  the same delta. No-op outside gantt or for a node that isn't a placed task. */
+	 *  reschedule it by the difference. No-op outside gantt or for a node that isn't a placed task. */
 	private commitGanttDrag(node: FGNode): void {
 		const target = this.ganttTargets.get(node.id);
 		const scale = this.ganttScale;
 		if (!this.renderType.dragReschedules || !target || !scale || node.z === undefined || node.isCluster) return;
-		const tasks = quadsToGanttModel(this.pipeline.renderableQuads(), relationOfPredicate).tasks;
-		const dragged = tasks.find((t) => t.id === node.id);
+		const dragged = this.ganttTasks().find((t) => t.id === node.id);
 		if (!dragged) return;
 		// Time is the z axis: the dropped bar's new centre z maps back to its start (ganttBarSpan is the 1D inverse). The
 		// drag sets node.z directly (the 2D sim ignores fz), so read z: the bar's actual rendered position.
-		const newStartMs = ganttBarSpan(node.z, target.zLen, scale).start;
-		// Dragging a bar reschedules it AND slides every task that depends on it by the same delta.
-		const shifted = cascadeReschedule(node.id, newStartMs - dragged.start, tasks);
+		this.rescheduleTask(node, ganttBarSpan(node.z, target.zLen, scale).start - dragged.start);
+	}
+
+	/** The gantt tasks of the quads the scene renders, with the task states the host read. */
+	private ganttTasks(): TGanttTask[] {
+		return quadsToGanttModel(this.pipeline.renderableQuads(), relationOfPredicate, this.model.taskStates).tasks;
+	}
+
+	/** Whether `node` is a task the gantt view places, which a drag or the reading's controls reschedule. */
+	private reschedulable(node: FGNode): boolean {
+		return this.renderType.dragReschedules && !node.isCluster && this.ganttTargets.has(node.id);
+	}
+
+	/** Moves task `node`'s start and end by `deltaMs`, and every task that depends on it by the same difference, since a dependent
+	 *  can't precede the task it waits on, and emits the reschedule for the host to write through each record's `edit` link. A pointer
+	 *  drag and the reading's controls both reschedule through this. */
+	private rescheduleTask(node: FGNode, deltaMs: number): void {
+		const shifted = cascadeReschedule(node.id, deltaMs, this.ganttTasks());
 		const updates: RescheduleUpdate[] = [...shifted].map(([id, { start, end }]) => {
 			const found = this.nodeMap.get(id);
 			const taskType = found === undefined ? node.type : found.type;
@@ -1639,7 +1658,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			forces: this.renderType.forces,
 			paintOptions: availablePaints(this.model.visibleQuads, relationOfPredicate),
 			counts: { nodes: this.nodeMap.size, edges: links.length, relTypes, omitted, pruned: this.prunedCount },
-			latestStep: latestStepLabel(this.model.clusters, this.model.visibleQuads),
+			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
 			axisLegend: this.renderType.axisLegend(),
 			pins: this.getUserPins(),
 		};

@@ -17,6 +17,9 @@ import { VERDICT, type TActionResult, type TStepResult } from "@haibun/core/lib/
 import { actionNotOK, actionOKWithProducts, actionUnknown } from "@haibun/core/lib/domains/util.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { actionRefused } from "@haibun/core/lib/rpc-wire.js";
+import { readConformedBy, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
 import { DOMAIN_DOMAIN_KEY, refTargetOf } from "@haibun/core/lib/domains/domains.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -245,10 +248,18 @@ async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined
 	};
 }
 
-/** The unification over the facts that held at `asOf` where it is stated, with each stepper's waypoints, the features of this actuality and the chain lint's findings where it isn't. */
-export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asOf: readonly number[] | undefined): Promise<TActionResult> {
+/** The unification over the facts that held at `asOf` where it is stated, with each stepper's waypoints, the features of this actuality and the chain lint's findings where it isn't.
+ *  Each waypoint lists the records that state dcterms:conformsTo to its EARL TestCase with their task states, in one bounded read of task
+ *  states over every waypoint through `taskStates`, or the unification is refused with that read's refusal. */
+export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asOf: readonly number[] | undefined, taskStates: TTaskStatesPorts): Promise<TActionResult> {
 	const waypointers = asOf === undefined ? scope.ctx.steppers.filter(providesWaypoints) : [];
-	const waypoints = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
+	const entries = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
+	const conformedBy = await readConformedBy(
+		taskStates,
+		entries.map(({ outcome }) => waypointTestCase(outcome)),
+	);
+	if ("refused" in conformedBy) return actionRefused(conformedBy.refused, conformedBy.remedy);
+	const waypoints = entries.map((entry) => ({ ...entry, conformedBy: conformedBy.get(waypointTestCase(entry.outcome).id) ?? [] }));
 	const features = waypointers.flatMap((stepper) => stepper.featureEntries());
 	const linted = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
 	const impure = impureProofs(impureProofLines(waypointers), declaredLineLink(scope.ctx.world));

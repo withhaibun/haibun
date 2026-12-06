@@ -10,7 +10,7 @@ import { pageGraphSnapshots } from "../root.js";
 import { readSteps } from "../../pipelines/read-steps.js";
 import { readSnapshot, snapshotKey } from "../pipelines/snapshot.js";
 import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js";
-import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TSnapshotListener, type TViewContext } from "../domains/snapshot.js";
+import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot, type TSnapshotListener, type TViewContext } from "../domains/snapshot.js";
 import { getRels, getTitledBy } from "../../controllers/catalog-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
 import { incomingEdges, readIndividual, callStep } from "../../controllers/read-controller.js";
@@ -52,7 +52,7 @@ export class GraphDataController {
 	constructor(private readonly scope: () => string) {}
 
 	/** Read the scope's snapshot again, at `perTypeLimit`, of `types` or of every type. */
-	readSnapshot(perTypeLimit: number, types: readonly string[] | undefined): Promise<TGraphSnapshot> {
+	readSnapshot(perTypeLimit: number, types: readonly string[] | undefined): Promise<TReadSnapshot> {
 		const scope = { steps: () => readSteps(registryScope()), conduit: pageConduit, served: servedGraph, held: cachedGraph, model, accessLevel: accessLevel() };
 		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, again: true });
 	}

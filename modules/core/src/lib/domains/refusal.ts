@@ -31,7 +31,8 @@ export const REFUSAL_CAUSE = {
 } as const;
 
 /** The stated bound a call or an attempt exceeds: a capability's target or expiry, a level, the dependents one invalidation flags, the
- *  dependency edges between a write and an invalidation, and the standing queries one write is matched against. */
+ *  dependency edges between a write and an invalidation, the standing queries one write is matched against, and the records one bounded
+ *  read returns. */
 export const EXCEEDED_BOUND = {
 	target: "target",
 	expires: "expires",
@@ -39,6 +40,7 @@ export const EXCEEDED_BOUND = {
 	dependents: "dependents",
 	depth: "depth",
 	standingQueries: "standingQueries",
+	records: "records",
 } as const;
 /** The exceeded bounds of the authority a call presents, whose refusal states the capability as the holder of the bound. */
 const AUTHORITY_BOUNDS: readonly string[] = [EXCEEDED_BOUND.target, EXCEEDED_BOUND.expires, EXCEEDED_BOUND.accessLevel];

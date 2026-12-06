@@ -21,6 +21,7 @@ import { READ_STATE } from "../domains/views.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
+import { taskStatesOf } from "../derivations/node-presenters.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { graphEdgeKey, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -48,6 +49,10 @@ export type TA11yRendererDeps = {
 	onEdgeActivate(sourceId: string, predicate: string, targetId: string): void;
 	/** Highlight the node in the visual media: the same entry a pointer hover drives. */
 	onFocus(id: string): void;
+	/** Whether the view places node `n` as a task a reader reschedules, as the gantt view does each bar. */
+	reschedulable(n: FGNode): boolean;
+	/** Move task `n`'s start and end by `deltaMs`: the same reschedule a pointer's drag of its bar makes. */
+	onReschedule(n: FGNode, deltaMs: number): void;
 };
 
 /** What the picture shows of the nodes: the active node, each node's focus tier, the nodes the reader dropped, and the node
@@ -99,7 +104,38 @@ const newLine = (doc: Document, id: string): { li: HTMLLIElement; entry: HTMLBut
 	li.append(entry);
 	return { li, entry };
 };
+/** The concern and the task of the reschedule control `el` is, or null where it isn't one, so a draw keeps a reader's focus on it. */
+function rescheduleFocused(el: Element | null): { concern: string; key: string } | null {
+	const concern = el?.getAttribute(CONCERN_ATTRIBUTE.concern);
+	const key = el?.getAttribute(CONCERN_ATTRIBUTE.key);
+	if (concern === undefined || concern === null || key === undefined || key === null) return null;
+	return RESCHEDULE_CONTROLS.some((c) => c.concern === concern) ? { concern, key } : null;
+}
 const idOfEvent = (e: Event): string | null => (e.target as Element | null)?.closest?.(`[${NODE_ID_ATTR}]`)?.getAttribute(NODE_ID_ATTR) ?? null;
+
+/** How far one press of a reschedule control moves a task's start and end: one day, in milliseconds. */
+export const RESCHEDULE_STEP_MS = 24 * 60 * 60 * 1000;
+
+/** The reschedule controls of a task's line: each by its concern, the direction it moves the task, and the words that name it. */
+const RESCHEDULE_CONTROLS = [
+	{ concern: SHU_CONCERNS["graph-task-earlier"], sign: -1, words: "a day earlier" },
+	{ concern: SHU_CONCERNS["graph-task-later"], sign: 1, words: "a day later" },
+] as const;
+
+/** The controls that move task `n`'s start and end, each a press at a time, each named by its text after the task it moves. */
+function rescheduleControls(doc: Document, n: FGNode, name: string, onReschedule: TA11yRendererDeps["onReschedule"]): HTMLSpanElement {
+	const group = doc.createElement("span");
+	for (const { concern, sign, words } of RESCHEDULE_CONTROLS) {
+		const control = doc.createElement(HTML_BUTTON);
+		control.type = HTML_BUTTON;
+		control.setAttribute(CONCERN_ATTRIBUTE.concern, concern);
+		control.setAttribute(CONCERN_ATTRIBUTE.key, n.id);
+		control.textContent = `move ${name} ${words}`;
+		control.addEventListener(CLICK_EVENT, () => onReschedule(n, sign * RESCHEDULE_STEP_MS));
+		group.append(control);
+	}
+	return group;
+}
 
 /** How many lines a reading states at a time. Not a limit on what can be read: the reading goes on from where it
  *  stopped, one press at a time, so a reader reaches any of it without a repaint ever building all of it. */
@@ -245,6 +281,7 @@ export class A11yRenderer implements TGraphRenderer {
 		// A repaint must not throw the reader out: note which entry holds focus and restore it on the new document.
 		const focusedId = doc.activeElement?.closest?.(`[${NODE_ID_ATTR}]`)?.getAttribute(NODE_ID_ATTR) ?? null;
 		const focusedEdge = doc.activeElement?.getAttribute(EDGE_KEY_ATTR) ?? null;
+		const focusedReschedule = rescheduleFocused(doc.activeElement);
 		let refocus: HTMLElement | undefined;
 		// ONE reading, in the order things were made: a script of what happened, each line naming its actor and
 		// what it is. Grouping split the same events into piles a reader had to reassemble; a script does not. Before it,
@@ -296,6 +333,11 @@ export class A11yRenderer implements TGraphRenderer {
 			const who = actorOf.get(n.id);
 			if (who) li.insertBefore(doc.createTextNode(`${who}: `), entry);
 			if (n.id === focusedId) refocus = entry;
+			if (this.deps.reschedulable(n)) {
+				const controls = rescheduleControls(doc, n, this.deps.labelOf(n), (task, deltaMs) => this.deps.onReschedule(task, deltaMs));
+				li.append(controls);
+				if (focusedReschedule?.key === n.id) refocus = controls.querySelector<HTMLElement>(concernSelector(focusedReschedule)) ?? refocus;
+			}
 			const { shown, rest } = linesFor(edgesOf.get(n.id));
 			if (shown.length) {
 				const ul = doc.createElement("ul");
@@ -370,6 +412,7 @@ export class A11yRenderer implements TGraphRenderer {
 			if (n === undefined) throw new Error(`A11yRenderer: an entry names node ${id}, which the last draw doesn't hold`);
 			const states = [
 				n.type,
+				...taskStatesOf(n),
 				...(pinned(n.id) ? [READ_STATE.pinned] : []),
 				...(tierOf(n) === DIMMED ? [READ_STATE.dimmed] : []),
 				...(ego?.center === n.id ? [READ_STATE.egoCenter] : ego?.neighbours.has(n.id) ? [READ_STATE.egoNeighbour] : []),

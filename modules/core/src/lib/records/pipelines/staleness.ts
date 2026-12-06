@@ -13,7 +13,7 @@ import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
 import type { TAttemptOutcome, TQueue, TQueued, TQueueTick } from "../domains/queue.js";
-import { WRITE_VERB, type TNode, type TRecordName } from "../domains/unit.js";
+import { curieOf, WRITE_VERB, type TNode, type TRecordName } from "../domains/unit.js";
 import type { TUnitParts } from "../derivations/unit-parts.js";
 import {
 	INVALIDATION_FANOUT,
@@ -41,8 +41,10 @@ import {
 } from "../derivations/dependencies.js";
 import { attemptDue, type TQueueAt, type TQueueStore } from "./queue.js";
 import { writeAll, writeUnlessChanged } from "./write-many.js";
-import { recordOf } from "./record-reads.js";
-import { pageBound } from "../../steps/domains/quad-types.js";
+import { readUpTo, recordOf, type TRecordReader } from "./record-reads.js";
+import { pageBound, type TSearchCondition } from "../../steps/domains/quad-types.js";
+import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
+import { itemAt } from "../../domains/item-at.js";
 
 /** A standing query's evaluation: the verdict of the statement it holds, and the store keys the statement's steps read. */
 export type TEvaluation = { readonly verdict: TVerdict; readonly readKeys: readonly string[] };
@@ -75,15 +77,42 @@ async function standingQueries(ports: TStalenessPorts): Promise<TStandingQuery[]
 	return vertices.map((vertex) => StandingQuerySchema.parse(vertex));
 }
 
-/** The latest invalidation that names `record`, by the time of the write that started it, among those the call in force reads. */
-async function latestInvalidation(store: TQueueStore, record: TRecordName): Promise<TInvalidation | undefined> {
+/** The read of an invalidation's staleness: the store's read function, and a read as the instance. */
+export type TStaleReadPorts = Pick<TStalenessPorts, "asInstance"> & { readonly store: TRecordReader };
+
+/** The condition that a field holds one of `values`. */
+const oneOf = (predicate: string, values: readonly string[]): TSearchCondition => ({ predicate, operator: "in", value: itemAt(values, 0), values: [...new Set(values)] });
+
+/** The latest invalidation that names each record of `records`, by the time of the write that started it, among those the call in force
+ *  reads, by `curieOf` of the record. One read, latest first, so each record's first is its latest: of one record, its latest alone, and
+ *  of several, up to `MAX_PAGE_ROWS` invalidations. Throws where the read of several holds more, as `readUpTo` does. */
+async function latestInvalidations(store: TRecordReader, records: readonly TRecordName[]): Promise<Map<string, TInvalidation>> {
+	if (records.length === 0) return new Map();
 	const filters = [
-		{ predicate: "invalidatedType", operator: "eq" as const, value: record.label },
-		{ predicate: "invalidatedId", operator: "eq" as const, value: record.id },
+		oneOf(
+			"invalidatedType",
+			records.map(({ label }) => label),
+		),
+		oneOf(
+			"invalidatedId",
+			records.map(({ id }) => id),
+		),
 	];
-	const { vertices } = await store.readRecords({ label: INVALIDATION_LABEL, filters, sortBy: "atTime", sortOrder: "desc", bound: pageBound(1), skipCount: true });
-	const [latest] = vertices;
-	return latest === undefined ? undefined : InvalidationSchema.parse(latest);
+	const query = { label: INVALIDATION_LABEL, filters, sortBy: "atTime", sortOrder: "desc" as const };
+	const vertices = records.length === 1 ? (await store.readRecords({ ...query, bound: pageBound(1), skipCount: true })).vertices : await readUpTo(store, query, MAX_PAGE_ROWS);
+	const named = new Set(records.map(curieOf));
+	const latest = new Map<string, TInvalidation>();
+	for (const vertex of vertices) {
+		const invalidation = InvalidationSchema.parse(vertex);
+		const key = curieOf({ label: invalidation.invalidatedType, id: invalidation.invalidatedId });
+		if (named.has(key) && !latest.has(key)) latest.set(key, invalidation);
+	}
+	return latest;
+}
+
+/** The latest invalidation that names `record`, by the time of the write that started it, among those the call in force reads. */
+async function latestInvalidation(store: TRecordReader, record: TRecordName): Promise<TInvalidation | undefined> {
+	return (await latestInvalidations(store, [record])).get(curieOf(record));
 }
 
 /** The record of the standing query `name` for `statement`, at the level the store writes a standing query of the call in force, due at
@@ -96,13 +125,22 @@ const flagsStale = (latest: TInvalidation | undefined): latest is TInvalidation 
 
 // X-DECISION: a write's own invalidation is private, so a reader below that level doesn't read it. Whether a record the reader reads as
 // flagged was written again is read as the instance, which states to the reader only that a record it reads was written.
-/** The invalidation that states `record` stale to the call in force: the latest that names it among those the call reads, where a write
- *  of a record it depends on started that invalidation and the record wasn't written again since. Undefined where the record is
+/** The invalidation that states each record of `records` stale to the call in force, by `curieOf` of the record: the latest that names
+ *  it among those the call reads, where a write of a record it depends on started that invalidation and the record wasn't written again
+ *  since. A record that is current, or of which the call doesn't read an invalidation, isn't among them. Two reads, whatever the count
+ *  of records: the invalidations the call reads, and those of the flagged records read as the instance. */
+export async function staleInvalidations(ports: TStaleReadPorts, records: readonly TRecordName[]): Promise<Map<string, TInvalidation>> {
+	const flagged = [...(await latestInvalidations(ports.store, records))].filter(([, latest]) => flagsStale(latest));
+	if (flagged.length === 0) return new Map();
+	const named = flagged.map(([, { invalidatedType, invalidatedId }]) => ({ label: invalidatedType, id: invalidatedId }));
+	const current = await ports.asInstance(() => latestInvalidations(ports.store, named));
+	return new Map(flagged.filter(([key]) => flagsStale(current.get(key))));
+}
+
+/** The invalidation that states `record` stale to the call in force, as `staleInvalidations` reads it. Undefined where the record is
  *  current, or the call doesn't read an invalidation of it. */
-export async function staleInvalidation(ports: TStalenessPorts, record: TRecordName): Promise<TInvalidation | undefined> {
-	const flagged = await latestInvalidation(ports.store, record);
-	if (!flagsStale(flagged)) return undefined;
-	return flagsStale(await ports.asInstance(() => latestInvalidation(ports.store, record))) ? flagged : undefined;
+export async function staleInvalidation(ports: TStaleReadPorts, record: TRecordName): Promise<TInvalidation | undefined> {
+	return (await staleInvalidations(ports, [record])).get(curieOf(record));
 }
 
 // X-DECISION: a write of a record an invalidation flags stale joins the queue, so its own invalidation at depth 0 states that it was

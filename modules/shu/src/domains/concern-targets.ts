@@ -309,6 +309,8 @@ export const {
 	// The polymorphic graph view.
 	"graph-node": keyed("The entry of a node in the graph's reading, by the node's id"),
 	"graph-node-line": plain("A node's line in the graph's reading"),
+	"graph-task-earlier": keyed("The control in a task's line of the graph's reading that moves its start and end a day earlier, by the task's id"),
+	"graph-task-later": keyed("The control in a task's line of the graph's reading that moves its start and end a day later, by the task's id"),
 	"polymorphic-graph-view-root": plain("The polymorphic graph view's root"),
 	"polymorphic-a-scene": plain("The graph's scene"),
 	"polymorphic-graph-container": plain("The element that holds the graph's drawing"),
@@ -375,6 +377,7 @@ export const {
 	waypoint: keyed("A waypoint, by its outcome"),
 	"waypoint-proof": keyed("The disclosure of the statements that prove a waypoint, by its outcome"),
 	"waypoint-run": keyed("The control that runs a waypoint's wayfare, by its outcome"),
+	"waypoint-conformed-by": keyed("The list of the records that state dcterms:conformsTo to a waypoint, each with its task states, by the waypoint's outcome"),
 	"domain-chain-graph": plain("The domain chain's graph"),
 	"domain-chain-reading": plain("The domain chain's reading"),
 	"domain-chain-findings": plain("What the unification's lint found"),

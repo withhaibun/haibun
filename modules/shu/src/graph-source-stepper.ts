@@ -20,13 +20,16 @@ import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
 import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, QUERY_BOUND, DOMAIN_DENSITY_QUERY, DensityResultSchema } from "@haibun/core/lib/quad-types.js";
 import { queriedList } from "@haibun/core/lib/steps/domains/query-bound.js";
 import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
+import { readTaskStates, taskTypes } from "@haibun/core/lib/records/pipelines/task-states.js";
+import { TaskStatesReadSchema } from "@haibun/core/lib/records/domains/task-state.js";
+import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
 import { clusteredQuads, federate, graphAxiomsOf, logicOf, recordWithFrame, selectValues, servingSite } from "./pipelines/graph-source.js";
 import { DOMAIN_LOGIC_VIEW, FramedIndividualSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import { ShownAxiomsSchema, ViewShownSchema } from "./domains/graph-view.js";
 import { LOGIC_VIEW, SHU_TAG } from "./domains/elements.js";
 import { POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
-import { openPeerGraphSource } from "./root.js";
+import { openPeerGraphSource, taskStatesPorts } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { storeAccessDomainDefinition } from "@haibun/core/lib/records/domains/access-ring.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -53,6 +56,8 @@ const ClusteredQuadsSchema = z.object({
 	),
 	// The responding instance's site principal: the serving site of every subject for which a cluster doesn't name one.
 	site: z.string().optional(),
+	/** The task states of each sampled record of a type that states actionStatus, read in one bounded read, or that read's refusal. */
+	taskStates: TaskStatesReadSchema,
 });
 
 /** What the graph a page reads returns: core's one shape for each, so a site serving its own store and a page
@@ -175,13 +180,17 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type at {accessLevel: ${DOMAIN_ACCESS_QUERY_LEVEL}}( of {types: ${DOMAIN_TYPE_NAMES}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
 			description:
-				"Returns the clustered sample a graph view draws, of at most the count of records of each type at the access level: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
+				"Returns the clustered sample a graph view draws, of at most the count of records of each type at the access level: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
 			contract: { read: true, products: DOMAIN_CLUSTERED_QUADS },
 			// The sampled graph is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,
 			action: async (asked) => {
 				try {
-					return actionOKWithProducts({ ...(await clusteredQuads(this.getWorld(), asked)) });
+					const world = this.getWorld();
+					const sample = await clusteredQuads(world, asked);
+					const tasks = taskTypes(world.domains);
+					const sampled = sample.clusters.flatMap(({ type, sampledSubjects }) => (tasks.has(type) ? sampledSubjects.map((id) => ({ persistedAs: type, id })) : []));
+					return actionOKWithProducts({ ...sample, taskStates: await readTaskStates(taskStatesPorts(world), sampled) });
 				} catch (err) {
 					return actionNotOK(`the clustered sample wasn't read: ${errorDetail(err)}`);
 				}
@@ -260,7 +269,8 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			// The same records a page reads from its own copy of the graph, so the two never drift.
 			action: async ({ query }) => {
 				const store = this.getWorld().shared.getStore();
-				const page = await readRecordQuery(this.getWorld(), query, (compiled) => store.readRecords(compiled));
+				const page = await readRecordQuery(this.getWorld(), query, (compiled) => store.readRecords(compiled), taskStatesPorts(this.getWorld()));
+				if ("remedy" in page) return actionRefused(page.refused, page.remedy);
 				return "refused" in page ? actionNotOK(page.refused) : actionOKWithProducts(page);
 			},
 		},

@@ -12,7 +12,8 @@
 
 import { groupKeyOf, type GroupKeyMode, type GroupAnchor } from "../derivations/grouping.js";
 import { timeZScale, timeZ, spanZScale, spanZ, subjectValidTimes, type TimeZScale, type TSubjectTimes } from "../derivations/time-axis.js";
-import { quadsToGanttModel, type RelOf } from "../derivations/gantt-model.js";
+import { quadsToGanttModel, type RelOf, type TStatesOf } from "../derivations/gantt-model.js";
+import { TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import type { GanttTarget } from "../derivations/gantt-layout.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { computeLayout, type Adornment } from "../derivations/graph-layout.js";
@@ -53,6 +54,7 @@ export type DataPipelineDeps = {
 	timeCursor: () => number | null; // the resolved cursor (a pinned view's frozen instant, else the global cursor); null = live
 	zBasis: () => "valid" | "indexed" | "connections"; // what places depth: the object's valid time (its declared field), its indexed time (generatedAtTime), or its number of connections
 	relationOf: RelOf; // the catalog's relation of a predicate, which the gantt reads a task's schedule by
+	taskStates: () => TStatesOf; // the task states of each subject the host's read of the snapshot states
 	validTimeFieldFor: (type: string) => string | undefined; // the catalog's validTimeField per label, undefined for a name it doesn't declare
 	groupAnchors: () => Map<string, GroupAnchor>;
 	groupSizes: () => Map<string, { w: number; h: number }>;
@@ -144,7 +146,7 @@ export class DataPipeline {
 			this.deps.setGanttShapeSig(""); // leaving gantt → boxes revert to chips on the next feed
 			return;
 		}
-		const tasks = quadsToGanttModel(this.renderableQuads(), this.deps.relationOf).tasks;
+		const tasks = quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates()).tasks;
 		if (tasks.length === 0) {
 			this.deps.setGanttTargets(new Map());
 			this.deps.setGanttScale(undefined);
@@ -282,7 +284,10 @@ export class DataPipeline {
 				}
 				if (!isInitial) this.deps.startNewcomerPop(fgNode); // newly arrived: welcomed, and grown in where decoration runs
 			}
-			fgNode.properties = n.properties; // carry the model node's properties (including the merged HypermediaRole) so groupKeyOf(fgNode, "role") resolves
+			// The model node's properties (including the merged HypermediaRole, so groupKeyOf(fgNode, "role") resolves), with the task
+			// states its record holds, which its mark reads.
+			const states = this.deps.taskStates().get(n.id);
+			fgNode.properties = states === undefined ? n.properties : { ...n.properties, [TASK_STATES_FIELD]: states };
 			const subjectTime = times.get(n.id); // the node's time, surfaced on hover + the "label as date" toggle, and the depth value under a time basis
 			fgNode.__t = subjectTime?.ms;
 			fgNode.__tField = subjectTime?.field;

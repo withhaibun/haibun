@@ -26,6 +26,7 @@ import {
 	PROV_AGENT,
 	PTR_EXPRESSION,
 	PTR_POINTER,
+	WAYPOINT_NAMESPACE,
 } from "./vocabularies.js";
 import { VERDICT } from "./protocol.js";
 import * as z from "zod";
@@ -34,6 +35,9 @@ import { declareDomain } from "./declared-at.js";
 
 /** The types the EARL classes are recorded as. */
 export const EARL_LABEL = { assertion: "Assertion", assertor: "Assertor", testSubject: "TestSubject", testCase: "TestCase", testResult: "TestResult", pointer: "Pointer" } as const;
+
+/** The EARL TestCase of the waypoint `outcome`: the record a record's dcterms:conformsTo names, and whose assertions state the waypoint's verdict. */
+export const waypointTestCase = (outcome: string) => ({ persistedAs: EARL_LABEL.testCase, id: `${WAYPOINT_NAMESPACE}${encodeURIComponent(outcome)}` });
 
 /** The outcomes EARL defines (earl:OutcomeValue). */
 export const EARL_OUTCOME = { passed: "passed", failed: "failed", cantTell: "cantTell", inapplicable: "inapplicable", untested: "untested" } as const;

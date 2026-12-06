@@ -2,6 +2,7 @@
  * <shu-graph-query>: the query of the graph store, as the address states it, and its rows in a result table: sorted,
  * read a window at a time, and selected one or several at a time.
  */
+import { holdsTaskStates, taskStatesReads } from "../derivations/task-states.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { getConcernCatalog, getSelectValues, getTypes, hasCatalog, hasSelectValues, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
@@ -428,6 +429,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			bound: pageBound(pageRows),
 			offset: this.qOffset,
 			...(cards ? { present: READ_PRESENTATION.card } : {}),
+			// A type whose records state an actionStatus is shown with each record's task states, a column derived from the store.
+			...(this.#holdsTaskStates() ? { taskStates: true } : {}),
 		};
 		this.#reading = { key: queryKey, payload, offset: this.qOffset, threaded, pageRows, resultsChanged };
 		// A newer query replaces this read while it is under way, so its response never overwrites the newer query's rows.
@@ -474,8 +477,11 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (eventsAffectLabel(events, this.qLabel)) this.#loadSubSearchValues(true);
 		const quads = extractQuadsFromEvents(events);
 		// A card reads its record's bodies, the records its tallies count and the records its links change, so a change to any of
-		// them, or to a record of the type, reads the page again; a card repaints from the page it reads.
-		const watched = this.#cardsWatch();
+		// them, or to a record of the type, reads the page again; a card repaints from the page it reads. A record's task states derive
+		// from other records of its type, invalidations and assertions, so a change to one of those reads the page again too.
+		const cards = this.#cardsWatch();
+		const states = this.#holdsTaskStates() ? taskStatesReads(this.qLabel) : undefined;
+		const watched = cards === undefined || states === undefined ? (cards ?? states) : new Set([...cards, ...states]);
 		if (watched !== undefined) {
 			if (quads.some(({ namedGraph }) => namedGraph !== undefined && watched.has(namedGraph))) this.#requeryOnArrival();
 			return;
@@ -509,6 +515,12 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (this.#layout === INDEX_LAYOUT.table || concern === undefined) return undefined;
 		if (this.#cardReads?.concern !== concern) this.#cardReads = { concern, reads: new Set(cardReadsOf(concern)) };
 		return this.#cardReads.reads;
+	}
+
+	/** Whether the indexed type's records hold task states, which the read derives beside them. */
+	#holdsTaskStates(): boolean {
+		const concern = this.indexedType;
+		return concern !== undefined && holdsTaskStates(concern);
 	}
 
 	readonly #clock = new ClockController(this);

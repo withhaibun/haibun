@@ -280,6 +280,8 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			site: this.cgState.site,
 			perTypeLimit: this.cgState.perTypeLimit,
 			timeCursor: this.timeline.cursor,
+			// The class browser draws the schema's types, not task records, so it reads no task states.
+			taskStates: new Map(),
 		};
 	}
 

@@ -126,6 +126,9 @@ export const GraphQueryFieldsSchema = z
 		/** How the page presents its records: as rows, or with a card for each record (`CARD_KEY`), which bounds the page at
 		 *  `MAX_CARD_PAGE_ROWS`. A read that doesn't state it presents rows. Only the page sets it. */
 		present: uiOnly(ReadPresentationSchema.optional()),
+		/** When true, each record of the page carries its task states under `TASK_STATES_FIELD`, read in one bounded read of the
+		 *  page's records (`readTaskStates`). A read that doesn't state it reads the records alone. Only the page sets it. */
+		taskStates: uiOnly(z.literal(true).optional()),
 	})
 	.strict();
 

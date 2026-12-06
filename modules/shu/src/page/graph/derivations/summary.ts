@@ -10,6 +10,10 @@ import { RPC_METHOD } from "../../../domains/elements.js";
 import { reads, type TLink } from "../../domains/links.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+
+/** What the refusal of a step the sample holds without its label names as the holder of the labelled steps. */
+const LABELLED_SAMPLE = "the labelled sample";
 
 type TStated = Pick<TQuad, "subject" | "object">;
 
@@ -26,18 +30,22 @@ export function statedAboutFirst<T extends TStated>(stated: readonly T[], on: st
  *  the rest rather than answering from a part it cannot tell is partial. */
 export const readsEveryStatement = (asks: { perTypeLimit: number; accessLevel: string }): TLink => reads(RPC_METHOD.CLUSTERED_QUADS, asks, "every statement this graph draws");
 
-/** The display label of the latest step the visible quads hold, by its timestamp, or null where the step type isn't shown
- *  or its sample is empty. A cluster labels each subject it samples. */
-export function latestStepLabel(clusters: readonly TCluster[], visibleQuads: readonly TQuad[]): string | null {
+/** The latest step the visible quads hold, as the status line states it: its display label, or null where the step type isn't shown or
+ *  its sample is empty, or the refusal of a sample that holds the step without its label, which a read of the sample again remedies. */
+export type TLatestStep = { label: string | null } | { refused: TRefusalCause };
+
+/** The latest step of the SeqPath quads `visibleQuads` holds, by its timestamp, labelled as the step type's cluster in `clusters` labels it. */
+export function latestStep(clusters: readonly TCluster[], visibleQuads: readonly TQuad[]): TLatestStep {
 	const steps = clusters.find((c) => c.type === SEQ_PATH_LABEL);
-	if (steps === undefined || steps.sampledSubjects.length === 0) return null;
+	if (steps === undefined || steps.sampledSubjects.length === 0) return { label: null };
 	const sampled = new Set(steps.sampledSubjects);
 	let latest: { subject: string; timestamp: number } | undefined;
-	for (const q of visibleQuads) if (sampled.has(q.subject) && (latest === undefined || q.timestamp > latest.timestamp)) latest = { subject: q.subject, timestamp: q.timestamp };
-	if (latest === undefined) return null;
+	for (const q of visibleQuads)
+		if (q.namedGraph === SEQ_PATH_LABEL && sampled.has(q.subject) && (latest === undefined || q.timestamp > latest.timestamp))
+			latest = { subject: q.subject, timestamp: q.timestamp };
+	if (latest === undefined) return { label: null };
 	const label = steps.displayLabels[latest.subject];
-	if (label === undefined) throw new Error(`the ${SEQ_PATH_LABEL} cluster lacks a label for the subject ${latest.subject} it samples`);
-	return label;
+	return label === undefined ? { refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: SEQ_PATH_LABEL, id: latest.subject }, holder: LABELLED_SAMPLE } } : { label };
 }
 
 /** A statement the visible graph draws, as the system's own statement projection states it. */

@@ -2,7 +2,8 @@
  * The graph snapshot's vocabulary: the per-type sample's limits, the snapshot a scope holds, and the view context that
  * travels beside it.
  */
-import type { TClusteredQuads } from "@haibun/core/lib/quad-types.js";
+import { ClusteredQuadsSchema, type TClusteredQuads } from "@haibun/core/lib/quad-types.js";
+import { TaskStatesReadSchema, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 
 /** The per-type sample a snapshot reads where a view hasn't chosen one. */
 export const DEFAULT_PER_TYPE_LIMIT = 100;
@@ -11,6 +12,14 @@ export const MAX_PER_TYPE_LIMIT = 1000;
 
 /** The client-held graph snapshot is the wire shape (quads, clusters and the responding site), so the shapes don't drift. */
 export type TGraphSnapshot = TClusteredQuads;
+
+/** The clustered sample as the site serves it, with the task states of each sampled record of a type that states actionStatus, read in
+ *  one bounded read, or that read's refusal. */
+export const ServedSnapshotSchema = ClusteredQuadsSchema.extend({ taskStates: TaskStatesReadSchema });
+
+/** A snapshot a view reads, with the task states the site read with it. A snapshot the page's held graph returns, where the site doesn't
+ *  respond, doesn't state task states. */
+export type TReadSnapshot = TGraphSnapshot & { taskStates?: TTaskStatesRead };
 
 /** Which column has keyboard and actions focus, shared by every view so a view lays itself out for off-screen sync. */
 export type TViewContext = { activeViewId: string | null };

@@ -193,6 +193,7 @@ export class SceneLayout {
 			},
 			userPinXY: (id) => this.userPins.get(id),
 			startNewcomerPop: () => undefined,
+			taskStates: () => new Map(),
 		});
 	}
 

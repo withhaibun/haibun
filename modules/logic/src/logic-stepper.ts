@@ -36,7 +36,7 @@ import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispat
 import { proverOf } from "./pipelines/prove.js";
 import { derivationOfRecord, derivationUnder, refuseDeclarations } from "./pipelines/registry-reads.js";
 import { callAndLine, lineAst, lineOfAst } from "@haibun/core/lib/steps/pipelines/statement-asts.js";
-import { declareVocabularies, logicEngine, reasoner } from "./root.js";
+import { declareVocabularies, logicEngine, reasoner, taskStatesPorts } from "./root.js";
 import { checkedExpression, countedMembers, entailedMembers, expressionCompletions, expressionReading, queryBasis } from "./pipelines/members.js";
 import { claimEntailment, instanceChecked, retrievalChecked, subsumptionChecked, type TClaimScope } from "./pipelines/claims.js";
 import { featureClaim } from "./pipelines/feature-claims.js";
@@ -260,14 +260,14 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: "show unification",
 			description: "Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step.",
 			contract: { products: DOMAIN_UNIFICATION, changes: [] },
-			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf),
+			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld())),
 		},
 		unification: {
 			gwta: "unification",
 			readsAt: Access.public,
 			description: "Reads the unification, as a page does after a step, now, or, under `as of`, at a step; a read from outside isn't recorded as actuality's step.",
 			contract: { read: true, products: DOMAIN_UNIFICATION },
-			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf),
+			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld())),
 		},
 		showDerivation: {
 			gwta: `show derivation of {statement: ${DOMAIN_STATEMENT}}`,

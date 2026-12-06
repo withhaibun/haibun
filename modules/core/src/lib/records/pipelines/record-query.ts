@@ -19,6 +19,11 @@ import { allOf, manchesterOf } from "../domains/class-expression.js";
 import { parseClassExpression } from "../derivations/class-expression.js";
 import { compiledExpression } from "../derivations/compiled-expression.js";
 import { filterableOf, readDeclarationsOf } from "../derivations/read-records.js";
+import { readIdOf } from "../derivations/record-iri.js";
+import { NODE_KEY } from "../domains/unit.js";
+import { TASK_STATES_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
+import { itemAt } from "../../domains/item-at.js";
+import { readTaskStates, type TTaskStatesPorts } from "./task-states.js";
 
 /** A store's read of a compiled query: its page, or why the store refuses it. */
 type TRecordRead = (query: TGraphQuery) => Promise<TGraphQueryResult | { refused: string }>;
@@ -66,12 +71,31 @@ export async function compiledRead(world: TWorld, query: TRecordQuery): Promise<
 }
 
 /** Returns the page of the records `query` states, read through `read`, with where each part of its expression ran, or why it
- *  doesn't read. */
-export async function readRecordQuery(world: TWorld, query: TRecordQuery, read: TRecordRead): Promise<TGraphQueryResult | { refused: string }> {
+ *  doesn't read. A query that states `taskStates` reads each record's task states through `ports` in one bounded read of the page's
+ *  records, and each record carries them under `TASK_STATES_FIELD`, or the page is refused with the read's refusal. */
+export async function readRecordQuery(
+	world: TWorld,
+	query: TRecordQuery,
+	read: TRecordRead,
+	ports: TTaskStatesPorts,
+): Promise<TGraphQueryResult | { refused: string } | TTaskReadRefusal> {
 	const compiled = await compiledRead(world, query);
 	if ("refused" in compiled) return compiled;
 	if ("none" in compiled) return { vertices: [], ...counted(0), ran: compiled.none };
-	const page = await read(compiled.query);
+	const { taskStates, ...stated } = compiled.query;
+	const page = await read(stated);
 	if ("refused" in page) return page;
-	return { ...page, ...(compiled.floor ? { saturated: true } : {}), ...(compiled.ran === undefined ? {} : { ran: compiled.ran }) };
+	const vertices = taskStates === true ? await withTaskStates(ports, page.vertices) : page.vertices;
+	if ("refused" in vertices) return vertices;
+	return { ...page, vertices, ...(compiled.floor ? { saturated: true } : {}), ...(compiled.ran === undefined ? {} : { ran: compiled.ran }) };
+}
+
+/** Returns `vertices`, each with its task states under `TASK_STATES_FIELD`, or the refusal of their read. */
+async function withTaskStates(ports: TTaskStatesPorts, vertices: TGraphQueryResult["vertices"]): Promise<TGraphQueryResult["vertices"] | TTaskReadRefusal> {
+	const read = await readTaskStates(
+		ports,
+		vertices.map((vertex) => ({ persistedAs: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) })),
+	);
+	if ("refused" in read) return read;
+	return vertices.map((vertex, n) => ({ ...vertex, [TASK_STATES_FIELD]: itemAt(read.tasks, n).states }));
 }

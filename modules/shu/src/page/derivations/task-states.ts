@@ -1,0 +1,42 @@
+/**
+ * The task states a view reads beside its records (core `task-state.ts`), as a view takes them: each record's states by its id, and the
+ * read's refusal as the page shows it, with its cause and its remedy.
+ */
+import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
+import type { TTaskState, TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
+import type { TPageRefusal } from "../domains/refusal.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+
+/** What a view shows of a read of task states: each record's states by its id, and the read's refusal where it was refused. */
+export type TTaskStatesShown = { readonly statesOf: ReadonlyMap<string, readonly TTaskState[]>; readonly refusal: TPageRefusal | undefined };
+
+/** Returns what a view shows of `read`. A read that didn't take place, as where the graph the page holds returned the snapshot, states
+ *  no record's states and no refusal. */
+export function taskStatesShown(read: TTaskStatesRead | undefined): TTaskStatesShown {
+	if (read === undefined) return { statesOf: new Map(), refusal: undefined };
+	if ("refused" in read) return { statesOf: new Map(), refusal: { refused: read.refused, remedy: read.remedy, error: refusalSaid(read.refused, read.remedy) } };
+	return { statesOf: new Map(read.tasks.map(({ id, states }) => [id, states])), refusal: undefined };
+}
+
+/** Whether `quads` change what `read` derived: a quad of a type whose records hold task states, of an invalidation, or of an EARL
+ *  assertion. A record of a type that states actionStatus without being a task, as actuality's step records, holds no states, so its
+ *  type's quads don't change any. A read that holds no states, was refused, or didn't take place is read again through its remedy or
+ *  the next snapshot, not on each quad. */
+export function changesTaskStates(read: TTaskStatesRead | undefined, quads: readonly TQuad[]): boolean {
+	if (read === undefined || "refused" in read) return false;
+	const taskTypes = read.tasks.filter(({ states }) => states.length > 0).map(({ persistedAs }) => persistedAs);
+	if (taskTypes.length === 0) return false;
+	const graphs = new Set<string>([INVALIDATION_LABEL, EARL_LABEL.assertion, ...taskTypes]);
+	return quads.some(({ namedGraph }) => graphs.has(namedGraph));
+}
+
+/** Whether the records of `concern` hold task states: whether it declares a property whose relation is beneath schema.org actionStatus. */
+export const holdsTaskStates = (concern: Pick<THypermediaConcern, "properties">): boolean =>
+	Object.values(concern.properties).some(({ rel }) => isSubPropertyOf(rel, LinkRelations.ACTION_STATUS.rel));
+
+/** The types whose changes change the task states of `label`'s records: its own, the invalidations and the EARL assertions. */
+export const taskStatesReads = (label: string): ReadonlySet<string> => new Set([label, INVALIDATION_LABEL, EARL_LABEL.assertion]);

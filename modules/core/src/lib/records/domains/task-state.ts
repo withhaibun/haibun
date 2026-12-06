@@ -7,8 +7,8 @@
 import * as z from "zod";
 import { IndividualAddressSchema, type TIndividualAddress } from "../../domains/typed-links.js";
 import { VERDICT } from "../../domains/protocol.js";
-import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
-import type { TRemedy } from "../../transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE, RefusalCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
+import { RemedySchema, type TRemedy } from "../../transport/domains/rpc-wire.js";
 import { QUEUED_STATUS } from "./queue.js";
 import { InvalidationSchema, type TInvalidation } from "./invalidation.js";
 import { curieOf } from "./unit.js";
@@ -62,3 +62,15 @@ export type TTaskCycleRefusal = { readonly refused: Extract<TRefusalCause, { cau
 
 /** The states of each task of a read, or the refusal of a read whose prerequisites form a cycle. */
 export type TTaskStatesResult = { readonly tasks: readonly TTaskStates[] } | TTaskCycleRefusal;
+
+/** The key under which each record of a page whose read states `taskStates` carries its states, which a view shows as a column. */
+export const TASK_STATES_FIELD = "taskStates";
+
+/** The refusal of a read of task states: a cycle among the tasks' prerequisites, or more records than the read's bound, each with the
+ *  remedy that opens what the reader narrows. */
+export const TaskReadRefusalSchema = z.object({ refused: RefusalCauseSchema, remedy: RemedySchema }).strict();
+export type TTaskReadRefusal = z.infer<typeof TaskReadRefusalSchema>;
+
+/** The states of the records a view shows, each record with its states, or the refusal of the read. */
+export const TaskStatesReadSchema = z.union([z.object({ tasks: z.array(TaskStatesSchema) }).strict(), TaskReadRefusalSchema]);
+export type TTaskStatesRead = z.infer<typeof TaskStatesReadSchema>;

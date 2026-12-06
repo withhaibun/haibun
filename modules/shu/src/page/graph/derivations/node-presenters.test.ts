@@ -2,11 +2,29 @@ import { describe, it, expect } from "vitest";
 import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { RECORDED_STATUS, SUBSTEP_LEVEL } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
-import { MARK_COLOUR } from "../../derivations/status-mark.js";
+import { MARK_COLOUR, TASK_STATE_MARKS } from "../../derivations/status-mark.js";
+import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { colorForType } from "./type-colors.js";
 import { presenterForType, CAPABILITY_PRESENTER } from "./node-presenters.js";
 
 describe("node presenters (per-@type, capability-driven default)", () => {
+	it.each([
+		{ said: "a blocked task", states: [TASK_STATE.blocked], color: MARK_COLOUR.fault, icon: TASK_STATE_MARKS.blocked.icon },
+		{ said: "an unblocked task", states: [TASK_STATE.unblocked], color: MARK_COLOUR.info, icon: TASK_STATE_MARKS.unblocked.icon },
+		{ said: "a verified task", states: [TASK_STATE.verified], color: MARK_COLOUR.ok, icon: TASK_STATE_MARKS.verified.icon },
+		{ said: "a stale verified task, which stale outranks", states: [TASK_STATE.verified, TASK_STATE.stale], color: MARK_COLOUR.pending, icon: TASK_STATE_MARKS.stale.icon },
+		{ said: "a superseded task", states: [TASK_STATE.superseded, TASK_STATE.blocked], color: MARK_COLOUR.undecided, icon: TASK_STATE_MARKS.superseded.icon },
+	])("colours $said from the status palette and marks its name with the symbol of its leading state, a signal besides colour", ({ states, color, icon }) => {
+		const placed = { time: { start: 10, end: 30, zExtent: 44 } };
+		const m = CAPABILITY_PRESENTER.present({ id: "t1", name: "Design", type: "Task", properties: { [TASK_STATES_FIELD]: states } }, placed);
+		expect(m).toMatchObject({ kind: "box", color, label: `${icon} Design` });
+	});
+
+	it("a record without task states keeps its type's colour and its name alone", () => {
+		const m = CAPABILITY_PRESENTER.present({ id: "a", name: "Alice", type: "Person", properties: { [TASK_STATES_FIELD]: [] } }, {});
+		expect(m).toMatchObject({ label: "Alice", color: colorForType("Person") });
+	});
+
 	it("default presenter renders a free chip when it doesn't have a time placement", () => {
 		const m = CAPABILITY_PRESENTER.present({ id: "a", name: "Alice", type: "Person" }, {});
 		expect(m).toMatchObject({ kind: "chip", label: "Alice", role: { kind: "free" } });

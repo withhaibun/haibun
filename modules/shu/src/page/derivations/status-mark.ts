@@ -12,6 +12,7 @@ import {
 	ICON_STEP_UNTESTED,
 	RECORDED_STATUS,
 } from "@haibun/core/lib/domains/protocol.js";
+import { TASK_STATE, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 
 export type TEventMarkerStyle = { color: string; icon: string };
 
@@ -39,3 +40,24 @@ export const STATUS_MARKS: ReadonlyMap<string | undefined, TEventMarkerStyle> = 
 	[RECORDED_STATUS.interrupted, { color: MARK_COLOUR.undecided, icon: ICON_STEP_INTERRUPTED }],
 	[RECORDED_STATUS.untested, { color: MARK_COLOUR.undecided, icon: ICON_STEP_UNTESTED }],
 ]);
+
+/** The mark of each state of a task (core `task-state.ts`), from the same palette: a verified task as a success, a blocked one as a fault, an
+ *  unblocked one as ready, a stale one as pending, and an open or superseded one as undecided. Each mark has a symbol beside its word, so
+ *  colour isn't its only signal. */
+export const TASK_STATE_MARKS: Readonly<Record<TTaskState, TEventMarkerStyle>> = {
+	[TASK_STATE.verified]: { color: MARK_COLOUR.ok, icon: "✔" },
+	[TASK_STATE.blocked]: { color: MARK_COLOUR.fault, icon: "⏸" },
+	[TASK_STATE.unblocked]: { color: MARK_COLOUR.info, icon: "▶" },
+	[TASK_STATE.stale]: { color: MARK_COLOUR.pending, icon: "⚠" },
+	[TASK_STATE.superseded]: { color: MARK_COLOUR.undecided, icon: "↷" },
+	[TASK_STATE.open]: { color: MARK_COLOUR.undecided, icon: "○" },
+};
+
+/** The order in which a task's states take its mark: the first state of this order the task holds. */
+const TASK_STATE_PRECEDENCE: readonly TTaskState[] = [TASK_STATE.superseded, TASK_STATE.stale, TASK_STATE.blocked, TASK_STATE.verified, TASK_STATE.unblocked, TASK_STATE.open];
+
+/** The mark of a task that holds `states`, and the words that name each state it holds, or undefined where it holds none. */
+export function taskStateMark(states: readonly TTaskState[]): { style: TEventMarkerStyle; words: string } | undefined {
+	const leading = TASK_STATE_PRECEDENCE.find((state) => states.includes(state));
+	return leading === undefined ? undefined : { style: TASK_STATE_MARKS[leading], words: states.join(", ") };
+}

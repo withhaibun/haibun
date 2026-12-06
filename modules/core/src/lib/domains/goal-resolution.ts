@@ -15,6 +15,7 @@ import { declareDomain } from "./declared-at.js";
 import { SourceLinkSchema } from "./source-link.js";
 import { LEVEL_STATUS } from "../actuality/domains/level-status.js";
 import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
+import { TaskStatesSchema } from "../records/domains/task-state.js";
 
 export const DOMAIN_GOAL_RESOLUTION = "goal-resolution";
 export const DOMAIN_UNIFICATION = "unification";
@@ -118,11 +119,18 @@ const waypointEntry = {
 	usedBy: z.array(z.string()),
 	establishedBy: z.array(z.string()),
 };
-const WaypointEntrySchema = z.discriminatedUnion("verdict", [
-	z.object({ ...waypointEntry, verdict: z.literal(VERDICT.proved) }).strict(),
-	z.object({ ...waypointEntry, verdict: z.enum([VERDICT.refuted, VERDICT.unknown, VERDICT.contradiction]), cause: z.string() }).strict(),
-]);
+/** A waypoint entry of `fields`, with the verdict its proof gives now and the cause where it isn't proved. */
+const withVerdict = <T extends z.ZodRawShape>(fields: T) =>
+	z.discriminatedUnion("verdict", [
+		z.object({ ...fields, verdict: z.literal(VERDICT.proved) }).strict(),
+		z.object({ ...fields, verdict: z.enum([VERDICT.refuted, VERDICT.unknown, VERDICT.contradiction]), cause: z.string() }).strict(),
+	]);
+const WaypointEntrySchema = withVerdict(waypointEntry);
 export type TWaypointEntry = z.infer<typeof WaypointEntrySchema>;
+/** A waypoint entry of the unification, with the records of any type that state dcterms:conformsTo to the waypoint's EARL TestCase, each
+ *  with its task states, read within the bound of one read of task states. */
+const UnifiedWaypointSchema = withVerdict({ ...waypointEntry, conformedBy: z.array(TaskStatesSchema) });
+export type TUnifiedWaypoint = z.infer<typeof UnifiedWaypointSchema>;
 
 /** Where a feature's status is read: its level in this actuality, once the level ends; the trace the last recorded actuality states of
  *  it, which `actualities.json` holds; or neither, where the feature has no recorded verdict. */
@@ -225,7 +233,7 @@ export function lintFindingLine(finding: TLintFinding): string {
 /** The unification: the snapshot, the waypoints, the features of this actuality, and the lint findings of the step graph and of the
  *  chain of features and waypoints, the ways the chain is incomplete. */
 export const UnificationSchema = z
-	.object({ ...snapshot, waypoints: z.array(WaypointEntrySchema), features: z.array(FeatureEntrySchema), findings: z.array(LintFindingSchema) })
+	.object({ ...snapshot, waypoints: z.array(UnifiedWaypointSchema), features: z.array(FeatureEntrySchema), findings: z.array(LintFindingSchema) })
 	.strict();
 export type TUnification = z.infer<typeof UnificationSchema>;
 /** The unification as a reader reads it from the products of the step that shows them. */

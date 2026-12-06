@@ -6,6 +6,8 @@
  * (`rootConcern`) and what slice of the data its scene shows (`buildSceneModel`), and overrides a hook only where it
  * differs, so two hosts of one scene cannot drift apart.
  */
+import { changesTaskStates } from "../../derivations/task-states.js";
+import type { TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TShuConcern } from "../../../domains/concern-targets.js";
 import * as z from "zod";
 import { ShuElement } from "../../components/shu-element.js";
@@ -296,6 +298,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 					// render→RPC→observe→render loop this once guarded against is gone: the overview now paints client-side
 					// (graphToSvg), so a repaint doesn't issue an RPC to re-observe. Frequent batches are coalesced by the paint debounce.
 					this.syncFromSnapshot();
+					if (changesTaskStates(this.taskStatesRead, quads)) void this.readTaskStatesAgain();
 					if (this.recencyFilter.preset !== RECENCY_ALL) void this.refreshRecentAccess();
 				},
 				// What was written while the stream was down didn't arrive in a batch, so the snapshot is read again through the
@@ -371,10 +374,35 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		}
 	}
 
+	/** The task states the site read with the last snapshot this view read, or undefined where the page's held graph returned it. */
+	protected taskStatesRead: TTaskStatesRead | undefined;
+
+	/** The batches that changed what task states derive from, and whether a read of the snapshot for them runs. */
+	#taskStatesChanges = 0;
+	#taskStatesReading = false;
+
+	/** Reads the snapshot again, with its task states, after a batch changed what they derive from. Every batch that arrives while
+	 *  the read runs leads to one more read after it, not one read each. */
+	private async readTaskStatesAgain(): Promise<void> {
+		this.#taskStatesChanges++;
+		if (this.#taskStatesReading) return;
+		this.#taskStatesReading = true;
+		try {
+			let read: number;
+			do {
+				read = this.#taskStatesChanges;
+				await this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit });
+			} while (read !== this.#taskStatesChanges);
+		} finally {
+			this.#taskStatesReading = false;
+		}
+	}
+
 	/** Read the scope's snapshot again and draw it. */
 	protected async refetchSnapshot(opts: { perTypeLimit: number; types?: string[] }): Promise<void> {
 		try {
 			const snap = await this.data.readSnapshot(opts.perTypeLimit, opts.types);
+			this.taskStatesRead = snap.taskStates;
 			for (const c of snap.clusters) this.knownClusters.set(c.type, c);
 			// On-demand subjects are in the fresh snapshot now; clearing lets one re-load if a new limit sampled it out.
 			this.fetchedSubjects.clear();

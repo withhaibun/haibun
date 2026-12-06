@@ -116,6 +116,7 @@ const placementDeps = (over: Partial<DataPipelineDeps>): DataPipelineDeps =>
 		lanePinXY: () => undefined,
 		userPinXY: () => undefined,
 		startNewcomerPop: () => undefined,
+		taskStates: () => new Map(),
 		...over,
 	}) as DataPipelineDeps;
 

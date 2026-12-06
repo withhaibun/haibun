@@ -13,7 +13,7 @@ import { hasConduit } from "../controllers/conduit-controller.js";
 import { unificationRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { loadRenders } from "./load-renders.js";
-import { ShownUnificationSchema, type TUnification, type TBinding, type TFieldBinding, type TPlan, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import { ShownUnificationSchema, type TUnification, type TBinding, type TFieldBinding, type TPlan, type TUnifiedWaypoint } from "@haibun/core/lib/domains/goal-resolution.js";
 import { statedCount } from "../derivations/card-model.js";
 import { VERDICT, isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
@@ -45,6 +45,7 @@ import { emptyState } from "./empty-state.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { labelledAs } from "./accessible-attributes.js";
+import { taskRecordTpl } from "./task-states-mark.js";
 
 /** The name of the delay before the panel reads the unification again. */
 const REFRESH = "refresh";
@@ -338,14 +339,14 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** The unification at the current context in one line: how many waypoints hold and how many need proof, and the goals by
 	 *  their verdicts, each count in words. */
-	private renderSummaryTpl(goals: readonly TGoalAffordance[], waypoints: readonly TWaypointEntry[]): TemplateResult {
+	private renderSummaryTpl(goals: readonly TGoalAffordance[], waypoints: readonly TUnifiedWaypoint[]): TemplateResult {
 		const ensured = waypoints.filter((w) => w.verdict === VERDICT.proved).length;
 		const verdicts = [...new Set(goals.map((g) => g.resolution.verdict))].map((verdict) => `${goals.filter((g) => g.resolution.verdict === verdict).length} ${verdict}`);
 		const ofGoals = goals.length === 0 ? "" : ` ${statedCount(SECTION.goals, goals.length)}: ${verdicts.join(", ")}.`;
 		return html`<p class="unification-summary">${statedCount(SECTION.waypoints, waypoints.length)}: ${ensured} ensured, ${waypoints.length - ensured} need proof.${ofGoals}</p>`;
 	}
 
-	private renderWaypointEntryTpl(w: TWaypointEntry): TemplateResult {
+	private renderWaypointEntryTpl(w: TUnifiedWaypoint): TemplateResult {
 		const stateClass = w.verdict === VERDICT.proved ? "wp-ensured" : "wp-pending";
 		const stateLabel = w.verdict === VERDICT.proved ? "ensured" : "needs proof";
 		return html`<div class=${`waypoint ${stateClass}`} data-concern=${SHU_CONCERNS.waypoint} data-concern-key=${w.outcome}>
@@ -370,6 +371,13 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 					: ""
 			}
 			${w.usedBy.length > 0 ? html`<div class="wp-used">used by ${w.usedBy.join(", ")}</div>` : ""}
+			${
+				w.conformedBy.length > 0
+					? html`<ul class="wp-conformed" data-concern=${SHU_CONCERNS["waypoint-conformed-by"]} data-concern-key=${w.outcome} ${labelledAs(`the records that conform to ${w.outcome}`)}>
+							${w.conformedBy.map((task) => html`<li>${taskRecordTpl(task)}</li>`)}
+						</ul>`
+					: ""
+			}
 			${w.verdict === VERDICT.proved ? "" : html`<div class="wp-error">${w.cause}</div>`}
 			<button class="wp-run" type="button" data-concern=${SHU_CONCERNS["waypoint-run"]} data-concern-key=${w.outcome} ${labelledAs(`Ensure ${w.outcome}`)} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>
 		</div>`;
@@ -414,7 +422,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		.path-label { font-weight: 600; color: var(--shu-info); }
 		.start-path, .wp-run { background: var(--shu-info); color: var(--shu-info-fg); border: 0; }
 		.start-path:hover, .wp-run:hover { filter: brightness(1.1); }
-		.bindings, .wp-description, .wp-slots, .wp-proof, .wp-used { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
+		.bindings, .wp-description, .wp-slots, .wp-proof, .wp-used, .wp-conformed { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
 		.binding-fact { background: var(--shu-bg-success-soft); color: var(--shu-success); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); }
 		.binding-arg, .wp-pending .wp-state { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
 		.binding-composite { background: var(--shu-pred-soft); color: var(--shu-pred); }

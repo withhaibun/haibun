@@ -25,3 +25,6 @@ export const reportWriter: TReportFile = reportFile();
 /** Opens a peer's graph source over RPC. */
 export const openPeerGraphSource: TOpenPeerGraphSource = (url, sign, calls) =>
 	new RemoteGraphSource({ url, sign, calls, fetchImpl: endpointFetch(url, "the peer a federate step states") });
+
+/** The ports of a read of task states over the world's store, for the graph a page reads. */
+export { taskStatesPorts } from "@haibun/core/lib/records/root.js";

@@ -130,7 +130,9 @@ describe("a record query's expression", () => {
 			["kind", "kept"],
 		] as const)
 			await store.merge({ "@type": NOTE, "@id": "n2", [predicate]: object, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
-		const read = (text: string) => readRecordQuery(worldOver(store), { label: NOTE, expression: text, bound: pageBound(PAGE_ROWS) }, (query) => store.readRecords(query));
+		// The query doesn't state taskStates, so the read of task states its ports reach doesn't run.
+		const ports = { store, domains, asInstance: <T>(read: () => Promise<T>) => read() };
+		const read = (text: string) => readRecordQuery(worldOver(store), { label: NOTE, expression: text, bound: pageBound(PAGE_ROWS) }, (query) => store.readRecords(query), ports);
 		expect(await read('kind value "kept"')).toMatchObject({ vertices: [{ id: "n2" }], ran: { index: 'kind value "kept"' } });
 		expect(await read("about some Step")).toMatchObject({ vertices: [{ id: "n1" }], ran: { reasoner: "about some Step" } });
 		expect(await read("about only Step")).toMatchObject({ refused: expect.stringMatching(/uses `only`/) });

@@ -8,6 +8,8 @@ import { workerPool } from "@haibun/core/lib/workers/adapters/piscina-pool.js";
 import { ruleLibrary } from "./adapters/rule-library.js";
 import { startSwipl } from "./adapters/swipl.js";
 export { declareVocabularies } from "./adapters/vocabulary-library.js";
+/** The ports of a read of task states over the world's store, for the waypoints of the unification. */
+export { taskStatesPorts } from "@haibun/core/lib/records/root.js";
 import type { TLogicEngine, TReasoner } from "./ports.js";
 
 let started: Promise<TLogicEngine> | undefined;

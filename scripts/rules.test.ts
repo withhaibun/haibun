@@ -83,7 +83,7 @@ describeRepositoryRules({
 		],
 		runAuthorizedWith: ["modules/core/src/lib/actuality/pipelines/executor.ts", "modules/core/src/steps/authority-stepper.ts"],
 		readerAt: ["modules/web-server-hono/src/adapters/server-hono.ts"],
-		runReadingAsTheInstance: ["modules/core/src/lib/pipelines/session-authority.ts"],
+		runReadingAsTheInstance: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/records/root.ts"],
 		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],
 		runOutsideStep: ["modules/shu/src/pipelines/monitor-report.ts"],
 		runWritingIn: ["modules/core/src/lib/steps/pipelines/step-registry.ts"],

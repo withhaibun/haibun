@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { TASK_STATE } from "@haibun/core/lib/records/domains/task-state.js";
+import { TASK_STATE_MARKS } from "../derivations/status-mark.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ShuUnification } from "./shu-unification.js";
 import { installConduit, pagePreferences } from "../root.js";
@@ -377,6 +379,7 @@ describe("shu-unification", () => {
 			isBackground: false,
 			usedBy: ["/features/acts.feature.ts"],
 			establishedBy: [],
+			conformedBy: [],
 		};
 		installConduit(new TestConduit(async () => ({})));
 		const panel = new ShuUnification();
@@ -389,6 +392,38 @@ describe("shu-unification", () => {
 			"used by /features/acts.feature.ts",
 		);
 		expect(panel.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("deliver-report"))} .wp-error`)?.textContent, "the cause of its verdict").toBe(wp.cause);
+	});
+
+	it("lists the records that conform to a waypoint, each as a link to its view with its task states in words beside their mark", async () => {
+		const conformedBy = [
+			{ persistedAs: "Action", id: "mix", states: [TASK_STATE.open, TASK_STATE.blocked] },
+			{ persistedAs: "Remark", id: "noted", states: [] },
+		];
+		const wp = {
+			outcome: "the dough is mixed",
+			description: "The dough is mixed",
+			verdict: VERDICT.proved,
+			method: "Acts-ensure",
+			args: {},
+			paramSlots: [],
+			proofStatements: [],
+			wayfareStatements: [],
+			source: { path: "acts.feature.ts" },
+			isBackground: false,
+			usedBy: [],
+			establishedBy: [],
+			conformedBy,
+		};
+		installConduit(new TestConduit(async () => ({})));
+		const panel = new ShuUnification();
+		panel.products = snapshot({ waypoints: [wp] });
+		document.body.appendChild(panel);
+		await applied(panel);
+		const list = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["waypoint-conformed-by"](wp.outcome)));
+		expect(list?.getAttribute("aria-label")).toBe("the records that conform to the dough is mixed");
+		const items = [...(list?.querySelectorAll("li") ?? [])];
+		expect(items.map((li) => li.querySelector("shu-ref")?.getAttribute("linkTarget"))).toEqual(conformedBy.map(({ persistedAs, id }) => JSON.stringify({ persistedAs, id })));
+		expect(items.map((li) => li.querySelector(".task-states")?.textContent?.trim() ?? "")).toEqual([`${TASK_STATE_MARKS.blocked.icon} open, blocked`, ""]);
 	});
 
 	it("leads with a summary of the waypoints, holds their list one activation away, each proof behind its own disclosure and each Ensure named by its waypoint", async () => {
@@ -405,6 +440,7 @@ describe("shu-unification", () => {
 			isBackground: false,
 			usedBy: [],
 			establishedBy: [],
+			conformedBy: [],
 		});
 		installConduit(new TestConduit(async () => ({})));
 		const panel = new ShuUnification();

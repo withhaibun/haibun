@@ -6,8 +6,9 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { A11yRenderer, holdRecordSteps, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
+import { A11yRenderer, holdRecordSteps, RESCHEDULE_STEP_MS, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
 import { READ_STATE } from "../domains/views.js";
+import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 import { graphEdgeKey, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -25,6 +26,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 	const onActivate = vi.fn();
 	const onEdgeActivate = vi.fn();
 	const onFocus = vi.fn();
+	const onReschedule = vi.fn<TA11yRendererDeps["onReschedule"]>();
 	const marks: TReadingMarks = { active: null, tierOf: () => "resting", pinned: () => false, ego: undefined };
 	const deps: TA11yRendererDeps = {
 		region: () => region,
@@ -35,12 +37,38 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 		onActivate,
 		onEdgeActivate,
 		onFocus,
+		reschedulable: () => false,
+		onReschedule,
 		...over,
 	};
-	return { renderer: new A11yRenderer(deps), region, onActivate, onEdgeActivate, onFocus };
+	return { renderer: new A11yRenderer(deps), region, onActivate, onEdgeActivate, onFocus, onReschedule };
 }
 
 describe("A11yRenderer: the graph as an accessible document", () => {
+	it("gives each task the view places controls that move its start and end a day at a time, through the reschedule a drag makes", () => {
+		const { renderer, region, onReschedule, onActivate } = harness({ reschedulable: (n) => n.type === "Note" });
+		renderer.draw({ nodes, links });
+		const later = region.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["graph-task-later"]("c1")));
+		const earlier = region.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["graph-task-earlier"]("c2")));
+		expect(later?.textContent, "a control names the task it moves").toBe("move a note a day later");
+		expect(region.querySelector(targetSelector(SHU_TARGETS["graph-task-later"]("p1"))), "a node the view doesn't place as a task has none").toBeNull();
+		later?.click();
+		earlier?.click();
+		expect(onReschedule.mock.calls.map((call) => [call[0].id, call[1]])).toEqual([
+			["c1", RESCHEDULE_STEP_MS],
+			["c2", -RESCHEDULE_STEP_MS],
+		]);
+		expect(onActivate, "a reschedule doesn't open the task").not.toHaveBeenCalled();
+	});
+
+	it("keeps a reader's focus on a reschedule control across the draw the reschedule leads to", () => {
+		const { renderer, region } = harness({ reschedulable: () => true });
+		renderer.draw({ nodes, links });
+		region.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["graph-task-later"]("c2")))?.focus();
+		renderer.draw({ nodes, links });
+		expect(document.activeElement).toBe(region.querySelector(targetSelector(SHU_TARGETS["graph-task-later"]("c2"))));
+	});
+
 	it("reads as one script, in the order things were made, each line naming its actor, after the lifelines the view draws", () => {
 		// A reading is a script, not a filing: the same events grouped into piles left a reader to reassemble them, and
 		// what a reader wants is what happened, in order.
@@ -228,6 +256,13 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		active = null;
 		renderer.mark();
 		expect(current()).toEqual([]);
+	});
+
+	it("states a task's states in the one list of its line, after its type and before what the picture shows of it", () => {
+		const task: FGNode = { id: "t1", name: "mix", type: "Action", z: 0, properties: { [TASK_STATES_FIELD]: [TASK_STATE.open, TASK_STATE.blocked] } };
+		const { renderer, region } = harness({ marks: () => ({ active: null, tierOf: () => "dimmed", pinned: () => false, ego: undefined }) });
+		renderer.draw({ nodes: [task], links: [] });
+		expect(region.querySelector('ol > li > [data-node-id="t1"]')?.textContent).toBe(`mix (Action, ${TASK_STATE.open}, ${TASK_STATE.blocked}, ${READ_STATE.dimmed})`);
 	});
 
 	it("states a node a focus or a preview dims, and a node the reader dropped, and stops stating either once it doesn't hold", () => {

@@ -4,7 +4,9 @@
  * arrives first.
  */
 import { describe, expect, it } from "vitest";
-import { readsEveryStatement, statedAboutFirst, visibleGraphLd } from "./summary.js";
+import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd } from "./summary.js";
+import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { RPC_METHOD } from "../../../domains/elements.js";
 
@@ -57,5 +59,32 @@ describe("the visible graph as JSON-LD", () => {
 			{ type: "Email", held: 5, drawn: 1 },
 			{ type: "Person", held: 3, drawn: 0 },
 		]);
+	});
+});
+
+describe("the latest step the graph shows", () => {
+	const step = (subject: string, timestamp: number) => ({ subject, predicate: "stepText", object: subject, namedGraph: SEQ_PATH_LABEL, timestamp });
+	const steps = (sampledSubjects: string[], displayLabels: Record<string, string>): TCluster => ({
+		type: SEQ_PATH_LABEL,
+		totalCount: sampledSubjects.length,
+		sampledCount: sampledSubjects.length,
+		omittedCount: 0,
+		sampledSubjects,
+		displayLabels,
+	});
+	it("states the label of the latest step the sample holds", () => {
+		expect(latestStep([steps(["s1", "s2"], { s1: "first", s2: "second" })], [step("s1", 1), step("s2", 2)])).toEqual({ label: "second" });
+	});
+	it("reads only the step type's quads, so another type's quad about a step's subject doesn't make it the latest", () => {
+		const later = { subject: "s1", predicate: "result", object: "passed", namedGraph: "Assertion", timestamp: 9 };
+		expect(latestStep([steps(["s1", "s2"], { s1: "first", s2: "second" })], [step("s1", 1), step("s2", 2), later])).toEqual({ label: "second" });
+	});
+	it("refuses a sampled step whose label the read doesn't hold, naming the step, so the view offers to read the sample again", () => {
+		expect(latestStep([steps(["s1"], {})], [step("s1", 1)])).toEqual({
+			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: SEQ_PATH_LABEL, id: "s1" }, holder: "the labelled sample" },
+		});
+	});
+	it("states no step where the sample holds none", () => {
+		expect(latestStep([], [])).toEqual({ label: null });
 	});
 });

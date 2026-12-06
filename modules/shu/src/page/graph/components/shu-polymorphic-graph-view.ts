@@ -1,6 +1,6 @@
 import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import { statedRecords, type TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
@@ -42,7 +42,10 @@ import type { TEvent } from "../../ports.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { callStep } from "../../controllers/read-controller.js";
 import { reschedule } from "../controllers/reschedule-controller.js";
-import type { TPageRefusal } from "../../domains/refusal.js";
+import { READ_AGAIN, type TPageRefusal } from "../../domains/refusal.js";
+import { taskStatesShown } from "../../derivations/task-states.js";
+import type { TLatestStep } from "../derivations/summary.js";
+import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { ClockController } from "../../controllers/clock-controller.js";
 import { SOURCE_FORMATS } from "../domains/sources.js";
@@ -183,7 +186,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private counts: GraphSceneChangedDetail["counts"] | null = null;
 	/** The access of the records the graph shows, against their types' declared levels, which the status line states once for the graph. */
 	#access: TAccessScope = accessScope([]);
-	private latestStep: string | null = null;
+	/** The latest step the graph shows, which the status line states, or the refusal of a sample that holds it without its label. */
+	private latestStep: TLatestStep = { label: null };
 	private sceneConfig!: GraphSceneConfig;
 	/** The page's clock, which holds the coalesced read of the axioms and cancels it as the view leaves the page. */
 	readonly #clock = new ClockController(this);
@@ -407,8 +411,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				}
 				<div class="view-status">
 					${this.#axioms.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => this.readAxioms()}></shu-refusal>` })}
+					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
+					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
 					<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${counts}>${counts}</span>
-					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!this.latestStep}>${this.latestStep}</span>
+					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: READ_AGAIN }) : nothing}
+					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!("label" in this.latestStep && this.latestStep.label)}>${"label" in this.latestStep ? this.latestStep.label : ""}</span>
 				</div>
 			</div>
 			${this.renderSettingsRow(open)}
@@ -539,6 +546,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			site: this.cgState.site,
 			perTypeLimit: this.cgState.perTypeLimit,
 			timeCursor: this.timeline.cursor,
+			taskStates: taskStatesShown(this.taskStatesRead).statesOf,
 		};
 	}
 
@@ -677,6 +685,13 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	 *  not the streamed-data window. The fresh time-filtered slice goes down first, then the prompt re-style fires. */
 	protected override get timeSyncCoalesceMs(): number {
 		return CURSOR_COALESCE_MS;
+	}
+
+	/** The refusal `refusal`, whose read-again remedy reads the snapshot again, or nothing where there isn't one. */
+	private refusalShown(refusal: TPageRefusal | undefined): TemplateResult | typeof nothing {
+		return refusal === undefined
+			? nothing
+			: html`<shu-refusal .refusal=${refusal} .readAgain=${() => void this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit })}></shu-refusal>`;
 	}
 
 	/** Writes each record a gantt-bar drag reschedules, through the call the record states under `edit`, then reads the graph

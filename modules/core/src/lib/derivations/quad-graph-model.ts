@@ -180,24 +180,24 @@ export class QuadGraphModel {
 			bucket.push(q);
 		}
 		const bodyFor = bodyContentFor ?? ((b: string) => inMemoryBody.get(b));
+		// A subject can hold quads in more than one type's graph, so each type's cluster that samples it labels it from its own quads.
 		for (const subject of touched) {
 			const subjectQuads = quadsBySubject.get(subject);
 			if (!subjectQuads) continue;
-			const [first] = subjectQuads;
-			if (first === undefined) throw new Error(`the graph model holds an empty list of the quads of ${subject}, which it lists only with a quad`);
-			const type = first.namedGraph;
-			const cluster = this.clusters.find((c) => c.type === type);
-			if (!cluster) continue;
-			const titled = cluster.displayLabels[subject];
-			if (titled !== undefined && titled !== subject) continue;
-			cluster.displayLabels[subject] = displayLabelForQuads(
-				type,
-				subject,
-				subjectQuads,
-				bodyFor,
-				this.relsFor(type),
-				this.declaredLabelFor(type, subject, quadsBySubject, bodyFor, new Set()),
-			);
+			for (const [type, typeQuads] of Map.groupBy(subjectQuads, (q) => q.namedGraph)) {
+				const cluster = this.clusters.find((c) => c.type === type);
+				if (!cluster) continue;
+				const titled = cluster.displayLabels[subject];
+				if (titled !== undefined && titled !== subject) continue;
+				cluster.displayLabels[subject] = displayLabelForQuads(
+					type,
+					subject,
+					typeQuads,
+					bodyFor,
+					this.relsFor(type),
+					this.declaredLabelFor(type, subject, quadsBySubject, bodyFor, new Set()),
+				);
+			}
 		}
 	}
 

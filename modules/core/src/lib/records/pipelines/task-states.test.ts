@@ -1,0 +1,258 @@
+/**
+ * The read of task states over a store: each state from the records, edges, assertions and invalidations the store holds, a fixed
+ * count of store reads whatever the count of records, the refusal of a set past the bound, and the records that conform to a waypoint.
+ */
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import { declareDomain } from "../../domains/declared-at.js";
+import { mapDefinitionsToDomains } from "../../domains/domains.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
+import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
+import { Access, LinkRelations, PersistedVertexSchema, type AccessLevel } from "../../domains/resources.js";
+import { readerAt, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
+import { EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions, waypointTestCase } from "../../domains/earl.js";
+import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { RECORDED_STATUS } from "../../domains/protocol.js";
+import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { QUEUED_STATUS, type TQueuedStatus } from "../domains/queue.js";
+import { INVALIDATION_DOMAINS, INVALIDATION_LABEL } from "../domains/invalidation.js";
+import { NODE_KEY, referenceTo } from "../domains/unit.js";
+import { TASK_STATE, TASK_STATES_FIELD } from "../domains/task-state.js";
+import { readRecordQuery } from "./record-query.js";
+import { getDefaultWorld } from "../../test/lib.js";
+import { PAGE_ROWS, pageBound } from "../../steps/domains/quad-types.js";
+import { writeEarlAssertions } from "./earl-assertions.js";
+import { TASK_READ_BOUND, readConformedBy, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
+
+const TASK = "Task";
+const NOTE = "Remark";
+const AT = "2026-12-06T00:00:00.000Z";
+const Identified = PersistedVertexSchema.extend({ id: z.string() });
+const DOMAINS = [
+	declareDomain({
+		selectors: ["task"],
+		schema: Identified.extend({ actionStatus: z.string() }),
+		description: "A task.",
+		topology: {
+			persistedAs: TASK,
+			id: "id",
+			accessLevel: [Access.private, Access.public],
+			properties: { id: LinkRelations.IDENTIFIER.rel, actionStatus: LinkRelations.ACTION_STATUS.rel },
+			edges: {
+				[LinkRelations.REQUIRES.rel]: { rel: LinkRelations.REQUIRES.rel, range: TASK, reference: true },
+				[LinkRelations.REPLACES.rel]: { rel: LinkRelations.REPLACES.rel, range: TASK, reference: true },
+				[LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: EARL_LABEL.testCase, reference: true },
+			},
+		},
+	}),
+	declareDomain({
+		selectors: ["remark"],
+		schema: Identified,
+		description: "A remark that conforms to a waypoint and doesn't state an actionStatus.",
+		topology: {
+			persistedAs: NOTE,
+			id: "id",
+			accessLevel: [Access.private, Access.public],
+			properties: { id: LinkRelations.IDENTIFIER.rel },
+			edges: { [LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: EARL_LABEL.testCase, reference: true } },
+		},
+	}),
+	...earlDomainDefinitions,
+	...INVALIDATION_DOMAINS,
+];
+const WAYPOINT = waypointTestCase("the release is signed").id;
+const task = (id: string) => ({ persistedAs: TASK, id });
+
+/** A store of the domains, its read counted, and the read's ports over it. */
+function storeWithPorts() {
+	const store = storeOfDomains(DOMAINS, OPEN_TEST_LEVELS);
+	const reads = { count: 0 };
+	const counted = {
+		readRecords: (query: Parameters<typeof store.readRecords>[0]) => {
+			reads.count += 1;
+			return store.readRecords(query);
+		},
+	};
+	const ports: TTaskStatesPorts = { store: counted, domains: mapDefinitionsToDomains(DOMAINS, resolveOrigin), asInstance: (read) => read() };
+	return { store, ports, reads };
+}
+/** The node of the task `id` at `actionStatus`, with `edges`. */
+const taskNode = (id: string, actionStatus: TQueuedStatus, edges: Record<string, unknown> = {}) => ({
+	[NODE_KEY.type]: TASK,
+	id,
+	actionStatus,
+	accessLevel: Access.public,
+	...edges,
+});
+/** The EARL assertion of the waypoint's `outcome`, made by the step `step`. */
+const asserted = (step: string, outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME]) => ({
+	assertor: { id: "urn:test:actuality", name: "the test's actuality" },
+	subject: { id: "urn:test:config" },
+	mode: EARL_MODE.automatic,
+	step,
+	results: [{ test: { id: WAYPOINT, name: "the release is signed" }, result: { outcome } }],
+});
+/** An invalidation of the task `id` at `accessLevel`, started by a write at `atTime`: at depth 1 a write of a record the task depends on
+ *  flags it stale, and at depth 0 the task's own write states it written again. */
+const invalidationOf = (
+	id: string,
+	{ depth, accessLevel, atTime }: { depth: number; accessLevel: AccessLevel; atTime: string } = { depth: 1, accessLevel: Access.public, atTime: AT },
+) => ({
+	[NODE_KEY.type]: INVALIDATION_LABEL,
+	id: `invalidation ${id} ${depth} ${atTime}`,
+	invalidatedType: TASK,
+	invalidatedId: id,
+	depth,
+	actionStatus: QUEUED_STATUS.completed,
+	attempts: 1,
+	scheduledTime: atTime,
+	atTime,
+	generatedAtTime: atTime,
+	accessLevel,
+});
+
+describe("readTaskStates", () => {
+	it("reads each state from what the store holds: prerequisites, a replacement, a waypoint's latest assertion and an invalidation", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(taskNode("done", QUEUED_STATUS.completed));
+		await store.merge(taskNode("waiting", QUEUED_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "open") }));
+		await store.merge(taskNode("open", QUEUED_STATUS.active, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "done") }));
+		await store.merge(taskNode("old", QUEUED_STATUS.potential));
+		await store.merge(taskNode("new", QUEUED_STATUS.potential, { [LinkRelations.REPLACES.rel]: referenceTo(TASK, "old") }));
+		await store.merge(taskNode("signed", QUEUED_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
+		await writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.failed), "2026-12-06T00:00:00.000Z");
+		await writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.passed), "2026-12-06T00:01:00.000Z");
+		await store.merge(invalidationOf("new"));
+		const read = await readTaskStates(ports, ["waiting", "open", "old", "new", "signed"].map(task));
+		expect(read).toEqual({
+			tasks: [
+				{ ...task("waiting"), states: [TASK_STATE.open, TASK_STATE.blocked] },
+				{ ...task("open"), states: [TASK_STATE.open, TASK_STATE.unblocked] },
+				{ ...task("old"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.superseded] },
+				{ ...task("new"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.stale] },
+				{ ...task("signed"), states: [TASK_STATE.verified] },
+			],
+		});
+	});
+
+	it("states no task states of a record whose type doesn't state actionStatus", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge({ [NODE_KEY.type]: NOTE, id: "r1", accessLevel: Access.public });
+		expect(await readTaskStates(ports, [{ persistedAs: NOTE, id: "r1" }])).toEqual({ tasks: [{ persistedAs: NOTE, id: "r1", states: [] }] });
+	});
+
+	it("states no task states of a record whose actionStatus isn't a schema.org ActionStatusType, as a step record's recorded status", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge({ ...taskNode("step", QUEUED_STATUS.completed), actionStatus: RECORDED_STATUS.completed });
+		await store.merge(taskNode("after", QUEUED_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "step") }));
+		expect(await readTaskStates(ports, ["step", "after"].map(task))).toEqual({
+			tasks: [
+				{ ...task("step"), states: [] },
+				// A prerequisite that isn't a task is read as an absent one: its task is neither blocked nor unblocked.
+				{ ...task("after"), states: [TASK_STATE.open] },
+			],
+		});
+	});
+
+	it("reads one task and a hundred in the same count of store reads", async () => {
+		const readsOf = async (count: number) => {
+			const { store, ports, reads } = storeWithPorts();
+			const ids = Array.from({ length: count }, (_, n) => `t${n}`);
+			for (const [n, id] of ids.entries()) {
+				const edges = { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, `before ${n}`), [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) };
+				await store.merge(taskNode(`before ${n}`, QUEUED_STATUS.completed));
+				await store.merge(taskNode(id, QUEUED_STATUS.potential, edges));
+				await store.merge(invalidationOf(id));
+			}
+			await writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), AT);
+			const read = await readTaskStates(ports, ids.map(task));
+			expect(read).toEqual({ tasks: ids.map((id) => ({ ...task(id), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.stale, TASK_STATE.verified] })) });
+			return reads.count;
+		};
+		expect(await readsOf(100)).toBe(await readsOf(1));
+	});
+
+	it("refuses more records than its bound with the bound, the count and a remedy that opens the type's collection, and doesn't read", async () => {
+		const { ports, reads } = storeWithPorts();
+		const records = Array.from({ length: TASK_READ_BOUND + 1 }, (_, n) => task(`t${n}`));
+		expect(await readTaskStates(ports, records)).toEqual({
+			refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: String(TASK_READ_BOUND + 1), held: String(TASK_READ_BOUND) },
+			remedy: typeCollectionRemedy(TASK),
+		});
+		expect(reads.count).toBe(0);
+	});
+});
+
+describe("readRecordQuery's derived column", () => {
+	const query = (taskStates?: true) => ({ label: TASK, bound: pageBound(PAGE_ROWS), ...(taskStates === undefined ? {} : { taskStates }) });
+	it("adds each record's task states to the page where the query states taskStates, and leaves the page as the store read it where it doesn't", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(taskNode("done", QUEUED_STATUS.completed));
+		await store.merge(taskNode("waiting", QUEUED_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "done") }));
+		const read = (q: ReturnType<typeof query>) => readRecordQuery(getDefaultWorld(), q, (compiled) => store.readRecords(compiled), ports);
+		const derived = await read(query(true));
+		if (!("vertices" in derived)) throw new Error(`the page is refused: ${JSON.stringify(derived)}`);
+		expect(Object.fromEntries(derived.vertices.map((vertex) => [vertex.id, vertex[TASK_STATES_FIELD]]))).toEqual({ done: [], waiting: [TASK_STATE.open, TASK_STATE.unblocked] });
+		const plain = await read(query());
+		if (!("vertices" in plain)) throw new Error(`the page is refused: ${JSON.stringify(plain)}`);
+		expect(plain.vertices.every((vertex) => !(TASK_STATES_FIELD in vertex))).toBe(true);
+	});
+});
+
+describe("readTaskStates as a public reader", () => {
+	/** The ports a reader holds: its reads at the call in force, and whether a flagged record was written again read as the instance. */
+	const instancePorts = (ports: TTaskStatesPorts): TTaskStatesPorts => ({ ...ports, asInstance: runReadingAsTheInstance });
+	const asPublic = <T>(work: () => Promise<T>): Promise<T> => runInCall(readerAt(Access.public), work);
+	const LATER = "2026-12-06T00:05:00.000Z";
+
+	it("reads a task flagged at public and written again privately as current, and states no field of the private invalidation", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(taskNode("t1", QUEUED_STATUS.potential));
+		await store.merge(invalidationOf("t1"));
+		await store.merge(invalidationOf("t1", { depth: 0, accessLevel: Access.private, atTime: LATER }));
+		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
+		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked] }] });
+	});
+
+	it("reads a task flagged at public alone as stale, stating the state and no field of an invalidation", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(taskNode("t1", QUEUED_STATUS.potential));
+		await store.merge(invalidationOf("t1"));
+		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
+		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.stale] }] });
+	});
+
+	it("doesn't read a task flagged privately as stale to a public reader, and reads it stale to a private one", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(taskNode("t1", QUEUED_STATUS.potential));
+		await store.merge(invalidationOf("t1", { depth: 1, accessLevel: Access.private, atTime: AT }));
+		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
+		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked] }] });
+		const privately = await runInCall(readerAt(Access.private), () => readTaskStates(instancePorts(ports), [task("t1")]));
+		expect(privately, "a private reader reads the private invalidation").toStrictEqual({
+			tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.stale] }],
+		});
+	});
+});
+
+describe("readConformedBy", () => {
+	it("reads the records of any type that conform to a waypoint, each with its states", async () => {
+		const { store, ports } = storeWithPorts();
+		const conforms = { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) };
+		await store.merge(taskNode("signed", QUEUED_STATUS.potential, conforms));
+		await store.merge(taskNode("unrelated", QUEUED_STATUS.potential));
+		await store.merge({ [NODE_KEY.type]: NOTE, id: "r1", accessLevel: Access.public, ...conforms });
+		const read = await readConformedBy(ports, [{ persistedAs: EARL_LABEL.testCase, id: WAYPOINT }]);
+		expect(read).toEqual(
+			new Map([
+				[
+					WAYPOINT,
+					[
+						{ ...task("signed"), states: [TASK_STATE.open, TASK_STATE.unblocked] },
+						{ persistedAs: NOTE, id: "r1", states: [] },
+					],
+				],
+			]),
+		);
+	});
+});

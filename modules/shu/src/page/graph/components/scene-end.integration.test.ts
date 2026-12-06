@@ -108,7 +108,7 @@ test("a scene scoped to the schema reveals it as its model arrives, though the m
 			const scoped = scene as unknown as HTMLElement & { scopeToType(focusType: string): void; setModel(model: GraphSceneModel): void };
 			const asked: string[][] = [];
 			scoped.addEventListener(event, (e) => asked.push((e as CustomEvent<{ types: string[] }>).detail.types));
-			const empty = { quads: [], visibleQuads: [], clusters: [], hiddenGraphs: types, hiddenPredicates: [], perTypeLimit: 1000, timeCursor: null };
+			const empty = { quads: [], visibleQuads: [], clusters: [], taskStates: new Map(), hiddenGraphs: types, hiddenPredicates: [], perTypeLimit: 1000, timeCursor: null };
 			const hidingAll = (clusterTypes: string[]) => ({ ...empty, knownClusters: new Map(clusterTypes.map((type) => [type, { type }])) }) as unknown as GraphSceneModel;
 			scoped.setModel(hidingAll([]));
 			scoped.scopeToType("");

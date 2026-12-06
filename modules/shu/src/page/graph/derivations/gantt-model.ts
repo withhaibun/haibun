@@ -5,10 +5,15 @@
  */
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import type { TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 
 /** A schedulable node: an id + label, a start/end on the calendar (epoch ms), optional effort (work, in the same unit
- *  as the elapsed span), and the ids of the tasks that precede it. Consumed by the 3D gantt layout (positions + duration widths). */
-export type TGanttTask = { id: string; label: string; start: number; end: number; effort?: number; dependsOn?: string[] };
+ *  as the elapsed span), the ids of the tasks that precede it, and the task states its record holds (core `task-state.ts`), empty where
+ *  it holds none. Consumed by the 3D gantt layout (positions + duration widths). */
+export type TGanttTask = { id: string; label: string; start: number; end: number; effort?: number; dependsOn?: string[]; states: readonly TTaskState[] };
+
+/** The task states of each subject, by its id, as the read of task states returns them. A subject it doesn't name holds none. */
+export type TStatesOf = ReadonlyMap<string, readonly TTaskState[]>;
 type TGanttModel = { tasks: TGanttTask[] };
 
 const G_START = LinkRelations.GANTT_START.rel;
@@ -33,9 +38,9 @@ const parseNum = (v: unknown): number | undefined => {
 	return Number.isFinite(n) ? n : undefined;
 };
 
-/** Build the Gantt model from quads, each task labelled by its subject. Subjects without a `ganttStart` (and an end or
- *  duration) are not tasks. */
-export function quadsToGanttModel(quads: TQuad[], relOf: RelOf): TGanttModel {
+/** Build the Gantt model from quads, each task labelled by its subject and carrying the states `statesOf` holds for it. Subjects without a
+ *  `ganttStart` (and an end or duration) are not tasks. */
+export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TStatesOf): TGanttModel {
 	const bySubject = new Map<string, [TQuad, ...TQuad[]]>();
 	for (const q of quads) {
 		const list = bySubject.get(q.subject);
@@ -65,7 +70,9 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf): TGanttModel {
 		// The subject is a dated instant where it doesn't have an end-kind time or a duration (a milestone note, a generated record):
 		// a zero-length task placed at its moment, so every dated record shows in the calendar, point or bar.
 		const end = endCandidates.length > 0 ? Math.max(...endCandidates) : duration !== undefined ? start + duration : start;
-		tasks.push({ id: subject, label: subject, start, end, effort, dependsOn: dependsOn.length > 0 ? dependsOn : undefined });
+		// A subject the read of task states doesn't name holds no task state.
+		const states = statesOf.get(subject) ?? [];
+		tasks.push({ id: subject, label: subject, start, end, effort, dependsOn: dependsOn.length > 0 ? dependsOn : undefined, states });
 	}
 	tasks.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
 	return { tasks };

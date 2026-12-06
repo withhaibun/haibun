@@ -11,7 +11,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 19
+						"const": 20
 					},
 					"id": {
 						"type": "string"
@@ -97,7 +97,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 19
+						"const": 20
 					},
 					"id": {
 						"type": "string"
@@ -187,7 +187,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 19
+				"const": 20
 			},
 			"hostId": {
 				"type": "number"
@@ -287,7 +287,8 @@
 											"accessLevel",
 											"dependents",
 											"depth",
-											"standingQueries"
+											"standingQueries",
+											"records"
 										]
 									},
 									"stated": {

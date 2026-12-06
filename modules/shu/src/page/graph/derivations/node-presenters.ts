@@ -9,6 +9,8 @@ import { colorForType } from "./type-colors.js";
 import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { eventMarkerStyle } from "../../derivations/event-marker.js";
+import { taskStateMark } from "../../derivations/status-mark.js";
+import { TASK_STATES_FIELD, TaskStatesSchema, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 import { assertNodeMark, type NodeMark } from "../domains/graph-scene.js";
 
 /** The slice of a node a presenter reads, identity + display name + @type. */
@@ -22,10 +24,28 @@ interface NodePresenter {
 	present(node: SceneNode, ctx: PresentContext): NodeMark;
 }
 
-/** A node's colour: the mark colour of the outcome its record states as its action status, or its type's colour where the
- *  record doesn't state one. The record's id and level read as its step's event does, so a node marks a nested call's
- *  failure or a handed-out call as its timeline row does, and not as a fault. */
+/** The task states a node's record holds, read from `TASK_STATES_FIELD`, in the order the derivation states them, or none. */
+export const taskStatesOf = (n: Pick<SceneNode, "properties">): readonly TTaskState[] => {
+	const states = n.properties?.[TASK_STATES_FIELD];
+	return Array.isArray(states) ? TaskStatesSchema.shape.states.parse(states) : [];
+};
+
+/** The mark of the task states a node's record holds, or undefined where it holds none. */
+const taskMarkOf = (n: SceneNode): ReturnType<typeof taskStateMark> => taskStateMark(taskStatesOf(n));
+
+/** A node's label: its name, after the symbol of its task states' mark where its record holds any, so colour isn't the only signal of
+ *  a state. The words of each state are read in the node's line of the reading, beside its type and what the picture shows of it. */
+export const labelOf = (n: SceneNode): string => {
+	const mark = taskMarkOf(n);
+	return mark === undefined ? n.name : `${mark.style.icon} ${n.name}`;
+};
+
+/** A node's colour: the mark colour of its record's task states, else of the outcome its record states as its action status, else its
+ *  type's colour. The record's id and level read as its step's event does, so a node marks a nested call's failure or a handed-out
+ *  call as its timeline row does, and not as a fault. */
 const colourOf = (n: SceneNode): string => {
+	const mark = taskMarkOf(n);
+	if (mark !== undefined) return mark.style.color;
 	const status = n.properties?.[LinkRelations.ACTION_STATUS.rel];
 	if (typeof status !== "string") return colorForType(n.type);
 	const level = n.properties?.[SEQ_PATH_FIELD.level];
@@ -42,14 +62,14 @@ export const CAPABILITY_PRESENTER: NodePresenter = {
 				id: n.id,
 				type: n.type,
 				kind: "box",
-				label: n.name,
+				label: labelOf(n),
 				color,
 				isCluster: n.isCluster,
 				zExtent: ctx.time.zExtent,
 				role: { kind: "time", start: ctx.time.start, end: ctx.time.end },
 			});
 		}
-		return assertNodeMark({ id: n.id, type: n.type, kind: "chip", label: n.name, color, isCluster: n.isCluster, role: { kind: "free" } });
+		return assertNodeMark({ id: n.id, type: n.type, kind: "chip", label: labelOf(n), color, isCluster: n.isCluster, role: { kind: "free" } });
 	},
 };
 
