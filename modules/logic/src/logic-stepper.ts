@@ -12,7 +12,8 @@ import {
 	DOMAIN_JSON_OBJECT,
 	namesMember,
 } from "@haibun/core/lib/domains/domains.js";
-import { actionNotOK, actionOK, actionOKWithProducts, errorDetail, getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOK, actionOKWithProducts, constructorName, errorDetail, getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -124,9 +125,11 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		}),
 	};
 
-	/** The class expression domain, whose refusal holds an expression to the fragment a query evaluates and to the ontology's names. */
+	/** The class expression domain, whose refusal holds an expression to the fragment a query evaluates and to the ontology's names, and
+	 *  whose preview is the members `individuals of` returns for an expression. */
 	private readonly classExpressionDomain: TDomainDefinition = declareDomain({
 		...classExpressionDomainDefinition,
+		ui: { preview: { method: stepMethodName(constructorName(this), "individualsOf"), param: "expression" } },
 		reading: (text) => expressionReading(text, this.getWorld().domains),
 		completions: (text) => expressionCompletions(text, this.getWorld().domains),
 		refuses: (text) => {

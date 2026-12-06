@@ -343,6 +343,8 @@ export class EventFormatter {
 
 /** The field of products that holds the trace of the step that returned them. */
 export const TRACE_SEQ_PATH = "_seqPath";
+/** What a step returned that states the path of its record, which actuality recorded. */
+export const TracedSchema = z.object({ [TRACE_SEQ_PATH]: z.array(z.number()) });
 /** The field of a call's products that addresses the record of the step the call ran, by its type and its id, for a caller outside
  *  actuality, which reads or names that record by it. */
 export const TRACE_RECORD = "_record";

@@ -4,6 +4,7 @@
 	"records": { "store": "capture/suite-records.sqlite", "quads": 5000000 },
 	"configs": [
 		"config.agents.json",
+		"e2e-tests/authoring",
 		"e2e-tests/capability",
 		"e2e-tests/policy-test/config-no-prod-writes.json",
 		"e2e-tests/policy-test/config-read-everything.json",

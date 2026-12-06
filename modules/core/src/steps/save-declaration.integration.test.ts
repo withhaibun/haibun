@@ -116,13 +116,15 @@ describe("a declaration a step saves", () => {
 		expect(JSON.stringify(withoutLine.featureResults?.[0]?.stepResults), "a caller that doesn't hold a line's action").toContain(SET);
 	});
 
-	it("requires the action that saves a declaration, and a type's declaration requires its own", async () => {
+	it("requires the action that saves a declaration, and a type's declaration requires its own, each refused as lacking it with a request remedy (D1)", async () => {
+		/** The refusal of a line whose caller lacks `action`: that action as its cause, and the remedy that requests it. */
+		const lacking = (action: string) => ({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: { do: "request", action } });
 		const withoutSave = await failWithDefaults(`holding only "${SET}", ${SAVE}\n`, STEPPERS);
-		expect(JSON.stringify(withoutSave.featureResults?.[0]?.stepResults)).toContain(WAYFARE_ACTIONS.saveDeclaration);
+		expect(stepOf(withoutSave, "holding only")).toMatchObject(lacking(WAYFARE_ACTIONS.saveDeclaration));
 		const withoutType = await failWithDefaults(`holding only "${READS_PUBLIC}", ${RECIPE}\n`, STEPPERS);
-		expect(JSON.stringify(withoutType.featureResults?.[0]?.stepResults)).toContain(VARIABLES_ACTIONS.defineHypermediaDomain);
+		expect(stepOf(withoutType, "holding only")).toMatchObject(lacking(VARIABLES_ACTIONS.defineHypermediaDomain));
 		const withoutSet = await failWithDefaults(`holding only "${READS_PUBLIC}", set of meal as [breakfast]\n`, STEPPERS);
-		expect(JSON.stringify(withoutSet.featureResults?.[0]?.stepResults)).toContain(VARIABLES_ACTIONS.defineOpenSet);
+		expect(stepOf(withoutSet, "holding only")).toMatchObject(lacking(VARIABLES_ACTIONS.defineOpenSet));
 	});
 
 	it("isn't run where the outcome isn't a waypoint saved here, which is refused as unheld", async () => {

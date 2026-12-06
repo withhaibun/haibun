@@ -1,0 +1,85 @@
+/**
+ * <shu-cell-again>: the control of a stale cell of a thread that evaluates it again. A step cell's control dispatches its step under the
+ * page's own key and writes the cell with the step's path, which states it current, and shows the refusal of a part refused; while the
+ * dispatch runs the control is disabled. A question cell's control sends its question again to the model its turn named, through the
+ * actions bar's ask, which replies where the question did, so the cell's turn and its response stay as they were and the new turn is a
+ * branch beside them.
+ */
+import { html, css, nothing, type TemplateResult } from "lit";
+import { property } from "lit/decorators.js";
+import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { CELL_KIND, type TCellAgain } from "../derivations/cell-again.js";
+import { evaluateCellAgain } from "../controllers/cell-again-controller.js";
+import { defineElement } from "../controllers/element-controller.js";
+import type { TPageRefusal } from "../domains/refusal.js";
+import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js";
+import { shuBaseStyles } from "./styles.js";
+import "./shu-refusal.js";
+
+// X-DECISION: the control is in the record's view, beside its stale badge, since that view reads a record's staleness and the transcript
+// of a conversation doesn't. A question cell sent again isn't written: it stays flagged as the record of what its model was sent, and its
+// new turn is a branch beside it.
+/** What each kind of cell's control states. */
+const CONTROL_SAID = { [CELL_KIND.step]: "Evaluate again", [CELL_KIND.question]: "Ask again" } as const;
+
+export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
+	/** A control isn't a view of data, so it doesn't contribute to a conversation's context. */
+	summarizeForContext(): TLinkedData | null {
+		return null;
+	}
+
+	static styles = [shuBaseStyles, css`:host { display: inline-flex; flex-wrap: wrap; gap: var(--shu-space-3); align-items: baseline; }`];
+
+	/** The stale cell the control evaluates again. */
+	@property({ attribute: false }) accessor cell: TCellAgain | undefined = undefined;
+	/** The call the cell's read states under its `edit` link, which a step cell's dispatch writes it through. */
+	@property({ attribute: false }) accessor edit: TCallLink | undefined = undefined;
+
+	/** Whether a step cell's dispatch runs, and the refusal of the last one. */
+	#running = false;
+	#refusal: TPageRefusal | undefined = undefined;
+
+	constructor() {
+		super(EmptyStateSchema);
+	}
+
+	/** The cell this control renders. A control rendered without one is a fault in the view that renders it. */
+	private get shown(): TCellAgain {
+		if (this.cell === undefined) throw new Error(`<${SHU_TAG.CELL_AGAIN}> renders before it is given a cell`);
+		return this.cell;
+	}
+
+	private onPress = (e: Event): void => {
+		// A row or a card that holds the control selects on a press, so a press on the control stops at it.
+		e.stopPropagation();
+		const cell = this.shown;
+		if (cell.kind === CELL_KIND.question) {
+			const { kind: _kind, ...again } = cell;
+			document.dispatchEvent(new CustomEvent(SHU_EVENT.QUESTION_AGAIN, { detail: again }));
+			return;
+		}
+		void this.dispatchStep(cell);
+	};
+
+	/** Dispatches the step cell `cell` again, and holds the refusal of a part refused. */
+	private async dispatchStep(cell: Extract<TCellAgain, { kind: typeof CELL_KIND.step }>): Promise<void> {
+		this.#running = true;
+		this.#refusal = undefined;
+		this.requestUpdate();
+		const outcome = await evaluateCellAgain(cell.cell, cell.statement, this.edit);
+		this.#running = false;
+		this.#refusal = outcome.ok ? undefined : outcome.refusal;
+		this.requestUpdate();
+	}
+
+	render(): TemplateResult {
+		const cell = this.shown;
+		const key = cell.kind === CELL_KIND.step ? cell.cell.id : cell.question;
+		return html`<button type="button" data-concern=${SHU_CONCERNS["cell-again"]} data-concern-key=${key} ?disabled=${this.#running} @click=${this.onPress}>${CONTROL_SAID[cell.kind]}</button>
+			${this.#refusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#refusal}></shu-refusal>`}`;
+	}
+}
+
+defineElement(SHU_TAG.CELL_AGAIN, ShuCellAgain);

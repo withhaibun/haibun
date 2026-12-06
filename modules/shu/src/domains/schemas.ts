@@ -195,6 +195,10 @@ export type TQuestionFork = z.infer<typeof QuestionForkSchema>;
  *  the turn it replies to where the badge is inside a turn, as a branch there. Without that turn, it replies where the next question does. */
 export const DiscussionSchema = QuestionForkSchema.pick({ patterns: true, inReplyTo: true });
 export type TDiscussion = z.infer<typeof DiscussionSchema>;
+/** A question cell sent again: the session that holds it, its question's record, which names its turn, and the record its turn was
+ *  addressed to, by its conversation target type and its id, which is the model a turn names. The turn replies where the question did. */
+export const QuestionAgainSchema = z.object({ session: z.string().min(1), question: z.string().min(1), targetType: z.string().min(1), target: z.string().min(1) }).strict();
+export type TQuestionAgain = z.infer<typeof QuestionAgainSchema>;
 export type TBundle = z.infer<typeof BundleSchema>;
 
 // --- Actions bar ---

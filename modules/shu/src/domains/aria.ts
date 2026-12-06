@@ -14,6 +14,7 @@ export const ARIA_PART = {
 	current: "aria-current",
 	checked: "aria-checked",
 	busy: "aria-busy",
+	invalid: "aria-invalid",
 } as const;
 export type TAriaPart = keyof typeof ARIA_PART;
 /** Each accessible part, by its name, as a control's binding names it. */

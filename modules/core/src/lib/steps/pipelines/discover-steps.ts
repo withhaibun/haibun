@@ -20,7 +20,7 @@ import type { TSourceLink } from "../../domains/source-link.js";
 import { constructorName } from "../../domains/util.js";
 import { declaredTargets, type AStepper } from "../domains/stepper.js";
 import type { TSteppers } from "../domains/steppers.js";
-import { mayCall } from "../../domains/actions.js";
+import { isRead, mayCall } from "../../domains/actions.js";
 import { predicatesOf } from "../derivations/predicate-registry.js";
 import { StepContractSchema, productDomains } from "../domains/contract.js";
 
@@ -79,7 +79,7 @@ function declarationsOf(world: TWorld, registry: StepRegistry): TDeclarations {
 		steps,
 		steppers: steppersOf(steps),
 		summaryDomains: Object.fromEntries(entries.map(([key, { description }]) => [key, domainSummary(key, description)])),
-		definitionDomains: Object.fromEntries(entries.map(([key, domain]) => [key, domainDiscoveryInfo(key, domain, world.runtime.declaredSources?.domain(domain))])),
+		definitionDomains: Object.fromEntries(entries.map(([key, domain]) => [key, domainDiscoveryInfo(key, domain, world.runtime.declaredSources?.domain(domain), steps)])),
 		concerns: { persisted, references, targets },
 		// A step another host runs proves that host's predicates.
 		predicates: predicatesOf(
@@ -184,9 +184,15 @@ function valuesOf(key: string, domain: TRegisteredDomain): string[] | undefined 
 
 /** A registered domain as a read of actuality's declarations states it. It holds the domain's enum values where its schema
  *  states them. It holds the domain's ui without the component's source. A client loads the source from the URL the
- *  domain names. */
-function domainDiscoveryInfo(key: string, domain: TRegisteredDomain, source: TSourceLink | undefined): TDomainDiscoveryInfo {
+ *  domain names. Throws for a preview that doesn't name a read among `steps` whose parameter takes the domain. */
+function domainDiscoveryInfo(key: string, domain: TRegisteredDomain, source: TSourceLink | undefined, steps: readonly TStepDescriptor[]): TDomainDiscoveryInfo {
 	const ui = domain.ui ? (({ jsContent: _source, ...rest }) => rest)(domain.ui) : undefined;
+	const preview = ui?.preview;
+	if (preview !== undefined) {
+		const read = steps.find(({ method }) => method === preview.method);
+		if (read === undefined || !isRead(read) || read.paramDomains[preview.param] !== key)
+			throw new Error(`the domain ${key} states the preview ${preview.method} {${preview.param}}, which isn't a read whose parameter ${preview.param} takes ${key}`);
+	}
 	return {
 		description: domain.description,
 		values: valuesOf(key, domain),

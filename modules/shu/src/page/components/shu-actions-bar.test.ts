@@ -5,7 +5,7 @@
  * step, and its scope of the active record follows its pane. The page strip shows what its search describes.
  */
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -16,6 +16,8 @@ import { fieldLabel } from "../../domains/aria.js";
 import { ActionsBarSchema } from "../../domains/schemas.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 // The app registers the ask pane, which the bar renders in Ask mode.
 import "../ask/components/shu-ask.js";
 import { INITIAL_SUBJECT } from "../machines/current-subject.js";
@@ -194,6 +196,21 @@ describe("the actions bar reads the page's state", () => {
 		await bar.updateComplete;
 		expect(bar.state.mode, "the bar is in step mode").toBe("step");
 		expect(pane.isCollapsed, "and its pane is open").toBe(false);
+	});
+
+	it("opens its pane in the ask for a badge's Discuss control, which names the badge's record beside the draft", async () => {
+		const { pane, bar } = await mountDockedBar();
+		// The bar offers the ask once it read actuality's steps.
+		await settle();
+		document.dispatchEvent(new CustomEvent(SHU_EVENT.DISCUSS, { detail: { patterns: [{ kind: "individual", persistedAs: "Email", id: "a@test.com" }] } }));
+		const discussing = await vi.waitFor(() => {
+			const line = bar.shadowRoot?.querySelector(SHU_TAG.ASK)?.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-discussing"]));
+			if (!line) throw new Error("the ask doesn't name the discussed record yet");
+			return line;
+		});
+		expect(discussing.textContent).toContain("a@test.com");
+		expect(pane.isCollapsed, "its pane is open").toBe(false);
+		expect(bar.state.mode, "the bar is in the ask").toBe("ask");
 	});
 
 	it("shows the search line below the transcript, and leaves the search's filters to the Index settings", async () => {

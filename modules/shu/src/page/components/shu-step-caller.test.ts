@@ -23,6 +23,10 @@ import type { ShuStepCaller } from "./shu-step-caller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { PREVIEW_BOUND } from "@haibun/core/lib/domains/domain-preview.js";
+import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
+import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal.js";
 
 /** A type a record of which the generic create writes. */
 const NOTE = "Note";
@@ -371,6 +375,74 @@ describe("shu-step-caller", () => {
 			["chain ⊨ allowsWithin(c, r)", "c allows within r"],
 			["∀c: Capability. chain ⊨ allowsWithin(c, r)", "c allows within r"],
 		]);
+	});
+
+	it("shows the first items the preview its domain declares reads for the term an input holds, read through the bounded combinator", async () => {
+		const MEMBERS: TStepSpec = {
+			method: "LogicStepper-individualsOf",
+			stepperName: "LogicStepper",
+			stepName: "individualsOf",
+			pattern: "individuals of {expression: class-expression}",
+			readsAt: Access.public,
+			contract: { read: true },
+			paramDomains: { expression: "class-expression" },
+			inputSchema: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] },
+			outputSchema: { type: "object", properties: { members: { type: "array", items: { type: "object" } }, total: { type: "number" } } },
+		};
+		const SOME: TStepSpec = { ...MEMBERS, method: "LogicStepper-someOf", stepName: "someOf", pattern: "some {expression: class-expression}" };
+		const sent: unknown[] = [];
+		restore = siteAnswering((method, params) => {
+			if (method === LIMITED_TO_METHOD) sent.push(params);
+			return rpcAnswer({ members: [{ persistedAs: "SeqPath", id: "step-1" }], total: 1 }, 200);
+		});
+		declareRegistry(stepsShown([SOME, MEMBERS], { "class-expression": { ui: { preview: { method: StepMethodSchema.parse(MEMBERS.method), param: "expression" } } } }));
+		const caller = document.createElement("shu-step-caller") as ShuStepCaller;
+		caller.setAttribute("step", SOME.method);
+		caller.values = { expression: "SeqPath" };
+		document.body.appendChild(caller);
+		const preview = targetSelector(SHU_TARGETS["step-preview"]("some-of-0-expression"));
+		await expect.poll(async () => (await caller.updateComplete, caller.shadowRoot?.querySelector(preview)?.textContent ?? "")).toContain("step-1");
+		expect(sent, "the read is bounded").toEqual([{ count: PREVIEW_BOUND, statement: { method: MEMBERS.method, params: { expression: "SeqPath" } } }]);
+	});
+
+	it("takes a list of texts one item a line, starting with the items of the JSON list it is given", async () => {
+		const SAVE: TStepSpec = {
+			method: "WayfareStepper-saveDeclaration",
+			stepperName: "WayfareStepper",
+			stepName: "saveDeclaration",
+			pattern: "save declaration {statements: statement-lines}",
+			paramDomains: { statements: "statement-lines" },
+			inputSchema: { type: "object", properties: { statements: { type: "array", items: { type: "string" } } }, required: ["statements"] },
+		};
+		const sent: unknown[] = [];
+		restore = siteAnswering((method, params) => {
+			if (method === SAVE.method) sent.push(params);
+			return rpcAnswer({}, 200);
+		});
+		const caller = await aCaller(SAVE, {}, undefined, { statements: JSON.stringify(['set knocks to "2"', "waypoint Knock twice"]) });
+		const lines = caller.shadowRoot?.querySelector<HTMLTextAreaElement>('textarea[name="statements"]');
+		expect(lines?.value).toBe('set knocks to "2"\nwaypoint Knock twice');
+		await called(caller, { statements: 'set knocks to "3"\n\nwaypoint Knock thrice\n' });
+		expect(sent, "each line that holds text is an item").toEqual([{ statements: ['set knocks to "3"', "waypoint Knock thrice"] }]);
+	});
+
+	it("marks and focuses the input a refusal's edit remedy names, beside the refusal's cause", async () => {
+		const DECLARE: TStepSpec = {
+			method: "VariablesStepper-defineHypermediaDomain",
+			stepperName: "VariablesStepper",
+			stepName: "defineHypermediaDomain",
+			pattern: "set of {domain} by {spec}",
+			paramDomains: { domain: "string", spec: "string" },
+			inputSchema: { type: "object", properties: { domain: { type: "string" }, spec: { type: "string" } }, required: ["domain", "spec"] },
+		};
+		const refused = { cause: REFUSAL_CAUSE.invalid, field: "spec", issue: "unparsed" };
+		restore = siteAnswering(() => rpcAnswer({ error: "the declaration doesn't parse", refused, remedy: { do: REMEDY.edit, field: "spec" } }, 422));
+		const caller = await aCaller(DECLARE);
+		await called(caller, { domain: "Colour", spec: "with" });
+		const spec = caller.shadowRoot?.querySelector<HTMLInputElement>('input[name="spec"]');
+		expect([spec?.getAttribute("aria-invalid"), caller.shadowRoot?.activeElement === spec], "the input the remedy names").toEqual(["true", true]);
+		expect(caller.shadowRoot?.querySelector('input[name="domain"]')?.getAttribute("aria-invalid"), "another input").toBe("false");
+		expect(errorText(caller)).toContain("Correct spec");
 	});
 
 	it("refuses to draw a step that actuality doesn't declare", async () => {

@@ -67,6 +67,26 @@ describe("the combobox", () => {
 		expect(await offered(combo), "and is put away once the delay passes").toEqual([]);
 	});
 
+	it("keeps its list open, with what a reader types after focus returns within the delay, so Enter picks the text typed", async () => {
+		const time = manualClock(0);
+		installClock(time.clock);
+		const combo = await aCombobox();
+		combo.accepts = true;
+		const changes: string[] = [];
+		combo.addEventListener("combo-change", (e) => changes.push((e as CustomEvent<{ value: string }>).detail.value));
+		input(combo).dispatchEvent(new FocusEvent("focus"));
+		input(combo).dispatchEvent(new FocusEvent("blur"));
+		time.advance(100);
+		input(combo).dispatchEvent(new FocusEvent("focus"));
+		input(combo).value = "did:key:z6MkTyped";
+		input(combo).dispatchEvent(new Event("input"));
+		time.advance(50);
+		expect(await offered(combo), "the focus returned before the delay passed, so the list stays open").toEqual(["did:key:z6MkTypednew"]);
+		expect(input(combo).value, "and the input holds what the reader typed").toBe("did:key:z6MkTyped");
+		input(combo).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+		expect(changes, "Enter picks the text typed").toEqual(["did:key:z6MkTyped"]);
+	});
+
 	it("offers its options on a press after a pick, since a pick leaves the control holding focus", async () => {
 		const combo = await aCombobox();
 		input(combo).dispatchEvent(new FocusEvent("focus"));

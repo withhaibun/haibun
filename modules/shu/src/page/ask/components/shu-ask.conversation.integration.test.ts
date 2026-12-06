@@ -16,8 +16,10 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TChatMessage } from "./shu-chat-message.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { A_CATALOG, CHAT_STEP, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
+import { NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { A_CATALOG, CHAT_STEP, MODEL_TYPE, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
 import type { TDriven as Driven } from "../../../test/driven-ask.js";
 import { DrivenStream, STREAM_ABORTED, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
@@ -785,6 +787,33 @@ describe("a question from the history sent again", () => {
 		await settle();
 		await settle();
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
+	});
+
+	it("from a stale question cell, opens its session and is sent to the model its turn named, with the records it was about, replying where it replied", async () => {
+		sessionTurns = [readBack("0.1.1"), readBack("0.1.2", "0.1.1", EMAIL.bundle.patterns)];
+		const { pane } = await aPage();
+		const asked = pane.askAgain({ session: question("0.1.1"), question: question("0.1.2"), targetType: MODEL_TYPE, target: "openai:the-turn-model" });
+		await answerTheSessionRead();
+		await settle();
+		expect(conversationState.get().session).toBe(question("0.1.1"));
+		expect(sent.at(-1)).toMatchObject({ session: question("0.1.1"), inReplyTo: question("0.1.1"), patterns: EMAIL.bundle.patterns, target: "openai:the-turn-model" });
+		stream.finish?.();
+		await asked;
+	});
+
+	it("from a question cell its session doesn't hold, is refused as unheld with the remedy that opens the session, and isn't sent", async () => {
+		sessionTurns = [readBack("0.1.1")];
+		const { pane } = await aPage();
+		const asked = pane.askAgain({ session: question("0.1.1"), question: question("0.1.7"), targetType: MODEL_TYPE, target: "openai:the-turn-model" });
+		await answerTheSessionRead();
+		await asked;
+		await pane.updateComplete;
+		expect(sent).toHaveLength(0);
+		const shown = inside<HTMLElement & { refusal: unknown }>(pane.shadowRoot, SHU_TAG.REFUSAL);
+		expect(shown.refusal).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: NOTE_LABEL, id: question("0.1.7") } },
+			remedy: individualRemedy({ persistedAs: NOTE_LABEL, id: question("0.1.1") }),
+		});
 	});
 
 	it("is put in the input to edit, and sent with the records it was about, replying where it replied", async () => {

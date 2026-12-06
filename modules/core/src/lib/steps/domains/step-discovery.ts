@@ -18,6 +18,7 @@ import { EntailmentSchema } from "../../records/domains/claim.js";
 import { RemedySchema } from "../../transport/domains/rpc-wire.js";
 import { contractLines, StepContractSchema } from "./contract.js";
 import { SourceLinkSchema, type TDeclaredLine, type TSourceLink } from "../../domains/source-link.js";
+import { DomainUiSchema } from "../../domains/domain-preview.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 
 /** The lines and the methods of the steps that show actuality's declarations: the steps a caller may call, their
@@ -118,9 +119,9 @@ const DomainDiscoveryInfoSchema = z
 		values: z.array(z.string()).optional(),
 		stepperName: OptionalText,
 		persistedAs: OptionalText,
-		/** The domain's presentation: the component that renders it, the URL of the component's source, and its labels. It
+		/** The domain's presentation: the component that renders it, the URL of the component's source, its labels and its preview. It
 		 *  doesn't contain the component's source. A client loads the source from the URL. */
-		ui: z.record(z.string(), z.unknown()).optional(),
+		ui: DomainUiSchema.optional(),
 		/** The source that declares the domain, where `declareDomain` declared it. */
 		[HYPERMEDIA.LINKS]: z.object({ source: SourceLinkSchema }).strict().optional(),
 	})

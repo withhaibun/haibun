@@ -58,7 +58,7 @@ import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { pageAddress } from "../controllers/hash-controller.js";
-import { counted, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { counted, RECORD_REL, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { HYPERMEDIA, productData } from "@haibun/core/lib/domains/protocol.js";
@@ -84,7 +84,9 @@ import type { TPageRefusal } from "../domains/refusal.js";
 import { refusalTpl } from "./load-renders.js";
 import "./shu-refusal.js";
 import "./shu-spinner.js";
-import { recordSteps } from "../controllers/registry-controller.js";
+import { conversations, recordSteps } from "../controllers/registry-controller.js";
+import { cellAgainOf } from "../derivations/cell-again.js";
+import "./shu-cell-again.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
@@ -1003,9 +1005,29 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return { persistedAs: this.state.persistedAs, id: this.state.individualId };
 	}
 
-	/** The staleness badge of the record, where its read states it isn't current. */
+	/** The staleness badge of the record, where its read states it isn't current, and the control that evaluates a stale cell again. */
 	private staleTpl(): TemplateResult | typeof nothing {
-		return this.#stale === undefined ? nothing : stalenessBadgeTpl(this.#stale, this.address(), pageConcern("record-staleness", this.state.individualId));
+		const { vertex } = this;
+		if (this.#stale === undefined || vertex === null) return nothing;
+		const badge = stalenessBadgeTpl(this.#stale, this.address(), pageConcern("record-staleness", this.state.individualId));
+		const cell = cellAgainOf(
+			this.address(),
+			vertex,
+			this.addressees(),
+			this.#stale,
+			conversations().map(({ targetType }) => targetType),
+		);
+		return cell === undefined ? badge : html`${badge} <shu-cell-again .cell=${cell} .edit=${callsAmongLinksOf(vertex)[RECORD_REL.edit]}></shu-cell-again>`;
+	}
+
+	/** The records the record's `addressedTo` edges name, each typed as its edge's target is addressed. */
+	private addressees(): TIndividualAddress[] {
+		const label = this.state.persistedAs;
+		return this.edges.flatMap(({ type, target, direction }) => {
+			if (direction === "in" || relationOfPredicate(type, label) !== LinkRelations.ADDRESSED_TO.rel) return [];
+			const persistedAs = edgeRecordType(label, type) ?? persistedTypeOf(target);
+			return persistedAs === undefined ? [] : [{ persistedAs, id: idOf(target) }];
+		});
 	}
 
 	/** The link from a field to each passage that quotes its value in the record's source Body, which opens the Body with the passage

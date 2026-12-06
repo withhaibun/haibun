@@ -33,6 +33,9 @@ export const controlState = (part: TAriaPart, active: boolean, label?: string): 
 /** The label of a control whose own text doesn't name what it acts on, such as "Remove" beside a file's name. */
 export const labelledAs = (label: string): DirectiveResult => accessibleAttributes({ [ARIA_PART.label]: label });
 
+/** A region whose text changes as the page reads it, such as a preview, which assistive technology reads as it changes, named `label`. */
+export const liveStatus = (label: string): DirectiveResult => accessibleAttributes({ role: "status", [ARIA_PART.label]: label });
+
 /** Hides its element from assistive technology: a decorative mark beside text that states the same, or a placeholder. */
 export const decorative = (): DirectiveResult => accessibleAttributes({ "aria-hidden": "true" });
 

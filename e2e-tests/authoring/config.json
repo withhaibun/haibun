@@ -1,0 +1,20 @@
+{
+	"$schema": "../../node_modules/@haibun/core/haibun-core-specl.schema.json",
+	"description": "Authoring a type and a waypoint's rule in Shu through the steps that declare them, with a class expression's preview and the typed refusals of a declaration.",
+	"bases": [".", "@haibun/web-playwright/waypoints", "@haibun/shu/waypoints"],
+	"extends": "@haibun/cli/config.base.json",
+	"steppers": [
+		"wayfare-stepper",
+		"@haibun/web-playwright/web-playwright",
+		"@haibun/web-server-hono/web-server-stepper",
+		"@haibun/shu/shu-stepper",
+		"@haibun/shu/graph-source-stepper",
+		"@haibun/storage-fs/storage-fs"
+	],
+	"moduleOptions": {
+		"HAIBUN_O_WEBSERVERSTEPPER_RPC": "true",
+		"HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION": "Read:private,VariablesStepper:defineHypermediaDomain,WayfareStepper:saveDeclaration",
+		"HAIBUN_O_WEBSERVERSTEPPER_PORT": "8245",
+		"HAIBUN_O_WEBPLAYWRIGHT_STORAGE": "StorageFS"
+	}
+}

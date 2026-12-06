@@ -20,7 +20,17 @@ import { SHU_EVENT, ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG, CONVERSA
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE } from "../domains/current-subject.js";
-import { ActionsBarSchema, BAR_MODES, DiscussionSchema, QuestionForkSchema, StepChoiceSchema, type TDiscussion, type TQuestionFork } from "../../domains/schemas.js";
+import {
+	ActionsBarSchema,
+	BAR_MODES,
+	DiscussionSchema,
+	QuestionAgainSchema,
+	QuestionForkSchema,
+	StepChoiceSchema,
+	type TDiscussion,
+	type TQuestionAgain,
+	type TQuestionFork,
+} from "../../domains/schemas.js";
 import { commandList, readSlashCommand, type TBarMode, type TInputLine, type TSlashCommand } from "../derivations/step-input.js";
 import type { ShuAsk } from "../ask/components/shu-ask.js";
 // Constructed with `new` (not createElement + type-cast): the value use keeps the registering module in the
@@ -121,7 +131,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	private async openedAsk(why: string): Promise<ShuAsk> {
 		await askPane();
 		this.setState({ mode: "ask" });
-		this.openPane();
+		await this.openedPane();
 		await this.updateComplete;
 		const pane = this.renderRoot.querySelector<ShuAsk>(SHU_TAG.ASK);
 		if (!pane) this.failFast(`${why} only where actuality offers an ask step`);
@@ -136,6 +146,11 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	/** Open the ask about the records a badge's Discuss control names, which the next question carries. */
 	private async discuss(discussion: TDiscussion): Promise<void> {
 		await (await this.openedAsk("a badge is discussed")).discuss(discussion);
+	}
+
+	/** Send a stale question cell's question again to the model its turn named. */
+	private async askAgain(again: TQuestionAgain): Promise<void> {
+		await (await this.openedAsk("a question cell is sent again")).askAgain(again);
 	}
 
 	/** Report something on the page strip. */
@@ -176,6 +191,8 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		this.autoListen(this, SHU_EVENT.QUESTION_FORK, (e: Event) => void this.forkAtQuestion(QuestionForkSchema.parse((e as CustomEvent).detail)));
 		// A badge's Discuss control is wherever a view places the badge, and the bar is not its ancestor, so the bar listens for it on the document.
 		this.autoListen(document, SHU_EVENT.DISCUSS, (e: Event) => void this.discuss(DiscussionSchema.parse((e as CustomEvent).detail)));
+		// A cell's control is in a record's view, and the bar is not its ancestor, so the bar listens for it on the document.
+		this.autoListen(document, SHU_EVENT.QUESTION_AGAIN, (e: Event) => void this.askAgain(QuestionAgainSchema.parse((e as CustomEvent).detail)));
 		// Optional action-bar slot extensions load once the steps are read: a missing or unserved one is reported by itself
 		// and does not stop the bar.
 		const steps = this.#steps.load().then(() => {
@@ -208,8 +225,23 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 
 	/** The bar's column closing is the bar closing: the scope ends at once, not at a later render (a collapsed pane may
 	 *  unassign the bar's slot, so the view's next render may come only late). */
-	protected override onColumnCollapse(): void {
+	protected override onColumnCollapse(collapsed: boolean): void {
 		this.#raiseScope();
+		if (collapsed) return;
+		this.#onOpened?.();
+		this.#onOpened = undefined;
+	}
+
+	/** Settles the wait of `openedPane` once the bar's pane reads as open. */
+	#onOpened: (() => void) | undefined = undefined;
+
+	/** Opens the bar's pane, and settles once the pane reads as open. A pane opens through its strip, which sets its state after the
+	 *  request, so the bar renders its open body only after that. */
+	private async openedPane(): Promise<void> {
+		if (this.isOpen) return;
+		const opened = new Promise<void>((resolve) => (this.#onOpened = resolve));
+		this.openPane();
+		await opened;
 	}
 
 	/** The bar opens or closes with its pane, which renders the bar again. */

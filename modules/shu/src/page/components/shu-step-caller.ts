@@ -10,10 +10,14 @@
  *   params: JSON of fixed parameters, which the form shows and merges with its values. A fixed statement that holds
  *     placeholders, such as a waypoint's outcome, shows as its sentence with an input for each placeholder, and the call
  *     states the statement with each input's term.
+ *
+ * A parameter whose domain declares a preview shows, under its input, the first `PREVIEW_BOUND` items the preview's read returns
+ * for the term the input holds, read again once a reader stops typing. A parameter that takes a list of texts, such as the lines of a
+ * declaration, takes one item a line. A refusal whose remedy is an edit of one of the form's inputs marks that input and focuses it.
  */
 import { SHU_CONCERNS, stepCallKey } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
-import { controlState } from "./accessible-attributes.js";
+import { controlState, liveStatus } from "./accessible-attributes.js";
 import { describedWithContract } from "@haibun/core/lib/contract.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -27,7 +31,7 @@ import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema, type TIndividualAdd
 import { phraseParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
+import { TRACE_SEQ_PATH, TracedSchema } from "@haibun/core/lib/domains/protocol.js";
 import { CALL_OUTCOME, DISMISS_LABEL, RERUN_LABEL, RUN_LABEL, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { getConcernCatalog } from "../controllers/catalog-controller.js";
@@ -50,6 +54,14 @@ import "./shu-refusal.js";
 import "./shu-record-steps.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { PREVIEW_BOUND, type TDomainPreview } from "@haibun/core/lib/domains/domain-preview.js";
+import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { findDomain, findStep } from "../controllers/registry-controller.js";
+import { followLink } from "../controllers/read-controller.js";
+import { ClockController } from "../controllers/clock-controller.js";
+import { reads } from "../domains/links.js";
+import type { TCallOutcome } from "../pipelines/call-step.js";
 import { filledCall, oneOpenInput } from "../derivations/record-steps.js";
 import type { TWaypointFills } from "@haibun/core/lib/domains/call-links.js";
 
@@ -59,6 +71,7 @@ type TInputProperty = {
 	description?: string;
 	enum?: string[];
 	anyOf?: TInputProperty[];
+	items?: TInputProperty;
 	properties?: Record<string, TInputProperty>;
 	required?: string[];
 	[key: string]: unknown;
@@ -75,9 +88,6 @@ const declaredTypes = (): string[] => Object.keys(getConcernCatalog().persisted)
 /** The form key of the type an individual's address names, for the address parameter `param`. */
 const addressTypeKey = (param: string): string => `${param}.${ADDRESS_TYPE}`;
 
-/** What a step returned that states the path of its record, which actuality recorded. */
-const TracedSchema = z.object({ [TRACE_SEQ_PATH]: z.array(z.number()) });
-
 /** A value as the text it is written as: a string as it is, anything else as JSON. */
 function textOf(value: unknown): string {
 	return typeof value === "string" ? value : JSON.stringify(value);
@@ -89,6 +99,14 @@ function isCompositeProperty(prop: TInputProperty | undefined): prop is TInputPr
 	return prop?.type === "object" && prop.properties !== undefined && Object.keys(prop.properties).length > 0;
 }
 
+/** Whether an input property is a list of texts, which the form takes one item a line.
+ *  X-DECISION: the input's JSON Schema, not its domain, selects the textarea, so every list of texts, such as a declaration's statements,
+ *  is written one item a line and a line that holds no text isn't an item. */
+const isLinesProperty = (prop: TInputProperty | undefined): boolean => prop?.type === "array" && prop.items?.type === "string";
+
+/** The milliseconds after a reader's last keystroke in an input at which the form reads the input's preview. */
+const PREVIEW_AFTER_MS = 300;
+
 /** What an empty input shows: what its schema describes the field as, or `named` where the schema doesn't describe it. */
 const describedAs = (prop: TInputProperty | undefined, named: string): string => prop?.description ?? named;
 
@@ -99,8 +117,11 @@ function collectFieldErrors(errs: TFieldError[]): Record<string, string> {
 	return out;
 }
 
-/** Returns a form value as its property's type states it: JSON for an object or an array, a number for a number. */
-function typedValue(value: string, type: string | undefined): unknown {
+/** Returns a form value as its property states it: each line that holds text for a list of texts, JSON for an object or another
+ *  array, and a number for a number. */
+function typedValue(value: string, prop: TInputProperty | undefined): unknown {
+	const type = prop?.type;
+	if (isLinesProperty(prop)) return value.split("\n").filter((line) => line.trim() !== "");
 	if ((type === "object" || type === "array") && value !== "") return JSON.parse(value);
 	if (type === "number" && value !== "") return Number(value);
 	return value;
@@ -143,6 +164,9 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			form.inline textarea, form.inline input { font: inherit; width: 100%; box-sizing: border-box; }
 			.inline-controls { display: flex; justify-content: flex-end; gap: var(--shu-space-2); }
 			.field-error { display: inline-block; color: var(--shu-error); font-size: var(--shu-font-sm); margin-left: var(--shu-space-1); }
+			.lines-input { font: inherit; flex-basis: 100%; box-sizing: border-box; }
+			.preview { flex-basis: 100%; ${unsafeCSS(SHU_METADATA_CSS)} }
+			[aria-invalid="true"] { outline: var(--shu-border-w) solid var(--shu-error); }
 		`,
 	];
 
@@ -164,6 +188,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: false }) accessor entailment: TEntailment | undefined = undefined;
 
 	readonly #call = new StepCallController(this);
+	readonly #clock = new ClockController(this);
 	@state() private accessor definition: TStepDefinition | undefined = undefined;
 	/** Why the form doesn't show, where the page refused its step or its fixed parameters. */
 	@state() private accessor unshown: TPageRefusal | undefined = undefined;
@@ -176,6 +201,10 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	readonly #referenceIds = new Map<string, string>();
 	/** The type whose records each parameter that takes a record offers, by parameter. */
 	readonly #offeredTypes = new Map<string, string>();
+	/** What each preview's read returned for the term it read, by parameter. */
+	@state() private accessor previews: Record<string, { term: string; outcome: TCallOutcome<unknown> }> = {};
+	/** The term each parameter's preview reads last, by parameter, so a read that returns after a later one isn't shown. */
+	readonly #previewTerms = new Map<string, string>();
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -220,6 +249,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			this.#startWith(definition);
 			this.definition = definition;
 			this.#loadReferences(definition);
+			for (const [param, term] of Object.entries(this.formValues)) void this.#readPreview(definition, param, term);
 		} catch (err) {
 			this.unshown = { error: errorDetail(err) };
 			return;
@@ -241,6 +271,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 				this.#referenceIds.set(param, address.id);
 			} else if (this.#referenceIds.has(param)) this.#referenceIds.set(param, value);
 			else if (isCompositeProperty(properties?.[param])) for (const [field, held] of Object.entries(JsonObjectTextSchema.parse(value))) inputs[`${param}.${field}`] = textOf(held);
+			else if (isLinesProperty(properties?.[param])) inputs[param] = z.array(z.string()).parse(JSON.parse(value)).join("\n");
 			else inputs[param] = value;
 		}
 		this.formValues = { ...this.formValues, ...inputs };
@@ -330,7 +361,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			for (const [key, value] of Object.entries(values)) {
 				const dot = key.indexOf(".");
 				if (dot <= 0) {
-					params[key] = typedValue(value, schema.properties?.[key]?.type);
+					params[key] = typedValue(value, schema.properties?.[key]);
 					continue;
 				}
 				const parent = key.slice(0, dot);
@@ -342,7 +373,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 				}
 				const parentSchema = schema.properties?.[parent];
 				if (value === "" && parentSchema?.required?.includes(sub) !== true) continue;
-				params[parent] = { ...RecordSchema.optional().parse(params[parent]), [sub]: typedValue(value, parentSchema?.properties?.[sub]?.type) };
+				params[parent] = { ...RecordSchema.optional().parse(params[parent]), [sub]: typedValue(value, parentSchema?.properties?.[sub]) };
 			}
 		} catch (err) {
 			return this.#refuseInput(`invalid input: ${errorDetail(err)}`, {});
@@ -374,6 +405,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: returned.result }));
 		}
 		await this.updateComplete;
+		const correcting = this.#correcting;
+		if (correcting !== undefined) [...this.renderRoot.querySelectorAll<HTMLElement>("[name]")].find((input) => input.getAttribute("name") === correcting)?.focus();
 		// A view that closes the form at the call's end, as a record's steps do, has removed it from the page, so it reveals itself only while connected.
 		if (this.isConnected && this.closest(SHU_TAG.ACTIVITY_HISTORY) === null) {
 			revealInDocument(this, { behavior: "smooth", block: "nearest", inline: "nearest" });
@@ -414,6 +447,58 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		input.size = Math.max(input.value.length, input.placeholder.length, 4) + 1;
 	};
 
+	/** The preview the domain of `param` declares, where it declares one. */
+	#previewOf(desc: TStepDefinition, param: string): TDomainPreview | undefined {
+		const domain = desc.paramDomains[param];
+		return domain === undefined ? undefined : findDomain(domain)?.ui?.preview;
+	}
+
+	/** Reads the preview of `param` for the term its input holds, once a reader stops typing. */
+	#onPreviewed =
+		(param: string) =>
+		(e: Event): void => {
+			this.#resize(e);
+			const term = (e.target as HTMLInputElement).value;
+			this.#clock.trailing(`preview-${param}`, PREVIEW_AFTER_MS, () => void this.#readPreview(this.#definitionFor("a preview"), param, term));
+		};
+
+	/** Reads the first `PREVIEW_BOUND` items the preview of `param` returns for `term`, where its domain declares one. An empty term
+	 *  removes the preview. A read that returns after a read of a later term isn't shown. */
+	async #readPreview(desc: TStepDefinition, param: string, term: string): Promise<void> {
+		const preview = this.#previewOf(desc, param);
+		if (preview === undefined) return;
+		this.#previewTerms.set(param, term);
+		if (term.trim() === "") {
+			const { [param]: _removed, ...kept } = this.previews;
+			this.previews = kept;
+			return;
+		}
+		const read = { method: preview.method, params: { [preview.param]: term } };
+		const outcome = await followLink(reads(LIMITED_TO_METHOD, { count: PREVIEW_BOUND, statement: read }), `the preview of ${param} in ${this.step}`, z.unknown());
+		if (this.#previewTerms.get(param) === term) this.previews = { ...this.previews, [param]: { term, outcome } };
+	}
+
+	/** What the preview of `param` read, by the output schema of its read, or its refusal. */
+	#previewTpl(desc: TStepDefinition, param: string): TemplateResult | typeof nothing {
+		const preview = this.#previewOf(desc, param);
+		const shown = this.previews[param];
+		if (preview === undefined || shown === undefined) return nothing;
+		const { outcome } = shown;
+		const outputSchema = findStep(preview.method)?.outputSchema;
+		const body = !outcome.ok
+			? html`<shu-refusal .refusal=${outcome.refusal}></shu-refusal>`
+			: outputSchema === undefined
+				? jsonTpl(outcome.value)
+				: this.#bySchema(outcome.value, outputSchema);
+		return html`<div class="preview" ${liveStatus(`The first ${PREVIEW_BOUND} of ${shown.term}`)} data-concern=${SHU_CONCERNS["step-preview"]} data-concern-key=${this.#concernKey(param)}>${body}</div>`;
+	}
+
+	/** The input an edit remedy of the call's refusal names, which the reader corrects. */
+	get #correcting(): string | undefined {
+		const remedy = this.#call.refusal?.remedy;
+		return remedy?.do === REMEDY.edit ? remedy.field : undefined;
+	}
+
 	/** The key of this form's part as its page target states it: the call's prefix, and `part` after a hyphen where it states one. */
 	#concernKey(part?: string): string {
 		const prefix = stepCallKey(normalizeStepKey(this.step), this.callIndex);
@@ -425,9 +510,15 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		return error === undefined ? nothing : html`<span class="field-error">${error}</span>`;
 	}
 
-	#textInput(name: string, testName: string, placeholder: string, type: "text" | "number"): TemplateResult {
+	#textInput(name: string, testName: string, placeholder: string, type: "text" | "number", onInput: (e: Event) => void = this.#resize): TemplateResult {
 		const saved = this.formValues[name] ?? "";
-		return html`<input type=${type} name=${name} class="inline-input" placeholder=${placeholder} .value=${saved} size=${Math.max(saved.length, placeholder.length, 4)} data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(testName)} @input=${this.#resize} />${this.#fieldError(name)}`;
+		return html`<input type=${type} name=${name} class="inline-input" placeholder=${placeholder} .value=${saved} size=${Math.max(saved.length, placeholder.length, 4)} ${controlState("invalid", name === this.#correcting)} data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(testName)} @input=${onInput} />${this.#fieldError(name)}`;
+	}
+
+	/** The input of a list of texts, one item a line. */
+	#linesInput(name: string, placeholder: string): TemplateResult {
+		const saved = this.formValues[name] ?? "";
+		return html`<textarea name=${name} class="lines-input" placeholder=${placeholder} rows=${Math.max(saved.split("\n").length, 2)} .value=${saved} ${controlState("invalid", name === this.#correcting)} data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(name)}></textarea>${this.#fieldError(name)}`;
 	}
 
 	/** The input of one parameter, by what its schema and domain declare. */
@@ -449,7 +540,11 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		if (desc.paramDomains[paramName] === DOMAIN_INDIVIDUAL_ADDRESS)
 			return html`<span class="composite-input">${this.#choice(addressTypeKey(paramName), `${paramName}-${ADDRESS_TYPE}`, ADDRESS_TYPE, declaredTypes(), true)}${this.#recordPicker(paramName, `${paramName}-id`)}</span>`;
 		if (this.#takesRecord(desc, paramName)) return this.#recordPicker(paramName, paramName);
-		if (!isCompositeProperty(prop)) return this.#textInput(paramName, paramName, describedAs(prop, paramName), "text");
+		if (isLinesProperty(prop)) return this.#linesInput(paramName, describedAs(prop, paramName));
+		if (!isCompositeProperty(prop)) {
+			const previewed = this.#previewOf(desc, paramName) === undefined ? undefined : this.#onPreviewed(paramName);
+			return html`${this.#textInput(paramName, paramName, describedAs(prop, paramName), "text", previewed)}${this.#previewTpl(desc, paramName)}`;
+		}
 		const required = new Set(prop.required ?? []);
 		const fields = Object.entries(prop.properties).map(([subName, subProp]) => {
 			// A field's key joins with `-`, so haibun's variable resolver doesn't read `foo.bar` as a path.

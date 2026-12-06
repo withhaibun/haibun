@@ -155,6 +155,8 @@ export const SHU_EVENT = {
 	QUESTION_FORK: "question-fork",
 	/** A badge's Discuss control opens the ask about the badge's record and its derivation (a `TDiscussion` detail). */
 	DISCUSS: "discuss",
+	/** A stale question cell's control sends its question again to the model its turn named (a `TQuestionAgain` detail). */
+	QUESTION_AGAIN: "question-again",
 	COLUMN_ACTIVATE: "column-activate",
 	COLUMN_EXPAND: "column-expand",
 	COLUMN_MAXIMIZE: "column-maximize",
@@ -260,6 +262,8 @@ export const SHU_TAG = {
 	COMBOBOX: "shu-combobox",
 	SPINNER: "shu-spinner",
 	STEP_CALLER: "shu-step-caller",
+	/** The control of a stale cell of a thread that evaluates it again. */
+	CELL_AGAIN: "shu-cell-again",
 	MONITOR_COLUMN: "shu-monitor-column",
 	POLYMORPHIC_GRAPH_VIEW: "shu-polymorphic-graph-view",
 	THREAD_COLUMN: "shu-thread-column",

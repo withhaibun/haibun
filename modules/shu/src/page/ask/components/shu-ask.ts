@@ -20,7 +20,11 @@ import { disclosure, iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_
 import { acts, actsInReplyTo, reads } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
-import { DENOTES, IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { DENOTES, IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
+import type { TPageRefusal } from "../../domains/refusal.js";
+import "../../components/shu-refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
 import {
@@ -31,7 +35,7 @@ import {
 	getEdgeRanges,
 	getFieldRel,
 } from "../../controllers/catalog-controller.js";
-import type { TComboboxOption, TDiscussion, TQuestionFork } from "../../../domains/schemas.js";
+import type { TComboboxOption, TDiscussion, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
 import { CONVERSATION_DOMAIN, FILE_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import {
 	ConversationModelSchema,
@@ -43,7 +47,7 @@ import {
 import { anIndividual, type TContextIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { GraphQueryResultSchema, pageBound } from "@haibun/core/lib/quad-types.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
-import { AccessQuery, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { STATUS, TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import { hasEventStream, subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
@@ -235,6 +239,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Why the reader's last question was not sent. It shows beside the input until the turn or the conversation moves,
 	 *  so a refusal is never shown for a question the reader did not submit. */
 	#refusal: string | null = null;
+	/** The refusal of a question cell sent again, which states its cause and its remedy. */
+	#againRefused: TPageRefusal | null = null;
 	/** Why the question wasn't sent, announced at once as the pane shows it. */
 	readonly #refused = new AnnounceController(this, POLITENESS.assertive);
 	/** The files the reader added to the question being written: the record actuality keeps each as, which the question
@@ -327,6 +333,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  response is spoken. */
 	private onConversationMove(conversation: TConversationState, before: TConversationState | undefined): void {
 		this.#refusal = null;
+		this.#againRefused = null;
 		const turn = conversation.asked;
 		if (!turn || !turnEnded(before?.asked?.status, turn.status)) return;
 		if (turn.status === STATUS.completed) {
@@ -458,6 +465,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				<button type="button" class="send-btn" data-concern=${SHU_CONCERNS["chat-submit"]} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
 				<button type="button" class="stop-btn" style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
 				${refusal ? html`<span class="refusal">${this.#refused.holds(refusal)}</span>` : nothing}
+				${this.#againRefused === null ? nothing : html`<shu-refusal class="refusal" .refusal=${this.#againRefused}></shu-refusal>`}
 			</div>
 		`;
 	}
@@ -709,11 +717,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			// The reader's own question returns the transcript to the newest, as sending a message does in any chat.
 			this.querySelector<ShuActivityHistory>(SHU_TAG.ACTIVITY_HISTORY)?.followNewest();
 			const asking = forking
-				? this.askWith(prompt, [...forking.patterns, ...added], forking.inReplyTo)
+				? this.askWith(prompt, [...forking.patterns, ...added], forking.inReplyTo, this.offeredModel())
 				: this.askWith(
 						prompt,
 						[...(carries === null ? [] : carries.bundle.patterns), ...(discussing === null ? [] : discussing.patterns), ...added],
 						discussing?.inReplyTo ?? repliesTo?.turn,
+						this.offeredModel(),
 					);
 			const files = this.#files;
 			this.#files = [];
@@ -738,10 +747,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			this.requestUpdate();
 		}
 	};
-	/** Send `prompt` about the records `patterns` name, replying to the turn `inReplyTo` names, in the open conversation,
-	 *  with the model, the tool limit and the context reading the reader set. The view data is the active pane's, whether
+	/** Send `prompt` about the records `patterns` name, replying to the turn `inReplyTo` names, in the open conversation, to the
+	 *  model `target`, with the tool limit and the context reading the reader set. The view data is the active pane's, whether
 	 *  it is a column of the workspace or the bar through which the reader acts. */
-	private askWith(prompt: string, patterns: TContextPattern[], inReplyTo: string | undefined): Promise<TAskedTurn> {
+	private askWith(prompt: string, patterns: TContextPattern[], inReplyTo: string | undefined, target: string): Promise<TAskedTurn> {
 		return startTurn({
 			prompt,
 			envelope: {
@@ -752,7 +761,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				session: this.#conversation.state.session ?? undefined,
 				inReplyTo,
 			},
-			target: this.offeredModel(),
+			target,
 		});
 	}
 
@@ -811,7 +820,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if (send) {
 			void this.showingRefusal(async () => {
 				await this.loadModels();
-				await this.askWith(prompt, patterns, inReplyTo);
+				await this.askWith(prompt, patterns, inReplyTo, this.offeredModel());
 			});
 			return;
 		}
@@ -820,6 +829,25 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this.requestUpdate();
 		await this.updateComplete;
 		this.focus();
+	}
+
+	/** Sends the question of the turn `question` of `session` again to the model `target` of `targetType`, the model its turn named, as a
+	 *  reply to the turn it replied to, with the records it carried. The conversation opens on the session where it isn't open. */
+	async askAgain({ session, question, targetType, target }: TQuestionAgain): Promise<void> {
+		await this.showingRefusal(async () => {
+			chooseConversation(targetType);
+			if (this.#conversation.state.session !== session) await openConversation(session, "update");
+			const turn = this.#conversation.state.turns.find(({ askId }) => askId === question);
+			if (turn === undefined) {
+				// The session as the page read it doesn't hold the question, so the refusal opens the session's first question.
+				const refused: TRefusalCause = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: NOTE_LABEL, id: question } };
+				const remedy = individualRemedy({ persistedAs: NOTE_LABEL, id: session });
+				this.#againRefused = { refused, remedy, error: refusalSaid(refused, remedy) };
+				this.requestUpdate();
+				return;
+			}
+			await this.askWith(turn.prompt, turn.bundle, turn.inReplyTo, target);
+		});
 	}
 
 	/** Adds the records `discussion` names to the next question, which replies to its turn where it names one, and moves the focus to the

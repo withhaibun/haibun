@@ -8,6 +8,7 @@ import type { TDeclarationOrigin, TDeclaredOrigin } from "./declared-at.js";
 import type { TListDeclaration, TListItem, TListQuery } from "./lists.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import type { TDomainTopology } from "./domain-topology.js";
+import type { TDomainUi } from "./domain-preview.js";
 
 /** Parses a step value, or another proto, into the domain's native representation. */
 type TDomainCoercer = (proto: import("./protocol.js").TStepValue) => import("./protocol.js").TStepValueValue;
@@ -157,9 +158,10 @@ export type TDomainDefinition = {
 	stepperName?: string;
 	/** The hypermedia topology (label, id, property rels, edges, indexes) or a ranges-only topology. Undefined for a domain that doesn't declare a topology. */
 	topology?: TDomainTopology;
-	/** UI metadata such as slot, component and JS source. Hypermedia renderers such as the SHU SPA read it. Its `component` names a
-	 *  custom element, which `registerDomains` checks with `isCustomElementName`, since a page renders the name as markup. */
-	ui?: Record<string, unknown>;
+	/** UI metadata such as slot, component, JS source and preview. Hypermedia renderers such as the SHU SPA read it. Its `component` names a
+	 *  custom element, which `registerDomains` checks with `isCustomElementName`, since a page renders the name as markup. Its `preview`
+	 *  names the read a form calls with a term of the domain. */
+	ui?: TDomainUi;
 	/** The list its products hold, for a domain whose products hold one, which the list combinators read. */
 	list?: TListDeclaration;
 	/** The members a quantifier ranges over, for a domain whose members a read returns. */

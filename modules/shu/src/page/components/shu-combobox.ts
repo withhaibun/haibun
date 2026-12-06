@@ -141,6 +141,9 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	}
 
 	#offer = (e: Event): void => {
+		// A focus or a press within the delay after a blur keeps the list, so the close the blur held doesn't put it away under what
+		// the reader types next.
+		this.#clock.cancel(BLUR);
 		if (this.#list.open) return;
 		(e.target as HTMLInputElement).select();
 		this.hovered = undefined;

@@ -123,6 +123,7 @@ export const views = {
 	showGraphDL: (view: string) => `show the DL view of graph ${targetTerm(view)}`,
 	putAwayGraphDL: (view: string) => `put away the DL view of graph ${targetTerm(view)}`,
 	graphNodeCarries: (view: string, id: string, axiom: string) => `node ${id} of graph ${targetTerm(view)} carries ${axiom}`,
+	openStepInput: () => "open the actions bar's step input",
 	enterInStepInput: (statement: string) => `enter ${statement} in the actions bar's step input`,
 	runLastStepForm: () => "run the last step form in the actions bar",
 	runLastStepFormRefused: () => "run the last step form in the actions bar, which refuses it",
@@ -229,6 +230,18 @@ export const backgrounds: TKirejiExport = {
 		wayfareHeading("Move keyboard focus with Tab"),
 		'press "Tab"',
 		`waypoint ${views.focusWithTab(VIEW)} with variable ${targetInPlace(DOMAIN_PAGE_LOCATOR, VIEW)}.focused is "true"`,
+		"The actions bar opens from its strip, and its Step mode shows the step input, which lists the steps the page's key may call.",
+		...proved(
+			"Open the step input",
+			[
+				`in ${PANES.ACTIONS}, wait for ${T["browser-column"]}`,
+				`in ${PANES.ACTIONS}, click ${T["browser-column"]}`,
+				`wait for ${T["mode-select"]}`,
+				`select "Step" for ${T["mode-select"]}`,
+				`wait for ${T["step-select"]}`,
+			],
+			views.openStepInput(),
+		),
 		"The actions bar's step input takes a whole statement, such as set greeting to hello. It opens the form of the step the statement names, with the statement's values in its inputs, and the form runs that step.",
 		...proved(
 			"Enter a statement in the step input",

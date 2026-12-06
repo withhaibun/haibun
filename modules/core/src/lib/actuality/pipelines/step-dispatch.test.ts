@@ -386,6 +386,32 @@ describe("step-dispatch", () => {
 		});
 	});
 
+	describe("a domain's preview", () => {
+		/** A stepper whose read `shades of {shade}` returns the shades a term names, and whose write `paint {shade}` doesn't read. */
+		class ShadeStepper extends AStepper {
+			description = "Reads and writes shades, for a domain's preview.";
+			steps = declareSteps({
+				shadesOf: { description: TEST_STEP, readsAt: Access.public, contract: { read: true }, gwta: "shades of {shade: shade}", action: () => OK },
+				paint: { description: TEST_STEP, gwta: "paint {shade: shade}", action: () => OK },
+			});
+		}
+		const shadeDomain = (stepName: string) =>
+			declareDomain({ selectors: ["shade"], schema: z.string(), description: "A shade", ui: { preview: { method: stepMethodName("ShadeStepper", stepName), param: "shade" } } });
+
+		it("is stated with the domain where it names a read whose parameter takes the domain", () => {
+			const w = getDefaultWorld();
+			registerDomains(w, [[shadeDomain("shadesOf")]]);
+			const discovery = stepDefinitions(w, new StepRegistry([new ShadeStepper()], w), RUN_AUTHORITY);
+			expect(discovery.domains["shade"]?.ui?.preview).toEqual({ method: "ShadeStepper-shadesOf", param: "shade" });
+		});
+
+		it("refuses discovery where it names a step that isn't a read", () => {
+			const w = getDefaultWorld();
+			registerDomains(w, [[shadeDomain("paint")]]);
+			expect(() => stepDefinitions(w, new StepRegistry([new ShadeStepper()], w), RUN_AUTHORITY)).toThrow("isn't a read whose parameter shade takes shade");
+		});
+	});
+
 	describe("createStepHandler", () => {
 		// synth names each tool by the method name the registry uses. Dispatch resolves the step built from the tool by
 		// that name.
