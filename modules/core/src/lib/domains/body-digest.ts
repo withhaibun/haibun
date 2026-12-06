@@ -2,7 +2,7 @@
  * The digest a held Body states, which an anchor into the Body compares with the digest it states.
  */
 import { contentHash } from "./content-address.js";
-import { BODY_DIGEST, BodySchema } from "./resources.js";
+import { BODY_DIGEST, BodySchema } from "./web-annotation.js";
 
 /** The digest a type indexes a text field by, and the digest an extraction of that text states: the hash of the text itself, which is
  *  what a Body's digest is for a Body's text. */

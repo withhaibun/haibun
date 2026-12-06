@@ -3,7 +3,8 @@
  * to another record through a discourse rel, each a sub-property of `inReplyTo`.
  */
 import * as z from "zod";
-import { AS_NOTE, OA_ANNOTATION, PROV_ENTITY } from "./vocabularies.js";
+import { AS_NOTE, OA_ANNOTATION, PROV_ENTITY, STANDING_QUERY_TERMS } from "./vocabularies.js";
+import { StatedStatementSchema } from "../steps/domains/statement-value.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import { declareDomain } from "./declared-at.js";
 import type { TRecordType } from "../steps/domains/quad-types.js";
@@ -59,6 +60,9 @@ export const NoteSchema = PersistedVertexSchema.extend({
 	/** The handles the note states that its source records don't hold, such as records a model response names that the
 	 *  model wasn't sent. A reader of the note treats those records as the note's own and not as records the graph holds. */
 	unverified: z.array(z.string()).optional(),
+	/** The statement a step cell of a thread dispatches, as data with the line it renders as. A step cell holds it, and a prose note
+	 *  or a model's turn doesn't. The staleness engine dispatches it again where a write flags the cell stale and it is a read. */
+	statement: StatedStatementSchema.optional(),
 });
 
 /** A Note, as its schema reads it. */
@@ -105,6 +109,7 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		sentContext: { rel: LinkRelations.CONTENT.rel, mediaType: NOTE_CONTEXT_MEDIA },
 		updated: LinkRelations.UPDATED.rel,
 		unverified: LinkRelations.TAG.rel,
+		statement: { rel: LinkRelations.VALUE.rel, iri: STANDING_QUERY_TERMS.statement },
 		// The Note another server sent that this note copies, by its ActivityPub id, which a read of a group's Notes compares.
 		sameAs: LinkRelations.SAME_AS.rel,
 		// The conversation a note is part of, by the id of its first question. A read of a conversation filters

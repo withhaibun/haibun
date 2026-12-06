@@ -115,17 +115,18 @@ function exprOf(value: TStepValue, part: string, domains: TDomains, parse: TPars
 }
 
 /** The statement of a resolved line or of a call a transport built, named by the predicate its step proves, with each argument in
- *  its pattern's order and the options the line states. The placeholder the step's pattern compares holds a comparison by the
- *  pattern's operator. `parse` parses each nested line. */
+ *  its pattern's order and the options the line states. A placeholder of an optional group the line leaves out isn't an argument. The
+ *  placeholder the step's pattern compares holds a comparison by the pattern's operator. `parse` parses each nested line. */
 export function astOfValues({ functor, values, options, compares }: TStated, pattern: string, domains: TDomains, parse: TParseLine): TStatementAst {
 	return {
 		functor,
 		options: [...options],
-		args: phraseParts(pattern).map(({ name, domain }) => {
+		args: phraseParts(pattern).flatMap(({ name, domain, optional }) => {
 			const value = values?.[name];
+			if (value === undefined && optional) return [];
 			if (value === undefined) throw new Error(`A line of the pattern \`${pattern}\` doesn't state {${name}}. State a value for {${name}} in the line.`);
 			const expr = exprOf(value, domain, domains, parse);
-			return { name, expr: compares?.part === name ? { kind: EXPR.comparison, operator: compares.operator, value: expr } : expr };
+			return [{ name, expr: compares?.part === name ? { kind: EXPR.comparison, operator: compares.operator, value: expr } : expr }];
 		}),
 	};
 }

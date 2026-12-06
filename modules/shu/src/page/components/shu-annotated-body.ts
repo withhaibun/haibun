@@ -30,9 +30,8 @@ import { property, state } from "lit/decorators.js";
 import { safeHTML, setSafeHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { sanitizedInlineHtml } from "../derivations/sanitized-html.js";
 import { createTextAnnotator, W3CTextFormat, type TextAnnotator, type THighlightStyle } from "./recogito.js";
-import { linkTpl, refHref } from "./ref-navigation.js";
-import { staleMarkTpl } from "./passage-link.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { stateBadgeTpl } from "./state-badge.js";
+import { noteStaleBadge } from "../derivations/state-badge.js";
 import { alignTexts, renderedQuote, storedRange, type TTextAlignment } from "../derivations/text-alignment.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { AnnotatedBodySchema } from "../../domains/schemas.js";
@@ -49,18 +48,8 @@ import {
 	principalAddress,
 	type TQuoteAnchor,
 } from "@haibun/core/lib/domains/resources.js";
-import {
-	anchorOf,
-	annotationKindKey,
-	heldAnnotations,
-	recallRelOf,
-	taggedConcept,
-	type TNotesIn,
-	type TW3CTextAnnotation,
-	notesIn,
-	toW3CAnnotations,
-} from "../derivations/annotations.js";
-import { ANCHOR_STATE, locateQuoteOffsets, type TTextRange } from "@haibun/core/lib/domains/quote-anchor.js";
+import { annotationKindKey, heldAnnotations, recallRelOf, taggedConcept, type TNotesIn, type TW3CTextAnnotation, notesIn, toW3CAnnotations } from "../derivations/annotations.js";
+import { locateQuoteOffsets, type TTextRange } from "@haibun/core/lib/domains/quote-anchor.js";
 import { recordRef } from "./shu-ref.js";
 import "./shu-scrollbar.js";
 import { SCROLL_TO_INDEX } from "./shu-scrollbar.js";
@@ -133,7 +122,7 @@ const MODIFIED_HIGHLIGHT: THighlightStyle = { fill: "transparent", underlineStyl
  *    the text and its cards stack in the flow, in passage order, so a narrow column keeps the text its width. */
 const ANNOTATED_BODY_STYLE = `
 .annotations-stale { padding: var(--shu-space-2) 0; ${SHU_METADATA_CSS} }
-.annotations-stale .anchor-stale, shu-annotated-body .annotation-card-modified .anchor-stale { font-weight: 600; color: var(--shu-warn); }
+.annotations-stale .state-badge .badge, shu-annotated-body .annotation-card-modified .state-badge .badge { font-weight: 600; color: var(--shu-warn); }
 	shu-annotated-body .annotation-card-modified { ${SHU_METADATA_CSS} margin-bottom: var(--shu-space-1); }
 	.r6o-annotatable { position: relative; -webkit-tap-highlight-color: transparent; }
 	.r6o-annotatable:focus, .r6o-annotatable:focus-visible { outline: none; }
@@ -802,14 +791,19 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	#held: TNotesIn = { current: [], stale: [] };
 	#staleIds: ReadonlySet<string> = new Set();
 
-	/** A note card's mark that the text was modified after the note quoted it, with the link to the note's anchor, which states the
-	 *  digest of the text the note quoted and the Body it quoted. */
+	/** A note card's statement that the text was modified after the note quoted it, with its stale badge. */
 	private modifiedMark(note: TAnnotationView): TemplateResult {
-		const anchor = refHref({ kind: REF_DENOTES.individual, target: anchorOf(note) });
-		return html`<div class="annotation-card-modified" data-concern=${SHU_CONCERNS["annotation-card-modified"]}>
-			${staleMarkTpl("modified", STALE_SENTENCE)} The text was modified after this note quoted it.
-			${linkTpl(anchor, "Details", { concern: pageConcern("annotation-card-details") })}
-		</div>`;
+		return html`<div class="annotation-card-modified" data-concern=${SHU_CONCERNS["annotation-card-modified"]}>${this.staleBadge(note)} The text was modified after this note quoted it.</div>`;
+	}
+
+	/** The stale badge of `note`, which opens the note's anchor: the digest of the text the note quoted and the Body it quoted. */
+	private staleBadge(note: TAnnotationView): TemplateResult {
+		return stateBadgeTpl({
+			badge: noteStaleBadge(note),
+			concern: pageConcern("annotation-stale-badge", note.id),
+			sentence: STALE_SENTENCE,
+			about: { persistedAs: note.type, id: note.id },
+		});
 	}
 
 	/** The notes that quote an earlier text of the Body whose quote the text doesn't read now, listed beside it with their mark and
@@ -821,7 +815,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			<h4>Notes on an earlier text</h4>
 			<ul>${stale.map(
 				(a) =>
-					html`<li data-concern=${SHU_CONCERNS["annotation-stale-note"]} data-note-id=${a.id}>${staleMarkTpl(ANCHOR_STATE.stale, STALE_SENTENCE)} “${a.exact}”${this.renderRecord(a)}${a.body ? html` ${a.body}` : nothing}</li>`,
+					html`<li data-concern=${SHU_CONCERNS["annotation-stale-note"]} data-note-id=${a.id}>${this.staleBadge(a)} “${a.exact}”${this.renderRecord(a)}${a.body ? html` ${a.body}` : nothing}</li>`,
 			)}</ul>
 		</section>`;
 	}

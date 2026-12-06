@@ -19,7 +19,7 @@ import {
 } from "./resource-domains.js";
 import { logMessageDomainDefinition } from "./log-message.js";
 import { runArtifactDomainDefinition } from "./run-artifact.js";
-import { savedWaypointDomainDefinition } from "./saved-waypoint.js";
+import { savedDeclarationDomainDefinition } from "./saved-declaration.js";
 import { featureWaypointsDomainDefinition } from "../actuality/domains/feature-waypoints.js";
 import { urakataTaskDomainDefinition } from "./urakata.js";
 import { earlDomainDefinitions } from "./earl.js";
@@ -42,7 +42,7 @@ export const CORE_PERSISTED_DOMAINS: readonly TDomainDefinition[] = [
 	sceneDomainDefinition,
 	logMessageDomainDefinition,
 	runArtifactDomainDefinition,
-	savedWaypointDomainDefinition,
+	savedDeclarationDomainDefinition,
 	featureWaypointsDomainDefinition,
 	urakataTaskDomainDefinition,
 	...earlDomainDefinitions,

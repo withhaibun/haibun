@@ -4,7 +4,7 @@
  * the reader holds the write.
  */
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TIndividualWithEdges } from "@haibun/core/lib/quad-types.js";
+import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { callsAmongLinksOf } from "../../derivations/card-model.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
 

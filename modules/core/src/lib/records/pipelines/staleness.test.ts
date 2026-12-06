@@ -1,7 +1,8 @@
 /**
  * A write of a record that others depend on joins the queue as an invalidation, a tick flags each dependent stale, transitively and once
  * for one write, and a write makes due and evaluates each standing query that read it at a level that reads it. The step `{record} is stale`
- * reads the invalidation that flags a record over the same store.
+ * reads the invalidation that flags a record over the same store. A flagged step cell whose statement is a read is dispatched again and
+ * written again, within a bound of dispatches in one tick, and a cell that doesn't hold a statement, as a model's turn, stays flagged.
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -17,18 +18,29 @@ import {
 	INVALIDATION_FANOUT,
 	INVALIDATION_LABEL,
 	InvalidationRecord,
+	REDISPATCH_BOUND,
 	StandingQueryRecord,
 	STANDING_QUERY_EDGE,
 	STANDING_QUERY_LABEL,
 	invalidationIdOf,
 } from "../domains/invalidation.js";
-import { invalidationOfWrite, staleInvalidation, stalenessTick, type TStalenessPorts } from "./staleness.js";
+import { invalidationOfWrite, staleInvalidation, stalenessTick, type TRedispatch, type TStalenessPorts } from "./staleness.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/typed-links.js";
 import { refusalSaid } from "../../transport/domains/rpc-wire.js";
 import type { TQueueAt } from "./queue.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";
-import { Access, CONCEPT_LABEL, LinkRelations, NOTE_LABEL, PersistedVertexSchema, TAGGING_LABEL, noteDomainDefinition, type AccessLevel } from "../../domains/resources.js";
+import {
+	Access,
+	CONCEPT_LABEL,
+	LinkRelations,
+	NOTE_LABEL,
+	NoteRecord,
+	PersistedVertexSchema,
+	TAGGING_LABEL,
+	noteDomainDefinition,
+	type AccessLevel,
+} from "../../domains/resources.js";
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
@@ -87,10 +99,17 @@ const DOMAINS = [
 	seqPathDomainDefinition,
 ];
 
-/** A store of `domains`, and the engine's ports over it, whose evaluation of a standing query returns `verdicts`' entry. */
+/** The step cells' statement the tests dispatch again: a read of the pages, which the fake dispatch runs. */
+const CELL_READ = PAGES_READ;
+/** The record of the step of a cell's `count`th dispatch again, and its path. */
+const redispatchOf = (count: number): TRedispatch => ({ step: `1790000000000-1.0.${count}`, seqPath: `0.0.${count}` });
+
+/** A store of `domains`, and the engine's ports over it, whose evaluation of a standing query returns `verdicts`' entry and whose dispatch
+ *  of a step cell again records the cell and returns the next step's record. */
 function engine(verdicts: Map<string, TVerdict> = new Map(), domains: TDomainDefinition[] = DOMAINS) {
 	const store = storeOfDomains(domains, OPEN_TEST_LEVELS);
 	const evaluated: string[] = [];
+	const redispatched: string[] = [];
 	const clock = { now: AT };
 	const ports: TStalenessPorts = {
 		store,
@@ -109,12 +128,16 @@ function engine(verdicts: Map<string, TVerdict> = new Map(), domains: TDomainDef
 				verdict === VERDICT.proved ? { verdict, readKeys, step, waypoint } : { verdict, cause: `${query.name} holds as ${verdict}`, readKeys, step, waypoint },
 			);
 		},
+		redispatch: (cell) => {
+			redispatched.push(cell.id);
+			return Promise.resolve(redispatchOf(redispatched.length));
+		},
 	};
 	/** Moves the engine's clock a second later, as a later write's time is. */
 	const later = () => {
 		clock.now = new Date(clock.now.getTime() + 1_000);
 	};
-	return { store, ports, evaluated, later };
+	return { store, ports, evaluated, redispatched, later };
 }
 /** The step record of a standing query's `count`th evaluation, under which its derivation is recorded: each evaluation is a step of its own. */
 /** The name of the standing query the tests register as a waypoint's: a waypoint's outcome, which its evaluations assert. */
@@ -342,6 +365,74 @@ describe("the staleness engine", () => {
 		);
 		expect(invalidated.map(({ invalidatedId }) => invalidatedId)).not.toContain(sibling);
 		expect(invalidated.map(({ invalidatedId }) => invalidatedId)).not.toContain(root);
+	});
+
+	/** A store of Notes and the engine over it, with `note`, which writes a cell of a thread at its own step. */
+	function thread() {
+		const held = engine(new Map(), [noteDomainDefinition, bodyDomainDefinition, ...INVALIDATION_DOMAINS]);
+		let steps = 0;
+		const note = (body: string, fields: Record<string, unknown> = {}, replyTo?: string) =>
+			inTestStep(`0.${++steps}`, () =>
+				held.store.create({
+					[NODE_KEY.type]: NOTE_LABEL,
+					author: "did:example:reader",
+					generatedAtTime: AT.toISOString(),
+					accessLevel: Access.public,
+					body,
+					...fields,
+					...(replyTo === undefined ? {} : { [LinkRelations.NARRATE.rel]: referenceTo(NOTE_LABEL, replyTo) }),
+				}),
+			);
+		/** Edits the cell `id`, as a person edits an earlier cell of a thread, and joins the write's invalidation to the queue. */
+		const edit = async (id: string, body: string) => {
+			const read = await held.store.versionOf({ label: NOTE_LABEL, id });
+			await inTestStep(`0.${++steps}`, () => held.store.update({ [NODE_KEY.type]: NOTE_LABEL, id, body }, read));
+			return await written(held.ports, WRITE_VERB.update, NOTE_LABEL, id);
+		};
+		const stale = (id: string) => staleInvalidation(held.ports, { label: NOTE_LABEL, id });
+		const invalidationOf = (id: string) => held.store.readRecord(InvalidationRecord, invalidationIdOf({ label: NOTE_LABEL, id }, AT.toISOString()), AccessQuery.all);
+		return { ...held, note, edit, stale, invalidationOf };
+	}
+
+	it("dispatches a flagged step cell whose statement reads again and writes it again, so it reads current, and leaves a model's turn flagged", async () => {
+		const { store, ports, redispatched, later, note, edit, stale, invalidationOf } = thread();
+		const question = await note("the question");
+		const cell = await note(CELL_READ.line, { statement: CELL_READ }, question);
+		const answer = await note("the model's answer", {}, question);
+		expect(await edit(question, "the question, edited")).toBe(1);
+		await settled(ports);
+		expect(redispatched, "the step cell alone is dispatched again").toEqual([cell]);
+		expect(await store.readRecord(NoteRecord, cell, AccessQuery.all), "the cell states the path of the step that ran").toMatchObject({ seqPath: "0.0.1" });
+		expect(await invalidationOf(cell)).toMatchObject({ actionStatus: QUEUED_STATUS.completed });
+		expect(await stale(answer), "a model's turn stays flagged for its control").toMatchObject({ depth: 1 });
+		expect(await invalidationOf(answer)).toMatchObject({ actionStatus: QUEUED_STATUS.completed });
+
+		later();
+		expect(await written(ports, WRITE_VERB.merge, NOTE_LABEL, cell), "the engine's write of the flagged cell joins the queue").toBe(1);
+		await settled(ports);
+		expect(await stale(cell), "the cell's own write states it current").toBeUndefined();
+		expect(redispatched, "a current cell isn't dispatched again").toEqual([cell]);
+	});
+
+	it("dispatches at most REDISPATCH_BOUND step cells in one tick, and refuses the next with the bound, the count and the remedy that opens the cell", async () => {
+		const { store, ports, redispatched, note, edit, stale, invalidationOf } = thread();
+		const question = await note("the question");
+		const cells: string[] = [];
+		for (let at = 0; at <= REDISPATCH_BOUND; at++) cells.push(await note(`${CELL_READ.line} ${at}`, { statement: CELL_READ }, question));
+		expect(await edit(question, "the question, edited")).toBe(1);
+		await settled(ports);
+		expect(redispatched).toHaveLength(REDISPATCH_BOUND);
+		const [refusedCell] = cells.filter((cell) => !redispatched.includes(cell));
+		if (refusedCell === undefined) throw new Error("the tick dispatched every cell again");
+		const refused = { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.redispatches, stated: String(REDISPATCH_BOUND + 1), held: String(REDISPATCH_BOUND) };
+		const remedy = individualRemedy({ persistedAs: NOTE_LABEL, id: refusedCell });
+		expect(await invalidationOf(refusedCell)).toMatchObject({ actionStatus: QUEUED_STATUS.failed, refused, remedy, error: refusalSaid(refused, remedy) });
+		expect(await stale(refusedCell), "the refused cell stays flagged").toMatchObject({ depth: 1 });
+		const seqPaths = await Promise.all(cells.map(async (cell) => (await store.readRecord(NoteRecord, cell, AccessQuery.all))?.seqPath));
+		expect(
+			seqPaths.filter((seqPath) => seqPath !== undefined),
+			"each dispatched cell is written again",
+		).toHaveLength(REDISPATCH_BOUND);
 	});
 
 	it("flags a tagging stale when the concept it names as its body is edited", async () => {

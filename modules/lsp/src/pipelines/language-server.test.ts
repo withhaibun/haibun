@@ -14,7 +14,8 @@ import { registerDomains, registerStepperNames } from "@haibun/core/lib/domains.
 import { constructorName } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
-import { savedWaypointDomainDefinition } from "@haibun/core/lib/domains/saved-waypoint.js";
+import { savedDeclarationDomainDefinition } from "@haibun/core/lib/domains/saved-declaration.js";
+import { ORIGIN_IN } from "@haibun/core/lib/domains/declared-at.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { OUTSIDE_A_WORKSPACE } from "../domains/lsp.js";
@@ -151,11 +152,11 @@ describe("the language server's completion", () => {
 		const stepper = new WayfareStepper();
 		const steppers = [stepper, new SampleStepper()];
 		await stepper.setWorld(world, steppers);
-		registerDomains(world, [[savedWaypointDomainDefinition]]);
+		registerDomains(world, [[savedDeclarationDomainDefinition]]);
 		registerStepperNames(world, steppers.map(constructorName));
 		world.runtime.steppers = steppers;
 		openRunRegistry(world, steppers);
-		await stepper.saveWaypoint("Knocked twice", ['set knocks to "2"'], "a saved waypoint");
+		await stepper.saveDeclaration(['set knocks to "2"', "waypoint Knocked twice"], { in: ORIGIN_IN.call, seqPath: "0" });
 		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint {m:meal} is ready with set meal to m`);
 		const { server, registered } = serverOver(steppers, { open: [document], world });
 		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint Table is laid`));

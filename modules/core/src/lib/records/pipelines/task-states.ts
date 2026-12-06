@@ -12,21 +12,19 @@ import { AccessQuery } from "../../domains/access-levels.js";
 import { LinkRelations, declaredEdgeRel, isSubPropertyOf } from "../../domains/link-relations.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import { edgeRanges, topologyEdges, type THypermediaTopology } from "../../domains/domain-topology.js";
-import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/typed-links.js";
 import { pageBound, type TGraphQueryFields, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { itemAt } from "../../domains/item-at.js";
-import { INVALIDATION_LABEL } from "../domains/invalidation.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
 import { TaskReadSchema, type TTaskEdge, type TTaskReadRefusal, type TTaskRecord, type TTaskStates, type TTaskStatesRead, type TWaypointVerdict } from "../domains/task-state.js";
 import { taskStates } from "../derivations/task-state.js";
 import { readIdOf } from "../derivations/record-iri.js";
-import { staleInvalidations, type TStaleReadPorts } from "./staleness.js";
+import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 
 /** What the read runs with: the store's read function, a read as the instance, and the domains whose declarations it reads. */
-export type TTaskStatesPorts = TStaleReadPorts & { readonly domains: Readonly<Record<string, TRegisteredDomain>> };
+export type TTaskStatesPorts = TStaleRecordsPorts;
 
 /** The most records one read of task states, and each of its reads, returns. */
 export const TASK_READ_BOUND = MAX_PAGE_ROWS;
@@ -70,8 +68,6 @@ function statusFields(domains: TTaskStatesPorts["domains"]): Map<string, string>
 export const taskTypes = (domains: TTaskStatesPorts["domains"]): ReadonlySet<string> => new Set(statusFields(domains).keys());
 
 /** Whether the domains declare the type `label`, so the store holds its records. */
-const declares = (domains: TTaskStatesPorts["domains"], label: string): boolean => getPersistedDomains(domains).some(({ topology }) => topology.persistedAs === label);
-
 /** The refusal of a read of `label` that holds `stated` records, past `TASK_READ_BOUND`, whose remedy opens the type's collection. */
 const exceeded = (label: string, stated: number): TTaskReadRefusal => ({
 	refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: String(stated), held: String(TASK_READ_BOUND) },
@@ -142,7 +138,7 @@ const VERDICT_OF_EACH_OUTCOME: ReadonlyMap<string, TWaypointVerdict["verdict"]> 
  *  doesn't state one. A store that doesn't declare EARL assertions holds no verdict. */
 async function latestVerdicts(ports: TTaskStatesPorts, waypoints: readonly TIndividualAddress[]): Promise<TWaypointVerdict[] | TTaskReadRefusal> {
 	const ids = waypoints.filter(({ persistedAs }) => persistedAs === EARL_LABEL.testCase).map(({ id }) => id);
-	if (ids.length === 0 || !declares(ports.domains, EARL_LABEL.assertion)) return [];
+	if (ids.length === 0 || !declaresType(ports.domains, EARL_LABEL.assertion)) return [];
 	const assertions = await readBounded(ports, { label: EARL_LABEL.assertion, filters: [oneOf(EARL_ASSERTION_EDGE.test, ids)] });
 	if ("refused" in assertions) return assertions;
 	const latest = new Map<string, { at: string; assertion: string; result: TRecordName }>();
@@ -159,13 +155,10 @@ async function latestVerdicts(ports: TTaskStatesPorts, waypoints: readonly TIndi
 		[...latest.values()].map(({ result }) => addressOf(result)),
 	);
 	if ("refused" in results) return results;
-	// A store that doesn't declare invalidations, where no staleness engine runs, holds no invalidation of an assertion.
-	const flagged = declares(ports.domains, INVALIDATION_LABEL)
-		? await staleInvalidations(
-				ports,
-				[...latest.values()].map(({ assertion }) => ({ label: EARL_LABEL.assertion, id: assertion })),
-			)
-		: new Map();
+	const flagged = await staleOfRecords(
+		ports,
+		[...latest.values()].map(({ assertion }) => ({ label: EARL_LABEL.assertion, id: assertion })),
+	);
 	const outcomes = new Map(results.map(({ address, vertex }) => [address.id, TestResultSchema.pick({ outcome: true }).parse(vertex).outcome]));
 	return [...latest].flatMap(([id, { assertion, result }]) => {
 		const outcome = outcomes.get(result.id);
@@ -227,13 +220,10 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 		outgoing.filter(({ rel }) => isSubPropertyOf(rel, LinkRelations.CONFORMS_TO.rel)).map(({ object }) => object),
 	);
 	if ("refused" in verdicts) return verdicts;
-	// A store that doesn't declare invalidations, where no staleness engine runs, holds no invalidation.
-	const stale = declares(ports.domains, INVALIDATION_LABEL)
-		? await staleInvalidations(
-				ports,
-				named.map(({ address }) => ({ label: address.persistedAs, id: address.id })),
-			)
-		: new Map();
+	const stale = await staleOfRecords(
+		ports,
+		named.map(({ address }) => ({ label: address.persistedAs, id: address.id })),
+	);
 	const tasks = [
 		...namedTasks.map(({ read, task }) => {
 			const invalidation = stale.get(keyOf(read.address));

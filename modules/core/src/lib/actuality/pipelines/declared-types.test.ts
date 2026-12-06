@@ -1,0 +1,52 @@
+/**
+ * The refusals of a type's declaration: each states its cause and its remedy as data, and a declaration stated again of a registered
+ * domain opens the registered type.
+ */
+import { describe, it, expect } from "vitest";
+import { getDefaultWorld } from "../../test/lib.js";
+import { DECLARATION_ISSUE, REGISTERED_DOMAIN, SET_OF_FIELD, declareType, originOf } from "./declared-types.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { REMEDY } from "../../transport/domains/rpc-wire.js";
+import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { ORIGIN_IN } from "../../domains/declared-at.js";
+
+const ORIGIN = { in: ORIGIN_IN.feature, path: "/features/types.feature", seqPath: "0.1" } as const;
+const EDIT_SPEC = { do: REMEDY.edit, field: SET_OF_FIELD.spec };
+const invalidSpec = (issue: string) => ({ cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.spec, issue });
+
+describe("a type's declaration", () => {
+	it("registers the type, and refuses it again with the remedy that opens the registered type", () => {
+		const world = getDefaultWorld({});
+		expect(declareType(world, "Recipe", "id, with name, stored at private", ORIGIN).ok).toBe(true);
+		expect(declareType(world, "Recipe", "id, with name, stored at private", ORIGIN)).toMatchObject({
+			ok: false,
+			refused: { cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.domain, issue: REGISTERED_DOMAIN },
+			remedy: typeCollectionRemedy("Recipe"),
+		});
+	});
+
+	it.each([
+		["", DECLARATION_ISSUE.idField],
+		["id, with nonesuch, stored at private", DECLARATION_ISSUE.unknownRelation],
+		["id, with name as colour, stored at private", DECLARATION_ISSUE.unknownFieldType],
+		["id, painted blue, stored at private", DECLARATION_ISSUE.unrecognizedClause],
+		["id, with name", DECLARATION_ISSUE.storageLevel],
+	])("refuses the prose declaration %j with the issue %s and the remedy that edits it", (spec, issue) => {
+		expect(declareType(getDefaultWorld({}), "Recipe", spec, ORIGIN)).toMatchObject({ ok: false, refused: invalidSpec(issue), remedy: EDIT_SPEC });
+	});
+
+	it("refuses a JSON-LD declaration its schema rejects at the field its issue names", () => {
+		expect(declareType(getDefaultWorld({}), "Recipe", JSON.stringify({ "@context": 3 }), ORIGIN)).toMatchObject({
+			ok: false,
+			refused: { cause: REFUSAL_CAUSE.invalid, field: `${SET_OF_FIELD.spec}.@context` },
+			remedy: { do: REMEDY.edit, field: `${SET_OF_FIELD.spec}.@context` },
+		});
+	});
+});
+
+describe("a declaration's origin", () => {
+	it("is its feature's step, or the step of a call outside a feature", () => {
+		expect(originOf({ source: { path: ORIGIN.path }, seqPath: [0, 1] })).toEqual(ORIGIN);
+		expect(originOf({ source: undefined, seqPath: [2] })).toEqual({ in: ORIGIN_IN.call, seqPath: "2" });
+	});
+});

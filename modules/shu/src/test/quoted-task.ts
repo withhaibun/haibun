@@ -28,13 +28,15 @@ export const quotedTaskReads = (stated: string) => (params: Record<string, unkno
 					{ type: LinkRelations.WAS_GENERATED_BY.rel, direction: "out", target: { "@id": heldRecordIri(SEQ_PATH_LABEL, EXTRACTING_STEP) } },
 				],
 				incomingCount: counted(0),
+				stale: { invalidation: null },
 			}
 		: params.label === BODY_LABEL
-			? { vertex: { "@id": heldRecordIri(BODY_LABEL, "b1"), id: "b1", [BODY_DIGEST]: B1_DIGEST }, edges: [], incomingCount: counted(0) }
+			? { vertex: { "@id": heldRecordIri(BODY_LABEL, "b1"), id: "b1", [BODY_DIGEST]: B1_DIGEST }, edges: [], incomingCount: counted(0), stale: { invalidation: null } }
 			: {
 					vertex: { "@id": heldRecordIri("Task", "t1"), title: QUOTE.exact, status: "open" },
 					edges: [{ type: EVIDENCE_EDGE.rel, direction: "out", target: { "@id": heldRecordIri(SPECIFIC_RESOURCE_LABEL, "sr1") } }],
 					incomingCount: counted(0),
+					stale: { invalidation: null },
 				};
 
 /** The reads of a site whose passage quotes the Body b1 as it reads. */

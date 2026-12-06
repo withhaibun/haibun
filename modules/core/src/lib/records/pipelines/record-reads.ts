@@ -22,7 +22,6 @@ import {
 	type TGraphQuery,
 	type TGraphQueryFieldsInput,
 	type TIncomingEdges,
-	type TIndividualWithEdges,
 	type TQuad,
 	type TQuadEdge,
 	type TQuadPattern,
@@ -48,7 +47,7 @@ type TPatternRead = (pattern: TQuadPattern) => Promise<TQuad[]>;
 const OUTGOING_EDGE_LIMIT = 200;
 
 /** A record, its outgoing edges, the count of its outgoing edges and the count of the records that reference it. */
-export type TRecordWithEdges = TIndividualWithEdges & { outgoingCount: TCounted };
+export type TRecordWithEdges = { vertex: Record<string, unknown>; edges: TQuadEdge[]; incomingCount: TCounted; outgoingCount: TCounted };
 
 const ViaSchema = z.array(z.string()).min(1);
 const FromSchema = z.array(ReachingEdgeSchema).min(1);

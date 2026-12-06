@@ -147,6 +147,11 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 	/** The message this element shows. The history sets it before the element renders. */
 	@property({ attribute: false }) accessor message: TChatMessage | undefined;
 
+	/** The turn of the message this element shows, by its question's record, which a badge inside the message discusses as a reply to. */
+	get turn(): string | undefined {
+		return this.message?.turn;
+	}
+
 	/** The message set on this element. An element rendered without one is a fault in the view that renders it. */
 	private get shown(): TChatMessage {
 		if (this.message === undefined) throw new Error(`<${SHU_TAG.CHAT_MESSAGE}> rendered without a message. Set its message property where the history renders it.`);

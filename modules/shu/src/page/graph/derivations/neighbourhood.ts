@@ -3,7 +3,8 @@
  * them, so a reader's choice of a record brings its surroundings into the graph. Each neighbour arrives as its own node,
  * not merely an edge's end, and every record named is pinned, so streamed data doesn't evict what the reader revealed.
  */
-import type { TIncomingEdges, TIndividualWithEdges, TQuad } from "@haibun/core/lib/quad-types.js";
+import type { TIncomingEdges, TQuad } from "@haibun/core/lib/quad-types.js";
+import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
 
 /** The page of edges that reach a record, which the site caps, so a hub stays bounded. */

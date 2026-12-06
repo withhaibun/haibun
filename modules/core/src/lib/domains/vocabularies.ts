@@ -38,6 +38,8 @@ export const NAMESPACE = {
 	litepub: "http://litepub.social/ns#",
 	/** shu's vocabulary: the views and page controls of haibun's page, each a concern a page states as `data-concern`. */
 	shu: "https://withhaibun.github.io/ns/shu#",
+	/** The UN Transparency Protocol's vocabulary, which UN/CEFACT publishes: its credential types and the classes their subjects state. */
+	untp: "https://vocabulary.uncefact.org/untp/",
 } as const;
 
 /** A vocabulary by its prefix and the namespace the prefix binds, under which a module declares its terms. */
@@ -414,3 +416,24 @@ export const XSD_PATTERN = "xsd:pattern" as const;
 export const DID_SERVICE = "did:service" as const;
 export const DID_DID_DOCUMENT = "did:DIDDocument" as const;
 export const DID_VERIFICATION_METHOD = "did:verificationMethod" as const;
+
+// X-DECISION: UNTP is pinned at 0.7.0, the version published when this was written: its tag v0.7.0 (2026-05-04) is the latest release
+// of https://opensource.unicc.org/un/unece/uncefact/spec-untp, and its context document is served at the IRI UNTP_CONTEXT states.
+// 0.8.0 is that repository's working version, and its context IRI isn't served. A later version replaces this one and its context document.
+/** The version of the UN Transparency Protocol whose Digital Conformity Credential (DCC) the terms below name. */
+export const UNTP_VERSION = "0.7.0" as const;
+/** The JSON-LD context document a Digital Conformity Credential states, which UNTP publishes as one document for every credential type of a version. */
+export const UNTP_CONTEXT = `${NAMESPACE.untp}${UNTP_VERSION}/context/` as const;
+/** The IRI of UNTP's Digital Conformity Credential type, and of the ConformityAttestation that is its subject. */
+export const UNTP_DIGITAL_CONFORMITY_CREDENTIAL = `${NAMESPACE.untp}DigitalConformityCredential` as const;
+export const UNTP_CONFORMITY_ATTESTATION = `${NAMESPACE.untp}ConformityAttestation` as const;
+/** The compact terms UNTP's context binds that a Digital Conformity Credential states as the `type` of the credential and of each node of its subject. */
+export const UNTP_TERM = {
+	DigitalConformityCredential: "DigitalConformityCredential",
+	ConformityAttestation: "ConformityAttestation",
+	ConformityAssessment: "ConformityAssessment",
+	ConformityScheme: "ConformityScheme",
+	ConformityTopic: "ConformityTopic",
+	Criterion: "Criterion",
+	Party: "Party",
+} as const;

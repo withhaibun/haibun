@@ -6,7 +6,6 @@
 import * as z from "zod";
 import { IndividualAddressSchema } from "../../domains/typed-links.js";
 import { DeclarationOriginSchema, originSaid } from "../../domains/declared-at.js";
-import { IndividualWithEdgesSchema } from "../../steps/domains/quad-types.js";
 
 /** The symbols of DL notation the axioms and a claim's witness write, which a graph's labels draw: subsumption and its failure,
  *  the existential and universal restrictions, union, intersection, the top class, membership and its failure, and entailment. */
@@ -85,7 +84,3 @@ export const DOMAIN_LOGIC_VIEW = "logic-view";
  *  line, and its Manchester syntax. */
 export const RecordFrameSchema = z.object({ lines: z.array(z.string()), manchester: z.string() }).strict();
 export type TRecordFrame = z.infer<typeof RecordFrameSchema>;
-
-/** An individual as a site reads it: the record, the edges either way, how many edges point at it, and the frame of a Class or
- *  Property record. */
-export const FramedIndividualSchema = IndividualWithEdgesSchema.extend({ frame: RecordFrameSchema.optional() });

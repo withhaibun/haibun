@@ -4,26 +4,30 @@
  * it reads the records that depend on the invalidated one and writes an invalidation of each, which flags it stale, and at depth 0 it
  * makes due each standing query that read the written record at a level that reads it. The tick then evaluates each due standing query.
  * A tick attempts each queue one level at a time, within a reader at that level, so what a standing query's evaluation reads, the
- * queue's writes of each record and their announcements state that level.
+ * queue's writes of each record and their announcements state that level. A flagged step cell, a Note that holds a statement, is
+ * dispatched again within a reader at the cell's level where its statement is a read, and written again, so it reads current, and a write
+ * of it flags the later cells of its branch, which are dispatched again in turn. A tick dispatches at most `REDISPATCH_BOUND` cells.
  */
 import { Access, ACCESS_BROADEST_FIRST, AccessQuery, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
 import { VERDICT } from "../../domains/protocol.js";
 import type { TWaypointVerdict } from "../../actuality/pipelines/prove-waypoint.js";
 import { waypointAssertions } from "../../domains/earl.js";
-import { SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { NoteSchema } from "../../domains/note-domain.js";
 import { waypointTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { writtenLevel } from "../../domains/capability-context.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
 import type { TAttemptOutcome, TQueue, TQueued, TQueueTick } from "../domains/queue.js";
-import { curieOf, recordOfCurie, referenceTo, WRITE_VERB, type TNode, type TRecordName } from "../domains/unit.js";
+import { curieOf, NODE_KEY, recordOfCurie, referenceTo, WRITE_VERB, type TNode, type TRecordName } from "../domains/unit.js";
 import type { TUnitParts } from "../derivations/unit-parts.js";
 import {
 	INVALIDATION_FANOUT,
 	INVALIDATION_LABEL,
 	INVALIDATION_QUEUE,
 	InvalidationSchema,
+	REDISPATCH_BOUND,
 	STANDING_QUERY_ASSERTOR,
 	STANDING_QUERY_BOUND,
 	STANDING_QUERY_EDGE,
@@ -36,6 +40,7 @@ import {
 import {
 	childInvalidations,
 	dueQuery,
+	redispatchesRefused,
 	registeredQuery,
 	rootInvalidation,
 	standingQueriesRefused,
@@ -49,6 +54,8 @@ import { attemptDue, type TQueueAt, type TQueueStore } from "./queue.js";
 import { writeAll, writeUnlessChanged } from "./write-many.js";
 import { readUpTo, recordOf, type TRecordReader } from "./record-reads.js";
 import { pageBound, type TSearchCondition } from "../../steps/domains/quad-types.js";
+import type { TRefusalCause } from "../../domains/refusal.js";
+import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
 
@@ -56,12 +63,21 @@ import { itemAt } from "../../domains/item-at.js";
  *  statement's steps read, the record of the step that evaluated it, and whether its name is the outcome of a waypoint the steppers state. */
 export type TEvaluation = TWaypointVerdict & { readonly readKeys: readonly string[]; readonly step: string; readonly waypoint: boolean };
 
+/** A step cell of a thread: a Note that holds the statement it dispatches, at the Note's level. */
+export type TStepCell = { readonly id: string; readonly accessLevel: AccessLevel; readonly statement: TStatedStatement };
+
+/** What a dispatch of a step cell again did: the record of the step it ran with that step's path, which the cell states as its `seqPath`,
+ *  or the refusal of a statement the engine doesn't dispatch again, with its cause and its remedy. */
+export type TRedispatch = { readonly step: string; readonly seqPath: string } | { readonly refused: TRefusalCause; readonly remedy: TRemedy };
+
 /**
  * What the engine runs with: the store, the registered domains it reads dependencies from, the time, and three boundaries its caller holds.
  * - `atLevel` runs work as a reader at a level alone, so its reads are bounded at the level, and its writes and their announcements state it.
  * - `asInstance` runs a read without the ceiling of the call that writes, so a write's dependents are read whatever its writer reads.
  * - `evaluate` evaluates the statement a standing query holds within the call in force and returns its verdict and the keys it read.
  *   It throws the refusal of a statement that isn't a read, which the queue writes as the attempt's refusal.
+ * - `redispatch` dispatches the statement a step cell holds again within the call in force, as a step whose record replies to the cell,
+ *   where the statement is a read, and returns the refusal of one that isn't.
  */
 export type TStalenessPorts = {
 	readonly store: TQueueStore;
@@ -70,7 +86,11 @@ export type TStalenessPorts = {
 	readonly atLevel: <T>(level: AccessLevel, work: () => Promise<T>) => Promise<T>;
 	readonly asInstance: <T>(read: () => Promise<T>) => Promise<T>;
 	readonly evaluate: (query: TStandingQuery) => Promise<TEvaluation>;
+	readonly redispatch: (cell: TStepCell) => Promise<TRedispatch>;
 };
+
+/** The step cells one tick dispatched again, which `REDISPATCH_BOUND` bounds. */
+type TRedispatches = { made: number };
 
 /** Reads at most `limit` records that reach `record` through a dependency relation, each with the relations that reach it. */
 async function reachingRecords(ports: TStalenessPorts, { relations }: TStalenessDeclarations, record: TRecordName, limit: number): Promise<readonly Record<string, unknown>[]> {
@@ -190,9 +210,10 @@ async function atEachLevel(ports: TStalenessPorts, nodes: readonly TNode[], writ
 
 /** Attempts `invalidation` within the reader at its level. Reads as the instance the record it invalidated and the records that depend
  *  on it, writes an invalidation of each dependent at its level, and, for a write's own invalidation, makes due each standing query the
- *  write reaches. A record the store no longer holds has nothing to flag. Refuses a set of dependents or of standing queries past its
- *  bound, as a refusal whose cause states the bound and whose remedy opens the upstream record. */
-export async function attemptInvalidation(ports: TStalenessPorts, invalidation: TInvalidation): Promise<TAttemptOutcome> {
+ *  write reaches, and for a dependent's, dispatches it again where it is a step cell. A record the store no longer holds has nothing to
+ *  flag. Refuses a set of dependents or of standing queries past its bound, as a refusal whose cause states the bound and whose remedy
+ *  opens the upstream record. */
+async function attemptInvalidation(ports: TStalenessPorts, invalidation: TInvalidation, redispatches: TRedispatches): Promise<TAttemptOutcome> {
 	const record = { label: invalidation.invalidatedType, id: invalidation.invalidatedId };
 	const held = await ports.asInstance(() => recordOf(ports.store, record.label, record.id, AccessQuery.all));
 	if (held === undefined) return { completed: true };
@@ -211,7 +232,7 @@ export async function attemptInvalidation(ports: TStalenessPorts, invalidation: 
 			nodes.map((node) => ({ verb: WRITE_VERB.create, node })),
 		),
 	);
-	if (invalidation.depth > 0) return { completed: true };
+	if (invalidation.depth > 0) return await attemptStepCell(ports, record, held, redispatches);
 	const queries = await ports.asInstance(() => standingQueries(ports));
 	if (queries.length > STANDING_QUERY_BOUND) return { completed: false, ...standingQueriesRefused(record, queries.length), again: false };
 	const due = subscriptionsMatching(writeOf(record, level), queries).map((query) => dueQuery(query, ports.now()));
@@ -221,6 +242,30 @@ export async function attemptInvalidation(ports: TStalenessPorts, invalidation: 
 			nodes.map((node) => ({ verb: WRITE_VERB.merge, node })),
 		),
 	);
+	return { completed: true };
+}
+
+// X-DECISION: a flagged Note that holds a statement is a step cell. A Note that doesn't, as a prose cell and a turn's question or response
+// Note, isn't dispatched again: it stays flagged, and the cell's control sends the turn to its model again. A cell's dispatch runs as a
+// reader at the cell's level, without the principal of its author, whose proof the engine doesn't hold. A cell refused past the bound, or whose
+// statement the engine doesn't dispatch again, fails its invalidation with the refusal and isn't attempted again; it stays flagged.
+/** Dispatches the step cell `record` again, held as `held`, where it is a Note that holds a statement and a write of it since doesn't read it
+ *  current, within `REDISPATCH_BOUND` dispatches in the tick, and writes it again with the path of the step that ran, so its own write's
+ *  invalidation states it current and flags the later cells of its branch. A cell written while its statement ran isn't written again,
+ *  since that write starts an invalidation of its own. Each other record has nothing to dispatch. */
+async function attemptStepCell(ports: TStalenessPorts, record: TRecordName, held: Record<string, unknown>, redispatches: TRedispatches): Promise<TAttemptOutcome> {
+	if (record.label !== NOTE_LABEL) return { completed: true };
+	const { statement, accessLevel } = NoteSchema.parse(held);
+	if (statement === undefined) return { completed: true };
+	if (!flagsStale(await ports.asInstance(() => latestInvalidation(ports.store, record)))) return { completed: true };
+	redispatches.made += 1;
+	if (redispatches.made > REDISPATCH_BOUND) return { completed: false, ...redispatchesRefused(record, redispatches.made), again: false };
+	const level = statedLevel(accessLevel);
+	const version = await ports.asInstance(() => ports.store.versionOf(record));
+	const dispatched = await ports.atLevel(level, () => ports.redispatch({ id: record.id, accessLevel: level, statement }));
+	if ("refused" in dispatched) return { completed: false, ...dispatched, again: false };
+	const cell = { [NODE_KEY.type]: NOTE_LABEL, id: record.id, accessLevel: level, seqPath: dispatched.seqPath };
+	await ports.atLevel(level, () => writeUnlessChanged(ports.store, [{ verb: WRITE_VERB.update, node: cell, version }]));
 	return { completed: true };
 }
 
@@ -274,9 +319,11 @@ async function attemptAtEachLevel<T extends TQueued & { readonly accessLevel: Ac
 	return Object.fromEntries(ticks) as Record<AccessLevel, TQueueTick>;
 }
 
-/** Attempts the due invalidations, then the due standing queries, each level within a reader at that level. */
+/** Attempts the due invalidations, then the due standing queries, each level within a reader at that level, dispatching at most
+ *  `REDISPATCH_BOUND` step cells again. */
 export async function stalenessTick(ports: TStalenessPorts, at: TQueueAt): Promise<TStalenessTick> {
-	const invalidations = await attemptAtEachLevel(ports, INVALIDATION_QUEUE, (record) => attemptInvalidation(ports, record), at);
+	const redispatches: TRedispatches = { made: 0 };
+	const invalidations = await attemptAtEachLevel(ports, INVALIDATION_QUEUE, (record) => attemptInvalidation(ports, record, redispatches), at);
 	const standingQueries = await attemptAtEachLevel(ports, STANDING_QUERY_QUEUE, (query) => attemptStandingQuery(ports, query), at);
 	return { invalidations, standingQueries };
 }

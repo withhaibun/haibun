@@ -24,7 +24,7 @@ import * as z from "zod";
 import { itemAt } from "./item-at.js";
 import type { TPart, TQuoteAnchor, TRelRange } from "./resources.js";
 import { MEDIA_FRAGMENTS, isFragment, type TFragment } from "./media-fragments.js";
-import type { TRemedy } from "../transport/domains/rpc-wire.js";
+import type { TOpenRef } from "../transport/domains/rpc-wire.js";
 
 /**
  * What a reference denotes: one persisted individual or a type. Every surface that distinguishes the two uses these
@@ -38,15 +38,20 @@ export const DENOTES = { individual: "individual", type: "type" } as const;
 export const REF_DENOTES = { individual: "entity", type: "domain" } as const;
 
 /** The remedy that opens a reference of `kind` to `target`. */
-const openRemedy = (kind: string, target: Record<string, unknown>): TRemedy => ({ do: "open", ref: { kind, target } });
+const openRemedy = (kind: string, target: Record<string, unknown>): TOpenRef => ({ do: "open", ref: { kind, target } });
 
 /** The remedy that opens a domain. A refused read of a record that actuality doesn't hold opens the collection of the
  *  record's type, which lists the records actuality holds (CA1G6). A value that a domain rejects opens the domain, which
  *  states the values it takes. */
-export const typeCollectionRemedy = (persistedAs: string): TRemedy => openRemedy(REF_DENOTES.type, { domain: persistedAs });
+export const typeCollectionRemedy = (persistedAs: string): TOpenRef => openRemedy(REF_DENOTES.type, { domain: persistedAs });
 
 /** The remedy that opens an individual, such as a refusal's witness or a record whose state refused a step. */
-export const individualRemedy = (address: { persistedAs: string; id: string }): TRemedy => openRemedy(REF_DENOTES.individual, { persistedAs: address.persistedAs, id: address.id });
+export const individualRemedy = (address: { persistedAs: string; id: string }): TOpenRef =>
+	openRemedy(REF_DENOTES.individual, { persistedAs: address.persistedAs, id: address.id });
+
+/** The remedy that opens the individual `address` names with the part `selector` selected, such as a passage of a Body. */
+export const partRemedy = (address: { persistedAs: string; id: string }, selector: TPart): TOpenRef =>
+	openRemedy(REF_DENOTES.individual, { persistedAs: address.persistedAs, id: address.id, selector });
 
 export const DOMAIN_INDIVIDUAL_ADDRESS = "individual-address";
 

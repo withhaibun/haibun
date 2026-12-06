@@ -13,9 +13,6 @@
 		"finds its pane by its tag": 1,
 		"writes an accessible attribute by hand": 7
 	},
-	"modules/shu/src/page/components/passage-link.ts": {
-		"writes an accessible attribute by hand": 1
-	},
 	"modules/shu/src/page/components/ref-navigation.ts": {
 		"writes an accessible attribute by hand": 1
 	},
@@ -66,9 +63,6 @@
 	},
 	"modules/shu/src/page/components/shu-step-caller.ts": {
 		"writes an accessible attribute by hand": 6
-	},
-	"modules/shu/src/page/components/verdict-status.ts": {
-		"writes an accessible attribute by hand": 2
 	},
 	"modules/shu/src/page/graph/components/a11y-renderer.ts": {
 		"writes an accessible attribute by hand": 2

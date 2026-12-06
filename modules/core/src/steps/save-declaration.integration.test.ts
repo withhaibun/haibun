@@ -1,0 +1,209 @@
+/**
+ * A declaration that `save` saves. Actuality states its waypoint's rule at once, and its wayfare runs the saved statements. Saving is
+ * refused where a line doesn't resolve to a step, the last line isn't the one waypoint line, or the outcome is already registered with
+ * other lines, and a refused save doesn't write its record. A later actuality over the same store states each saved declaration again
+ * from its statements, a waypoint's rule and a type that `set of … by …` declared.
+ */
+import { HAIBUN_RECORD_NAMESPACE, AccessQuery } from "../lib/domains/resources.js";
+import { describe, it, expect } from "vitest";
+import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
+import { LogicStepper } from "../lib/test/logic-stepper.js";
+import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
+import { actionOK } from "../lib/domains/util.js";
+import { findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
+import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
+import WayfareStepper from "./wayfare-stepper.js";
+import { SAVED_DECLARATION_LABEL } from "../lib/domains/saved-declaration.js";
+import AuthorityStepper from "./authority-stepper.js";
+import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
+import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
+import { WAYFARE_STEPPER } from "../lib/steps/domains/waypoint-call.js";
+import { readAction, requiredAction } from "../lib/domains/actions.js";
+import { Access } from "../lib/domains/resources.js";
+import VariablesStepper from "./variables-stepper.js";
+import { readUpTo } from "../lib/records/pipelines/record-reads.js";
+import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
+import { QuadStore, newStoreChain } from "../lib/steps/pipelines/quad-store.js";
+import { readDeclarationsOf } from "../lib/records/derivations/read-records.js";
+import { TEST_STEP } from "../lib/test/test-step.js";
+import { wayfareHeading } from "../lib/domains/feature-headings.js";
+import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
+import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
+import { DOMAIN_TEXT } from "../lib/domains/domains.js";
+import { REGISTERED_DOMAIN, SET_OF_FIELD } from "../lib/actuality/pipelines/declared-types.js";
+import type { TWorld } from "../lib/actuality/domains/world.js";
+import type { TStepResult } from "../lib/domains/protocol.js";
+
+const OUTCOME = "Knock twice";
+const KNOCK_LINE = 'set knocks to "2"';
+const saving = (lines: string[]) => `save declaration ${JSON.stringify(lines)}`;
+const SAVE = saving([KNOCK_LINE, `waypoint ${OUTCOME}`]);
+const RECIPE = "set of Recipe by id, with name, stored at private";
+const RUN = WAYFARE_ACTIONS.runSavedWaypoint;
+const SET = requiredAction(VariablesStepper.name, "set", {});
+const READS_PUBLIC = readAction(Access.public);
+
+/** Holds whether a line resolved after the save applied the saved waypoint, and whether its proof passed. */
+const seen = { applied: false, ran: false };
+
+/** Resolves the saved waypoint's outcome as a line and proves it, as a statement resolved after the save is. */
+class SavedWaypointProbe extends AStepper {
+	description = "Resolves a saved waypoint's outcome as a line and proves it.";
+	steps = declareSteps({
+		applyTheSavedWaypoint: {
+			description: TEST_STEP,
+			gwta: "apply the saved waypoint",
+			action: async (_, featureStep) => {
+				const world = this.getWorld();
+				const steppers = world.runtime.steppers as AStepper[];
+				const statement = findFeatureStepsFromStatement(OUTCOME, steppers, world, undefined, [0]);
+				seen.applied = statement.every((step) => step.action.actionName === "apply");
+				seen.ran = (await proveStatements(stepperContext(world, steppers), featureStep, statement)).ok;
+				return actionOK();
+			},
+		},
+		proveLater: {
+			description: TEST_STEP,
+			gwta: `prove later {line: ${DOMAIN_TEXT}}`,
+			action: ({ line }, featureStep) => {
+				const world = this.getWorld();
+				const steppers = world.runtime.steppers as AStepper[];
+				return proveStatements(stepperContext(world, steppers), featureStep, findFeatureStepsFromStatement(String(line), steppers, world, undefined, [0]));
+			},
+		},
+	});
+}
+const STEPPERS = [WayfareStepper, VariablesStepper, AuthorityStepper, SavedWaypointProbe, LogicStepper];
+
+/** The saved declarations a world's store holds. */
+const savedIn = (world: TWorld) => readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: SAVED_DECLARATION_LABEL }, MAX_PAGE_ROWS);
+/** The result of the first step of the first feature whose line starts with `start`. */
+const stepOf = (results: { featureResults?: { stepResults: TStepResult[] }[] }, start: string) =>
+	results.featureResults?.[0]?.stepResults.find(({ in: line }) => line.startsWith(start));
+
+describe("a declaration a step saves", () => {
+	it("states its rule at once, so a line resolved after it applies the waypoint and runs its saved wayfare", async () => {
+		expect(WayfareStepper.name, "the stepper is named as its actions name it").toBe(WAYFARE_STEPPER);
+		await passWithDefaults(`${SAVE}\napply the saved waypoint\nvariable knocks is "2"\n`, STEPPERS);
+		expect(seen.applied, "actuality applies the outcome without a restart").toBe(true);
+		expect(seen.ran).toBe(true);
+	});
+
+	it("is kept as a record stating its outcome, each line's statement and its origin", async () => {
+		const { world } = await passWithDefaults(SAVE, STEPPERS);
+		const [record] = await savedIn(world);
+		expect(record).toMatchObject({ id: OUTCOME, statements: [{ line: KNOCK_LINE }, { line: `waypoint ${OUTCOME}` }], origin: { in: "feature" } });
+		expect(record?.statements, "each line's statement is held as data").toEqual([
+			expect.objectContaining({ statement: expect.objectContaining({ functor: expect.any(String) }) }),
+			expect.objectContaining({ statement: expect.objectContaining({ functor: expect.any(String) }) }),
+		]);
+	});
+
+	it("states a waypoint's proof where its line states one, which an ensure proves before it runs the wayfare", async () => {
+		const result = await passWithDefaults(
+			`set knocks to "0"\n${saving([KNOCK_LINE, `waypoint ${OUTCOME} with variable knocks is "2"`])}\nprove later "ensure ${OUTCOME}"\nvariable knocks is "2"\n`,
+			STEPPERS,
+		);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+	});
+
+	it("requires the action every saved waypoint requires, and each of its lines requires its own", async () => {
+		const holding = (actions: string[]) => `holding only "${actions.join(",")}", run the saved waypoint "${OUTCOME}"`;
+		expect((await passWithDefaults(`${SAVE}\n${holding([RUN, SET, READS_PUBLIC])}\nvariable knocks is "2"\n`, STEPPERS)).ok, "a caller holding both").toBe(true);
+		const withoutRun = await failWithDefaults(`${SAVE}\n${holding([SET])}\n`, STEPPERS);
+		expect(JSON.stringify(withoutRun.featureResults?.[0]?.stepResults), "a caller that doesn't hold the action that runs a saved waypoint").toContain(RUN);
+		const withoutLine = await failWithDefaults(`${SAVE}\n${holding([RUN])}\n`, STEPPERS);
+		expect(JSON.stringify(withoutLine.featureResults?.[0]?.stepResults), "a caller that doesn't hold a line's action").toContain(SET);
+	});
+
+	it("requires the action that saves a declaration, and a type's declaration requires its own", async () => {
+		const withoutSave = await failWithDefaults(`holding only "${SET}", ${SAVE}\n`, STEPPERS);
+		expect(JSON.stringify(withoutSave.featureResults?.[0]?.stepResults)).toContain(WAYFARE_ACTIONS.saveDeclaration);
+		const withoutType = await failWithDefaults(`holding only "${READS_PUBLIC}", ${RECIPE}\n`, STEPPERS);
+		expect(JSON.stringify(withoutType.featureResults?.[0]?.stepResults)).toContain(VARIABLES_ACTIONS.defineHypermediaDomain);
+		const withoutSet = await failWithDefaults(`holding only "${READS_PUBLIC}", set of meal as [breakfast]\n`, STEPPERS);
+		expect(JSON.stringify(withoutSet.featureResults?.[0]?.stepResults)).toContain(VARIABLES_ACTIONS.defineOpenSet);
+	});
+
+	it("isn't run where the outcome isn't a waypoint saved here, which is refused as unheld", async () => {
+		const unsaved = await failWithDefaults(`run the saved waypoint "${OUTCOME}"\n`, STEPPERS);
+		const run = stepOf(unsaved, "run the saved waypoint");
+		expect(run?.ok === false && run.refused).toEqual({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: SAVED_DECLARATION_LABEL, id: OUTCOME } });
+		expect(run?.ok === false && run.remedy).toEqual(typeCollectionRemedy(SAVED_DECLARATION_LABEL));
+	});
+
+	it("is kept where it is saved again with the same lines", async () => {
+		seen.ran = false;
+		await passWithDefaults(`${SAVE}\n${SAVE}\napply the saved waypoint\n`, STEPPERS);
+		expect(seen.ran).toBe(true);
+	});
+
+	it("is refused as invalid statements where a line doesn't resolve, the last line isn't its one waypoint line, or the outcome is registered with other lines", async () => {
+		const refusedAt = async (feature: string, start: string) => {
+			const step = stepOf(await failWithDefaults(feature, STEPPERS), start);
+			return step?.ok === false ? step.refused : undefined;
+		};
+		const invalid = { cause: REFUSAL_CAUSE.invalid, field: "statements" };
+		expect(await refusedAt(`${saving(["knock on nothing at all", "waypoint Knock never"])}\n`, "save")).toMatchObject(invalid);
+		expect(await refusedAt(`${saving([KNOCK_LINE])}\n`, "save")).toMatchObject(invalid);
+		expect(await refusedAt(`${saving([`waypoint ${OUTCOME}`, KNOCK_LINE])}\n`, "save")).toMatchObject(invalid);
+		const twice = await failWithDefaults(`${SAVE}\n${saving(['set knocks to "3"', `waypoint ${OUTCOME}`])}\n`, STEPPERS);
+		expect(twice.featureResults?.[0]?.stepResults.at(-1)).toMatchObject({ ok: false, refused: { ...invalid, issue: `the outcome "${OUTCOME}" is already registered` } });
+		expect(await savedIn(twice.world), "the refused save doesn't write its lines").toMatchObject([{ id: OUTCOME, statements: [{ line: KNOCK_LINE }, {}] }]);
+	});
+
+	it("is applied by a rule's line that loaded before it was saved, once it is saved", async () => {
+		const door = "The door is open";
+		const feature = [wayfareHeading("Open the door"), OUTCOME, `waypoint ${door} with variable knocks is "2"`, SAVE, `ensure ${door}`].join("\n");
+		const result = await passWithDefaults(feature, STEPPERS);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		expect(await result.world.shared.get("knocks")).toBe("2");
+	});
+
+	it("is refused where its wayfare applies a waypoint whose proof applies it again, with a remedy that opens the saved declarations", async () => {
+		const door = "The door is open";
+		const feature = [wayfareHeading("Open the door"), `waypoint ${door} with ${OUTCOME}`, saving([door, `waypoint ${OUTCOME}`])].join("\n");
+		const refused = await failWithDefaults(feature, STEPPERS);
+		const saved = stepOf(refused, "save");
+		expect(saved?.ok).toBe(false);
+		expect(JSON.stringify(saved)).toContain(`applies \\"${door}\\"`);
+		expect(saved?.ok === false && saved.remedy, "the test's feature isn't a file a package holds").toEqual(typeCollectionRemedy(SAVED_DECLARATION_LABEL));
+		expect(await savedIn(refused.world), "the refused save doesn't write its record").toEqual([]);
+	});
+});
+
+describe("a saved declaration after a restart", () => {
+	it("is stated again from its statements by a new actuality over the same store: the waypoint's rule and the declared type", async () => {
+		const first = await passWithDefaults(`${SAVE}\n${RECIPE}\n`, STEPPERS);
+		expect(first.ok, JSON.stringify(first.failure)).toBe(true);
+		const held = await savedIn(first.world);
+		expect(held.map(({ id }) => id).sort(), "the type and the waypoint are each saved").toEqual([OUTCOME, "recipe"].sort());
+		/** Keeps saved declarations in a store that outlasts each feature's, holding the first actuality's records as a later actuality
+		 *  starts, as the store a later process opens holds them. */
+		class HoldsTheRecords extends AStepper {
+			description = "Keeps saved declarations in a store that outlasts each feature's, and holds the first actuality's records in it.";
+			steps = declareSteps({});
+			cycles = {
+				startActuality: async () => {
+					const store = this.getWorld().shared.getStore();
+					if (!(store instanceof QuadStore)) throw new Error("the world's store isn't a QuadStore, which routes a graph to a backing store");
+					const { domains } = this.getWorld();
+					await store.registerStore(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE)), [SAVED_DECLARATION_LABEL]);
+					for (const record of held) await store.merge({ "@type": SAVED_DECLARATION_LABEL, ...record });
+				},
+			};
+		}
+		const steppers = [...STEPPERS, HoldsTheRecords];
+		seen.applied = false;
+		const applying = { path: "/features/apply", content: "apply the saved waypoint" };
+		const restarted = await passWithDefaults([applying, { ...applying, path: "/features/apply-again" }], steppers);
+		expect(seen.applied, "the second feature applies the waypoint the first feature's start stated again").toBe(true);
+		expect(restarted.world.domains.recipe?.topology, "the declared type is registered again").toMatchObject({ persistedAs: "Recipe" });
+		const again = await passWithDefaults([{ path: "/features/declares", content: `${RECIPE}\n${SAVE}\n` }], steppers);
+		expect(stepOf(again, "set of Recipe"), "a feature that declares the same type at another origin after a restart is refused").toMatchObject({
+			ok: false,
+			refused: { cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.domain, issue: REGISTERED_DOMAIN },
+			remedy: typeCollectionRemedy("Recipe"),
+		});
+	});
+});

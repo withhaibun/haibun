@@ -19,7 +19,12 @@ describe("shu-entity-column stored-copy indication", () => {
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		handle = setupShuTest({
 			dispatch: makeEntityDispatch({
-				entity: () => ({ vertex: { "@id": heldRecordIri("Task", "t1"), title: "a task" }, edges: [], incomingCount: { total: 0, saturated: false } }),
+				entity: () => ({
+					vertex: { "@id": heldRecordIri("Task", "t1"), title: "a task" },
+					edges: [],
+					incomingCount: { total: 0, saturated: false },
+					stale: { invalidation: null },
+				}),
 			}),
 		});
 	});

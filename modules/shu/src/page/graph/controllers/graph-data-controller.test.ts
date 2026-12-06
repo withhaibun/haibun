@@ -33,6 +33,7 @@ import { installCarriedEventStream } from "../../root.js";
 import { pagePinned } from "../../adapters/page-held.js";
 import { storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
 import { selectValuesFor, queryGraph, readIndividual } from "../../controllers/read-controller.js";
+import { STALE_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 /** Stream one subject's quads as a single batch, mirroring how SSE delivers an upsert. */
 function feedSubject(type: string, subject: string, props: number): void {
@@ -287,9 +288,10 @@ describe("the rows a graph query names, without a server to query", () => {
 		]);
 		installGraph(store);
 		expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })).total).toBe(2);
-		// The row carries its @id, its type and the type's own id field. A reader opens the record from the list by that id.
+		// The row carries its @id, its type and the type's own id field. A reader opens the record from the list by that id. The held copy
+		// doesn't read staleness, so the row states that its read didn't.
 		expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, expression: hasValue("folder", "Sent"), bound: pageBound(PAGE_ROWS) })).vertices).toEqual([
-			{ "@id": heldRecordIri("Email", "b"), "@type": "Email", messageId: "b", folder: "Sent" },
+			{ "@id": heldRecordIri("Email", "b"), "@type": "Email", messageId: "b", folder: "Sent", [STALE_FIELD]: { unread: STALENESS_UNREAD.heldCopy } },
 		]);
 	});
 
@@ -328,7 +330,7 @@ describe("an individual the page holds a copy of", () => {
 		await pageHolding((method, stated) => {
 			expect(method).toBe(read.method);
 			expect(stated).toEqual(params);
-			return { vertex, edges: [], incomingCount: { total: 0, saturated: false } };
+			return { vertex, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null } };
 		}, read);
 		expect((await readIndividual("Email", "a", Access.private)).vertex).toEqual(vertex);
 	});
@@ -340,10 +342,12 @@ describe("an individual the page holds a copy of", () => {
 		await expect(readIndividual("Email", "a", "private")).rejects.toThrow(NOT_HELD);
 	});
 
-	it("is the page's copy where the site doesn't respond", async () => {
+	it("is the page's copy where the site doesn't respond, which states that its read didn't read the record's staleness", async () => {
 		await pageHolding(() => {
 			throw new ServerUnreachable(READ.method, new TypeError("the site doesn't respond"));
 		});
-		expect((await readIndividual("Email", "a", "private")).vertex).toMatchObject({ folder: "INBOX" });
+		const held = await readIndividual("Email", "a", "private");
+		expect(held.vertex).toMatchObject({ folder: "INBOX" });
+		expect(held.stale).toEqual({ unread: STALENESS_UNREAD.heldCopy });
 	});
 });

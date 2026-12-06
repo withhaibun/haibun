@@ -1,0 +1,73 @@
+/**
+ * A state badge as a view shows it: the badge's mark and its state's word on a control that opens the badge's derivation, and the
+ * Discuss control that opens the ask about the badge's record and its derivation. The mark is hidden from assistive technology, which
+ * reads the control's label, the state and the sentence that states why, so colour and a symbol aren't the only signal of a state.
+ * A badge inside a turn of a conversation discusses as a reply to that turn, which starts a branch there.
+ */
+import { html, nothing, type TemplateResult } from "lit";
+import { BADGE_MARK, STEP_DERIVATION, type TBadgeDerivation, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
+import { OPEN_DECLARATION, REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { decorative, labelledAs } from "./accessible-attributes.js";
+import { openStepDerivation } from "./why.js";
+import { openRef } from "./ref-navigation.js";
+import { refOf } from "../derivations/markdown.js";
+import { discussionOf, stalenessBadge } from "../derivations/state-badge.js";
+import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+
+/** A badge a view shows: the badge, its page target, the sentence that states why it holds its state, and the record it is about,
+ *  null where it is about a statement alone. */
+export type TBadgeShown = { readonly badge: TStateBadge; readonly concern: TPageConcern; readonly sentence: string; readonly about: TIndividualAddress | null };
+
+/** An element that shows a turn of a conversation: a message, which states its turn by its question's record. */
+type TTurnShown = Element & { readonly turn?: string };
+
+/** Opens `derivation` from the control `e` pressed: a step's derivation in the axioms pane, a reference's pane, a declaration's source,
+ *  or the step caller of the step a reader calls next. */
+function openDerivation(e: Event, derivation: TBadgeDerivation): void {
+	if (derivation.do === STEP_DERIVATION) return openStepDerivation(e, derivation.step);
+	if (derivation.do === OPEN_DECLARATION) return void window.open(derivation.source.href, "_blank", "noopener");
+	if (derivation.do === REMEDY.call) {
+		e.target?.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CHOOSE, { detail: { method: derivation.step }, bubbles: true, composed: true }));
+		return;
+	}
+	const ref = refOf(derivation.ref.kind, derivation.ref.target);
+	if (ref === undefined) throw new Error(`a badge opens a reference of the kind ${derivation.ref.kind}, which doesn't name its target`);
+	openRef(e, ref);
+}
+
+/** The turn of the message whose element holds the control `e` pressed, or undefined where the control isn't inside a turn. */
+const turnAround = (e: Event): string | undefined =>
+	e.composedPath().find((target): target is TTurnShown => target instanceof Element && target.localName === SHU_TAG.CHAT_MESSAGE)?.turn;
+
+/** The page target of a badge's Discuss control: the badge's target and its key. */
+const discussKey = ({ concern, key }: TPageConcern): string => (key === undefined ? concern : `${concern}/${key}`);
+
+/** Returns the badge `shown` describes, with its Discuss control. */
+export function stateBadgeTpl({ badge, concern, sentence, about }: TBadgeShown): TemplateResult {
+	const { state, derivation } = badge;
+	// A row, a card or a line that holds a badge selects on a press, so a press on the badge's controls stops at them.
+	const open = (e: Event) => {
+		e.stopPropagation();
+		openDerivation(e, derivation);
+	};
+	const discuss = (e: Event) => {
+		e.stopPropagation();
+		document.dispatchEvent(new CustomEvent(SHU_EVENT.DISCUSS, { detail: discussionOf(about, derivation, turnAround(e)) }));
+	};
+	return html`<span class="state-badge badge-${state}"
+		><button type="button" class="badge" data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
+			><span ${decorative()}>${BADGE_MARK[state]}</span> ${state}</button
+		> <button type="button" class="badge-discuss" data-concern=${SHU_CONCERNS["state-badge-discuss"]} data-concern-key=${discussKey(concern)} ${labelledAs(`Discuss ${state}: ${sentence}`)} @click=${discuss}
+			>Discuss</button
+		></span
+	>`;
+}
+
+/** The badge of `record`'s staleness `staleness` under `concern`, or nothing where the record reads as current. */
+export function stalenessBadgeTpl(staleness: TStaleness, record: TIndividualAddress, concern: TPageConcern): TemplateResult | typeof nothing {
+	const shown = stalenessBadge(staleness, record);
+	return shown === undefined ? nothing : html` ${stateBadgeTpl({ ...shown, concern, about: record })}`;
+}

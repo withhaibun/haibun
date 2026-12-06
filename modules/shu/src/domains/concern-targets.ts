@@ -84,6 +84,7 @@ export const {
 	"no-models": plain("The statement that actuality holds no model to send a question to"),
 	"tool-limit": plain("The field that limits how many calls a turn may make"),
 	"chat-forking": plain("The statement that the conversation is forking from a question"),
+	"chat-discussing": plain("The statement of the records a badge's Discuss control added to the next question, with the control that removes them"),
 	"turn-run": plain("The control that runs a refused call with the page's key"),
 	"turn-held": plain("The statement of the actions the last turn held"),
 
@@ -169,8 +170,8 @@ export const {
 	"annotation-highlight": plain("A passage of the annotated body that a note quotes"),
 	"annotation-stale-notes": plain("The notes on an earlier text of the Body the annotated body shows, listed without highlights"),
 	"annotation-stale-note": plain("A note on an earlier text of the Body the annotated body shows"),
-	"annotation-card-modified": plain("A note's mark that the text changed after the note quoted it, and its link to the note's anchor"),
-	"annotation-card-details": plain("A note's details"),
+	"annotation-card-modified": plain("A note's statement that the text changed after the note quoted it, with its stale badge"),
+	"annotation-stale-badge": keyed("The stale badge of a note whose Body changed after the note quoted it, which opens the note's anchor, by the note's id"),
 	"annotation-passage-call": plain("A call a record offers on a passage a reader selects in the annotated body, such as a tag of the passage"),
 	"annotation-tag": plain("A tagging's chip in the annotated body's rail"),
 	"annotation-tag-recall": plain("The control that recalls a tagging from the annotated body's rail"),
@@ -242,9 +243,15 @@ export const {
 	"entity-field-status": keyed("The status beside a field a claim names, by the field's name"),
 	"entity-field-evidence": keyed("The link from a field to the passage that quotes its value, by the field's name"),
 	"entity-field-evidence-stale": keyed("A passage of a field's evidence whose Body changed after the passage quoted it, by the field's name"),
+	"entity-field-revoked": keyed("The revoked badge beside a field that states a record's revocation, which opens the status list or the record, by the field's name"),
+	"record-staleness": keyed(
+		"The staleness badge of a record, by the record's id: stale, which opens the invalidation that states it stale, or unknown, where its read didn't read its staleness, which opens the record",
+	),
+	"state-badge-discuss": keyed("The control that opens the ask about a badge's record and its derivation, by the badge's page target and its key"),
 	"entity-claim-made-by": plain("What made a claim"),
 	why: plain("The control that opens the proof actuality recorded for a step"),
 	"step-contract": plain("Whether a step's contract held, on the step's detail"),
+	"step-contract-status": plain("The badge of whether a step's contract held, which opens the step's derivation"),
 	"step-detail": plain("A step's record, as its detail shows it"),
 
 	// Playback.
@@ -377,7 +384,7 @@ export const {
 	waypoint: keyed("A waypoint, by its outcome"),
 	"waypoint-proof": keyed("The disclosure of the statements that prove a waypoint, by its outcome"),
 	"waypoint-run": keyed("The control that runs a waypoint's wayfare, by its outcome"),
-	"waypoint-state": keyed("The state of a waypoint's verdict, ensured or needs proof, by its outcome"),
+	"waypoint-state": keyed("The badge of a waypoint's verdict, which opens its derivation, by its outcome"),
 	"waypoint-select": keyed("The control that selects a waypoint, lighting the features that establish it and use it, by its outcome"),
 	"waypoint-standing-query": keyed("The link to the standing query a waypoint is registered as, by the waypoint's outcome"),
 	"waypoint-unwatched": keyed("The cause the read rule states of a waypoint whose proof isn't a read, which isn't registered as a standing query, by its outcome"),

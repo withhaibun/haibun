@@ -13,6 +13,7 @@ describe("a record's neighbourhood", () => {
 				{ type: "replyTo", direction: "in" as const, target: { "@type": "Email", id: "e0", accessLevel: Access.private } },
 			],
 			incomingCount: { total: 1, saturated: false },
+			stale: { invalidation: null },
 		};
 		const incoming = {
 			edges: [{ type: "about", direction: "in" as const, target: { "@type": "Note", id: "n1", body: "aside", accessLevel: Access.private } }],
@@ -35,7 +36,12 @@ describe("a record's neighbourhood", () => {
 	});
 
 	it("skips an edge whose record lacks a type or an id", () => {
-		const individual = { vertex: { id: "e1" }, edges: [{ type: "sender", direction: "out" as const, target: { id: "p1" } }], incomingCount: { total: 0, saturated: false } };
+		const individual = {
+			vertex: { id: "e1" },
+			edges: [{ type: "sender", direction: "out" as const, target: { id: "p1" } }],
+			incomingCount: { total: 0, saturated: false },
+			stale: { invalidation: null },
+		};
 		expect(neighbourhoodOf("Email", "e1", individual, { edges: [], total: 0, saturated: false }, idOf, 7).quads).toEqual([]);
 	});
 });

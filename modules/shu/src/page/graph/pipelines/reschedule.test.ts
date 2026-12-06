@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TIndividualWithEdges } from "@haibun/core/lib/quad-types.js";
+import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
 import { writeReschedule, type TRescheduleScope } from "./reschedule.js";
 
 /** A record's read whose links are `links`. */
 const readWith = (links: Record<string, TCallLink>): TCallOutcome<TIndividualWithEdges> => ({
 	ok: true,
-	value: { vertex: { _links: links }, edges: [], incomingCount: { total: 0, saturated: false } },
+	value: { vertex: { _links: links }, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null } },
 });
 const EDIT: TCallLink = { method: "AppStepper-writeRecord", params: { label: "Task", id: "t1" } };
 const SHIFTED = { startedAtTime: "2026-01-02", endedAtTime: "2026-01-03" };

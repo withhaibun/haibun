@@ -3,24 +3,27 @@
  * which writes each registered queue within the transaction of a write. A write of a record that a derivation depends on, or that a
  * standing query read, joins the engine's queue within the write's transaction. The engine's ticker flags each derivation of the written
  * record stale, transitively and within its bounds, and evaluates each standing query again as a reader at the standing query's level,
- * so its verdict, its EARL assertion and the announcement of a change of it state that level alone.
+ * so its verdict, its EARL assertion and the announcement of a change of it state that level alone. A flagged step cell whose statement
+ * is a read is dispatched again as a reader at the cell's level, as a step whose record replies to the cell.
  */
 import { AStepper, declareSteps, type IHasCycles, type IHasOptions } from "../steps/domains/stepper.js";
 import { actionNotOK, actionOKWithProducts, getStepperOption, intAtLeastOrError } from "../domains/util.js";
 import { Access } from "../domains/resources.js";
-import { actionsToReadAndWrite, requiredAction } from "../domains/actions.js";
+import { actionsToReadAndWrite, requiredAction, widening, type TAction } from "../domains/actions.js";
 import { writingAsCycle } from "../domains/capability-context.js";
 import { constructorName } from "../domains/util.js";
 import { DOMAIN_READ_STATEMENT } from "../domains/domains.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, individualRemedy, type TIndividualAddress } from "../domains/typed-links.js";
-import { actionRefused, REMEDY } from "../transport/domains/rpc-wire.js";
+import { actionRefused, carriedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 import { recordChange } from "../steps/domains/contract.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
 import { lineOfAst, statementOf } from "../steps/pipelines/statement-asts.js";
 import { featureStepOfStatement, refuseUnread } from "../actuality/pipelines/resolver.js";
 import { proveClaimed, stepperContext } from "../actuality/pipelines/step-dispatch.js";
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
+import type { TStatedStatement } from "../steps/domains/statement-value.js";
+import type { TNote } from "../domains/note-domain.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import type { TTickerDeclaration, TTickerRun } from "../domains/urakata.js";
 import { DOMAIN_INVALIDATION, INVALIDATION_DOMAINS, INVALIDATION_LABEL, STALENESS_TICKER_ID, STANDING_QUERY_LABEL, type TStandingQuery } from "./domains/invalidation.js";
@@ -31,8 +34,10 @@ import {
 	watchedQuery,
 	stalenessTick,
 	type TEvaluation,
+	type TRedispatch,
 	type TStalenessPorts,
 	type TStalenessTick,
+	type TStepCell,
 } from "./pipelines/staleness.js";
 import type { TQueueAt } from "./pipelines/queue.js";
 import { earlDomainDefinitions } from "../domains/earl.js";
@@ -43,7 +48,7 @@ import { roundsUntil } from "../domains/pacing.js";
 import { readingKeys, readingThrough, stalenessPorts } from "./root.js";
 import { writeAll } from "./pipelines/write-many.js";
 import { WRITE_VERB } from "./domains/unit.js";
-import { stepRecordOf } from "../actuality/domains/seq-path.js";
+import { formatSeqPath, stepRecordOf } from "../actuality/domains/seq-path.js";
 import { DOMAIN_STANDING_QUERY_NAME, STALENESS_STEP_DOMAINS } from "./domains/staleness-steps.js";
 
 /** The option naming how many milliseconds pass between ticks of the engine. */
@@ -60,6 +65,8 @@ const QUEUE_CHANGES = [recordChange(INVALIDATION_LABEL)];
 const WATCHED = "statement";
 /** The issue of a `watch` that states more or fewer statements than one. */
 const ONE_STATEMENT = "one-statement";
+/** The field of a step cell that holds the statement it dispatches, which a refusal of the statement names. */
+const CELL_STATEMENT = "statement" satisfies keyof TNote;
 
 export class StalenessStepper extends AStepper implements IHasOptions, IHasCycles {
 	description = "Flags each record derived from an edited record stale, and evaluates each standing query again after a write it read, within its subscriber's read level.";
@@ -107,9 +114,9 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		holdWriteQueue(world, name, { needed: (unit) => invalidationOfWrite(this.ports(), unit), write: (node, write) => writingAsCycle(name, QUEUE_CHANGES, () => write(node)) });
 	}
 
-	/** The engine's ports over the world's staleness store, whose standing queries dispatch to the steps of the world's steppers. */
+	/** The engine's ports over the world's staleness store, whose standing queries and step cells dispatch to the steps of the world's steppers. */
 	private ports(): TStalenessPorts {
-		return stalenessPorts(this.getWorld(), (query) => this.evaluated(query));
+		return stalenessPorts(this.getWorld(), { evaluate: (query) => this.evaluated(query), redispatch: (cell) => this.redispatched(cell) });
 	}
 
 	/** Registers the standing query `name` for the one statement `statements` holds, at the level the store writes a standing query of
@@ -141,10 +148,8 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 	 *  isn't a read, as a standing query written without `watch` may hold, before a step of it runs. */
 	private async evaluated(query: TStandingQuery): Promise<TEvaluation> {
 		const world = this.getWorld();
-		const seqPath = allocateSyntheticSeqPath(world);
-		const step = featureStepOfStatement(query.statement, this.steppers, world.domains, undefined, seqPath);
-		const through = refuseUnread(query.statement.line, WATCHED, [step], this.steppers);
-		const held = through.map(({ action }) => requiredAction(action.stepperName, action.actionName, action.step));
+		const { seqPath, step } = this.statementStep(query.statement);
+		const held = this.heldThrough(step, query.statement.line, WATCHED);
 		const proved = () => proveClaimed(stepperContext(world, this.steppers), step);
 		const { value, readKeys } = await readingKeys(world, () => readingThrough(held, proved));
 		const verdict = verdictOf(value);
@@ -152,6 +157,48 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		const evaluated = { readKeys, step: stepRecordOf(world.tag, seqPath), waypoint };
 		if (verdict === VERDICT.proved) return { verdict, ...evaluated };
 		return { verdict, cause: value.ok ? `${query.statement.line} holds as ${verdict}` : value.errorMessage, ...evaluated };
+	}
+
+	/** Dispatches the statement the step cell `cell` holds again, within the call in force, as a recorded step whose record replies to the
+	 *  cell, and returns its record and its path. Returns the refusal of a statement that isn't a read: where its step's contract states the
+	 *  changes it writes, the action the step requires, which a reader doesn't hold, and else the read rule's refusal. */
+	private async redispatched(cell: TStepCell): Promise<TRedispatch> {
+		const world = this.getWorld();
+		const { seqPath, step } = this.statementStep(cell.statement);
+		const held = this.readHeld(step, cell.statement.line);
+		if ("refused" in held) return held;
+		await readingThrough(held.through, () => proveClaimed(stepperContext(world, this.steppers), step), cell.id);
+		return { step: stepRecordOf(world.tag, seqPath), seqPath: formatSeqPath(seqPath) };
+	}
+
+	// A step cell whose step's contract states the changes it writes isn't dispatched again by the engine (operator decision D6, 2026-12-06).
+	// A dispatch as a reader at the cell's level doesn't hold the action the step requires, and the engine doesn't hold the cell's author's
+	// delegation. The refusal names the action as `lacks-action` with a `request` remedy, the cell stays flagged, and the cell's control
+	// dispatches it again under the person's own proof.
+	/** The actions a read of `step`, a step cell's statement `line`, holds through, or the refusal of a statement that isn't a read. */
+	private readHeld(step: TFeatureStep, line: string): { readonly through: TAction[] } | Extract<TRedispatch, { readonly refused: unknown }> {
+		const { action } = step;
+		if ((action.step.contract?.changes ?? []).length > 0) return widening(requiredAction(action.stepperName, action.actionName, action.step));
+		try {
+			return { through: this.heldThrough(step, line, CELL_STATEMENT) };
+		} catch (e) {
+			const { refused, remedy } = carriedRefusal(e);
+			if (refused === undefined || remedy === undefined) throw e;
+			return { refused, remedy };
+		}
+	}
+
+	/** The step `stated` dispatches to, at a path of its own outside every feature. */
+	private statementStep(stated: TStatedStatement): { readonly seqPath: number[]; readonly step: TFeatureStep } {
+		const world = this.getWorld();
+		const seqPath = allocateSyntheticSeqPath(world);
+		return { seqPath, step: featureStepOfStatement(stated, this.steppers, world.domains, undefined, seqPath) };
+	}
+
+	/** The actions of the combinators and the waypoints `step`, the statement `line` of the placeholder `field`, reads through. Throws the
+	 *  read rule's refusal of a statement that isn't a read. */
+	private heldThrough(step: TFeatureStep, line: string, field: string): TAction[] {
+		return refuseUnread(line, field, [step], this.steppers).map(({ action }) => requiredAction(action.stepperName, action.actionName, action.step));
 	}
 
 	/** Attempts the due invalidations, then the due standing queries, once. */

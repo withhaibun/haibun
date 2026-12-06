@@ -27,6 +27,7 @@ export const EXCEEDED_BOUND = {
 	depth: "depth",
 	standingQueries: "standingQueries",
 	records: "records",
+	redispatches: "redispatches",
 } as const;
 /** The exceeded bounds of the authority a call presents, whose refusal states the capability as the holder of the bound. */
 const AUTHORITY_BOUNDS: readonly string[] = [EXCEEDED_BOUND.target, EXCEEDED_BOUND.expires, EXCEEDED_BOUND.accessLevel];

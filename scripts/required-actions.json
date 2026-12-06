@@ -162,7 +162,7 @@
 	"WayfareStepper.ensure": "WayfareStepper:ensure",
 	"WayfareStepper.forEvery": "WayfareStepper:forEvery",
 	"WayfareStepper.runSavedWaypoint": "WayfareStepper:runSavedWaypoint",
-	"WayfareStepper.saveWaypoint": "WayfareStepper:saveWaypoint",
+	"WayfareStepper.saveDeclaration": "WayfareStepper:saveDeclaration",
 	"WayfareStepper.wayfare": "WayfareStepper:wayfare",
 	"WayfareStepper.waypointLabel": "WayfareStepper:waypointLabel",
 	"WayfareStepper.waypointWithProof": "WayfareStepper:waypointWithProof",

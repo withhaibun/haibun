@@ -10,7 +10,7 @@
 import { LINT_FINDING, type TLintFinding } from "../../domains/goal-resolution.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
 import { typeCollectionRemedy } from "../../domains/typed-links.js";
-import { SAVED_WAYPOINT_LABEL } from "../../domains/saved-waypoint.js";
+import { SAVED_DECLARATION_LABEL } from "../../domains/saved-declaration.js";
 import type { TDeclaredLine, TSourceLink } from "../../domains/source-link.js";
 import { OPEN_DECLARATION, type TRemedy, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import { NODE_KEY, type TNode } from "../../records/domains/unit.js";
@@ -97,7 +97,7 @@ export function rulesRemedy(rules: readonly TWaypointRule[], link: TLinkLine): T
 		const linked = source.lineNumber === undefined ? undefined : link({ path: source.path, lineNumber: source.lineNumber });
 		if (linked !== undefined) return { do: OPEN_DECLARATION, source: linked };
 	}
-	return rules.some(({ saved }) => saved) ? typeCollectionRemedy(SAVED_WAYPOINT_LABEL) : undefined;
+	return rules.some(({ saved }) => saved) ? typeCollectionRemedy(SAVED_DECLARATION_LABEL) : undefined;
 }
 
 /** The refusal of the rules that state `cycles`: each cycle by its waypoints and where each is stated, and the remedy that opens the

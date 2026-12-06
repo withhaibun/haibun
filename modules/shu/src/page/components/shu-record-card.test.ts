@@ -20,6 +20,9 @@ import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM, WaypointCallSchema } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { cardCountKey, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { BADGE_MARK, BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
+import { STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { stalenessBadge } from "../derivations/state-badge.js";
 
 const NOTE = "Note";
 const REACT = "Reactions-reactToNote";
@@ -38,6 +41,7 @@ const modelOf = (mine: string | undefined): TCardModel => ({
 	summary: [],
 	threadParents: [],
 	threadParentsTruncated: false,
+	stale: { invalidation: null },
 	links: {
 		react: { method: REACT, params: { note: { id: "n1" } } },
 		undo: { method: UNDO, params: {} },
@@ -257,5 +261,15 @@ describe("a selected card's counts", () => {
 		expect(likes(await mount(atZero, false)), "a card that isn't selected").toBeUndefined();
 		document.body.replaceChildren();
 		expect(likes(await mount(atZero, true))?.textContent?.trim()).toBe("♥ 0");
+	});
+
+	it("shows the unknown badge of a record a page read from its held copy, with why its staleness is unknown, and no badge of a current one", async () => {
+		const held = await mount({ ...modelOf(undefined), stale: { unread: STALENESS_UNREAD.heldCopy } }, false);
+		const badge = held.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-staleness"]("n1")));
+		expect(badge?.textContent?.trim()).toBe(`${BADGE_MARK.unknown} ${BADGE_STATE.unknown}`);
+		expect(badge?.getAttribute("aria-label")).toBe(`${BADGE_STATE.unknown}: ${stalenessBadge({ unread: STALENESS_UNREAD.heldCopy }, { persistedAs: NOTE, id: "n1" })?.sentence}`);
+		document.body.replaceChildren();
+		const current = await mount(modelOf(undefined), false);
+		expect(current.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-staleness"]("n1")))).toBeNull();
 	});
 });

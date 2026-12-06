@@ -5,8 +5,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { EXPR, StatementAstSchema, WHOSE_OPERATOR, type TStatementAst } from "../domains/statement-ast.js";
-import { astToLine, sameStatement, statementList, universalOf } from "./statement-ast.js";
-import { DOMAIN_FIELD_COMPARISON } from "../../domains/domains.js";
+import { astOfValues, astToLine, sameStatement, statementList, universalOf } from "./statement-ast.js";
+import { Origin } from "../../domains/protocol.js";
+import { DOMAIN_FIELD_COMPARISON, DOMAIN_STRING } from "../../domains/domains.js";
 
 const term = (text: string) => ({ kind: EXPR.term, text }) as const;
 const ast = (functor: string, ...args: [string, TStatementAst["args"][number]["expr"]][]): TStatementAst => ({
@@ -64,5 +65,13 @@ describe("a statement", () => {
 			"a pattern that states the operator renders the value",
 		).toBe("total is more than 3");
 		expect(() => astToLine(compared("gte"), () => pattern, {})).toThrow(`whose doesn't compare by gte. State one of ${Object.keys(WHOSE_OPERATOR).join(", ")}.`);
+	});
+
+	it("leaves out a placeholder of an optional group the line doesn't state, and refuses a required one it doesn't state", () => {
+		const pattern = `click {target: ${DOMAIN_STRING}}( using {mode: ${DOMAIN_STRING}})?`;
+		const stated = { functor: "click", options: [], compares: undefined };
+		const target = { term: "Knock", domain: DOMAIN_STRING, origin: Origin.quoted };
+		expect(astOfValues({ ...stated, values: { target } }, pattern, {}, () => nested).args.map(({ name }) => name)).toEqual(["target"]);
+		expect(() => astOfValues({ ...stated, values: {} }, pattern, {}, () => nested)).toThrow("doesn't state {target}");
 	});
 });

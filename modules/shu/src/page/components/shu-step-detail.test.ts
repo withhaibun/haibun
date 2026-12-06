@@ -22,6 +22,7 @@ import { installGraph, noteActualityFeature } from "../client-cache/controllers/
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 
 const ACTUALITY_FEATURE = "1700000000000-1";
 const STEP = `${ACTUALITY_FEATURE}.0.1`;
@@ -103,8 +104,8 @@ describe("shu-step-detail", () => {
 			await el.updateComplete;
 			return el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-contract"]))?.textContent?.replace(/\s+/g, " ").trim();
 		};
-		expect(await contractOf("0.3")).toBe("Contract: ✓ contract holds");
-		expect(await contractOf("0.4")).toBe("Contract: ✗ contract refused");
+		expect(await contractOf("0.3")).toBe(`Contract: ${VERDICT_MARK.proved} ${VERDICT.proved} Discuss contract holds`);
+		expect(await contractOf("0.4")).toBe(`Contract: ${VERDICT_MARK.refuted} ${VERDICT.refuted} Discuss contract refused`);
 		expect(await contractOf("0.1"), "a step without a contract doesn't state one").toBeUndefined();
 	});
 

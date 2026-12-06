@@ -30,6 +30,8 @@ export const INVALIDATION_FANOUT = 100;
 export const INVALIDATION_DEPTH = 8;
 /** The most standing queries one write is matched against. An attempt that reads more refuses and makes none of them due. */
 export const STANDING_QUERY_BOUND = 100;
+/** The most step cells one tick dispatches again. A flagged cell past it in the same tick is refused and left flagged. */
+export const REDISPATCH_BOUND = 20;
 
 /** The edge of a standing query to the record of the step of its last evaluation, whose record holds the proof of its verdict. */
 export const STANDING_QUERY_EDGE = { evaluatedBy: LinkRelations.WAS_GENERATED_BY.rel } as const;

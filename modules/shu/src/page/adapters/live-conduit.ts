@@ -18,7 +18,7 @@ import {
 	RefusedCall,
 } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
-import { buildRpcCall } from "@haibun/core/lib/transport/adapters/rpc-call.js";
+import { buildRpcCall, handshakeAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import type { TConduit } from "../ports.js";
 import type { TLink, TStreamChunk } from "../domains/links.js";
 
@@ -29,6 +29,10 @@ type TConduitSource = { prove(method: string): TProveRequest; actualityId(): TAc
 /** What the page holds of its calls, across its bundles: how many calls it numbered, so two calls on the page don't share
  *  an id, when the site last responded, and until when a read fails at once after a timeout. */
 export type TConduitHeld = { issued: number; respondedAt: number | undefined; unreachableUntil: number };
+
+/** Sends each request of the conduit, its calls and its handshake, through the page's `fetch`, read at each request so a page's
+ *  replacement of `fetch` applies. */
+const send: typeof fetch = (input, init) => fetch(input, init);
 
 /** Returns what a page holds of its calls before its first call. */
 export const initialConduitHeld = (): TConduitHeld => ({ issued: 0, respondedAt: undefined, unreachableUntil: 0 });
@@ -86,8 +90,9 @@ export class LiveConduit implements TConduit {
 		// and the host checks the absolute address it receives.
 		const base = new URL(`${this.basePath}/`, location.origin).href;
 		// A host that receives a request and doesn't respond looks the same as an unreachable host, so a request the page
-		// waits on carries a timeout, beside the caller's own signal where it states one. A stream, which stays open while
-		// actuality writes to it, carries the caller's signal alone.
+		// waits on is bounded at the timeout, beside the caller's own signal where it states one: a read by the timeout, and
+		// an act by the handshake sent at the timeout. A stream, which stays open while actuality writes to it, carries the
+		// caller's signal alone.
 		const awaited = envelope.stream !== true;
 		// Within the retry interval of a timed-out read, a read fails at once with that timeout. Each of a page's views would
 		// otherwise wait out the timeout separately. An act is sent regardless, since a reader requested it. The timer is
@@ -95,10 +100,18 @@ export class LiveConduit implements TConduit {
 		if (awaited && envelope.asks !== "act" && Date.now() < this.held.unreachableUntil)
 			throw new ServerUnreachable(base, new Error("a read of this server timed out within the last interval"));
 		const call = await buildRpcCall(base, { ...envelope, id: this.nextRpcId(), actualityId: this.source.actualityId() }, this.source.prove(method));
-		const timeout = awaited ? AbortSignal.timeout(this.source.responseTimeoutMs()) : undefined;
-		const bounded = timeout === undefined ? signal : signal === undefined ? timeout : AbortSignal.any([timeout, signal]);
+		const timeoutMs = this.source.responseTimeoutMs();
+		const acting = awaited && envelope.asks === "act";
+		// A read fails at the timeout. An act that passes the timeout sends the handshake: a host that responds to it is running
+		// the act, which can take longer than a read, so the act continues until it ends or the caller's signal stops it; a host
+		// that doesn't respond is unreachable, and the act is stopped.
+		const timeout = awaited && !acting ? AbortSignal.timeout(timeoutMs) : undefined;
+		const unanswered = acting ? new AbortController() : undefined;
+		const signals = [signal, timeout, unanswered?.signal].filter((one): one is AbortSignal => one !== undefined);
+		const bounded = signals.length === 0 ? undefined : signals.length === 1 ? signals[0] : AbortSignal.any(signals);
+		const check = unanswered === undefined ? undefined : setTimeout(() => void handshakeAt(base, send, timeoutMs, signal).catch(() => unanswered.abort()), timeoutMs);
 		try {
-			const res = await fetch(call.url, { ...call.init, signal: bounded });
+			const res = await send(call.url, { ...call.init, signal: bounded });
 			// The timeout bounds the whole response, so an awaited request's body is read here, where a body still arriving at
 			// the timeout fails as a failure to reach the host.
 			const answered = awaited ? new Response(await res.arrayBuffer(), { status: res.status, statusText: res.statusText, headers: res.headers }) : res;
@@ -110,8 +123,10 @@ export class LiveConduit implements TConduit {
 			if (signal?.aborted) throw err;
 			// Only a timeout withholds later reads. A request the network refuses fails at once, so the next read doesn't delay
 			// the page, and that read finds a host that recovered.
-			if (timeout?.aborted) this.held.unreachableUntil = Date.now() + UNREACHABLE_RETRY_AFTER_MS;
+			if (timeout?.aborted === true || unanswered?.signal.aborted === true) this.held.unreachableUntil = Date.now() + UNREACHABLE_RETRY_AFTER_MS;
 			throw new ServerUnreachable(call.url, err);
+		} finally {
+			clearTimeout(check);
 		}
 	}
 

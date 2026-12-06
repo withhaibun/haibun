@@ -43,7 +43,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 20;
+export const RPC_PROTOCOL = 21;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -105,6 +105,12 @@ export const OPEN_DECLARATION = "open-declaration";
 export const OpenDeclarationSchema = z.object({ do: z.literal(OPEN_DECLARATION), source: SourceLinkSchema });
 export type TOpenDeclaration = z.infer<typeof OpenDeclarationSchema>;
 
+/** The remedy that opens a reference: its kind and the target the kind names, such as an individual by its address. */
+export const OpenRefSchema = z.object({ do: z.literal("open"), ref: z.object({ kind: z.string().min(1), target: z.record(z.string(), z.unknown()) }) });
+export type TOpenRef = z.infer<typeof OpenRefSchema>;
+/** The remedy that names the step that reads further or acts next, by its method. */
+export const CallStepSchema = z.object({ do: z.literal(REMEDY.call), step: z.string().min(1) });
+
 /** What the person can do about a refused call or a refused step. A page offers each remedy as a control. `sign-in` holds
  *  the URL of the site where the person signs in. That site responded in front of the instance. `reload` names what the
  *  caller reads again: the client, the actuality or the authority. A client older than the instance reloads itself. A
@@ -121,9 +127,9 @@ export const RemedySchema = z.discriminatedUnion("do", [
 	z.object({ do: z.literal("reload"), what: z.enum(["client", "actuality", "authority"]) }),
 	z.object({ do: z.literal("request"), action: z.string().min(1) }),
 	z.object({ do: z.literal(PROVE_KEY.do) }),
-	z.object({ do: z.literal("open"), ref: z.object({ kind: z.string().min(1), target: z.record(z.string(), z.unknown()) }) }),
+	OpenRefSchema,
 	OpenDeclarationSchema,
-	z.object({ do: z.literal(REMEDY.call), step: z.string().min(1) }),
+	CallStepSchema,
 	z.object({ do: z.literal(REMEDY.edit), field: z.string().min(1) }),
 ]);
 export type TRemedy = z.infer<typeof RemedySchema>;

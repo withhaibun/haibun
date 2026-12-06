@@ -191,6 +191,10 @@ export const BundleSchema = z.object({ patterns: ContextQuerySchema, accessLevel
  *  is sent as it was or put in the input to edit. Either way it replies where the question did, as a branch there. */
 export const QuestionForkSchema = z.object({ prompt: z.string().min(1), patterns: ContextQuerySchema, inReplyTo: z.string().optional(), send: z.boolean() });
 export type TQuestionFork = z.infer<typeof QuestionForkSchema>;
+/** A discussion a badge's Discuss control requests: the records the next question is about, the badge's record and its derivation, and
+ *  the turn it replies to where the badge is inside a turn, as a branch there. Without that turn, it replies where the next question does. */
+export const DiscussionSchema = QuestionForkSchema.pick({ patterns: true, inReplyTo: true });
+export type TDiscussion = z.infer<typeof DiscussionSchema>;
 export type TBundle = z.infer<typeof BundleSchema>;
 
 // --- Actions bar ---

@@ -5,7 +5,7 @@ import { LinkRelations, noteAnnotation, type TAnnotationView } from "@haibun/cor
  * where the text reads its quote still, marked modified with a link to its anchor, and lists it where the text doesn't.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
+import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
@@ -51,8 +51,8 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		const modified = (id: string) => el?.querySelector(`[data-note-id="${id}"] ${targetSelector(SHU_TARGETS["annotation-card-modified"])}`);
 		expect(modified("c-1"), "a current note isn't marked").toBeNull();
 		expect(modified("c-2")?.textContent).toContain("The text was modified after this note quoted it.");
-		const details = modified("c-2")?.querySelector(targetSelector(SHU_TARGETS["annotation-card-details"]));
-		expect(decodeURIComponent(details?.getAttribute("href") ?? ""), "the link opens the note's anchor").toContain("sr-c-2");
+		const badge = modified("c-2")?.querySelector(targetSelector(SHU_TARGETS["annotation-stale-badge"]("c-2")));
+		expect(badge?.getAttribute("aria-label"), "the badge states the note stale and why").toBe(`${BADGE_STATE.stale}: the Body changed after the note quoted it`);
 		expect(el.querySelector(targetSelector(SHU_TARGETS["annotation-stale-notes"])), "a placed note isn't listed").toBeNull();
 	});
 
@@ -66,7 +66,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		await el.updateComplete;
 		const stale = [...el.querySelectorAll(targetSelector(SHU_TARGETS["annotation-stale-note"]))];
 		expect(stale.map((item) => item.getAttribute("data-note-id"))).toEqual(["c-2"]);
-		expect(stale[0]?.querySelector(".anchor-stale")?.textContent).toBe(ANCHOR_STATE.stale);
+		expect(stale[0]?.querySelector(targetSelector(SHU_TARGETS["annotation-stale-badge"]("c-2")))?.textContent).toContain(BADGE_STATE.stale);
 		expect(stale[0]?.textContent).toContain("“hiking”");
 	});
 

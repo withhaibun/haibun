@@ -1,22 +1,28 @@
 /**
- * The composition root of the records area: the ports of the read of task states over the world's store, which reads at the call in
- * force and reads whether a flagged record was written again as the instance (`staleInvalidations`), and the ports of the staleness
- * engine over the store that states itself as its store, which reads dependents as the instance and evaluates a standing query as a
- * reader at its level.
+ * The composition root of the records area: the ports of the read of the staleness of records and of task states over a store, which
+ * reads at the call in force and reads whether a flagged record was written again as the instance (`staleInvalidations`), and the
+ * ports of the staleness engine over the store that states itself as its store, which reads dependents as the instance and evaluates a
+ * standing query as a reader at its level.
  */
 import type { TWorld } from "../actuality/domains/world.js";
 import { readAction, type TAction } from "../domains/actions.js";
 import { callerAt, readerAt, readLevel, runInCall, runReadingAsTheInstance } from "../domains/capability-context.js";
 import type { TTaskStatesPorts } from "./pipelines/task-states.js";
 import type { TStalenessPorts } from "./pipelines/staleness.js";
+import type { TStaleRecordsPorts } from "./pipelines/stale-reads.js";
+import type { TRecordReader } from "./pipelines/record-reads.js";
 import { stalenessStoreOf } from "./domains/write-queues.js";
 
+/** The ports of the read of the staleness of records over `store`, whose types `domains` declare. */
+export const staleRecordsPorts = (store: TRecordReader, domains: TStaleRecordsPorts["domains"]): TStaleRecordsPorts => ({ store, domains, asInstance: runReadingAsTheInstance });
+
 /** The ports of the read of task states over the store of `world`. */
-export const taskStatesPorts = (world: TWorld): TTaskStatesPorts => ({ store: world.shared.getStore(), domains: world.domains, asInstance: runReadingAsTheInstance });
+export const taskStatesPorts = (world: TWorld): TTaskStatesPorts => staleRecordsPorts(world.shared.getStore(), world.domains);
 
 /** Returns the engine's ports over the store that states itself as the staleness store of `world`, whose standing queries `evaluate`
- *  evaluates. A read of dependents runs as the instance, and a reader at a level runs as a caller that holds that level's read alone. */
-export function stalenessPorts(world: TWorld, evaluate: TStalenessPorts["evaluate"]): TStalenessPorts {
+ *  evaluates and whose step cells `redispatch` dispatches again. A read of dependents runs as the instance, and a reader at a level runs
+ *  as a caller that holds that level's read alone. */
+export function stalenessPorts(world: TWorld, { evaluate, redispatch }: Pick<TStalenessPorts, "evaluate" | "redispatch">): TStalenessPorts {
 	return {
 		store: stalenessStoreOf(world).store,
 		domains: world.domains,
@@ -24,6 +30,7 @@ export function stalenessPorts(world: TWorld, evaluate: TStalenessPorts["evaluat
 		atLevel: (level, work) => runInCall(readerAt(level), work),
 		asInstance: (read) => runReadingAsTheInstance(read),
 		evaluate,
+		redispatch,
 	};
 }
 
@@ -31,9 +38,10 @@ export function stalenessPorts(world: TWorld, evaluate: TStalenessPorts["evaluat
 // a standing query holds the read at the level of the call in force and the action of each combinator and waypoint its statement reads
 // through, which the read rule found to act through reads alone, so it holds no action that changes a record.
 /** Runs `work` as a reader at the level of the call in force that also holds `through`, the actions of the combinators and the
- *  waypoints a read statement reads through. */
-export const readingThrough = <T>(through: readonly TAction[], work: () => Promise<T>): Promise<T> =>
-	runInCall(callerAt({ held: [readAction(readLevel()), ...new Set(through)], principal: undefined }), work);
+ *  waypoints a read statement reads through. Where `askedIn` names a Note, the step cell the statement is dispatched for, each step
+ *  `work` runs states that it replies to the cell. */
+export const readingThrough = <T>(through: readonly TAction[], work: () => Promise<T>, askedIn?: string): Promise<T> =>
+	runInCall(callerAt({ held: [readAction(readLevel()), ...new Set(through)], principal: undefined, ...(askedIn === undefined ? {} : { askedIn }) }), work);
 
 /** Runs `within` over the staleness store of `world` and returns its value with the keys of the store's reads while it ran, held apart
  *  from the trace of the feature that runs beside it. */

@@ -7,7 +7,7 @@
  * The read is a load controller's, so opening another step ends the earlier read without showing it, and a refused read
  * shows the refusal and its remedy.
  */
-import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { PROV_ACTIVITY } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordJson } from "./json-disclosure.js";
 import { html, css, type TemplateResult } from "lit";
@@ -21,7 +21,10 @@ import { subscribeBatchedEvents } from "../controllers/event-stream-controller.j
 import { variablesSetBy, type TVariableSet } from "../derivations/step-variables.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { CONTRACT_STATE, formatSeqPath, parseRecordName, stepLine, type TStepLine } from "@haibun/core/lib/seq-path.js";
-import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { stateBadgeTpl } from "./state-badge.js";
 import { actionRef, calledRef, originLink, recordRef } from "./shu-ref.js";
 import { whyTpl } from "./why.js";
 import { ClockController } from "../controllers/clock-controller.js";
@@ -33,8 +36,8 @@ import { loadRenders, refusalTpl } from "./load-renders.js";
 import { emptyState, waitingTpl } from "./empty-state.js";
 import { actualityStepsNext } from "./actuality-states.js";
 
-/** The mark beside whether a step's contract held, the mark of the verdict it states, so colour isn't the only signal. */
-const CONTRACT_MARK = { [CONTRACT_STATE.holds]: VERDICT_MARK.proved, [CONTRACT_STATE.refused]: VERDICT_MARK.refuted } as const;
+/** The verdict whether a step's contract held states, which its badge shows. */
+const CONTRACT_VERDICT = { [CONTRACT_STATE.holds]: VERDICT.proved, [CONTRACT_STATE.refused]: VERDICT.refuted } as const;
 
 /** The name of the delay before the pane reads a running step again. */
 const STEP_RE_READ = "step-re-read";
@@ -151,31 +154,38 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 		return this.#load.render({
 			...loadRenders(html`Loading step [${key}]`, this.#load),
 			failed: (refusal) => emptyState({ message: `Step [${key}] wasn't read.`, next: refusalTpl(refusal, this.#load) }),
-			completed: (data) => this.renderContent(key, data, record.id),
+			completed: (data) => this.renderContent(key, data, record),
 		});
 	}
 
 	/** A step's words, its action and how it ended, whether its contract held, where and how long it ran, and the action its call
 	 *  presented or that it was allowed within its call, with the held action that allowed it. The why beside the step opens the
 	 *  proof of its contract. The glyph of how it ended is the one the log and the rail use. */
-	private renderLine(line: TStepLine): TemplateResult {
+	private renderLine(line: TStepLine, record: TIndividualAddress): TemplateResult {
 		const { dispatch, action } = line;
 		return html`
 			<div class="field"><span class="label">Step:</span> <span class="value">${line.text}</span></div>
 			<div class="field"><span class="label">Action:</span> <span class="value">${STATUS_MARKS.get(line.status)?.icon} ${line.called === undefined ? "" : calledRef(line.called)}</span></div>
 			${line.error === undefined ? "" : html`<div class="field"><span class="label">Error:</span> <span class="value" style="color:var(--shu-error)">${line.error}</span></div>`}
-			${line.contract === undefined ? "" : html`<div class="field" data-concern=${SHU_CONCERNS["step-contract"]}><span class="label">Contract:</span> <span class="value">${CONTRACT_MARK[line.contract]} contract ${line.contract}</span></div>`}
+			${line.contract === undefined ? "" : html`<div class="field" data-concern=${SHU_CONCERNS["step-contract"]}><span class="label">Contract:</span> <span class="value">${this.contractTpl(line.contract, record)} contract ${line.contract}</span></div>`}
 			<div class="section"><span class="label">Ran:</span> <span class="value">${dispatch === undefined ? "" : dispatch.via}${dispatch?.on === undefined ? "" : html` ${originLink(dispatch.on)}`}${line.tookMs === undefined ? "" : ` ${line.tookMs}ms`}</span></div>
 			${action === undefined ? "" : html`<div class="field"><span class="label">Capability:</span> <span class="value">${action.presented === undefined ? "allowed within its call" : html`presented ${actionRef(action.presented)}`}${action.allowed === undefined ? "" : html` allowed by ${actionRef(action.allowed)}`}</span></div>`}`;
 	}
 
-	private renderContent(key: string, data: TStepData, id: string): TemplateResult {
+	/** The badge of whether the contract of the step whose record is `record` held, which opens the step's derivation. */
+	private contractTpl(contract: keyof typeof CONTRACT_VERDICT, record: TIndividualAddress): TemplateResult {
+		const badge = { state: CONTRACT_VERDICT[contract], derivation: stepDerivation(record.id) };
+		return stateBadgeTpl({ badge, concern: pageConcern("step-contract-status"), sentence: `the step's contract ${contract}`, about: record });
+	}
+
+	private renderContent(key: string, data: TStepData, record: TIndividualAddress): TemplateResult {
+		const { id } = record;
 		const { step, variablesSet } = data;
 		if (!step && variablesSet.length === 0) return emptyState({ message: `Actuality doesn't hold a record of step [${key}].`, next: actualityStepsNext() });
 		const line = step === undefined ? undefined : stepLine(step);
 		return html`<div class="step-detail">
 			<h4>Step [${key}] ${line === undefined ? "" : whyTpl(id)}</h4>
-			${line === undefined ? "" : this.renderLine(line)}
+			${line === undefined ? "" : this.renderLine(line, record)}
 			${
 				variablesSet.length > 0
 					? html`

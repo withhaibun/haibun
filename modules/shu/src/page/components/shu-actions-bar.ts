@@ -20,7 +20,7 @@ import { SHU_EVENT, ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG, CONVERSA
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE } from "../domains/current-subject.js";
-import { ActionsBarSchema, BAR_MODES, QuestionForkSchema, StepChoiceSchema, type TQuestionFork } from "../../domains/schemas.js";
+import { ActionsBarSchema, BAR_MODES, DiscussionSchema, QuestionForkSchema, StepChoiceSchema, type TDiscussion, type TQuestionFork } from "../../domains/schemas.js";
 import { commandList, readSlashCommand, type TBarMode, type TInputLine, type TSlashCommand } from "../derivations/step-input.js";
 import type { ShuAsk } from "../ask/components/shu-ask.js";
 // Constructed with `new` (not createElement + type-cast): the value use keeps the registering module in the
@@ -117,15 +117,25 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		this.#steps.pick(method, { args, auto });
 	}
 
-	/** Send a question from the history again, in the ask mode, through the ask pane. */
-	private async forkAtQuestion(forking: TQuestionFork): Promise<void> {
+	/** The ask pane, opened in the ask mode, for `why`. Fails where actuality doesn't offer an ask step. */
+	private async openedAsk(why: string): Promise<ShuAsk> {
 		await askPane();
 		this.setState({ mode: "ask" });
 		this.openPane();
 		await this.updateComplete;
 		const pane = this.renderRoot.querySelector<ShuAsk>(SHU_TAG.ASK);
-		if (!pane) this.failFast("a question is sent again only where actuality offers an ask step");
-		await pane.fork(forking);
+		if (!pane) this.failFast(`${why} only where actuality offers an ask step`);
+		return pane;
+	}
+
+	/** Send a question from the history again, in the ask mode, through the ask pane. */
+	private async forkAtQuestion(forking: TQuestionFork): Promise<void> {
+		await (await this.openedAsk("a question is sent again")).fork(forking);
+	}
+
+	/** Open the ask about the records a badge's Discuss control names, which the next question carries. */
+	private async discuss(discussion: TDiscussion): Promise<void> {
+		await (await this.openedAsk("a badge is discussed")).discuss(discussion);
 	}
 
 	/** Report something on the page strip. */
@@ -164,6 +174,8 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		this.autoListen(this.renderRoot, "keydown", this.onInputLineKeydown as EventListener, { capture: true });
 		// A question in the history is sent again from the bar that holds the history, in any mode.
 		this.autoListen(this, SHU_EVENT.QUESTION_FORK, (e: Event) => void this.forkAtQuestion(QuestionForkSchema.parse((e as CustomEvent).detail)));
+		// A badge's Discuss control is wherever a view places the badge, and the bar is not its ancestor, so the bar listens for it on the document.
+		this.autoListen(document, SHU_EVENT.DISCUSS, (e: Event) => void this.discuss(DiscussionSchema.parse((e as CustomEvent).detail)));
 		// Optional action-bar slot extensions load once the steps are read: a missing or unserved one is reported by itself
 		// and does not stop the bar.
 		const steps = this.#steps.load().then(() => {

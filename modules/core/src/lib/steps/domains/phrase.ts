@@ -11,18 +11,17 @@ const PLACEHOLDER = /\{([^}]*)\}/g;
 /** An optional group `(...)?` of a phrase: the text from the last `(` before a `)?` to that `)?`, as TOptionalGroups in
  *  stepper.ts reads it. A line that leaves the group out doesn't state the placeholders inside it. */
 const OPTIONAL_GROUP = /\([^(]*?\)\?/g;
-/** The domain of a placeholder that doesn't name one. */
-const UNNAMED_DOMAIN = DOMAIN_STRING;
 
 /** A part of a phrase: a placeholder's name, the domain it takes, and whether it is in an optional group, so a line may
  *  leave it out. */
 export type TPart = Readonly<{ name: string; domain: string; optional: boolean }>;
 
-/** A placeholder's name and domain, from the text inside its braces. */
+/** A placeholder's name and domain, from the text inside its braces. A placeholder that doesn't name a domain takes the string
+ *  domain, read as the function runs: `domains.ts` reaches this module through its imports, so the module doesn't read its bindings as it loads. */
 export function placeholderOf(pair: string): Omit<TPart, "optional"> {
 	const parts = pair.split(":").map((part) => part.trim());
 	const domain = parts[1];
-	return { name: itemAt(parts, 0), domain: domain === undefined || domain === "" ? UNNAMED_DOMAIN : domain };
+	return { name: itemAt(parts, 0), domain: domain === undefined || domain === "" ? DOMAIN_STRING : domain };
 }
 
 /** Each phrase's parts, by its text, read once. A phrase is a step's or a rule's declaration, so the declarations bound them. */

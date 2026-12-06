@@ -21,11 +21,13 @@ import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, QUERY_BO
 import { queriedList } from "@haibun/core/lib/steps/domains/query-bound.js";
 import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
 import { readTaskStates, taskTypes } from "@haibun/core/lib/records/pipelines/task-states.js";
+import { withStale } from "@haibun/core/lib/records/pipelines/stale-reads.js";
 import { TaskStatesReadSchema } from "@haibun/core/lib/records/domains/task-state.js";
 import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
 import { clusteredQuads, federate, graphAxiomsOf, logicOf, recordWithFrame, selectValues, servingSite } from "./pipelines/graph-source.js";
-import { DOMAIN_LOGIC_VIEW, FramedIndividualSchema } from "@haibun/core/lib/records/domains/axioms.js";
+import { DOMAIN_LOGIC_VIEW } from "@haibun/core/lib/records/domains/axioms.js";
+import { FramedIndividualSchema } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { ShownAxiomsSchema, ViewShownSchema } from "./domains/graph-view.js";
 import { LOGIC_VIEW, SHU_TAG } from "./domains/elements.js";
 import { POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
@@ -98,7 +100,7 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 	declareDomain({
 		selectors: [DOMAIN_INDIVIDUAL_WITH_EDGES],
 		schema: FramedIndividualSchema,
-		description: "A record, the edges either way, how many edges point at it, and the frame of a Class or Property record",
+		description: "A record, the edges either way, how many edges point at it, the invalidation that states it stale, and the frame of a Class or Property record",
 	}),
 	declareDomain({ selectors: [DOMAIN_SELECT_VALUES], schema: ShuSelectValuesSchema, description: "The values a field of a type holds, which a filter selects from" }),
 	declareDomain({ selectors: [DOMAIN_CLUSTERED_QUADS], schema: ClusteredQuadsSchema, description: "The clustered sample a graph view draws" }),
@@ -152,7 +154,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta: `get individual {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} with edges`,
 			description:
-				"Returns the record of the given type and id, the edges either way, how many edges point at it, and the frame of a Class or Property record, from the store this instance holds. Fails where the record isn't held, stating the collection that lists the records the instance holds.",
+				"Returns the record of the given type and id, the edges either way, how many edges point at it, the invalidation that states it stale or null where it reads as current, and the frame of a Class or Property record, from the store this instance holds. Fails where the record isn't held, stating the collection that lists the records the instance holds.",
 			recordIds: { id: "label" },
 			fallback: true,
 			contract: { read: true, products: DOMAIN_INDIVIDUAL_WITH_EDGES },
@@ -163,7 +165,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 				const held = await recordWithFrame(this.getWorld().shared.getStore(), label, id, AccessQuery.all);
 				return held === undefined
 					? actionNotOK(`actuality doesn't hold the ${label} record ${id}; the ${label} collection lists the records it holds`, { remedy: typeCollectionRemedy(label) })
-					: actionOKWithProducts(held);
+					: actionOKWithProducts(await withStale(taskStatesPorts(this.getWorld()), { label, id }, held));
 			},
 		},
 		getSelectValues: {

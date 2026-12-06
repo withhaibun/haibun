@@ -20,7 +20,12 @@ import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
 
-const entity = (subject: string) => ({ vertex: { "@id": "e1", "@type": "Email", subject }, edges: [], incomingCount: { total: 0, saturated: false } });
+const entity = (subject: string) => ({
+	vertex: { "@id": "e1", "@type": "Email", subject },
+	edges: [],
+	incomingCount: { total: 0, saturated: false },
+	stale: { invalidation: null },
+});
 /** The id of the body a record links once its edge is written. */
 const BODY_ID = "e1-body";
 /** Returns a read of a record that links its body. */

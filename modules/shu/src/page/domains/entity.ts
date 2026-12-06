@@ -3,7 +3,7 @@
  * how the page read it.
  */
 import type { TAnchorSource, TAnnotationView } from "@haibun/core/lib/domains/resources.js";
-import type { TIndividualWithEdges } from "@haibun/core/lib/quad-types.js";
+import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TPageRefusal } from "./refusal.js";
 import { LOAD_STATUS, type TLoadStatus } from "./load.js";
 

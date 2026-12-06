@@ -2,7 +2,8 @@
 import { describe, it, expect } from "vitest";
 import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { levelsOf, subjectKey } from "./quads.js";
+import { individualAsQuads, levelsOf, subjectKey } from "./quads.js";
+import { STALE_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 describe("each subject's level", () => {
 	it("is read in one pass over 10,000 quads", () => {
@@ -27,5 +28,12 @@ describe("each subject's level", () => {
 		expect(read, "each quad is read once").toBe(10_000);
 		expect(levels.size).toBe(2500);
 		expect(levels.get(subjectKey({ accessLevel: Access.private, subject: "s0", predicate: "", object: "", namedGraph: "Note", timestamp: 0 }))).toBe("public");
+	});
+});
+
+describe("a record the device holds", () => {
+	it("holds the record's fields and not the staleness its read stated to the caller", () => {
+		const [, quads] = individualAsQuads("Note", { id: "n-1", content: "text", accessLevel: Access.private, [STALE_FIELD]: { invalidation: null } }, 1);
+		expect(quads.map(({ predicate }) => predicate)).toEqual(["id", "content", "accessLevel"]);
 	});
 });

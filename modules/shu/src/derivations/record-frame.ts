@@ -5,7 +5,7 @@
 import { CLASS_LABEL, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { ONTOLOGY_FIELD } from "@haibun/core/lib/records/domains/ontology.js";
 import { BETWEEN_AXIOMS, frameStating } from "@haibun/core/lib/records/derivations/axioms.js";
-import type { TIndividualWithEdges } from "@haibun/core/lib/quad-types.js";
+import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TRecordFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { graphAxioms, type TOntologyStatement } from "./graph-axioms.js";
 

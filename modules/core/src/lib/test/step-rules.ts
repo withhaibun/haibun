@@ -344,14 +344,14 @@ function definitionsOf(steppers: readonly { stepper: AStepper }[]): Map<string, 
 }
 
 /** Each step whose products domain, as its stepper's concerns declare it, holds a list of records or a count without a list
- *  declaration, so a combinator can't read its list. */
+ *  declaration, so a combinator can't read its list. A stored type's record is one record, whatever list of values a field of it holds. */
 export function undeclaredLists(steppers: readonly { stepper: AStepper }[], steps: readonly TDeclaredStep[]): TFound[] {
 	const definitions = definitionsOf(steppers);
 	return steps.flatMap((s) =>
 		s.productDomains
 			.filter((name) => {
 				const definition = definitions.get(name);
-				return definition !== undefined && definition.list === undefined && holdsList(definition.schema);
+				return definition !== undefined && definition.list === undefined && !isPersisted(definition.topology) && holdsList(definition.schema);
 			})
 			.map((name) => ({ file: s.file, finding: `${UNDECLARED_LIST}: ${s.stepper}.${s.key} (${name})` })),
 	);

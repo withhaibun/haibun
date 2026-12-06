@@ -1,4 +1,3 @@
-import { XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_INTEGER } from "../lib/domains/vocabularies.js";
 import * as z from "zod";
 
 import { runEnvVariable, type TWorld } from "../lib/actuality/domains/world.js";
@@ -16,9 +15,7 @@ import {
 	type TStepComparison,
 } from "../lib/steps/domains/stepper.js";
 import { actionOK, actionNotOK, actionOKWithProducts, getStepTerm, errorDetail } from "../lib/domains/util.js";
-import { DOMAIN_REFUSAL, REFUSAL_CAUSE } from "../lib/domains/refusal.js";
-import { REMEDY, actionRefused } from "../lib/transport/domains/rpc-wire.js";
-import { itemAt } from "../lib/domains/item-at.js";
+import { DOMAIN_REFUSAL } from "../lib/domains/refusal.js";
 import { parseDotPath } from "../lib/domains/dot-path.js";
 import { evaluateSourceProperty, readInPlace, sourcePropertyOf, type TPropertyOperator, type TPropertyVerdict } from "../lib/domains/source-properties.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
@@ -47,12 +44,17 @@ import {
 } from "../lib/domains/domains.js";
 import { DOMAIN_URL_PARTS, ParsedUrlSchema, UrlPartsSchema } from "../lib/domains/url-parts.js";
 import { WHOSE_OPERATOR, type TOrderingOperator } from "../lib/steps/domains/statement-ast.js";
-import { fromJsonText, isRecord } from "../lib/domains/json-text.js";
+import { isRecord } from "../lib/domains/json-text.js";
 import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
-import { HypermediaContextSchema, hypermediaDomainFromContext, type THypermediaContext } from "../lib/domains/hypermedia.js";
-import { Access, AccessLevelSchema, REL_CONTEXT, LinkRelations, isPersisted, type TRel, type TRegisteredDomain, type TDomainDefinition } from "../lib/domains/resources.js";
-import { declareDomain, ORIGIN_IN, type TDeclarationOrigin } from "../lib/domains/declared-at.js";
-import { formatSeqPath } from "../lib/actuality/domains/seq-path.js";
+import { Access, type TRegisteredDomain } from "../lib/domains/resources.js";
+import { declareDomain } from "../lib/domains/declared-at.js";
+import { SAVED_DECLARATION_DOMAIN, SAVED_DECLARATION_LABEL, SavedDeclarationSchema, sameDeclaration, savedDeclarationDomainDefinition } from "../lib/domains/saved-declaration.js";
+import { SET_OF_FIELD, declareType, originOf, declaredTypeKey, registeredRefusal, unparsedRefusal } from "../lib/actuality/pipelines/declared-types.js";
+import { statementOf } from "../lib/steps/pipelines/statement-asts.js";
+import { recordTime } from "../lib/actuality/domains/record-time.js";
+import { WRITE_VERB } from "../lib/records/domains/unit.js";
+import { AccessQuery } from "../lib/domains/access-levels.js";
+import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
 
 const clearVars = (vars: VariablesStepper) => async () => {
 	await vars.getWorld().shared.clear();
@@ -64,9 +66,6 @@ const SET_OPTION = { empty: "empty", readOnly: "read-only", ordered: "ordered" }
 
 /** Whether a value is a refusal: a variable of the refusal domain, or a product a step returned as one. */
 const ofRefusal = ({ domain, value }: TStepValue): boolean => domain === DOMAIN_REFUSAL || (isRecord(value) && value[HYPERMEDIA.TYPE] === DOMAIN_REFUSAL);
-/** The field of a type's declaration that names the types it doesn't share a record with, and the issue of a name that isn't a declared type. */
-const DISJOINT_WITH = "@disjointWith";
-const UNDECLARED_TYPE = "undeclared-type";
 const DOMAIN_VARS_SNAPSHOT = "vars-snapshot";
 const DOMAIN_VAR_SNAPSHOT = "var-snapshot";
 
@@ -102,10 +101,6 @@ const ORDER_HOLDS = { lt: (order: number) => order < 0, gt: (order: number) => o
 const mismatch = (term: string, held: TStepValue, compared: unknown, comparedWith: TStepValue) =>
 	`${term} is ${JSON.stringify(statedValue(held.value, held.secret))}, not ${JSON.stringify(statedValue(compared, comparedWith.secret))}`;
 
-/** Where a step declares a domain: its feature's step, or the step of a call outside a feature, such as an RPC's. */
-const originOf = ({ source, seqPath }: TFeatureStep): TDeclarationOrigin =>
-	source === undefined ? { in: ORIGIN_IN.call, seqPath: formatSeqPath(seqPath) } : { in: ORIGIN_IN.feature, path: source.path, seqPath: formatSeqPath(seqPath) };
-
 const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 	startFeature: clearVars(variablesStepper),
 	startScenario: async ({ scopedVars }: TStartScenario) => {
@@ -116,6 +111,7 @@ const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 			declareDomain({ selectors: [DOMAIN_VARS_SNAPSHOT], schema: VarsSnapshotSchema, description: "Snapshot of feature variables", ui: { summary: varsSummary } }),
 			declareDomain({ selectors: [DOMAIN_VAR_SNAPSHOT], schema: VarSnapshotSchema, description: "Snapshot of a single variable", ui: { summary: varSummary } }),
 			declareDomain({ selectors: [DOMAIN_URL_PARTS], schema: UrlPartsSchema, description: "A URL's parts, as the URL Standard names them, with each query parameter by its name" }),
+			savedDeclarationDomainDefinition,
 		],
 	}),
 });
@@ -134,6 +130,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 	}
 	steps = declareSteps({
 		defineOpenSet: {
+			capability: VARIABLES_ACTIONS.defineOpenSet,
 			contract: { changes: [] },
 			gwta: `set of {domain: ${DOMAIN_DOMAIN_NAME}} as {superdomains: ${DOMAIN_STATEMENT}}`,
 			description:
@@ -154,11 +151,12 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		// @context or its prose shorthand. `by` is the direction word (not `from`, which means "from a
 		// statement's result").
 		defineHypermediaDomain: {
-			contract: { changes: [] },
+			capability: VARIABLES_ACTIONS.defineHypermediaDomain,
+			contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
 			gwta: `set of {domain: ${DOMAIN_DOMAIN_NAME}} by {spec: ${DOMAIN_HYPERMEDIA_DECLARATION}}`,
 			description:
-				"Registers the domain as a persisted hypermedia domain from the declaration, a JSON-LD context or its prose shorthand, deriving its topology and schema, and the declared types that don't share a record with it. It refuses where the domain is already registered, the declaration doesn't parse or it names a type that isn't declared.",
-			action: ({ domain, spec }, featureStep) => this.registerHypermediaDomain(domain, spec, featureStep),
+				"Registers the domain as a persisted hypermedia domain from the declaration, a JSON-LD context or its prose shorthand, deriving its topology and schema, and the declared types that don't share a record with it, and saves the line as a saved declaration, which each feature's start declares again after a restart. It refuses where the domain is already registered from another line or origin, the declaration doesn't parse or it names a type that isn't declared.",
+			action: ({ domain, spec }, featureStep) => this.declareSavedType(domain, spec, featureStep),
 		},
 		statementSetValues: {
 			readsAt: Access.private,
@@ -486,9 +484,8 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			}
 			const uniqueNames = Array.from(new Set(superdomainNames));
 			const domainKey = normalizeDomainKey(domain);
-			if (this.getWorld().domains[domainKey]) {
-				return actionNotOK(`the domain "${domainKey}" is already registered; declare a domain of another name`);
-			}
+			const registered = registeredRefusal(this.getWorld(), domainKey);
+			if (registered !== undefined) return registered;
 			const superdomainDefs: TRegisteredDomain[] = uniqueNames.map((name) => {
 				const normalized = normalizeDomainKey(name);
 				return registeredDomain(this.getWorld().domains, normalized, `the set of ${domainKey}`);
@@ -508,7 +505,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			registerDomains(this.getWorld(), [[{ selectors: [domainKey], schema: mergedSchema, description, origin: originOf(featureStep) }]]);
 			return OK;
 		} catch (error) {
-			return actionNotOK(`the set of "${domain}" isn't registered from its superdomains: ${errorDetail(error)}`);
+			return unparsedRefusal(SET_OF_FIELD.superdomains, error);
 		}
 	}
 
@@ -521,114 +518,32 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		try {
 			const values = extractValuesFromFragments(valueFragments, getStepTerm(featureStep, "values") ?? featureStep.in);
 			const domainKey = normalizeDomainKey(domain);
-			if (this.getWorld().domains[domainKey]) {
-				return actionNotOK(`the domain "${domainKey}" is already registered; declare a domain of another name`);
-			}
+			const registered = registeredRefusal(this.getWorld(), domainKey);
+			if (registered !== undefined) return registered;
 			const definition = createEnumDomainDefinition({ name: domainKey, values, description: options?.description, ordered: options?.ordered });
 			registerDomains(this.getWorld(), [[{ ...definition, origin: originOf(featureStep) }]]);
 			return OK;
 		} catch (error) {
-			return actionNotOK(`the set of "${domain}" isn't registered from its values: ${errorDetail(error)}`);
+			return unparsedRefusal(SET_OF_FIELD.values, error);
 		}
 	}
 
-	private registerHypermediaDomain(domain: string, spec: string, featureStep: TFeatureStep) {
-		try {
-			const doc: THypermediaContext = spec.startsWith("{") ? fromJsonText(HypermediaContextSchema).parse(spec) : parseHypermediaDeclProse(domain, spec);
-			const persisted = Object.values(this.getWorld().domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology.persistedAs] : []));
-			const unknown = (doc[DISJOINT_WITH] === undefined ? [] : doc[DISJOINT_WITH]).filter((type) => !persisted.includes(type));
-			if (unknown.length > 0) return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: DISJOINT_WITH, issue: UNDECLARED_TYPE }, { do: REMEDY.edit, field: DISJOINT_WITH });
-			const { topology, schema } = hypermediaDomainFromContext(domain, doc);
-			const selector = domain.toLowerCase();
-			const domainKey = normalizeDomainKey(selector);
-			if (this.getWorld().domains[domainKey]) return actionNotOK(`the domain "${domainKey}" is already registered; declare a domain of another name`);
-			const definition: TDomainDefinition = {
-				selectors: [selector],
-				schema: fromJsonText(schema),
-				description: domain,
-				topology,
-				ui: { declared: true },
-				origin: originOf(featureStep),
-			};
-			registerDomains(this.getWorld(), [[definition]]);
-			return OK;
-		} catch (error) {
-			return actionNotOK(`the set of "${domain}" isn't registered from its declaration: ${errorDetail(error)}`);
-		}
+	/** Declares the persisted type `domain` from its declaration `spec` and returns its saved declaration, which dispatch writes, so a
+	 *  restart declares it again. The type a saved declaration declared again as the feature started is the same declaration where this
+	 *  step states the same line at the same origin, and returns the held record. */
+	private async declareSavedType(domain: string, spec: string, featureStep: TFeatureStep): Promise<TActionResult> {
+		const world = this.getWorld();
+		const origin = originOf(featureStep);
+		const statements = [{ statement: statementOf(featureStep, world.domains), line: featureStep.in }];
+		const id = declaredTypeKey(domain);
+		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, id, AccessQuery.all);
+		if (held !== undefined && world.domains[id] !== undefined && sameDeclaration(held, { origin, statements })) return actionOKWithProducts(held);
+		const declared = declareType(world, domain, spec, origin);
+		return declared.ok ? actionOKWithProducts({ id, statements, origin, generatedAtTime: recordTime(world) }) : declared;
 	}
 }
 
 export default VariablesStepper;
-
-/** The clause of a declaration that states the storage level of its records. */
-const STORED_AT = /^stored at\s+(\S+)$/;
-
-const XSD_FOR: Record<string, string> = {
-	number: XSD_INTEGER,
-	integer: XSD_INTEGER,
-	decimal: XSD_DECIMAL,
-	boolean: XSD_BOOLEAN,
-	date: XSD_DATE,
-	datetime: XSD_DATE_TIME,
-	string: "",
-};
-
-/** Prose shorthand → JSON-LD @context: `id, with name [as number], used in Recipe, stored at private`. The first clause is
- * the id field; `with {field}` maps the field to its same-named relation (queryable); `used in {Range}`
- * is the usedIn (isPartOf) edge; `disjoint with {Type}` names a declared type that doesn't share a record with it; `stored at {level}` states the level the type's records are stored at, and a declaration
- * without it is refused. Non-relation field names need the JSON-LD form with an explicit @id. */
-function parseHypermediaDeclProse(domain: string, spec: string): THypermediaContext {
-	const clauses = spec
-		.split(",")
-		.map((c) => c.trim())
-		.filter(Boolean);
-	const [idField, ...fields] = clauses;
-	if (!idField) throw new Error(`set of ${domain}: declaration needs an id field (e.g. "by id, with name")`);
-	const context: THypermediaContext["@context"] = { [idField]: "@id" };
-	const queryable: string[] = [];
-	const disjointWith: string[] = [];
-	let accessLevel: string | undefined;
-	for (const clause of fields) {
-		const storedM = clause.match(STORED_AT);
-		if (storedM) {
-			accessLevel = storedM[1];
-			continue;
-		}
-		const withM = clause.match(/^with\s+(\S+)(?:\s+as\s+(\S+))?$/);
-		if (withM) {
-			const field = itemAt(withM, 1);
-			const type = withM[2];
-			const iri = REL_CONTEXT[field as TRel];
-			if (!iri) throw new Error(`set of ${domain}: field "${field}" is not a known relation, use the JSON-LD form with an explicit @id`);
-			const xsd = type ? XSD_FOR[type.toLowerCase()] : "";
-			if (type && xsd === undefined) throw new Error(`set of ${domain}: unknown field type "${type}"`);
-			context[field] = xsd ? { "@id": iri, "@type": xsd } : iri;
-			queryable.push(field);
-			continue;
-		}
-		const disjointM = clause.match(/^disjoint with\s+(\S+)$/);
-		if (disjointM) {
-			disjointWith.push(itemAt(disjointM, 1));
-			continue;
-		}
-		const usedM = clause.match(/^used in\s+(\S+)$/);
-		if (usedM) {
-			context.usedIn = { "@id": REL_CONTEXT[LinkRelations.PART_OF.rel], range: usedM[1] };
-			continue;
-		}
-		throw new Error(`set of ${domain}: unrecognized clause "${clause}" (expected "with <field> [as <type>]", "used in <Range>", "disjoint with <Type>" or "stored at <level>")`);
-	}
-	if (accessLevel === undefined)
-		throw new Error(
-			`set of ${domain}: the declaration doesn't state the storage level of its records. Add the clause "stored at <level>", where the level is one of ${AccessLevelSchema.options.join(", ")}.`,
-		);
-	return HypermediaContextSchema.parse({
-		"@context": context,
-		...(queryable.length ? { "@queryable": queryable } : {}),
-		...(disjointWith.length ? { [DISJOINT_WITH]: disjointWith } : {}),
-		"@accessLevel": accessLevel,
-	});
-}
 
 const extractValuesFromFragments = (valueFragments?: TFeatureStep[], fallback?: string) => {
 	if (valueFragments?.length) {

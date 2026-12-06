@@ -23,6 +23,7 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { PAGE_ROWS, pageBound } from "../../steps/domains/quad-types.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
 import { TASK_READ_BOUND, readConformedBy, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
+import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
 
 const TASK = "Task";
 const NOTE = "Remark";
@@ -73,7 +74,7 @@ function storeWithPorts() {
 			return store.readRecords(query);
 		},
 	};
-	const ports: TTaskStatesPorts = { store: counted, domains: mapDefinitionsToDomains(DOMAINS, resolveOrigin), asInstance: (read) => read() };
+	const ports: TTaskStatesPorts = directStaleRecordsPorts(counted, mapDefinitionsToDomains(DOMAINS, resolveOrigin));
 	return { store, ports, reads };
 }
 /** The node of the task `id` at `actionStatus`, with `edges`. */

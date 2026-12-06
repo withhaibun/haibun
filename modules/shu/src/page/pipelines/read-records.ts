@@ -12,14 +12,12 @@ import {
 	GraphQueryResultSchema,
 	GraphQuerySchema,
 	IncomingEdgesSchema,
-	IndividualWithEdgesSchema,
 	type TPageBound,
 	type TRecordQueryFields,
 	type TDensityRequest,
 	type TDensityResult,
 	type TGraphQueryResult,
 	type TIncomingEdges,
-	type TIndividualWithEdges,
 	type TReachingWindow,
 } from "@haibun/core/lib/quad-types.js";
 import { type IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -34,6 +32,7 @@ import type { TCompiledExpression, TFilterable } from "@haibun/core/lib/records/
 import { reads } from "../domains/links.js";
 import type { TStepList } from "../machines/registry.js";
 import type { TConduit } from "../ports.js";
+import { IndividualWithEdgesSchema, STALE_FIELD, STALENESS_UNREAD, type TIndividualWithEdges, type TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 /** What a read reads: whether the page reads the site, actuality's steps, the conduit, the catalog, and the graph the page
  *  holds. A page that carries a record of actuality, or reads another actuality's records, reads only what it holds. */
@@ -64,6 +63,12 @@ async function askElseHeld<T>(scope: TReadScope, ask: (list: TStepList) => Promi
 	if (own === undefined) throw failure;
 	return own;
 }
+
+/** The staleness of a record the page reads from its held copy, which doesn't run the read as the instance that staleness takes. */
+const HELD_STALENESS: TStaleness = { unread: STALENESS_UNREAD.heldCopy };
+
+/** `page`, rows the page read from its held copy, each stating that the read didn't read its staleness. */
+const heldRows = (page: TGraphQueryResult): TGraphQueryResult => ({ ...page, vertices: page.vertices.map((vertex) => ({ ...vertex, [STALE_FIELD]: HELD_STALENESS })) });
 
 /** Whether the catalog declares the type `label`, whose records the page reads where the site doesn't respond. */
 const declares = (scope: TReadScope, label: string): boolean => scope.catalog().rels[label] !== undefined;
@@ -108,7 +113,7 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 			const read = label === undefined ? compiled?.label : label;
 			const parsed = GraphQuerySchema.safeParse({ ...stated, label: read, ...(compiled === undefined ? {} : { filters: compiled.filters }) });
 			return parsed.success && read !== undefined && declares(scope, read)
-				? { ...(await scope.held().readRecords(parsed.data)), ...(compiled === undefined ? {} : { ran: compiled.ran }) }
+				? { ...heldRows(await scope.held().readRecords(parsed.data)), ...(compiled === undefined ? {} : { ran: compiled.ran }) }
 				: undefined;
 		},
 	);
@@ -123,7 +128,10 @@ export const readIndividual = (scope: TReadScope, label: string, id: string, acc
 			const params = { label, id, ...(step.paramDomains.accessLevel === undefined ? {} : { accessLevel }) };
 			return scope.conduit().follow(reads(step.method, params), `read ${label}:${id}`, PRODUCTS_OF.individual);
 		},
-		() => recordWithEdges(scope.held(), label, id, accessLevel),
+		async () => {
+			const held = await recordWithEdges(scope.held(), label, id, accessLevel);
+			return held === undefined ? undefined : { ...held, stale: HELD_STALENESS };
+		},
 	);
 
 /** Returns the edges that reach a record, in `window`. The page reads the window before it reads a record, so a hub reads a

@@ -10,10 +10,15 @@ import { readingActualityFeature } from "../client-cache/controllers/device-cont
 import { LOGIC_VIEW, logicViewLabel } from "../../domains/elements.js";
 import { openAxiomsPane } from "./axioms-pane.js";
 
+/** Opens the derivation of the step whose record is `step` in the axioms pane, beside the pane that holds the control `e` pressed. */
+export const openStepDerivation = (e: Event, step: string): void => {
+	if (e.target !== null) openAxiomsPane(e.target, logicViewLabel(step), { step });
+};
+
 /** A control that opens why the step whose record is `step` holds or was refused: the axioms pane reads the derivation actuality
  *  recorded for the step and shows its records as frames, beside the pane that holds the control. */
 export function whyTpl(step: string): TemplateResult {
-	const open = (e: Event) => e.target && openAxiomsPane(e.target, logicViewLabel(step), { step });
+	const open = (e: Event) => openStepDerivation(e, step);
 	const title = `${LOGIC_VIEW.explain} the proof actuality recorded for ${step}, in the ${LOGIC_VIEW.name}`;
 	return html`<button type="button" data-concern=${SHU_CONCERNS["why"]} title=${title} @click=${open}>${LOGIC_VIEW.explain}</button>`;
 }

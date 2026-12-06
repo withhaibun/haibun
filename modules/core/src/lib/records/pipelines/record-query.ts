@@ -24,6 +24,7 @@ import { NODE_KEY } from "../domains/unit.js";
 import { TASK_STATES_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readTaskStates, type TTaskStatesPorts } from "./task-states.js";
+import { rowsWithStale } from "./stale-reads.js";
 
 /** A store's read of a compiled query: its page, or why the store refuses it. */
 type TRecordRead = (query: TGraphQuery) => Promise<TGraphQueryResult | { refused: string }>;
@@ -71,8 +72,9 @@ export async function compiledRead(world: TWorld, query: TRecordQuery): Promise<
 }
 
 /** Returns the page of the records `query` states, read through `read`, with where each part of its expression ran, or why it
- *  doesn't read. A query that states `taskStates` reads each record's task states through `ports` in one bounded read of the page's
- *  records, and each record carries them under `TASK_STATES_FIELD`, or the page is refused with the read's refusal. */
+ *  doesn't read. Each record that an invalidation states stale to the caller carries it under `STALE_FIELD`, read through `ports` over
+ *  the page's records. A query that states `taskStates` reads each record's task states through `ports` in one bounded read of the
+ *  page's records, and each record carries them under `TASK_STATES_FIELD`, or the page is refused with the read's refusal. */
 export async function readRecordQuery(
 	world: TWorld,
 	query: TRecordQuery,
@@ -85,7 +87,8 @@ export async function readRecordQuery(
 	const { taskStates, ...stated } = compiled.query;
 	const page = await read(stated);
 	if ("refused" in page) return page;
-	const vertices = taskStates === true ? await withTaskStates(ports, page.vertices) : page.vertices;
+	const rows = await rowsWithStale(ports, page.vertices);
+	const vertices = taskStates === true ? await withTaskStates(ports, rows) : rows;
 	if ("refused" in vertices) return vertices;
 	return { ...page, vertices, ...(compiled.floor ? { saturated: true } : {}), ...(compiled.ran === undefined ? {} : { ran: compiled.ran }) };
 }

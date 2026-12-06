@@ -12,7 +12,7 @@ import { catalogOf } from "../../test/catalog-fixture.js";
 import type { TRecordClaim } from "../domains/claims.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { EXTRACTING_STEP, QUOTE, QUOTED_TASK_SPEC, quotedTaskEntity, quotedTaskReads } from "../../test/quoted-task.js";
-import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
+import { BADGE_MARK, BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -53,11 +53,11 @@ describe("shu-entity-column claims", () => {
 			if (listed.length === 0) throw new Error("the claims aren't shown yet");
 			return listed;
 		});
-		expect(claims.map((claim) => claim.querySelector(targetSelector(SHU_TARGETS["entity-claim-status"]))?.getAttribute("aria-description"))).toEqual([
-			TITLED,
-			OWNED,
-			CONSISTENT,
-			CONSISTENT,
+		expect(claims.map((claim) => claim.querySelector(targetSelector(SHU_TARGETS["entity-claim-status"]))?.getAttribute("aria-label"))).toEqual([
+			`${VERDICT.proved}: ${TITLED}`,
+			`${VERDICT.unknown}: ${OWNED}`,
+			`${VERDICT.proved}: ${CONSISTENT}`,
+			`${VERDICT.proved}: ${CONSISTENT}`,
 		]);
 		expect(claims.map((claim) => claim.querySelector(targetSelector(SHU_TARGETS["entity-claim-status"]))?.textContent?.trim())).toEqual([
 			"✓ proved",
@@ -114,7 +114,7 @@ describe("shu-entity-column claims", () => {
 			if (found === null || found === undefined) throw new Error("the title's status isn't shown yet");
 			return found;
 		});
-		expect(status.getAttribute("aria-description")).toBe(TITLED);
+		expect(status.getAttribute("aria-label")).toBe(`${VERDICT.proved}: ${TITLED}`);
 		expect(status.closest(targetSelector(SHU_TARGETS["entity-field"]("title"))), "beside the title's value").not.toBeNull();
 	});
 
@@ -151,7 +151,7 @@ describe("shu-entity-column assumed field", () => {
 			return found;
 		});
 		expect(status.textContent?.trim()).toBe(`${STATUS_MARK.assumed} ${STATEMENT_STATUS.assumed}`);
-		expect(status.getAttribute("aria-description")).toBe("the title rests on the passage that quotes it");
+		expect(status.getAttribute("aria-label")).toBe(`${STATEMENT_STATUS.assumed}: the title rests on the passage that quotes it`);
 	});
 });
 
@@ -173,9 +173,9 @@ describe("shu-entity-column passage of an edited Body", () => {
 			if (found === null || found === undefined) throw new Error("the title's passage isn't shown yet");
 			return found;
 		});
-		expect(stale.textContent).toBe(ANCHOR_STATE.stale);
-		expect(stale.getAttribute("aria-description")).toBe(
-			`the title as Body b1 quotes it, which step ${EXTRACTING_STEP} extracted, and the Body changed after the passage quoted it`,
+		expect(stale.textContent?.trim()).toBe(`${BADGE_MARK.stale} ${BADGE_STATE.stale}`);
+		expect(stale.getAttribute("aria-label")).toBe(
+			`${BADGE_STATE.stale}: the title as Body b1 quotes it, which step ${EXTRACTING_STEP} extracted, and the Body changed after the passage quoted it`,
 		);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-evidence"]("title"))), "a link would select a passage of the changed text").toBeNull();
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-status"]("title")))).toBeNull();

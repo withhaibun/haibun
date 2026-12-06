@@ -20,7 +20,7 @@ import { disclosure, iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_
 import { acts, actsInReplyTo, reads } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
-import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { DENOTES, IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
 import {
@@ -31,7 +31,7 @@ import {
 	getEdgeRanges,
 	getFieldRel,
 } from "../../controllers/catalog-controller.js";
-import type { TComboboxOption, TQuestionFork } from "../../../domains/schemas.js";
+import type { TComboboxOption, TDiscussion, TQuestionFork } from "../../../domains/schemas.js";
 import { CONVERSATION_DOMAIN, FILE_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import {
 	ConversationModelSchema,
@@ -251,6 +251,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** A question from the history put in the input to edit: the records it was about and the turn it replied to, which
 	 *  the edited question is sent with in place of the active record and the bar's turn. */
 	#forking: Omit<TQuestionFork, "prompt" | "send"> | null = null;
+	/** The records a badge's Discuss control added to the next question, and the turn it replies to where the badge is inside a turn. */
+	#discussing: TDiscussion | null = null;
 	#conversation = new SignalController(
 		this,
 		conversationState,
@@ -449,7 +451,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			<div class="input-line">
 				<slot name="mode-toggle"></slot>
 				${this.#settings.inPane || !this.columnActive ? nothing : iconToggle(this.#settings.settingsToggle)}
-				${this.forkingTemplate()}
+				${this.forkingTemplate()}${this.discussingTemplate()}
 				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-concern=${SHU_CONCERNS["chat-input"]} rows="1" autofocus @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
 				${this.attachTemplate()}
 				${safeHTML(customElementsHtml(uiExtensionTags))}
@@ -466,6 +468,17 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if (this.#forking === null) return nothing;
 		return html`<span class="forking" role="status" data-concern=${SHU_CONCERNS["chat-forking"]}
 			>Editing an earlier question: Send starts a branch where it replied. <button type="button" @click=${this.onCancelFork}>Cancel</button></span
+		>`;
+	}
+
+	/** The line beside the draft that names the records a badge's Discuss control added to the next question, with the control that
+	 *  removes them. */
+	private discussingTemplate(): TemplateResult | typeof nothing {
+		const discussing = this.#discussing;
+		if (discussing === null) return nothing;
+		const records = discussing.patterns.flatMap((pattern) => (pattern.kind === DENOTES.individual ? [recordRef({ persistedAs: pattern.persistedAs, id: pattern.id })] : []));
+		return html`<span class="forking" data-concern=${SHU_CONCERNS["chat-discussing"]}
+			>Discussing ${records}${discussing.inReplyTo === undefined ? "" : ", as a branch of its turn"}. <button type="button" @click=${this.onCancelDiscussion}>Cancel</button></span
 		>`;
 	}
 
@@ -682,6 +695,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			const { carries, repliesTo } = nextQuestion(currentSubjectState.get());
 			const forking = this.#forking;
 			this.#forking = null;
+			const discussing = this.#discussing;
+			this.#discussing = null;
 			// A file the reader added is a record actuality keeps, so the question names it as it names any record, and so is each
 			// step the reader ran.
 			const { session } = this.#conversation.state;
@@ -695,7 +710,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			this.querySelector<ShuActivityHistory>(SHU_TAG.ACTIVITY_HISTORY)?.followNewest();
 			const asking = forking
 				? this.askWith(prompt, [...forking.patterns, ...added], forking.inReplyTo)
-				: this.askWith(prompt, carries === null ? added : [...carries.bundle.patterns, ...added], repliesTo?.turn);
+				: this.askWith(
+						prompt,
+						[...(carries === null ? [] : carries.bundle.patterns), ...(discussing === null ? [] : discussing.patterns), ...added],
+						discussing?.inReplyTo ?? repliesTo?.turn,
+					);
 			const files = this.#files;
 			this.#files = [];
 			chatInput.value = "";
@@ -703,12 +722,14 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			chatInput.style.height = "auto";
 			const ended = await asking.catch((err: unknown) => {
 				this.#files = files;
+				this.#discussing = discussing;
 				keepCarried();
 				throw err;
 			});
 			for (const file of files) if (file.shown) URL.revokeObjectURL(file.shown);
 			if (ended.askId === null) {
 				restoreQuestion(chatInput, prompt);
+				this.#discussing = discussing;
 				keepCarried();
 			}
 		} catch (err) {
@@ -800,6 +821,20 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		await this.updateComplete;
 		this.focus();
 	}
+
+	/** Adds the records `discussion` names to the next question, which replies to its turn where it names one, and moves the focus to the
+	 *  draft. */
+	async discuss(discussion: TDiscussion): Promise<void> {
+		this.#discussing = discussion;
+		this.requestUpdate();
+		await this.updateComplete;
+		this.focus();
+	}
+
+	private onCancelDiscussion = (): void => {
+		this.#discussing = null;
+		this.requestUpdate();
+	};
 
 	private onCancelFork = (): void => {
 		this.#forking = null;

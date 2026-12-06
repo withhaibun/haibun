@@ -7,7 +7,8 @@
  */
 import * as z from "zod";
 import { CountedSchema } from "./hypermedia.js";
-import { compareByOrder, FILTER_OPERATORS, satisfies, type TSearchCondition } from "../steps/domains/quad-types.js";
+import { compareByOrder, satisfies, type TSearchCondition } from "../steps/domains/quad-types.js";
+import { FILTER_OPERATORS } from "../steps/domains/filter-operators.js";
 import { CONCEPT_OPERATOR, EXPR, notComparison, WHOSE_OPERATOR, whoseComparison } from "../steps/domains/statement-ast.js";
 import { actionList } from "./actions.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";

@@ -13,11 +13,11 @@ import { parsedRecord } from "../../domains/json-text.js";
 import { CountedFields, CountedSchema, DEFAULT_SORT_ORDER, MAX_PAGE_ROWS, SORT_ORDER } from "../../domains/hypermedia.js";
 import type { TJsonArtifact } from "../../domains/protocol.js";
 import { ellipsize } from "../../domains/util.js";
-import type { TRecordFrame } from "../../records/domains/axioms.js";
 import { referencedName } from "../../records/domains/unit.js";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 import { uiOnly } from "../../domains/json-schema-of.js";
 import { ReadPresentationSchema } from "./card-projection.js";
+import { FILTER_OPERATORS } from "./filter-operators.js";
 
 /**
  * The named graph of the variables actuality holds. The quad store reads it here, so it doesn't import feature-variables.
@@ -27,10 +27,6 @@ export const SHARED_GRAPH = "variables";
 // --- Graph query schema (core domain, used by any graph/quad query UI) ---
 
 export const DOMAIN_GRAPH_QUERY = "graph-query";
-
-/** The operators of a store's filter. The comparisons of `whose`, a variable's comparisons and a class expression's facets each map
- *  to one of them. */
-export const FILTER_OPERATORS = ["eq", "contains", "gt", "lt", "gte", "lte", "between", "in"] as const;
 
 export const SearchConditionSchema = z
 	.object({
@@ -325,18 +321,12 @@ export type TRecordsPage = z.infer<typeof RecordsPageSchema>;
 /** The directions of an edge from a record: to the record it reaches, or from the record that reaches it. */
 const EdgeDirectionSchema = z.enum(["out", "in"]);
 export const EDGE_DIRECTION = EdgeDirectionSchema.enum;
-const QuadEdgeSchema = z.object({ type: z.string(), direction: EdgeDirectionSchema, target: z.record(z.string(), z.unknown()) });
+export const QuadEdgeSchema = z.object({ type: z.string(), direction: EdgeDirectionSchema, target: z.record(z.string(), z.unknown()) });
 export type TQuadEdge = z.infer<typeof QuadEdgeSchema>;
 
 /** The edges that point at one individual and how many there are. Each edge carries the record at its other end. */
 export const IncomingEdgesSchema = z.object({ edges: z.array(QuadEdgeSchema), ...CountedFields });
 export type TIncomingEdges = z.infer<typeof IncomingEdgesSchema>;
-
-/** An individual as a view reads it: the record, the edges either way, and how many edges point at it. A site reading its
- *  own store and a page reading what it holds return this one shape, and a site's read adds the frame of a Class or Property
- *  record, which `FramedIndividualSchema` checks. */
-export const IndividualWithEdgesSchema = z.object({ vertex: z.record(z.string(), z.unknown()), edges: z.array(QuadEdgeSchema), incomingCount: CountedSchema });
-export type TIndividualWithEdges = z.infer<typeof IndividualWithEdgesSchema> & { frame?: TRecordFrame };
 
 export interface TQuad {
 	subject: string;

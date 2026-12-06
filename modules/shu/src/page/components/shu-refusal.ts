@@ -7,7 +7,8 @@
  * performs a reload and opens its authority through its remedies.
  */
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
-import { verdictStatusTpl } from "./verdict-status.js";
+import { stateBadgeTpl } from "./state-badge.js";
+import { BadgeDerivationSchema, stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
@@ -107,16 +108,22 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		</details>`;
 	}
 
-	/** The status of the statement that refused the call, as its word and its mark, described by the statement's sentence. */
-	private statusTpl({ statement, verdict }: TStatementRefusal): TemplateResult {
-		return verdictStatusTpl(pageConcern("refusal-status"), statement, verdict);
+	// X-DECISION: a read leaves no step record, so the badge of a read's refusing statement opens the refusal's remedy where the
+	// remedy opens a reference, a declaration or a step, and the refusal shows the statement in its detail alone otherwise.
+	/** The badge of the statement that refused the call, described by the statement's sentence, which opens the derivation of the
+	 *  refused step, or the refusal's remedy where it doesn't name a step. */
+	private statusTpl({ statement, verdict }: TStatementRefusal, { step, remedy }: TPageRefusal): TemplateResult | typeof nothing {
+		const opened = BadgeDerivationSchema.safeParse(remedy);
+		const derivation = step === undefined ? (opened.success ? opened.data : undefined) : stepDerivation(step);
+		if (derivation === undefined) return nothing;
+		return stateBadgeTpl({ badge: { state: verdict, derivation }, concern: pageConcern("refusal-status"), sentence: statement, about: null });
 	}
 
 	render(): TemplateResult {
 		const { refusal } = this;
 		if (refusal === undefined) throw new Error("<shu-refusal> renders before it is given a refusal");
 		return html`<div class="refusal">
-			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement)}
+			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, refusal)}
 			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${refusal.error}>${this.#said.holds(refusal.error)}</span>
 			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}

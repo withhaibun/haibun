@@ -11,7 +11,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 20
+						"const": 21
 					},
 					"id": {
 						"type": "string"
@@ -97,7 +97,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 20
+						"const": 21
 					},
 					"id": {
 						"type": "string"
@@ -187,7 +187,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 20
+				"const": 21
 			},
 			"hostId": {
 				"type": "number"
@@ -288,7 +288,8 @@
 											"dependents",
 											"depth",
 											"standingQueries",
-											"records"
+											"records",
+											"redispatches"
 										]
 									},
 									"stated": {
@@ -3531,6 +3532,954 @@
 		"required": [
 			"persisted",
 			"targets"
+		]
+	},
+	"IndividualWithEdges": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"vertex": {
+				"type": "object",
+				"propertyNames": {
+					"type": "string"
+				},
+				"additionalProperties": {}
+			},
+			"edges": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string"
+						},
+						"direction": {
+							"type": "string",
+							"enum": [
+								"out",
+								"in"
+							]
+						},
+						"target": {
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {}
+						}
+					},
+					"required": [
+						"type",
+						"direction",
+						"target"
+					]
+				}
+			},
+			"incomingCount": {
+				"type": "object",
+				"properties": {
+					"total": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991
+					},
+					"saturated": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"total",
+					"saturated"
+				]
+			},
+			"stale": {
+				"anyOf": [
+					{
+						"type": "object",
+						"properties": {
+							"invalidation": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"accessLevel": {
+												"type": "string",
+												"enum": [
+													"private",
+													"public",
+													"opened"
+												]
+											},
+											"sameAs": {
+												"description": "IRIs that identify the same resource, such as a file:// address of its JSON-LD document.",
+												"anyOf": [
+													{
+														"type": "string",
+														"minLength": 1
+													},
+													{
+														"minItems": 1,
+														"type": "array",
+														"items": {
+															"type": "string",
+															"minLength": 1
+														}
+													}
+												]
+											},
+											"id": {
+												"type": "string"
+											},
+											"actionStatus": {
+												"type": "string",
+												"enum": [
+													"schema:PotentialActionStatus",
+													"schema:ActiveActionStatus",
+													"schema:CompletedActionStatus",
+													"schema:FailedActionStatus"
+												]
+											},
+											"attempts": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 9007199254740991
+											},
+											"scheduledTime": {
+												"type": "string",
+												"format": "date-time",
+												"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+											},
+											"error": {
+												"type": "string"
+											},
+											"refused": {
+												"oneOf": [
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "lacks-action"
+															},
+															"action": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"cause",
+															"action"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "exceeds"
+															},
+															"bound": {
+																"type": "string",
+																"enum": [
+																	"target",
+																	"expires",
+																	"accessLevel",
+																	"dependents",
+																	"depth",
+																	"standingQueries",
+																	"records",
+																	"redispatches"
+																]
+															},
+															"stated": {
+																"type": "string"
+															},
+															"held": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"cause",
+															"bound",
+															"stated",
+															"held"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "witness"
+															},
+															"verdict": {
+																"type": "string",
+																"enum": [
+																	"refuted",
+																	"unknown"
+																]
+															},
+															"witness": {
+																"anyOf": [
+																	{
+																		"type": "object",
+																		"properties": {
+																			"subsumption": {
+																				"type": "string"
+																			},
+																			"sub": {
+																				"type": "string"
+																			},
+																			"sup": {
+																				"type": "string"
+																			},
+																			"members": {
+																				"type": "array",
+																				"items": {
+																					"type": "object",
+																					"properties": {
+																						"persistedAs": {
+																							"type": "string",
+																							"description": "The type the individual is persisted as."
+																						},
+																						"id": {
+																							"type": "string",
+																							"description": "The individual's id within that type."
+																						}
+																					},
+																					"required": [
+																						"persistedAs",
+																						"id"
+																					]
+																				}
+																			}
+																		},
+																		"required": [
+																			"subsumption",
+																			"sub",
+																			"sup",
+																			"members"
+																		],
+																		"additionalProperties": false
+																	},
+																	{
+																		"type": "object",
+																		"properties": {
+																			"individual": {
+																				"type": "object",
+																				"properties": {
+																					"persistedAs": {
+																						"type": "string",
+																						"description": "The type the individual is persisted as."
+																					},
+																					"id": {
+																						"type": "string",
+																						"description": "The individual's id within that type."
+																					}
+																				},
+																				"required": [
+																					"persistedAs",
+																					"id"
+																				]
+																			},
+																			"disjoint": {
+																				"type": "array",
+																				"prefixItems": [
+																					{
+																						"type": "string"
+																					},
+																					{
+																						"type": "string"
+																					}
+																				],
+																				"items": false,
+																				"minItems": 2,
+																				"maxItems": 2
+																			},
+																			"statedBy": {
+																				"oneOf": [
+																					{
+																						"type": "object",
+																						"properties": {
+																							"by": {
+																								"type": "string",
+																								"const": "vocabulary"
+																							},
+																							"title": {
+																								"type": "string",
+																								"minLength": 1
+																							},
+																							"version": {
+																								"type": "string",
+																								"minLength": 1
+																							}
+																						},
+																						"required": [
+																							"by",
+																							"title",
+																							"version"
+																						],
+																						"additionalProperties": false
+																					},
+																					{
+																						"type": "object",
+																						"properties": {
+																							"by": {
+																								"type": "string",
+																								"const": "declaration"
+																							},
+																							"origin": {
+																								"oneOf": [
+																									{
+																										"type": "object",
+																										"properties": {
+																											"in": {
+																												"type": "string",
+																												"const": "module"
+																											},
+																											"module": {
+																												"type": "string",
+																												"minLength": 1
+																											},
+																											"line": {
+																												"type": "integer",
+																												"minimum": -9007199254740991,
+																												"maximum": 9007199254740991
+																											},
+																											"column": {
+																												"type": "integer",
+																												"minimum": -9007199254740991,
+																												"maximum": 9007199254740991
+																											}
+																										},
+																										"required": [
+																											"in",
+																											"module",
+																											"line",
+																											"column"
+																										],
+																										"additionalProperties": false
+																									},
+																									{
+																										"type": "object",
+																										"properties": {
+																											"in": {
+																												"type": "string",
+																												"const": "feature"
+																											},
+																											"path": {
+																												"type": "string",
+																												"minLength": 1
+																											},
+																											"seqPath": {
+																												"type": "string",
+																												"minLength": 1
+																											}
+																										},
+																										"required": [
+																											"in",
+																											"path",
+																											"seqPath"
+																										],
+																										"additionalProperties": false
+																									},
+																									{
+																										"type": "object",
+																										"properties": {
+																											"in": {
+																												"type": "string",
+																												"const": "call"
+																											},
+																											"seqPath": {
+																												"type": "string",
+																												"minLength": 1
+																											}
+																										},
+																										"required": [
+																											"in",
+																											"seqPath"
+																										],
+																										"additionalProperties": false
+																									}
+																								]
+																							}
+																						},
+																						"required": [
+																							"by",
+																							"origin"
+																						],
+																						"additionalProperties": false
+																					}
+																				]
+																			}
+																		},
+																		"required": [
+																			"individual",
+																			"disjoint",
+																			"statedBy"
+																		],
+																		"additionalProperties": false
+																	}
+																]
+															}
+														},
+														"required": [
+															"cause",
+															"verdict",
+															"witness"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "stated"
+															},
+															"status": {
+																"type": "integer",
+																"minimum": -9007199254740991,
+																"maximum": 9007199254740991
+															},
+															"code": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"cause",
+															"status",
+															"code"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "egress"
+															},
+															"destination": {
+																"type": "string",
+																"minLength": 1
+															},
+															"block": {
+																"type": "string",
+																"enum": [
+																	"private-address",
+																	"scheme",
+																	"unlisted"
+																]
+															}
+														},
+														"required": [
+															"cause",
+															"destination",
+															"block"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "lifecycle"
+															},
+															"record": {
+																"type": "object",
+																"properties": {
+																	"persistedAs": {
+																		"type": "string",
+																		"description": "The type the individual is persisted as."
+																	},
+																	"id": {
+																		"type": "string",
+																		"description": "The individual's id within that type."
+																	}
+																},
+																"required": [
+																	"persistedAs",
+																	"id"
+																]
+															},
+															"state": {
+																"type": "string",
+																"minLength": 1
+															},
+															"requires": {
+																"minItems": 1,
+																"type": "array",
+																"items": {
+																	"type": "string"
+																}
+															}
+														},
+														"required": [
+															"cause",
+															"record",
+															"state",
+															"requires"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "stale"
+															},
+															"record": {
+																"type": "object",
+																"properties": {
+																	"persistedAs": {
+																		"type": "string",
+																		"description": "The type the individual is persisted as."
+																	},
+																	"id": {
+																		"type": "string",
+																		"description": "The individual's id within that type."
+																	}
+																},
+																"required": [
+																	"persistedAs",
+																	"id"
+																]
+															},
+															"read": {
+																"type": "string",
+																"minLength": 1
+															},
+															"held": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"cause",
+															"record",
+															"read",
+															"held"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "unheld"
+															},
+															"ref": {
+																"type": "object",
+																"properties": {
+																	"persistedAs": {
+																		"type": "string",
+																		"description": "The type the individual is persisted as."
+																	},
+																	"id": {
+																		"type": "string",
+																		"description": "The individual's id within that type."
+																	}
+																},
+																"required": [
+																	"persistedAs",
+																	"id"
+																]
+															},
+															"holder": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"cause",
+															"ref"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "mismatch"
+															},
+															"field": {
+																"type": "string",
+																"minLength": 1
+															},
+															"expected": {
+																"type": "string"
+															},
+															"stated": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"cause",
+															"field",
+															"expected",
+															"stated"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "invalid"
+															},
+															"field": {
+																"type": "string",
+																"minLength": 1
+															},
+															"issue": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"cause",
+															"field",
+															"issue"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "uninvoked"
+															},
+															"requires": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"cause",
+															"requires"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "unproven"
+															}
+														},
+														"required": [
+															"cause"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "cycle"
+															},
+															"rel": {
+																"type": "string",
+																"minLength": 1
+															},
+															"records": {
+																"minItems": 1,
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"properties": {
+																		"persistedAs": {
+																			"type": "string",
+																			"description": "The type the individual is persisted as."
+																		},
+																		"id": {
+																			"type": "string",
+																			"description": "The individual's id within that type."
+																		}
+																	},
+																	"required": [
+																		"persistedAs",
+																		"id"
+																	]
+																}
+															}
+														},
+														"required": [
+															"cause",
+															"rel",
+															"records"
+														],
+														"additionalProperties": false
+													}
+												]
+											},
+											"remedy": {
+												"oneOf": [
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "sign-in"
+															},
+															"at": {
+																"type": "string",
+																"format": "uri"
+															}
+														},
+														"required": [
+															"do",
+															"at"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "reload"
+															},
+															"what": {
+																"type": "string",
+																"enum": [
+																	"client",
+																	"actuality",
+																	"authority"
+																]
+															}
+														},
+														"required": [
+															"do",
+															"what"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "request"
+															},
+															"action": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"do",
+															"action"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "prove-key"
+															}
+														},
+														"required": [
+															"do"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "open"
+															},
+															"ref": {
+																"type": "object",
+																"properties": {
+																	"kind": {
+																		"type": "string",
+																		"minLength": 1
+																	},
+																	"target": {
+																		"type": "object",
+																		"propertyNames": {
+																			"type": "string"
+																		},
+																		"additionalProperties": {}
+																	}
+																},
+																"required": [
+																	"kind",
+																	"target"
+																]
+															}
+														},
+														"required": [
+															"do",
+															"ref"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "open-declaration"
+															},
+															"source": {
+																"type": "object",
+																"properties": {
+																	"package": {
+																		"type": "string",
+																		"minLength": 1
+																	},
+																	"path": {
+																		"type": "string",
+																		"minLength": 1
+																	},
+																	"line": {
+																		"type": "integer",
+																		"exclusiveMinimum": 0,
+																		"maximum": 9007199254740991
+																	},
+																	"href": {
+																		"type": "string",
+																		"minLength": 1
+																	}
+																},
+																"required": [
+																	"package",
+																	"path",
+																	"line",
+																	"href"
+																],
+																"additionalProperties": false
+															}
+														},
+														"required": [
+															"do",
+															"source"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "call"
+															},
+															"step": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"do",
+															"step"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "edit"
+															},
+															"field": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"do",
+															"field"
+														]
+													}
+												]
+											},
+											"endedAtTime": {
+												"type": "string",
+												"format": "date-time",
+												"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+											},
+											"invalidatedType": {
+												"type": "string",
+												"minLength": 1
+											},
+											"invalidatedId": {
+												"type": "string",
+												"minLength": 1
+											},
+											"atTime": {
+												"type": "string",
+												"format": "date-time",
+												"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+											},
+											"depth": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 8
+											},
+											"generatedAtTime": {
+												"type": "string",
+												"format": "date-time",
+												"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+											}
+										},
+										"required": [
+											"accessLevel",
+											"id",
+											"actionStatus",
+											"attempts",
+											"scheduledTime",
+											"invalidatedType",
+											"invalidatedId",
+											"atTime",
+											"depth",
+											"generatedAtTime"
+										]
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"invalidation"
+						],
+						"additionalProperties": false
+					},
+					{
+						"type": "object",
+						"properties": {
+							"unread": {
+								"type": "string",
+								"enum": [
+									"held-copy"
+								]
+							}
+						},
+						"required": [
+							"unread"
+						],
+						"additionalProperties": false
+					}
+				]
+			}
+		},
+		"required": [
+			"vertex",
+			"edges",
+			"incomingCount",
+			"stale"
 		]
 	}
 }

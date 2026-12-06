@@ -1,0 +1,164 @@
+/**
+ * The types and sets a feature declares with `set of …`: a persisted type from its hypermedia declaration, a JSON-LD @context or its
+ * prose shorthand, and the refusals each declaration shares. VariablesStepper declares them from a feature's line or a call, and
+ * WayfareStepper declares a saved type again from its saved declaration, with the origin it was first declared at.
+ */
+import { XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_INTEGER } from "../../domains/vocabularies.js";
+import type { TWorld } from "../domains/world.js";
+import { OK, type TActionResult } from "../../domains/protocol.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { CausedRefusal, REMEDY, actionRefused, carriedRefusal, parseRefused } from "../../transport/domains/rpc-wire.js";
+import * as z from "zod";
+import { errorDetail } from "../../domains/util.js";
+import { itemAt } from "../../domains/item-at.js";
+import { normalizeDomainKey, registerDomains } from "../../domains/domains.js";
+import { fromJsonText } from "../../domains/json-text.js";
+import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { HypermediaContextSchema, hypermediaDomainFromContext, type THypermediaContext } from "../../domains/hypermedia.js";
+import { AccessLevelSchema, REL_CONTEXT, LinkRelations, isPersisted, type TRel, type TDomainDefinition } from "../../domains/resources.js";
+import { ORIGIN_IN, type TDeclarationOrigin } from "../../domains/declared-at.js";
+import type { TFeatureStep } from "../../steps/domains/stepper.js";
+import { formatSeqPath } from "../domains/seq-path.js";
+
+/** The field of a type's declaration that names the types it doesn't share a record with, and the issue of a name that isn't a declared type. */
+const DISJOINT_WITH = "@disjointWith";
+const UNDECLARED_TYPE = "undeclared-type";
+/** The issue of a declaration whose domain is already registered. */
+export const REGISTERED_DOMAIN = "registered-domain";
+/** The fields of a `set of …` line a refusal names. */
+export const SET_OF_FIELD = { domain: "domain", spec: "spec", values: "values", superdomains: "superdomains" } as const;
+
+/** The issue of each clause of a type's prose declaration that doesn't parse. */
+export const DECLARATION_ISSUE = {
+	idField: "id-field",
+	unknownRelation: "unknown-relation",
+	unknownFieldType: "unknown-field-type",
+	unrecognizedClause: "unrecognized-clause",
+	storageLevel: "storage-level",
+} as const;
+
+/** The refusal of a type's declaration whose clause doesn't parse: the declaration's field and the clause's issue, with the remedy that
+ *  edits the declaration, and `detail` as its message. */
+const declarationRefused = (issue: (typeof DECLARATION_ISSUE)[keyof typeof DECLARATION_ISSUE], detail: string): CausedRefusal =>
+	new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.spec, issue }, { do: REMEDY.edit, field: SET_OF_FIELD.spec }, detail);
+
+/** Where a step declares: its feature's step, or the step of a call outside a feature, such as an RPC's. */
+export const originOf = ({ source, seqPath }: Pick<TFeatureStep, "source" | "seqPath">): TDeclarationOrigin =>
+	source === undefined ? { in: ORIGIN_IN.call, seqPath: formatSeqPath(seqPath) } : { in: ORIGIN_IN.feature, path: source.path, seqPath: formatSeqPath(seqPath) };
+
+/** Returns the refusal of a declaration of `domainKey` where `world` registers that domain already, with the remedy that opens the
+ *  registered type, or undefined where it doesn't. */
+export function registeredRefusal(world: TWorld, domainKey: string): TActionResult | undefined {
+	const registered = world.domains[domainKey];
+	if (registered === undefined) return undefined;
+	const opened = isPersisted(registered.topology) ? registered.topology.persistedAs : domainKey;
+	return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.domain, issue: REGISTERED_DOMAIN }, typeCollectionRemedy(opened));
+}
+
+/** Returns the refusal of a `set of …` line whose `field` doesn't parse, with the remedy that edits the field. */
+export const unparsedRefusal = (field: string, error: unknown): TActionResult =>
+	actionRefused({ cause: REFUSAL_CAUSE.invalid, field, issue: errorDetail(error) }, { do: REMEDY.edit, field });
+
+/** The domain key a persisted type's name registers as. */
+export const declaredTypeKey = (domain: string): string => normalizeDomainKey(domain.toLowerCase());
+
+/** Registers the persisted type `domain` from its declaration `spec` at `origin`, deriving its topology and schema and the declared types
+ *  that don't share a record with it. Refuses a domain already registered, a declaration that doesn't parse and a type it names that
+ *  isn't declared. */
+export function declareType(world: TWorld, domain: string, spec: string, origin: TDeclarationOrigin): TActionResult {
+	const domainKey = declaredTypeKey(domain);
+	const registered = registeredRefusal(world, domainKey);
+	if (registered !== undefined) return registered;
+	try {
+		const doc: THypermediaContext = spec.startsWith("{") ? fromJsonText(HypermediaContextSchema).parse(spec) : parseHypermediaDeclProse(domain, spec);
+		const persisted = Object.values(world.domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology.persistedAs] : []));
+		const unknown = (doc[DISJOINT_WITH] === undefined ? [] : doc[DISJOINT_WITH]).filter((type) => !persisted.includes(type));
+		if (unknown.length > 0) return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: DISJOINT_WITH, issue: UNDECLARED_TYPE }, { do: REMEDY.edit, field: DISJOINT_WITH });
+		const { topology, schema } = hypermediaDomainFromContext(domain, doc);
+		const definition: TDomainDefinition = { selectors: [domain.toLowerCase()], schema: fromJsonText(schema), description: domain, topology, ui: { declared: true }, origin };
+		registerDomains(world, [[definition]]);
+		return OK;
+	} catch (error) {
+		const { refused, remedy } = error instanceof z.ZodError ? carriedRefusal(parseRefused(error, [SET_OF_FIELD.spec])) : carriedRefusal(error);
+		return refused === undefined || remedy === undefined ? unparsedRefusal(SET_OF_FIELD.spec, error) : actionRefused(refused, remedy);
+	}
+}
+
+/** The clause of a declaration that states the storage level of its records. */
+const STORED_AT = /^stored at\s+(\S+)$/;
+
+const XSD_FOR: Record<string, string> = {
+	number: XSD_INTEGER,
+	integer: XSD_INTEGER,
+	decimal: XSD_DECIMAL,
+	boolean: XSD_BOOLEAN,
+	date: XSD_DATE,
+	datetime: XSD_DATE_TIME,
+	string: "",
+};
+
+/** Prose shorthand → JSON-LD @context: `id, with name [as number], used in Recipe, stored at private`. The first clause is
+ * the id field; `with {field}` maps the field to its same-named relation (queryable); `used in {Range}`
+ * is the usedIn (isPartOf) edge; `disjoint with {Type}` names a declared type that doesn't share a record with it; `stored at {level}` states the level the type's records are stored at, and a declaration
+ * without it is refused. Non-relation field names need the JSON-LD form with an explicit @id. */
+function parseHypermediaDeclProse(domain: string, spec: string): THypermediaContext {
+	const clauses = spec
+		.split(",")
+		.map((c) => c.trim())
+		.filter(Boolean);
+	const [idField, ...fields] = clauses;
+	if (!idField) throw declarationRefused(DECLARATION_ISSUE.idField, `set of ${domain}: the declaration states its id field first, as "by id, with name"`);
+	const context: THypermediaContext["@context"] = { [idField]: "@id" };
+	const queryable: string[] = [];
+	const disjointWith: string[] = [];
+	let accessLevel: string | undefined;
+	for (const clause of fields) {
+		const storedM = clause.match(STORED_AT);
+		if (storedM) {
+			accessLevel = storedM[1];
+			continue;
+		}
+		const withM = clause.match(/^with\s+(\S+)(?:\s+as\s+(\S+))?$/);
+		if (withM) {
+			const field = itemAt(withM, 1);
+			const type = withM[2];
+			const iri = REL_CONTEXT[field as TRel];
+			if (!iri)
+				throw declarationRefused(
+					DECLARATION_ISSUE.unknownRelation,
+					`set of ${domain}: the field "${field}" isn't a known relation; state it in the JSON-LD form with an explicit @id`,
+				);
+			const xsd = type ? XSD_FOR[type.toLowerCase()] : "";
+			if (type && xsd === undefined)
+				throw declarationRefused(DECLARATION_ISSUE.unknownFieldType, `set of ${domain}: the field type "${type}" is one of ${Object.keys(XSD_FOR).join(", ")}`);
+			context[field] = xsd ? { "@id": iri, "@type": xsd } : iri;
+			queryable.push(field);
+			continue;
+		}
+		const disjointM = clause.match(/^disjoint with\s+(\S+)$/);
+		if (disjointM) {
+			disjointWith.push(itemAt(disjointM, 1));
+			continue;
+		}
+		const usedM = clause.match(/^used in\s+(\S+)$/);
+		if (usedM) {
+			context.usedIn = { "@id": REL_CONTEXT[LinkRelations.PART_OF.rel], range: usedM[1] };
+			continue;
+		}
+		throw declarationRefused(
+			DECLARATION_ISSUE.unrecognizedClause,
+			`set of ${domain}: the clause "${clause}" is one of "with <field> [as <type>]", "used in <Range>", "disjoint with <Type>" or "stored at <level>"`,
+		);
+	}
+	if (accessLevel === undefined)
+		throw declarationRefused(
+			DECLARATION_ISSUE.storageLevel,
+			`set of ${domain}: the declaration doesn't state the storage level of its records. Add the clause "stored at <level>", where the level is one of ${AccessLevelSchema.options.join(", ")}.`,
+		);
+	return HypermediaContextSchema.parse({
+		"@context": context,
+		...(queryable.length ? { "@queryable": queryable } : {}),
+		...(disjointWith.length ? { [DISJOINT_WITH]: disjointWith } : {}),
+		"@accessLevel": accessLevel,
+	});
+}

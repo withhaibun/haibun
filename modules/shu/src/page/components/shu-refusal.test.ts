@@ -46,8 +46,8 @@ describe("<shu-refusal>", () => {
 
 	it("shows the status of the statement that refused the call as its word and its mark, described by its sentence", async () => {
 		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "t", remedy: "r" };
-		const status = (await shown({ error: "refused", statement })).shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-status"]));
-		expect([status?.textContent?.trim(), status?.getAttribute("aria-description")]).toEqual([`${VERDICT_MARK.refuted} refuted`, "not that capability is revoked"]);
+		const status = (await shown({ error: "refused", statement, step: "f.0.1" })).shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-status"]));
+		expect([status?.textContent?.trim(), status?.getAttribute("aria-label")]).toEqual([`${VERDICT_MARK.refuted} refuted`, `${VERDICT.refuted}: not that capability is revoked`]);
 	});
 
 	it("offers a sign-in as a link to where the reader signs in", async () => {

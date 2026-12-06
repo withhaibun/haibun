@@ -10,7 +10,6 @@ import {
 	type TDensityResult,
 	type TGraphQueryResult,
 	type TIncomingEdges,
-	type TIndividualWithEdges,
 	pageBound,
 	type TReachingWindow,
 } from "@haibun/core/lib/quad-types.js";
@@ -47,6 +46,7 @@ import { cachedGraph, readsHeldGraph } from "../client-cache/controllers/device-
 import { appAccessLevel } from "./view-query-controller.js";
 import type { TAccessQueryLevel } from "../domains/view-query.js";
 import type { TActualityGraph } from "../client-cache/ports.js";
+import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 /** What a read reads. A page that carries a record of actuality, or reads another actuality's records, reads what it holds. */
 const scope = (): Reads.TReadScope => ({

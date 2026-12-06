@@ -12,7 +12,7 @@ import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { WAYFARE_STEPPER, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { CONCERN_ATTRIBUTE, concernOfElement, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -196,6 +196,11 @@ export const features: TKirejiExport = {
 		setAs({ what: "greeted-call", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-call"])) }),
 		stateIs("greeted-call", SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
 		'variable greeted is "Ada"',
+		"The waypoint's badge still states its verdict as unknown, since no line of a feature binds the placeholder of its outcome, and pressing the badge opens its derivation: the form of the step that ensures it.",
+		setAs({ what: "greeted-badge", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${targetSelector(T["waypoint-state"](GREETED))}:has-text("${VERDICT.unknown}")`) }),
+		click({ target: "greeted-badge" }),
+		setAs({ what: "ensure-outcome", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-input"], WAYPOINT_OUTCOME_PARAM)) }),
+		"wait for ensure-outcome",
 
 		scenario({ scenario: "The Unification view holds the domain chain, drawn as a graph" }),
 

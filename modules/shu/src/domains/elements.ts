@@ -153,6 +153,8 @@ export const SHU_EVENT = {
 	STEP_CHOOSE: "step-choose",
 	/** A reader forks the conversation at a question from the history, asking it again as it was or edited (a `TQuestionFork` detail). */
 	QUESTION_FORK: "question-fork",
+	/** A badge's Discuss control opens the ask about the badge's record and its derivation (a `TDiscussion` detail). */
+	DISCUSS: "discuss",
 	COLUMN_ACTIVATE: "column-activate",
 	COLUMN_EXPAND: "column-expand",
 	COLUMN_MAXIMIZE: "column-maximize",

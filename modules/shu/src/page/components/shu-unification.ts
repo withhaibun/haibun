@@ -31,6 +31,8 @@ import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-s
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { domainRef, factIdRef, recordRef, stepRef } from "./shu-ref.js";
 import { whyTpl } from "./why.js";
+import { stateBadgeTpl } from "./state-badge.js";
+import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { eventsAffectLabel } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { openRef } from "./ref-navigation.js";
@@ -39,7 +41,8 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { revealInDocument } from "./reveal.js";
 import { ClockController } from "../controllers/clock-controller.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { individualRemedy, REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
 import "./shu-spinner.js";
 import { ShuDomainChainView } from "./shu-domain-chain-view.js";
@@ -96,6 +99,13 @@ const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
 
 /** The names of the panel's sections, which its summary counts. */
 const SECTION = { waypoints: "Waypoints", goals: "Goals" } as const;
+
+/** The derivation of a waypoint's verdict: its standing query's last evaluation, its standing query, or the step that ensures it. */
+function waypointDerivation({ evaluatedBy, standingQuery, method }: TUnifiedWaypoint): TBadgeDerivation {
+	if (evaluatedBy !== null) return stepDerivation(evaluatedBy);
+	if (standingQuery !== null) return individualRemedy(standingQuery);
+	return { do: REMEDY.call, step: method };
+}
 
 export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	static override persistFields = ["explanationOpen", "chainOpen", "closedBindings", "waypointsOpen", "openProofs"];
@@ -374,14 +384,23 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return html`<div class="wp-watched">watched as ${recordRef(w.standingQuery, w.standingQuery.id, pageConcern("waypoint-standing-query", w.outcome))} ${w.evaluatedBy === null ? "" : whyTpl(w.evaluatedBy)}</div>`;
 	}
 
+	// X-DECISION: a waypoint whose standing query hasn't been evaluated, or that isn't watched, has no step record of its verdict, so its
+	// badge opens its standing query's record, or the step that ensures it in the step caller.
+	/** The badge of a waypoint's verdict, described by its cause where it isn't proved: it opens the derivation of the standing query's
+	 *  last evaluation, the standing query, or the step that ensures the waypoint, the first that applies. */
+	private waypointBadgeTpl(w: TUnifiedWaypoint): TemplateResult {
+		const derivation = waypointDerivation(w);
+		const sentence = w.verdict === VERDICT.proved ? `${w.outcome} is ensured` : `${w.outcome} needs proof: ${w.cause}`;
+		return stateBadgeTpl({ badge: { state: w.verdict, derivation }, concern: pageConcern("waypoint-state", w.outcome), sentence, about: w.standingQuery });
+	}
+
 	private renderWaypointEntryTpl(w: TUnifiedWaypoint): TemplateResult {
 		const stateClass = w.verdict === VERDICT.proved ? "wp-ensured" : "wp-pending";
-		const stateLabel = w.verdict === VERDICT.proved ? "ensured" : "needs proof";
 		const selected = this.state.openWaypoint === w.outcome;
 		return html`<div class=${`waypoint ${stateClass}${selected ? " wp-open" : ""}`} data-concern=${SHU_CONCERNS.waypoint} data-concern-key=${w.outcome}>
 			<div class="wp-header">
 				<button class="wp-outcome" type="button" ${controlState("pressed", selected)} data-concern=${SHU_CONCERNS["waypoint-select"]} data-concern-key=${w.outcome} @click=${(): void => this.toggleWaypoint(w.outcome)}>${w.outcome}</button>
-				<span class="wp-state" data-concern=${SHU_CONCERNS["waypoint-state"]} data-concern-key=${w.outcome}>${stateLabel}</span>
+				<span class="wp-state">${this.waypointBadgeTpl(w)}</span>
 			</div>
 			<div class="wp-description">${w.description}</div>
 			${w.paramSlots.length > 0 ? html`<div class="wp-slots">slots: ${w.paramSlots.map((s, i) => html`${i > 0 ? ", " : ""}<code>${s}</code>`)}</div>` : ""}

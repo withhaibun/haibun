@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TChatMessage } from "./shu-chat-message.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
+import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { A_CATALOG, CHAT_STEP, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
 import type { TDriven as Driven } from "../../../test/driven-ask.js";
 import { DrivenStream, STREAM_ABORTED, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
@@ -804,6 +805,43 @@ describe("a question from the history sent again", () => {
 		const { pane } = await aPage();
 		await pane.fork({ prompt: "what is this", patterns: EMAIL.bundle.patterns, inReplyTo: RESTORED, send: false });
 		inside<HTMLButtonElement>(pane.shadowRoot, `${targetSelector(SHU_TARGETS["chat-forking"])} button`).click();
+		await pane.updateComplete;
+		await submit(pane, "a new question");
+		expect(sent.at(-1)).toMatchObject({ inReplyTo: question("0.1.4"), patterns: OTHER.bundle.patterns });
+	});
+});
+
+describe("a discussion of a badge", () => {
+	/** The records a refuted claim's badge names: the record the claim is about, and the step that made the claim. */
+	const BADGE = [anIndividual("Email", "read-me@bakery.test"), anIndividual(SEQ_PATH_LABEL, "1790000000000-1.0.3")];
+	const barTurn = () => {
+		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
+		dispatchSubjectEvent({ type: "activate", scope: SCOPE.actionsBar, entry: { record: { id: answer("0.1.4"), label: "Note" }, turn: question("0.1.4"), bundle: OTHER.bundle } });
+		conversationState.set({ status: "open", session: RESTORED, turns: [], asked: null });
+	};
+
+	it("sends the next question about the badge's records, as a reply to the turn that holds the badge, which starts a branch there", async () => {
+		barTurn();
+		const { pane } = await aPage();
+		await pane.discuss({ patterns: BADGE, inReplyTo: RESTORED });
+		expect(inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-discussing"])).textContent).toContain("as a branch of its turn");
+		await submit(pane, "why is this refuted");
+		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: [...OTHER.bundle.patterns, ...BADGE] });
+	});
+
+	it("of a badge outside a turn, replies to the bar's turn", async () => {
+		barTurn();
+		const { pane } = await aPage();
+		await pane.discuss({ patterns: BADGE });
+		await submit(pane, "why is this refuted");
+		expect(sent.at(-1)).toMatchObject({ inReplyTo: question("0.1.4"), patterns: [...OTHER.bundle.patterns, ...BADGE] });
+	});
+
+	it("cancelled, leaves the next question without the badge's records, replying to the bar's turn", async () => {
+		barTurn();
+		const { pane } = await aPage();
+		await pane.discuss({ patterns: BADGE, inReplyTo: RESTORED });
+		inside<HTMLButtonElement>(pane.shadowRoot, `${targetSelector(SHU_TARGETS["chat-discussing"])} button`).click();
 		await pane.updateComplete;
 		await submit(pane, "a new question");
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: question("0.1.4"), patterns: OTHER.bundle.patterns });

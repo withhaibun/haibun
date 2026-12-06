@@ -366,6 +366,7 @@ export function makeEntityDispatch(over: {
 					{ type: EARL_ASSERTION_EDGE.wasGeneratedBy, direction: "out", target: { "@id": recordIri(HAIBUN_RECORD_NAMESPACE.prefix, madeBy.label, madeBy.id) } },
 				],
 				incomingCount: counted(0),
+				stale: { invalidation: null },
 			};
 		}
 		if (method === "GraphStepper-getIndividualWithEdges" && params.label === EARL_LABEL.testResult) {
@@ -376,6 +377,7 @@ export function makeEntityDispatch(over: {
 				vertex: { id: params.id },
 				edges: claim.field === undefined ? [] : [{ type: EARL_RESULT_EDGE.pointer, direction: "out", target: { id: `${String(params.id)} pointer 0`, expression: claim.field } }],
 				incomingCount: counted(0),
+				stale: { invalidation: null },
 			};
 		}
 		if (method === "GraphStepper-getIndividualWithEdges") return over.entity(params);

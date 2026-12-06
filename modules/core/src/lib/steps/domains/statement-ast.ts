@@ -12,7 +12,7 @@
  * filter compares by, onto which `whose`'s phrases, a variable's comparisons and a class expression's facets each map.
  */
 import * as z from "zod";
-import { FILTER_OPERATORS } from "./quad-types.js";
+import { FILTER_OPERATORS } from "./filter-operators.js";
 
 /** The kinds of an expression. */
 export const EXPR = {

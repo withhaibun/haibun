@@ -35,7 +35,7 @@ function setHydration(payload: Record<string, unknown>): void {
 }
 
 import { hydrateFromDom } from "../controllers/hydration-controller.js";
-import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
+import { rpcAnswer, HANDSHAKE_PATH, hostHandshake } from "@haibun/core/lib/test/rpc-answer.js";
 import { UNREACHABLE_RETRY_AFTER_MS } from "./live-conduit.js";
 
 /** The specifier of the copy of hypermedia.js that another bundle on the page loads. */
@@ -238,6 +238,26 @@ describe("a server that does not respond", () => {
 		}
 	});
 
+	it("continues an act past the timeout where the host responds to the handshake, since the host is running the act", async () => {
+		const fetchWas = globalThis.fetch;
+		setHydration({ settings: servedWith({ responseTimeoutMs: 30 }) });
+		hydrateFromDom();
+		// The act's response follows the handshake, which the page sends only once the act passes the timeout, as a step that reads a
+		// cold reasoner on a loaded host responds after the timeout.
+		const handshake = Promise.withResolvers<void>();
+		globalThis.fetch = fakeFetch((url) => {
+			if (!String(url).endsWith(HANDSHAKE_PATH)) return handshake.promise.then(() => rpcAnswer({ ok: true }, 200));
+			handshake.resolve();
+			return Promise.resolve(rpcAnswer(hostHandshake(0, "did:site:0"), 200));
+		});
+		try {
+			expect(await installServedConduit("", requiredActionOf).follow(acts(SHOW_STEPS_METHOD), "test", z.unknown()), "the act's response").toEqual({ ok: true });
+		} finally {
+			globalThis.fetch = fetchWas;
+			document.head.innerHTML = "";
+		}
+	});
+
 	it("keeps the timeout on a call a reader's signal can stop, and states a stopped call as stopped, not as the site unreachable", async () => {
 		const fetchWas = globalThis.fetch;
 		setHydration({ settings: servedWith({ responseTimeoutMs: 40 }) });
@@ -398,7 +418,7 @@ describe("a server that does not respond", () => {
 			await expect(conduit.follow(reads(SHOW_STEPS_METHOD), "a view reading", z.unknown())).rejects.toThrow();
 			const afterRead = asked.length;
 			await expect(conduit.follow(acts("chatWithContext"), "the reader's question", z.unknown())).rejects.toThrow();
-			expect(asked.slice(afterRead), "the page sent the act to the server").toEqual(["/rpc/chatWithContext"]);
+			expect(asked.slice(afterRead), "the page sent the act, then the handshake at the timeout").toEqual(["/rpc/chatWithContext", HANDSHAKE_PATH]);
 		} finally {
 			globalThis.fetch = fetchWas;
 			newPage();

@@ -18,7 +18,7 @@ describe("shu-entity-column copying its body", () => {
 		Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => undefined) }, configurable: true });
 		const task = { "@id": "t1", title: "a task", hasBody: [{ id: "t1-body", mediaType: "text/plain", content: BODY }] };
 		const body = { "@id": "t1-body", mediaType: "text/plain", content: BODY };
-		const read = (vertex: Record<string, unknown>) => ({ vertex, edges: [], incomingCount: { total: 0, saturated: false } });
+		const read = (vertex: Record<string, unknown>) => ({ vertex, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null } });
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: (params) => read(params.label === BODY_LABEL ? body : task) }) });
 	});
 	afterEach(() => handle.teardown());

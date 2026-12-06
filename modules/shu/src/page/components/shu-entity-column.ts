@@ -56,12 +56,12 @@ import { propertyVocabulary } from "../../derivations/ontology-projection.js";
 import { linkTpl, paneHref, refHref } from "./ref-navigation.js";
 import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { pageAddress } from "../controllers/hash-controller.js";
 import { counted, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { HYPERMEDIA, productData, STATEMENT_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { HYPERMEDIA, productData } from "@haibun/core/lib/domains/protocol.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
@@ -69,7 +69,9 @@ import { recordClaimsRead, recordEvidenceRead } from "../controllers/read-contro
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
 import { fieldOfRel, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
-import { verdictStatusTpl } from "./verdict-status.js";
+import { stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
+import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
+import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { utf8ToBase64, refsInContent } from "../derivations/markdown.js";
 import { recordRef, refTpl } from "./shu-ref.js";
 import { recordAccessTpl } from "./shu-access-level.js";
@@ -226,6 +228,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 	private edges: EdgeData[] = [];
 	private incomingCount: TCounted = counted(0);
+	/** The record's staleness to the reader, undefined until a read of the record returns. */
+	#stale: TStaleness | undefined = undefined;
 	private predicateLinkCount = 0;
 	/** Annotations anchored in the open individual's body, projected from the entity view; empty until resolved. */
 	private annotationsList: TAnnotationView[] = [];
@@ -292,6 +296,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.edges = [];
 		this.#frame = undefined;
 		this.incomingCount = counted(0);
+		this.#stale = undefined;
 		this.products = products;
 		this.annotationsList = [];
 		this.setState({ individualId: String(products[HYPERMEDIA.SUMMARY] || ""), persistedAs: label, loading: false, fromStore: undefined });
@@ -358,6 +363,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.edges = result.edges as EdgeData[];
 		this.#frame = result.frame;
 		this.incomingCount = result.incomingCount;
+		this.#stale = result.stale;
 		this.products = result;
 		this.#statedError = this.statedError();
 		// The pane is titled by the record's title once the record is read, rather than by its id.
@@ -479,7 +485,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		let reading: TemplateResult;
 		let stated: TemplateResult;
 		if (isStub) {
-			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span></div>`;
+			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span>${this.staleTpl()}</div>`;
 			reading = html``;
 			stated = html`${this.renderRoles()}${this.renderClaims()}`;
 		} else {
@@ -510,7 +516,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			});
 			const summaryTpl = summarySpans.length > 0 ? html`<div class="entity-summary">${listed(summarySpans, " ")}</div>` : nothing;
 			const fieldsStated = html`${summaryTpl}${this.renderRoles()}${fieldsTpl}${this.renderClaims()}`;
-			identity = header.template;
+			identity = html`${header.template}${this.staleTpl()}`;
 			reading = html`${readsAsBody ? nothing : fieldsStated}${this.renderTargetCounts()}${this.renderItemsTable()}${bodyLiterals}`;
 			stated = readsAsBody ? fieldsStated : html``;
 		}
@@ -895,8 +901,18 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (!this.vertex) return nothing;
 		// U-DECISION: a governance field reads as a row of the field table, its name in one cell and its value in the next, so a name and
 		// its value don't run together, as "accessLevelprivate" did.
-		const rows = Object.entries(governanceFields(this.vertex, persistedAs)).map(([k, v]) => html`<tr><td class="field-name">${k}</td><td>${this.fieldValueTpl(v, k)}</td></tr>`);
+		const rows = Object.entries(governanceFields(this.vertex, persistedAs)).map(
+			([k, v]) => html`<tr><td class="field-name">${k}</td><td>${this.fieldValueTpl(v, k)}${this.revokedTpl(persistedAs, k, v)}</td></tr>`,
+		);
 		return rows.length === 0 ? nothing : html`<table class="detail-table fields-table" data-concern=${SHU_CONCERNS["entity-governance"]}>${rows}</table>`;
+	}
+
+	/** The revoked badge beside the governance field `field` of a `persistedAs` record, where the field states the record's revocation at
+	 *  `value`: it opens the status list that publishes the record's status, or the record. */
+	private revokedTpl(persistedAs: string, field: string, value: string): TemplateResult | typeof nothing {
+		if ((getFieldRel(persistedAs, field) ?? field) !== LinkRelations.REVOKED.rel) return nothing;
+		const badge = revokedBadge(this.address(), this.edges, (key) => this.fieldIri(key));
+		return html` ${stateBadgeTpl({ badge, concern: pageConcern("entity-field-revoked", field), sentence: `the record was revoked at ${value}`, about: this.address() })}`;
 	}
 
 	/**
@@ -973,12 +989,23 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The status of a field beside its value: the verdict of the claim the reasoner made of it, described by the claim's sentence,
 	 *  or assumed where a passage of outside input quotes its value and a claim hasn't determined it. Empty otherwise. */
 	private fieldStatus(field: string, value: string | string[]): TemplateResult | typeof nothing {
+		const concern = pageConcern("entity-field-status", field);
 		const claim = this.#claims.find((held) => held.field === field);
-		if (claim !== undefined) return html` ${verdictStatusTpl(pageConcern("entity-field-status", field), claim.test, claim.verdict)}`;
+		if (claim !== undefined) return html` ${stateBadgeTpl({ badge: claimBadge(claim), concern, sentence: claim.test, about: this.address() })}`;
 		const values = new Set([value].flat());
-		return this.#evidence.some(({ quote, state }) => values.has(quote.exact) && state === ANCHOR_STATE.current)
-			? html` ${verdictStatusTpl(pageConcern("entity-field-status", field), `the ${field} rests on the passage that quotes it`, STATEMENT_STATUS.assumed)}`
-			: nothing;
+		const quoted = this.#evidence.find(({ quote, state }) => values.has(quote.exact) && state === ANCHOR_STATE.current);
+		if (quoted === undefined) return nothing;
+		return html` ${stateBadgeTpl({ badge: assumedBadge(quoted), concern, sentence: `the ${field} rests on the passage that quotes it`, about: this.address() })}`;
+	}
+
+	/** The record the column shows, which a badge of it or of its fields is about. */
+	private address(): TIndividualAddress {
+		return { persistedAs: this.state.persistedAs, id: this.state.individualId };
+	}
+
+	/** The staleness badge of the record, where its read states it isn't current. */
+	private staleTpl(): TemplateResult | typeof nothing {
+		return this.#stale === undefined ? nothing : stalenessBadgeTpl(this.#stale, this.address(), pageConcern("record-staleness", this.state.individualId));
 	}
 
 	/** The link from a field to each passage that quotes its value in the record's source Body, which opens the Body with the passage
@@ -1006,7 +1033,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			return html`<section class="claims" data-concern=${SHU_CONCERNS["entity-claims"]}><h3>Claims</h3><p>the claims about the record weren't read: ${this.#claimsRefusal.error}</p></section>`;
 		if (this.#claims.length === 0) return nothing;
 		const claimTpl = ({ test, verdict, proof, madeBy }: TRecordClaim): TemplateResult =>
-			html`<li data-concern=${SHU_CONCERNS["entity-claim"]}>${verdictStatusTpl(pageConcern("entity-claim-status"), test, verdict)} ${test}${this.recordDisclosure(
+			html`<li data-concern=${SHU_CONCERNS["entity-claim"]}>${stateBadgeTpl({ badge: claimBadge({ verdict, madeBy }), concern: pageConcern("entity-claim-status"), sentence: test, about: this.address() })} ${test}${this.recordDisclosure(
 				JSON.stringify([SHU_CONCERNS["entity-claim-proof"], madeBy.label, madeBy.id, test]),
 				pageConcern("entity-claim-proof"),
 				"Proof",

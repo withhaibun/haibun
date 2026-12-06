@@ -390,7 +390,7 @@ describe("enum superdomains", () => {
 	it("refuses a set whose superdomain isn't registered, and states what failed and why", async () => {
 		const res = await failWithDefaults("set of derived as [missingSuperdomain]", steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error?.message).toContain(`the set of "derived" isn't registered from its superdomains: the set of derived names the domain "missingSuperdomain"`);
+		expect(res.failure?.error?.message).toContain(`superdomains is invalid: the set of derived names the domain "missingSuperdomain"`);
 	});
 });
 
@@ -398,13 +398,13 @@ describe("a set's refusal", () => {
 	it("refuses a set whose values aren't stated, and states what failed and why", async () => {
 		const res = await failWithDefaults("set of empty is []", steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error?.message).toContain(`the set of "empty" isn't registered from its values: `);
+		expect(res.failure?.error?.message).toContain("values is invalid: ");
 	});
 
 	it("refuses a hypermedia declaration that its schema rejects, and states what failed and why", async () => {
 		const res = await failWithDefaults(`set of Recipe by ${JSON.stringify({ "@context": 3 })}`, steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error?.message).toContain(`the set of "Recipe" isn't registered from its declaration: @context: `);
+		expect(res.failure?.error?.message).toContain("spec.@context is invalid: ");
 	});
 
 	it("refuses a value that its domain rejects, with the domain to open as its remedy", async () => {

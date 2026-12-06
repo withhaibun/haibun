@@ -42,7 +42,10 @@ import "../../components/shu-refusal.js";
 import { SOURCE_FORMATS, SOURCE_FORMAT_IDS, sourceFormat, type TSourceFormat } from "../domains/sources.js";
 import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
-import { verdictStatusTpl } from "../../components/verdict-status.js";
+import { stateBadgeTpl } from "../../components/state-badge.js";
+import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
+import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
@@ -322,10 +325,23 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		if ("running" in evaluated) return html` <span class="status">${this.#status.holds("evaluating…")}</span>`;
 		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal} .readAgain=${evaluate}></shu-refusal>`;
 		const { verdict, reason } = evaluated.value;
-		if (reason === undefined) return html` ${verdictStatusTpl(pageConcern("graph-source-verdict"), `the claim of ${frame.name} holds`, verdict)}`;
+		const badge = {
+			badge: { state: verdict, derivation: this.derivationOf(frame, claim) },
+			concern: pageConcern("graph-source-verdict"),
+			about: frame.fact?.of ?? frame.assertedBy ?? null,
+		};
+		if (reason === undefined) return html` ${stateBadgeTpl({ ...badge, sentence: `the claim of ${frame.name} holds` })}`;
 		const open = this.state.openReasons.includes(frame.name);
 		const onToggle = (next: boolean) => this.setState({ openReasons: listWith(this.state.openReasons, frame.name, next) });
-		return html` ${verdictStatusTpl(pageConcern("graph-source-verdict"), reason, verdict)}${disclosure("Why", html`${reason}`, open, { onToggle, concern: pageConcern("graph-source-reason") })}`;
+		return html` ${stateBadgeTpl({ ...badge, sentence: reason })}${disclosure("Why", html`${reason}`, open, { onToggle, concern: pageConcern("graph-source-reason") })}`;
+	}
+
+	// X-DECISION: an evaluation of a claim states its verdict without the record of its step, so a claim's badge opens the record that
+	// asserted the frame, the derivation of the step the pane reads, or the claim's step in the step caller, the first that applies.
+	/** The derivation of the verdict of the claim `claim` of `frame`. */
+	private derivationOf(frame: TFrame, claim: TFrameClaim): TBadgeDerivation {
+		if (frame.assertedBy !== undefined) return individualRemedy(frame.assertedBy);
+		return this.#step === undefined ? { do: REMEDY.call, step: claim.method } : stepDerivation(this.#step);
 	}
 
 	/** Evaluates the claim of the frame `name` under the reader's authority through its own step, and where it doesn't hold, through

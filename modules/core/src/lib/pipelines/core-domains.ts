@@ -303,7 +303,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({
 		selectors: [DOMAIN_STATEMENT_LINES],
 		schema: fromJsonText(z.array(z.string().min(1)).min(1)),
-		description: "Step lines, in order, as a JSON array: the statements a saved wayfare runs.",
+		description: "Step lines, in order, as a JSON array: the lines a saved declaration states, as a feature states them.",
 	}),
 	declareDomain({ selectors: [DOMAIN_LINK], schema: StringSchema, description: "A URI string for a navigable link." }),
 	declareDomain({

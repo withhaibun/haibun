@@ -61,9 +61,9 @@ export const features: TKirejiExport = {
 		'waypoint It is set with variable left is "yes"',
 		"unknown whether ensure It is set",
 
-		scenario({ scenario: "A waypoint a step saves runs its lines" }),
-		"Essential, for a model's turn saved as a waypoint and run again. Source: wayfare-stepper.ts, saveWaypoint.",
-		'save waypoint "Knock twice" doing ["set knocks to \\"2\\""]',
+		scenario({ scenario: "A declaration a step saves runs its waypoint's wayfare" }),
+		"Essential, for a model's turn saved as a waypoint and run again. A saved declaration lists its lines as a feature states them: the wayfare's lines, then the waypoint line. Source: wayfare-stepper.ts, saveDeclaration.",
+		'save declaration ["set knocks to \\"2\\"", "waypoint Knock twice"]',
 		'run the saved waypoint "Knock twice"',
 		'variable knocks is "2"',
 

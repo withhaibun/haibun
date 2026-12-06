@@ -13,7 +13,7 @@
  *   row-click: { individualId, label, ctrlKey }
  *   branch-toggle: { individualId }
  */
-import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
 import { html, css, unsafeCSS, nothing, type PropertyValues, type TemplateResult } from "lit";
@@ -32,6 +32,7 @@ import "./shu-record-steps.js";
 import "./shu-record-counts.js";
 import type { TParentEdge, TThreadRow } from "../derivations/spanning-forest.js";
 import { provideRecord } from "../controllers/record-context.js";
+import { stalenessBadgeTpl } from "./state-badge.js";
 
 /** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
 export const BRANCH_TOGGLE = "branch-toggle";
@@ -205,6 +206,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 					model.scope === undefined ? nothing : html`<span class="scope"><span class="relation">${model.scope.relation}</span> ${slotTpl(model.scope.shown)}</span>`
 				}
 				<span class="end">
+					${model.stale === undefined ? nothing : stalenessBadgeTpl(model.stale, model.address, pageConcern("record-staleness", id))}
 					${marksRecord(model.access, { mixed: this.mixedAccess }) ? accessMarkTpl(model.access) : nothing}
 					${time === undefined ? nothing : html`<time datetime=${time.iso} title=${time.iso}>${formatInstant(time.iso, new Date(), zone)}${time.edited ? " · edited" : ""}</time>`}
 				</span>

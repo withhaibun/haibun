@@ -6,6 +6,7 @@ import { Access, AccessQuery } from "../lib/domains/resources.js";
 import * as z from "zod";
 import { DOMAIN_LABEL, DomainRecordSchema } from "../lib/records/domains/domain-record.js";
 import { AS_NAME, SCHEMA_IS_PART_OF } from "../lib/domains/vocabularies.js";
+import { DECLARATION_ISSUE } from "../lib/actuality/pipelines/declared-types.js";
 
 /** The topology of the domain `key`, as its Domain record states it. */
 const TopologySchema = z.object({
@@ -52,7 +53,7 @@ set of Ingredient by ${jsonld}`,
 	it("refuses a type that doesn't state the storage level of its records, in either form", async () => {
 		const prose = await passWithDefaults("set of Recipe by id, with name", [VariablesStepper, LogicStepper]);
 		expect(prose.ok).toBe(false);
-		expect(JSON.stringify(prose.failure)).toContain(`the declaration doesn't state the storage level of its records. Add the clause \\"stored at <level>\\"`);
+		expect(JSON.stringify(prose.failure)).toContain(`spec is invalid: ${DECLARATION_ISSUE.storageLevel}`);
 		const jsonld = await passWithDefaults(`set of Recipe by ${JSON.stringify({ "@context": { id: "@id", name: AS_NAME } })}`, [VariablesStepper, LogicStepper]);
 		expect(jsonld.ok).toBe(false);
 		expect(JSON.stringify(jsonld.failure)).toContain("@accessLevel");

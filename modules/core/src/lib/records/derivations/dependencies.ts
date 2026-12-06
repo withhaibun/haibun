@@ -26,6 +26,7 @@ import {
 	INVALIDATION_EDGE,
 	INVALIDATION_FANOUT,
 	INVALIDATION_LABEL,
+	REDISPATCH_BOUND,
 	STANDING_QUERY_BOUND,
 	STANDING_QUERY_EDGE,
 	STANDING_QUERY_LABEL,
@@ -75,8 +76,9 @@ const startsInvalidation = (topology: THypermediaTopology): boolean => takesPart
 export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>): TStalenessDeclarations {
 	const persisted = getPersistedDomains(domains).map(({ topology }) => topology);
 	const byLabel = new Map(persisted.map((topology) => [topology.persistedAs, topology]));
-	// A store reads the relations its types declare, so a dependency is read through a declared edge.
-	const declared = persisted.flatMap((topology) => Object.entries(topologyEdges(topology)).flatMap(([key, edge]) => (isDependencyEdge(key, edge) ? [key] : [])));
+	// A store reads the relations its types declare, so a dependency is read through a declared edge. A record of a type that doesn't take
+	// part isn't a dependent, so the edges its type alone declares, as a step record's `askedIn` to its cell, aren't read.
+	const declared = persisted.filter(takesPart).flatMap((topology) => Object.entries(topologyEdges(topology)).flatMap(([key, edge]) => (isDependencyEdge(key, edge) ? [key] : [])));
 	const relations = [...new Set(declared)].sort();
 	/** Whether `key` states a dependency for a record of `topology`, as its type declares the edge. */
 	const dependsBy = (topology: THypermediaTopology, key: string) => {
@@ -210,3 +212,6 @@ export const registeredQuery = (name: string, statement: TStatedStatement, level
 /** The refusal of a match of the write of `record` against `read` standing queries, more than `STANDING_QUERY_BOUND`, with the remedy
  *  that opens the written record. */
 export const standingQueriesRefused = (record: TRecordName, read: number): TBoundRefusal => boundRefused(EXCEEDED_BOUND.standingQueries, read, STANDING_QUERY_BOUND, record);
+
+/** The refusal of the `stated`th dispatch of a step cell in one tick, past `REDISPATCH_BOUND`, with the remedy that opens the cell. */
+export const redispatchesRefused = (cell: TRecordName, stated: number): TBoundRefusal => boundRefused(EXCEEDED_BOUND.redispatches, stated, REDISPATCH_BOUND, cell);
