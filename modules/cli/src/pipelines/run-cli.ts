@@ -25,6 +25,7 @@ import { getDefaultTag } from "@haibun/core/lib/domains/ttag.js";
 import { Runner } from "@haibun/core/lib/pipelines/runner.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { FeatureVariables, secretsOf } from "@haibun/core/lib/feature-variables.js";
+import { obscuredText } from "@haibun/core/lib/steps/derivations/obscured.js";
 import { Prompter } from "@haibun/core/lib/prompts/pipelines/prompter.js";
 import { getCoreDomains } from "@haibun/core/lib/pipelines/core-domains.js";
 import { EventLogger } from "@haibun/core/lib/EventLogger.js";
@@ -200,8 +201,10 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		else if (verification) {
 			// A launcher that handed the verification over reads the dependencies again once this process ends, and removes the record where one changed.
 			const held = handoff !== undefined || (verificationInput !== undefined && (await heldThroughout(verification, verificationInput, ports)));
-			if (held) ports.actualities.recordActuality(verification, result, world.runtime.levels, left);
-			else world.eventLogger.warn(DEPENDENCIES_CHANGED);
+			if (held) {
+				const redactions = [...new Set([...world.shared.secretTexts(), ...start.dotenvRedactions])];
+				ports.actualities.recordActuality(verification, result, world.runtime.levels, left, (text) => obscuredText(text, redactions));
+			} else world.eventLogger.warn(DEPENDENCIES_CHANGED);
 		}
 
 		return await reported(result, world, protoOptions, ports, loop);

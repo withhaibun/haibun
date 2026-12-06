@@ -5,9 +5,12 @@
 import { EVENT_KIND, type THaibunEvent } from "../../domains/protocol.js";
 import { OBSCURED_VALUE } from "../domains/secrets.js";
 
-/** A text with each secret value it holds replaced by the obscured value. An empty value doesn't name a secret. */
+/** A text with each secret value it holds replaced by the obscured value, longest first so a full address obscures before its host.
+ *  An empty value doesn't name a secret. */
 export const obscuredText = (text: string, secrets: readonly string[]): string =>
-	secrets.reduce((obscured, secret) => (secret === "" ? obscured : obscured.replaceAll(secret, OBSCURED_VALUE)), text);
+	[...new Set(secrets.filter((secret) => secret !== ""))]
+		.sort((left, right) => right.length - left.length)
+		.reduce((obscured, secret) => obscured.replaceAll(secret, OBSCURED_VALUE), text);
 
 /** A value with every text it holds obscured, at any depth of its lists and objects. */
 function obscuredValue(value: unknown, secrets: readonly string[]): unknown {

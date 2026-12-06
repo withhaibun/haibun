@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE, type THaibunEvent } from "../../domains/protocol.js";
 import { OBSCURED_VALUE } from "../domains/secrets.js";
-import { obscuredEvent } from "./obscured.js";
+import { obscuredEvent, obscuredText } from "./obscured.js";
 
 const SECRET = "s3cret-value";
 
@@ -22,5 +22,12 @@ describe("an obscured event", () => {
 		const obscured = JSON.stringify(obscuredEvent(event, [SECRET]));
 		expect(obscured).not.toContain(SECRET);
 		expect(obscured).toContain(OBSCURED_VALUE);
+	});
+
+	it("replaces a longer secret before a shorter one so a full address obscures once", () => {
+		const host = "example.invalid";
+		const origin = `https://${host}`;
+		const address = `${origin}/apps/app_api`;
+		expect(obscuredText(`get ${address} on ${host}`, [host, address, origin])).toBe(`get ${OBSCURED_VALUE} on ${OBSCURED_VALUE}`);
 	});
 });

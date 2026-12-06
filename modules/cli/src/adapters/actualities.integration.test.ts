@@ -8,6 +8,8 @@ import path from "node:path";
 import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { obscuredText } from "@haibun/core/lib/steps/derivations/obscured.js";
+import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { FEATURE_SOURCE, digestFields } from "@haibun/core/lib/domains/digest.js";
 import { RERUN } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { outcomeOf, planOf } from "../pipelines/plan-features.js";
@@ -77,7 +79,7 @@ function recordFeatures(v: Awaited<ReturnType<typeof verified>>, status: string,
 		levels.set(`feat-${at + 1}`, level("feature", `1-${at + 1}.0.${at + 1}.0`, featurePath, featureStatus, ms, { path: featurePath }));
 		return { path: featurePath, ok: true, steps: { count: 2 }, stepResults: [], pending: [], trace: { ...UNRECORDED, sources: v.digest } };
 	});
-	return recordActuality(v, { ok: status === RECORDED_STATUS.completed, featureResults } as never, levels, left);
+	return recordActuality(v, { ok: status === RECORDED_STATUS.completed, featureResults } as never, levels, left, (text) => text);
 }
 /** The outcome a later run reads from the group's last actuality, and the features a run given --once runs again, as the cli reads them. */
 const outcomeAgainst = (v: Awaited<ReturnType<typeof verified>>) => {
@@ -117,6 +119,23 @@ describe("how a group last ran against its state", () => {
 		const { dir, config } = aGroup();
 		recordFeatures(await verified(dir, config), RECORDED_STATUS.completed, { "/features/a.feature": 1000 }, RECORDED_STATUS.untested);
 		expect(outcomeAgainst(await verified(dir, config))).toBeUndefined();
+	});
+
+	it("obscures secret and deployment values in actuality and feature error text before writing", async () => {
+		const { dir, config } = aGroup();
+		const v = await verified(dir, config);
+		const url = "https://private.example/apps/haibun";
+		const secret = "nc-pass-secret";
+		const levels = new Map<string, Record<string, unknown>>([
+			["actuality", level("actuality", "1-0", "tests", RECORDED_STATUS.failed, 9000, { ...digestFields(v.digest), error: `get ${url} failed with ${secret}` })],
+			["feat-1", level("feature", "1-1.0.1.0", "/features/a.feature", RECORDED_STATUS.failed, 1000, { path: "/features/a.feature", error: `post ${url} failed` })],
+		]);
+		const featureResults = [{ path: "/features/a.feature", ok: false, steps: { count: 1 }, stepResults: [], pending: [], trace: { ...UNRECORDED, sources: v.digest } }];
+		recordActuality(v, { ok: false, featureResults } as never, levels, [], (text) => obscuredText(text, [url, secret]));
+		const written = JSON.stringify(actualitiesIn(dir));
+		expect(written).not.toContain(url);
+		expect(written).not.toContain(secret);
+		expect(written).toContain(OBSCURED_VALUE);
 	});
 
 	it("plans from each feature's source and the dependencies it read, while reads are unrecorded, so one change runs each feature in order", async () => {

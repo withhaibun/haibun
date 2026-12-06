@@ -16,6 +16,7 @@ import { OPTION_LIST } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import { planOf } from "./plan-features.js";
 import { configFileFrom, DOTENV, getConfigFromBase, locatedBases, namedConfig, readsDotenv } from "./specl.js";
+import { dotenvRedactions } from "../derivations/dotenv-redactions.js";
 
 export const OPTION_CONFIG = "--config";
 export const OPTION_CWD = "--cwd";
@@ -102,7 +103,12 @@ export function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick
 	// The environment is a copy of the shell's, so a subprocess doesn't receive what the config states.
 	const env: NodeJS.ProcessEnv = { ...shell };
 	const dotenv = path.join(runDir, DOTENV);
-	if (readsDotenv(specl) && ports.fs.existsSync(dotenv)) for (const [name, value] of Object.entries(parseEnv(String(ports.fs.readFileSync(dotenv))))) env[name] ??= value;
+	let redactions: string[] = [];
+	if (readsDotenv(specl) && ports.fs.existsSync(dotenv)) {
+		const parsedDotenv = parseEnv(String(ports.fs.readFileSync(dotenv)));
+		for (const [name, value] of Object.entries(parsedDotenv)) env[name] ??= value;
+		redactions = dotenvRedactions(parsedDotenv);
+	}
 	if (specl.env !== undefined) for (const [name, value] of Object.entries(specl.env)) env[name] ??= value;
 	const stated = processBaseEnvToOptionsAndErrors(env, specl);
 	const policyConfig = resolveRunPolicy(parsed.policyConfig, stated, specl, ports.fs, runDir);
@@ -122,7 +128,7 @@ export function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick
 					withSteppers: parsed.withSteppers,
 				}
 			: undefined;
-	return { bases, featureFilter, env, stated, policyConfig, verificationInput };
+	return { bases, featureFilter, env, dotenvRedactions: redactions, stated, policyConfig, verificationInput };
 }
 export type TRunStart = ReturnType<typeof runStartOf>;
 export type TVerificationInput = NonNullable<TRunStart["verificationInput"]>;

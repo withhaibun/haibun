@@ -85,6 +85,7 @@ const recordOutcome = (v: Parameters<typeof recordActuality>[0], status: string)
 			["feature", levelRecord("feature", "1-1.0.1.0", status, { path: FEATURE })],
 		]),
 		[],
+		(text) => text,
 	);
 
 /** A child process for a test: an EventEmitter with `fields`, which emits what a test emits as a child process does. */

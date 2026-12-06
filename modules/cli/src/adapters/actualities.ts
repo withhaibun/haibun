@@ -263,18 +263,19 @@ export function lastResultsAgainst(v: TVerification): { path: string; status: st
 	return Object.entries(last.features).map(([featurePath, { status, steps, tookMs }]) => ({ path: featurePath, status, steps, tookMs }));
 }
 
-/** Returns a level record's line as the file holds it. Throws for a level that didn't end, since an actuality's levels have
- *  all ended when it records itself. */
-function levelLine(record: Record<string, unknown>) {
+/** Returns a level record's line as the file holds it, with `obscure` applied to any error text. Throws for a level that didn't end,
+ *  since an actuality's levels have all ended when it records itself. */
+function levelLine(record: Record<string, unknown>, obscure: (text: string) => string) {
 	const { began: _began, ended: _ended, tookMs, ...line } = stepLine(record);
 	if (tookMs === undefined) throw new Error(`the level ${String(record[SEQ_PATH_FIELD.id])} didn't end, and an actuality records itself once its levels have ended`);
-	return { ...line, tookMs: Math.round(tookMs / 100) * 100, digest: DigestTextSchema.optional().parse(record[SEQ_PATH_FIELD.digest]) };
+	const error = line.error === undefined ? undefined : obscure(line.error);
+	return { ...line, ...(error === undefined ? {} : { error }), tookMs: Math.round(tookMs / 100) * 100, digest: DigestTextSchema.optional().parse(record[SEQ_PATH_FIELD.digest]) };
 }
 
 /** Returns an actuality's entry: the lines of its own record and of each feature's record by its path, with the feature's
  *  step count from its result. Its own line states its bases relative to the repository's top in place of the bases its
  *  caller named. */
-function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecords): TActualityEntry {
+function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecords, obscure: (text: string) => string): TActualityEntry {
 	const records = [...levels.values()];
 	const [own, ...others] = records.filter((record) => record[SEQ_PATH_FIELD.actualityLevel] === "actuality");
 	if (own === undefined || others.length > 0) throw new Error(`an actuality records one record of its own, and its levels hold ${others.length + (own ? 1 : 0)}`);
@@ -283,18 +284,18 @@ function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecord
 		const ran = result.featureResults.find((feature) => feature.path === record[SEQ_PATH_FIELD.path]);
 		if (ran === undefined) throw new Error(`the feature record ${String(record[SEQ_PATH_FIELD.id])} names ${String(record[SEQ_PATH_FIELD.path])}, which the results don't hold`);
 		if (ran.trace === undefined) throw new Error(`the feature ${ran.path} ran without the digest of its dependencies, so it holds no trace for its actuality to record`);
-		const line = levelLine(record);
+		const line = levelLine(record, obscure);
 		const source = v.sources[ran.path];
 		return [[ran.path, { ...line, digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source }, steps: ran.steps.count, ...ran.trace }]];
 	});
-	return { filter: v.filter, actuality: { ...levelLine(own), text: v.bases }, features: Object.fromEntries(features) };
+	return { filter: v.filter, actuality: { ...levelLine(own, obscure), text: v.bases }, features: Object.fromEntries(features) };
 }
 
 /** Writes an actuality under its conditions on this machine, in place of the entry it held. Each feature in `left`, which its plan left
- *  unrun, keeps the line its last actuality wrote, in the order that entry held. */
-export function recordActuality(v: TVerification, result: TExecutorResult, levels: TLevelRecords, left: readonly string[]): void {
+ *  unrun, keeps the line its last actuality wrote, in the order that entry held. `obscure` scrubs error text before writing. */
+export function recordActuality(v: TVerification, result: TExecutorResult, levels: TLevelRecords, left: readonly string[], obscure: (text: string) => string): void {
 	const actualities = readActualities(v.file);
-	const entry = entryOf(v, result, levels);
+	const entry = entryOf(v, result, levels, obscure);
 	const last = actualities[v.machine]?.[v.conditions]?.features;
 	const features = last === undefined ? entry.features : withLeft(last, entry.features, left);
 	writeActualities(

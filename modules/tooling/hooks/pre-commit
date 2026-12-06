@@ -1,19 +1,15 @@
 #!/bin/sh
-# Lint and the tests a commit reaches, which it must pass. CI runs every unit and integration test with the build and the groups of features.
-# A commit that changes only markdown files runs the linter and the rules suite scoped to those files, without compilation or other unit tests.
-# Any other commit runs the unit and rules tests whose files are staged or import a staged file through vitest's module graph, with the
-# suites under scripts/, and each staged integration test. An integration test that a change reaches without being staged runs in the
-# batch's `vitest related --project integration` pass, beside its `--once` pass of the features. When no baseline, allowance, config or
-# rule file is staged, per-file rule checks scope to the staged files via RULE_FILES.
-# A staged package manifest, lockfile, vitest config or tsconfig changes how each test runs, so it runs `npm test` and the whole lint.
-# Any other commit lints the staged files alone: Biome and ESLint read them, and `npm run compile` checks the types of each project,
-# which its build info keeps to the projects the staged files change. CI lints every file.
+# Fast pre-commit gate: format check, incremental TypeScript compile, related unit tests, and scoped repository rules.
+# ESLint (`projectService: true`), integration tests, and full-repository rule scans stay in `npm run lint`, `npm test`,
+# `npm run test:integration`, batch passes, and CI.
+# A commit that changes only markdown files checks those files with Biome and runs the rules suite scoped via RULE_FILES.
+# A staged package manifest, lockfile, vitest config, or tsconfig runs `npm run lint` and `npm test`.
 set -e
 
 staged=$(git diff --cached --name-only --diff-filter=d)
 non_docs=$(printf '%s\n' "$staged" | grep -v -E '\.(md|markdown)$' || true)
 everything=$(printf '%s\n' "$staged" | grep -E '(^|/)(package\.json|package-lock\.json|vitest\.config\.ts|tsconfig[^/]*\.json)$' || true)
-full_rules=$(printf '%s\n' "$staged" | grep -E '(\.baseline\.json|\.allowed\.json|required-actions\.json|actualities\.json|(^|/)config[^/]*\.json|scripts/rules\.test\.ts)$' || true)
+full_rules=$(printf '%s\n' "$staged" | grep -E '(\.baseline\.json|\.allowed\.json|required-actions\.json|(^|/)config[^/]*\.json|scripts/rules\.test\.ts)$' || true)
 
 if [ -n "$staged" ] && [ -z "$full_rules" ]; then
 	RULE_FILES=$(printf '%s\n' "$staged" | paste -sd, -)
@@ -21,25 +17,17 @@ if [ -n "$staged" ] && [ -z "$full_rules" ]; then
 fi
 
 if [ -n "$staged" ] && [ -z "$non_docs" ]; then
-	npx biome check .
-	npx vitest run scripts/rules.test.ts
+	# shellcheck disable=SC2086
+	npx biome check --no-errors-on-unmatched --files-ignore-unknown=true $staged
+	npx vitest run --project rules scripts/rules.test.ts
 elif [ -n "$everything" ]; then
 	unset RULE_FILES
 	npm run lint
 	npm test
 else
-	code=$(printf '%s\n' "$non_docs" | grep -E '\.(ts|tsx|mts|js|mjs)$' || true)
 	# shellcheck disable=SC2086
-	npx biome check --no-errors-on-unmatched --files-ignore-unknown=true $non_docs
+	npx biome check --no-errors-on-unmatched --files-ignore-unknown=true $staged
 	npm run compile
 	# shellcheck disable=SC2086
-	if [ -n "$code" ]; then npx eslint --no-warn-ignored $code; fi
-	# U-DECISION: a commit runs the unit and rules tests a staged file reaches, and the integration tests it stages. vitest's module graph
-	# follows imports transitively, so a staged core file reaches most integration tests, which take minutes.
-	suites=$(printf '%s\n' scripts/*.test.ts | grep -v '\.integration\.test\.ts$' || true)
-	integration=$(printf '%s\n' "$non_docs" | grep -E '\.integration\.test\.tsx?$' || true)
-	# shellcheck disable=SC2086
-	npx vitest related --run --passWithNoTests --project unit --project rules $non_docs $suites
-	# shellcheck disable=SC2086
-	if [ -n "$integration" ]; then npx vitest run $integration; fi
+	npx vitest related --run --passWithNoTests --project unit --project rules $non_docs scripts/rules.test.ts
 fi
