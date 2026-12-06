@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { ShuAffordancesPanel } from "./shu-affordances-panel.js";
+import { ShuUnification } from "./shu-unification.js";
 import { installConduit, pagePreferences } from "../root.js";
 import { clearStoredFields, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { installCarriedEventStream } from "../root.js";
 import { type TEvent } from "../ports.js";
 import * as PageHash from "../controllers/hash-controller.js";
-import { AFFORDANCE_PARAM, SHU_TAG } from "../../domains/elements.js";
-import { DOMAIN_APPLICABLE_STEPS, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
-import { dispatchMarkers, offeredStep, offeredSteps, unknownGoal, type TOffered, type TOfferedPlan } from "../../test/applicable-steps-fixture.js";
+import { UNIFICATION_PARAM, SHU_TAG } from "../../domains/elements.js";
+import { DOMAIN_UNIFICATION, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
+import { dispatchMarkers, offeredStep, offeredSteps, unknownGoal, type TOffered, type TOfferedPlan } from "../../test/unification-fixture.js";
 import type { ShuDomainChainView } from "./shu-domain-chain-view.js";
 import { RPC_METHOD } from "../../domains/elements.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -28,12 +28,12 @@ import { providedGraphScope } from "../../test/setup.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-/** The step that reads the applicable steps, as the show steps step describes it. */
-const AFFORDANCES_STEP = {
-	method: RPC_METHOD.APPLICABLE_STEPS,
+/** The step that reads the unification, as the show steps step describes it. */
+const UNIFICATION_STEP = {
+	method: RPC_METHOD.UNIFICATION,
 	stepperName: "LogicStepper",
-	stepName: "applicableSteps",
-	pattern: "applicable steps",
+	stepName: "unification",
+	pattern: "unification",
 	contract: { read: true as const },
 	readsAt: Access.public,
 };
@@ -46,12 +46,12 @@ const applied = async (panel: { updateComplete: Promise<unknown> }): Promise<voi
 	await panel.updateComplete;
 };
 
-/** An affordances snapshot of the actuality, empty except what `offered` states. */
+/** A unification snapshot of the actuality, empty except what `offered` states. */
 const snapshot = (offered: Partial<TOffered>): TOffered => offeredSteps(ACTUALITY_FEATURE, offered);
 
 /** A mounted panel once it applied the snapshot `offered` states. */
-const offeredPanel = async (offered: Partial<TOffered>): Promise<ShuAffordancesPanel> => {
-	const panel = document.body.appendChild(new ShuAffordancesPanel());
+const offeredPanel = async (offered: Partial<TOffered>): Promise<ShuUnification> => {
+	const panel = document.body.appendChild(new ShuUnification());
 	panel.products = snapshot(offered);
 	await applied(panel);
 	return panel;
@@ -67,16 +67,16 @@ const offeredPanel = async (offered: Partial<TOffered>): Promise<ShuAffordancesP
  * update, so synchronous shadowRoot reads would race the render.
  */
 
-describe("shu-affordances-panel", () => {
+describe("shu-unification", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		document.body.innerHTML = "";
 		handle = setupShuTest();
-		clearStoredFields(SHU_TAG.AFFORDANCES_PANEL);
+		clearStoredFields(SHU_TAG.UNIFICATION);
 		provideLayout();
 		// The view hash holds the deep link, which is module state: clear it the way the app does, or one test's
 		// open goal is the next one's starting point.
-		PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: undefined, [AFFORDANCE_PARAM.WAYPOINT]: undefined }, PageHash.HASH_WRITE.replacement);
+		PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: undefined }, PageHash.HASH_WRITE.replacement);
 		if (!customElements.get("shu-spinner")) {
 			class FakeSpinner extends HTMLElement {}
 			customElements.define("shu-spinner", FakeSpinner);
@@ -92,17 +92,17 @@ describe("shu-affordances-panel", () => {
 			goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: ["fact-1"], plans: [] } }],
 		});
 		const root = panel.shadowRoot;
-		expect(root?.querySelector(targetSelector(SHU_TARGETS["affordances-goals"]))).toBeTruthy();
+		expect(root?.querySelector(targetSelector(SHU_TARGETS["unification-goals"]))).toBeTruthy();
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("g")))?.textContent).toContain("fact-1");
 		expect(root?.querySelector("shu-spinner")).toBeNull();
 	});
 
-	it("holds the domain chain while its section is open, gives it the affordances it reads, and states how many findings the lint has", async () => {
+	it("holds the domain chain while its section is open, gives it the unification it reads, and states how many findings the lint has", async () => {
 		const offered = snapshot({ findings: [{ kind: LINT_FINDING.UNREACHABLE_DOMAIN, domain: "dead" }] });
-		const panel = document.body.appendChild(new ShuAffordancesPanel());
+		const panel = document.body.appendChild(new ShuUnification());
 		panel.products = offered;
 		await applied(panel);
-		const section = panel.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["affordances-chain"]));
+		const section = panel.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["unification-chain"]));
 		expect(section?.querySelector("summary")?.textContent).toBe("Domain chain (1)");
 		expect(panel.querySelector(SHU_TAG.DOMAIN_CHAIN_VIEW), "the chain isn't held while its section is closed").toBeNull();
 		if (!section) throw new Error("the panel doesn't show the chain's section");
@@ -110,12 +110,12 @@ describe("shu-affordances-panel", () => {
 		section.dispatchEvent(new Event("toggle"));
 		await applied(panel);
 		const chain = panel.querySelector<ShuDomainChainView>(SHU_TAG.DOMAIN_CHAIN_VIEW);
-		expect(chain?.products, "the chain draws the affordances the panel read").toEqual(offered);
+		expect(chain?.products, "the chain draws the unification the panel read").toEqual(offered);
 		pagePreferences().flush();
 		panel.remove();
 		const reopened = await offeredPanel(offered);
 		expect(reopened.querySelector<ShuDomainChainView>(SHU_TAG.DOMAIN_CHAIN_VIEW)?.products, "the stored open section mounts its chain again").toEqual(offered);
-		const reopenedSection = reopened.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["affordances-chain"]));
+		const reopenedSection = reopened.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["unification-chain"]));
 		if (!reopenedSection) throw new Error("the reopened panel doesn't show the chain's section");
 		reopenedSection.open = false;
 		reopenedSection.dispatchEvent(new Event("toggle"));
@@ -253,9 +253,9 @@ describe("shu-affordances-panel", () => {
 		expect(presenterIn(panel, "goal-graph-report"), "a closed goal's graph goes with it").toBeUndefined();
 	});
 
-	it("re-rendering after a new affordances snapshot preserves <details> open state", async () => {
+	it("re-rendering after a new unification snapshot preserves <details> open state", async () => {
 		const panel = await offeredPanel({ goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: ["fact-x"], plans: [] } }] });
-		const explain = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-reading"])}`);
+		const explain = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-reading"])}`);
 		expect(explain).toBeTruthy();
 		if (!explain) throw new Error("unreachable");
 		explain.open = true;
@@ -267,7 +267,7 @@ describe("shu-affordances-panel", () => {
 			],
 		});
 		await applied(panel);
-		const explainAfter = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-reading"])}`);
+		const explainAfter = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-reading"])}`);
 		expect(explainAfter?.open).toBe(true);
 		expect(panel.shadowRoot?.innerHTML).toContain("fact-y");
 	});
@@ -296,7 +296,7 @@ describe("shu-affordances-panel", () => {
 		});
 		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("report"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
-		const composite = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-binding"])}`);
+		const composite = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-binding"])}`);
 		expect(composite).toBeTruthy();
 		if (!composite) throw new Error("unreachable");
 		expect(composite.open).toBe(true);
@@ -312,14 +312,14 @@ describe("shu-affordances-panel", () => {
 			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [compositePlan] } }],
 		});
 		await applied(panel);
-		const after = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-binding"])}`);
+		const after = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-binding"])}`);
 		expect(after?.open).toBe(false);
 		pagePreferences().flush();
 		panel.remove();
 		const reopened = await offeredPanel({
 			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [compositePlan] } }],
 		});
-		const states = [...(reopened.shadowRoot?.querySelectorAll<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-binding"])}`) ?? [])].map(
+		const states = [...(reopened.shadowRoot?.querySelectorAll<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-binding"])}`) ?? [])].map(
 			(binding) => binding.open,
 		);
 		expect(states).toEqual([false, true]);
@@ -349,20 +349,20 @@ describe("shu-affordances-panel", () => {
 		expect(panel.shadowRoot?.querySelectorAll(".start-path").length).toBe(1);
 	});
 
-	it("must NOT show 'Loading affordances…' forever when mounted without products (regression: reload-without-fetch hangs)", async () => {
-		const panel = document.body.appendChild(new ShuAffordancesPanel());
+	it("must NOT show 'Loading unification…' forever when mounted without products (regression: reload-without-fetch hangs)", async () => {
+		const panel = document.body.appendChild(new ShuUnification());
 		// The panel's read ends on a later task than its mount.
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await applied(panel);
 		// Either the actionable empty-state appears, or the panel rendered goals/waypoints lists. The forbidden outcome is only a spinner without a path forward.
-		const emptyState = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["affordances-empty"]));
-		const goalsList = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["affordances-goals"]));
-		const waypointsList = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["affordances-waypoints"]));
+		const emptyState = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-empty"]));
+		const goalsList = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-goals"]));
+		const waypointsList = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-waypoints"]));
 		const refusal = panel.shadowRoot?.querySelector("shu-refusal");
 		expect(!!emptyState || !!goalsList || !!waypointsList || !!refusal).toBe(true);
 	});
 
-	it("waypoints carried by `show the applicable steps` products render the waypoint section: the ONE verb brings the whole snapshot", async () => {
+	it("waypoints carried by `show unification` products render the waypoint section: the ONE verb brings the whole snapshot", async () => {
 		const wp = {
 			outcome: "deliver-report",
 			description: "Deliver the report",
@@ -379,11 +379,11 @@ describe("shu-affordances-panel", () => {
 			establishedBy: [],
 		};
 		installConduit(new TestConduit(async () => ({})));
-		const panel = new ShuAffordancesPanel();
+		const panel = new ShuUnification();
 		panel.products = snapshot({ waypoints: [wp] });
 		document.body.appendChild(panel);
 		await applied(panel);
-		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["affordances-waypoints"]))).toBeTruthy();
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-waypoints"]))).toBeTruthy();
 		expect(panel.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("deliver-report"))} .wp-description`)?.textContent, "its description").toBe("Deliver the report");
 		expect(panel.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("deliver-report"))} .wp-used`)?.textContent, "the features that use it").toBe(
 			"used by /features/acts.feature.ts",
@@ -407,13 +407,13 @@ describe("shu-affordances-panel", () => {
 			establishedBy: [],
 		});
 		installConduit(new TestConduit(async () => ({})));
-		const panel = new ShuAffordancesPanel();
+		const panel = new ShuUnification();
 		panel.products = snapshot({ waypoints: [wp("report", VERDICT.proved), wp("deliver", VERDICT.unknown)] });
 		document.body.appendChild(panel);
 		await applied(panel);
 		const root = panel.shadowRoot;
-		expect(root?.querySelector(".affordances-summary")?.textContent).toContain("Waypoints 2: 1 ensured, 1 need proof.");
-		const list = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-waypoints"])}`);
+		expect(root?.querySelector(".unification-summary")?.textContent).toContain("Waypoints 2: 1 ensured, 1 need proof.");
+		const list = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-waypoints"])}`);
 		expect(list?.open, "the list is one activation away").toBe(false);
 		expect(list?.querySelector("summary")?.textContent?.trim()).toBe("Waypoints (2)");
 		const proof = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["waypoint-proof"]("deliver"))}`);
@@ -428,13 +428,13 @@ describe("shu-affordances-panel", () => {
 		let snapshotCalls = 0;
 		installConduit(
 			new TestConduit((method: string) => {
-				if (method === RPC_METHOD.APPLICABLE_STEPS) snapshotCalls++;
+				if (method === RPC_METHOD.UNIFICATION) snapshotCalls++;
 				return snapshot({ waypoints: [] });
 			}),
 		);
-		declareRegistry(stepsShown([AFFORDANCES_STEP]));
+		declareRegistry(stepsShown([UNIFICATION_STEP]));
 		const stream = installCarriedEventStream();
-		document.body.appendChild(new ShuAffordancesPanel()); // subscribes via subscribeBatchedEvents
+		document.body.appendChild(new ShuUnification()); // subscribes via subscribeBatchedEvents
 		await new Promise((r) => setTimeout(r, 40)); // let the mount-time fetchInitial settle, then measure ONLY the burst
 		snapshotCalls = 0;
 		for (let i = 0; i < 30; i++) stream.emit({ id: `0.${i}`, kind: "lifecycle", type: "step", stage: "end" } as unknown as TEvent); // the whole history, one per past step
@@ -443,16 +443,16 @@ describe("shu-affordances-panel", () => {
 		expect(snapshotCalls).toBe(1);
 	});
 
-	it("reads the affordances from the products dispatch returns, beside the markers and pane it adds", async () => {
-		const products = { ...snapshot({ goals: [unknownGoal("g")] }), ...dispatchMarkers(DOMAIN_APPLICABLE_STEPS, SHU_TAG.AFFORDANCES_PANEL) };
-		const panel = document.body.appendChild(new ShuAffordancesPanel());
+	it("reads the unification from the products dispatch returns, beside the markers and pane it adds", async () => {
+		const products = { ...snapshot({ goals: [unknownGoal("g")] }), ...dispatchMarkers(DOMAIN_UNIFICATION, SHU_TAG.UNIFICATION) };
+		const panel = document.body.appendChild(new ShuUnification());
 		panel.products = products;
 		await applied(panel);
-		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["affordances-goals"]))).toBeTruthy();
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-goals"]))).toBeTruthy();
 	});
 
 	it("takes the actuality its snapshot names as the actuality the page reads, where a fact's step opens, and refuses one that doesn't name an actuality", () => {
-		const panel = document.body.appendChild(new ShuAffordancesPanel());
+		const panel = document.body.appendChild(new ShuUnification());
 		panel.products = snapshot({});
 		expect(readingActualityFeature()).toBe(ACTUALITY_FEATURE);
 		expect(() => {

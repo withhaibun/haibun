@@ -14,7 +14,7 @@ import {
 	pageBound,
 	type TReachingWindow,
 } from "@haibun/core/lib/quad-types.js";
-import { ShownApplicableStepsSchema, type TApplicableSteps } from "@haibun/core/lib/domains/goal-resolution.js";
+import { ShownUnificationSchema, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { RelatedRecordsSchema } from "../domains/related-records.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { BodyDigestSchema } from "@haibun/core/lib/domains/body-digest.js";
@@ -80,17 +80,11 @@ export const followCall = <S extends z.ZodType>(link: TCallLink, why: string, sc
 export const followLink = <S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<S>>> =>
 	CallStep.outcomeOf(() => pageConduit().follow(link, why, schema, signal));
 
-/** Returns the applicable steps, as a read: at the moment `asOf` names, or now. `signal` stops the read. */
-export const applicableSteps = (asOf: string | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TApplicableSteps>> =>
+/** Returns the unification, as a read: at the moment `asOf` names, or now. `signal` stops the read. */
+export const unificationRead = (asOf: string | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TUnification>> =>
 	asOf === undefined
-		? callStep(RPC_METHOD.APPLICABLE_STEPS, {}, "the applicable steps", ShownApplicableStepsSchema, signal)
-		: callStep(
-				RPC_METHOD.AS_OF,
-				{ asOf, statement: { method: RPC_METHOD.APPLICABLE_STEPS, params: {} } },
-				`the applicable steps as of ${asOf}`,
-				ShownApplicableStepsSchema,
-				signal,
-			);
+		? callStep(RPC_METHOD.UNIFICATION, {}, "the unification", ShownUnificationSchema, signal)
+		: callStep(RPC_METHOD.AS_OF, { asOf, statement: { method: RPC_METHOD.UNIFICATION, params: {} } }, `the unification as of ${asOf}`, ShownUnificationSchema, signal);
 
 /** Returns the records related to a record, `depth` edges away, and the root record of their thread. `signal` stops the read. */
 export const relatedRecords = (label: string, id: string, depth: number, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<typeof RelatedRecordsSchema>>> =>

@@ -411,7 +411,7 @@ If the proof fails: run the wayfare, then re-check the proof.
     ensure System is ready
     ensure Database is initialized
 
-    show the applicable steps ;; the snapshot includes all verified waypoints
+    show unification ;; the snapshot includes all verified waypoints
 
 ## Usage patterns
 

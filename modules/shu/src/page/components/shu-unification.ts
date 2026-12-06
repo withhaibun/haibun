@@ -1,5 +1,5 @@
 /**
- * ShuAffordancesPanel: list of runnable steps and per-goal verdicts.
+ * ShuUnification: the Unification view, which lists the runnable steps, each goal's verdict and the waypoints.
  *
  * Clicking a step hands the method to the actions-bar step input via STEP_CHOOSE:
  * the same flow as picking a step from the combo. The panel never invokes RPCs
@@ -10,16 +10,16 @@ import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
 import { disclosure, listWith, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
-import { applicableSteps } from "../controllers/read-controller.js";
+import { unificationRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { loadRenders } from "./load-renders.js";
-import { ShownApplicableStepsSchema, type TApplicableSteps, type TBinding, type TFieldBinding, type TPlan, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import { ShownUnificationSchema, type TUnification, type TBinding, type TFieldBinding, type TPlan, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
 import { statedCount } from "../derivations/card-model.js";
 import { VERDICT, isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG, VIEW_READING_LABEL } from "../../domains/elements.js";
-import { AffordancesPanelSchema } from "../../domains/schemas.js";
+import { SHU_EVENT, UNIFICATION_PARAM, SHU_TAG, VIEW_READING_LABEL } from "../../domains/elements.js";
+import { UnificationViewSchema } from "../../domains/schemas.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import * as PageHash from "../controllers/hash-controller.js";
@@ -40,21 +40,21 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
 import "./shu-spinner.js";
 import { ShuDomainChainView } from "./shu-domain-chain-view.js";
-import { SHOW_APPLICABLE_STEPS_METHOD } from "../domains/leads-on.js";
+import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
 import { emptyState } from "./empty-state.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { labelledAs } from "./accessible-attributes.js";
 
-/** The name of the delay before the panel reads its affordances again. */
+/** The name of the delay before the panel reads the unification again. */
 const REFRESH = "refresh";
 
-type TGoalAffordance = TApplicableSteps["goals"][number];
+type TGoalAffordance = TUnification["goals"][number];
 
 /** The words before the links to the facts that satisfy a goal. */
 const ALREADY_ASSERTED = "already asserted: ";
-const AFF_GOAL_PARAM = AFFORDANCE_PARAM.GOAL;
-const AFF_WAYPOINT_PARAM = AFFORDANCE_PARAM.WAYPOINT;
+const GOAL_PARAM = UNIFICATION_PARAM.GOAL;
+const WAYPOINT_PARAM = UNIFICATION_PARAM.WAYPOINT;
 /** Coalesce the step ends into at most one snapshot refetch per window: refetching per step end is an RPC flood of
  * hundreds of reads. */
 const REFRESH_COALESCE_MS = 400;
@@ -93,44 +93,44 @@ const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
 /** The names of the panel's sections, which its summary counts. */
 const SECTION = { waypoints: "Waypoints", goals: "Goals" } as const;
 
-export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchema> {
+export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	static override persistFields = ["explanationOpen", "chainOpen", "closedBindings", "waypointsOpen", "openProofs"];
 
-	/** The affordances the panel shows: read from actuality, or given as a step's products. */
-	readonly #affordances = new LoadController<TApplicableSteps>(this, async (signal) => {
+	/** The unification the panel shows: read from actuality, or given as a step's products. */
+	readonly #unification = new LoadController<TUnification>(this, async (signal) => {
 		const asOf = this.getAttribute("as-of");
-		const read = await applicableSteps(asOf === null ? undefined : asOf, signal);
+		const read = await unificationRead(asOf === null ? undefined : asOf, signal);
 		return read.ok ? { ok: true, value: this.noted(read.value) } : read;
 	});
 
-	/** The affordances the panel shows, or null before they are read. */
-	private get affordances(): TApplicableSteps | null {
-		const page = this.#affordances.page;
+	/** The unification the panel shows, or null before it is read. */
+	private get unification(): TUnification | null {
+		const page = this.#unification.page;
 		return page === undefined ? null : page;
 	}
 
 	/** The discovery surface as linked data: every forward step (the deployment's callable verbs) and each goal's verdict: the core affordance shapes, uninvented. The served vocabulary terms don't type this composite, so it doesn't carry a type. */
 	summarizeForContext(): TLinkedData | null {
-		if (!this.affordances) return null;
+		if (!this.unification) return null;
 		return {
-			"@id": "view:affordances",
+			"@id": "view:unification",
 			name: "the steps this deployment offers from its current state, and the stated goals with their resolutions",
-			forward: this.affordances.forward.map((f) => ({
+			forward: this.unification.forward.map((f) => ({
 				method: f.method,
 				gwta: f.gwta ?? "",
 				inputDomains: f.inputDomains,
 				outputDomains: f.outputDomains,
 				readyToRun: f.readyToRun,
 			})),
-			goals: this.affordances.goals.map((g) => ({ domain: g.domain, description: g.description, resolution: g.resolution })),
+			goals: this.unification.goals.map((g) => ({ domain: g.domain, description: g.description, resolution: g.resolution })),
 		};
 	}
 
 	private lastScrolledGoal: string | undefined = undefined;
 	private lastScrolledWaypoint: string | undefined = undefined;
 	constructor() {
-		const { goal, waypoint } = normalizeSelection(PageHash.hashParam(AFF_GOAL_PARAM), PageHash.hashParam(AFF_WAYPOINT_PARAM), undefined, undefined);
-		super(AffordancesPanelSchema, { openGoal: goal, openWaypoint: waypoint, explanationOpen: false, chainOpen: false, closedBindings: [], waypointsOpen: false, openProofs: [] });
+		const { goal, waypoint } = normalizeSelection(PageHash.hashParam(GOAL_PARAM), PageHash.hashParam(WAYPOINT_PARAM), undefined, undefined);
+		super(UnificationViewSchema, { openGoal: goal, openWaypoint: waypoint, explanationOpen: false, chainOpen: false, closedBindings: [], waypointsOpen: false, openProofs: [] });
 		provideGraphScope(this, persistingUnder(GOAL_GRAPH_SCOPE));
 	}
 
@@ -140,8 +140,8 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		// Hash restoration mounts the panel without products. Fetch the current snapshot
 		// directly so real data shows instead of a forever-spinner. The setter path
 		// still wins when products are threaded through (step invocation).
-		if (this.affordances === null) this.fetchInitial();
-		// A step's end can change the facts the affordances read, so the panel reads the snapshot again after it. A read isn't
+		if (this.unification === null) this.fetchInitial();
+		// A step's end can change the facts the unification reads, so the panel reads the snapshot again after it. A read isn't
 		// recorded as actuality's step, so the panel's own read doesn't end a step. Batched (rAF), so the connect-time history
 		// replay collapses to one re-fetch per frame.
 		this.autoTeardown(subscribeBatchedEvents({ onBatch: () => this.scheduleRefresh(), filter: isStepEnd }));
@@ -149,16 +149,16 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		// panel reflects the address bar. Storing in history rather than state means
 		// a copy-pasted URL also opens the right entry on first load.
 		const fromHash = () => {
-			const { goal, waypoint } = normalizeSelection(PageHash.hashParam(AFF_GOAL_PARAM), PageHash.hashParam(AFF_WAYPOINT_PARAM), this.state.openGoal, this.state.openWaypoint);
+			const { goal, waypoint } = normalizeSelection(PageHash.hashParam(GOAL_PARAM), PageHash.hashParam(WAYPOINT_PARAM), this.state.openGoal, this.state.openWaypoint);
 			// Write the normalized form back so the next reader sees a single selection.
-			PageHash.mergeHashParams({ [AFF_GOAL_PARAM]: goal, [AFF_WAYPOINT_PARAM]: waypoint }, PageHash.HASH_WRITE.replacement);
+			PageHash.mergeHashParams({ [GOAL_PARAM]: goal, [WAYPOINT_PARAM]: waypoint }, PageHash.HASH_WRITE.replacement);
 			if (goal !== this.state.openGoal || waypoint !== this.state.openWaypoint) this.setState({ openGoal: goal, openWaypoint: waypoint });
 		};
 		this.autoTeardown(PageHash.onHashChanged(fromHash));
 	}
 
 	readonly #clock = new ClockController(this);
-	/** Reads the affordances again once per `REFRESH_COALESCE_MS`, however many steps end: the first step end starts the
+	/** Reads the unification again once per `REFRESH_COALESCE_MS`, however many steps end: the first step end starts the
 	 *  delay, and the rest arrive within it. */
 	private scheduleRefresh(): void {
 		this.#clock.coalesce(REFRESH, REFRESH_COALESCE_MS, () => this.fetchInitial(true));
@@ -166,19 +166,19 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 
 	private toggleGoal(domain: string): void {
 		const next = this.state.openGoal === domain ? undefined : domain;
-		PageHash.mergeHashParams({ [AFF_GOAL_PARAM]: next }, PageHash.HASH_WRITE.replacement);
+		PageHash.mergeHashParams({ [GOAL_PARAM]: next }, PageHash.HASH_WRITE.replacement);
 		this.setState({ openGoal: next });
 	}
 
 	/**
 	 * View-open contract: `pane-opener` assigns this property with the products
-	 * `show the applicable steps` produced. The forward/goals shape is required, fail fast
+	 * `show unification` produced. The forward/goals shape is required, fail fast
 	 * if either is missing, without fallbacks.
 	 */
 	set products(p: Record<string, unknown>) {
 		// <shu-page> coalesces the connect-time replay (one pane request per pane per frame), so a burst never reaches
 		// here: apply the latest synchronously. The products carry the whole snapshot, waypoints included.
-		this.#affordances.hold(this.noted(this.productsAs(ShownApplicableStepsSchema, p)));
+		this.#unification.hold(this.noted(this.productsAs(ShownUnificationSchema, p)));
 	}
 
 	/** A step on a path opens in the actions bar to be run; a fact opens the step that produced it. */
@@ -196,19 +196,19 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		if (step !== undefined) openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: step } }, false);
 	}
 
-	/** Notes the actuality feature the affordances are of, whose facts the panel shows, so a fact's step opens there, and
+	/** Notes the actuality feature the unification is of, whose facts the panel shows, so a fact's step opens there, and
 	 *  returns them. */
-	private noted(a: TApplicableSteps): TApplicableSteps {
+	private noted(a: TUnification): TUnification {
 		noteActualityFeature(a.actuality);
 		return a;
 	}
 
-	/** Reads the applicable steps, or where the panel shows them, reads them again without leaving what it shows. A page
+	/** Reads the unification, or where the panel shows it, reads it again without leaving what it shows. A page
 	 *  without a conduit, a standalone HTML before the page starts, doesn't have a site to read, and the panel stays on its
 	 *  prompt until a snapshot arrives. */
 	private fetchInitial(quiet = false): void {
 		if (!hasConduit()) return;
-		void (quiet ? this.#affordances.refresh() : this.#affordances.run());
+		void (quiet ? this.#unification.refresh() : this.#unification.run());
 	}
 
 	static observedHtmlAttributes = ["as-of"];
@@ -268,18 +268,17 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	/** The domain of the goal at an index: what the keys of page targets name a goal's parts by, since a goal's place in the list moves
 	 *  as other goals come and go. */
 	private goalDomainAt(goalIdx: number): string {
-		const domain = this.affordances?.goals[goalIdx]?.domain;
-		if (domain === undefined) throw new Error(`shu-affordances-panel: goal ${goalIdx} doesn't exist`);
+		const domain = this.unification?.goals[goalIdx]?.domain;
+		if (domain === undefined) throw new Error(`shu-unification: goal ${goalIdx} doesn't exist`);
 		return domain;
 	}
 
 	private renderPathCardTpl(path: TPlan, goalIdx: number, pathIdx: number): TemplateResult {
-		if (!Array.isArray(path.steps)) throw new Error(`shu-affordances-panel: path[${pathIdx}] for goal ${goalIdx} doesn't have steps[]. Got: ${JSON.stringify(path).slice(0, 200)}`);
-		if (!Array.isArray(path.bindings))
-			throw new Error(`shu-affordances-panel: path[${pathIdx}] for goal ${goalIdx} doesn't have bindings[]. Got: ${JSON.stringify(path).slice(0, 200)}`);
+		if (!Array.isArray(path.steps)) throw new Error(`shu-unification: path[${pathIdx}] for goal ${goalIdx} doesn't have steps[]. Got: ${JSON.stringify(path).slice(0, 200)}`);
+		if (!Array.isArray(path.bindings)) throw new Error(`shu-unification: path[${pathIdx}] for goal ${goalIdx} doesn't have bindings[]. Got: ${JSON.stringify(path).slice(0, 200)}`);
 		for (const [i, s] of path.steps.entries()) {
 			if (typeof s.stepperName !== "string" || typeof s.stepName !== "string") {
-				throw new Error(`shu-affordances-panel: path step[${i}] is missing stepperName or stepName. Got: ${JSON.stringify(s)}`);
+				throw new Error(`shu-unification: path step[${i}] is missing stepperName or stepName. Got: ${JSON.stringify(s)}`);
 			}
 		}
 		const firstStepLabel = path.steps[0]?.gwta ?? `${path.steps[0]?.stepperName}.${path.steps[0]?.stepName}`;
@@ -295,10 +294,10 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 
 	private renderBindingsTpl(bindings: TBinding[], path: readonly string[]): TemplateResult {
 		return html`<div class="bindings">inputs: ${bindings.map((b, i) => {
-			if (typeof b.domain !== "string") throw new Error(`shu-affordances-panel: binding[${i}] doesn't have a domain. Got: ${JSON.stringify(b)}`);
+			if (typeof b.domain !== "string") throw new Error(`shu-unification: binding[${i}] doesn't have a domain. Got: ${JSON.stringify(b)}`);
 			const sep = i > 0 ? html`, ` : "";
 			if (b.kind === "fact") {
-				if (typeof b.factId !== "string") throw new Error(`shu-affordances-panel: fact-binding[${i}] (domain ${b.domain}) doesn't have a factId. Got: ${JSON.stringify(b)}`);
+				if (typeof b.factId !== "string") throw new Error(`shu-unification: fact-binding[${i}] (domain ${b.domain}) doesn't have a factId. Got: ${JSON.stringify(b)}`);
 				return html`${sep}<span class="binding-fact">${domainRef(b.domain)}#${safeHTML(factIdRef(b.factId))}</span>`;
 			}
 			if (b.kind === "composite") return html`${sep}${this.renderCompositeBindingTpl(b.domain, b.fields, [...path, String(i)])}`;
@@ -331,19 +330,19 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 			!this.state.closedBindings.includes(key),
 			{
 				count: fields.length,
-				concern: pageConcern("affordances-binding"),
+				concern: pageConcern("unification-binding"),
 				onToggle: (open) => this.setState({ closedBindings: open ? this.state.closedBindings.filter((closed) => closed !== key) : [...this.state.closedBindings, key] }),
 			},
 		)}</div>`;
 	}
 
-	/** The applicable steps at the current context in one line: how many waypoints hold and how many need proof, and the goals by
+	/** The unification at the current context in one line: how many waypoints hold and how many need proof, and the goals by
 	 *  their verdicts, each count in words. */
 	private renderSummaryTpl(goals: readonly TGoalAffordance[], waypoints: readonly TWaypointEntry[]): TemplateResult {
 		const ensured = waypoints.filter((w) => w.verdict === VERDICT.proved).length;
 		const verdicts = [...new Set(goals.map((g) => g.resolution.verdict))].map((verdict) => `${goals.filter((g) => g.resolution.verdict === verdict).length} ${verdict}`);
 		const ofGoals = goals.length === 0 ? "" : ` ${statedCount(SECTION.goals, goals.length)}: ${verdicts.join(", ")}.`;
-		return html`<p class="affordances-summary">${statedCount(SECTION.waypoints, waypoints.length)}: ${ensured} ensured, ${waypoints.length - ensured} need proof.${ofGoals}</p>`;
+		return html`<p class="unification-summary">${statedCount(SECTION.waypoints, waypoints.length)}: ${ensured} ensured, ${waypoints.length - ensured} need proof.${ofGoals}</p>`;
 	}
 
 	private renderWaypointEntryTpl(w: TWaypointEntry): TemplateResult {
@@ -439,15 +438,15 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	];
 
 	render(): TemplateResult {
-		const empty = this.#affordances.pending;
-		const shown = this.#affordances.completed;
-		const goals = this.affordances?.goals ?? [];
-		const waypoints = this.affordances?.waypoints ?? [];
+		const empty = this.#unification.pending;
+		const shown = this.#unification.completed;
+		const goals = this.unification?.goals ?? [];
+		const waypoints = this.unification?.waypoints ?? [];
 		const openGoal = this.state.openGoal;
 		const goalsCopySource = JSON.stringify(goals, null, 2);
 		const waypointsCopySource = JSON.stringify(waypoints, null, 2);
 		return html`
-			${this.affordances ? safeHTML(this.emitHypermediaScript({ "@type": "goal-affordances", ...this.affordances })) : ""}
+			${this.unification ? safeHTML(this.emitHypermediaScript({ "@type": "goal-unification", ...this.unification })) : ""}
 			${disclosure(
 				VIEW_READING_LABEL,
 				html`<div class="explanation-body">
@@ -458,25 +457,25 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 					</ul>
 				</div>`,
 				this.state.explanationOpen,
-				{ onToggle: (explanationOpen) => this.setState({ explanationOpen }), concern: pageConcern("affordances-reading") },
+				{ onToggle: (explanationOpen) => this.setState({ explanationOpen }), concern: pageConcern("unification-reading") },
 			)}
 			${this.renderAsOfBannerTpl()}
 			${
 				shown
 					? disclosure("Domain chain", html`<slot name=${CHAIN_SLOT}></slot>`, this.state.chainOpen, {
-							count: this.affordances?.findings.length,
+							count: this.unification?.findings.length,
 							onToggle: (chainOpen) => this.setState({ chainOpen }),
-							concern: pageConcern("affordances-chain"),
+							concern: pageConcern("unification-chain"),
 						})
 					: ""
 			}
-			${this.#affordances.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Loading affordances`, this.#affordances), pending: () => nothing, completed: () => nothing })}
+			${this.#unification.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Loading unification`, this.#unification), pending: () => nothing, completed: () => nothing })}
 			${
 				empty
 					? emptyState({
-							message: "The panel doesn't hold affordances yet.",
-							next: html`Read them with ${stepRef(SHOW_APPLICABLE_STEPS_METHOD)}, or run any step: every step end announces a change this panel follows.`,
-							concern: pageConcern("affordances-empty"),
+							message: "The Unification view doesn't hold a unification yet.",
+							next: html`Read it with ${stepRef(SHOW_UNIFICATION_METHOD)}, or run any step: every step end announces a change this panel follows.`,
+							concern: pageConcern("unification-empty"),
 						})
 					: ""
 			}
@@ -488,7 +487,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 					? html`<div data-copy=${waypointsCopySource}>${disclosure(SECTION.waypoints, html`${waypoints.map((w) => this.renderWaypointEntryTpl(w))}`, this.state.waypointsOpen, {
 							count: waypoints.length,
 							onToggle: (waypointsOpen) => this.setState({ waypointsOpen }),
-							concern: pageConcern("affordances-waypoints"),
+							concern: pageConcern("unification-waypoints"),
 						})}</div>`
 					: ""
 			}
@@ -496,7 +495,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 				shown
 					? html`
 				<div class="section-header" data-copy=${goalsCopySource}><h3>${SECTION.goals} (${goals.length})</h3></div>
-				<div data-concern=${SHU_CONCERNS["affordances-goals"]}>${goals.length === 0 ? emptyState({ message: "A goal-producing step isn't loaded.", next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` }) : goals.map((g, idx) => this.renderGoalTpl(g, idx, openGoal))}</div>
+				<div data-concern=${SHU_CONCERNS["unification-goals"]}>${goals.length === 0 ? emptyState({ message: "A goal-producing step isn't loaded.", next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` }) : goals.map((g, idx) => this.renderGoalTpl(g, idx, openGoal))}</div>
 			`
 					: ""
 			}
@@ -504,10 +503,10 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	}
 
 	/** The domain chain shows while its section is open: the panel holds the chain's view in its light DOM, where the chain's
-	 *  graph presenter reaches the page's camera, gives it the affordances the panel reads, and removes it as the section closes. */
+	 *  graph presenter reaches the page's camera, gives it the unification the panel reads, and removes it as the section closes. */
 	private syncChain(): void {
 		const held = this.chainView();
-		if (!this.state.chainOpen || !this.#affordances.completed) return held?.remove();
+		if (!this.state.chainOpen || !this.#unification.completed) return held?.remove();
 		if (held !== null) return;
 		const chain = new ShuDomainChainView();
 		chain.slot = CHAIN_SLOT;
@@ -520,16 +519,16 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		return this.querySelector<ShuDomainChainView>(`:scope > ${SHU_TAG.DOMAIN_CHAIN_VIEW}[slot="${CHAIN_SLOT}"]`);
 	}
 
-	/** Gives the domain chain the affordances the panel holds, once for each read of them. */
+	/** Gives the domain chain the unification the panel holds, once for each read of it. */
 	private feedChain(): void {
-		const [chain, offered] = [this.chainView(), this.affordances];
+		const [chain, offered] = [this.chainView(), this.unification];
 		if (chain !== null && offered !== null && chain.products !== offered) chain.products = offered;
 	}
 
 	private renderGoalTpl(g: TGoalAffordance, idx: number, openGoal: string | undefined): TemplateResult {
 		if (typeof g.description !== "string")
 			throw new Error(
-				`shu-affordances-panel: goal "${g.domain}" is missing a description. The goal-domain registry must declare one, see TRegisteredDomain.description. Got: ${JSON.stringify(g).slice(0, 200)}.`,
+				`shu-unification: goal "${g.domain}" is missing a description. The goal-domain registry must declare one, see TRegisteredDomain.description. Got: ${JSON.stringify(g).slice(0, 200)}.`,
 			);
 		const isOpen = openGoal === g.domain;
 		const { verdict, factIds } = g.resolution;
@@ -563,7 +562,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		// slot. A presenter whose goal is no longer open goes with it.
 		this.goalGraphs.clear();
 		for (const wrapper of Array.from(this.shadowRoot.querySelectorAll<HTMLElement>(".goal-graph"))) {
-			const goal = this.affordances?.goals[Number(wrapper.dataset.goalIdx)];
+			const goal = this.unification?.goals[Number(wrapper.dataset.goalIdx)];
 			if (!goal) continue;
 			if (goal.resolution.unmet !== undefined) continue;
 			const graph: TGraph = projectGoalPaths(goal.resolution);
@@ -603,4 +602,4 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	}
 }
 
-defineElement(SHU_TAG.AFFORDANCES_PANEL, ShuAffordancesPanel);
+defineElement(SHU_TAG.UNIFICATION, ShuUnification);

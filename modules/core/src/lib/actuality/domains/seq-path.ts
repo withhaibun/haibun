@@ -393,7 +393,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [SEQ_PATH_DOMAIN],
 	schema: SeqPathSchema,
 	description: "An actuality, feature, scenario or step.",
-	// A step opens as the view of its record (CA4D9), as core declares the affordances panel's view.
+	// A step opens as the view of its record (CA4D9), as core declares the Unification view's view.
 	ui: { component: "shu-step-detail" },
 	topology: {
 		persistedAs: SEQ_PATH_LABEL,

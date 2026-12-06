@@ -19,11 +19,11 @@ const openEvent = (id: string, component: string, over: Record<string, unknown> 
 
 describe("the steps that act as view commands", () => {
 	it("a step a reader can see in the log yields one open op", () => {
-		expect([...paneOpsFor([openEvent("ev-1", "shu-affordances-panel")]).values()]).toEqual([expect.objectContaining({ tag: "shu-affordances-panel" })]);
+		expect([...paneOpsFor([openEvent("ev-1", "shu-unification")]).values()]).toEqual([expect.objectContaining({ tag: "shu-unification" })]);
 	});
 
 	it("a trace-level substep doesn't yield an op, so a view refetching its own data does not reopen itself", () => {
-		expect(paneOpsFor([openEvent("ev-1", "shu-affordances-panel", { level: "trace" })]).size).toBe(0);
+		expect(paneOpsFor([openEvent("ev-1", "shu-unification", { level: "trace" })]).size).toBe(0);
 	});
 
 	it("within one batch, repeats of the same pane collapse to the latest op while distinct panes each keep theirs", () => {

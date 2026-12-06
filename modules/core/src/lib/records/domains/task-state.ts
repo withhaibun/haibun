@@ -1,0 +1,64 @@
+/**
+ * The states of a task (a schema.org Action), which `task-state.ts` derives from the predicates a bounded read of records states: the
+ * task's `actionStatus`, its prerequisites through `ganttDepends` and its subproperties (`dcterms:requires`, `dependsOn`), the records
+ * that replace it (`dcterms:replaces`), its latest `prov:Invalidation`, and the latest verdict of each waypoint it conforms to
+ * (`dcterms:conformsTo`). The caller reads the records, the edges, the invalidations and the verdicts at the reader's level.
+ */
+import * as z from "zod";
+import { IndividualAddressSchema, type TIndividualAddress } from "../../domains/typed-links.js";
+import { VERDICT } from "../../domains/protocol.js";
+import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
+import type { TRemedy } from "../../transport/domains/rpc-wire.js";
+import { QUEUED_STATUS } from "./queue.js";
+import { InvalidationSchema, type TInvalidation } from "./invalidation.js";
+import { curieOf } from "./unit.js";
+
+/** The states a task holds. `open`: its actionStatus isn't completed or failed. `blocked`: an open task with an open prerequisite.
+ *  `unblocked`: an open task whose every prerequisite is completed. `superseded`: another record replaces it. `stale`: an invalidation
+ *  states it stale. `verified`: each waypoint it conforms to holds a proved verdict. */
+export const TASK_STATE = { open: "open", blocked: "blocked", unblocked: "unblocked", superseded: "superseded", stale: "stale", verified: "verified" } as const;
+export const TaskStateSchema = z.enum(TASK_STATE);
+export type TTaskState = z.infer<typeof TaskStateSchema>;
+
+/** Whether `invalidation` names `task`, and a write of a record the task depends on started it (depth above 0). */
+const flagsTask = ({ invalidatedType, invalidatedId, depth }: TInvalidation, { persistedAs, id }: TIndividualAddress): boolean =>
+	invalidatedType === persistedAs && invalidatedId === id && depth > 0;
+
+/** A task the read returned: its address, its schema.org ActionStatusType, and the invalidation that states it stale to the reader, as
+ *  `staleInvalidation` returns it. A current task doesn't state an invalidation. The schema refuses an invalidation that names another
+ *  record, or that the task's own write started (depth 0). */
+export const TaskRecordSchema = IndividualAddressSchema.extend({ actionStatus: z.enum(QUEUED_STATUS), invalidation: InvalidationSchema.optional() }).refine(
+	({ persistedAs, id, invalidation }) => invalidation === undefined || flagsTask(invalidation, { persistedAs, id }),
+	{ message: "a task's invalidation names the task, and a write of a record the task depends on started it" },
+);
+export type TTaskRecord = z.infer<typeof TaskRecordSchema>;
+
+/** An edge the read returned: the record that states it, the link relation it states as `LinkRelations` declares it, and the record it
+ *  names. */
+export const TaskEdgeSchema = z.object({ subject: IndividualAddressSchema, rel: z.string().min(1), object: IndividualAddressSchema });
+export type TTaskEdge = z.infer<typeof TaskEdgeSchema>;
+
+/** The latest verdict of a waypoint, an EARL TestCase, that the read returned. */
+export const WaypointVerdictSchema = IndividualAddressSchema.extend({ verdict: z.enum(VERDICT) });
+export type TWaypointVerdict = z.infer<typeof WaypointVerdictSchema>;
+
+/** Whether each address of `addresses` is stated once. */
+const statedOnce = (addresses: readonly TIndividualAddress[]): boolean =>
+	new Set(addresses.map(({ persistedAs, id }) => curieOf({ label: persistedAs, id }))).size === addresses.length;
+
+/** The bounded read a task's states are derived from. The schema refuses a read that states a task twice, or a waypoint's verdict twice,
+ *  since a waypoint's latest verdict is one verdict. */
+export const TaskReadSchema = z
+	.object({ tasks: z.array(TaskRecordSchema), edges: z.array(TaskEdgeSchema), verdicts: z.array(WaypointVerdictSchema) })
+	.refine(({ tasks, verdicts }) => statedOnce(tasks) && statedOnce(verdicts), { message: "a task read states each task once and each waypoint's latest verdict once" });
+export type TTaskRead = z.infer<typeof TaskReadSchema>;
+
+/** A task and the states it holds, in the order `TASK_STATE` states them. */
+export const TaskStatesSchema = IndividualAddressSchema.extend({ states: z.array(TaskStateSchema) });
+export type TTaskStates = z.infer<typeof TaskStatesSchema>;
+
+/** The refusal of a read whose prerequisites form a cycle: the cycle's records, and the remedy that opens the first of them. */
+export type TTaskCycleRefusal = { readonly refused: Extract<TRefusalCause, { cause: typeof REFUSAL_CAUSE.cycle }>; readonly remedy: TRemedy };
+
+/** The states of each task of a read, or the refusal of a read whose prerequisites form a cycle. */
+export type TTaskStatesResult = { readonly tasks: readonly TTaskStates[] } | TTaskCycleRefusal;

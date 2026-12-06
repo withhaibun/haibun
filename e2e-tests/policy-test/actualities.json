@@ -57,7 +57,10 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 300
+				"tookMs": 300,
+				"digest": {
+					"sources": "c1c0952d7736579087e3c6c55fc544fcf9c239017a019af4873e502a3201095c"
+				}
 			},
 			"features": {
 				"/features/api/a_profile.feature": {
@@ -70,9 +73,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/core/src": "4273656be26d8cc0b0c2f17729f785f2773909b3ea69d46dea05bd4854a8119c",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a"
+						"VariablesStepper": "766f07dc95cce236924910343de888dbab2447439206459b487ddd3f2e7e56b8"
 					},
 					"used": {},
 					"generated": [],
@@ -88,9 +91,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/core/src": "4273656be26d8cc0b0c2f17729f785f2773909b3ea69d46dea05bd4854a8119c",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a"
+						"VariablesStepper": "766f07dc95cce236924910343de888dbab2447439206459b487ddd3f2e7e56b8"
 					},
 					"used": {},
 					"generated": [],
@@ -106,9 +109,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/core/src": "4273656be26d8cc0b0c2f17729f785f2773909b3ea69d46dea05bd4854a8119c",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a"
+						"VariablesStepper": "766f07dc95cce236924910343de888dbab2447439206459b487ddd3f2e7e56b8"
 					},
 					"used": {},
 					"generated": [],
@@ -124,9 +127,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/core/src": "4273656be26d8cc0b0c2f17729f785f2773909b3ea69d46dea05bd4854a8119c",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a"
+						"VariablesStepper": "766f07dc95cce236924910343de888dbab2447439206459b487ddd3f2e7e56b8"
 					},
 					"used": {},
 					"generated": [],
@@ -142,10 +145,10 @@
 					"steps": 11,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/core/src": "4273656be26d8cc0b0c2f17729f785f2773909b3ea69d46dea05bd4854a8119c",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a",
-						"LogicStepper": "33c37fb238de2ad80025f6006ac2121aa88b045dec0ad858d61d14c2464b2d85"
+						"VariablesStepper": "766f07dc95cce236924910343de888dbab2447439206459b487ddd3f2e7e56b8",
+						"LogicStepper": "df57941daf8807adc96e3e84a187ed11d07f3133f233bffb72cf1741d2849306"
 					},
 					"used": {},
 					"generated": [],
@@ -161,9 +164,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/core/src": "4273656be26d8cc0b0c2f17729f785f2773909b3ea69d46dea05bd4854a8119c",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a"
+						"VariablesStepper": "766f07dc95cce236924910343de888dbab2447439206459b487ddd3f2e7e56b8"
 					},
 					"used": {},
 					"generated": [],
@@ -298,9 +301,9 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 100,
+				"tookMs": 200,
 				"digest": {
-					"sources": "831b9540d4cbcd9085ac3ad0d1063f65ffa7e2a9b3cf60317fe12c111c054d74"
+					"sources": "c1c0952d7736579087e3c6c55fc544fcf9c239017a019af4873e502a3201095c"
 				}
 			},
 			"features": {
@@ -314,9 +317,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/core/src": "4273656be26d8cc0b0c2f17729f785f2773909b3ea69d46dea05bd4854a8119c",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a"
+						"VariablesStepper": "766f07dc95cce236924910343de888dbab2447439206459b487ddd3f2e7e56b8"
 					},
 					"used": {},
 					"generated": [],
@@ -332,10 +335,10 @@
 					"steps": 11,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/core/src": "4273656be26d8cc0b0c2f17729f785f2773909b3ea69d46dea05bd4854a8119c",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a",
-						"LogicStepper": "33c37fb238de2ad80025f6006ac2121aa88b045dec0ad858d61d14c2464b2d85"
+						"VariablesStepper": "766f07dc95cce236924910343de888dbab2447439206459b487ddd3f2e7e56b8",
+						"LogicStepper": "df57941daf8807adc96e3e84a187ed11d07f3133f233bffb72cf1741d2849306"
 					},
 					"used": {},
 					"generated": [],
@@ -398,9 +401,9 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 100,
+				"tookMs": 200,
 				"digest": {
-					"sources": "8ccce72893b2af0b8b924624ccc233d56a45dead8fc1b5e63841d40dfc617ace"
+					"sources": "33e3db711d5d338aa96166969788bca8b7fd2c1c1609881e89092dcf3ff74c2e"
 				}
 			},
 			"features": {
@@ -414,9 +417,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/core/src": "4273656be26d8cc0b0c2f17729f785f2773909b3ea69d46dea05bd4854a8119c",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a"
+						"VariablesStepper": "766f07dc95cce236924910343de888dbab2447439206459b487ddd3f2e7e56b8"
 					},
 					"used": {},
 					"generated": [],
@@ -425,17 +428,17 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 0,
+					"tookMs": 100,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
 					"steps": 12,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/core/src": "4273656be26d8cc0b0c2f17729f785f2773909b3ea69d46dea05bd4854a8119c",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a",
-						"LogicStepper": "33c37fb238de2ad80025f6006ac2121aa88b045dec0ad858d61d14c2464b2d85"
+						"VariablesStepper": "766f07dc95cce236924910343de888dbab2447439206459b487ddd3f2e7e56b8",
+						"LogicStepper": "df57941daf8807adc96e3e84a187ed11d07f3133f233bffb72cf1741d2849306"
 					},
 					"used": {},
 					"generated": [],

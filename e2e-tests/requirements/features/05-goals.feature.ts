@@ -10,7 +10,7 @@ export const features: TKirejiExport = {
 		Accidental, and replaced by the engine's depth limit and ancestor check: the plan cap, the depth and the enumeration limit of the TypeScript resolver, the smoke goals option, and the change signal after every step, which a view reads as the end of a step. A composite domain decomposes into its fields within the depth limit and the ancestor check, without an option or a depth of its own.`,
 
 		scenario({ scenario: "Resolving a goal returns a plan from the producers" }),
-		"Essential, for the affordances panel, a model and features. Source: pipelines/goals.ts, resolved.",
+		"Essential, for the Unification view, a model and features. Source: pipelines/goals.ts, resolved.",
 		'set plan from resolve "var-snapshot"',
 		'variable plan.verdict is "unknown"',
 		"Ensuring the goal refuses its plan, which takes a value from the caller.",
@@ -39,8 +39,8 @@ export const features: TKirejiExport = {
 		'variable ensured.verdict is "proved"',
 
 		scenario({ scenario: "The chain of producers doesn't hold a blocking finding" }),
-		"Essential, for the declarations check at start, which refuses a parameter whose domain is string. The affordances carry the chain's lint findings. Source: declarations.ts and haibun.pl lint/2.",
-		"set offered from show the applicable steps",
+		"Essential, for the declarations check at start, which refuses a parameter whose domain is string. The unification carries the chain's lint findings. Source: declarations.ts and haibun.pl lint/2.",
+		"set offered from show unification",
 		"variable offered.findings exists",
 
 		scenario({ scenario: "A goal's proof is a set of records" }),

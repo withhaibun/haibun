@@ -4,7 +4,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
-import { AFFORDANCE_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
+import { UNIFICATION_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
 import { cacheSectionOpen, configuredServiceHost, createStepUI, namedTarget, normalizeStepKey, openCacheSection, readTerm, stateIs, tapPane } from "@haibun/shu/test/step-ui.js";
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -39,10 +39,10 @@ const SELF_TEST_NODE = featureNodeId("/features/shu-self-test.feature.ts", SELF_
 const LISTS_NODE = waypointNodeId(views.graphListsNode("{view}", "{id}"));
 /** The outcome of the waypoint this feature states, which the page ensures. */
 const GREETED = "Greeted {who}";
-/** The record view's concern, which a column that shows one record carries, and the concerns of the applicable steps panel and
+/** The record view's concern, which a column that shows one record carries, and the concerns of the Unification view and
  *  of the domain chain it holds. */
 const ENTITY_CONCERN = concernOfElement(SHU_TAG.ENTITY_COLUMN);
-const AFFORDANCES_CONCERN = concernOfElement(SHU_TAG.AFFORDANCES_PANEL);
+const UNIFICATION_CONCERN = concernOfElement(SHU_TAG.UNIFICATION);
 const CHAIN_CONCERN = concernOfElement(SHU_TAG.DOMAIN_CHAIN_VIEW);
 /** A line that reads a plain page target's text and checks it against the text, at the page. */
 const textIs = (target: string, text: string): string => `variable ${readTerm(target)}.text is "${text}"`;
@@ -81,7 +81,7 @@ export const features: TKirejiExport = {
 	[SELF_TEST]: [
 		feature({ feature: SELF_TEST }),
 
-		"This feature drives the shu SPA in a browser through the steps a person takes. It opens the views, uses the affordances, resolves goals, reloads the page and checks that the reload restores the views. Each scenario states the behaviour it checks. A reader can follow the system from the scenarios without reading the implementation.",
+		"This feature drives the shu SPA in a browser through the steps a person takes. It opens the views, uses the Unification view, resolves goals, reloads the page and checks that the reload restores the views. Each scenario states the behaviour it checks. A reader can follow the system from the scenarios without reading the implementation.",
 		"The document view renders actuality's events and embeds each step's screenshot in the step's row. The next step takes a screenshot after each WebPlaywright step.",
 		"This deployment doesn't register a delegation verifier. It allows every action without a delegation, so it allows each call the page sends. The page doesn't sign its calls.",
 		"after every WebPlaywright, take a screenshot",
@@ -93,7 +93,7 @@ export const features: TKirejiExport = {
 		'saves shu to "/tmp/shu.html"',
 		serveShuApp({ path: '"/haibun"' }),
 		`webserver is listening for "shu-self-test"`,
-		"The set steps write variables. Each note step writes a Note record and asserts a fact of its products domain. The graph view and the column browser show the Note records. The affordances panel shows a goal as satisfied where the store holds a fact of the goal's domain.",
+		"The set steps write variables. Each note step writes a Note record and asserts a fact of its products domain. The graph view and the column browser show the Note records. The Unification view shows a goal as satisfied where the store holds a fact of the goal's domain.",
 		set({ what: "secret-password", value: `"${SECRETS.TEST_PASSWORD}"` }),
 		set({ what: "test-subject-1", value: '"Haibun test subject"' }),
 		set({ what: "test-subject-2", value: '"Second test subject"' }),
@@ -168,13 +168,13 @@ export const features: TKirejiExport = {
 		page.waitFor(T["query-table"]),
 		page.waitFor(T["query-row-first"]),
 
-		scenario({ scenario: "Invoke `show the applicable steps` from Step mode and inspect the goals section" }),
+		scenario({ scenario: "Invoke `show unification` from Step mode and inspect the goals section" }),
 
-		"The affordances panel renders the logic engine's verdict for each goal: proved, unknown or refuted. The panel doesn't list forward-reachable steps. The actions bar's step picker lists them. The goals list mounts in the panel.",
+		"The Unification view renders the logic engine's verdict for each goal: proved, unknown or refuted. The panel doesn't list forward-reachable steps. The actions bar's step picker lists them. The goals list mounts in the panel.",
 		...enterStepMode,
-		...passesStepForm("LogicStepper-showApplicableSteps"),
-		page.waitFor(AFFORDANCES_CONCERN),
-		page.waitFor(T["affordances-goals"]),
+		...passesStepForm("LogicStepper-showUnification"),
+		page.waitFor(UNIFICATION_CONCERN),
+		page.waitFor(T["unification-goals"]),
 
 		scenario({ scenario: "Ensure on a waypoint whose outcome holds a placeholder takes the placeholder's value" }),
 		"A waypoint's outcome can hold a placeholder. The waypoint's Ensure opens the ensure form with the outcome as a sentence and an input for the placeholder. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value.",
@@ -183,7 +183,7 @@ export const features: TKirejiExport = {
 		`waypoint ${GREETED} with variable greeted is {who}`,
 		"The reader puts the actions bar away, so the waypoints it would cover stand clear, opens the panel's list of waypoints, which its summary leads, and presses the waypoint's Ensure.",
 		...collapseActionsBar,
-		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${targetSelector(T["affordances-waypoints"])} > summary`) }),
+		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${targetSelector(T["unification-waypoints"])} > summary`) }),
 		click({ target: "waypoints list" }),
 		namedTarget("greeted-ensure", T["waypoint-run"](GREETED)),
 		click({ target: "greeted-ensure" }),
@@ -195,12 +195,12 @@ export const features: TKirejiExport = {
 		stateIs("greeted-call", SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
 		'variable greeted is "Ada"',
 
-		scenario({ scenario: "The affordances hold the domain chain, drawn as a graph" }),
+		scenario({ scenario: "The Unification view holds the domain chain, drawn as a graph" }),
 
-		"`show the applicable steps` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The affordances panel holds the domain chain in a section of its own, which the graph view draws from the forward edges and the goal verdicts. The feature opens the section and waits for the chain view, its graph slot and the canvas in that slot.",
-		...passesStepForm("LogicStepper-showApplicableSteps"),
-		page.waitFor(AFFORDANCES_CONCERN),
-		click({ target: T["affordances-chain"] }),
+		"`show unification` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The Unification view holds the domain chain in a section of its own, which the graph view draws from the forward edges and the goal verdicts. The feature opens the section and waits for the chain view, its graph slot and the canvas in that slot.",
+		...passesStepForm("LogicStepper-showUnification"),
+		page.waitFor(UNIFICATION_CONCERN),
+		click({ target: T["unification-chain"] }),
 		page.waitFor(CHAIN_CONCERN),
 		page.waitFor(T["domain-chain-graph"]),
 		setAs({ what: CHAIN_GRAPH_CANVAS, domain: "page-locator", value: `"${CHAIN_GRAPH_CANVAS_SELECTOR}"` }),
@@ -211,14 +211,14 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "The domain chain draws the features of this actuality and the waypoints they use" }),
 
-		"The chain draws each feature of this actuality as a node whose type is its status, with a prov:used edge to each waypoint the feature uses. This feature reads the chain through shu's view waypoints, so its node has an edge to the waypoint that reads a node of a graph. That waypoint takes arguments, so its proof leaves it unknown until a line binds them, and its node's type states the verdict. A feature's node opens its declaration, and a waypoint's node opens the affordances panel at the waypoint, which states its proof and the features that use it.",
+		"The chain draws each feature of this actuality as a node whose type is its status, with a prov:used edge to each waypoint the feature uses. This feature reads the chain through shu's view waypoints, so its node has an edge to the waypoint that reads a node of a graph. That waypoint takes arguments, so its proof leaves it unknown until a line binds them, and its node's type states the verdict. A feature's node opens its declaration, and a waypoint's node opens the Unification view at the waypoint, which states its proof and the features that use it.",
 		views.graphListsNode(CHAIN_CONCERN, q(SELF_TEST_NODE)),
 		views.graphNodeReads(CHAIN_CONCERN, q(SELF_TEST_NODE), q(`feature: ${SELF_TEST}`)),
 		views.graphListsNode(CHAIN_CONCERN, q(LISTS_NODE)),
 		views.graphNodeCarries(CHAIN_CONCERN, q(LISTS_NODE), q(waypointNodeKind(VERDICT.unknown))),
 		views.graphReadsEdge(CHAIN_CONCERN, q(WAYPOINT_TERMS.uses)),
 		views.openGraphNode(CHAIN_CONCERN, q(LISTS_NODE)),
-		`matches BrowserPage:0.uri with "*${AFFORDANCE_PARAM.WAYPOINT}=*"`,
+		`matches BrowserPage:0.uri with "*${UNIFICATION_PARAM.WAYPOINT}=*"`,
 		"The chain lists its lint's findings beside the graph, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
 		views.showsRowContaining(CHAIN_CONCERN, q(`no feature uses ${GREETED}`)),
 
@@ -227,21 +227,21 @@ export const features: TKirejiExport = {
 		"The reasoner proves a goal over any registered domain key. The registry holds every locator domain, including page-alt-text. A step doesn't return page-alt-text, so the reasoner lacks both a fact and a plan for it, and the goal is unknown: a fact the records don't hold may hold elsewhere.",
 		'unknown whether resolve "page-alt-text"',
 
-		scenario({ scenario: "Repeated `show the applicable steps` invocations must not duplicate the pane" }),
+		scenario({ scenario: "Repeated `show unification` invocations must not duplicate the pane" }),
 
-		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the pane's open chain section stays open. Each refresh of the affordances stream would add another pane without that reuse. This scenario invokes the step a second time and waits for the chain view's root and graph. Each wait reads the first match, so the scenario doesn't count the panes.",
+		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the pane's open chain section stays open. Each refresh of the unification stream would add another pane without that reuse. This scenario invokes the step a second time and waits for the chain view's root and graph. Each wait reads the first match, so the scenario doesn't count the panes.",
 		...enterStepMode,
-		...passesStepForm("LogicStepper-showApplicableSteps"),
+		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(CHAIN_CONCERN),
 		page.waitFor(T["domain-chain-graph"]),
 
-		scenario({ scenario: "Reload while the affordances pane is open: it must restore, with its domain chain" }),
+		scenario({ scenario: "Reload while the Unification view is open: it must restore, with its domain chain" }),
 
-		"Reloading the page restores the affordances panel from the URL hash. The panel reads the applicable steps when it mounts without a product. Its domain chain disclosure remains open, and the graph mounts from that restored state without another press.",
+		"Reloading the page restores the Unification view from the URL hash. The panel reads the unification when it mounts without a product. Its domain chain disclosure remains open, and the graph mounts from that restored state without another press.",
 		reloadPage({}),
-		"The app restores the panes from the URL hash. The reloaded URL still holds the affordances pane in its hash.",
-		'matches BrowserPage:0.uri with "*shu-affordances-panel*"',
-		page.waitFor(AFFORDANCES_CONCERN),
+		"The app restores the panes from the URL hash. The reloaded URL still holds the Unification view in its hash.",
+		'matches BrowserPage:0.uri with "*shu-unification*"',
+		page.waitFor(UNIFICATION_CONCERN),
 		page.waitFor(CHAIN_CONCERN),
 		"The hash restore also restores the monitor and the graph view. The monitor shows its rail with the cursor's mark.",
 		page.waitFor(T["monitor-log-stream"]),
@@ -274,18 +274,18 @@ export const features: TKirejiExport = {
 		"A second press closes the popover again.",
 		click({ target: T["time-offset"] }),
 
-		scenario({ scenario: "A closed affordances pane stays closed through a later step and a reload" }),
+		scenario({ scenario: "A closed Unification view stays closed through a later step and a reload" }),
 
-		"A reader closes the affordances pane. A later step runs, and the page reloads. Both leave the pane closed. The server replays its event history to every page that connects, and a view shown in that history must not reopen itself.",
-		...tapPane(T["tap-action-close"], PANES.AFFORDANCES),
+		"A reader closes the Unification view. A later step runs, and the page reloads. Both leave the pane closed. The server replays its event history to every page that connects, and a view shown in that history must not reopen itself.",
+		...tapPane(T["tap-action-close"], PANES.UNIFICATION),
 		"page has settled",
-		page.waitForGone(T["affordances-goals"]),
+		page.waitForGone(T["unification-goals"]),
 		set({ what: "closed-pane-check", value: '"still closed"' }),
 		"page has settled",
-		page.waitForGone(T["affordances-goals"]),
+		page.waitForGone(T["unification-goals"]),
 		reloadPage({}),
 		"page has settled",
-		page.waitForGone(T["affordances-goals"]),
+		page.waitForGone(T["unification-goals"]),
 
 		scenario({ scenario: "Variable inspection: `show vars` should produce an entry per variable set above" }),
 
@@ -313,9 +313,9 @@ export const features: TKirejiExport = {
 		"The uncompressed copy holds the same content as plain text. A person can check this copy for secrets without unpacking it.",
 		'saves shu uncompressed to "/tmp/shu-audit.html"',
 
-		"The affordances panel has been open since a step showed it. The panel reads the applicable steps after each step to stay current. Actuality doesn't record a read as an act. Actuality's records name the step that showed the panel and don't name the panel's reads. The report holds actuality's records, so it names showApplicableSteps and doesn't name applicableSteps.",
-		'variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.showApplicableSteps"',
-		'not that variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.applicableSteps"',
+		"The Unification view has been open since a step showed it. The panel reads the unification after each step to stay current. Actuality doesn't record a read as an act. Actuality's records name the step that showed the panel and don't name the panel's reads. The report holds actuality's records, so it names showUnification and doesn't name unification.",
+		'variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.showUnification"',
+		'not that variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.unification"',
 
 		scenario({ scenario: "A reload with the server unreachable reads actuality from the device" }),
 
@@ -394,7 +394,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A page without a layout of its own starts on the views actuality showed" }),
 
-		"An address that names views holds a person's own arrangement. Two addresses can therefore show different views of one actuality. An address that doesn't name a view doesn't hold an arrangement. The page then reads actuality's records and shows the views that actuality's steps showed. Actuality doesn't replay events to the page. The page reads actuality's records as it reads everything else. The page's address then names every view that a step of actuality showed, in the order the site declares them. Those views include the monitor, the graph, the document, the client cache and the affordances panel. Only the records state which views those are. An address that names them was built from the records.",
+		"An address that names views holds a person's own arrangement. Two addresses can therefore show different views of one actuality. An address that doesn't name a view doesn't hold an arrangement. The page then reads actuality's records and shows the views that actuality's steps showed. Actuality doesn't replay events to the page. The page reads actuality's records as it reads everything else. The page's address then names every view that a step of actuality showed, in the order the site declares them. Those views include the monitor, the graph, the document, the client cache and the Unification view. Only the records state which views those are. An address that names them was built from the records.",
 		gotoPage({ name: `"${host}/haibun"` }),
 		page.waitFor(T["monitor-log-stream"]),
 		page.waitFor(T["document-view"]),
@@ -404,7 +404,7 @@ export const features: TKirejiExport = {
 		`matches BrowserPage:0.uri with "*col=${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}*"`,
 		`matches BrowserPage:0.uri with "*col=${SHU_TAG.DOCUMENT_COLUMN}*"`,
 		`matches BrowserPage:0.uri with "*col=${SHU_TAG.CLIENT_CACHE_COLUMN}*"`,
-		`matches BrowserPage:0.uri with "*col=${SHU_TAG.AFFORDANCES_PANEL}*"`,
+		`matches BrowserPage:0.uri with "*col=${SHU_TAG.UNIFICATION}*"`,
 
 		"The address doesn't name a view that actuality's steps didn't show. This deployment declares the thread column. Actuality's steps didn't open it. An address that named the thread column wouldn't match the records.",
 		`not that matches BrowserPage:0.uri with "*${SHU_TAG.THREAD_COLUMN}*"`,

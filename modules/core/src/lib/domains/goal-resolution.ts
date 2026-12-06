@@ -1,7 +1,7 @@
 /**
  * The declarations of goals that the logic engine proves over producer rules and that views read: a goal's resolution and
- * its plans, a plan's progress toward a goal, the applicable steps, the step graph's lint findings, and the waypoint entries a
- * stepper contributes to the affordances.
+ * its plans, a plan's progress toward a goal, the unification, the step graph's lint findings, and the waypoint entries a
+ * stepper contributes to the unification.
  */
 import * as z from "zod";
 import type { TFeatureStep, TWaypointRule } from "../steps/domains/stepper.js";
@@ -17,7 +17,7 @@ import { LEVEL_STATUS } from "../actuality/domains/level-status.js";
 import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
 
 export const DOMAIN_GOAL_RESOLUTION = "goal-resolution";
-export const DOMAIN_APPLICABLE_STEPS = "applicable-steps";
+export const DOMAIN_UNIFICATION = "unification";
 export const DOMAIN_PLAN_PROGRESS = "plan-progress";
 export const DOMAIN_PLAN_ID = "plan-id";
 declare module "./domains.js" {
@@ -144,7 +144,7 @@ const FeatureEntrySchema = z
 	.strict();
 export type TFeatureEntry = z.infer<typeof FeatureEntrySchema>;
 
-/** A stepper that contributes waypoint entries, feature entries and the chain lint's findings to the affordances. */
+/** A stepper that contributes waypoint entries, feature entries and the chain lint's findings to the unification. */
 export interface ProvidesWaypoints {
 	waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]>;
 	/** The proof of each waypoint whose rule applies, by its outcome and its lines as stated, which a check reads without proving. */
@@ -222,14 +222,14 @@ export function lintFindingLine(finding: TLintFinding): string {
 	return `${finding.kind} ${finding.domain}`;
 }
 
-/** The affordances: the snapshot, the waypoints, the features of this actuality, and the lint findings of the step graph and of the
+/** The unification: the snapshot, the waypoints, the features of this actuality, and the lint findings of the step graph and of the
  *  chain of features and waypoints, the ways the chain is incomplete. */
-export const ApplicableStepsSchema = z
+export const UnificationSchema = z
 	.object({ ...snapshot, waypoints: z.array(WaypointEntrySchema), features: z.array(FeatureEntrySchema), findings: z.array(LintFindingSchema) })
 	.strict();
-export type TApplicableSteps = z.infer<typeof ApplicableStepsSchema>;
-/** The affordances as a reader reads them from the products of the step that shows them. */
-export const ShownApplicableStepsSchema = shownIn(ApplicableStepsSchema);
+export type TUnification = z.infer<typeof UnificationSchema>;
+/** The unification as a reader reads it from the products of the step that shows them. */
+export const ShownUnificationSchema = shownIn(UnificationSchema);
 
 export const goalDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({ selectors: [DOMAIN_PLAN_ID], schema: NameSchema, description: "The id of a plan toward a goal. Each advance of the plan names this id." }),
@@ -239,10 +239,10 @@ export const goalDomainDefinitions: TDomainDefinition[] = [
 		description: "A goal's verdict over the producer rules, the facts that prove it, the plans that would prove it, and the statements of a failed proof.",
 	}),
 	declareDomain({
-		selectors: [DOMAIN_APPLICABLE_STEPS],
-		schema: ApplicableStepsSchema,
+		selectors: [DOMAIN_UNIFICATION],
+		schema: UnificationSchema,
 		description: "The steps the caller may call next, each with whether its inputs hold, the resolution of each goal, and the step graph's lint findings.",
-		ui: { component: "shu-affordances-panel", summary: "Applicable steps" },
+		ui: { component: "shu-unification", summary: "Unification" },
 	}),
 	declareDomain({ selectors: [DOMAIN_PLAN_PROGRESS], schema: PlanProgressSchema, description: "A plan toward a goal, which calls one of its steps per advance." }),
 ];

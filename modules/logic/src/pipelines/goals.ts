@@ -1,7 +1,7 @@
 /**
  * Goals as proofs over producer rules. The registry derives the rules from the steps' signatures, the engine proves each goal
  * within its depth limit and ancestor check, and a proof that holds is read back as a plan: the steps it leaves to call. A
- * proof reads the facts through its reader, once for every goal it proves. The affordances and the step graph's lint read the
+ * proof reads the facts through its reader, once for every goal it proves. The unification and the step graph's lint read the
  * same rules. A plan holds between its calls as facts of its own graph: its goal, the principal that began it, and the facts
  * its calls asserted. Its plan is proved again at each call, from the facts that hold then.
  */
@@ -22,7 +22,7 @@ import { DOMAIN_DOMAIN_KEY, refTargetOf } from "@haibun/core/lib/domains/domains
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, producingStepRecord, stepRecordOf } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import {
-	ApplicableStepsSchema,
+	UnificationSchema,
 	PlanProgressSchema,
 	GoalResolutionSchema,
 	PLAN_STATUS,
@@ -245,15 +245,15 @@ async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined
 	};
 }
 
-/** The affordances over the facts that held at `asOf` where it is stated, with each stepper's waypoints, the features of this actuality and the chain lint's findings where it isn't. */
-export async function applicableStepsAt(scope: TGoalScope, parent: TFeatureStep, asOf: readonly number[] | undefined): Promise<TActionResult> {
+/** The unification over the facts that held at `asOf` where it is stated, with each stepper's waypoints, the features of this actuality and the chain lint's findings where it isn't. */
+export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asOf: readonly number[] | undefined): Promise<TActionResult> {
 	const waypointers = asOf === undefined ? scope.ctx.steppers.filter(providesWaypoints) : [];
 	const waypoints = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
 	const features = waypointers.flatMap((stepper) => stepper.featureEntries());
 	const linted = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
 	const impure = impureProofs(impureProofLines(waypointers), declaredLineLink(scope.ctx.world));
 	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features))];
-	return actionOKWithProducts(ApplicableStepsSchema.parse({ ...(await snapshotOf(scope, asOf)), waypoints, features, findings }));
+	return actionOKWithProducts(UnificationSchema.parse({ ...(await snapshotOf(scope, asOf)), waypoints, features, findings }));
 }
 
 /** The step graph's lint findings, as the reasoner derives them from the steps' signatures and the domains. */

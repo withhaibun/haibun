@@ -11,7 +11,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 18
+						"const": 19
 					},
 					"id": {
 						"type": "string"
@@ -97,7 +97,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 18
+						"const": 19
 					},
 					"id": {
 						"type": "string"
@@ -187,7 +187,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 18
+				"const": 19
 			},
 			"hostId": {
 				"type": "number"
@@ -777,6 +777,46 @@
 								},
 								"required": [
 									"cause"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"cause": {
+										"type": "string",
+										"const": "cycle"
+									},
+									"rel": {
+										"type": "string",
+										"minLength": 1
+									},
+									"records": {
+										"minItems": 1,
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"persistedAs": {
+													"type": "string",
+													"description": "The type the individual is persisted as."
+												},
+												"id": {
+													"type": "string",
+													"description": "The individual's id within that type."
+												}
+											},
+											"required": [
+												"persistedAs",
+												"id"
+											]
+										}
+									}
+								},
+								"required": [
+									"cause",
+									"rel",
+									"records"
 								],
 								"additionalProperties": false
 							}

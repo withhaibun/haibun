@@ -2,13 +2,13 @@
 /**
  * Runtime contract for the domain-chain view.
  *
- * The chain drawn by the site's graph presenter from the affordances its host, the affordances panel, gives it.
+ * The chain drawn by the site's graph presenter from the unification its host, the Unification view, gives it.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { CHAIN_GRAPH, ShuDomainChainView } from "./shu-domain-chain-view.js";
 import * as PageHash from "../controllers/hash-controller.js";
-import { AFFORDANCE_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { DOMAIN_APPLICABLE_STEPS, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
+import { UNIFICATION_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { DOMAIN_UNIFICATION, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { factIdOf } from "@haibun/core/lib/seq-path.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -16,7 +16,7 @@ import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-present
 import { reportedErrors, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { NODE_KIND, type TGraphNode } from "../domains/graph.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
-import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../test/applicable-steps-fixture.js";
+import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { providedGraphScope, stepsShown } from "../../test/setup.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
@@ -31,7 +31,7 @@ const ACTUALITY_FEATURE = "1790000000000-1";
 const GRAPH = CHAIN_GRAPH.slot;
 
 const deepLink = (name: string): string | undefined => PageHash.hashParam(name);
-const clearDeepLink = (): void => PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: undefined, [AFFORDANCE_PARAM.WAYPOINT]: undefined }, PageHash.HASH_WRITE.replacement);
+const clearDeepLink = (): void => PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: undefined }, PageHash.HASH_WRITE.replacement);
 
 /** A snapshot of the actuality, empty except what `offered` states. */
 const snapshot = (offered: Partial<TOffered> = {}): TOffered => offeredSteps(ACTUALITY_FEATURE, offered);
@@ -44,8 +44,8 @@ const mount = (): ShuDomainChainView => {
 	return view;
 };
 
-/** The title the affordances panel's declaration gives its pane. */
-const AFFORDANCES_TITLE = "Applicable steps";
+/** The title the Unification view's declaration gives its pane. */
+const UNIFICATION_TITLE = "Unification";
 
 /** A chain node as the projection gives one. */
 const chainNode = (node: Partial<TGraphNode> & { id: string }): TGraphNode => ({ label: node.id, ...node });
@@ -59,44 +59,36 @@ describe("shu-domain-chain-view", () => {
 		// Clear the deep link left over from previous tests so each one starts clean: the view hash holds it, which
 		// is module state rather than the document's.
 		clearDeepLink();
-		// The site declares the affordances panel as core does, titled by its summary.
+		// The site declares the Unification view as core does, titled by its summary.
 		// A fact opens the step that produced it, as the record view its type declares.
-		declareFakeGraphPresenter(
-			{ [DOMAIN_APPLICABLE_STEPS]: { component: SHU_TAG.AFFORDANCES_PANEL, summary: AFFORDANCES_TITLE }, [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } },
-			[SEQ_PATH_LABEL],
-		);
+		declareFakeGraphPresenter({ [DOMAIN_UNIFICATION]: { component: SHU_TAG.UNIFICATION, summary: UNIFICATION_TITLE }, [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } }, [
+			SEQ_PATH_LABEL,
+		]);
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 	});
 
-	it("shows that it waits for the affordances until the panel that holds it in its slot gives them", async () => {
+	it("shows that it waits for the unification until the panel that holds it in its slot gives it", async () => {
 		const view = new ShuDomainChainView();
 		view.slot = "domain-chain";
 		document.body.appendChild(view);
 		await view.updateComplete;
 		expect(view.shadowRoot?.innerHTML ?? "").toMatch(/shu-spinner/);
-		expect(view.shadowRoot?.textContent).toContain("Waiting for the applicable steps…");
+		expect(view.shadowRoot?.textContent).toContain("Waiting for the unification…");
 	});
 
-	it("opened on its own, reads the applicable steps and draws the chain, or shows why the read was refused with a control that reads again", async () => {
+	it("opened on its own, reads the unification and draws the chain, or shows why the read was refused with a control that reads again", async () => {
 		handle.teardown();
 		let refusing = true;
 		handle = setupShuTest({
 			dispatch: (method) => {
-				if (method !== RPC_METHOD.APPLICABLE_STEPS) throw new Error(`the chain reads the applicable steps alone, and read ${method}`);
+				if (method !== RPC_METHOD.UNIFICATION) throw new Error(`the chain reads the unification alone, and read ${method}`);
 				if (refusing) throw new Error("the site refuses the read");
 				return mkSnap(1);
 			},
 		});
 		declareRegistry(
 			stepsShown([
-				{
-					method: RPC_METHOD.APPLICABLE_STEPS,
-					stepperName: "LogicStepper",
-					stepName: "applicableSteps",
-					pattern: "applicable steps",
-					contract: { read: true },
-					readsAt: Access.public,
-				},
+				{ method: RPC_METHOD.UNIFICATION, stepperName: "LogicStepper", stepName: "unification", pattern: "unification", contract: { read: true }, readsAt: Access.public },
 			]),
 		);
 		const view = mount();
@@ -106,9 +98,9 @@ describe("shu-domain-chain-view", () => {
 		refusing = false;
 		await view.shadowRoot?.querySelector<HTMLElement & { readAgain: () => void }>(SHU_TAG.REFUSAL)?.readAgain();
 		await vi.waitFor(() => {
-			if (view.getAffordances() === null) throw new Error("the chain doesn't hold the affordances yet");
+			if (view.getUnification() === null) throw new Error("the chain doesn't hold the unification yet");
 		});
-		expect(view.getAffordances()?.forward).toHaveLength(1);
+		expect(view.getUnification()?.forward).toHaveLength(1);
 	});
 
 	it("draws the chain in the site's graph presenter, a light-DOM child shown through its slot, with settings of its own", async () => {
@@ -124,7 +116,7 @@ describe("shu-domain-chain-view", () => {
 		expect(view.summarizeForContext(), "the chat context reads what the graph shows").toEqual(presenter.summarizeForContext());
 	});
 
-	it("opens the affordances panel at a domain a reader opens in the graph", async () => {
+	it("opens the Unification view at a domain a reader opens in the graph", async () => {
 		const view = mount();
 		view.products = snapshot({ forward: [offeredStep("S", "s", ["vc"])], goals: [unknownGoal("vc")] });
 		await view.updateComplete;
@@ -133,9 +125,9 @@ describe("shu-domain-chain-view", () => {
 		let announced = 0;
 		const heard = PageHash.onHashChanged(() => announced++);
 		presenter.openNode("vc");
-		expect(deepLink(AFFORDANCE_PARAM.GOAL)).toBe("vc");
+		expect(deepLink(UNIFICATION_PARAM.GOAL)).toBe("vc");
 		expect(announced, "and every view reading the same deep link receives its move").toBeGreaterThanOrEqual(1);
-		expect(opened.requested).toEqual([{ paneType: "component", tag: SHU_TAG.AFFORDANCES_PANEL, label: AFFORDANCES_TITLE }]);
+		expect(opened.requested).toEqual([{ paneType: "component", tag: SHU_TAG.UNIFICATION, label: UNIFICATION_TITLE }]);
 		// A listener's error is the page's to report, not the dispatcher's to catch.
 		expect(reportedErrors(() => presenter.openNode("nowhere")).join(), "a node the chain does not hold is refused").toMatch(/the chain graph doesn't hold a node "nowhere"/);
 		heard();
@@ -150,9 +142,9 @@ describe("shu-domain-chain-view", () => {
 			stepChosen = (e as CustomEvent).detail?.method;
 		};
 		document.addEventListener("step-choose", onChoose);
-		expect(deepLink(AFFORDANCE_PARAM.GOAL)).toBeUndefined();
-		view.routeNodeClick(chainNode({ id: "vc", link: { href: "#?col=shu-affordances-panel&aff-goal=vc" } }));
-		expect(deepLink(AFFORDANCE_PARAM.GOAL)).toBe("vc");
+		expect(deepLink(UNIFICATION_PARAM.GOAL)).toBeUndefined();
+		view.routeNodeClick(chainNode({ id: "vc", link: { href: "#?col=shu-unification&u-goal=vc" } }));
+		expect(deepLink(UNIFICATION_PARAM.GOAL)).toBe("vc");
 		expect(stepChosen).toBeUndefined();
 		// A node without link.href that isn't fact-instance is a projection bug, refused rather than dispatching a step.
 		expect(() => view.routeNodeClick(chainNode({ id: "vc" }))).toThrow("chain node vc doesn't have a deep link to open");
@@ -175,15 +167,15 @@ describe("shu-domain-chain-view", () => {
 		view.products = mkSnap(2);
 		await view.updateComplete;
 		const presenter = await mountedPresenter(view, GRAPH);
-		PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: "d1" }, PageHash.HASH_WRITE.replacement);
+		PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: "d1" }, PageHash.HASH_WRITE.replacement);
 		expect(presenter.selected).toBe("d1");
-		PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: undefined, [AFFORDANCE_PARAM.WAYPOINT]: "Logged in" }, PageHash.HASH_WRITE.replacement);
+		PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: "Logged in" }, PageHash.HASH_WRITE.replacement);
 		expect(presenter.selected, "a waypoint as its waypoint-prefixed node").toBe("waypoint:Logged in");
 		clearDeepLink();
 		expect(presenter.selected).toBeNull();
 	});
 
-	it("lists the affordances' lint findings, each step and domain a link to its view", async () => {
+	it("lists the unification's lint findings, each step and domain a link to its view", async () => {
 		const view = mount();
 		view.products = snapshot({
 			findings: [
@@ -236,7 +228,7 @@ describe("shu-domain-chain-view", () => {
 		};
 		document.body.addEventListener(SHU_EVENT.GRAPH_NODE_CLICK, onHost);
 		presenter.dispatchEvent(new CustomEvent(SHU_EVENT.GRAPH_NODE_CLICK, { detail: { nodeId: "d0" }, bubbles: true, composed: true }));
-		expect(deepLink(AFFORDANCE_PARAM.GOAL)).toBe("d0");
+		expect(deepLink(UNIFICATION_PARAM.GOAL)).toBe("d0");
 		expect(reachedHost).toBe(false);
 		document.body.removeEventListener(SHU_EVENT.GRAPH_NODE_CLICK, onHost);
 		opened.stop();
@@ -254,7 +246,7 @@ describe("shu-domain-chain-view", () => {
 	it("routes a fact-instance node click to the step that produced it, a field's fact included, without writing a goal deep link", () => {
 		const view = mount();
 		const opened = followPaneRequests();
-		const initialAffGoal = deepLink(AFFORDANCE_PARAM.GOAL);
+		const initialAffGoal = deepLink(UNIFICATION_PARAM.GOAL);
 		const whole = factIdOf({ actuality: ACTUALITY_FEATURE, path: [0, 1, 3, 2] });
 		const field = factIdOf({ actuality: ACTUALITY_FEATURE, path: [0, 1, 4] }, "issuer");
 		view.routeNodeClick(chainNode({ id: `fact:${whole}`, kind: NODE_KIND.factInstance, wasGeneratedBy: { factId: whole, domain: "issuer" } }));
@@ -263,7 +255,7 @@ describe("shu-domain-chain-view", () => {
 			{ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: whole },
 			{ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: `${ACTUALITY_FEATURE}.0.1.4` },
 		]);
-		expect(deepLink(AFFORDANCE_PARAM.GOAL)).toBe(initialAffGoal);
+		expect(deepLink(UNIFICATION_PARAM.GOAL)).toBe(initialAffGoal);
 		expect(() => view.routeNodeClick(chainNode({ id: "f", kind: NODE_KIND.factInstance, wasGeneratedBy: { factId: "issuer-1", domain: "issuer" } }))).toThrow(
 			/doesn't name a step/,
 		);

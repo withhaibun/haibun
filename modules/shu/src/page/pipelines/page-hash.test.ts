@@ -67,15 +67,15 @@ describe("pageAddress", () => {
 
 describe("params a view writes into the hash", () => {
 	it("keeps every parameter the merge doesn't name, and an undefined value removes one", () => {
-		writeHash("#?label=File&aff-goal=vc", HASH_WRITE.replacement);
-		mergeHashParams({ "aff-waypoint": "VC issued" }, HASH_WRITE.replacement);
+		writeHash("#?label=File&u-goal=vc", HASH_WRITE.replacement);
+		mergeHashParams({ "u-waypoint": "VC issued" }, HASH_WRITE.replacement);
 		expect(hashParam("label"), "the rest of the view state is untouched").toBe("File");
-		expect(hashParam("aff-waypoint")).toBe("VC issued");
-		mergeHashParams({ "aff-goal": undefined, "aff-waypoint": undefined }, HASH_WRITE.replacement);
-		expect(hashParam("aff-goal")).toBeUndefined();
+		expect(hashParam("u-waypoint")).toBe("VC issued");
+		mergeHashParams({ "u-goal": undefined, "u-waypoint": undefined }, HASH_WRITE.replacement);
+		expect(hashParam("u-goal")).toBeUndefined();
 		expect(hashParam("label"), "and removing a deep link is not a reset").toBe("File");
-		expect(() => mergeHashParams({ "aff-goal": "" }, HASH_WRITE.replacement), "an empty value is refused, since the hash doesn't distinguish it from a removed one").toThrow(
-			/"aff-goal" is set to an empty value/,
+		expect(() => mergeHashParams({ "u-goal": "" }, HASH_WRITE.replacement), "an empty value is refused, since the hash doesn't distinguish it from a removed one").toThrow(
+			/"u-goal" is set to an empty value/,
 		);
 	});
 
@@ -83,12 +83,12 @@ describe("params a view writes into the hash", () => {
 		writeHash("#?", HASH_WRITE.replacement);
 		let announced = 0;
 		const heard = onHashChanged(() => announced++);
-		mergeHashParams({ "aff-goal": "vc" }, HASH_WRITE.replacement);
+		mergeHashParams({ "u-goal": "vc" }, HASH_WRITE.replacement);
 		expect(announced).toBe(1);
-		mergeHashParams({ "aff-goal": "vc" }, HASH_WRITE.replacement);
+		mergeHashParams({ "u-goal": "vc" }, HASH_WRITE.replacement);
 		expect(announced, "writing what is already there doesn't announce a change").toBe(1);
 		heard();
-		mergeHashParams({ "aff-goal": "other" }, HASH_WRITE.replacement);
+		mergeHashParams({ "u-goal": "other" }, HASH_WRITE.replacement);
 		expect(announced, "and a view that stopped following it isn't called").toBe(1);
 	});
 
@@ -97,8 +97,8 @@ describe("params a view writes into the hash", () => {
 		writeHash("#?", HASH_WRITE.replacement);
 		let announced = 0;
 		const heard = onHashChanged(() => announced++);
-		mergeHashParams({ "aff-goal": "vc" }, HASH_WRITE.replacement);
-		expect(hashParam("aff-goal"), "the report keeps its own view state").toBe("vc");
+		mergeHashParams({ "u-goal": "vc" }, HASH_WRITE.replacement);
+		expect(hashParam("u-goal"), "the report keeps its own view state").toBe("vc");
 		expect(announced, "and its views are called for the deep link as well").toBe(1);
 		heard();
 		serveThePage();
@@ -152,14 +152,14 @@ describe("the page's hash, across its bundles", () => {
 		writeHash("#?", HASH_WRITE.replacement);
 		let heard = 0;
 		const stop = other.onHashChanged(() => heard++);
-		mergeHashParams({ "aff-goal": "vc" }, HASH_WRITE.replacement);
+		mergeHashParams({ "u-goal": "vc" }, HASH_WRITE.replacement);
 		expect(heard, "a hash one bundle writes reaches a view in the other").toBe(1);
 		window.dispatchEvent(new HashChangeEvent("hashchange"));
 		expect(heard, "the page follows an arrival once, whatever bundles it loads").toBe(2);
 		stop();
 		carryAnActuality();
-		writeHash("#?aff-goal=offline", HASH_WRITE.replacement);
-		expect(other.hashParam("aff-goal"), "a record of a run holds one hash for the page").toBe("offline");
+		writeHash("#?u-goal=offline", HASH_WRITE.replacement);
+		expect(other.hashParam("u-goal"), "a record of a run holds one hash for the page").toBe("offline");
 		serveThePage();
 	});
 });

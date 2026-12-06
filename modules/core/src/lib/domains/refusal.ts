@@ -27,6 +27,7 @@ export const REFUSAL_CAUSE = {
 	invalid: "invalid",
 	uninvoked: "uninvoked",
 	unproven: "unproven",
+	cycle: "cycle",
 } as const;
 
 /** The stated bound a call or an attempt exceeds: a capability's target or expiry, a level, the dependents one invalidation flags, the
@@ -79,6 +80,9 @@ export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	// X-DECISION: the gate's refusal of an unproven caller is a cause of its own. `lacks-action` names an action, which an unproven
 	// caller doesn't receive, since the action differs by method and would show which steps actuality registers.
 	z.object({ cause: z.literal(REFUSAL_CAUSE.unproven) }).strict(),
+	/** Records reach one another through a relation whose reading requires an order, such as a task's prerequisites: the relation and
+	 *  the records of the cycle in the order the read states them. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.cycle), rel: z.string().min(1), records: z.array(IndividualAddressSchema).min(1) }).strict(),
 ]);
 export type TRefusalCause = z.infer<typeof RefusalCauseSchema>;
 
@@ -118,5 +122,7 @@ export function causeSaid(refused: TRefusalCause): string {
 			return `the step runs only as the call of ${refused.requires}`;
 		case REFUSAL_CAUSE.unproven:
 			return "the call doesn't prove a key that holds this instance's delegation";
+		case REFUSAL_CAUSE.cycle:
+			return `${refused.records.map(addressSaid).join(", ")} reach one another through ${refused.rel}`;
 	}
 }

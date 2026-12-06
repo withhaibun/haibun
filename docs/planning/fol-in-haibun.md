@@ -119,7 +119,7 @@ The monitor renders the same tree. An RPC `derive "{goal}"` returns it.
 
 ## The hypermedia surface
 
-`step.list` returns the registered steppers and a `ConcernCatalog`. The catalog includes a `predicates` section listing each declared predicate by name, the domain of each part, and a sample step. The SPA's affordances panel uses the catalog to render predicates as advertised next moves. An MCP client uses it as a tool inventory. An LLM caller binds to it as typed tool definitions.
+`step.list` returns the registered steppers and a `ConcernCatalog`. The catalog includes a `predicates` section listing each declared predicate by name, the domain of each part, and a sample step. The SPA's Unification view uses the catalog to render predicates as advertised next moves. An MCP client uses it as a tool inventory. An LLM caller binds to it as typed tool definitions.
 
 `signature.list` returns the full signature: domains, predicates, rules, functions. `derive "{goal}"` returns a proof tree or a partial tree pointing at the unprovable sub-goal.
 
@@ -211,7 +211,7 @@ Goals and rule outcomes become predicate applications possibly containing variab
 
 ### Phase 4: Proof objects
 
-Every successful `ensure` and `resolve` returns a proof tree. Failures return a partial tree marking the first unprovable sub-goal. The monitor renders trees. The affordances panel surfaces a `show derivation` action per reachable goal. The RPC surface exposes `derive` for external callers.
+Every successful `ensure` and `resolve` returns a proof tree. Failures return a partial tree marking the first unprovable sub-goal. The monitor renders trees. The Unification view surfaces a `show derivation` action per reachable goal. The RPC surface exposes `derive` for external callers.
 
 ### Phase 5: Universals as rules
 

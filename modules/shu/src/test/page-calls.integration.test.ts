@@ -17,7 +17,7 @@ import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
 import { RPC_METHOD, SHU_EVENT, SHU_TAP_ACTIONS } from "../domains/elements.js";
 import { CLIENT_LOG_METHOD, RECORD_BLIPS_METHOD } from "../page/domains/page-calls.js";
-import { SHOW_APPLICABLE_STEPS_METHOD } from "../page/domains/leads-on.js";
+import { SHOW_UNIFICATION_METHOD } from "../page/domains/leads-on.js";
 import { TAP_ACTION_EVENT, TAP_ACTION_RUNS } from "../page/machines/tap-action.js";
 import { pageCallFindings } from "./page-calls-scan.js";
 
@@ -28,7 +28,7 @@ const PAGE_SOURCES = ["modules/shu/src/page"];
 /** The steppers whose steps a page of shu calls. */
 const STEPPERS = [Haibun, LogicStepper, GraphSourceStepper, MonitorStepper, ShuStepper];
 /** The methods shu's domains declare for the steps a view calls. */
-const DECLARED_METHODS = [...Object.values(RPC_METHOD), CLIENT_LOG_METHOD, RECORD_BLIPS_METHOD, VALIDATE_STEP_METHOD, SHOW_APPLICABLE_STEPS_METHOD];
+const DECLARED_METHODS = [...Object.values(RPC_METHOD), CLIENT_LOG_METHOD, RECORD_BLIPS_METHOD, VALIDATE_STEP_METHOD, SHOW_UNIFICATION_METHOD];
 /** The events through which a page applies a tap action. */
 const PAGE_EVENTS = new Set<string>([...Object.values(SHU_EVENT), ...Object.values(TAP_ACTION_EVENT)]);
 

@@ -109,12 +109,12 @@ function deriveActionLinks(productDomain: string, products: Record<string, unkno
 
 /**
  * Whether a domain only renders a view. Such a domain's schema is empty, and its `ui.component` names the pane to open.
- * It doesn't carry data for another step to take. Asserting its products as a fact creates a loop. Each affordances
+ * It doesn't carry data for another step to take. Asserting its products as a fact creates a loop. Each unification
  * refresh reads the asserted view and includes it in the snapshot, and the SPA opens the pane again, so the panes
  * accumulate.
  *
  * A domain is view-only if and only if it declares `ui.component` and its registered schema is an object without fields.
- * DOMAIN_APPLICABLE_STEPS declares a view, and its schema has fields. It carries data, and its products are asserted.
+ * DOMAIN_UNIFICATION declares a view, and its schema has fields. It carries data, and its products are asserted.
  */
 export function isViewOnlyDomain(world: TWorld, domainKey: string): boolean {
 	const domain = world.domains[normalizeDomainKey(domainKey)];

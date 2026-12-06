@@ -219,7 +219,7 @@ export type TStepComparison = { part: string; operator: TComparisonOperator };
 type TStepperStepBase = TStepReads & {
 	description: string;
 	/** A kaname step of the types it takes (Japanese: the rivet at the pivot of a fan, the vital point): a record's column shows
-	 *  its type's kaname steps first, then its other applicable steps, and the actions bar and MCP list them first. A type has a
+	 *  its type's kaname steps first, then its other steps that take the type, and the actions bar and MCP list them first. A type has a
 	 *  few. */
 	kaname?: boolean;
 	/** The comparison the step's pattern states of one of its placeholders, such as `is less than` of `{value}`. The statement of

@@ -17,8 +17,8 @@ import "./shu-thread-column.js";
 import type { ShuFilterColumn } from "./shu-filter-column.js";
 import type { ShuTypeColumn } from "./shu-type-column.js";
 import type { ShuThreadColumn } from "./shu-thread-column.js";
-import type { ShuAffordancesPanel } from "./shu-affordances-panel.js";
-import "./shu-affordances-panel.js";
+import type { ShuUnification } from "./shu-unification.js";
+import "./shu-unification.js";
 
 /** A read's step, as the show steps step describes it. */
 const read = (stepperName: string, stepName: string) => ({
@@ -32,7 +32,7 @@ const read = (stepperName: string, stepName: string) => ({
 
 /** The steps the views read through, and a catalog that declares the type they read. */
 const SHOWN = stepsShown(
-	[read("GraphSourceStepper", "graphQuery"), read("GraphStepper", "getRelated"), read("LogicStepper", "applicableSteps")],
+	[read("GraphSourceStepper", "graphQuery"), read("GraphStepper", "getRelated"), read("LogicStepper", "unification")],
 	{},
 	catalogOf({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } }),
 );
@@ -101,7 +101,7 @@ const VIEWS: Array<[string, () => Promise<TView>, boolean]> = [
 		},
 		false,
 	],
-	["the affordances panel", async () => document.body.appendChild(document.createElement("shu-affordances-panel")) as ShuAffordancesPanel, false],
+	["the Unification view", async () => document.body.appendChild(document.createElement("shu-unification")) as ShuUnification, false],
 ];
 
 describe("a refused read", () => {

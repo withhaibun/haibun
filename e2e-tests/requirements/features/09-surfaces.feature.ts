@@ -10,7 +10,7 @@ const MCP = `${localOrigin(Number(requiredModuleOption("HAIBUN_O_MCPSTEPPER_PORT
 export const features: TKirejiExport = {
 	"One path for every surface": [
 		feature({ feature: "One path for every surface" }),
-		`Every surface proves through one entry: the executor (executor.ts:216), RPC (dispatch-call.ts:141), MCP (mcp.ts:59), a call by name from a goal or a walk (call-step.ts:56), the remote stepper proxy (remote-proxy-stepper.ts:16), a model's tool call, the LSP's resolver (language-server.ts:160), show steps and the affordances panel (discover-steps.ts, pipelines/goals.ts, affordancesAt), and the step graph's lint (pipelines/goals.ts, lintFindings).
+		`Every surface proves through one entry: the executor (executor.ts:216), RPC (dispatch-call.ts:141), MCP (mcp.ts:59), a call by name from a goal or a walk (call-step.ts:56), the remote stepper proxy (remote-proxy-stepper.ts:16), a model's tool call, the LSP's resolver (language-server.ts:160), show steps and the Unification view (discover-steps.ts, pipelines/goals.ts, unificationAt), and the step graph's lint (pipelines/goals.ts, lintFindings).
 		Accidental, and replaced by the one entry: the transport builders that each validate and build a call (dispatch-call.ts:125), and a second matcher in the LSP.`,
 
 		scenario({ scenario: "Show steps lists only what the caller may call" }),
@@ -21,12 +21,12 @@ export const features: TKirejiExport = {
 		`mcp steps shown at "${MCP}" to "ranger" matching "TestServer-protected" include "TestServer-protectedRpcPing"`,
 		`mcp call to "${MCP}" with tool "TestServer-protectedRpcPing" succeeds when signed by "ranger" for "TestServer:protected"`,
 
-		scenario({ scenario: "The applicable steps read the same rules" }),
-		"Essential, for the affordances panel. Source: pipelines/goals.ts, affordancesAt.",
-		"show the applicable steps",
-		"The same affordances read over the facts that held at an earlier step, as a step records them and as a page reads them.",
-		'as of "0.1", show the applicable steps',
-		'as of "0.1", applicable steps',
+		scenario({ scenario: "The unification reads the same rules" }),
+		"Essential, for the Unification view. Source: pipelines/goals.ts, unificationAt.",
+		"show unification",
+		"The unification reads the facts that held at an earlier step, as a step records it and as a page reads it.",
+		'as of "0.1", show unification',
+		'as of "0.1", unification',
 
 		scenario({ scenario: "A model's tool call and a line reach the same term" }),
 		`Essential, for a model and the page.

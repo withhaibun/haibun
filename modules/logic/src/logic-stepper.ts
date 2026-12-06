@@ -20,7 +20,7 @@ import * as z from "zod";
 import { Access, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
 import {
-	DOMAIN_APPLICABLE_STEPS,
+	DOMAIN_UNIFICATION,
 	DOMAIN_GOAL_RESOLUTION,
 	DOMAIN_PLAN_ID,
 	DOMAIN_PLAN_PROGRESS,
@@ -31,7 +31,7 @@ import { impureProofLines, impureProofsRefusal } from "./pipelines/proof-reads.j
 import { declaredLineLink } from "@haibun/core/lib/actuality/pipelines/waypoint-cycles.js";
 import { RefusedCall } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { stepMembers } from "./pipelines/reads.js";
-import { applicableStepsAt, ensured, planAdvanced, planBegun, resolved, type TGoalScope } from "./pipelines/goals.js";
+import { unificationAt, ensured, planAdvanced, planBegun, resolved, type TGoalScope } from "./pipelines/goals.js";
 import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { proverOf } from "./pipelines/prove.js";
 import { derivationOfRecord, derivationUnder, refuseDeclarations } from "./pipelines/registry-reads.js";
@@ -256,18 +256,18 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			contract: { products: DOMAIN_PLAN_PROGRESS, changes: PLAN_CHANGES },
 			action: ({ plan, args }, featureStep) => planAdvanced(this.goalScope(), featureStep, plan, args),
 		},
-		showApplicableSteps: {
-			gwta: "show the applicable steps",
+		showUnification: {
+			gwta: "show unification",
 			description: "Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step.",
-			contract: { products: DOMAIN_APPLICABLE_STEPS, changes: [] },
-			action: (_args, featureStep) => applicableStepsAt(this.goalScope(), featureStep, inCall()?.asOf),
+			contract: { products: DOMAIN_UNIFICATION, changes: [] },
+			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf),
 		},
-		applicableSteps: {
-			gwta: "applicable steps",
+		unification: {
+			gwta: "unification",
 			readsAt: Access.public,
-			description: "Reads the applicable steps, as a page does after a step, now, or, under `as of`, at a step; a read from outside isn't recorded as actuality's step.",
-			contract: { read: true, products: DOMAIN_APPLICABLE_STEPS },
-			action: (_args, featureStep) => applicableStepsAt(this.goalScope(), featureStep, inCall()?.asOf),
+			description: "Reads the unification, as a page does after a step, now, or, under `as of`, at a step; a read from outside isn't recorded as actuality's step.",
+			contract: { read: true, products: DOMAIN_UNIFICATION },
+			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf),
 		},
 		showDerivation: {
 			gwta: `show derivation of {statement: ${DOMAIN_STATEMENT}}`,

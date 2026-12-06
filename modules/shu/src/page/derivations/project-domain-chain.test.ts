@@ -1,7 +1,7 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect } from "vitest";
 import { SOURCE_DOMAIN } from "@haibun/core/lib/domains/goal-resolution.js";
-import { projectDomainChain, waypointNodeId, factNodeId, featureNodeId, type TAffordancesSnapshot } from "./project-domain-chain.js";
+import { projectDomainChain, waypointNodeId, factNodeId, featureNodeId, type TUnificationSnapshot } from "./project-domain-chain.js";
 import { FEATURE_EVIDENCE } from "@haibun/core/lib/domains/goal-resolution.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
@@ -14,7 +14,7 @@ const d = (key: string) => DomainKeySchema.parse(key);
 
 describe("projectDomainChain", () => {
 	it("maps the proved verdict to the satisfied node kind", () => {
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
@@ -26,7 +26,7 @@ describe("projectDomainChain", () => {
 	});
 
 	it("maps the unknown verdict, which a plan would prove, to the `reachable` node kind", () => {
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: false }],
@@ -37,7 +37,7 @@ describe("projectDomainChain", () => {
 	});
 
 	it("introduces the sentinel source domain when any step doesn't have an input domain", () => {
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [], outputDomains: [d("b")], readyToRun: true }],
@@ -50,7 +50,7 @@ describe("projectDomainChain", () => {
 	});
 
 	it("emits synthetic field nodes and edges from composites map (topology.ranges)", () => {
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "issue", inputDomains: [d("order")], outputDomains: [d("fulfilled-order")], readyToRun: true }],
@@ -68,7 +68,7 @@ describe("projectDomainChain", () => {
 	});
 
 	it("holds a node for every domain an edge ends at, including a composite that a step doesn't take or return, so the scene draws each edge", () => {
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
@@ -82,7 +82,7 @@ describe("projectDomainChain", () => {
 	});
 
 	it("marks a ready step's edge apart from a blocked one", () => {
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [
@@ -96,8 +96,8 @@ describe("projectDomainChain", () => {
 		expect(g.edges.find((e) => e.to === "z")?.kind).toBe("blocked");
 	});
 
-	it("deep-links every non-source domain node to the affordances panel", () => {
-		const snap: TAffordancesSnapshot = {
+	it("deep-links every non-source domain node to the Unification view", () => {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
@@ -105,11 +105,11 @@ describe("projectDomainChain", () => {
 		};
 		const g = projectDomainChain(snap);
 		const b = g.nodes.find((n) => n.id === "b");
-		expect(b?.link?.href).toBe("#?col=shu-affordances-panel&aff-goal=b");
+		expect(b?.link?.href).toBe("#?col=shu-unification&u-goal=b");
 	});
 
 	it("exposes a unique producer via invokes so callers can dispatch directly", () => {
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "Greeter", stepName: "createGreeting", inputDomains: [d("name")], outputDomains: [d("greeting")], readyToRun: true }],
@@ -117,12 +117,12 @@ describe("projectDomainChain", () => {
 		};
 		const g = projectDomainChain(snap);
 		const greeting = g.nodes.find((n) => n.id === "greeting");
-		expect(greeting?.link?.href).toBe("#?col=shu-affordances-panel&aff-goal=greeting");
+		expect(greeting?.link?.href).toBe("#?col=shu-unification&u-goal=greeting");
 		expect(greeting?.invokes).toEqual({ stepperName: "Greeter", stepName: "createGreeting" });
 	});
 
 	it("does not set invokes on a domain produced by multiple steps (ambiguous), but still deep-links", () => {
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [
@@ -134,15 +134,15 @@ describe("projectDomainChain", () => {
 		const g = projectDomainChain(snap);
 		const x = g.nodes.find((n) => n.id === "x");
 		expect(x?.invokes).toBeUndefined();
-		expect(x?.link?.href).toBe("#?col=shu-affordances-panel&aff-goal=x");
+		expect(x?.link?.href).toBe("#?col=shu-unification&u-goal=x");
 	});
 
 	it("colors a domain as satisfied when satisfiedDomains contains it, even when goals[] omits it (trivial-filtered)", () => {
-		// The affordances panel drops trivial single-step goals from `goals[]`, so an
+		// The Unification view drops trivial single-step goals from `goals[]`, so an
 		// asserted domain (e.g. a created issuer) would be invisible to the chain view
 		// if it relied on `goals[]` alone. `satisfiedDomains` is the unfiltered set from
 		// the facts; the chain view colours by that.
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			forward: [{ stepperName: "Cred", stepName: "createIssuer", inputDomains: [], outputDomains: [d("maker-vertex")], readyToRun: true }],
 			goals: [],
@@ -155,7 +155,7 @@ describe("projectDomainChain", () => {
 	it("renders fact-instance nodes attached to their satisfied domain", () => {
 		// A created issuer surfaces as a specific instance node (its factId) in the
 		// chain, not just the green domain blob.
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			forward: [{ stepperName: "Cred", stepName: "createIssuer", inputDomains: [], outputDomains: [d("maker-vertex")], readyToRun: true }],
 			goals: [],
@@ -173,7 +173,7 @@ describe("projectDomainChain", () => {
 		// Selection is a CSS class applied to the rendered SVG by the view, not written
 		// into the projection: the projection returns the same kinds regardless of which
 		// node is open, preserving each node's base resolver verdict colour.
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
@@ -186,7 +186,7 @@ describe("projectDomainChain", () => {
 	});
 
 	it("merges waypoints into nodes of the kind their verdict gives them", () => {
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "Cred", stepName: "issue", inputDomains: [], outputDomains: [d("vc")], readyToRun: true }],
@@ -200,7 +200,7 @@ describe("projectDomainChain", () => {
 		const pending = g.nodes.find((n) => n.id === waypointNodeId("VC issued"));
 		const ensured = g.nodes.find((n) => n.id === waypointNodeId("Logged in as admin"));
 		expect(pending?.kind).toBe(waypointNodeKind(VERDICT.unknown));
-		expect(pending?.link?.href).toBe("#?col=shu-affordances-panel&aff-waypoint=VC+issued");
+		expect(pending?.link?.href).toBe("#?col=shu-unification&u-waypoint=VC+issued");
 		expect(pending?.invokes).toEqual({ stepperName: "WayfareStepper", stepName: "VC issued" });
 		expect(ensured?.kind).toBe(waypointNodeKind(VERDICT.proved));
 	});
@@ -208,7 +208,7 @@ describe("projectDomainChain", () => {
 	it("draws each feature of the kind its status gives it, with its declaration, and an edge to each drawn waypoint it uses and establishes", () => {
 		const declaration = { package: "@haibun/example", path: "features/a.feature.ts", line: 1, href: "https://example.org/features/a.feature.ts#L1" };
 		const used = { path: "/features/a.feature.ts", name: "A", evidence: FEATURE_EVIDENCE.trace, uses: ["Ready", "Elsewhere"], establishes: ["Made"], declaration };
-		const snap: TAffordancesSnapshot = {
+		const snap: TUnificationSnapshot = {
 			features: [{ ...used, status: LEVEL_STATUS.completed }],
 			satisfiedDomains: [],
 			forward: [],

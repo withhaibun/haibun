@@ -356,13 +356,13 @@ export const {
 	"graph-source-verdict": plain("The verdict of the axioms pane's statement"),
 	"graph-source-reason": plain("The reason for the axioms pane's verdict"),
 
-	// The affordances and the domain chain.
-	"affordances-goals": plain("The goals the affordances panel lists"),
-	"affordances-waypoints": plain("The disclosure of the full list of waypoints"),
-	"affordances-empty": plain("The affordances panel's statement that it holds no goal"),
-	"affordances-chain": plain("The chain of steps to a goal"),
-	"affordances-reading": plain("The affordances panel's reading"),
-	"affordances-binding": plain("A binding of a path to a goal"),
+	// The Unification view and the domain chain.
+	"unification-goals": plain("The goals the Unification view lists"),
+	"unification-waypoints": plain("The disclosure of the full list of waypoints"),
+	"unification-empty": plain("The Unification view's statement that it holds no goal"),
+	"unification-chain": plain("The chain of steps to a goal"),
+	"unification-reading": plain("The Unification view's reading"),
+	"unification-binding": plain("A binding of a path to a goal"),
 	goal: keyed("A goal's card, by the goal's domain"),
 	"goal-toggle": keyed("The control that opens a goal's paths, by the goal's domain"),
 	"goal-finding": keyed("What a goal's assessment found, by the goal's domain"),
@@ -377,8 +377,8 @@ export const {
 	"waypoint-run": keyed("The control that runs a waypoint's wayfare, by its outcome"),
 	"domain-chain-graph": plain("The domain chain's graph"),
 	"domain-chain-reading": plain("The domain chain's reading"),
-	"domain-chain-findings": plain("What the affordances' lint found"),
-	"domain-chain-finding": plain("A finding of the affordances' lint"),
+	"domain-chain-findings": plain("What the unification's lint found"),
+	"domain-chain-finding": plain("A finding of the unification's lint"),
 	"domain-chain-declaration": plain("A finding's link to the declaration it names"),
 
 	// A step's form, each part by its call's prefix: the step's key, a hyphen and the call's index.
@@ -410,7 +410,7 @@ export const PANES = {
 	ACTIONS: SHU_TARGETS.pane(SHU_TAG.ACTIONS_BAR),
 	MONITOR: SHU_TARGETS.pane(SHU_TAG.MONITOR_COLUMN),
 	DOCUMENT: SHU_TARGETS.pane(SHU_TAG.DOCUMENT_COLUMN),
-	AFFORDANCES: SHU_TARGETS.pane(SHU_TAG.AFFORDANCES_PANEL),
+	UNIFICATION: SHU_TARGETS.pane(SHU_TAG.UNIFICATION),
 } as const;
 
 /** The key of the `callIndex`th form of the step whose key is `stepKey`, which each part of the form states: the form, its run

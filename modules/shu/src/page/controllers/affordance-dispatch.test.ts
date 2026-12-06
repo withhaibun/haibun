@@ -70,7 +70,7 @@ describe("dispatchAffordanceFromResponse", () => {
 				},
 			);
 		}
-		if (!customElements.get("shu-affordances-panel")) customElements.define("shu-affordances-panel", class extends HTMLElement {});
+		if (!customElements.get("shu-unification")) customElements.define("shu-unification", class extends HTMLElement {});
 		const strip = document.createElement("shu-column-strip");
 		document.body.appendChild(strip);
 		// biome-ignore lint/suspicious/noExplicitAny: the test's strip implements a subset of ShuColumnStrip.
@@ -85,18 +85,18 @@ describe("dispatchAffordanceFromResponse", () => {
 		const response = {
 			forward: [{ method: "X-y", stepperName: "X", stepName: "y", inputDomains: [], outputDomains: [], readyToRun: true }],
 			goals: [{ domain: "g", resolution: { verdict: "proved", goal: "g", factIds: ["f"], plans: [] } }],
-			[HYPERMEDIA.TYPE]: "shu-affordances-panel",
-			[HYPERMEDIA.COMPONENT]: "shu-affordances-panel",
-			[HYPERMEDIA.SUMMARY]: "Affordances",
-			[HYPERMEDIA.VIEW]: "affordances",
+			[HYPERMEDIA.TYPE]: "shu-unification",
+			[HYPERMEDIA.COMPONENT]: "shu-unification",
+			[HYPERMEDIA.SUMMARY]: "Unification",
+			[HYPERMEDIA.VIEW]: "unification",
 		};
 		const action = dispatchAffordanceFromResponse(response);
 		expect(action.kind).toBe("open-component");
 		await flush();
-		expect(showsPane("shu-affordances-panel")).toBe(true);
+		expect(showsPane("shu-unification")).toBe(true);
 	});
 
-	it("opens a monitor pane when products carry shu-monitor-column markers (regression: show monitor from affordances panel)", async () => {
+	it("opens a monitor pane when products carry shu-monitor-column markers (regression: show monitor from the Unification view)", async () => {
 		if (!customElements.get("shu-monitor-column")) customElements.define("shu-monitor-column", class extends HTMLElement {});
 		const response = {
 			[HYPERMEDIA.TYPE]: "shu-monitor-column",

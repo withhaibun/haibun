@@ -12,18 +12,18 @@ const META: TCatalogSpec = {
 	edgeRanges: {},
 	queryable: {},
 	validTimeFields: {},
-	ui: { Affordances: { component: "shu-affordances-panel" }, Pinned: { component: "shu-x" }, Slotted: { component: "shu-y", slot: "action-bar-chat" } },
+	ui: { Unification: { component: "shu-unification" }, Pinned: { component: "shu-x" }, Slotted: { component: "shu-y", slot: "action-bar-chat" } },
 };
 
 describe("resolveUi", () => {
 	beforeEach(() => declareSpec(META));
 
 	it("prefers the product's stamped _component", () => {
-		expect(resolveUi({ _component: "shu-polymorphic-graph-view", _type: "Affordances" }).component).toBe("shu-polymorphic-graph-view");
+		expect(resolveUi({ _component: "shu-polymorphic-graph-view", _type: "Unification" }).component).toBe("shu-polymorphic-graph-view");
 	});
 
 	it("falls back to the type's registered UI component", () => {
-		expect(resolveUi({ _type: "Affordances" }).component).toBe("shu-affordances-panel");
+		expect(resolveUi({ _type: "Unification" }).component).toBe("shu-unification");
 	});
 
 	it("defaults a collection (carrying items) to the thread column", () => {
@@ -48,6 +48,6 @@ describe("resolveUi", () => {
 
 	it("passes through the slot the type's UI declares", () => {
 		expect(resolveUi({ _type: "Slotted" }).slot).toBe("action-bar-chat");
-		expect(resolveUi({ _type: "Affordances" }).slot).toBeUndefined();
+		expect(resolveUi({ _type: "Unification" }).slot).toBeUndefined();
 	});
 });

@@ -43,8 +43,8 @@ type TReadStep = () => Promise<unknown> | unknown;
  *  the built bundles, which hold the report bundle and the label font, and whether the payload is compressed. */
 type TReportScope = { world: TWorld; viewSteps: [string, TReadStep][]; queriedLabel: string | undefined; bundles: TBundleFile; gzip: TGzipText; compressed: boolean };
 
-/** The steps whose products the report refreshes at its end, under the name through which the affordances panel reads them. */
-const REFRESHED_AT_THE_END = ["applicableSteps"];
+/** The steps whose products the report refreshes at its end, under the name through which the Unification view reads them. */
+const REFRESHED_AT_THE_END = ["unification"];
 
 /** Runs `read` and returns its products, or undefined where it fails or doesn't return products. A failure is a warning:
  *  the report carries what the other views showed. */
@@ -59,8 +59,8 @@ async function productsIn(world: TWorld, name: string, read: TReadStep): Promise
 }
 
 /**
- * What the views showed that actuality doesn't record: the view each of the monitor's toggles opened, and the affordances
- * as they stand at the end. An earlier read cached the affordances of an empty graph, and the offline panel reads this one.
+ * What the views showed that actuality doesn't record: the view each of the monitor's toggles opened, and the unification
+ * as it stands at the end. An earlier read cached the unification of an empty graph, and the offline panel reads this one.
  */
 async function viewProductsOf(scope: TReportScope): Promise<Record<string, unknown>> {
 	const { world } = scope;

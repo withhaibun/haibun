@@ -33,9 +33,6 @@
 	"modules/shu/src/page/client-cache/controllers/actuality-controller.test.ts": {
 		"waits on a timer in place of a state": 3
 	},
-	"modules/shu/src/page/components/shu-affordances-panel.test.ts": {
-		"waits on a timer in place of a state": 2
-	},
 	"modules/shu/src/page/components/shu-entity-column.body-content.integration.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
@@ -47,6 +44,9 @@
 	},
 	"modules/shu/src/page/components/shu-field.test.ts": {
 		"waits on a timer in place of a state": 1
+	},
+	"modules/shu/src/page/components/shu-unification.test.ts": {
+		"waits on a timer in place of a state": 2
 	},
 	"modules/shu/src/page/controllers/entity-controller.records.test.ts": {
 		"waits on a timer in place of a state": 1

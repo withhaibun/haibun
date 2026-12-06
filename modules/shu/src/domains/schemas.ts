@@ -137,7 +137,7 @@ export const PermissionsSchema = z.object({ principalsOpen: z.boolean(), actions
 export const DomainChainViewSchema = z.object({ explanationOpen: z.boolean(), findingsOpen: z.boolean() });
 export const ChatMessageViewSchema = z.object({ contextOpen: z.boolean(), callsOpen: z.boolean() });
 export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(CLIENT_CACHE_SECTION)) });
-export const AffordancesPanelSchema = z.object({
+export const UnificationViewSchema = z.object({
 	openGoal: z.string().optional().describe("The goal whose steps show").meta(ariaOnControl("expanded")),
 	openWaypoint: z.string().optional(),
 	explanationOpen: z.boolean(),

@@ -105,7 +105,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	}
 
 	/**
-	 * Open the step input pre-selected to `method`, for a `STEP_CHOOSE` a view raises: the affordances panel's cards route
+	 * Open the step input pre-selected to `method`, for a `STEP_CHOOSE` a view raises: the Unification view's cards route
 	 * through the same step-caller flow as the actions-bar combo. When `args` are supplied, they are passed as fixed params
 	 * (rendered inline, not editable); when `auto` is true, the step-caller dispatches immediately on mount without
 	 * showing the input form.

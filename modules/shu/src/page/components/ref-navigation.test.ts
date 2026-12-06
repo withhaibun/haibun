@@ -72,9 +72,9 @@ describe("a link to a pane", () => {
 	});
 
 	it("carries the view state a link opens its pane with", () => {
-		expect(deepLinkOf(hashWithColumns(["shu-affordances-panel"], { "aff-goal": "vc" }))).toEqual({
-			pane: { paneType: "component", tag: "shu-affordances-panel", label: "shu-affordances-panel" },
-			state: { "aff-goal": "vc" },
+		expect(deepLinkOf(hashWithColumns(["shu-unification"], { "u-goal": "vc" }))).toEqual({
+			pane: { paneType: "component", tag: "shu-unification", label: "shu-unification" },
+			state: { "u-goal": "vc" },
 		});
 	});
 

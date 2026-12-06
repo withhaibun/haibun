@@ -35,9 +35,9 @@ export const CLIENT_RING = 240;
  */
 export const STORED_TYPE_PROP = "vertexLabel";
 
-/** The hash params that carry an affordance deep-link: the goal a panel opens, or the waypoint it opens instead. The
- *  chain view and the projection's links write them. The affordances panel and the chain view read them. */
-export const AFFORDANCE_PARAM = { GOAL: "aff-goal", WAYPOINT: "aff-waypoint" } as const;
+/** The hash params that carry a deep-link into the Unification view: the goal the view opens, or the waypoint it opens instead. The
+ *  chain view and the projection's links write them. The Unification view and the chain view read them. */
+export const UNIFICATION_PARAM = { GOAL: "u-goal", WAYPOINT: "u-waypoint" } as const;
 
 /** The custom property a docked pane sets on its positioning host to the height of its closed strip. The host reserves
  *  that height, so the closed pane doesn't cover content. */
@@ -270,7 +270,7 @@ export const SHU_TAG = {
 	CLIENT_CACHE_COLUMN: "shu-client-cache-column",
 	PRODUCT_VIEW: "shu-product-view",
 	VIEWS_PICKER: "shu-views-picker",
-	AFFORDANCES_PANEL: "shu-affordances-panel",
+	UNIFICATION: "shu-unification",
 	DOMAIN_CHAIN_VIEW: "shu-domain-chain-view",
 	REF: "shu-ref",
 	TYPE_COLUMN: "shu-type-column",
@@ -402,12 +402,12 @@ export const CHAT_MESSAGE_MATCH = {
 	COMPLETED_REPLY: `[${SHU_ATTR.DATA_ROLE}='${ChatRoleSchema.enum.llm}'][${SHU_ATTR.DATA_STATUS}='${ChatStatusSchema.enum.completed}']`,
 } as const;
 
-/** The methods a view names when it requests the service's whole graph grouped into clusters, or the affordances on
+/** The methods a view names when it requests the service's whole graph grouped into clusters, or the unification on
  *  offer. They are named here with every other repeated literal, so a caller doesn't spell them. */
 export const RPC_METHOD = {
 	CLUSTERED_QUADS: "GraphSourceStepper-getClusteredQuads",
-	/** The applicable steps, as a read. The panel and the chain view request it to stay current. */
-	APPLICABLE_STEPS: "LogicStepper-applicableSteps",
+	/** The unification, as a read. The panel and the chain view request it to stay current. */
+	UNIFICATION: "LogicStepper-unification",
 	AS_OF: "Haibun-asOf",
 	/** The understanding commands: what a thing is (its axioms), why it is so (its derivation), what can be done with it, and
 	 *  where it fits (the graph view). */
@@ -415,7 +415,7 @@ export const RPC_METHOD = {
 	SHOW_DERIVATION: "LogicStepper-showDerivation",
 	/** The derivation actuality recorded for a step, as a read, which a step's why opens. */
 	RECORDED_DERIVATION: "LogicStepper-recordedDerivation",
-	SHOW_APPLICABLE_STEPS: "LogicStepper-showApplicableSteps",
+	SHOW_UNIFICATION: "LogicStepper-showUnification",
 	/** The readings an axiom line's evaluate proves the claim of its frame under where the claim doesn't hold: whether it is refuted,
 	 *  and whether it is unknown. */
 	NOT_THAT: "LogicStepper-notThat",

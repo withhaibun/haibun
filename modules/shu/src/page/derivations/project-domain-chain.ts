@@ -1,5 +1,5 @@
 /**
- * Pure projection from the affordances snapshot into the
+ * Pure projection from the unification snapshot into the
  * renderer-agnostic `TGraph` shape consumed by `shu-graph`.
  *
  * The chain view is the type-centric variant: domains are nodes, steps are
@@ -19,7 +19,7 @@
  * A waypoint's node is of the kind its verdict gives it. A feature of this actuality is a node of the kind its status gives it, with a
  * `uses` edge (`prov:used`) to each waypoint it uses and an `establishes` edge (`hbn:establishes`) to each it establishes.
  */
-import { AFFORDANCE_PARAM, SHU_TAG } from "../../domains/elements.js";
+import { UNIFICATION_PARAM, SHU_TAG } from "../../domains/elements.js";
 import { hashWithColumns } from "./address.js";
 import { SOURCE_DOMAIN, type TCompositeRanges, type TFeatureEntry, type TForwardAffordance, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -28,9 +28,8 @@ import { EDGE_KIND, NODE_KIND, featureNodeKind, waypointNodeKind, type TGraph, t
 import { producingStepRecord } from "@haibun/core/lib/seq-path.js";
 import { stepLabelOf } from "./steps.js";
 
-/** A link to the affordances panel, opened on the goal or waypoint a node names. */
-const applicableStepsAt = (param: (typeof AFFORDANCE_PARAM)[keyof typeof AFFORDANCE_PARAM], value: string): string =>
-	hashWithColumns([SHU_TAG.AFFORDANCES_PANEL], { [param]: value });
+/** A link to the Unification view, opened on the goal or waypoint a node names. */
+const unificationAt = (param: (typeof UNIFICATION_PARAM)[keyof typeof UNIFICATION_PARAM], value: string): string => hashWithColumns([SHU_TAG.UNIFICATION], { [param]: value });
 
 /** The chain projection consumes the waypoint fields it renders: a subset of the core panel entry. */
 type TWaypointSnapshot = Pick<TWaypointEntry, "outcome" | "method" | "verdict">;
@@ -44,7 +43,7 @@ type TForwardEdge = Pick<TForwardAffordance, "stepperName" | "stepName" | "gwta"
 type TPathStepRef = { stepperName: string; stepName: string };
 type TGoalPathRef = { steps: TPathStepRef[] };
 
-export type TAffordancesSnapshot = {
+export type TUnificationSnapshot = {
 	forward: TForwardEdge[];
 	goals: Array<{ domain: string; resolution: { verdict: string; plans?: TGoalPathRef[]; factIds?: string[]; unmet?: string } }>;
 	/**
@@ -62,7 +61,7 @@ export type TAffordancesSnapshot = {
 	/**
 	 * Every domain that currently has at least one asserted fact. Sourced
 	 * unfiltered from the facts, distinct from `goals[]` which the
-	 * affordances panel filters down to non-trivial entries. Used by the chain
+	 * Unification view filters down to non-trivial entries. Used by the chain
 	 * view to color satisfied domains even when their only producer is a
 	 * single-step argument-only path.
 	 */
@@ -110,7 +109,7 @@ function fieldNodeId(domain: string, fieldName: string): string {
 	return `${domain}#${fieldName}`;
 }
 
-export function projectDomainChain(a: TAffordancesSnapshot): TGraph {
+export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 	const goalVerdicts = new Map<string, TResolved>(a.goals.map((g) => [g.domain, { verdict: g.resolution.verdict, planned: g.resolution.unmet === undefined }]));
 	// Working-memory truth: a domain with a fact is satisfied, regardless of whether
 	// the goal-frontier kept it (trivial-filtered goals are absent from `goals[]` but
@@ -143,10 +142,10 @@ export function projectDomainChain(a: TAffordancesSnapshot): TGraph {
 		}
 	}
 
-	/** A domain's node: its verdict as its kind, a link to it in the affordances panel, and its one producer, if one. */
+	/** A domain's node: its verdict as its kind, a link to it in the Unification view, and its one producer, if one. */
 	const domainNode = (d: string): TGraphNode => {
 		if (d === SOURCE_DOMAIN) return { id: d, label: `${SOURCE_DOMAIN} without preconditions`, kind: NODE_KIND.default };
-		const node: TGraphNode = { id: d, label: d, kind: resolvedToKind(goalVerdicts.get(d)), link: { href: applicableStepsAt(AFFORDANCE_PARAM.GOAL, d) } };
+		const node: TGraphNode = { id: d, label: d, kind: resolvedToKind(goalVerdicts.get(d)), link: { href: unificationAt(UNIFICATION_PARAM.GOAL, d) } };
 		const producer = producersByDomain.get(d);
 		if (producer) node.invokes = { stepperName: producer.stepperName, stepName: producer.stepName };
 		return node;
@@ -181,12 +180,12 @@ export function projectDomainChain(a: TAffordancesSnapshot): TGraph {
 	// connect (component domain → field node → composite). The chain view then
 	// shows the structural decomposition the resolver follows. The field node
 	// deep-links to its component domain so clicking the typed slot opens the
-	// affordances panel for the domain the slot accepts.
+	// Unification view for the domain the slot accepts.
 	if (a.composites) {
 		for (const [composite, ranges] of Object.entries(a.composites)) {
 			for (const [fieldName, fieldDomain] of Object.entries(ranges)) {
 				const fieldId = fieldNodeId(composite, fieldName);
-				nodes.push({ id: fieldId, label: `${fieldName} : ${fieldDomain}`, kind: NODE_KIND.field, link: { href: applicableStepsAt(AFFORDANCE_PARAM.GOAL, fieldDomain) } });
+				nodes.push({ id: fieldId, label: `${fieldName} : ${fieldDomain}`, kind: NODE_KIND.field, link: { href: unificationAt(UNIFICATION_PARAM.GOAL, fieldDomain) } });
 				declareDomain(fieldDomain);
 				declareDomain(composite);
 				edges.push({ from: fieldDomain, to: fieldId, label: undefined, kind: EDGE_KIND.default });
@@ -205,7 +204,7 @@ export function projectDomainChain(a: TAffordancesSnapshot): TGraph {
 				id,
 				label: `waypoint: ${w.outcome}`,
 				kind: waypointNodeKind(w.verdict),
-				link: { href: applicableStepsAt(AFFORDANCE_PARAM.WAYPOINT, w.outcome) },
+				link: { href: unificationAt(UNIFICATION_PARAM.WAYPOINT, w.outcome) },
 				invokes: { stepperName, stepName },
 			});
 			drawn.add(w.outcome);
