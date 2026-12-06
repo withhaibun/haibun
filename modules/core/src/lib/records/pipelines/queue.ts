@@ -22,7 +22,7 @@ import { backoffMs, type TTogether } from "../../domains/pacing.js";
 import { eachTogether } from "../../pipelines/together.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import type { TSearchCondition } from "../../steps/domains/quad-types.js";
-import { SortOrderSchema } from "../../steps/domains/quad-types.js";
+import { pageBound, SortOrderSchema } from "../../steps/domains/quad-types.js";
 import { QUEUE_ORDER, QUEUE_STATUS_FIELD, QUEUED_STATUS, type TAttemptOutcome, type TAttemptResult, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
 import { NODE_KEY, WRITE_VERB, type TNode, type TReadVersion, type TUnitWrite } from "../domains/unit.js";
 
@@ -145,7 +145,7 @@ async function dueRecords<T extends TQueued>(store: TQueueStore, queue: TQueue<T
 		filters: [UNENDED_FILTER, { predicate: QUEUE_ORDER, operator: "lte", value: now.toISOString() }, ...(queue.filters === undefined ? [] : queue.filters)],
 		sortBy: QUEUE_ORDER,
 		sortOrder: SortOrderSchema.enum.asc,
-		limit: queue.batch,
+		bound: pageBound(queue.batch),
 		skipCount: true,
 	});
 	return vertices.map((vertex) => queue.parse(vertex));
@@ -181,7 +181,7 @@ const withVersions = <T extends TQueued>(store: TQueueStore, queue: TQueue<T>, r
 /** The records of `queue` that `ids` name, by id. */
 async function recordsNamed<T extends TQueued>(store: TQueueStore, queue: TQueue<T>, ids: readonly string[]): Promise<Map<string, T>> {
 	if (ids.length === 0) return new Map();
-	const { vertices } = await store.readRecords({ label: queue.label, named: [...ids], limit: ids.length, skipCount: true });
+	const { vertices } = await store.readRecords({ label: queue.label, named: [...ids], bound: pageBound(ids.length), skipCount: true });
 	return new Map(vertices.map((vertex) => queue.parse(vertex)).map((record) => [record.id, record]));
 }
 
@@ -228,7 +228,7 @@ async function anUnendedPart<T extends TQueued>(store: TQueueStore, queue: TQueu
 	const { vertices } = await store.readRecords({
 		label: queue.label,
 		filters: [{ predicate: partOfField(queue), operator: "eq", value: whole }, UNENDED_FILTER],
-		limit: 1,
+		bound: pageBound(1),
 		skipCount: true,
 	});
 	return vertices.map((vertex) => queue.parse(vertex))[0];

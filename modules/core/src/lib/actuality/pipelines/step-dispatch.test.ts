@@ -9,6 +9,7 @@ import { stepDefinitions } from "../../steps/pipelines/discover-steps.js";
 import { buildFeatureStepForTransport, validatedFeatureStep } from "../../steps/pipelines/call-step.js";
 import { authorizeToolCapability } from "../../steps/pipelines/gate.js";
 import { validateToolInput } from "../../steps/derivations/tool-validation.js";
+import { parsedStatement } from "../../steps/pipelines/populate-action-args.js";
 import { AStepper, type IHasCycles, type TFeatureStep, type TStepperStep } from "../../steps/domains/stepper.js";
 import { OK, RECORDED_STATUS } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -261,18 +262,18 @@ describe("step-dispatch", () => {
 
 		it("passes valid input", () => {
 			const w = getDefaultWorld();
-			expect(validateToolInput([], toolTaking(`test {x: ${DOMAIN_STRING}}`, w), { x: "hello" }, w, []).x).toBe("hello");
+			expect(validateToolInput([], toolTaking(`test {x: ${DOMAIN_STRING}}`, w), { x: "hello" }, w).x).toBe("hello");
 		});
 
 		it("throws on missing required input", () => {
 			const w = getDefaultWorld();
-			expect(() => validateToolInput([], toolTaking(`test {x: ${DOMAIN_STRING}}`, w), {}, w, [])).toThrow(/validation failed.*"x": required/);
+			expect(() => validateToolInput([], toolTaking(`test {x: ${DOMAIN_STRING}}`, w), {}, w)).toThrow(/validation failed.*"x": required/);
 		});
 
 		it("refuses a key its pattern doesn't declare, naming the key and the step", () => {
 			const w = getDefaultWorld();
 			const tool = toolTaking(`test {x: ${DOMAIN_STRING}}`, w);
-			expect(() => validateToolInput([], tool, { x: "hello", cursor: 3 }, w, [])).toThrow(/-test validation failed.*"cursor": the pattern `test \{x: string\}` doesn't declare it/);
+			expect(() => validateToolInput([], tool, { x: "hello", cursor: 3 }, w)).toThrow(/-test validation failed.*"cursor": the pattern `test \{x: string\}` doesn't declare it/);
 		});
 
 		it("takes a placeholder in an optional group without requiring it, as the input schema states", () => {
@@ -280,13 +281,13 @@ describe("step-dispatch", () => {
 			const tool = toolTaking(`test {x: ${DOMAIN_STRING}}( as {y: ${DOMAIN_STRING}})?`, w);
 			expect(tool.descriptor.inputSchema.required, "the schema requires only the placeholders outside the group").toEqual(["x"]);
 			expect(Object.keys(tool.descriptor.inputSchema.properties), "and declares both").toEqual(["x", "y"]);
-			expect(validateToolInput([], tool, { x: "hello" }, w, []), "without the optional one").toEqual({ x: "hello" });
-			expect(validateToolInput([], tool, { x: "hello", y: "there" }, w, []).y, "with it").toBe("there");
+			expect(validateToolInput([], tool, { x: "hello" }, w), "without the optional one").toEqual({ x: "hello" });
+			expect(validateToolInput([], tool, { x: "hello", y: "there" }, w).y, "with it").toBe("there");
 		});
 
 		it("throws on invalid type", () => {
 			const w = getDefaultWorld();
-			expect(() => validateToolInput([], toolTaking(`test {x: ${DOMAIN_NUMBER}}`, w), { x: "not-a-number" }, w, [])).toThrow(/validation failed/);
+			expect(() => validateToolInput([], toolTaking(`test {x: ${DOMAIN_NUMBER}}`, w), { x: "not-a-number" }, w)).toThrow(/validation failed/);
 		});
 
 		it("takes a domain registered after the registry was built", () => {
@@ -294,9 +295,9 @@ describe("step-dispatch", () => {
 			registerDomains(w, []);
 			const tool = toolTaking(`test {x: ${DOMAIN_DOMAIN_KEY}}`, w);
 			const LATER = "declared-later";
-			expect(() => validateToolInput([], tool, { x: LATER }, w, []), "before it is declared").toThrow(/validation failed/);
+			expect(() => validateToolInput([], tool, { x: LATER }, w), "before it is declared").toThrow(/validation failed/);
 			registerDomains(w, [[declareDomain({ selectors: [LATER], schema: z.string(), description: "a domain a feature declares" })]]);
-			expect(validateToolInput([], tool, { x: LATER }, w, []).x).toBe(LATER);
+			expect(validateToolInput([], tool, { x: LATER }, w).x).toBe(LATER);
 		});
 
 		it("doesn't list the domains or types that a domain or type parameter takes, and refuses an unregistered domain", () => {
@@ -306,8 +307,8 @@ describe("step-dispatch", () => {
 			if (!key || !type) throw new Error("Expected the key and type parameters");
 			expect(key.enum, "the key doesn't list a domain key").toBeUndefined();
 			expect(type.enum, "the type doesn't list a type").toBeUndefined();
-			expect(validateToolInput([], tool, { key: DOMAIN_NUMBER, type: "Anything" }, w, []).key).toBe(DOMAIN_NUMBER);
-			expect(() => validateToolInput([], tool, { key: "no-such-domain", type: "Anything" }, w, [])).toThrow(/the Domain records list them/);
+			expect(validateToolInput([], tool, { key: DOMAIN_NUMBER, type: "Anything" }, w).key).toBe(DOMAIN_NUMBER);
+			expect(() => validateToolInput([], tool, { key: "no-such-domain", type: "Anything" }, w)).toThrow(/the Domain records list them/);
 		});
 
 		it("applies domain.coerce() when world is provided", () => {
@@ -322,27 +323,29 @@ describe("step-dispatch", () => {
 			const registry = buildStepRegistry([stepper], w);
 			const tool = registry.get(`${stepper.constructor.name}-doIt`);
 			if (!tool) throw new Error("Expected tool to be registered");
-			const result = validateToolInput([], tool, { val: "hello" }, w, []);
+			const result = validateToolInput([], tool, { val: "hello" }, w);
 			expect(result.val).toBe("HELLO");
 		});
 
+		const WHAT = "what";
 		it("resolves a statement to its steps at the call's seqPath, and states the statement as its text in the call's line", () => {
 			const w = getDefaultWorld();
 			w.runtime.backgrounds = [];
 			const stepper = new (class extends AStepper {
 				description = "A step that runs a statement, and a step a statement states.";
 				steps = declareSteps({
-					run: { description: TEST_STEP, gwta: `run {what: ${DOMAIN_STATEMENT}}`, action: async () => OK },
+					run: { description: TEST_STEP, gwta: `run {${WHAT}: ${DOMAIN_STATEMENT}}`, action: async () => OK },
 					wave: { description: TEST_STEP, gwta: "wave", action: async () => OK },
 				});
 			})();
 			const steppers = [stepper];
 			const tool = buildStepRegistry(steppers, w).get(`${stepper.constructor.name}-run`);
 			if (!tool) throw new Error("Expected tool to be registered");
-			const [step] = z.array(z.custom<TFeatureStep>()).parse(validateToolInput([0, 3], tool, { what: "wave" }, w, steppers).what);
+			const called = validatedFeatureStep(tool, { [WHAT]: "wave" }, [0, 3], w, steppers);
+			const [step] = parsedStatement(called, WHAT);
 			expect(step?.action.actionName).toBe("wave");
 			expect(step?.seqPath).toEqual([0, 3, 0]);
-			expect(validatedFeatureStep(tool, { what: "wave" }, [0, 3], w, steppers).in).toBe("run wave");
+			expect(called.in).toBe("run wave");
 		});
 
 		it("takes a reference given as an id, an object or JSON text, and refuses a number and text that isn't JSON", () => {
@@ -354,11 +357,11 @@ describe("step-dispatch", () => {
 			})();
 			const tool = buildStepRegistry([stepper], w).get(`${stepper.constructor.name}-revoke`);
 			if (!tool) throw new Error("Expected tool to be registered");
-			expect(validateToolInput([], tool, { what: "urn:uuid:1" }, w, []).what, "an id").toEqual({ id: "urn:uuid:1" });
-			expect(validateToolInput([], tool, { what: { id: "urn:uuid:1" } }, w, []).what, "a reference").toEqual({ id: "urn:uuid:1" });
-			expect(validateToolInput([], tool, { what: '{"id":"urn:uuid:1"}' }, w, []).what, "its JSON text").toEqual({ id: "urn:uuid:1" });
-			expect(() => validateToolInput([], tool, { what: 7 }, w, []), "a number").toThrow(/"what" \(value: 7\): Invalid input: expected object/);
-			expect(() => validateToolInput([], tool, { what: '{"id":' }, w, []), "text that isn't JSON").toThrow(/"what" \(value: .*\): is text that isn't JSON \(.+\): \{"id":/);
+			expect(validateToolInput([], tool, { what: "urn:uuid:1" }, w).what, "an id").toEqual({ id: "urn:uuid:1" });
+			expect(validateToolInput([], tool, { what: { id: "urn:uuid:1" } }, w).what, "a reference").toEqual({ id: "urn:uuid:1" });
+			expect(validateToolInput([], tool, { what: '{"id":"urn:uuid:1"}' }, w).what, "its JSON text").toEqual({ id: "urn:uuid:1" });
+			expect(() => validateToolInput([], tool, { what: 7 }, w), "a number").toThrow(/"what" \(value: 7\): Invalid input: expected object/);
+			expect(() => validateToolInput([], tool, { what: '{"id":' }, w), "text that isn't JSON").toThrow(/"what" \(value: .*\): is text that isn't JSON \(.+\): \{"id":/);
 		});
 	});
 

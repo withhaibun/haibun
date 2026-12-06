@@ -18,7 +18,8 @@ import {
 	parseRpcRequest,
 	authorityRefusal,
 	callFailed,
-	refusalCarried,
+	callRefused,
+	carriedRefusal,
 	RPC_PROTOCOL,
 	type THandshake,
 } from "@haibun/core/lib/rpc-wire.js";
@@ -87,7 +88,8 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 				// hold a read action is refused each read and write of records.
 				return await runInCall(callerAt(caller), () => runReadingAt(msg.readingAt, () => runWritingAt(msg.writingAt, () => served.handle(params))));
 			} catch (err) {
-				return callFailed(method, `the served method failed: ${errorDetail(err)}`, refusalCarried(err)?.remedy);
+				const { refused, remedy } = carriedRefusal(err);
+				return refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, `the served method failed: ${errorDetail(err)}`, remedy);
 			}
 		}
 
@@ -106,7 +108,12 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 			const baseIri = requestBaseIri(request?.headers, webserver.origins);
 			const hr = await runWithRequestContext({ baseIri }, () => dispatchCall(within, caller, featureStep, { readingAt: msg.readingAt, writingAt: msg.writingAt }));
 			// A step that isn't a read leaves its record, from which a reader reads why it was refused.
-			if (!hr.ok) return callFailed(method, hr.errorMessage, hr.remedy, isRead(tool.descriptor) ? undefined : stepRecordOf(world.tag, featureStep.seqPath), hr.contract?.statement);
+			if (!hr.ok) {
+				const step = isRead(tool.descriptor) ? undefined : stepRecordOf(world.tag, featureStep.seqPath);
+				return hr.refused !== undefined && hr.remedy !== undefined
+					? callRefused(method, hr.refused, hr.remedy, step, hr.contract?.statement)
+					: callFailed(method, hr.errorMessage, hr.remedy, step, hr.contract?.statement);
+			}
 			// A step that isn't a read states the path and the id of its record, from which a reader reads why it holds and names what it did.
 			const answered = hr.products === undefined ? ANSWERED_WITHOUT_PRODUCTS : hr.products;
 			if (isRead(tool.descriptor)) return answered;

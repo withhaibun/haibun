@@ -2,7 +2,7 @@ import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { describe, it, expect } from "vitest";
 import { storeDeclaring } from "../../test/declared-types.js";
 import * as z from "zod";
-import { GraphQuerySchema, MAX_REACHING_RECORDS, type TGraphQuery } from "../../steps/domains/quad-types.js";
+import { GraphQuerySchema, MAX_REACHING_RECORDS, type TGraphQuery, pageBound } from "../../steps/domains/quad-types.js";
 import { referenceTo } from "../domains/unit.js";
 import { bodiesByMediaType } from "./body-reads.js";
 import { recordKeyOf } from "../derivations/read-records.js";
@@ -47,7 +47,7 @@ describe("a read of a unit", () => {
 	});
 
 	it("is refused for a read that doesn't name its records", async () => {
-		await expect(store().readRecords(GraphQuerySchema.parse({ label: NOTE, owned: true, limit: 1 }))).rejects.toThrow("name the records in named");
+		await expect(store().readRecords(GraphQuerySchema.parse({ label: NOTE, owned: true, bound: pageBound(1) }))).rejects.toThrow("name the records in named");
 	});
 });
 

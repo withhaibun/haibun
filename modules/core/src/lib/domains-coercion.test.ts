@@ -7,7 +7,7 @@ import type { TWorld } from "./actuality/domains/world.js";
 import { Origin, TStepValue } from "./domains/protocol.js";
 import { FeatureVariables } from "./actuality/pipelines/feature-variables.js";
 import { fromJsonText } from "./domains/json-text.js";
-import { DOMAIN_GRAPH_QUERY, PAGE_ROWS, type TGraphQuery } from "./steps/domains/quad-types.js";
+import { DOMAIN_GRAPH_QUERY, PAGE_ROWS, type TGraphQuery, pageBound } from "./steps/domains/quad-types.js";
 import { STRING_TEST_VALUE } from "./domains/vocabularies.js";
 import { declareDomain } from "./domains/declared-at.js";
 
@@ -122,19 +122,19 @@ describe("domain coercion", () => {
 		const q = (query: object) => domainOf(DOMAIN_GRAPH_QUERY).coerce(p(JSON.stringify(query), DOMAIN_GRAPH_QUERY)) as TGraphQuery;
 
 		it("leaves an unstated access level unstated", () => {
-			expect(q({ label: "Letter", limit: PAGE_ROWS }).accessLevel).toBeUndefined();
+			expect(q({ label: "Letter", bound: pageBound(PAGE_ROWS) }).accessLevel).toBeUndefined();
 		});
 
 		it("keeps a stated access level", () => {
-			expect(q({ label: "Letter", accessLevel: "public", limit: PAGE_ROWS }).accessLevel).toBe("public");
+			expect(q({ label: "Letter", accessLevel: "public", bound: pageBound(PAGE_ROWS) }).accessLevel).toBe("public");
 		});
 
 		it("refuses a key the query does not declare", () => {
-			expect(() => q({ label: "Letter", account: "acl", limit: PAGE_ROWS })).toThrow(/account/);
+			expect(() => q({ label: "Letter", account: "acl", bound: pageBound(PAGE_ROWS) })).toThrow(/account/);
 		});
 
 		it("refuses a query that states no bound", () => {
-			expect(() => q({ label: "Letter" })).toThrow(/limit/);
+			expect(() => q({ label: "Letter" })).toThrow(/bound/);
 		});
 	});
 

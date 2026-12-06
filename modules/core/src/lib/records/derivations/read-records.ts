@@ -4,11 +4,11 @@
  * so a page holds the same records in the same order whichever store returns it.
  */
 import type { z } from "zod";
+import { statedBound } from "../../steps/domains/query-bound.js";
 import {
 	COUNT_CEILING,
 	REACHED_BY,
 	countedTo,
-	pageLimit,
 	pointsThrough,
 	querySurface,
 	reachedBy,
@@ -42,6 +42,7 @@ import {
 	type TRecordsPage,
 	type TGraphQueryFields,
 	type TPageBound,
+	BOUND_PER,
 	type TSearchCondition,
 	type TStatedQuery,
 } from "../../steps/domains/quad-types.js";
@@ -165,7 +166,7 @@ export type TReadDeclarations = { types: readonly string[]; relations: readonly 
 type TReadReach = { search: boolean; types: readonly string[]; relations: readonly string[] };
 
 /** A page of the records from an offset, or the first records of each type. */
-export type TReadPage = { limit: number; offset: number } | { perType: number };
+export type TReadPage = { per: typeof BOUND_PER.page; limit: number; offset: number } | { per: typeof BOUND_PER.type; limit: number };
 
 const unique = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 
@@ -261,9 +262,14 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 	};
 }
 
-/** Returns the page a read states. Throws where `limit` or `perType` is outside 1 to `MAX_PAGE_ROWS`. */
-export function readPage(page: TPageBound & Pick<TStatedQuery, "offset">): TReadPage {
-	return page.perType === undefined ? { limit: pageLimit(READ_RECORDS, page.limit), offset: page.offset } : { perType: pageLimit(READ_RECORDS, page.perType) };
+/** The fields of a read's bound: the most records it reads, and whether it reads them of a page or of each type. */
+export const BOUND_LIMIT_FIELD = "bound.limit";
+const BOUND_PER_FIELD = "bound.per";
+
+/** Returns the page a read states. Throws the refusal of a bound outside 1 to `MAX_PAGE_ROWS`. */
+export function readPage({ bound, offset }: Pick<TStatedQuery, "bound" | "offset">): TReadPage {
+	const limit = statedBound(BOUND_LIMIT_FIELD, bound.limit);
+	return bound.per === BOUND_PER.type ? { per: BOUND_PER.type, limit } : { per: BOUND_PER.page, limit, offset };
 }
 
 /** Returns the ceiling of a read's count. Throws where `countTo` is outside 1 to `COUNT_CEILING`. */
@@ -284,7 +290,7 @@ export function distinctOf(values: Iterable<string>): TDistinctValues {
 }
 
 /** Returns the count of a read with `skipCount`: the records a page returned, against the page's size. */
-export const skippedCount = (returned: number, page: TReadPage): TCounted => countedTo(returned, "perType" in page ? page.perType : page.limit);
+export const skippedCount = (returned: number, page: Pick<TReadPage, "limit">): TCounted => countedTo(returned, page.limit);
 
 /** Returns the text that refuses a filter or a sort on fields a type doesn't compare. It names the compared fields, and the
  *  named fields a search reads. */
@@ -358,9 +364,10 @@ function reachingRefusal(query: TStatedQuery): string | undefined {
 	if (!reachedFrom) return undefined;
 	if (reachedFrom.records.length > MAX_REACHING_RECORDS)
 		return `${READ_RECORDS} follows the edges of 1 to ${MAX_REACHING_RECORDS} records in one reachedFrom read, and this read names ${reachedFrom.records.length}. Read the records in several reads of ${MAX_REACHING_RECORDS} records`;
-	const { label, filters, textQuery, sortBy, perType, named, references, referencedBy } = query;
-	const stated = Object.entries({ label, textQuery, sortBy, perType, named, references, referencedBy, ...(filters.length > 0 ? { filters } : {}) }).flatMap(([field, value]) =>
-		value === undefined ? [] : [field],
+	const { label, filters, textQuery, sortBy, named, references, referencedBy } = query;
+	const perType = query.bound.per === BOUND_PER.type ? query.bound : undefined;
+	const stated = Object.entries({ label, textQuery, sortBy, [BOUND_PER_FIELD]: perType, named, references, referencedBy, ...(filters.length > 0 ? { filters } : {}) }).flatMap(
+		([field, value]) => (value === undefined ? [] : [field]),
 	);
 	return stated.length === 0
 		? undefined
@@ -417,11 +424,12 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 
 /** Returns the text that refuses a card page beyond `MAX_CARD_PAGE_ROWS` records, a card page of each type's first records, or a card
  *  page that projects fields, since a card reads its record's edges and bodies whatever fields a page projects. */
-export function cardPageRefusal({ present, limit, perType, fields }: TGraphQuery): string | undefined {
+export function cardPageRefusal({ present, bound, fields }: TGraphQuery): string | undefined {
 	if (present !== READ_PRESENTATION.card) return undefined;
 	if (fields !== undefined) return `${READ_RECORDS} presents cards of whole records, and fields projects some of their fields: leave fields out of a card page`;
-	if (perType !== undefined) return `${READ_RECORDS} presents cards for one page, and perType reads a page of each type: state a limit in place of perType`;
-	if (limit !== undefined && limit > MAX_CARD_PAGE_ROWS)
+	if (bound.per === BOUND_PER.type) return `${READ_RECORDS} presents cards for one page, and a bound per type reads a page of each type: state a bound per page`;
+	const { limit } = bound;
+	if (limit > MAX_CARD_PAGE_ROWS)
 		return `${READ_RECORDS} presents a page of 1 to ${MAX_CARD_PAGE_ROWS} records as cards, and this read states a limit of ${limit}. Read the records as several pages.`;
 	return undefined;
 }
@@ -434,16 +442,17 @@ export function keysetRefusal({
 	sortBy,
 	sortOrder,
 	offset,
-	perType,
+	bound,
 	named,
 	textQuery,
 	references,
 	referencedBy,
 	reachedFrom,
-}: TGraphQueryFields & Partial<TPageBound>): string | undefined {
+}: TGraphQueryFields & { bound?: TPageBound }): string | undefined {
 	if (after === undefined) return undefined;
 	// A read after an id orders and windows its page by the id alone, so each of these, which order or window a page, is refused.
-	const ordering = { sortBy, perType, named, textQuery, references, referencedBy, reachedFrom };
+	const perType = bound?.per === BOUND_PER.type ? bound : undefined;
+	const ordering = { sortBy, [BOUND_PER_FIELD]: perType, named, textQuery, references, referencedBy, reachedFrom };
 	const other = [
 		...(label === undefined ? ["a read without a label"] : []),
 		...(sortOrder === SortOrderSchema.enum.asc ? [] : ["a sort that isn't ascending"]),
@@ -653,11 +662,11 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 		...(via ? { [VIA_FIELD]: via } : {}),
 		...(from ? { [FROM_FIELD]: from } : {}),
 	});
-	if ("perType" in page) {
+	if (page.per === BOUND_PER.type) {
 		const byType = Map.groupBy(matched, (one) => one.record.label);
-		const kept = [...byType.values()].flatMap((ofType) => ofType.slice(0, page.perType));
+		const kept = [...byType.values()].flatMap((ofType) => ofType.slice(0, page.limit));
 		const perType = Object.fromEntries(
-			[...byType].map(([type, ofType]) => [type, query.skipCount ? skippedCount(Math.min(ofType.length, page.perType), page) : heldCount(ofType.length, ceiling)]),
+			[...byType].map(([type, ofType]) => [type, query.skipCount ? skippedCount(Math.min(ofType.length, page.limit), page) : heldCount(ofType.length, ceiling)]),
 		);
 		return { vertices: kept.map(vertexOf), ...(query.skipCount ? skippedCount(kept.length, page) : heldCount(matched.length, ceiling)), order, perType };
 	}

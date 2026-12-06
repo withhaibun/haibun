@@ -7,7 +7,7 @@ import type { TWorld } from "../../actuality/domains/world.js";
 import { Origin, type TStepValue } from "../../domains/protocol.js";
 import { isRefusal } from "../../domains/util.js";
 import { DOMAIN_NUMBER, DOMAIN_STRING, normalizeDomainKey } from "../../domains/domains.js";
-import type { AStepper, TFeatureStep } from "../domains/stepper.js";
+import type { TFeatureStep } from "../domains/stepper.js";
 import { EXPR, isNumberText, type TArithmeticOperator, type TExpr, type TValueTermExpr } from "../domains/statement-ast.js";
 
 /** A value an operand holds or a term computes: the value, its domain and whether it is a secret. */
@@ -16,21 +16,21 @@ type TValue = Pick<TStepValue, "value" | "domain" | "secret">;
 type TComputed = TValue | { refused: string };
 /** What each arithmetic operator computes. */
 const COMPUTES = { sum: (a, b) => a + b, difference: (a, b) => a - b } as const satisfies Record<TArithmeticOperator, (a: number, b: number) => number>;
-/** What a term computes over: the world whose variables and domains it reads, the step it fills and actuality's steppers. */
-type TComputing = { world: TWorld; featureStep: TFeatureStep; steppers: AStepper[] };
+/** What a term computes over: the world whose variables and domains it reads, and the step it fills. */
+type TComputing = { world: TWorld; featureStep: TFeatureStep };
 
 /** The text an operand names in a refusal: a literal's text or a term's name. */
 const named = (expr: TExpr): string => (expr.kind === EXPR.literal || expr.kind === EXPR.term ? expr.text : expr.kind);
 
 /** The value of an operand: a literal as written, a variable's value, or the value a nested value term computes. */
 async function operandValue(expr: TExpr, computing: TComputing): Promise<TComputed> {
-	const { world, featureStep, steppers } = computing;
+	const { world, featureStep } = computing;
 	if (expr.kind === EXPR.literal) return { value: expr.text, domain: isNumberText(expr.text) ? DOMAIN_NUMBER : DOMAIN_STRING };
 	if (expr.kind === EXPR.arithmetic || expr.kind === EXPR.next) return await computedValue(expr, computing);
 	if (expr.kind !== EXPR.term) return { refused: `a value term's operand is a number or a variable, and ${expr.kind} isn't one` };
 	// U-DECISION: an operand reads a variable, or a waypoint's or a quantifier's binding, as `increment` read its variable, and not an
 	// environment variable.
-	const resolved = await world.shared.resolveVariable({ term: expr.text, origin: Origin.var }, featureStep, steppers, { secure: true });
+	const resolved = await world.shared.resolveVariable({ term: expr.text, origin: Origin.var }, featureStep, { secure: true });
 	if (resolved.value !== undefined) return resolved;
 	return { refused: `${await world.shared.unsetReason(expr.text, featureStep)}; set it before this step reads it` };
 }

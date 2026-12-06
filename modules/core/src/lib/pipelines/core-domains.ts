@@ -12,18 +12,8 @@ import { MEDIA_TYPE } from "../domains/media-types.js";
 import { mediaTypeForPath } from "../domains/media-type-extensions.js";
 import { storageFilesOf } from "../domains/storage-port.js";
 import { RDFS_DATATYPE } from "../domains/vocabularies.js";
-import {
-	Access,
-	AccessLevelSchema,
-	AccessQueryLevelSchema,
-	DOMAIN_PERSISTED_TYPE,
-	HELD_BY,
-	LinkRelations,
-	type TCoercionSite,
-	type TDomainDefinition,
-} from "../domains/resources.js";
+import { Access, AccessLevelSchema, AccessQueryLevelSchema, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
 import type { TWorld } from "../actuality/domains/world.js";
-import type { TStepValue } from "../domains/protocol.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema } from "../domains/typed-links.js";
 import {
 	DOMAIN_ACTIONS,
@@ -74,10 +64,9 @@ import {
 	createEnumDomainDefinition,
 } from "../domains/domains.js";
 import { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema } from "../domains/value-schemas.js";
-import { featureStepOfStatement, findFeatureStepsFromStatement, refuseUnread, Resolver } from "../actuality/pipelines/resolver.js";
 import { lineOfCall } from "../steps/derivations/named-vars.js";
 import { waypointCallStatement } from "../steps/derivations/waypoint-call-statement.js";
-import { statementList, universalOf } from "../steps/derivations/statement-ast.js";
+import { universalOf } from "../steps/derivations/statement-ast.js";
 import { WaypointCallSchema } from "../steps/domains/waypoint-call.js";
 import { StatementValueSchema } from "../steps/domains/statement-value.js";
 import { declareDomain } from "../domains/declared-at.js";
@@ -362,15 +351,9 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		]),
 		written: true,
 		description: "A reference to another Haibun statement: its line, a call of its step by method and parameters, or a call of a waypoint by its outcome and values.",
-		// A line resolves to its steps, and a waypoint call's statement dispatches to the waypoint's step without a parse of its line.
-		coerce: (proto: TStepValue, site?: TCoercionSite) => {
-			if (site === undefined) throw new Error("a statement is coerced at the step it fills, and this coercion doesn't state the seqPath and the steppers of one");
-			const value = StatementValueSchema.parse(proto.value);
-			const seqPath = [...site.seqPath, 0];
-			return typeof value === "string"
-				? findFeatureStepsFromStatement(value, site.steppers, world, site.path, seqPath)
-				: [featureStepOfStatement(value, site.steppers, world.domains, site.path, seqPath)];
-		},
+		// A validated value is a line or the stated statement a waypoint call builds, which the schema doesn't take from a caller, so it is
+		// read as a statement value rather than parsed by the schema again.
+		coerce: (proto) => StatementValueSchema.parse(proto.value),
 	}),
 	declareDomain({
 		selectors: [DOMAIN_READ_STATEMENT],
@@ -379,17 +362,6 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		statements: true,
 		description:
 			"Statements that read and don't act, separated by commas: each a step whose contract states `read: true`, a combinator over such steps, or a waypoint read through its proof alone. A record holds one for a later evaluation, as a standing query does.",
-		// Each statement resolves to its steps, as a line's statement does, and a statement that isn't a read is refused with its cause and
-		// the remedy that opens the declaration that determined it, as feature load refuses it where a line writes it.
-		// X-DECISION: a coercion's site doesn't state the placeholder it fills, so the cause of a refusal here states its field from the
-		// domain's name, where feature load states it from the placeholder's.
-		coerce: (proto: TStepValue, site?: TCoercionSite) => {
-			if (site === undefined) throw new Error("a statement is coerced at the step it fills, and this coercion doesn't state the seqPath and the steppers of one");
-			const written = String(proto.value);
-			const steps = statementList(written).flatMap((line, at) => findFeatureStepsFromStatement(line, site.steppers, world, site.path, [...site.seqPath, at]));
-			refuseUnread(written, DOMAIN_READ_STATEMENT, steps, new Resolver(site.steppers, []), site.steppers);
-			return steps;
-		},
 	}),
 ];
 

@@ -12,7 +12,21 @@
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import * as z from "zod";
-import { FROM_FIELD, GraphQuerySchema, MAX_REACHING_RECORDS, PAGE_ROWS, VIA_FIELD, type TQuad, type TSearchCondition } from "../steps/domains/quad-types.js";
+import {
+	FROM_FIELD,
+	GraphQuerySchema,
+	MAX_REACHING_RECORDS,
+	PAGE_ROWS,
+	pageBound,
+	typeBound,
+	VIA_FIELD,
+	type TGraphQueryFieldsInput,
+	type TPageBound,
+	type TQuad,
+	type TSearchCondition,
+} from "../steps/domains/quad-types.js";
+import { carriedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { type IQuadStore } from "../steps/ports.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS, readInPages } from "../domains/hypermedia.js";
 import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, EDGE, LinkRelations, type TRegisteredDomain } from "../domains/resources.js";
@@ -95,8 +109,12 @@ type TStoreNature = {
 
 const sorted = (quads: TQuad[]): string[] => quads.map((q) => `${q.namedGraph}|${q.subject}|${q.predicate}=${JSON.stringify(q.object)}`).sort();
 
-/** Returns a read request, a page of `PAGE_ROWS` records where it doesn't state its bound. */
-const query = (fields: Record<string, unknown>) => GraphQuerySchema.parse("limit" in fields || "perType" in fields ? fields : { ...fields, limit: PAGE_ROWS });
+/** Returns a read request of the fields under `bound`. */
+const bounded = (fields: TGraphQueryFieldsInput, bound: TPageBound) => GraphQuerySchema.parse({ ...fields, bound });
+/** Returns a read request of a page of `PAGE_ROWS` records. */
+const query = (fields: TGraphQueryFieldsInput) => bounded(fields, pageBound(PAGE_ROWS));
+/** The bounds outside 1 to `MAX_PAGE_ROWS` a read states: none, below one, a fraction and above the most. */
+const OUTSIDE_BOUNDS = [0, -1, 1.5, MAX_PAGE_ROWS + 1];
 
 /** Returns the `id` field of each record of a page. */
 const idsOf = (vertices: ReadonlyArray<Record<string, unknown>>): unknown[] => vertices.map((vertex) => vertex.id);
@@ -367,16 +385,21 @@ export function describeQuadStore(
 			/** Writes an edge from a note to the issue. */
 			const relate = (from: string, relation: string): Promise<string> => store.merge({ "@type": MEMO, "@id": from, [relation]: referenceTo(ISSUE, "i1") });
 
-			it("refuses a read without a bound, or with both, and rejects a limit or a perType of 0 and of MAX_PAGE_ROWS + 1, and a count ceiling above COUNT_CEILING", async () => {
+			it("refuses a read without a bound, a bound that isn't one closed object, and a bound outside 1 to MAX_PAGE_ROWS, and a count ceiling above COUNT_CEILING", async () => {
 				expect(GraphQuerySchema.safeParse({ label: MEMO }).success, "a read states its bound").toBe(false);
-				expect(GraphQuerySchema.safeParse({ label: MEMO, limit: 1, perType: 1 }).success, "a read states one bound").toBe(false);
-				for (const size of [0, MAX_PAGE_ROWS + 1]) {
-					expect(GraphQuerySchema.safeParse({ label: MEMO, limit: size }).success, `the schema refuses a limit of ${size}`).toBe(false);
-					expect(GraphQuerySchema.safeParse({ label: MEMO, perType: size }).success, `the schema refuses a perType of ${size}`).toBe(false);
-					// A store bounds a read a caller hands it unparsed by the same rule, through its page limit or the schema it parses with.
-					await expect(store.readRecords({ label: MEMO, limit: size })).rejects.toThrow(/limit/);
-					await expect(store.readRecords({ label: MEMO, perType: size })).rejects.toThrow(/limit|perType/);
-				}
+				expect(GraphQuerySchema.safeParse({ label: MEMO, bound: { limit: 1 } }).success, "a bound states what it counts").toBe(false);
+				expect(GraphQuerySchema.safeParse({ label: MEMO, bound: { ...pageBound(1), offset: 0 } }).success, "a bound is closed").toBe(false);
+				expect(GraphQuerySchema.safeParse({ label: MEMO, limit: 1 }).success, "a read states its bound in one object").toBe(false);
+				for (const size of OUTSIDE_BOUNDS)
+					for (const bound of [pageBound(size), typeBound(size)]) {
+						expect(GraphQuerySchema.safeParse({ label: MEMO, bound }).success, `the schema refuses a bound of ${size} per ${bound.per}`).toBe(false);
+						// A store bounds a read a caller hands it unparsed by the same rule, and refuses it with the field and the issue.
+						const refused = await store.readRecords({ label: MEMO, bound }).then(
+							() => undefined,
+							(err: unknown) => carriedRefusal(err),
+						);
+						expect(refused, `the store refuses a bound of ${size} per ${bound.per}`).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid }, remedy: { do: REMEDY.edit } });
+					}
 				await expect(store.readRecords(query({ label: MEMO, countTo: COUNT_CEILING + 1 }))).rejects.toThrow(`readRecords rejects a count ceiling of ${COUNT_CEILING + 1}`);
 			});
 
@@ -385,7 +408,7 @@ export function describeQuadStore(
 				const stopped = await store.readRecords(query({ label: MEMO, countTo: 2 }));
 				expect({ total: stopped.total, saturated: stopped.saturated }).toEqual({ total: 2, saturated: true });
 				expect(stopped.vertices.length, "the count doesn't bound the page").toBe(3);
-				const skipped = await store.readRecords(query({ label: MEMO, limit: 2, skipCount: true }));
+				const skipped = await store.readRecords(bounded({ label: MEMO, skipCount: true }, pageBound(2)));
 				expect({ total: skipped.total, saturated: skipped.saturated }).toEqual({ total: 2, saturated: true });
 			});
 
@@ -426,7 +449,7 @@ export function describeQuadStore(
 				const walk = async (): Promise<unknown[]> => {
 					const ids: unknown[] = [];
 					for (const offset of [0, 1, 2]) {
-						const page = await store.readRecords(query({ label: MEMO, sortOrder: "asc", limit: 1, offset }));
+						const page = await store.readRecords(bounded({ label: MEMO, sortOrder: "asc", offset }, pageBound(1)));
 						expect(page.order.at(-1), "the last key orders by the record's id").toEqual({ key: "@id", order: "asc" });
 						ids.push(...idsOf(page.vertices));
 					}
@@ -438,7 +461,7 @@ export function describeQuadStore(
 
 			it("walks two pages with readInPages and returns every record once, with the last page's count", async () => {
 				await held(["c2", "c3", "c1"]);
-				const read = ({ offset }: { offset: number }, limit: number) => store.readRecords(query({ label: MEMO, sortOrder: "asc", offset, limit }));
+				const read = ({ offset }: { offset: number }, limit: number) => store.readRecords(bounded({ label: MEMO, sortOrder: "asc", offset }, pageBound(limit)));
 				const walked = await readInPages(read, { offset: 0 }, MAX_PAGE_ROWS, 2);
 				expect(idsOf(walked.vertices)).toEqual(["c1", "c2", "c3"]);
 				expect({ total: walked.total, saturated: walked.saturated }).toEqual({ total: 3, saturated: false });
@@ -452,7 +475,7 @@ export function describeQuadStore(
 					["c3", 1],
 				] as const)
 					await store.merge({ "@type": MEMO, id, generatedAtTime: `2026-01-01T00:0${minute}:00.000Z`, status: "open", accessLevel: Access.public });
-				const read = ({ after }: { after: string }, limit: number) => store.readRecords(query({ label: MEMO, sortOrder: "asc", after, limit, skipCount: true }));
+				const read = ({ after }: { after: string }, limit: number) => store.readRecords(bounded({ label: MEMO, sortOrder: "asc", after, skipCount: true }, pageBound(limit)));
 				const walked = await readInPages(read, { after: "", cursorOf: readIdOf }, MAX_PAGE_ROWS, 2);
 				expect(idsOf(walked.vertices)).toEqual(["c1", "c2", "c3"]);
 			});

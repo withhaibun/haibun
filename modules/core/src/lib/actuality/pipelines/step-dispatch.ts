@@ -116,7 +116,7 @@ export const proveStatements = (ctx: DispatchContext, parent: TFeatureStep, stat
 
 /** Proves a statement that ends with a read of a list, and returns the list as its combinators make it, or the statement's
  *  failure, which is a refusal where the statement doesn't end with a read of a list. */
-export async function provedList(ctx: DispatchContext, parent: TFeatureStep, statement: unknown): Promise<{ list: TList } | { failure: TActionResult }> {
+export async function provedList(ctx: DispatchContext, parent: TFeatureStep, statement: readonly TFeatureStep[]): Promise<{ list: TList } | { failure: TActionResult }> {
 	let read: TList | undefined;
 	const listed = listedStatement(ctx.world, statement, [{ listing: (list) => ((read = list), list) }]);
 	if ("refused" in listed) return { failure: actionNotOK(listed.refused) };

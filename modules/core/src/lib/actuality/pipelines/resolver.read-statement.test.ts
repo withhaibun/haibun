@@ -4,10 +4,10 @@
  * each statement it holds dispatched the same way.
  */
 import { describe, expect, it } from "vitest";
-import { AStepper, declareSteps, READING, UNTIL_DURATION, type TWaypointRule } from "../../steps/domains/stepper.js";
+import { AStepper, declareSteps, READING, UNRESOLVED_STEP, UNTIL_DURATION, type TStatedRule } from "../../steps/domains/stepper.js";
 import { OK, Origin } from "../../domains/protocol.js";
 import { asExpandedFeatures } from "../../test/resolver-features.js";
-import { featureStepOfStatement, Resolver, UNRESOLVED_STEP } from "./resolver.js";
+import { featureStepOfStatement, Resolver } from "./resolver.js";
 import { createSteppers } from "../../domains/util.js";
 import { DOMAIN_READ_STATEMENT, DOMAIN_STATEMENT, mapDefinitionsToDomains } from "../../domains/domains.js";
 import { TEST_STEP } from "../../test/test-step.js";
@@ -25,7 +25,7 @@ import * as z from "zod";
 const action = async () => Promise.resolve(OK);
 const SOURCE = { path: "library.feature" };
 /** A waypoint by its outcome, with the lines of its proof and of its wayfare. */
-const rule = (outcome: string, proof: string[], wayfare: string[]): TWaypointRule => ({
+const rule = (outcome: string, proof: string[], wayfare: string[]): TStatedRule => ({
 	outcome,
 	description: outcome,
 	pattern: waypointPattern(outcome),
@@ -142,14 +142,11 @@ describe("a statement's dispatch", () => {
 	});
 
 	it("reaches a waypoint by its outcome, and is a Resolver error step where one step doesn't prove its functor or its pattern doesn't name an argument", () => {
-		const applied = featureStepOfStatement(
-			{ statement: { functor: "the pages are held", args: [], options: [] }, line: "the pages are held" },
-			steppers(),
-			DOMAINS,
-			undefined,
-			[0],
-		);
-		expect(applied.action).toMatchObject({ actionName: "apply", step: { rule: { outcome: "the pages are held" } } });
+		// A Resolver over the steppers parses the rules they state, as a feature's load does, before a statement dispatches to one.
+		const scope = steppers();
+		new Resolver(scope, []);
+		const applied = featureStepOfStatement({ statement: { functor: "the pages are held", args: [], options: [] }, line: "the pages are held" }, scope, DOMAINS, undefined, [0]);
+		expect(applied.action).toMatchObject({ actionName: "apply", step: { rule: { outcome: "the pages are held", proof: [{ in: "read pages", action: { actionName: "read" } }] } } });
 		const unproved = featureStepOfStatement({ statement: { functor: "Reads-absent", args: [], options: [] }, line: "absent" }, steppers(), DOMAINS, undefined, [0]);
 		expect(unproved.action).toMatchObject(UNRESOLVED_STEP);
 		const unnamed = featureStepOfStatement({ statement: { ...READ_OF, args: [{ name: "absent", expr: literal("x") }] }, line: "read page" }, steppers(), DOMAINS, undefined, [0]);

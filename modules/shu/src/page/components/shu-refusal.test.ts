@@ -10,6 +10,7 @@ import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { OPEN_DECLARATION, PROVE_KEY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
@@ -104,7 +105,7 @@ describe("<shu-refusal>", () => {
 		pageDrawer.set(null);
 		const registered = await shown(gateRefusal("Pool-drain", "Pool:drain", undefined));
 		const unregistered = await shown(gateRefusal("Pool-nowhere", undefined, undefined));
-		expect(registered.refusal?.remedy).toEqual(PROVE_KEY);
+		expect(registered.refusal).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
 		const detailOf = (view: ShuRefusal) => view.shadowRoot?.querySelector("details")?.textContent;
 		expect(detailOf(registered), "the detail doesn't name the action the step requires").toBe(detailOf(unregistered));
 		expect(registered.shadowRoot?.textContent).not.toContain("Pool:drain");

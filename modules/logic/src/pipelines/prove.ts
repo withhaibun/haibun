@@ -19,9 +19,8 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { anchorCurrentCheck } from "../domains/anchor-relations.js";
 import { boundValue, type TListItem } from "@haibun/core/lib/domains/lists.js";
 import type { TProver } from "@haibun/core/lib/actuality/ports.js";
-import { findFeatureStepsFromStatement } from "@haibun/core/lib/actuality/pipelines/resolver.js";
-import { argumentsOf } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
-import { StatementStepsSchema } from "@haibun/core/lib/steps/derivations/tool-validation.js";
+import { heldToDomains } from "@haibun/core/lib/actuality/pipelines/resolver.js";
+import { argumentsOf, parsedStatement } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
 import { VERDICT, verdictOf, type TActionResult, type TContractRefusal, type TStepArgs, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { carriedRefusal, type TRemedy } from "@haibun/core/lib/rpc-wire.js";
@@ -54,7 +53,6 @@ import {
 	type TWaypointEffect,
 } from "../domains/logic.js";
 import { FAILED_CAUSE, quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
-import { statementList } from "@haibun/core/lib/steps/derivations/statement-ast.js";
 import { atom, list, partTerm, whyText } from "../derivations/terms.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { containment } from "./containment.js";
@@ -150,18 +148,17 @@ class Proof {
 		return node;
 	}
 
-	/** Resolves a statement's text to its steps, as a statement parameter is resolved. */
-	private statementSteps(text: string, step: TFeatureStep): TFeatureStep[] {
-		return statedAt(findFeatureStepsFromStatement(text, this.ctx.steppers, this.ctx.world, step.source?.path, [...step.seqPath, 0]), step.source);
+	/** `steps`, each held to its domains where it runs (`heldToDomains`), as parsed lines are before the proof reads them. */
+	private heldSteps(steps: readonly TFeatureStep[]): TFeatureStep[] {
+		return heldToDomains(this.ctx.steppers, steps);
 	}
 
 	// U-DECISION: each statement a call's input states reads the steps its value dispatched to as the input was validated, a line's as a
 	// waypoint call's, so a reading proves the steps a call's action would receive.
-	/** The steps a statement parameter of a step states: the steps a call's value dispatched as the call's input was validated, such as
-	 *  a waypoint call's, or otherwise the resolved steps of its line. */
+	/** The steps a statement parameter of a step states, as they parsed where the step arrived: as its feature loaded, or as a call's
+	 *  input was validated, such as a waypoint call's, each held to its domains. */
 	private statedSteps(step: TFeatureStep, name: string): TFeatureStep[] {
-		const dispatched = StatementStepsSchema.safeParse(step.action.stepValuesMap?.[name]?.value);
-		return dispatched.success ? statedAt(dispatched.data, step.source) : this.statementSteps(writtenTerm(step, name), step);
+		return statedAt(this.heldSteps(parsedStatement(step, name)), step.source);
 	}
 
 	private async listOf(steps: TFeatureStep[]): Promise<string> {
@@ -181,9 +178,8 @@ class Proof {
 			return `${reading}(${this.add({ step })})`;
 		}
 		if (reading === READING.anyOf || reading === READING.allOf) {
-			const parts = await Promise.all(
-				statementList(writtenTerm(step, reading === READING.anyOf ? "alternatives" : "statements")).map((text) => this.listOf(this.statementSteps(text, step))),
-			);
+			const held = this.heldSteps(parsedStatement(step, reading === READING.anyOf ? "alternatives" : "statements"));
+			const parts = await Promise.all(held.map((one) => this.listOf(statedAt([one], step.source))));
 			return `${reading}(${this.add({ step })}, ${list(parts)})`;
 		}
 		const what = reading === READING.some || reading === READING.every ? writtenTerm(step, "what") : undefined;
@@ -380,7 +376,7 @@ class Proof {
 	/** A node's arguments and the context it opens: a step that reads as within opens its own, and every other node runs its
 	 *  calls as they are. */
 	private async contextOf(node: TNode, step: TFeatureStep): Promise<{ context: TStepContext; args: TStepArgs } | TContextRefusal> {
-		const read = await argumentsOf(step, this.ctx.world, this.ctx.steppers);
+		const read = await argumentsOf(step, this.ctx.world);
 		if ("refused" in read) return read;
 		const { context } = node.step.action.step;
 		if (context === undefined) return { context: (run) => run(), args: read.args };
@@ -558,7 +554,7 @@ class Proof {
 		base: number,
 		parts: string[],
 	): Promise<{ verdict: TVerdict; why: TWhy; used: number }> {
-		const steps = rule.wayfare.flatMap((input) => statedAt(findFeatureStepsFromStatement(input.in, this.ctx.steppers, this.ctx.world, input.source.path, [0]), input.source));
+		const steps = this.heldSteps(rule.wayfare);
 		let used = base;
 		for (const step of steps) {
 			used += 1;
@@ -598,9 +594,7 @@ class Proof {
 	private proofLinesOf(outcome: string): readonly TProofLine[] {
 		const held = this.proofLines.get(outcome);
 		if (held !== undefined) return held;
-		const steps = this.ruleOf(outcome).proof.flatMap((input) =>
-			statedAt(findFeatureStepsFromStatement(input.in, this.ctx.steppers, this.ctx.world, input.source.path, [0]), input.source),
-		);
+		const steps = this.heldSteps(this.ruleOf(outcome).proof);
 		const lines = steps.map((step): TProofLine => {
 			const { rule } = step.action.step;
 			if (step.action.step.reading !== READING.apply || rule === undefined) return { kind: "call", node: this.add({ step }) };

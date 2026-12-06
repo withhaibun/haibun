@@ -34,7 +34,7 @@ import {
 } from "@haibun/core/lib/domains/hypermedia.js";
 import { QueryViewSchema } from "../../domains/schemas.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
-import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
+import { pageBound, SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
 import { getHash, HASH_WRITE } from "../controllers/hash-controller.js";
@@ -432,7 +432,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			sortOrder,
 			// A request reads at most MAX_PAGE_ROWS rows, or MAX_CARD_PAGE_ROWS cards. The source reads the rest of a larger
 			// window after these rows.
-			limit: pageRows,
+			bound: pageBound(pageRows),
 			offset: this.qOffset,
 			...(cards ? { present: READ_PRESENTATION.card } : {}),
 		};
@@ -531,7 +531,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	#buildSource(payload: Record<string, unknown>, page0: readonly VertexRow[], startRow: number, size: number): void {
 		this.#source = readWindowedSource<VertexRow>({
 			size,
-			read: (start, end) => this.#query.run({ ...payload, limit: end - start, offset: start }),
+			read: (start, end) => this.#query.run({ ...payload, bound: pageBound(end - start), offset: start }),
 			held: { vertices: page0, ...this.#counted },
 			from: startRow,
 			markers: unmarked,

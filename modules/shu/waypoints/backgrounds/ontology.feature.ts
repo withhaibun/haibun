@@ -1,6 +1,6 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
-import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
+import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { CLASS_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 
 /** The outcomes of shu's waypoints over the ontology, which a feature states and each waypoint below declares. */
@@ -12,7 +12,7 @@ export const backgrounds: TKirejiExport = {
 	Ontology: [
 		"The ontology the declarations state, as the class browser draws it: the Class records, narrowed to the classes that hold a text.",
 		`${FEATURE_HEADING.wayfare}: Read the ontology's classes narrowed to a term`,
-		`matching {term}, graph query ${JSON.stringify({ label: CLASS_LABEL, limit: PAGE_ROWS })}`,
+		`matching {term}, graph query ${JSON.stringify({ label: CLASS_LABEL, bound: pageBound(PAGE_ROWS) })}`,
 		`waypoint ${ontology.of("{term}")}`,
 	],
 };

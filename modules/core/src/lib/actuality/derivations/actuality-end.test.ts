@@ -46,6 +46,7 @@ describe("the digest of the waypoints' verdicts", () => {
 			in: 'Scenario: "a"',
 			seqPath: [1],
 			action: { actionName: SCENARIO_START, stepperName: "Haibun", step: { description: TEST_STEP, gwta: "Scenario: {scenario}", action: () => Promise.resolve({ ok: true }) } },
+			statements: new Map(),
 		};
 		const steps = [heading];
 		expect(scenarioEndDigest(steps, 0, [store])).toEqual({ [DECLARED_LINES]: expect.stringMatching(/^[0-9a-f]{64}$/), [WAYPOINT_VERDICTS]: waypointVerdictsDigest([store]) });

@@ -1,10 +1,24 @@
 import { SAVED_WAYPOINT_DOMAIN, SAVED_WAYPOINT_LABEL, SavedWaypointSchema, savedWaypointDomainDefinition, type TSavedWaypoint } from "../lib/domains/saved-waypoint.js";
-import { AStepper, IHasCycles, TFeatureStep, IStepperCycles, CycleWhen, READING, ruleStatedAt, type TWaypointRule, declareSteps } from "../lib/steps/domains/stepper.js";
+import {
+	AStepper,
+	IHasCycles,
+	TFeatureStep,
+	IStepperCycles,
+	CycleWhen,
+	READING,
+	ruleStatedAt,
+	type TStatedRule,
+	type TWaypointRule,
+	declareSteps,
+} from "../lib/steps/domains/stepper.js";
 import { runSteppers, type TWorld } from "../lib/actuality/domains/world.js";
 import { OK } from "../lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
+import { holdParsedRule, parsedRule, unresolvedParsedAgain } from "../lib/actuality/pipelines/stated-rules.js";
+import type { TStepInput } from "../lib/actuality/domains/actuality.js";
+import { parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
 import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE } from "../lib/domains/domains.js";
-import { Resolver, featureStepOfLine, findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
+import { Resolver, heldToDomains } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
 import type { TFeatureEntry, TLintFinding, TWaypointEntry } from "../lib/domains/goal-resolution.js";
@@ -60,7 +74,7 @@ function wayfareBlocks(lines: readonly string[]): TWayfareBlock[] {
 
 /** A waypoint's outcome as written, and its pattern, in which each placeholder that
  *  doesn't name a domain takes a waypoint argument. */
-function outcomePattern(outcome: string): Pick<TWaypointRule, "outcome" | "pattern"> {
+function outcomePattern(outcome: string): Pick<TStatedRule, "outcome" | "pattern"> {
 	return { outcome, pattern: waypointPattern(outcome) };
 }
 
@@ -75,8 +89,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	description = "Define and reuse wayfares with waypoints and proofs";
 
 	steppers: AStepper[] = [];
-	/** Each rule a waypoint states. A feature's rule applies in that feature, and a background's or a saved one in every feature. */
-	private rules: TWaypointRule[] = [];
+	/** Each rule a waypoint states, as it states it. A feature's rule applies in that feature, and a background's or a saved one in every
+	 *  feature. Each is read through its parsed lines (`parsedRule`). */
+	private rules: TStatedRule[] = [];
 	/** The feature whose lines resolve or run, whose rules apply. */
 	private feature = "";
 	/** Whether the saved waypoints' rules are stated. The first feature's start states them from their records, and a waypoint
@@ -93,8 +108,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		// starts, and the waypoints each feature reaches are read once there.
 		startActuality: (features) => {
 			this.refuseCycles();
-			const resolve = this.lineResolve();
-			this.reached = features.map((feature) => this.inScopeOf(feature.path, () => featureReach(feature, this.waypointRules(), resolve)));
+			this.reached = features.map((feature) => this.inScopeOf(feature.path, () => featureReach(feature, this.waypointRules())));
 		},
 		// States each saved waypoint's rule from its record once, as the first feature starts, so a read of every record doesn't
 		// grow each later feature's start with the records the store holds. A store opens as its feature starts, so this cycle
@@ -111,9 +125,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			const { stepperName, actionName } = featureStep.action;
 			if (featureStep.isSubStep === true) return undefined;
 			const world = this.getWorld();
-			const statements = this.inScope()
-				.flatMap(({ after, proof }) => (after === stepperName ? proof.flatMap((line) => findFeatureStepsFromStatement(line.in, this.steppers, world, line.source?.path, [0])) : []))
-				.filter((step) => step.action.actionName !== actionName);
+			const proofs = this.inScope().flatMap((rule) => (rule.after === stepperName ? parsedRule(this.steps.afterEvery, rule).proof : []));
+			const statements = heldToDomains(this.steppers, proofs).filter((step) => step.action.actionName !== actionName);
 			if (statements.length === 0) return undefined;
 			const proved = await proveStatements(stepperContext(world, this.steppers), featureStep, statements);
 			return proved.ok ? undefined : { failed: `a step run after every ${stepperName} step failed: ${proved.errorMessage}` };
@@ -150,9 +163,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			action: async ({ waypoint }, featureStep) => {
 				const rule = this.rules.find(({ outcome, saved }) => saved === true && outcome === waypoint.id);
 				if (rule === undefined) return actionNotOK(`"${waypoint.id}" isn't a waypoint saved here`);
-				const world = this.getWorld();
-				const lines = rule.wayfare.flatMap((line) => findFeatureStepsFromStatement(line.in, this.steppers, world, line.source?.path, [0]));
-				const ran = await proveStatements(stepperContext(world, this.steppers), featureStep, lines);
+				const lines = heldToDomains(this.steppers, parsedRule(this.steps.apply, rule).wayfare);
+				const ran = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, lines);
 				return ran.ok ? OK : actionNotOK(ran.errorMessage);
 			},
 		},
@@ -204,7 +216,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				const statement = getStepTerm(featureStep, "statement");
 				if (statement === undefined) return actionNotOK(`${featureStep.in} doesn't state the statement its rule proves`);
 				const source = featureStep.source === undefined ? { path: this.feature } : featureStep.source;
-				this.state({
+				const rule: TStatedRule = {
 					outcome: `after every ${stepperName}`,
 					description: featureStep.in,
 					pattern: "",
@@ -214,7 +226,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 					library: this.feature,
 					scope: this.feature,
 					after: stepperName,
-				});
+				};
+				// The rule's proof is the statement the line holds, parsed as its feature loaded.
+				if (this.state(rule) === rule) holdParsedRule(this.steps.afterEvery, rule, parsedStatement(featureStep, "statement"), []);
 				return OK;
 			},
 		},
@@ -274,9 +288,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		return chainLint(this.getWorld(), features, this.rules);
 	}
 
-	/** The rule of each waypoint that applies: its outcome, its proof and its wayfare as its lines state them, and where it is stated. */
+	/** The rule of each waypoint that applies: its outcome, its proof and its wayfare as their lines parsed, and where it is stated. */
 	waypointRules(): TWaypointRule[] {
-		return this.inScope().filter(({ after }) => after === undefined);
+		return this.inScope().flatMap((rule) => (rule.after === undefined ? [parsedRule(this.steps.apply, rule)] : []));
 	}
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
@@ -285,17 +299,21 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	}
 
 	/** The rules that apply in the feature whose lines resolve or run. */
-	private inScope(): TWaypointRule[] {
+	private inScope(): TStatedRule[] {
 		return this.rules.filter(({ scope }) => scope === undefined || scope === this.feature);
 	}
 
-	/** Holds a waypoint's rule. A rule stated again from the same line is the same rule. Throws where a rule of the same outcome
-	 *  applies in its features already. */
-	private state(rule: TWaypointRule): void {
+	/** Holds a waypoint's rule, and returns the rule held. A rule stated again from the same line is the same rule, held as it was first
+	 *  stated. Throws where a rule of the same outcome applies in its features already. */
+	private state(rule: TStatedRule): TStatedRule {
 		const held = this.rules.find(({ outcome, scope }) => outcome === rule.outcome && (scope === undefined || rule.scope === undefined || scope === rule.scope));
-		if (held === undefined) this.rules.push(rule);
-		else if (ruleStatedAt(held) !== ruleStatedAt(rule))
+		if (held === undefined) {
+			this.rules.push(rule);
+			return rule;
+		}
+		if (ruleStatedAt(held) !== ruleStatedAt(rule))
 			throw new Error(`the waypoint "${rule.outcome}" is stated at ${ruleStatedAt(held)} and at ${ruleStatedAt(rule)}; state each waypoint once`);
+		return held;
 	}
 
 	/** The outcome and the proof a waypoint line states. Throws where the line doesn't state a waypoint. */
@@ -316,7 +334,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		at: number,
 		actualSourcePath: string | undefined,
 		stating?: string,
-	): TWaypointRule {
+	): TStatedRule {
 		const source = actualSourcePath === undefined ? path : actualSourcePath;
 		const titled = stating === undefined ? WAYFARE_HEADING_LINE.exec(getActionable(itemAt(lines, start)))?.[1]?.trim() : stating;
 		if (titled === undefined || titled === "")
@@ -354,39 +372,33 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		return saved;
 	}
 
-	/** States the rules of saved waypoints as `saveWaypoint` does, without writing their records again. Applying one requires
-	 *  WAYFARE_ACTIONS.applyWaypoint, as applying any waypoint does, and running its lines WAYFARE_ACTIONS.runSavedWaypoint. Throws before it states any rule where a line doesn't
-	 *  resolve to one step or a rule already has the outcome. */
+	/** States the rules of saved waypoints as `saveWaypoint` does, without writing their records again, each line parsed once as it is
+	 *  stated, in the scope of the feature that runs. Applying one requires WAYFARE_ACTIONS.applyWaypoint, as applying any waypoint does,
+	 *  and running its lines WAYFARE_ACTIONS.runSavedWaypoint. Throws before it states any rule where a line doesn't resolve to one step
+	 *  or a rule already has the outcome. */
 	private registerSavedWaypoints(saved: Pick<TSavedWaypoint, "id" | "lines" | "source">[]): void {
 		const resolver = new Resolver(runSteppers(this.getWorld()), []);
-		const refused = saved.flatMap(({ id, lines }) => [
-			...(this.inScope().some(({ outcome }) => outcome === id) ? [`the outcome "${id}" is already registered`] : []),
-			...lines.flatMap((line) => {
+		const refused: string[] = [];
+		const stating = saved.map(({ id, lines, source }) => {
+			if (this.inScope().some(({ outcome }) => outcome === id)) refused.push(`the outcome "${id}" is already registered`);
+			const wayfare = lines.flatMap((line) => {
 				try {
-					resolver.findSingleStepAction(line);
-					return [];
+					return [resolver.parsedStep(line, { path: source }, [0])];
 				} catch (err) {
-					return [`each line of a saved waypoint resolves to one step: ${errorDetail(err)}`];
+					refused.push(`each line of a saved waypoint resolves to one step: ${errorDetail(err)}`);
+					return [];
 				}
-			}),
-		]);
+			});
+			const wayfareLines = lines.map((line) => ({ in: line, source: { path: source } }));
+			const rule: TStatedRule = { ...outcomePattern(id), description: id, proof: [], wayfare: wayfareLines, source: { path: source }, library: SAVED, saved: true };
+			return { rule, wayfare };
+		});
 		if (refused.length > 0) throw new Error(refused.join("; "));
-		const stating = saved.map(
-			({ id, lines, source }): TWaypointRule => ({
-				...outcomePattern(id),
-				description: id,
-				proof: [],
-				wayfare: lines.map((line) => ({ in: line, source: { path: source } })),
-				source: { path: source },
-				library: SAVED,
-				saved: true,
-			}),
-		);
-		for (const rule of stating) this.state(rule);
+		for (const { rule, wayfare } of stating) holdParsedRule(this.steps.apply, this.state(rule), [], wayfare);
 		try {
-			this.refuseCycles();
+			this.refuseCycles(({ in: line, source }) => resolver.statementOfLine(line, source, [0]));
 		} catch (refusal) {
-			this.rules = this.rules.filter((rule) => !stating.includes(rule));
+			this.rules = this.rules.filter((rule) => !stating.some((one) => one.rule === rule));
 			throw refusal;
 		}
 	}
@@ -395,19 +407,19 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	// in scope, and the feature in scope returns to the one that resolves once the check ends.
 	/** Refuses the rules where a waypoint's proof or wayfare applies itself again, directly or through other waypoints, in the rules
 	 *  of a feature with the backgrounds' and the saved ones. A line resolves to the rules of the feature whose lines resolve, so each
-	 *  feature's rules are read with that feature's. */
-	private refuseCycles(): void {
+	 *  feature's rules are read with that feature's. Where a waypoint is saved, `again` parses each line of those rules that didn't
+	 *  resolve, and the rules hold those lines once no cycle is refused. */
+	private refuseCycles(again?: (line: TStepInput) => TFeatureStep): void {
 		const world = this.getWorld();
-		const resolve = this.lineResolve();
 		const scoped = [...new Set(this.rules.flatMap(({ scope }) => (scope === undefined ? [] : [scope])))];
-		for (const feature of scoped.length === 0 ? [this.feature] : scoped) this.inScopeOf(feature, () => refuseWaypointCycles(this.waypointRules(), resolve, world));
-	}
-
-	/** Resolves each line of a proof or a wayfare to one step without expanding backgrounds, so a check runs where actuality doesn't
-	 *  hold backgrounds, as the language server's actuality doesn't. */
-	private lineResolve() {
-		const resolver = new Resolver(this.steppers, []);
-		return (statement: string, path?: string) => [featureStepOfLine(resolver, statement, path === undefined ? undefined : { path }, [0])];
+		const holds = (scoped.length === 0 ? [this.feature] : scoped).map((feature) =>
+			this.inScopeOf(feature, () => {
+				const { rules, hold } = again === undefined ? { rules: this.waypointRules(), hold: () => undefined } : unresolvedParsedAgain(this.waypointRules(), again);
+				refuseWaypointCycles(rules, world);
+				return hold;
+			}),
+		);
+		for (const hold of holds) hold();
 	}
 
 	/** Returns what `read` returns with the rules of the feature at `path` in scope. The feature that resolves is in scope again after. */

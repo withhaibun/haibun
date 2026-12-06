@@ -641,8 +641,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 				if (Number.isFinite(parsed)) since = filter.operator === "gt" ? parsed + 1 : parsed;
 			}
 		}
-		// The access ring is one type, so a read of each type's first records reads its first `perType`.
-		const limit = query.perType === undefined ? query.limit : query.perType;
+		// The access ring is one type, so a read of each type's first records reads its first `bound.limit`.
+		const { limit } = query.bound;
 		const accessLevel = query.accessLevel === undefined ? AccessQuery.all : query.accessLevel;
 		const entries = await this.recentAccess({ limit, since, scope, accessLevel });
 		const { declarations } = this;

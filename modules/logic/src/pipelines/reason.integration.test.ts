@@ -8,7 +8,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, fieldIri, GeneratedAtTimeSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { heldRecordIri, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
-import type { TGraphQuery } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { BOUND_PER, type TGraphQuery } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
 import { COMPLETE_GRAPH, REASONER_BUILTIN, REASONING_READ_CEILING, type TProofStep } from "../domains/reasoning.js";
@@ -132,8 +132,9 @@ describe("reason", () => {
 				property === "readRecords"
 					? (query: TGraphQuery) => {
 							if (query.label !== STEP) return target.readRecords(query);
-							const { offset, limit } = query;
-							if (offset === undefined || limit === undefined) throw new Error("the reasoning reads a type's records in pages");
+							const { offset, bound } = query;
+							if (offset === undefined || bound.per !== BOUND_PER.page) throw new Error("the reasoning reads a type's records in pages");
+							const { limit } = bound;
 							const ids = Array.from({ length: Math.max(0, Math.min(limit, REASONING_READ_CEILING + 1 - offset)) }, (_, at) => `s-${offset + at}`);
 							return Promise.resolve({ vertices: ids.map((id) => ({ "@id": heldRecordIri(STEP, id), "@type": STEP, id })), total: ids.length, saturated: false, order: [] });
 						}

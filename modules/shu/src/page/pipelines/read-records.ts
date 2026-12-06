@@ -20,6 +20,7 @@ import {
 	type TGraphQueryResult,
 	type TIncomingEdges,
 	type TIndividualWithEdges,
+	type TReachingWindow,
 } from "@haibun/core/lib/quad-types.js";
 import { type IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { incomingEdges as incomingEdgesHeld, recordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -36,9 +37,6 @@ import type { TConduit } from "../ports.js";
 /** What a read reads: whether the page reads the site, actuality's steps, the conduit, the catalog, and the graph the page
  *  holds. A page that carries a record of actuality, or reads another actuality's records, reads only what it holds. */
 export type TReadScope = { readsSite: boolean; steps: () => Promise<TStepList>; conduit: () => TConduit; catalog: () => TCatalog; held: () => IQuadStore };
-
-/** The window of the edges that reach a record. */
-export type TEdgeWindow = { limit: number; offset: number };
 
 /** The step by which a site offers a type's select values. */
 const SELECT_VALUES_STEP = "getSelectValues";
@@ -73,7 +71,7 @@ const declares = (scope: TReadScope, label: string): boolean => scope.catalog().
 export type TPageDensity = Omit<TDensityRequest, "expression"> & { expression?: TClassExpression };
 
 /** A read as the page states it: a record query whose expression the page builds as its parts, or a reader typed as text. */
-export type TPageQuery = Omit<TRecordQueryFields, "expression"> & TPageBound & { expression?: TClassExpression | string };
+export type TPageQuery = Omit<TRecordQueryFields, "expression"> & { bound: TPageBound; expression?: TClassExpression | string };
 
 /** Returns a page-built expression compiled within `label` by what the catalog declares. The graph the page holds is read only
  *  where the site doesn't respond, so its compiler loads on that path. */
@@ -129,12 +127,12 @@ export const readIndividual = (scope: TReadScope, label: string, id: string, acc
 
 /** Returns the edges that reach a record, in `window`. The page reads the window before it reads a record, so a hub reads a
  *  window of its edges rather than each of them. */
-export const incomingEdges = (scope: TReadScope, label: string, id: string, accessLevel: string, window: TEdgeWindow): Promise<TIncomingEdges> =>
+export const incomingEdges = (scope: TReadScope, label: string, id: string, accessLevel: string, window: TReachingWindow): Promise<TIncomingEdges> =>
 	askElseHeld(
 		scope,
 		(list) => {
 			const read = { method: Steps.methodOf(list, "getIncomingEdges"), params: { label, id, accessLevel } };
-			const windowed = { count: window.limit, statement: { method: SKIPPING_METHOD, params: { count: window.offset, statement: read } } };
+			const windowed = { count: window.bound.limit, statement: { method: SKIPPING_METHOD, params: { count: window.offset, statement: read } } };
 			return scope.conduit().follow(reads(LIMITED_TO_METHOD, windowed), `what points at ${label}:${id}`, PRODUCTS_OF.incoming);
 		},
 		async () => (declares(scope, label) ? await incomingEdgesHeld(scope.held(), label, id, window) : undefined),

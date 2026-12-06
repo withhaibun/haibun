@@ -9,14 +9,16 @@ import {
 	REFUSED_INVOCATION,
 	RELOAD,
 	OF_FEATURE_ACTION,
+	PROVE_KEY,
 	RPC_PROTOCOL,
 	RpcRefusalSchema,
 	rpcEnvelope,
 } from "@haibun/core/lib/rpc-wire.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { ActionSchema, FOLLOWS_THE_RUN, readAction } from "@haibun/core/lib/domains/actions.js";
 import { STORE_METHOD_PREFIX, STORE_READ } from "@haibun/core/lib/domains/store-protocol.js";
-import { GraphQuerySchema, PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
+import { GraphQuerySchema, PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import * as z from "zod";
 import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
@@ -47,8 +49,16 @@ import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js"
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
+import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 
 /** A family of protocol methods a test serves, and the action its method declares. */
+/** Whether a response states the refusal of a caller that doesn't prove a key: the unproven cause, with proving a key as its remedy. */
+const provesKeyLacked = ({ refused, remedy }: { refused?: unknown; remedy?: unknown }): boolean =>
+	JSON.stringify({ refused, remedy }) === JSON.stringify({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
+
 const [PROBE_PREFIX, PROBE_NAME, PROBE_ACTION] = ["probe.", "held", "Probe:held"];
 const PROBE_METHOD = `${PROBE_PREFIX}${PROBE_NAME}`;
 
@@ -370,9 +380,10 @@ class RpcVerifyStepper extends AStepper {
 					headers: { "Content-Type": "application/json" },
 					body: await rpcBody(String(url), { method: String(method), under: [0, 1, 1, 1], asks: "read" }),
 				});
-				const data = (await res.json()) as { error?: string };
-				const expected = refusal(String(method), undefined, undefined).error;
-				return res.status === REFUSED_CALL_STATUS && data.error === expected ? OK : actionNotOK(`Expected "${expected}", got ${res.status} ${JSON.stringify(data)}`);
+				const data = (await res.json()) as { refused?: unknown; remedy?: unknown };
+				return res.status === REFUSED_CALL_STATUS && provesKeyLacked(data)
+					? OK
+					: actionNotOK(`Expected the unproven cause and ${PROVE_KEY.do}, got ${res.status} ${JSON.stringify(data)}`);
 			},
 		},
 		rpcReadOfStepAnswered: {
@@ -433,9 +444,10 @@ class RpcVerifyStepper extends AStepper {
 			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} without a capability invocation is refused`,
 			action: async ({ url, method }) => {
 				const res = await postRpc(String(url), String(method));
-				const data = (await res.json()) as { error?: string; pong?: boolean };
-				const expected = refusal(String(method), undefined, undefined).error;
-				return res.status === REFUSED_CALL_STATUS && data.error === expected ? OK : actionNotOK(`Expected "${expected}", got ${res.status} ${JSON.stringify(data)}`);
+				const data = (await res.json()) as { refused?: unknown; remedy?: unknown };
+				return res.status === REFUSED_CALL_STATUS && provesKeyLacked(data)
+					? OK
+					: actionNotOK(`Expected the unproven cause and ${PROVE_KEY.do}, got ${res.status} ${JSON.stringify(data)}`);
 			},
 		},
 		rpcUnknownSigned: {
@@ -657,7 +669,7 @@ class NoticeStepper extends AStepper {
 					count: (
 						await this.getWorld()
 							.shared.getStore()
-							.readRecords(GraphQuerySchema.parse({ label: NOTICE_LABEL, limit: PAGE_ROWS }))
+							.readRecords(GraphQuerySchema.parse({ label: NOTICE_LABEL, bound: pageBound(PAGE_ROWS) }))
 					).vertices.length,
 				}),
 		},
@@ -666,7 +678,7 @@ class NoticeStepper extends AStepper {
 			gwta: `rpc call to {url: ${DOMAIN_LINK}} without a capability invocation is refused with the read action it lacks`,
 			action: async ({ url }) => {
 				const method = String(url).slice(String(url).lastIndexOf("/") + 1);
-				const params = method === STORE_READ_METHOD ? { query: { label: NOTICE_LABEL, limit: PAGE_ROWS } } : {};
+				const params = method === STORE_READ_METHOD ? { query: { label: NOTICE_LABEL, bound: pageBound(PAGE_ROWS) } } : {};
 				const res = await fetch(String(url), {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
@@ -1131,6 +1143,47 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succ
 		// External callers without a feature-step context get a server-synthesised seqPath; the call succeeds.
 		expect(rpcResponse?.error).toBeUndefined();
 		expect(rpcResponse?.pong).toBe(true);
+	});
+
+	it("dispatches a waypoint call stated by its outcome and values, which validates to its stated statement, and one stated as its line", async () => {
+		const port = await freePort();
+		const outcome = "Greeted {who}";
+		const answers: Record<string, unknown>[] = [];
+		let greeted: unknown[] = [];
+
+		class WaypointCallStepper extends AStepper {
+			description = "Calls a waypoint over RPC as a page does, by its outcome and values, and by its line.";
+			steps = declareSteps({
+				callWaypoint: {
+					description: TEST_STEP,
+					gwta: `rpc calls of the waypoint at {url: ${DOMAIN_LINK}} prove it`,
+					action: async ({ url }) => {
+						for (const stated of [{ waypoint: outcome, params: { who: "Ada" } }, 'Greeted "Grace"']) {
+							const body = await rpcBody(String(url), { method: WAYPOINT_ENSURE_METHOD, params: { [WAYPOINT_OUTCOME_PARAM]: stated } });
+							const res = await fetch(String(url), { method: "POST", headers: { "Content-Type": "application/json" }, body });
+							answers.push(z.record(z.string(), z.unknown()).parse(await res.json()));
+							greeted = [...greeted, await this.getWorld().shared.get("greeted")];
+						}
+						return OK;
+					},
+				},
+			});
+		}
+
+		const feature = {
+			path: "/features/waypoint-call.feature",
+			content: [
+				'webserver is listening for "rpc-waypoint-call"',
+				`rpc calls of the waypoint at "http://localhost:${port}/rpc/${WAYPOINT_ENSURE_METHOD}" prove it`,
+				wayfareHeading("Greet someone"),
+				"set greeted to {who}",
+				`waypoint ${outcome} with variable greeted is {who}`,
+			].join("\n"),
+		};
+		const r = await passWithDefaults([feature], [WebServerStepper, WaypointCallStepper, WayfareStepper, VariablesStepper, Haibun, LogicStepper], makeOptions(port, "*"));
+		expect(r.ok, JSON.stringify(r.failure)).toBe(true);
+		expect(answers.map(({ error }) => error)).toEqual([undefined, undefined]);
+		expect(greeted, "each call ran the waypoint's wayfare with its value").toEqual(["Ada", "Grace"]);
 	});
 
 	it("records a signed call its gate refuses, with the refusal and the action it lacked, and names that record in the refusal, and an unsigned one alone isn't recorded", async () => {

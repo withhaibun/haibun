@@ -40,7 +40,7 @@ import {
 	type TConversationProvider,
 } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { anIndividual, type TContextIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { GraphQueryResultSchema } from "@haibun/core/lib/quad-types.js";
+import { GraphQueryResultSchema, pageBound } from "@haibun/core/lib/quad-types.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { STATUS, TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
@@ -392,7 +392,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const models: TConversationModel[] = [];
 		for (;;) {
 			const page = await conduit().follow(
-				reads(requireStep(READS_A_TYPE), { query: { label: type, offset: models.length, limit: CATALOG_PAGE } }),
+				reads(requireStep(READS_A_TYPE), { query: { label: type, offset: models.length, bound: pageBound(CATALOG_PAGE) } }),
 				`ask: read the targets of ${type}`,
 				CatalogPageSchema,
 			);
@@ -406,7 +406,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const type = providerType(models);
 		if (!type || !findStep(READS_A_TYPE)) return undefined;
 		const page = await conduit().follow(
-			reads(requireStep(READS_A_TYPE), { query: { label: type, offset: 0, limit: CATALOG_PAGE } }),
+			reads(requireStep(READS_A_TYPE), { query: { label: type, offset: 0, bound: pageBound(CATALOG_PAGE) } }),
 			"ask: read the providers",
 			ProviderPageSchema,
 		);

@@ -6,14 +6,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { actionOK } from "../../domains/util.js";
-import { AStepper, PREDICATE, READING, type TWaypointRule } from "../domains/stepper.js";
+import { AStepper, PREDICATE, READING, type TStatedRule } from "../domains/stepper.js";
 import { phraseParts } from "../domains/phrase.js";
 import { declaredSteps, predicatesOf } from "./predicate-registry.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../domains/stepper.js";
 
 const action = () => actionOK();
-const RULE: TWaypointRule = {
+const RULE: TStatedRule = {
 	outcome: "{m: meal} is ready",
 	description: "Cook a meal",
 	pattern: "{m: meal} is ready",

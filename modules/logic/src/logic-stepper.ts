@@ -103,7 +103,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			const declared = getStepperOption(this, "VOCABULARIES", this.getWorld().moduleOptions);
 			if (declared !== undefined) declareVocabularies(declared.split(",").map((prefix) => vocabularyEntry(prefix.trim()).prefix));
 			const world = this.getWorld();
-			const impure = impureProofLines(this.steppers.filter(providesWaypoints), this.steppers, world);
+			const impure = impureProofLines(this.steppers.filter(providesWaypoints));
 			if (impure.length > 0) throw new RefusedCall(impureProofsRefusal(impure, declaredLineLink(world)));
 		},
 		getConcerns: () => ({

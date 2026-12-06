@@ -1,7 +1,7 @@
 // The store another instance serves, held to the same specification as the store it serves from: a satellite keeps its
 // records in the main instance's store, so what a reader is given must not depend on which side holds them.
 import { HAIBUN_RECORD_NAMESPACE } from "../../domains/resources.js";
-import { ACTION_BEGIN, callFailed } from "../domains/rpc-wire.js";
+import { ACTION_BEGIN, callFailed, callRefused, carriedRefusal } from "../domains/rpc-wire.js";
 import { errorDetail } from "../../domains/util.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { RemoteQuadStore } from "./remote-quad-store.js";
@@ -24,7 +24,8 @@ function servedBy(store: QuadStore): typeof fetch {
 		try {
 			return rpcAnswer(await handleStoreCall(store, method, params), 200);
 		} catch (err) {
-			return rpcAnswer(callFailed(method, errorDetail(err)), CALL_FAILED_STATUS);
+			const { refused, remedy } = carriedRefusal(err);
+			return rpcAnswer(refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, errorDetail(err)), CALL_FAILED_STATUS);
 		}
 	}) as unknown as typeof fetch;
 }

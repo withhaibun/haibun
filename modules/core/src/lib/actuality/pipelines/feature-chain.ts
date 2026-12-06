@@ -4,9 +4,9 @@
  * state it, and the chain lint's findings, each linked to its declaration through the declared sources actuality holds.
  */
 import type { TFeatureEntry, TLintFinding } from "../../domains/goal-resolution.js";
-import type { TResolvedFeature, TWaypointRule } from "../../steps/domains/stepper.js";
+import type { TResolvedFeature, TStatedRule, TWaypointRule } from "../../steps/domains/stepper.js";
 import type { TWorld } from "../domains/world.js";
-import { featureWaypoints, type TFeatureWaypoints, type TResolveStatement } from "../derivations/feature-waypoints.js";
+import { featureWaypoints, type TFeatureWaypoints } from "../derivations/feature-waypoints.js";
 import { chainFindings, establishersOf, featureEntry, usersOf } from "../derivations/chain-lint.js";
 import { isLevelEnd } from "../machines/actuality.js";
 import { featureNameOf } from "./executor.js";
@@ -17,10 +17,10 @@ import { declaredLineLink } from "./waypoint-cycles.js";
 /** A feature of this actuality as it loaded, with the waypoints it reaches. */
 export type TFeatureReach = { feature: TResolvedFeature; waypoints: TFeatureWaypoints };
 
-/** The waypoints `feature` reaches, with `rules` the rules in its scope, and each line of a proof resolved by `resolve`. */
-export const featureReach = (feature: TResolvedFeature, rules: readonly TWaypointRule[], resolve: TResolveStatement): TFeatureReach => ({
+/** The waypoints `feature` reaches, with `rules` the rules in its scope. */
+export const featureReach = (feature: TResolvedFeature, rules: readonly TWaypointRule[]): TFeatureReach => ({
 	feature,
-	waypoints: featureWaypoints(feature.base + feature.path, feature.featureSteps, rules, resolve),
+	waypoints: featureWaypoints(feature.base + feature.path, feature.featureSteps, rules),
 });
 
 /** Each feature of `reached` with its status, read from its level in `world`'s actuality or from the trace of the last recorded actuality,
@@ -46,5 +46,5 @@ export const waypointRelations = (features: readonly TFeatureEntry[], outcome: s
 });
 
 /** The chain lint's findings over `features` and `rules`, the rules of every scope, each linked through the declared sources `world` holds. */
-export const chainLint = (world: TWorld, features: readonly TFeatureEntry[], rules: readonly TWaypointRule[]): TLintFinding[] =>
+export const chainLint = (world: TWorld, features: readonly TFeatureEntry[], rules: readonly TStatedRule[]): TLintFinding[] =>
 	chainFindings(features, rules, declaredLineLink(world));

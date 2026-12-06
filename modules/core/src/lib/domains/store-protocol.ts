@@ -7,6 +7,7 @@
  * Responses use a `{ result }` envelope, so a response with an undefined result serializes to JSON.
  */
 import { ActionSchema, type TAction } from "./actions.js";
+import { parseRefused } from "../transport/domains/rpc-wire.js";
 import { DensityQuerySchema, GraphQuerySchema } from "../steps/domains/quad-types.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
@@ -140,8 +141,15 @@ export function requiredStoreCapability(method: string): TAction {
 	return def.write ? STORE_WRITE : STORE_READ;
 }
 
+/** Returns the parameters of a store call, or throws the refusal of the first field its schema doesn't parse. */
+function paramsOf<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
+	const parsed = schema.safeParse(raw);
+	if (parsed.success) return parsed.data;
+	throw parseRefused(parsed.error, []);
+}
+
 /**
- * Execute one store call against `store`. Params are validated against the wire contract, and an invalid shape throws.
+ * Execute one store call against `store`. Params are validated against the wire contract, and an invalid shape is refused with its field and its issue.
  */
 export async function handleStoreCall(store: IQuadStore, method: string, rawParams: unknown): Promise<{ result: unknown }> {
 	const name = method.slice(STORE_METHOD_PREFIX.length) as TStoreMethod;
@@ -149,57 +157,57 @@ export async function handleStoreCall(store: IQuadStore, method: string, rawPara
 	switch (name) {
 		case WRITE_VERB.create:
 		case WRITE_VERB.merge: {
-			const { node, writes } = STORE_METHODS[name].params.parse(rawParams);
+			const { node, writes } = paramsOf(STORE_METHODS[name].params, rawParams);
 			return { result: await inCallerWrites(writes, () => store[name](node)) };
 		}
 		case WRITE_VERB.update: {
-			const { node, writes, version } = STORE_METHODS.update.params.parse(rawParams);
+			const { node, writes, version } = paramsOf(STORE_METHODS.update.params, rawParams);
 			return { result: await inCallerWrites(writes, () => store.update(node, version)) };
 		}
 		case "writeMany": {
-			const { units, writes } = STORE_METHODS.writeMany.params.parse(rawParams);
+			const { units, writes } = paramsOf(STORE_METHODS.writeMany.params, rawParams);
 			return { result: await inCallerWrites(writes, () => store.writeMany(units)) };
 		}
 		case "remove": {
-			const { removal } = STORE_METHODS.remove.params.parse(rawParams);
+			const { removal } = paramsOf(STORE_METHODS.remove.params, rawParams);
 			return { result: await store.remove(removal) };
 		}
 		case "removeMany": {
-			const { removals } = STORE_METHODS.removeMany.params.parse(rawParams);
+			const { removals } = paramsOf(STORE_METHODS.removeMany.params, rawParams);
 			return { result: await store.removeMany(removals) };
 		}
 		case "versionOf": {
-			const { name: record } = STORE_METHODS.versionOf.params.parse(rawParams);
+			const { name: record } = paramsOf(STORE_METHODS.versionOf.params, rawParams);
 			return { result: await store.versionOf(record) };
 		}
 		case "clear": {
-			const { namedGraph } = STORE_METHODS.clear.params.parse(rawParams);
+			const { namedGraph } = paramsOf(STORE_METHODS.clear.params, rawParams);
 			return { result: await store.clear(namedGraph) };
 		}
 		case "get": {
-			const { subject, predicate, namedGraph } = STORE_METHODS.get.params.parse(rawParams);
+			const { subject, predicate, namedGraph } = paramsOf(STORE_METHODS.get.params, rawParams);
 			return { result: await store.get(subject, predicate, namedGraph) };
 		}
 		case "query": {
-			const { pattern } = STORE_METHODS.query.params.parse(rawParams);
+			const { pattern } = paramsOf(STORE_METHODS.query.params, rawParams);
 			return { result: await store.query(pattern) };
 		}
 		case "all":
 			return { result: await store.all() };
 		case "readRecords": {
-			const { query } = STORE_METHODS.readRecords.params.parse(rawParams);
+			const { query } = paramsOf(STORE_METHODS.readRecords.params, rawParams);
 			return { result: await store.readRecords(query) };
 		}
 		case "distinctPropertyValues": {
-			const { label, property } = STORE_METHODS.distinctPropertyValues.params.parse(rawParams);
+			const { label, property } = paramsOf(STORE_METHODS.distinctPropertyValues.params, rawParams);
 			return { result: await store.distinctPropertyValues(label, property) };
 		}
 		case "density": {
-			const { query } = STORE_METHODS.density.params.parse(rawParams);
+			const { query } = paramsOf(STORE_METHODS.density.params, rawParams);
 			return { result: await store.density(query) };
 		}
 		case "getClusteredQuads": {
-			const { perTypeLimit, types, accessLevel, scope } = STORE_METHODS.getClusteredQuads.params.parse(rawParams);
+			const { perTypeLimit, types, accessLevel, scope } = paramsOf(STORE_METHODS.getClusteredQuads.params, rawParams);
 			return { result: await store.getClusteredQuads({ perTypeLimit, types, accessLevel, scope }) };
 		}
 	}

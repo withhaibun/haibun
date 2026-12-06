@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { AStepper, TFeatureStep, coercionSite } from "../../steps/domains/stepper.js";
+import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { fromJsonText, parsedRecord } from "../../domains/json-text.js";
 import { type TNavigateResult, parseDotPath, navigateValue } from "../../domains/dot-path.js";
 import { readSourceProperty, sourcePropertyOf } from "../../domains/source-properties.js";
@@ -33,7 +33,7 @@ import { EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted } from "../../domains
 import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
-import { listOrder, PAGE_ROWS, quadObservation, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
+import { listOrder, PAGE_ROWS, pageBound, quadObservation, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { recordOfCurie, referenceTo } from "../../records/domains/unit.js";
 import { actingPrincipal } from "../../pipelines/principal.js";
 import { listed, listQueries, queriedFields, type TListItem, type TListQuery, type TListStage } from "../../domains/lists.js";
@@ -295,13 +295,8 @@ export class FeatureVariables {
 
 	/** Resolve a term a statement names. A statement's terms are its author's, so they are read at the ceiling the statement
 	 *  was stated at, whatever ceiling the step it states narrows its own reads within. */
-	resolveVariable(
-		input: { term: string; origin: TOrigin; domain?: string },
-		featureStep?: TFeatureStep,
-		steppers?: AStepper[],
-		options?: { secure: boolean },
-	): Promise<TStepValue> {
-		return readingAsStated(() => this.resolveTerm(input, featureStep, steppers, options));
+	resolveVariable(input: { term: string; origin: TOrigin; domain?: string }, featureStep?: TFeatureStep, options?: { secure: boolean }): Promise<TStepValue> {
+		return readingAsStated(() => this.resolveTerm(input, featureStep, options));
 	}
 
 	/** `template` with each `{name}` given the value `name` resolves to, as a bare term resolves: a runtime argument, an
@@ -311,7 +306,7 @@ export class FeatureVariables {
 		let secret = false;
 		for (const match of template.matchAll(/\{([^{}"]+)\}/g)) {
 			const name = itemAt(match, 1);
-			const resolved = await this.resolveTerm({ term: name, origin: Origin.defined }, featureStep, undefined, { secure: true });
+			const resolved = await this.resolveTerm({ term: name, origin: Origin.defined }, featureStep, { secure: true });
 			if (resolved.value === undefined) {
 				if (options?.lenient) continue;
 				return { error: `Variable ${name} not found` };
@@ -331,12 +326,7 @@ export class FeatureVariables {
 		return filled.value;
 	}
 
-	private async resolveTerm(
-		input: { term: string; origin: TOrigin; domain?: string },
-		featureStep?: TFeatureStep,
-		steppers?: AStepper[],
-		options?: { secure: boolean },
-	): Promise<TStepValue> {
+	private async resolveTerm(input: { term: string; origin: TOrigin; domain?: string }, featureStep?: TFeatureStep, options?: { secure: boolean }): Promise<TStepValue> {
 		const resolved: Partial<TStepValue> = { term: input.term, value: undefined };
 		// A literal, an environment variable's value and a runtime argument are coerced by the parameter's domain.
 		const writtenDomain = domainOfTerm(input.domain);
@@ -410,10 +400,7 @@ export class FeatureVariables {
 			const isUnion = parts.length > 1;
 			const domainKey = this.world.domains[sortedKey] ? sortedKey : isUnion ? DOMAIN_STRING : sortedKey;
 			const domain = registeredDomain(this.world.domains, domainKey, `variable "${input.term}"`);
-			resolved.value = domain.coerce(
-				{ ...(resolved as TStepValue), domain: domainKey },
-				featureStep === undefined || steppers === undefined ? undefined : coercionSite(featureStep, steppers),
-			);
+			resolved.value = domain.coerce({ ...(resolved as TStepValue), domain: domainKey });
 			resolved.domain = domainKey;
 			const isSecretValue = resolved.secret === true || this.isSecret(lookupTerm);
 			if (options?.secure !== true && (resolved.origin === Origin.env || resolved.origin === Origin.var) && isSecretValue) resolved.value = OBSCURED_VALUE;
@@ -547,7 +534,7 @@ export class FeatureVariables {
 			...(filters === undefined ? {} : { filters }),
 			...listOrder(order),
 			...(skip === undefined ? {} : { offset: skip }),
-			limit: limit === undefined ? PAGE_ROWS : limit,
+			bound: pageBound(limit === undefined ? PAGE_ROWS : limit),
 			skipCount: true,
 		};
 		return (await this.world.shared.getStore().readRecords(read)).vertices;
@@ -574,7 +561,7 @@ export class FeatureVariables {
 
 	/** A variable as the step in progress reads it, within its own ceiling. */
 	async get(term: string, secure?: boolean) {
-		return (await this.resolveTerm({ term, origin: Origin.defined }, undefined, undefined, { secure: secure === true })).value;
+		return (await this.resolveTerm({ term, origin: Origin.defined }, undefined, { secure: secure === true })).value;
 	}
 
 	isSecret(name: string): boolean {

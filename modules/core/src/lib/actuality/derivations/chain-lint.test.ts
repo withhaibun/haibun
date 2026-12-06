@@ -8,7 +8,7 @@ import { FEATURE_EVIDENCE, LINT_FINDING, type TFeatureEntry } from "../../domain
 import { LEVEL_STATUS } from "../domains/level-status.js";
 import { OPEN_DECLARATION } from "../../transport/domains/rpc-wire.js";
 import type { TDeclaredLine } from "../../domains/source-link.js";
-import type { TWaypointRule } from "../../steps/domains/stepper.js";
+import type { TStatedRule } from "../../steps/domains/stepper.js";
 import { chainFindings, establishersOf, featureEntry, ruleDeclaration, usersOf } from "./chain-lint.js";
 
 const linkOf = ({ path, lineNumber }: TDeclaredLine) => ({ package: "@haibun/example", path, line: lineNumber, href: `https://example.org${path}#L${lineNumber}` });
@@ -20,7 +20,7 @@ const AT = { path: "/features/a.feature.ts", name: "A" };
 
 /** A waypoint's rule with `outcome`, a wayfare where `wayfare` states its lines, stated at line `lineNumber` of `path`, in `scope` where
  *  a feature states it. */
-const rule = (outcome: string, wayfare: string[], path: string, lineNumber: number, scope?: string): TWaypointRule => ({
+const rule = (outcome: string, wayfare: string[], path: string, lineNumber: number, scope?: string): TStatedRule => ({
 	outcome,
 	description: outcome,
 	pattern: outcome,

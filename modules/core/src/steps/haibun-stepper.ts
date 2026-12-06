@@ -18,7 +18,8 @@ import {
 } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts, getStepperOption } from "../lib/domains/util.js";
 import { SourceBasesTextSchema } from "../lib/domains/source-link.js";
-import { findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
+import { heldToDomains } from "../lib/actuality/pipelines/resolver.js";
+import { parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
 import {
 	DOMAIN_BACKGROUND_NAMES,
 	DOMAIN_DATE,
@@ -376,7 +377,7 @@ class Haibun extends AStepper implements IHasCycles {
 		backgrounds: {
 			gwta: `Backgrounds: {names: ${DOMAIN_BACKGROUND_NAMES}}`,
 			description:
-				"Expands the named backgrounds into their lines and proves them, so the backgrounds' steps and waypoints apply in the feature. It refuses where a background name doesn't resolve to a single feature or the lines fail.",
+				"Proves the lines of the named backgrounds, which the line holds parsed one level below it, so the backgrounds' steps and waypoints apply in the feature. It refuses where a background name doesn't resolve to a single feature or the lines fail.",
 			resolveFeatureLine: (line: string, _path: string, _stepper: AStepper, backgrounds: TFeatures) => {
 				if (!line.match(/^Backgrounds:\s*/i)) {
 					return false;
@@ -391,11 +392,10 @@ class Haibun extends AStepper implements IHasCycles {
 				return false;
 			},
 			contract: { changes: [] },
-			action: async ({ names }, featureStep) => {
+			action: async (_names, featureStep) => {
 				const world = this.getWorld();
-				// Prepends 'Backgrounds: ' so expandLine reads the line as a background directive.
-				const expanded = findFeatureStepsFromStatement(`Backgrounds: ${names.join(", ")}`, this.steppers, world, featureStep.source?.path, featureStep.seqPath);
-				const result = await proveStatements(stepperContext(world, this.steppers), featureStep, expanded);
+				const lines = heldToDomains(this.steppers, parsedStatement(featureStep, "names"));
+				const result = await proveStatements(stepperContext(world, this.steppers), featureStep, lines);
 				return result.ok ? OK : actionNotOK(`backgrounds failed: ${result.errorMessage}`);
 			},
 		},

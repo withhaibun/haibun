@@ -43,7 +43,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 17;
+export const RPC_PROTOCOL = 18;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -104,10 +104,6 @@ export const OPEN_DECLARATION = "open-declaration";
 /** The remedy that opens the file and line of a declaration through its source link. */
 export const OpenDeclarationSchema = z.object({ do: z.literal(OPEN_DECLARATION), source: SourceLinkSchema });
 export type TOpenDeclaration = z.infer<typeof OpenDeclarationSchema>;
-
-/** Why a call that doesn't prove a key is refused: the proof the call lacked. The remedy's detail states why the refusal names
- *  only that. */
-export const UNPROVEN_REFUSAL = "the call doesn't prove a key that holds this instance's delegation";
 
 /** The remedies that name a step to call and an input field to correct. */
 export const REMEDY = { call: "call", edit: "edit" } as const;
@@ -214,10 +210,6 @@ export function remedySaid(remedy: TRemedy): string {
 	return remedy.what === "client" ? "reload the client" : `read the ${remedy.what} again`;
 }
 
-/** The refusal of a request of `requested` by a caller that doesn't prove a key: the proof it lacked, with proving a key as its remedy.
- *  The refusal and its remedy are the same whatever `requested` names exists, so they don't reveal what actuality holds. */
-export const unprovenRefusal = (requested: string): TRpcRefusal => ({ error: `${requested}: ${UNPROVEN_REFUSAL}`, remedy: PROVE_KEY });
-
 /** A refusal's text, as a log, a page that can't render its fields and an MCP result state it: its cause, then its remedy in words. */
 export const refusalSaid = (refused: TRefusalCause, remedy: TRemedy): string => `${causeSaid(refused)} (${remedySaid(remedy)})`;
 
@@ -240,9 +232,11 @@ export class RefusedCall extends Error {
 	}
 }
 
-const RefusedCallSchema = z.object({ name: z.literal(REFUSED_CALL), refusal: RpcRefusalSchema });
-/** Returns the refusal a failure carries where the failure is a refused call. It matches the failure by its name because
- *  each page bundle holds its own copy of the class. */
+/** The name of the error of a call a host didn't serve, which the RPC client throws with the host's refusal where it states one. */
+export const RPC_CALL_FAILED = "RpcCallFailed";
+const RefusedCallSchema = z.object({ name: z.enum([REFUSED_CALL, RPC_CALL_FAILED]), refusal: RpcRefusalSchema });
+/** Returns the refusal a failure carries where the failure is a refused call, or a call the host didn't serve and refused. It matches
+ *  the failure by its name because each page bundle holds its own copy of the class. */
 export const refusalCarried = (err: unknown): TRpcRefusal | undefined => RefusedCallSchema.safeParse(err).data?.refusal;
 
 const CAUSED_REFUSAL = "CausedRefusal";
@@ -261,6 +255,15 @@ export class CausedRefusal extends Error {
 	}
 }
 const CausedRefusalSchema = z.object({ name: z.literal(CAUSED_REFUSAL), refused: RefusalCauseSchema, remedy: RemedySchema });
+
+/** The refusal of a value its schema doesn't parse: the field its first issue is at, below the fields of `under`, and the issue's code,
+ *  with that field to correct as its remedy. */
+export function parseRefused(error: z.ZodError, under: readonly string[]): CausedRefusal {
+	const [issue] = error.issues;
+	if (issue === undefined) throw new Error(`a parse that failed states no issue: ${error.message}`);
+	const field = [...under, ...issue.path.map(String)].join(".");
+	return new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field, issue: issue.code }, { do: REMEDY.edit, field }, `${field}: ${issue.message}`);
+}
 
 /** The cause and remedy a failure carries, as a failed result states them: a thrown refusal's or a refused call's cause and remedy, a
  *  failed call's remedy where it states one, or neither. A thrown refusal is matched by its name, as a refused call is. */
@@ -298,6 +301,10 @@ export const callRefused = (method: string, refused: TRefusalCause, remedy: TRem
 	...(step === undefined ? {} : { step }),
 	...(statement === undefined ? {} : { statement }),
 });
+
+/** The refusal of a request of `requested` by a caller that doesn't prove a key: the proof it lacked as its cause, with proving a key
+ *  as its remedy. The cause and the remedy are the same whatever `requested` names exists, so they don't reveal what actuality holds. */
+export const unprovenRefusal = (requested: string): TRpcRefusal => callRefused(requested, { cause: REFUSAL_CAUSE.unproven }, PROVE_KEY);
 
 /** The result of a step actuality refused: the cause and the remedy as data, which a feature asserts and a page renders, and their text
  *  as the result's message. A failure that isn't a refusal states its message through actionNotOK. */

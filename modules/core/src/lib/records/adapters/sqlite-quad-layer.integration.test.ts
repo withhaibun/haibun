@@ -10,6 +10,7 @@ import { CONFORMANCE_DOMAINS, CONFORMANCE_TYPES, describeQuadStore } from "../..
 import { TEST_LEVELS } from "../../test/declared-types.js";
 import { SqliteQuadLayer } from "./sqlite-quad-layer.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
+import { pageBound } from "../../steps/domains/quad-types.js";
 
 const domains = mapDefinitionsToDomains(Object.values(CONFORMANCE_DOMAINS), resolveOrigin);
 /** The bound of each store these tests open, above what any test writes, apart from the test of the bound. */
@@ -44,7 +45,7 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		await writer.close?.();
 
 		const reader = storeOf(file, { wal: false, readOnly: true, bound: BOUND });
-		const page = await reader.readRecords({ label: CONFORMANCE_TYPES.issue, limit: 10 });
+		const page = await reader.readRecords({ label: CONFORMANCE_TYPES.issue, bound: pageBound(10) });
 		expect(page.vertices.map((v) => v.id)).toEqual(["iss-1"]);
 		await expect(
 			reader.create({ "@type": CONFORMANCE_TYPES.issue, id: "iss-2", status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" }),

@@ -14,7 +14,8 @@ import { callWriteLevel } from "@haibun/core/lib/domains/capability-context.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { boundaryCaller, calledStep, dispatchCall, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { PROVE_KEY, UNPROVEN_REFUSAL } from "@haibun/core/lib/rpc-wire.js";
+import { PROVE_KEY } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 
 const RELAY = "Relay:run";
 const GUARDED = "Relay:guarded";
@@ -117,8 +118,9 @@ describe("a call that doesn't prove a key", () => {
 		const refusedOf = (method: string) => calledStep(within, { method, params: {}, asks: undefined, under: undefined }, unproven);
 		const registered = refusedOf("RelayStepper-guarded");
 		const unregistered = refusedOf("RelayStepper-absent");
-		expect(registered).toEqual({ refused: { error: `RelayStepper-guarded: ${UNPROVEN_REFUSAL}`, remedy: PROVE_KEY } });
-		expect(unregistered).toEqual({ refused: { error: `RelayStepper-absent: ${UNPROVEN_REFUSAL}`, remedy: PROVE_KEY } });
+		const proofLacked = { refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY };
+		expect(registered).toMatchObject({ refused: proofLacked });
+		expect(unregistered).toMatchObject({ refused: proofLacked });
 	});
 });
 

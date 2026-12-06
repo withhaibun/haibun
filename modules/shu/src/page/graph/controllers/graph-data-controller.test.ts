@@ -23,7 +23,7 @@ import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { SNAPSHOTS_KEY } from "../root.js";
 import { GRAPH_SLOT_KEY } from "../../client-cache/root.js";
 import { cachedGraph, installGraph } from "../../client-cache/controllers/device-controller.js";
-import { PAGE_ROWS, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { PAGE_ROWS, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
 import { Access, BODY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -286,16 +286,16 @@ describe("the rows a graph query names, without a server to query", () => {
 			{ subject: "b", predicate: "folder", object: "Sent", namedGraph: "Email", timestamp: 2 },
 		]);
 		installGraph(store);
-		expect((await queryGraph({ label: "Email", limit: PAGE_ROWS })).total).toBe(2);
+		expect((await queryGraph({ label: "Email", bound: pageBound(PAGE_ROWS) })).total).toBe(2);
 		// The row carries its @id, its type and the type's own id field. A reader opens the record from the list by that id.
-		expect((await queryGraph({ label: "Email", expression: hasValue("folder", "Sent"), limit: PAGE_ROWS })).vertices).toEqual([
+		expect((await queryGraph({ label: "Email", expression: hasValue("folder", "Sent"), bound: pageBound(PAGE_ROWS) })).vertices).toEqual([
 			{ "@id": heldRecordIri("Email", "b"), "@type": "Email", messageId: "b", folder: "Sent" },
 		]);
 	});
 
 	it("reports the failure for a type the site never declared, rather than an empty list", async () => {
 		installGraph(new QuadStore(newStoreChain()));
-		await expect(queryGraph({ label: "NeverDeclared", limit: PAGE_ROWS })).rejects.toThrow();
+		await expect(queryGraph({ label: "NeverDeclared", bound: pageBound(PAGE_ROWS) })).rejects.toThrow();
 	});
 });
 

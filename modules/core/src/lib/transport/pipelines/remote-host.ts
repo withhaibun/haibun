@@ -5,7 +5,6 @@
  */
 import * as z from "zod";
 import { RecordSchema } from "../../domains/json-text.js";
-import { runSteppers } from "../../actuality/domains/world.js";
 import type { TActionResult } from "../../domains/protocol.js";
 import { actionNotOK } from "../../domains/util.js";
 import type { StepTool } from "../../steps/pipelines/step-registry.js";
@@ -53,7 +52,7 @@ export function remoteTools(rpc: TRemoteSteps, remoteUrl: string, { hostId, desc
 					? actionNotOK(
 							`${descriptor.method} runs at ${remoteOrigin}, so a list combinator here doesn't apply to its list; state the combinator in the statement the host runs, as in \`on host ${hostId}, limited to 3, ${descriptor.pattern}\``,
 						)
-					: callRemote(rpc, descriptor, await callInput(featureStep, world, runSteppers(world)), featureStep.seqPath),
+					: callRemote(rpc, descriptor, await callInput(featureStep, world), featureStep.seqPath),
 		}),
 	);
 }

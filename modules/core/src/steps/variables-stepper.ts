@@ -11,7 +11,6 @@ import {
 	TStartScenario,
 	provenanceFromFeatureStep,
 	PREDICATE,
-	coercionSite,
 	declareSteps,
 	statedOptions,
 	type TStepComparison,
@@ -300,14 +299,14 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			action: async ({ what: term, value }, featureStep) => {
 				const inPlace = await this.inPlace(featureStep, term, COMPARES.is.operator, String(value.value));
 				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the value of ${term} isn't ${JSON.stringify(String(value.value))}, ${readInPlace(inPlace)}`);
-				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.defined }, featureStep, undefined, { secure: true });
+				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.defined }, featureStep, { secure: true });
 				if (resolved.value === undefined || (resolved.origin !== Origin.var && resolved.origin !== Origin.env)) {
 					return actionNotOK(await this.getWorld().shared.unsetReason(term));
 				}
 
 				const domainKey = normalizeDomainKey(resolved.domain);
 				const compared = registeredDomain(this.getWorld().domains, domainKey, `the value of ${term}`);
-				const compareVal = compared.coerce({ term: "_cmp", value: String(value.value), domain: domainKey, origin: Origin.quoted }, coercionSite(featureStep, this.steppers));
+				const compareVal = compared.coerce({ term: "_cmp", value: String(value.value), domain: domainKey, origin: Origin.quoted });
 
 				return JSON.stringify(resolved.value) === JSON.stringify(compareVal) ? OK : actionNotOK(mismatch(term, resolved, compareVal, value));
 			},
@@ -357,7 +356,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			action: async ({ what: term, text }, featureStep) => {
 				const inPlace = await this.inPlace(featureStep, term, COMPARES.contains.operator, text);
 				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the value of ${term} doesn't hold "${text}", ${readInPlace(inPlace)}`);
-				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.defined }, featureStep, undefined, { secure: true });
+				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.defined }, featureStep, { secure: true });
 				if (resolved.value === undefined || (resolved.origin !== Origin.var && resolved.origin !== Origin.env)) return actionNotOK(await this.getWorld().shared.unsetReason(term));
 				const haystack = typeof resolved.value === "string" ? resolved.value : JSON.stringify(resolved.value);
 				return haystack.includes(text) ? OK : actionNotOK(`the value of ${term} doesn't hold "${text}"`);
@@ -448,14 +447,14 @@ class VariablesStepper extends AStepper implements IHasCycles {
 	private async ordered(featureStep: TFeatureStep, term: string, value: TStepValue, operator: keyof typeof ORDER_HOLDS): Promise<TActionResult> {
 		const inPlace = await this.inPlace(featureStep, term, operator, String(value.value));
 		if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the order of ${term} and ${JSON.stringify(String(value.value))} differs, ${readInPlace(inPlace)}`);
-		const stored = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep, this.steppers, { secure: true });
+		const stored = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep, { secure: true });
 		if (stored.value === undefined) return actionNotOK(await this.getWorld().shared.unsetReason(term));
 		const domainKey = normalizeDomainKey(stored.domain);
 		const domain = registeredDomain(this.getWorld().domains, domainKey, `the value of ${term}`);
 		if (domain.comparator === undefined)
 			return actionNotOK(`the domain ${domainKey} of ${term} doesn't order its values; compare a variable of an ordered set, a number or a date`);
-		const left = domain.coerce({ ...stored, domain: domainKey }, coercionSite(featureStep, this.steppers));
-		const right = domain.coerce({ term: `${term}__comparison`, value: String(value.value), domain: domainKey, origin: Origin.quoted }, coercionSite(featureStep, this.steppers));
+		const left = domain.coerce({ ...stored, domain: domainKey });
+		const right = domain.coerce({ term: `${term}__comparison`, value: String(value.value), domain: domainKey, origin: Origin.quoted });
 		return ORDER_HOLDS[operator](domain.comparator(left, right)) ? OK : actionNotOK(mismatch(term, { ...stored, value: left }, right, value));
 	}
 
@@ -464,7 +463,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 	private async inPlace(featureStep: TFeatureStep, term: string, operator: TPropertyOperator, expected: unknown): Promise<TPropertyVerdict | undefined> {
 		const { baseName, pathSegments } = parseDotPath(term);
 		if (pathSegments.length === 0) return undefined;
-		const base = await this.getWorld().shared.resolveVariable({ term: baseName, origin: Origin.defined }, featureStep, undefined, { secure: true });
+		const base = await this.getWorld().shared.resolveVariable({ term: baseName, origin: Origin.defined }, featureStep, { secure: true });
 		if (base.value === undefined) return undefined;
 		const verdict = await evaluateSourceProperty(
 			this.getWorld(),
@@ -671,7 +670,7 @@ const parseBracketedValues = (raw: string) => {
 /** Returns OK where the line states `set empty` and the variable is already set. */
 async function shouldSkipEmpty(featureStep: TFeatureStep, term: string, shared: FeatureVariables): Promise<typeof OK | undefined> {
 	if (!statedOptions(featureStep.action).includes(SET_OPTION.empty)) return undefined;
-	const resolved = await shared.resolveVariable({ term, origin: Origin.var }, featureStep, undefined, { secure: true });
+	const resolved = await shared.resolveVariable({ term, origin: Origin.var }, featureStep, { secure: true });
 	return resolved.value !== undefined ? OK : undefined;
 }
 

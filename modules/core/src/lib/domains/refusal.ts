@@ -26,6 +26,7 @@ export const REFUSAL_CAUSE = {
 	mismatch: "mismatch",
 	invalid: "invalid",
 	uninvoked: "uninvoked",
+	unproven: "unproven",
 } as const;
 
 /** The stated bound a call or an attempt exceeds: a capability's target or expiry, a level, the dependents one invalidation flags, the
@@ -73,6 +74,11 @@ export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	z.object({ cause: z.literal(REFUSAL_CAUSE.invalid), field: z.string().min(1), issue: z.string().min(1) }).strict(),
 	/** The step runs only as the call another step invokes. */
 	z.object({ cause: z.literal(REFUSAL_CAUSE.uninvoked), requires: z.string().min(1) }).strict(),
+	/** The call doesn't prove a key that holds the instance's delegation. The cause doesn't name the method or the action the step
+	 *  requires, so it is the same whether the step exists. */
+	// X-DECISION: the gate's refusal of an unproven caller is a cause of its own. `lacks-action` names an action, which an unproven
+	// caller doesn't receive, since the action differs by method and would show which steps actuality registers.
+	z.object({ cause: z.literal(REFUSAL_CAUSE.unproven) }).strict(),
 ]);
 export type TRefusalCause = z.infer<typeof RefusalCauseSchema>;
 
@@ -110,5 +116,7 @@ export function causeSaid(refused: TRefusalCause): string {
 			return `${refused.field} is invalid: ${refused.issue}`;
 		case REFUSAL_CAUSE.uninvoked:
 			return `the step runs only as the call of ${refused.requires}`;
+		case REFUSAL_CAUSE.unproven:
+			return "the call doesn't prove a key that holds this instance's delegation";
 	}
 }

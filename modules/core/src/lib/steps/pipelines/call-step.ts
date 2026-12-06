@@ -20,6 +20,7 @@ import { actionNotOK } from "../../domains/util.js";
 import { DOMAIN_STATEMENT, registeredDomain } from "../../domains/domains.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { proveClaimed, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
+import { callStatements } from "../../actuality/pipelines/resolver.js";
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
 import { runInCall } from "../../domains/capability-context.js";
@@ -33,18 +34,22 @@ import { writeLevels } from "../domains/contract.js";
  * Returns the feature step that a call from a transport (RPC, MCP) runs as, with input that holds each value as the step
  * takes it. A feature line holds its feature step; a call from outside actuality builds one from the tool and its input. It
  * reads the registered step definition, so dispatch (augment, autoAssert, preconditions) receives the same shape from both
- * paths.
+ * paths. It doesn't parse a statement: a caller that states one calls `validatedFeatureStep`, and a statement parameter of a step
+ * built here is refused where its arguments are read.
  */
 export const buildFeatureStepForTransport = (tool: StepTool, input: Readonly<Record<string, unknown>>, seqPath: TSeqPath): TFeatureStep =>
-	featureStepOfCall(tool, input, input, seqPath);
+	featureStepOfCall(tool, input, input, seqPath, new Map());
 
 /**
  * Returns the feature step that a call from a transport runs as, with its input validated and coerced by each parameter's
- * domain. The step's line and terms state the input as the call gave it, so the line states a statement as its text rather
- * than as its resolved steps. Throws where the input doesn't validate.
+ * domain, and each statement it states parsed to its steps as the call arrives. The step's line and terms state the input as the
+ * call gave it, so the line states a statement as its text rather than as its resolved steps. Throws where the input doesn't
+ * validate, or a read statement it states isn't a read.
  */
-export const validatedFeatureStep = (tool: StepTool, input: Record<string, unknown>, seqPath: TSeqPath, world: TWorld, steppers: AStepper[]): TFeatureStep =>
-	featureStepOfCall(tool, statedLines(tool, input, world), validateToolInput(seqPath, tool, input, world, steppers), seqPath);
+export function validatedFeatureStep(tool: StepTool, input: Record<string, unknown>, seqPath: TSeqPath, world: TWorld, steppers: AStepper[]): TFeatureStep {
+	const values = validateToolInput(seqPath, tool, input, world);
+	return featureStepOfCall(tool, statedLines(tool, input, world), values, seqPath, callStatements(tool.paramDomainKeys, values, steppers, world, seqPath));
+}
 
 /** A call's input with each statement it states as a call stated as that call's line, so the line of the call states it. */
 export const statedLines = (tool: StepTool, input: Record<string, unknown>, world: TWorld): Record<string, unknown> =>
@@ -56,8 +61,14 @@ export const statedLines = (tool: StepTool, input: Record<string, unknown>, worl
 		),
 	);
 
-/** The feature step of a call whose line states `stated` and whose values are `values`. */
-function featureStepOfCall(tool: StepTool, stated: Readonly<Record<string, unknown>>, values: Readonly<Record<string, unknown>>, seqPath: TSeqPath): TFeatureStep {
+/** The feature step of a call whose line states `stated`, whose values are `values` and whose statements parsed to `statements`. */
+function featureStepOfCall(
+	tool: StepTool,
+	stated: Readonly<Record<string, unknown>>,
+	values: Readonly<Record<string, unknown>>,
+	seqPath: TSeqPath,
+	statements: ReadonlyMap<string, readonly TFeatureStep[]>,
+): TFeatureStep {
 	// A proxy tool (RemoteStepperProxy) dispatches out of process and doesn't hold a step definition in this process. The
 	// carrier holds the step's pattern and an action that refuses, so the handler runs.
 	const { descriptor } = tool;
@@ -78,6 +89,7 @@ function featureStepOfCall(tool: StepTool, stated: Readonly<Record<string, unkno
 		// `in` holds the feature line that states this call, so the record of a call from outside actuality is a line a feature can run.
 		in: lineOfCall(descriptor.pattern, stated),
 		action: { stepperName: descriptor.stepperName, actionName: descriptor.stepName, step, stepValuesMap: mapInputToStepValues(stated, values, descriptor.pattern) },
+		statements,
 		seqPath,
 		programmatic: true,
 	};

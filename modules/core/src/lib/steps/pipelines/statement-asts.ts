@@ -7,7 +7,7 @@
  */
 import { Resolver } from "../../actuality/pipelines/resolver.js";
 import type { TWorld } from "../../actuality/domains/world.js";
-import { statedOptions, type AStepper, type TParsedStep } from "../domains/stepper.js";
+import { statedOptions, type AStepper, type TFeatureStep } from "../domains/stepper.js";
 import { valueAt } from "../../domains/item-at.js";
 import type { TStatementAst } from "../domains/statement-ast.js";
 import { declaredSteps, patternOfStep, predicateOf, provedPattern } from "../derivations/predicate-registry.js";
@@ -28,7 +28,7 @@ import { statedLines } from "./call-step.js";
 
 /** The statement a parsed step states: the predicate its step proves, or the outcome of the waypoint it applies, with each statement it
  *  holds read from the steps that statement parsed to, so a step's line isn't parsed again. */
-export function statementOf({ action, statements }: TParsedStep, domains: TWorld["domains"]): TStatementAst {
+export function statementOf({ action, statements }: TFeatureStep, domains: TWorld["domains"]): TStatementAst {
 	const { rule, compares } = action.step;
 	const byLine = new Map([...statements.values()].flat().map((step) => [step.in, step]));
 	const stated = { functor: rule === undefined ? predicateOf(action) : rule.outcome, values: action.stepValuesMap, options: statedOptions(action), compares };

@@ -123,6 +123,14 @@ describe("a waypoint a step saves", () => {
 		expect(kept, "the refused save doesn't write its lines").toMatchObject([{ id: OUTCOME, lines: [KNOCK_LINE] }]);
 	});
 
+	it("is applied by a rule's line that loaded before it was saved, once it is saved", async () => {
+		const door = "The door is open";
+		const feature = [wayfareHeading("Open the door"), OUTCOME, `waypoint ${door} with variable knocks is "2"`, SAVE, `ensure ${door}`].join("\n");
+		const result = await passWithDefaults(feature, STEPPERS);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		expect(await result.world.shared.get("knocks")).toBe("2");
+	});
+
 	it("is refused where its lines apply a waypoint whose proof applies it again, with a remedy that opens the saved waypoints where its lines don't link", async () => {
 		const door = "The door is open";
 		const feature = [wayfareHeading("Open the door"), `waypoint ${door} with ${OUTCOME}`, `save waypoint "${OUTCOME}" doing [${JSON.stringify(door)}]`].join("\n");

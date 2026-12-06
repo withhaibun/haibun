@@ -19,7 +19,7 @@ import { createDynamicAuthMiddleware, authSchemes, type TSchemeType, type AuthSc
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { FakeInvoker, DOMAIN_FAKE_HOLDER } from "@haibun/core/lib/test/fake-authority.js";
 import { TEST_DOMAIN, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
-import { REFUSED_CALL_STATUS, REFUSED_INVOCATION, RPC_PROTOCOL, requestRemedy, rpcRefusalSaid, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { PROVE_KEY, REFUSED_CALL_STATUS, REFUSED_INVOCATION, RPC_PROTOCOL, requestRemedy, rpcRefusalSaid, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -358,12 +358,12 @@ class TestServer extends AStepper {
 		rpcRefused: {
 			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} without a capability invocation is refused`,
 			description:
-				"Calls the method over RPC at the URL without a capability invocation, and proves that the response refuses the call with the refused call's status, the refusal's error and its remedy.",
+				"Calls the method over RPC at the URL without a capability invocation, and proves that the response refuses the call with the refused call's status, the refusal's cause and its remedy.",
 			action: async ({ url, method }) => {
 				const response = await post(String(url), await rpcCall(String(url), "rpc-refused", String(method)), undefined);
-				const { error, remedy } = (await response.json()) as { error?: unknown; remedy?: unknown };
-				const refused = JSON.stringify({ error, remedy });
-				const expected = JSON.stringify(refusal(String(method), undefined, undefined));
+				const { refused: cause, remedy } = (await response.json()) as { refused?: unknown; remedy?: unknown };
+				const refused = JSON.stringify({ refused: cause, remedy });
+				const expected = JSON.stringify({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
 				return response.status === REFUSED_CALL_STATUS && refused === expected
 					? actionOK()
 					: actionNotOK(`Expected status ${REFUSED_CALL_STATUS} with ${expected}, got ${response.status} ${refused}`);

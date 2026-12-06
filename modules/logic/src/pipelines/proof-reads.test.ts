@@ -26,7 +26,7 @@ const linkOf = ({ path, lineNumber }: TDeclaredLine) => ({ package: "@haibun/exa
 /** The `impure-proof` findings of the waypoints actuality's steppers offer, each linked through `linkOf`. */
 const impureOf = (world: TWorld) => {
 	const steppers = world.runtime.steppers ?? [];
-	return impureProofs(impureProofLines(steppers.filter(providesWaypoints), steppers, world), linkOf);
+	return impureProofs(impureProofLines(steppers.filter(providesWaypoints)), linkOf);
 };
 
 describe("a waypoint's proof", () => {
@@ -36,7 +36,7 @@ describe("a waypoint's proof", () => {
 	it("is a finding where a line, alone or inside a combinator, runs a step that isn't a read, so a run doesn't start", async () => {
 		const result = await passWithDefaults(proofs(READ, 'waypoint Written with set left to "yes"', 'waypoint Mixed with all of variable left is "yes", set left to "no"'), STEPPERS);
 		const steppers = result.world.runtime.steppers ?? [];
-		const lines = impureProofLines(steppers.filter(providesWaypoints), steppers, result.world);
+		const lines = impureProofLines(steppers.filter(providesWaypoints));
 		const written = itemAt(lines, 0).rule.source;
 		const declared = (lineNumber: number) => ({ do: OPEN_DECLARATION, source: linkOf({ path: written.path, lineNumber }) });
 		expect(impureProofs(lines, linkOf)).toEqual([

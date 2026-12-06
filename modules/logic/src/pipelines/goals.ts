@@ -251,7 +251,7 @@ export async function applicableStepsAt(scope: TGoalScope, parent: TFeatureStep,
 	const waypoints = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
 	const features = waypointers.flatMap((stepper) => stepper.featureEntries());
 	const linted = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
-	const impure = impureProofs(impureProofLines(waypointers, scope.ctx.steppers, scope.ctx.world), declaredLineLink(scope.ctx.world));
+	const impure = impureProofs(impureProofLines(waypointers), declaredLineLink(scope.ctx.world));
 	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features))];
 	return actionOKWithProducts(ApplicableStepsSchema.parse({ ...(await snapshotOf(scope, asOf)), waypoints, features, findings }));
 }

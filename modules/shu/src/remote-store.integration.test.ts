@@ -9,7 +9,7 @@ import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { rpcRefusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
-import { RecordsPageSchema, type TRecordsPage } from "@haibun/core/lib/quad-types.js";
+import { RecordsPageSchema, type TRecordsPage, pageBound } from "@haibun/core/lib/quad-types.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
@@ -66,7 +66,7 @@ class StoreDelegationProbeStepper extends AStepper {
 				});
 				const held = await asDelegate.call(
 					"store.readRecords",
-					{ query: { label: PRINCIPAL_LABEL, named: ["did:site:0.1"], limit: 1 } },
+					{ query: { label: PRINCIPAL_LABEL, named: ["did:site:0.1"], bound: pageBound(1) } },
 					z.object({ result: RecordsPageSchema }),
 					undefined,
 					{ action: "store.read" },

@@ -271,7 +271,7 @@ describe("the refusal a caller from outside actuality receives", () => {
 	it("states only the proof a caller without a proven key lacks, with proving a key as its remedy, whether the step exists or not", () => {
 		const registered = refusal("Pool-drain", "Pool:drain", undefined);
 		const unregistered = refusal("Pool-nowhere", undefined, undefined);
-		expect(registered).toEqual({ error: "Pool-drain: the call doesn't prove a key that holds this instance's delegation", remedy: PROVE_KEY });
+		expect(registered).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
 		expect(rpcRefusalSaid(registered), "the refusal and its remedy's detail").toBe(rpcRefusalSaid(unregistered).replace("Pool-nowhere", "Pool-drain"));
 		expect(rpcRefusalSaid(registered), "and doesn't name an action the caller could request").not.toContain("Pool:drain");
 	});
@@ -311,6 +311,7 @@ describe("a step's refusal", () => {
 			in: name,
 			seqPath: [0, 1],
 			action: { stepperName: "RefusingStepper", actionName: name, step: stepper.steps[name] },
+			statements: new Map(),
 		});
 		const refused = await createStepHandler("RefusingStepper", "refuses", stepper.steps.refuses)(featureStepOf("refuses"), world);
 		expect(refused).toMatchObject({ ok: false, remedy: { do: "open", ref: { kind: "domain", target: { domain: "Letter" } } } });
@@ -329,6 +330,7 @@ describe("a step's refusal", () => {
 			in: name,
 			seqPath: [0, 1],
 			action: { stepperName: "RefusingStepper", actionName: name, step: stepper.steps[name] },
+			statements: new Map(),
 		});
 		const stated = await createStepHandler("RefusingStepper", "throwsAStatedRefusal", stepper.steps.throwsAStatedRefusal)(featureStepOf("throwsAStatedRefusal"), world);
 		expect(stated).toMatchObject({ ok: false, stated: { status: 410, message: "the invite ended" } });

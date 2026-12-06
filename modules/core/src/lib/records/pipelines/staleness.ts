@@ -42,6 +42,7 @@ import {
 import { attemptDue, type TQueueAt, type TQueueStore } from "./queue.js";
 import { writeAll, writeUnlessChanged } from "./write-many.js";
 import { recordOf } from "./record-reads.js";
+import { pageBound } from "../../steps/domains/quad-types.js";
 
 /** A standing query's evaluation: the verdict of the statement it holds, and the store keys the statement's steps read. */
 export type TEvaluation = { readonly verdict: TVerdict; readonly readKeys: readonly string[] };
@@ -65,12 +66,12 @@ export type TStalenessPorts = {
 /** Reads at most `limit` records that reach `record` through a dependency relation, each with the relations that reach it. */
 async function reachingRecords(ports: TStalenessPorts, { relations }: TStalenessDeclarations, record: TRecordName, limit: number): Promise<readonly Record<string, unknown>[]> {
 	if (relations.length === 0) return [];
-	return (await ports.store.readRecords({ references: { label: record.label, id: record.id, via: [...relations] }, limit, skipCount: true })).vertices;
+	return (await ports.store.readRecords({ references: { label: record.label, id: record.id, via: [...relations] }, bound: pageBound(limit), skipCount: true })).vertices;
 }
 
 /** Reads the standing queries, at most one past `STANDING_QUERY_BOUND`, so a caller reads whether there are more than the bound. */
 async function standingQueries(ports: TStalenessPorts): Promise<TStandingQuery[]> {
-	const { vertices } = await ports.store.readRecords({ label: STANDING_QUERY_LABEL, limit: STANDING_QUERY_BOUND + 1, skipCount: true });
+	const { vertices } = await ports.store.readRecords({ label: STANDING_QUERY_LABEL, bound: pageBound(STANDING_QUERY_BOUND + 1), skipCount: true });
 	return vertices.map((vertex) => StandingQuerySchema.parse(vertex));
 }
 
@@ -80,7 +81,7 @@ async function latestInvalidation(store: TQueueStore, record: TRecordName): Prom
 		{ predicate: "invalidatedType", operator: "eq" as const, value: record.label },
 		{ predicate: "invalidatedId", operator: "eq" as const, value: record.id },
 	];
-	const { vertices } = await store.readRecords({ label: INVALIDATION_LABEL, filters, sortBy: "atTime", sortOrder: "desc", limit: 1, skipCount: true });
+	const { vertices } = await store.readRecords({ label: INVALIDATION_LABEL, filters, sortBy: "atTime", sortOrder: "desc", bound: pageBound(1), skipCount: true });
 	const [latest] = vertices;
 	return latest === undefined ? undefined : InvalidationSchema.parse(latest);
 }

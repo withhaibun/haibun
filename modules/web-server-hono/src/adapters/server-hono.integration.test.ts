@@ -16,6 +16,7 @@ import { storeDeclaring, TEST_LEVELS } from "@haibun/core/lib/test/declared-type
 import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { callerAt, inCall, inStep, readingAt, runAuthorizedWith, runInCall, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { pageBound } from "@haibun/core/lib/quad-types.js";
 
 const mockLogger = eventHubOfTest();
 
@@ -212,7 +213,7 @@ describe("ServerHono", () => {
 			expect(() => server.addRoute("get", "/Components/status-list", P, (c) => c.text("read")), "in another letter case").toThrow("is under /components");
 			server.addRoute("get", "/elsewhere", { ...P, component: "unheld" }, (c) => c.text("read"));
 			expect((await server.app.request("/elsewhere")).status, "a route of a component without its delegation").toBe(500);
-			const endpoints = (await store.readRecords({ label: EndpointLabels.Endpoint, limit: 50, offset: 0 })).vertices;
+			const endpoints = (await store.readRecords({ label: EndpointLabels.Endpoint, bound: pageBound(50), offset: 0 })).vertices;
 			expect(endpoints.find(({ url }) => url === "/statuslists/:id")?.component).toBe(STATUS_LIST);
 		});
 

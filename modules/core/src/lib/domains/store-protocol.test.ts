@@ -3,7 +3,7 @@ import { heldRecordIri } from "../test/declared-types.js";
 import { QuadStore, newStoreChain } from "../steps/pipelines/quad-store.js";
 import { handleStoreCall, isStoreMethod, requiredStoreCapability, STORE_READ, STORE_WRITE } from "./store-protocol.js";
 import { itemAt } from "./item-at.js";
-import { GraphQueryResultSchema } from "../steps/domains/quad-types.js";
+import { GraphQueryResultSchema, pageBound } from "../steps/domains/quad-types.js";
 import { storeDeclaring, TEST_LEVELS } from "../test/declared-types.js";
 import { referenceTo } from "../records/domains/unit.js";
 
@@ -26,7 +26,7 @@ describe("handleStoreCall", () => {
 		const store = storeDeclaring({ Widget: {} });
 		const written = await handleStoreCall(store, "store.create", { node: { "@type": "Widget", id: "w-1", name: "One" } });
 		expect(written.result, "a write outside a step doesn't list the records it wrote").toEqual({ value: "w-1", written: [], refused: [] });
-		const got = await handleStoreCall(store, "store.readRecords", { query: { label: "Widget", named: ["w-1"], limit: 1 } });
+		const got = await handleStoreCall(store, "store.readRecords", { query: { label: "Widget", named: ["w-1"], bound: pageBound(1) } });
 		expect(GraphQueryResultSchema.parse(got.result).vertices).toEqual([{ "@id": heldRecordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One" }]);
 		const missing = await handleStoreCall(store, "store.get", { subject: "w-2", predicate: "name", namedGraph: "Widget" });
 		expect(missing).toEqual({ result: undefined });

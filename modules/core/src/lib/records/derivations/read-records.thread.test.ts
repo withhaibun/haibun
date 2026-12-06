@@ -7,6 +7,7 @@ import { storeOfDomains } from "../../test/declared-types.js";
 import { NODE_KEY, referenceTo } from "../domains/unit.js";
 import { unthreadedRefusal } from "./read-records.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import { pageBound } from "../../steps/domains/quad-types.js";
 
 const POST = "Post";
 const ITEM = "Item";
@@ -52,13 +53,13 @@ describe("a read of a threaded type in thread order", () => {
 	it("stands each thread together, the threads by their latest post, and reads the same order in pages", async () => {
 		const store = await storeOfPosts();
 		const page = async (limit: number, offset: number) =>
-			(await store.readRecords({ label: POST, sortBy: THREAD_ORDER, limit, offset, skipCount: true })).vertices.map((vertex) => String(vertex.id));
+			(await store.readRecords({ label: POST, sortBy: THREAD_ORDER, bound: pageBound(limit), offset, skipCount: true })).vertices.map((vertex) => String(vertex.id));
 		expect(await page(THREADED.length, 0)).toEqual(THREADED);
 		expect([...(await page(3, 0)), ...(await page(3, 3)), ...(await page(3, 6))]).toEqual(THREADED);
 	});
 
 	it("refuses thread order for a type that doesn't thread its records", async () => {
 		const store = await storeOfPosts();
-		await expect(store.readRecords({ label: ITEM, sortBy: THREAD_ORDER, limit: 1, skipCount: true })).rejects.toThrow(unthreadedRefusal(ITEM));
+		await expect(store.readRecords({ label: ITEM, sortBy: THREAD_ORDER, bound: pageBound(1), skipCount: true })).rejects.toThrow(unthreadedRefusal(ITEM));
 	});
 });

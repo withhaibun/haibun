@@ -14,6 +14,7 @@ import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.
 import { referenceTo } from "../../records/domains/unit.js";
 import { widenedInAudience } from "../../domains/actions.js";
 import { storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
+import { pageBound } from "../domains/quad-types.js";
 
 /** The store's levels: each type is kept at every level, so the suite writes its records at more than one. */
 const LEVELS = { ...TEST_LEVELS, declared: (type: string) => ({ type, levels: [...ACCESS_BROADEST_FIRST] }) };
@@ -62,7 +63,7 @@ describe("a read confined to an audience", () => {
 
 	it("reads the public and opened entries of the recent reads alone, since an entry doesn't state its record's audience", async () => {
 		const store = await held();
-		await readingAs(undefined, () => store.readRecords({ label: "Note", limit: 10, offset: 0 }));
+		await readingAs(undefined, () => store.readRecords({ label: "Note", bound: pageBound(10), offset: 0 }));
 		const entries = await readingAs(CIRCLE, () => store.recentAccess({ limit: 10, scope: ACCESS_SCOPE.both, accessLevel: AccessQuery.all }));
 		expect(
 			entries.map(({ accessLevel }) => accessLevel).filter((level) => level === Access.private),

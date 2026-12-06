@@ -11,6 +11,8 @@ import {
 	type TGraphQueryResult,
 	type TIncomingEdges,
 	type TIndividualWithEdges,
+	pageBound,
+	type TReachingWindow,
 } from "@haibun/core/lib/quad-types.js";
 import { ShownApplicableStepsSchema, type TApplicableSteps } from "@haibun/core/lib/domains/goal-resolution.js";
 import { RelatedRecordsSchema } from "../domains/related-records.js";
@@ -121,11 +123,11 @@ export const recordRead = (label: string, id: string): Promise<CallStep.TCallOut
 export const queryRead = (query: Reads.TPageQuery): Promise<CallStep.TCallOutcome<TGraphQueryResult>> => CallStep.outcomeOf(() => queryGraph(query));
 
 /** Returns the edges that reach a record, in `window`, at the page's access level, or the refusal. */
-export const incomingRead = (label: string, id: string, window: Reads.TEdgeWindow): Promise<CallStep.TCallOutcome<TIncomingEdges>> =>
+export const incomingRead = (label: string, id: string, window: TReachingWindow): Promise<CallStep.TCallOutcome<TIncomingEdges>> =>
 	CallStep.outcomeOf(() => incomingEdges(label, id, window));
 
 /** Returns the edges that reach a record, in `window`, at the page's access level. */
-export const incomingEdges = (label: string, id: string, window: Reads.TEdgeWindow): Promise<TIncomingEdges> => Reads.incomingEdges(scope(), label, id, appAccessLevel(), window);
+export const incomingEdges = (label: string, id: string, window: TReachingWindow): Promise<TIncomingEdges> => Reads.incomingEdges(scope(), label, id, appAccessLevel(), window);
 
 /** The records an EARL assertion's edges reach that the page reads of a claim: its test case's sentence, and its result. */
 const ClaimTestSchema = TestCaseSchema.pick({ name: true });
@@ -145,7 +147,7 @@ const AssertedSchema = z.looseObject({ id: z.string() });
 export async function recordClaims(label: string, id: string): Promise<TRecordClaim[]> {
 	const stepType = edgeRecordType(EARL_LABEL.assertion, LinkRelations.WAS_GENERATED_BY.rel);
 	if (stepType === undefined) throw new Error(`the catalog doesn't state the type the ${EARL_LABEL.assertion} edge ${LinkRelations.WAS_GENERATED_BY.rel} reaches`);
-	const { edges } = await incomingEdges(EARL_LABEL.testSubject, curieOf({ label, id }), { offset: 0, limit: MAX_PAGE_ROWS });
+	const { edges } = await incomingEdges(EARL_LABEL.testSubject, curieOf({ label, id }), { bound: pageBound(MAX_PAGE_ROWS), offset: 0 });
 	const asserted = edges.filter(({ type, direction }) => type === EARL_ASSERTION_EDGE.subject && direction === "in").map(({ target }) => AssertedSchema.parse(target).id);
 	return Promise.all(
 		asserted.map(async (assertion): Promise<TRecordClaim> => {
@@ -219,14 +221,14 @@ export const densityOf = (query: Reads.TPageDensity): Promise<TDensityResult> =>
 
 /** Returns a bounded list of a type's records at the page's access level, or the refusal. `why` states the read. */
 export async function listRecords(label: string, why: string): Promise<CallStep.TCallOutcome<TGraphQueryResult>> {
-	const listed = await CallStep.outcomeOf(() => queryGraph({ label, accessLevel: appAccessLevel(), limit: LIST_LIMIT }));
+	const listed = await CallStep.outcomeOf(() => queryGraph({ label, accessLevel: appAccessLevel(), bound: pageBound(LIST_LIMIT) }));
 	return listed.ok ? listed : { ok: false, refusal: { ...listed.refusal, error: `${why}: ${listed.refusal.error}` } };
 }
 
 /** Returns the count of the `label` records that `expression` states at the page's access level, to the count's ceiling, or the refusal. */
 export const statusCountRead = (label: string, expression: string): Promise<CallStep.TCallOutcome<TCounted>> =>
 	CallStep.outcomeOf(async () => {
-		const { total, saturated } = await queryGraph({ label, accessLevel: appAccessLevel(), limit: 1, expression });
+		const { total, saturated } = await queryGraph({ label, accessLevel: appAccessLevel(), bound: pageBound(1), expression });
 		return { total, saturated };
 	});
 

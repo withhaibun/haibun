@@ -7,7 +7,7 @@
  * negation, and is unknown otherwise. An unknown claim names the first fact between its individuals that the chain doesn't derive,
  * and the step whose contract doesn't state it.
  */
-import type { AStepper, TParsedStep } from "@haibun/core/lib/steps/domains/stepper.js";
+import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { VERDICT, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import { DOMAIN_STATEMENT, DOMAIN_VARIABLE_NAME } from "@haibun/core/lib/domains/domains.js";
@@ -55,7 +55,7 @@ const UNSTORED: TIndividualOf = ({ label, id }) => {
 };
 
 /** Applies the contract of each step of `steps` in order, and returns the individual the last step's products are. */
-function apply(chain: TChain, steps: readonly TParsedStep[]): string | undefined {
+function apply(chain: TChain, steps: readonly TFeatureStep[]): string | undefined {
 	let last: string | undefined;
 	for (const featureStep of steps) {
 		const { step, stepValuesMap } = featureStep.action;

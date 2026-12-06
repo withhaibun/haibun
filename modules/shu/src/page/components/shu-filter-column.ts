@@ -20,6 +20,7 @@ import { getIdField, getQueryableFields, firstDeclaredType } from "../controller
 import type { ShuResultTable } from "./shu-result-table.js";
 import { readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
+import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { queryGraph, queryRead, incomingEdges, incomingRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -31,7 +32,7 @@ import "./shu-spinner.js";
 import "./shu-result-table.js";
 
 /** A graph query a filter column reads: its window is stated, so each later window reads from it. */
-type TFilterQuery = TPageQuery & { limit: number; offset: number };
+type TFilterQuery = TPageQuery & { offset: number };
 
 type VertexData = Record<string, unknown>;
 
@@ -68,7 +69,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 			return;
 		}
 		this.setState({ property, value, persistedAs: label, incoming: undefined });
-		await this.fetchResults({ label, expression: hasValue(property, value), sortOrder: "desc", limit: 50, offset: 0, accessLevel: appAccessLevel() });
+		await this.fetchResults({ label, expression: hasValue(property, value), sortOrder: "desc", bound: pageBound(PAGE_ROWS), offset: 0, accessLevel: appAccessLevel() });
 	}
 
 	async openProperty(property: string, label: string = firstDeclaredType()): Promise<void> {
@@ -77,7 +78,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		// not in sortColumns, e.g. a SeqPath's id) fall back to the default sort so browsing all of this type still works
 		// instead of the store rejecting an undeclared sortBy.
 		const sorted = getQueryableFields(label).includes(property) ? { sortBy: property } : {};
-		await this.fetchResults({ label, ...sorted, sortOrder: "asc", limit: 50, offset: 0, accessLevel: appAccessLevel() });
+		await this.fetchResults({ label, ...sorted, sortOrder: "asc", bound: pageBound(PAGE_ROWS), offset: 0, accessLevel: appAccessLevel() });
 	}
 
 	async openIncoming(targetId: string, targetLabel: string): Promise<void> {
@@ -88,13 +89,13 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	/** Reads the records whose edges reach `id`, a window of `limit` from `offset`, and each later window as the table reaches it. */
 	private async fetchIncoming(label: string, id: string, limit: number, offset: number): Promise<void> {
 		this.#readPage = async () => {
-			const read = await incomingRead(label, id, { limit, offset });
+			const read = await incomingRead(label, id, { bound: pageBound(limit), offset });
 			if (!read.ok) return read;
 			const targets = read.value.edges.map((e) => e.target as VertexData);
 			const source = readWindowedSource<VertexData>({
 				size: limit,
 				read: async (start, end) => {
-					const page = await incomingEdges(label, id, { limit: end - start, offset: start });
+					const page = await incomingEdges(label, id, { bound: pageBound(end - start), offset: start });
 					return { vertices: page.edges.map((e) => e.target), total: page.total, saturated: page.saturated };
 				},
 				held: { vertices: targets, ...CountedSchema.parse(read.value) },
@@ -112,8 +113,8 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 			const read = await queryRead(query);
 			if (!read.ok) return read;
 			const source = readWindowedSource<VertexData>({
-				size: query.limit,
-				read: (start, end) => queryGraph({ ...query, limit: end - start, offset: start }),
+				size: query.bound.limit,
+				read: (start, end) => queryGraph({ ...query, bound: pageBound(end - start), offset: start }),
 				held: { vertices: read.value.vertices, ...CountedSchema.parse(read.value) },
 				from: query.offset,
 				markers: unmarked,

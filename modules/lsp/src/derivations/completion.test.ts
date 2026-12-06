@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { AStepper, READING, type TWaypointRule } from "@haibun/core/lib/astepper.js";
+import { AStepper, READING, type TStatedRule } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { buildStepRegistry } from "@haibun/core/lib/step-registry.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
@@ -20,7 +20,7 @@ class SampleStepper extends AStepper {
 
 class RuleStepper extends AStepper {
 	description = "A step that holds the rules it is given, for completion tests.";
-	constructor(private readonly held: TWaypointRule[]) {
+	constructor(private readonly held: TStatedRule[]) {
 		super();
 	}
 	steps = declareSteps({ apply: { description: TEST_STEP, rules: () => this.held, reading: READING.apply } });

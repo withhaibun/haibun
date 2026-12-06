@@ -386,11 +386,12 @@ describe("backgrounds", () => {
 		const result = await passWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 		const seqs = itemAt(result.featureResults, 0).stepResults.map((r) => r.seqPath);
-		// The condition [0,1,0,1,1], the background's steps [0,1,0,1,2] and [0,1,0,1,3], and the line [0,1,0,1]
+		// The condition [0,1,0,1,1], the background's steps [0,1,0,1,2,1] and [0,1,0,1,2,2] under the Backgrounds step [0,1,0,1,2], and the line [0,1,0,1]
 		expect(seqs).toEqual([
 			[0, 1, 0, 1, 1],
+			[0, 1, 0, 1, 2, 1],
+			[0, 1, 0, 1, 2, 2],
 			[0, 1, 0, 1, 2],
-			[0, 1, 0, 1, 3],
 			[0, 1, 0, 1],
 		]);
 	});
@@ -437,6 +438,7 @@ describe("backgrounds", () => {
 			"test_base/features/test.feature", // condition
 			"test_base/backgrounds/bg.feature", // background step
 			"test_base/backgrounds/bg.feature", // background step
+			"test_base/features/test.feature", // Backgrounds step
 			"test_base/features/test.feature", // parent where
 		]);
 	});

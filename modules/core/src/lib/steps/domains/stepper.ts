@@ -18,7 +18,7 @@ import type {
 	THaibunEvent,
 	TProvenanceIdentifier,
 } from "../../domains/protocol.js";
-import type { TCoercionSite, TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
+import type { TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
 import type { TCallContext } from "../../domains/capability-context.js";
 import type { TStepReads } from "../../domains/actions.js";
 import type { TListing, TListItem, TListQuery, TListStage } from "../../domains/lists.js";
@@ -148,12 +148,16 @@ export function declaredDomains(stepper: AStepper): TDomainDefinition[] {
 // Resolved feature & step (stepper-protocol shapes)
 // ============================================================================
 
-export type TResolvedFeature = { path: string; base: string; name: string; featureSteps: TParsedStep[] };
+export type TResolvedFeature = { path: string; base: string; name: string; featureSteps: TFeatureStep[] };
 
 export type TFeatureStep = {
 	in: string;
 	seqPath: TSeqPath;
 	action: TStepAction;
+	/** Each statement a value of the step's line holds, by its placeholder, as the steps that statement parsed to where it arrived:
+	 *  as its feature loaded, or as a call, a record or a typed command gave it while actuality runs. Each is parsed the same way, so a
+	 *  reader of a step's statements reads them here and doesn't parse its line again. */
+	statements: ReadonlyMap<string, readonly TFeatureStep[]>;
 	source?: TSourceLocation["source"];
 	isSubStep?: boolean;
 	/** The bindings of the statement a step is in: a quantifier's member, an item of `for each` and a waypoint's arguments, each a
@@ -174,12 +178,11 @@ export type TFeatureStep = {
 	programmatic?: boolean;
 };
 
-/** A step whose line feature load parsed: each statement a value of its line holds, by its placeholder, as the steps that statement
- *  parses to, each parsed the same way. A reader of a step's statements reads them here and doesn't parse its line again. */
-export type TParsedStep = TFeatureStep & { statements: ReadonlyMap<string, readonly TParsedStep[]> };
+/** The step a line that doesn't resolve becomes, whose action returns the resolution's error. */
+export const UNRESOLVED_STEP = { stepperName: "Resolver", actionName: "error" } as const;
 
-/** The site at which a feature step's values are coerced: its seqPath, the path of its feature, and the steppers. */
-export const coercionSite = (featureStep: TFeatureStep, steppers: AStepper[]): TCoercionSite => ({ seqPath: featureStep.seqPath, path: featureStep.source?.path, steppers });
+/** Whether a step is the Resolver error step of a line that doesn't resolve. */
+export const isUnresolved = ({ action }: Pick<TFeatureStep, "action">): boolean => action.stepperName === UNRESOLVED_STEP.stepperName;
 
 // U-DECISION: an action that a transport's call builds omits its options field, and statedOptions reads that absence as an empty list.
 /** A step a line resolves to: its step, the value of each placeholder, and the name of each option the line states, such as
@@ -241,8 +244,9 @@ type TStepperStepBase = TStepReads & {
 	gwta?: string;
 	exact?: string;
 	/** Each rule whose outcome a line unifies with resolves the line to this step. The pattern of the rule's outcome parses the line,
-	 *  and the step the line resolves to holds that rule. A step that states rules doesn't declare a pattern. */
-	rules?: () => readonly TWaypointRule[];
+	 *  and the step the line resolves to holds that rule as its lines parsed (`TWaypointRule`). A step that states rules doesn't
+	 *  declare a pattern. */
+	rules?: () => readonly TStatedRule[];
 	/** A prose line resolves to this step. The step doesn't declare a pattern. A line is prose where a step's pattern
 	 *  doesn't match it and the line is a sentence or starts with a character other than a letter
 	 *  (Resolver.findSingleStepAction). */
@@ -331,14 +335,14 @@ export const SCENARIO_HEADING = `(Pending )?Scenario: {scenario: ${DOMAIN_TITLE}
  *  and a formula's guard states, and precedes(D, A, B), which holds where the order of an ordered domain D puts A before B. */
 export const PREDICATE = { memberOf: "member_of", precedes: "precedes" } as const;
 
-/** A waypoint's rule: its outcome as written and as the pattern that parses a goal, the lines of its proof, the lines of its
- *  wayfare, the plan that makes the proof hold, and the line that states it. A feature's rule applies in that feature alone,
+/** A waypoint's rule as a step states it: its outcome as written and as the pattern that parses a goal, the lines of its proof as
+ *  written, the lines of its wayfare, the plan that makes the proof hold, and the line that states it. A feature's rule applies in that feature alone,
  *  its `scope`, and a background's or a saved rule applies in every feature. Its `library` names where it is stated: the
  *  package whose background states it, the feature that states it, or `saved`. A rule over step records names the stepper
  *  whose steps it reads `after`: its proof is proved after each step of that stepper that a feature's line states. Its
  *  `description` states what it establishes: the title of the wayfare that states it, a saved waypoint's title, or the line
  *  of a universal rule or a rule over step records, which states the rule itself. */
-export type TWaypointRule = {
+export type TStatedRule = {
 	outcome: string;
 	description: string;
 	pattern: string;
@@ -351,8 +355,12 @@ export type TWaypointRule = {
 	after?: string;
 };
 
+/** A waypoint's rule with each line of its proof and of its wayfare parsed once to the step it resolves to, in the scope that states
+ *  the rule. A line that doesn't resolve to one step is a Resolver error step, whose action returns why. */
+export type TWaypointRule = Omit<TStatedRule, "proof" | "wayfare"> & { proof: readonly TFeatureStep[]; wayfare: readonly TFeatureStep[] };
+
 /** Where a rule is stated: its source path, and its line where the source states one. */
-export const ruleStatedAt = ({ source }: TWaypointRule): string => (source.lineNumber === undefined ? source.path : `${source.path}:${source.lineNumber}`);
+export const ruleStatedAt = ({ source }: Pick<TStatedRule, "source">): string => (source.lineNumber === undefined ? source.path : `${source.path}:${source.lineNumber}`);
 
 /** A step that a stepper's action performs. Dispatch passes the action its arguments and the feature step being run. */
 type TActionStep = { action(args: TStepArgs, featureStep: TFeatureStep): Promise<TActionResult> | TActionResult; reading?: undefined; rule?: undefined; context?: undefined };

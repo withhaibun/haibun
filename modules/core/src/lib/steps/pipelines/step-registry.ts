@@ -4,7 +4,7 @@
  * listeners.
  */
 import { READING, type AStepper, type TStepperStep, type TFeatureStep } from "../domains/stepper.js";
-import { runSteppers, type TWorld } from "../../actuality/domains/world.js";
+import type { TWorld } from "../../actuality/domains/world.js";
 import { ControlEvent, STEPS_CHANGED, type TActionResult, type TStepArgs } from "../../domains/protocol.js";
 import { actionNotOK, errorDetail, StatedRefusalError } from "../../domains/util.js";
 import { listQueries, listedProducts, type TListDeclaration, type TListStage } from "../../domains/lists.js";
@@ -14,8 +14,8 @@ import { carriedRefusal, actionRefused } from "../../transport/domains/rpc-wire.
 import type { TStepDescriptor } from "../domains/step-discovery.js";
 import { stepDeclaration } from "../derivations/step-tools.js";
 import { ownRootActions } from "../derivations/own-root.js";
-import { StatementStepsSchema, validateProducts } from "../derivations/tool-validation.js";
-import { argumentsOf } from "./populate-action-args.js";
+import { validateProducts } from "../derivations/tool-validation.js";
+import { argumentsOf, parsedStatement } from "./populate-action-args.js";
 import { CONTRACT_CHECK, contractProducts, namedWrites } from "../domains/contract.js";
 import { assumedChecked, callPrincipal, contractChecked, contractRefusal } from "./contract-check.js";
 import { runWritingIn, writesInFlight } from "../../domains/capability-context.js";
@@ -200,8 +200,7 @@ const NOT_A_LIST = "the statement's products don't hold a list, since its step's
  * logic engine proves by its reading, such as `holding only`, passes on its statement's products without its action, so a
  * combinator is stated inside its statement.
  */
-export function listedStatement(world: TWorld, steps: unknown, stages: readonly TListStage[]): TFeatureStep[] | { refused: string } {
-	const statement = StatementStepsSchema.parse(steps);
+export function listedStatement(world: TWorld, statement: readonly TFeatureStep[], stages: readonly TListStage[]): TFeatureStep[] | { refused: string } {
 	const last = statement.at(-1);
 	if (last === undefined) return { refused: NOT_A_LIST };
 	const { step } = last.action;
@@ -213,11 +212,12 @@ export function listedStatement(world: TWorld, steps: unknown, stages: readonly 
 	return [...statement.slice(0, -1), { ...last, listings: stages }];
 }
 
-/** Returns the call of a step under the stages of its statement's list, or why the stages can't apply to it. */
-function listedCall(world: TWorld, stepDef: TStepperStep, args: TStepArgs, stages: readonly TListStage[]): TListedCall | { refused: string } {
+/** Returns the call of a step under the stages of its statement's list, or why the stages can't apply to it. A step that returns its
+ *  statement's products passes the stages to the steps its statement `featureStep` holds parsed to. */
+function listedCall(world: TWorld, stepDef: TStepperStep, featureStep: TFeatureStep, args: TStepArgs, stages: readonly TListStage[]): TListedCall | { refused: string } {
 	const { of } = contractProducts(stepDef);
 	if (of !== undefined) {
-		const statement = listedStatement(world, args[of], stages);
+		const statement = listedStatement(world, parsedStatement(featureStep, of), stages);
 		return "refused" in statement ? statement : { args: { ...args, [of]: statement }, stages: [] };
 	}
 	const declared = stepList(world, stepDef);
@@ -247,13 +247,13 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 		if (stepDef.action === undefined)
 			return actionNotOK(`${stepperName}.${stepName} is proved by the logic engine from its reading ${stepDef.reading}; prove it through proveStep`);
 		try {
-			const read = await argumentsOf(featureStep, world, runSteppers(world));
+			const read = await argumentsOf(featureStep, world);
 			// A parameter that doesn't read is refused with the step, the parameter and the cause, which its refusal states.
 			if ("refused" in read) return read.invalid === undefined ? actionNotOK(read.refused) : actionRefused(read.invalid.cause, read.invalid.remedy);
 			const values = stepDef.resolvesValues === undefined ? read.args : await stepDef.resolvesValues(read.args);
 			const own = stepDef.transformsList === undefined ? [] : [{ listing: stepDef.transformsList(values), query: stepDef.listQuery?.(values) }];
 			const stages = featureStep.listings === undefined ? own : [...own, ...featureStep.listings];
-			const call = stages.length === 0 ? { args: read.args, stages } : listedCall(world, stepDef, read.args, stages);
+			const call = stages.length === 0 ? { args: read.args, stages } : listedCall(world, stepDef, featureStep, read.args, stages);
 			if ("refused" in call) return actionNotOK(call.refused);
 			const principal = callPrincipal();
 			const checked = { parameters: read.args, ...(principal === undefined ? {} : { principal }) };
@@ -269,7 +269,7 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			if (!result.ok && typeof result.errorMessage !== "string") throw new Error(`${stepperName}.${stepName} failed without stating why; return actionNotOK with the cause`);
 			// Products are validated here, where the arguments are resolved, since a statement the step ran names the domain
 			// of the products the step returns as its own.
-			const productsError = result.ok ? validateProducts(stepperName, stepName, stepDef, world, result.products, read.args) : undefined;
+			const productsError = result.ok ? validateProducts(stepperName, stepName, stepDef, world, result.products, featureStep) : undefined;
 			if (productsError) return actionNotOK(productsError);
 			if (!result.ok) return result;
 			const stated = result.products === undefined ? undefined : await contractChecked(world, stepDef, CONTRACT_CHECK.states, { ...checked, products: result.products });

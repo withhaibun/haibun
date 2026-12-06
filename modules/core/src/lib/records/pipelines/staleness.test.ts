@@ -33,6 +33,7 @@ import { OA_TAGGING } from "../../domains/vocabularies.js";
 import { callerAt, runInCall } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
+import { pageBound } from "../../steps/domains/quad-types.js";
 
 const AT = new Date("2026-12-05T00:00:00.000Z");
 const [PAGE, SUMMARY, DIGEST] = ["Page", "Summary", "Digest"];
@@ -144,7 +145,7 @@ describe("the staleness engine", () => {
 		expect(await of(SUMMARY, "s1")).toMatchObject({ depth: 1, accessLevel: Access.public, actionStatus: QUEUED_STATUS.completed });
 		expect(await of(DIGEST, "d1")).toMatchObject({ depth: 2, accessLevel: Access.private });
 		expect(await of(DIGEST, "d2")).toMatchObject({ depth: 3, accessLevel: Access.private });
-		const { total } = await store.readRecords({ label: INVALIDATION_LABEL, limit: 10 });
+		const { total } = await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10) });
 		expect(total).toBe(4);
 	});
 
@@ -186,7 +187,7 @@ describe("the staleness engine", () => {
 			remedy,
 			error: refusalSaid(refused, remedy),
 		});
-		expect((await store.readRecords({ label: INVALIDATION_LABEL, limit: 10 })).total).toBe(1);
+		expect((await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10) })).total).toBe(1);
 	});
 
 	it("evaluates a new standing query, and again after a write it read at a level that reads the write, and not after a private write", async () => {
@@ -239,7 +240,7 @@ describe("the staleness engine", () => {
 		await inTestStep("0.2", () => store.update({ [NODE_KEY.type]: NOTE_LABEL, id: branch, body: "the answer, edited" }, read));
 		expect(await written(ports, WRITE_VERB.update, NOTE_LABEL, branch)).toBe(1);
 		await settled(ports);
-		const { vertices } = await store.readRecords({ label: INVALIDATION_LABEL, limit: 10 });
+		const { vertices } = await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10) });
 		const invalidated = vertices.map((vertex) => InvalidationRecord.schema.parse(vertex)).map(({ invalidatedId, depth }) => ({ invalidatedId, depth }));
 		expect(invalidated).toEqual(
 			expect.arrayContaining([

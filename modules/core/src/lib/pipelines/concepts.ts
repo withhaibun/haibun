@@ -5,7 +5,7 @@
 import { CONCEPT_LABEL } from "../domains/record-labels.js";
 import { statedTotal } from "../domains/counted-pages.js";
 import type { TFieldComparison } from "../domains/lists.js";
-import { GraphQuerySchema } from "../steps/domains/quad-types.js";
+import { GraphQuerySchema, pageBound } from "../steps/domains/quad-types.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { conceptLinksOf, conceptsUnder } from "../records/derivations/concepts.js";
 
@@ -18,7 +18,7 @@ export const MAX_EXPANDED_CONCEPTS = 500;
 export async function conceptComparison(store: Pick<IQuadStore, "readRecords">, comparison: TFieldComparison): Promise<TFieldComparison> {
 	if (comparison.concept !== true) return comparison;
 	// U-DECISION (reactions-and-tags step 6): the step reads every held concept, up to its bound, and computes the expansion from them.
-	const read = await store.readRecords(GraphQuerySchema.parse({ label: CONCEPT_LABEL, limit: MAX_EXPANDED_CONCEPTS }));
+	const read = await store.readRecords(GraphQuerySchema.parse({ label: CONCEPT_LABEL, bound: pageBound(MAX_EXPANDED_CONCEPTS) }));
 	if (read.total > read.vertices.length)
 		throw new Error(
 			`the store holds ${statedTotal(read)} concepts, past the ${MAX_EXPANDED_CONCEPTS} that falls under reads (MAX_EXPANDED_CONCEPTS); compare the field with is or is one of`,

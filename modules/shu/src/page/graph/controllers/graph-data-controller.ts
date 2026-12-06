@@ -3,7 +3,7 @@
  * and the neighbourhood of a record a reader chooses (CA3D7).
  */
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
-import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pageConduit, registryScope } from "../../root.js";
 import { pageGraphSnapshots } from "../root.js";
@@ -59,7 +59,7 @@ export class GraphDataController {
 
 	/** Bring the neighbourhood of the record `label` `id` names into the snapshot, pinned, and return the types it touched. */
 	async expand(label: string, id: string): Promise<Set<string>> {
-		const [individual, incoming] = await Promise.all([readIndividual(label, id, accessLevel()), incomingEdges(label, id, { limit: INCOMING_LIMIT, offset: 0 })]);
+		const [individual, incoming] = await Promise.all([readIndividual(label, id, accessLevel()), incomingEdges(label, id, { bound: pageBound(INCOMING_LIMIT), offset: 0 })]);
 		const { quads, pinned, types } = neighbourhoodOf(label, id, individual, incoming, idOf, Date.now());
 		pinSubjects(pinned, this.scope());
 		mergeIntoSnapshots(quads);

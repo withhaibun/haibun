@@ -15,7 +15,7 @@ import { FACT_POSITIONS, type TFact } from "../domains/logic.js";
 import type { THeldFact } from "../derivations/goals.js";
 import { REASONING_READ_CEILING, type TTypeRead } from "../domains/reasoning.js";
 import { MAX_PAGE_ROWS, readInPages } from "@haibun/core/lib/domains/hypermedia.js";
-import { GraphQuerySchema, isProjectionKey } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { GraphQuerySchema, isProjectionKey, pageBound } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { curieOf, NODE_KEY, referenceTo, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { topologyEdges, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
@@ -53,7 +53,7 @@ export function readerOf(store: IQuadStore, asOf?: readonly number[]): TReader {
 		},
 		// A type's records are read in pages through the store's read of records, which every store serves, up to the ceiling.
 		records: async (label) => {
-			const read = ({ offset }: { offset: number }, limit: number) => store.readRecords(GraphQuerySchema.parse({ label, offset, limit, skipCount: true }));
+			const read = ({ offset }: { offset: number }, limit: number) => store.readRecords(GraphQuerySchema.parse({ label, offset, bound: pageBound(limit), skipCount: true }));
 			const { vertices } = await readInPages(read, { offset: 0 }, REASONING_READ_CEILING + 1, MAX_PAGE_ROWS);
 			const facts = vertices.slice(0, REASONING_READ_CEILING).flatMap((record) => factsOfRecord(label, record).filter(heldAt));
 			return { facts, truncated: vertices.length > REASONING_READ_CEILING };

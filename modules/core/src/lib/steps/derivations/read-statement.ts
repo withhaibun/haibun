@@ -17,8 +17,7 @@ import { isRead } from "../../domains/actions.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import type { TSourceLink } from "../../domains/source-link.js";
 import { CausedRefusal, OPEN_DECLARATION, REMEDY, type TRemedy } from "../../transport/domains/rpc-wire.js";
-import type { TStepInput } from "../../actuality/domains/actuality.js";
-import { READING, ruleStatedAt, type TParsedStep, type TReading, type TWaypointRule } from "../domains/stepper.js";
+import { READING, isUnresolved, ruleStatedAt, type TFeatureStep, type TReading, type TWaypointRule } from "../domains/stepper.js";
 import { stepMethodName } from "../domains/step-method.js";
 
 /** Why a statement isn't a read, as the `issue` of its refusal's cause states it:
@@ -40,10 +39,7 @@ const UNREAD_READING: Partial<Record<TReading, TUnreadIssue>> = { [READING.until
 /** A statement that isn't a read: the line that determined it, why, the placeholders from the checked statement's step down to it, the
  *  step the line resolves to, where it resolves to one, and the waypoint whose declaration states it, where a waypoint or a line of
  *  its proof determined it. */
-export type TUnread = { readonly line: string; readonly issue: TUnreadIssue; readonly path: readonly string[]; readonly step?: TParsedStep; readonly rule?: TWaypointRule };
-
-/** Resolves a line of a waypoint's proof to the steps it states, or returns undefined where the line doesn't resolve to one step. */
-export type TResolveProofLine = (line: TStepInput) => readonly TParsedStep[] | undefined;
+export type TUnread = { readonly line: string; readonly issue: TUnreadIssue; readonly path: readonly string[]; readonly step?: TFeatureStep; readonly rule?: TWaypointRule };
 
 /** Returns the source link of the declaration that determined a statement that isn't a read, or undefined where the runtime doesn't
  *  link it. */
@@ -52,28 +48,28 @@ export type TLinkUnread = (unread: TUnread) => TSourceLink | undefined;
 /** Where a statement is checked: whether a waypoint applied there is read through its proof alone, the outcomes of the waypoints above
  *  it, whose proofs are checked already, the placeholders above it, and the list the check adds each combinator and waypoint to that
  *  it finds a read. */
-type TScope = { readonly proofAlone: boolean; readonly followed: ReadonlySet<string>; readonly path: readonly string[]; readonly through: TParsedStep[] };
+type TScope = { readonly proofAlone: boolean; readonly followed: ReadonlySet<string>; readonly path: readonly string[]; readonly through: TFeatureStep[] };
 
 /** The first of `steps` that isn't a read, or of the statements they hold, or undefined where each is a read. */
-function firstUnread(steps: readonly TParsedStep[], resolve: TResolveProofLine, scope: TScope): TUnread | undefined {
+function firstUnread(steps: readonly TFeatureStep[], scope: TScope): TUnread | undefined {
 	for (const step of steps) {
-		const unread = unreadOf(step, resolve, scope);
+		const unread = unreadOf(step, scope);
 		if (unread !== undefined) return unread;
 	}
 	return undefined;
 }
 
 /** The first statement `step` holds, by its placeholders in order, that isn't a read within `scope`. */
-function unreadHeld(step: TParsedStep, resolve: TResolveProofLine, scope: TScope): TUnread | undefined {
+function unreadHeld(step: TFeatureStep, scope: TScope): TUnread | undefined {
 	for (const [name, held] of step.statements) {
-		const unread = firstUnread(held, resolve, { ...scope, path: [...scope.path, name] });
+		const unread = firstUnread(held, { ...scope, path: [...scope.path, name] });
 		if (unread !== undefined) return unread;
 	}
 	return undefined;
 }
 
 /** Why the waypoint `step` applies by `rule` isn't a read within `scope`, or undefined where it is one. */
-function unreadWaypoint(step: TParsedStep, rule: TWaypointRule, resolve: TResolveProofLine, scope: TScope): TUnread | undefined {
+function unreadWaypoint(step: TFeatureStep, rule: TWaypointRule, scope: TScope): TUnread | undefined {
 	const { path } = scope;
 	if (rule.proof.length === 0) return { line: step.in, step, issue: UNREAD_ISSUE.unproved, path, rule };
 	if (!scope.proofAlone && rule.wayfare.length > 0) return { line: step.in, step, issue: UNREAD_ISSUE.runsWayfare, path, rule };
@@ -82,23 +78,22 @@ function unreadWaypoint(step: TParsedStep, rule: TWaypointRule, resolve: TResolv
 	// A waypoint a proof names is a goal of the reasoner, which reads that waypoint's proof and doesn't run its wayfare.
 	const within = { ...scope, proofAlone: true, followed: new Set([...scope.followed, rule.outcome]) };
 	for (const line of rule.proof) {
-		const steps = resolve(line);
-		if (steps === undefined) return { line: line.in, issue: UNREAD_ISSUE.unresolved, path, rule };
-		const unread = firstUnread(steps, resolve, within);
+		if (isUnresolved(line)) return { line: line.in, issue: UNREAD_ISSUE.unresolved, path, rule };
+		const unread = firstUnread([line], within);
 		if (unread !== undefined) return { ...unread, rule: unread.rule === undefined ? rule : unread.rule };
 	}
 	return undefined;
 }
 
 /** Why `step` isn't a read within `scope`, or undefined where it is one. */
-function unreadOf(step: TParsedStep, resolve: TResolveProofLine, scope: TScope): TUnread | undefined {
+function unreadOf(step: TFeatureStep, scope: TScope): TUnread | undefined {
 	const { step: declared } = step.action;
 	const { path } = scope;
-	if (declared.rule !== undefined) return unreadWaypoint(step, declared.rule, resolve, scope);
+	if (declared.rule !== undefined) return unreadWaypoint(step, declared.rule, scope);
 	if (declared.reading === undefined) {
 		if (!isRead(declared)) return { line: step.in, step, issue: UNREAD_ISSUE.notRead, path };
 		// An action that proves the statements it holds starts their proof apart from the proof above it, which doesn't state a negation.
-		return unreadHeld(step, resolve, { ...scope, proofAlone: false });
+		return unreadHeld(step, { ...scope, proofAlone: false });
 	}
 	// A reading without a statement doesn't read through one.
 	if (!READS_THROUGH.includes(declared.reading) || step.statements.size === 0) {
@@ -106,18 +101,18 @@ function unreadOf(step: TParsedStep, resolve: TResolveProofLine, scope: TScope):
 		return { line: step.in, step, issue: issue === undefined ? UNREAD_ISSUE.notRead : issue, path };
 	}
 	scope.through.push(step);
-	return unreadHeld(step, resolve, declared.reading === READING.notThat ? { ...scope, proofAlone: true } : scope);
+	return unreadHeld(step, declared.reading === READING.notThat ? { ...scope, proofAlone: true } : scope);
 }
 
 /** What the check of the statements a placeholder holds found: the first that isn't a read, or, where each is one, the combinators
  *  and the waypoints they read through, in the statements and in each waypoint's proof. A step among them requires the action of its
  *  own name, which a caller that holds a read alone doesn't hold. */
-export type TReadCheck = { readonly unread: TUnread } | { readonly through: readonly TParsedStep[] };
+export type TReadCheck = { readonly unread: TUnread } | { readonly through: readonly TFeatureStep[] };
 
 /** Checks the statements a placeholder `name` holds, and returns the first that isn't a read or what they read through. */
-export function readCheck(name: string, statements: readonly TParsedStep[], resolve: TResolveProofLine): TReadCheck {
-	const through: TParsedStep[] = [];
-	const unread = firstUnread(statements, resolve, { proofAlone: false, followed: new Set(), path: [name], through });
+export function readCheck(name: string, statements: readonly TFeatureStep[]): TReadCheck {
+	const through: TFeatureStep[] = [];
+	const unread = firstUnread(statements, { proofAlone: false, followed: new Set(), path: [name], through });
 	return unread === undefined ? { through } : { unread };
 }
 

@@ -1,9 +1,8 @@
 import * as z from "zod";
-import type { AStepper, TFeatureStep, TStepperStep } from "../domains/stepper.js";
+import type { TFeatureStep, TStepperStep } from "../domains/stepper.js";
 import type { TWorld } from "../../actuality/domains/world.js";
-import { Origin, productData, type THypermediaProducts, type TSeqPath, type TStepArgs } from "../../domains/protocol.js";
+import { Origin, productData, type THypermediaProducts, type TSeqPath } from "../../domains/protocol.js";
 import { normalizeDomainKey, registeredDomain } from "../../domains/domains.js";
-import type { TCoercionSite } from "../../domains/resources.js";
 import type { StepTool } from "../pipelines/step-registry.js";
 import { errorDetail } from "../../domains/util.js";
 import { contractProducts } from "../domains/contract.js";
@@ -18,16 +17,15 @@ const statedValue = (value: unknown): string => {
 
 /**
  * Returns a call's input as the domain of each parameter takes it. Each value is validated by its domain's schema as registered
- * when the call arrives. The domain then coerces the value at the call's seqPath with `steppers`, as it coerces a feature
- * line's value. A call doesn't have a feature, so a statement it gives resolves without a feature's path. Each domain's schema
- * accepts the forms of its value that a feature line may give, so a call may give them too. Throws an error that names every
- * required parameter the input doesn't hold, every key the step's pattern doesn't declare and every refused value, so an
- * action receives only what its pattern declares.
+ * when the call arrives, and the domain then coerces it, as it coerces a feature line's value. A statement stays its line or its
+ * stated statement, which the call's step parses as the call arrives (`callStatements`). Each domain's schema accepts the forms of
+ * its value that a feature line may give, so a call may give them too. Throws an error that names every required parameter the input
+ * doesn't hold, every key the step's pattern doesn't declare and every refused value, so an action receives only what its pattern
+ * declares.
  */
-export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: Record<string, unknown>, world: TWorld, steppers: AStepper[]): Record<string, unknown> {
+export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: Record<string, unknown>, world: TWorld): Record<string, unknown> {
 	const { method, pattern, inputSchema } = tool.descriptor;
 	const validated: Record<string, unknown> = {};
-	const site: TCoercionSite = { seqPath: fromSeqPath, path: undefined, steppers };
 	const errors = inputSchema.required.flatMap((key) => (input[key] === undefined ? [`"${key}": required`] : []));
 
 	for (const [key, value] of Object.entries(input)) {
@@ -47,7 +45,7 @@ export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: 
 			errors.push(`"${key}" (value: ${statedValue(value)}): ${errorDetail(result.error)}`);
 			continue;
 		}
-		validated[key] = domain.coerce({ value: result.data, domain: domainKey, term: key, origin: Origin.defined }, site);
+		validated[key] = domain.coerce({ value: result.data, domain: domainKey, term: key, origin: Origin.defined });
 	}
 
 	if (errors.length) {
@@ -57,35 +55,19 @@ export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: 
 	return validated;
 }
 
-/** A statement's step as dispatch runs it. It holds the stepper name, the action name and the step definition: one with an
- *  action, or one the logic engine proves by its reading. */
-const RanStepSchema = z.object({
-	action: z.object({
-		stepperName: z.string(),
-		actionName: z.string(),
-		step: z.custom<TStepperStep>(
-			(step) => typeof step === "object" && step !== null && (("action" in step && typeof step.action === "function") || ("reading" in step && typeof step.reading === "string")),
-		),
-	}),
-});
-/** The steps of a statement a step's argument holds, as dispatch runs them. */
-export const StatementStepsSchema = z.array(
-	z.custom<TFeatureStep>((step) => RanStepSchema.safeParse(step).success, "a statement's step states its stepper, its action and its step"),
-);
-
 /** The step whose domain holds the products. `passedOn` is true where it is a statement's step whose products another
  *  step returns as its own. */
 type TAnsweringStep = { stepperName: string; actionName: string; step: TStepperStep; passedOn: boolean };
 
 /** The step whose domain holds a step's products. That step is the step itself, unless its contract names the statement
  *  whose products it returns. Such a step returns the products of the statement it ran, which the domain of that
- *  statement's last step holds as `args` resolved it, since the last step's result is the one the step returns. Returns an
- *  error message where `args` doesn't hold a statement for that parameter. */
-function answeringStep(stepperName: string, actionName: string, stepDef: TStepperStep, args: TStepArgs): TAnsweringStep | string {
+ *  statement's last step holds, as `featureStep` holds the statement's parsed steps, since the last step's result is the one the step
+ *  returns. Returns an error message where `featureStep` doesn't hold a statement for that parameter. */
+function answeringStep(stepperName: string, actionName: string, stepDef: TStepperStep, featureStep: TFeatureStep): TAnsweringStep | string {
 	const { of } = contractProducts(stepDef);
 	if (of === undefined) return { stepperName, actionName, step: stepDef, passedOn: false };
 	// Only the last statement is read, since its result is the one the step returns.
-	const ran = StatementStepsSchema.optional().parse(args[of])?.at(-1);
+	const ran = featureStep.statements.get(of)?.at(-1);
 	if (!ran) return `step ${stepperName}.${actionName} passes on the products of {${of}}, which doesn't hold a statement; state a step in it`;
 	return { stepperName: ran.action.stepperName, actionName: ran.action.actionName, step: ran.action.step, passedOn: true };
 }
@@ -105,9 +87,9 @@ export function validateProducts(
 	stepDef: TStepperStep,
 	world: TWorld,
 	products: THypermediaProducts | undefined,
-	args: TStepArgs,
+	featureStep: TFeatureStep,
 ): string | undefined {
-	const answering = answeringStep(stepperName, actionName, stepDef, args);
+	const answering = answeringStep(stepperName, actionName, stepDef, featureStep);
 	if (typeof answering === "string") return answering;
 	if (answering.passedOn && contractProducts(answering.step).of !== undefined) return undefined;
 	const named = `step ${stepperName}.${actionName}${answering.passedOn ? ` passing on ${answering.stepperName}.${answering.actionName}` : ""}`;

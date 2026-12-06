@@ -9,7 +9,7 @@ import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import { grantedCapabilityForRequest, requiring } from "./capability-verifier.js";
 import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-types.js";
-import { PROVE_KEY, REFUSED_INVOCATION, RELOAD, UNPROVEN_REFUSAL } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSED_INVOCATION, RELOAD, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import { admitOpening, callerAt, inCall, runInCall } from "@haibun/core/lib/domains/capability-context.js";
@@ -228,12 +228,9 @@ describe("a route that requires an action", () => {
 	it("refuses a request that doesn't present authority, and one whose proof fails, 403, naming why, so a browser keeps its sign-in", async () => {
 		const unproven = await held([])();
 		expect(unproven.status).toBe(403);
-		expect(await unproven.json()).toEqual({ error: `/held/one: ${UNPROVEN_REFUSAL}`, remedy: PROVE_KEY });
+		expect(await unproven.json()).toEqual(unprovenRefusal("/held/one"));
 		const ownKeyOnly = await held([])(signedRequest(DELEGATIONS_READ_ACTION).headers);
-		expect(await ownKeyOnly.json(), "a key without a delegated action receives the refusal of a caller without a proof").toEqual({
-			error: `/held/one: ${UNPROVEN_REFUSAL}`,
-			remedy: PROVE_KEY,
-		});
+		expect(await ownKeyOnly.json(), "a key without a delegated action receives the refusal of a caller without a proof").toEqual(unprovenRefusal("/held/one"));
 		const failed = await held([])(signedRequest("note.revoke").headers);
 		expect(failed.status).toBe(REFUSED_INVOCATION);
 		expect(await failed.json()).toEqual({ error: "/held/one: the presented authority failed verification: not this one", remedy: RELOAD.authority });

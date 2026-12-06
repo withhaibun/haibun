@@ -40,6 +40,7 @@ import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { renderRefProse } from "../derivations/markdown-render.js";
 import "./shu-result-table.js";
 import { RDFS_CLASS } from "@haibun/core/lib/domains/vocabularies.js";
+import { pageBound } from "@haibun/core/lib/quad-types.js";
 import { safeHTML } from "../derivations/safe-html.js";
 
 const TypeColumnSchema = z.object({ persistedAs: z.string(), showControls: z.boolean() });
@@ -115,9 +116,9 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		}
 		const of = { label: persistedAs, accessLevel: appAccessLevel() };
 		this.#readInstances = async () => {
-			const first = await queryRead({ ...of, limit: INSTANCES_PAGE, offset: 0 });
+			const first = await queryRead({ ...of, bound: pageBound(INSTANCES_PAGE), offset: 0 });
 			if (!first.ok) return first;
-			const read = (start: number, end: number) => queryGraph({ ...of, limit: end - start, offset: start });
+			const read = (start: number, end: number) => queryGraph({ ...of, bound: pageBound(end - start), offset: start });
 			return { ok: true, value: readWindowedSource<VertexData>({ size: INSTANCES_PAGE, read, held: first.value, from: 0, markers: unmarked }) };
 		};
 		await this.#instancesRead.run();

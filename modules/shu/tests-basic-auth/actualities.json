@@ -9,14 +9,14 @@
 				"status": "passed",
 				"tookMs": 3200,
 				"digest": {
-					"sources": "905f53787ed9699d69deddd2d2aa97061ae31325b29d106147891a007951a274"
+					"sources": "14ffb36cf3b54ceef1e8069a2266d8f4b2c251f15cfa8deaaa297c06b051bf64"
 				}
 			},
 			"features": {
 				"/features/behind-basic-auth.feature.ts": {
 					"text": "A page behind basic auth",
 					"status": "passed",
-					"tookMs": 2600,
+					"tookMs": 2700,
 					"digest": {
 						"source": "4a8db24058b08777fddf1cec87d6eb4f1dc4b004"
 					},
@@ -32,15 +32,15 @@
 						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
 						"modules/web-playwright/waypoints": "8da2b257cc191495e94b21b66d6a15267e70001c3b9331a46b5401bae85f9688",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "e4e77d4d13c8473e2d12f2512459a91331c1ace36ba146b350e361e57e675645",
-						"LogicStepper": "c0e76e1a1b4c9ed257f2cf1c2bc819edeed34e4262e9469815526adfd8868039",
-						"Haibun": "13320cb635f6444a3db5d7e9f8e9dc171e8600e46eac027a3a83802a3e5be640",
-						"WayfareStepper": "0b7f2b7b49412bc9a4413482562baf2eff059c4c03d61771da46d948151cf302",
-						"WebServerStepper": "94f0fc06b06e09899dc574e92cc097b98b6073abe249cae0c69ddf596c86079b",
-						"WebPlaywright": "6c95f73fa93baf7d15981dcb6f2689d5df659753de497fe1272fd7a934f6d0f1",
-						"ShuStepper": "4dc22826d7489ec784b1a1830965aaf5ca9fb52073f37d6f79c3cb7013f415a2",
-						"MonitorStepper": "bc150502afb3c0134d9cf7834ce0148368641f3eb7547c4031633be1fdcb58ab",
-						"GraphSourceStepper": "e7446da4fed8f9fbb5a2b745906ad354e0462a933126be7679f3783c63773a44"
+						"VariablesStepper": "d4dcefbf9562000308244653ee083bfd1699eee9ebe15729a43194ff51a2f2e9",
+						"LogicStepper": "d24a7cd4d6b646482410fae028cff7328fced198e49ae6c08efaf044a913dfc3",
+						"Haibun": "f08004277d2b6622bb42d307eacb8af6fdee7450c7ca101644227f2cc83b61c1",
+						"WayfareStepper": "6c2f28110001e824a86b513fea68f30ec8dcc7a6056e20b67b55bb2c5353f0a3",
+						"WebServerStepper": "0958f9387e6a14c910faaac1a69353aa89e8446d55c03ad647554826a47c5db1",
+						"WebPlaywright": "3c93226ebee17054641f0603fc8fafd4545833938c6c2d75dc4ae80959ba8c69",
+						"ShuStepper": "108eec7fe2cb23a3265852646182a96619f5127bb9156f543d57d142b1a95aec",
+						"MonitorStepper": "c9fa7211296da37d6109bb0defb5446e1bae40ce6e3cf2a13af368666c090d46",
+						"GraphSourceStepper": "9e6ac796e6acf655daedfce02780cc3329d0ff6a39d09925624d6c302c91a535"
 					},
 					"used": {
 						"SavedWaypoint": "",

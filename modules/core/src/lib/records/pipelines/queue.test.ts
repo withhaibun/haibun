@@ -13,6 +13,7 @@ import { declareDomain } from "../../domains/declared-at.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/typed-links.js";
 import { CausedRefusal, refusalSaid } from "../../transport/domains/rpc-wire.js";
+import { pageBound } from "../../steps/domains/quad-types.js";
 
 const JOB = "Job";
 /** A job, which may be a part of another job: its whole. */
@@ -149,7 +150,7 @@ describe("a tick of a queue", () => {
 		const store = await storeOfJobs("whole");
 		const attempt = async ({ id }: TJob): Promise<TAttemptOutcome> => {
 			if (id !== "whole") return { completed: id !== "whole#2", error: "the part's host refused it", again: false } as TAttemptOutcome;
-			const held = await store.readRecords({ label: JOB, named: ["whole#1"], limit: 1, skipCount: true });
+			const held = await store.readRecords({ label: JOB, named: ["whole#1"], bound: pageBound(1), skipCount: true });
 			if (held.vertices.length === 0)
 				await store.writeMany([potentialJob("whole#1", "whole"), potentialJob("whole#2", "whole")].map((node) => ({ verb: "create", node }) as const));
 			return { completed: false, awaitsParts: true };

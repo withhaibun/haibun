@@ -5,6 +5,7 @@ import { factDomainDefinition, FACT_FIELD } from "../domains/facts.js";
 import { Access, FACT_LABEL } from "../../domains/resources.js";
 import { WRITE_VERB, type TRemoval } from "../domains/unit.js";
 import { removeEach, writeAll } from "./write-many.js";
+import { pageBound } from "../../steps/domains/quad-types.js";
 
 const fact = (id: string) => ({
 	"@type": FACT_LABEL,
@@ -37,7 +38,7 @@ describe("a batch of units in a store without transactions", () => {
 			["one", "held", "two"].map((id) => ({ label: FACT_LABEL, id })),
 		);
 		expect(removed).toEqual([{ removed: { label: FACT_LABEL, id: "one" } }, { refused: "the store refuses it" }, { removed: { label: FACT_LABEL, id: "two" } }]);
-		expect(await store.readRecords({ label: FACT_LABEL, limit: 10 })).toMatchObject({ vertices: [] });
+		expect(await store.readRecords({ label: FACT_LABEL, bound: pageBound(10) })).toMatchObject({ vertices: [] });
 	});
 });
 

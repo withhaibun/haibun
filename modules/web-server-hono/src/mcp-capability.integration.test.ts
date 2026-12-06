@@ -26,6 +26,7 @@ import { ACTUALITY_HEADER, REFUSED_INVOCATION, rpcRefusalSaid } from "@haibun/co
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { pageBound } from "@haibun/core/lib/quad-types.js";
 
 /** Two calls in flight at once: each call that arrives waits until the other has arrived too. */
 const CALLS_IN_FLIGHT = 2;
@@ -205,7 +206,9 @@ class AudienceConfinedStepper extends AStepper {
 			readsAt: Access.private,
 			contract: { read: true as const, products: CONFINED_DOMAIN },
 			action: async () => {
-				const found = await this.getWorld().shared.getStore().readRecords({ label: NOTE_LABEL, accessLevel: AccessQuery.all, limit: 20, offset: 0 });
+				const found = await this.getWorld()
+					.shared.getStore()
+					.readRecords({ label: NOTE_LABEL, accessLevel: AccessQuery.all, bound: pageBound(20), offset: 0 });
 				return actionOKWithProducts({ audience: accessBound().audience, ids: found.vertices.map((vertex) => String(vertex.name)).sort() });
 			},
 		},

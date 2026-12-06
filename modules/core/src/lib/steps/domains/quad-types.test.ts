@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { extractQuadsFromEvents, eventsAffectLabel } from "../derivations/quad-events.js";
-import { GraphQuerySchema, RecordQuerySchema, type TQuad, matchesQuadPattern, OBSERVATION_VALUE_MAX, quadObservation } from "./quad-types.js";
+import { BOUND_PER, GraphQuerySchema, RecordQuerySchema, type TQuad, matchesQuadPattern, OBSERVATION_VALUE_MAX, quadObservation } from "./quad-types.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
 
@@ -107,19 +107,22 @@ describe("matching a quad against a pattern", () => {
 });
 
 describe("the bound of a read, as JSON Schema states it to a caller", () => {
-	/** The bound members a branch of a read's schema requires, with the range each states and whether it admits other members. */
-	const branches = (schema: z.ZodType) =>
+	/** The bound a read's schema requires, as JSON Schema states it, and whether the read admits other members. */
+	const boundOf = (schema: z.ZodType) =>
 		z
-			.object({ anyOf: z.array(z.object({ required: z.array(z.string()), additionalProperties: z.literal(false), properties: z.record(z.string(), z.unknown()) })) })
-			.parse(z.toJSONSchema(schema, { io: "input" }))
-			.anyOf.map(({ required, properties }) => ({ required, limit: properties.limit, perType: properties.perType }));
-	const BOUND = { type: "integer", minimum: 1, maximum: MAX_PAGE_ROWS };
+			.object({ required: z.array(z.string()), additionalProperties: z.literal(false), properties: z.object({ bound: z.unknown() }).loose() })
+			.parse(z.toJSONSchema(schema, { io: "input" }));
 
-	it("states two closed branches, one requiring limit and one requiring perType, each from 1 to MAX_PAGE_ROWS, and no member that admits nothing", () => {
-		for (const schema of [GraphQuerySchema, RecordQuerySchema])
-			expect(branches(schema)).toEqual([
-				{ required: ["limit"], limit: BOUND, perType: undefined },
-				{ required: ["perType"], limit: undefined, perType: BOUND },
-			]);
+	it("states one closed bound, a limit from 1 to MAX_PAGE_ROWS of a page or of each type, which each read requires", () => {
+		for (const schema of [GraphQuerySchema, RecordQuerySchema]) {
+			const { required, properties } = boundOf(schema);
+			expect(required).toEqual(["bound"]);
+			expect(properties.bound).toEqual({
+				type: "object",
+				properties: { limit: { type: "integer", minimum: 1, maximum: MAX_PAGE_ROWS }, per: { type: "string", enum: [BOUND_PER.page, BOUND_PER.type] } },
+				required: ["limit", "per"],
+				additionalProperties: false,
+			});
+		}
 	});
 });

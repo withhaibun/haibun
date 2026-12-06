@@ -13,7 +13,7 @@ import type { IQuadStore } from "../../steps/ports.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { whoseItems, whoseQuery, type TListQuery, type TListStage } from "../../domains/lists.js";
 import type { TDomainMembers } from "../../domains/resources.js";
-import { PAGE_ROWS, satisfies } from "../../steps/domains/quad-types.js";
+import { PAGE_ROWS, satisfies, pageBound } from "../../steps/domains/quad-types.js";
 import { declareDomain, withResolvedOrigin } from "../../domains/declared-at.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 
@@ -28,6 +28,7 @@ describe("FeatureVariables", () => {
 		in: "test step",
 		seqPath: [1, 2, 3],
 		action: { actionName: "testAction", stepperName: "TestStepper", step: { description: TEST_STEP, gwta: "test", action: () => Promise.resolve({ ok: true }) } },
+		statements: new Map(),
 	};
 
 	beforeEach(() => {
@@ -517,7 +518,7 @@ describe("FeatureVariables", () => {
 			await store.registerStore(backing as unknown as IQuadStore, ["PersistedNote"]);
 			const items = await variables.getDomainMembers("persisted-note", 0, []);
 			expect(items).toEqual(held);
-			expect(queries, "the read names the persisted type").toEqual([{ label: "PersistedNote", limit: PAGE_ROWS, skipCount: true }]);
+			expect(queries, "the read names the persisted type").toEqual([{ label: "PersistedNote", bound: pageBound(PAGE_ROWS), skipCount: true }]);
 		});
 	});
 

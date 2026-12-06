@@ -14,7 +14,7 @@ import { deviceQuads, heldDatabases, servedDatabase } from "../root.js";
 import { IndexedDbQuads } from "../adapters/quad-store.js";
 import { deviceDatabase } from "../adapters/device-store.js";
 import { CACHE_SHAPE, DEVICE_STORES, META_KEY } from "../ports.js";
-import { GraphQuerySchema } from "@haibun/core/lib/quad-types.js";
+import { GraphQuerySchema, pageBound } from "@haibun/core/lib/quad-types.js";
 import { equalTo, readUpTo, recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { heldRecordIri, servedTypes } from "@haibun/core/lib/test/declared-types.js";
@@ -78,7 +78,7 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 		expect(await readUpTo(store, { label: "Email", filters: equalTo({ folder: "Sent" }) }, MAX_PAGE_ROWS)).toEqual([
 			{ "@id": heldRecordIri("Email", "b"), "@type": "Email", folder: "Sent", subject: "two", accessLevel: Access.public },
 		]);
-		const window = await store.readRecords(GraphQuerySchema.parse({ label: "Email", offset: 1, limit: 1 }));
+		const window = await store.readRecords(GraphQuerySchema.parse({ label: "Email", offset: 1, bound: pageBound(1) }));
 		expect(
 			window.vertices.map((i) => i["@id"]),
 			"records without a time order by id, newest first",

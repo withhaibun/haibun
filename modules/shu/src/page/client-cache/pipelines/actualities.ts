@@ -8,7 +8,7 @@
 import { ACTUALITY_FIELD, SEQ_PATH_FIELD, SeqPathSchema, actualityFeatureOf, actualityOf, parseRecordName } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { GraphQuerySchema, type TGraphQuery, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { GraphQuerySchema, pageBound, type TGraphQuery, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { equalTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -36,7 +36,9 @@ export async function actualitiesHeld(graphs: TCachedGraph[]): Promise<THeldActu
 /** The actualities one graph holds, from the records of its features, newest first, up to `FEATURES_READ` of them. */
 async function actualitiesIn(store: TCachedGraph): Promise<THeldActuality[]> {
 	const read = { label: SEQ_PATH_LABEL, filters: equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature }), sortBy: SEQ_PATH_FIELD.generatedAtTime, sortOrder: "desc" };
-	const declared = (await store.readRecords(GraphQuerySchema.parse({ ...read, limit: FEATURES_READ, skipCount: true }))).vertices.map((record) => SeqPathSchema.parse(record));
+	const declared = (await store.readRecords(GraphQuerySchema.parse({ ...read, bound: pageBound(FEATURES_READ), skipCount: true }))).vertices.map((record) =>
+		SeqPathSchema.parse(record),
+	);
 	const byActuality = new Map<string, THeldActuality>();
 	for (const step of declared) {
 		const name = parseRecordName(step.id);
@@ -75,7 +77,7 @@ export async function deleteActuality({ held, store }: THeldActuality): Promise<
 		const page = GraphQuerySchema.parse({
 			label: type.label,
 			filters: [{ predicate: ACTUALITY_FIELD, operator: "in", value: itemAt(held, 0), values: held }],
-			limit: MAX_PAGE_ROWS,
+			bound: pageBound(MAX_PAGE_ROWS),
 			skipCount: true,
 		});
 		for (let ids = await idsOf(store, page, type.label); ids.length > 0; ids = await idsOf(store, page, type.label)) {

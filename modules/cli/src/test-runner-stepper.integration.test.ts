@@ -40,6 +40,7 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { pageBound } from "@haibun/core/lib/quad-types.js";
 
 type TResult = { ok: boolean; errorMessage?: string; refused?: TRefusalCause; remedy?: TRemedy; products?: { run: string; status: string; record: string } };
 
@@ -442,8 +443,8 @@ describe("examining a finished test run", () => {
 
 		it("parses an object parameter written bare or as JSON text", () => {
 			const query = { type: "object" };
-			expect(askParams('{"label": "Note", "limit": 1}', { query }), "an object is a bare value for a step that takes one parameter").toEqual({
-				query: { label: "Note", limit: 1 },
+			expect(askParams('{"label": "Note", "bound": {"limit": 1, "per": "page"}}', { query }), "an object is a bare value for a step that takes one parameter").toEqual({
+				query: { label: "Note", bound: pageBound(1) },
 			});
 			expect(askParams('{"query": {"label": "Note"}}', { query }), "JSON that names the parameter sets that parameter").toEqual({ query: { label: "Note" } });
 			expect(askParams('{"query": "{\\"label\\": \\"Note\\"}"}', { query }), "an object written as JSON text parses to the object").toEqual({ query: { label: "Note" } });

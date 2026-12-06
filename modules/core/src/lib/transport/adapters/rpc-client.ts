@@ -3,7 +3,17 @@ import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { errorDetail } from "../../domains/util.js";
 import { backoffMs } from "../../domains/pacing.js";
 import { callAsk, callAudience, callWriteLevel, readingAt } from "../../domains/capability-context.js";
-import { parsedAnswer, provesNothing, readNdjson, readRpcAnswer, rpcRefusalSaid, type TActualityId, type TRpcRefusal, type THandshake } from "../domains/rpc-wire.js";
+import {
+	parsedAnswer,
+	RPC_CALL_FAILED,
+	provesNothing,
+	readNdjson,
+	readRpcAnswer,
+	rpcRefusalSaid,
+	type TActualityId,
+	type TRpcRefusal,
+	type THandshake,
+} from "../domains/rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt } from "./rpc-call.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
@@ -63,6 +73,7 @@ export class RpcCallFailed extends Error {
 		readonly refusal?: TRpcRefusal,
 	) {
 		super(`${method} at ${url}: ${reason}`);
+		this.name = RPC_CALL_FAILED;
 	}
 }
 

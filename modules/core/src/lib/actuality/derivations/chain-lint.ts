@@ -8,7 +8,7 @@
  */
 import { FEATURE_EVIDENCE, LINT_FINDING, type TFeatureEntry, type TLintFinding } from "../../domains/goal-resolution.js";
 import { OPEN_DECLARATION, type TOpenDeclaration } from "../../transport/domains/rpc-wire.js";
-import type { TWaypointRule } from "../../steps/domains/stepper.js";
+import type { TStatedRule } from "../../steps/domains/stepper.js";
 import type { TSourceLink } from "../../domains/source-link.js";
 import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";
 import type { TFeatureTrace } from "../domains/feature-trace.js";
@@ -52,7 +52,7 @@ export const declarationRemedy = (source: TSourceLink | null): TOpenDeclaration 
 
 /** The remedy that opens the line that states `rule`, which `link` links, or null where the rule doesn't state its line, as a saved
  *  waypoint doesn't, or `link` doesn't link it, as for a waypoint a caller sends as text. */
-export function ruleDeclaration(rule: TWaypointRule, link: TLinkLine): TOpenDeclaration | null {
+export function ruleDeclaration(rule: Pick<TStatedRule, "source">, link: TLinkLine): TOpenDeclaration | null {
 	const { path, lineNumber } = rule.source;
 	const source = lineNumber === undefined ? undefined : link({ path, lineNumber });
 	return declarationRemedy(source === undefined ? null : source);
@@ -63,7 +63,7 @@ export function ruleDeclaration(rule: TWaypointRule, link: TLinkLine): TOpenDecl
 // wayfare, since a waypoint's wayfare establishes it where its proof doesn't hold.
 /** The findings of the chain lint over `features` and `rules`, the rules of every scope, each with the remedy that opens its declaration
  *  through `link`. */
-export function chainFindings(features: readonly TFeatureEntry[], rules: readonly TWaypointRule[], link: TLinkLine): TLintFinding[] {
+export function chainFindings(features: readonly TFeatureEntry[], rules: readonly TStatedRule[], link: TLinkLine): TLintFinding[] {
 	const waypoints = rules.filter(({ after }) => after === undefined);
 	const unestablished = waypoints.flatMap((rule): TLintFinding[] => {
 		const usedBy = usersOf(features, rule.outcome);

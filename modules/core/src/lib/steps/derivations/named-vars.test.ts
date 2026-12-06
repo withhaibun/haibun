@@ -58,7 +58,7 @@ describe("getNamedWithVars", () => {
 		const steps = await resolver.resolveStepsFromFeatures(features);
 		const featureStep = itemAt(itemAt(steps, 0).featureSteps, 0);
 		expect(featureStep.action).toBeDefined();
-		const val = (await populateActionArgs(featureStep, world, steppers)) as TStepArgs;
+		const val = (await populateActionArgs(featureStep, world)) as TStepArgs;
 		expect(val.what).toBe("res");
 	});
 });
