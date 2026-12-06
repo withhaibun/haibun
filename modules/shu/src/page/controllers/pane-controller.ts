@@ -7,6 +7,8 @@ import { recordComponent, uiOfComponent } from "../derivations/catalog.js";
 import * as Kinds from "../derivations/pane-kinds.js";
 import * as Address from "../derivations/address.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { pageConcern } from "../../domains/concern-targets.js";
+import { OPEN_ADDRESS, type TPageRefusal, type TRemedyAddress } from "../domains/refusal.js";
 import type { TPagePane } from "../machines/panes.js";
 import type { TPaneMarks, TStripElement } from "../ports.js";
 import type { ShuEntityColumn } from "../components/shu-entity-column.js";
@@ -16,9 +18,29 @@ import type { ShuFilterColumn } from "../components/shu-filter-column.js";
 import type { ShuTypeColumn } from "../components/shu-type-column.js";
 import type { ShuThreadColumn } from "../components/shu-thread-column.js";
 
+/** The addresses that replace a record's entry naming an id without its type: the index, and the view of each type the page
+ *  reads, where it holds the catalog that lists them. */
+function addressesInPlaceOfId(): TRemedyAddress[] {
+	const index = { label: "Open the index", href: Address.hashWithColumns([]), concern: pageConcern("address-index") };
+	const types = holdsCatalog(pageRegistry()) ? heldCatalog(pageRegistry(), "the types a record's entry may name").types : [];
+	const ofType = (type: string): TRemedyAddress => ({
+		label: `Type: ${type}`,
+		href: Address.hashWithColumns([Kinds.columnEntryOf({ paneType: "type", persistedAs: type })]),
+		concern: pageConcern("address-type", type),
+	});
+	return [index, ...types.map(ofType)];
+}
+
+/** The refusal of a record's entry that names `id` without its type: a record is read by its type and its id. */
+const idWithoutType = (id: string): TPageRefusal => ({
+	error: `The address names the record ${id} without its type, and a record is opened by its type and its id.`,
+	remedy: { do: OPEN_ADDRESS, addresses: addressesInPlaceOfId() },
+});
+
 /** What a pane's kind reads from the catalog the page holds. A component pane restored in a carried page without the site's
  *  registry takes its tag as its title. */
 export const PANE_CONTEXT: Kinds.TPaneContext = {
+	idWithoutType,
 	recordComponent: (type) => recordComponent(heldCatalog(pageRegistry(), `the component of ${type}`), type),
 	componentTitle: (tag) => {
 		if (!holdsCatalog(pageRegistry())) return tag;

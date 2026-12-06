@@ -71,7 +71,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 						[EVENT_ATTRIBUTE.event]: STEP_FAILURE_EVENT,
 						[EVENT_ATTRIBUTE.seqPath]: seqPath.join("."),
 						[URAKATA_ID_ATTRIBUTE]: id,
-						"exception.type": err.name || "Error",
+						"exception.type": err.name,
 						"exception.message": err.message,
 					}),
 				recovered: (id, seqPath, held) =>

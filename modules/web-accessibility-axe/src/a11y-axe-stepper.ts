@@ -51,7 +51,7 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 	 *  step, stating why. */
 	async checkA11y(page: Page, serious: number, moderate: number, featureStep: TFeatureStep) {
 		const step = formatRecordName({ actuality: actualityFeatureOf(this.getWorld().tag), path: featureStep.seqPath });
-		const { evaluation, report } = await checkPage(axePorts(this.getWorld().shared.getStore()), page, { serious, moderate }, step);
+		const { evaluation, report } = await checkPage(axePorts(this.getWorld().shared.getStore(), this.getWorld().clock), page, { serious, moderate }, step);
 		const artifact = await this.saveReport(report, featureStep);
 		if (evaluation.ok) return actionOK({ artifact });
 		const { found } = evaluation;

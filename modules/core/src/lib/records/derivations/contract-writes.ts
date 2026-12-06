@@ -4,8 +4,10 @@
  * lists, an edge being a change of its relation. A relation that `changes` lists without a type is a change of any record. Every
  * part of a unit is checked, the records the unit owns included, and a Body that holds a record's content changes the record's
  * content fields. A record of a type, or an edge, whose declaration states that it records what actuality did isn't a change a
- * contract lists, since actuality writes it while any step is in progress.
+ * contract lists, since actuality writes it while any step is in progress. A record's first write states the time it was generated
+ * as its provenance, which isn't a change a contract lists either.
  */
+import { LinkRelations } from "../../domains/link-relations.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
 import type { TRecordName } from "../domains/unit.js";
 import type { TPartDeclaration } from "./edge-declarations.js";
@@ -17,13 +19,19 @@ export type TPartChanges = TRecordName & { readonly changed: readonly string[]; 
 /** Returns the changes of a part as a step's contract reads them, from the fields and relations `changed` names: a Body that holds
  *  a record's content changes the record's content fields `contentOf` names, where it changes at all, and another part changes its
  *  own. A record whose type records what actuality did doesn't change anything a contract lists, and the part states that its type
- *  records it. An edge whose declaration states it doesn't change anything a contract lists either. */
+ *  records it. An edge whose declaration states it doesn't change anything a contract lists either, nor does the `generatedAtTime` of
+ *  a record's first write, where `firstWrite` is set. */
 export function contractChangesOf(
 	part: TRecordName & { readonly contentOf?: TPartChanges },
 	changed: readonly string[],
 	declarationOf: (label: string) => TPartDeclaration | undefined,
+	firstWrite: boolean,
 ): TPartChanges {
-	const own = part.contentOf === undefined ? { label: part.label, id: part.id, changed } : { ...part.contentOf, changed: changed.length === 0 ? [] : part.contentOf.changed };
+	// X-DECISION: the time a writer states on a record's first write is provenance, which a contract doesn't list, as it doesn't list
+	// the step a record names through prov:wasGeneratedBy. A change of a held record's time is a change a contract lists.
+	const stated = firstWrite ? changed.filter((field) => field !== LinkRelations.GENERATED_AT_TIME.rel) : changed;
+	const own =
+		part.contentOf === undefined ? { label: part.label, id: part.id, changed: stated } : { ...part.contentOf, changed: stated.length === 0 ? [] : part.contentOf.changed };
 	const declaration = declarationOf(own.label);
 	if (declaration?.observesActuality === true) return { ...own, changed: [], observesActuality: true };
 	return { ...own, changed: own.changed.filter((field) => declaration?.edges[field]?.observesActuality !== true) };

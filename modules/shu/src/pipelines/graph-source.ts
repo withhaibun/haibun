@@ -7,6 +7,7 @@ import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, relOf } 
 import { hypermediaDomainMap } from "@haibun/core/lib/domains/domains.js";
 import { Access, LinkRelations, storeScopeFor, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { TClusteredQuads, TQuad } from "@haibun/core/lib/quad-types.js";
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { QuadStore } from "@haibun/core/lib/quad-store.js";
@@ -230,7 +231,7 @@ export async function federate(world: TWorld, open: TOpenPeerGraphSource, url: s
 		if (!hasDefaultSitePrincipal(world)) throw new Error(`federate: site principals collide (${peer}) and this site is operator-named. Set HAIBUN_SITE_KEY uniquely`);
 		const assigned = await source.requestName();
 		adoptSitePrincipal(world, assigned);
-		await persistPrincipalIndividual(world, { id: assigned, controller: assigned, generatedAtTime: new Date().toISOString() });
+		await persistPrincipalIndividual(world, { id: assigned, controller: assigned, generatedAtTime: recordTime(world) });
 	}
 	const store = world.shared.getStore();
 	if (!(store instanceof QuadStore)) throw new Error("federate: the world's store doesn't federate");

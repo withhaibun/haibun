@@ -2,7 +2,7 @@
 import { installHydration, pageHydration, pageHydrationElement, pageOffline } from "../root.js";
 import { readHydration } from "../pipelines/hydrate.js";
 import { HYDRATION_ID } from "../../domains/elements.js";
-import type { TCachePayload, TCarriedLabelFont } from "../../domains/hydration.js";
+import { type TCachePayload, type TCarriedLabelFont } from "../../domains/hydration.js";
 
 /** Reads the page's hydration element, before any call, and holds what it parses. */
 export const hydrateFromDom = (): void => void installHydration(readHydration(pageHydrationElement(HYDRATION_ID)));
@@ -36,8 +36,9 @@ export function pageBuild(): string {
 /** Returns what every reader holds here without presenting anything. */
 export const deploymentAllowedWithoutDelegation = (): string[] => pageHydration().settings().allowedWithoutDelegation;
 
-/** Returns the rounds of tool calls an ask starts with, or undefined where the deployment doesn't set them. */
-export const deploymentAskToolLimit = (): number | undefined => pageHydration().askToolLimit();
+/** Returns the rounds of tool calls an ask starts with, which the deployment states. A page that carries a record of actuality
+ *  doesn't offer an ask (`actions-bar-steps.ts`), since it has no deployment. */
+export const deploymentAskToolLimit = (): number => pageHydration().settings().askToolLimit;
 
 /** Returns the origin of the page this deployment lets embed shu, or undefined where it doesn't let one. */
 export const deploymentEmbedderOrigin = (): string | undefined => pageHydration().settings().embedderOrigin;
@@ -45,8 +46,8 @@ export const deploymentEmbedderOrigin = (): string | undefined => pageHydration(
 /** Whether this deployment verifies a delegation. */
 export const deploymentVerifiesDelegations = (): boolean => pageHydration().settings().verifiesDelegations;
 
-/** Returns how long after the stream breaks the page opens it again, or undefined where the deployment doesn't set it. */
-export const deploymentStreamReconnectMs = (): number | undefined => pageHydration().settings().streamReconnectAfterMs;
+/** Returns how long after the stream breaks the page opens it again. */
+export const deploymentStreamReconnectMs = (): number => pageHydration().settings().streamReconnectAfterMs;
 
 /** Returns the timeout on a request the page awaits. */
 export const responseTimeoutMs = (): number => pageHydration().settings().responseTimeoutMs;

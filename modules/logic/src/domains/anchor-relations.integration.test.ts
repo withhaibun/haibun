@@ -77,7 +77,7 @@ describe("anchor_current", () => {
 		const { noteId, specificResourceId } = await writeAnnotation(
 			store,
 			vocabulary,
-			{ author: "did:key:zReader", step: testStepRecord("0.1") },
+			{ author: "did:key:zReader", step: testStepRecord("0.1"), at: BODY.generatedAtTime },
 			{ label: BODY_LABEL, id: BODY.id, exact: "rationale", text: note },
 		);
 		return { anchor: { label: SPECIFIC_RESOURCE_LABEL, id: specificResourceId }, note: { label: NOTE_LABEL, id: noteId } };

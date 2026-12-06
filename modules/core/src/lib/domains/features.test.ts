@@ -1,8 +1,8 @@
 import { describe, it, test, expect } from "vitest";
 
-import { DEFAULT_DEST, OK } from "./protocol.js";
+import { OK } from "./protocol.js";
 import * as steps from "./features.js";
-import { passWithDefaults, failWithDefaults } from "../test/lib.js";
+import { failWithDefaults, passWithDefaults, TEST_BASE_OPTIONS } from "../test/lib.js";
 import { LogicStepper } from "../test/logic-stepper.js";
 import { asFeatures } from "../test/resolver-features.js";
 import { itemAt } from "./item-at.js";
@@ -89,7 +89,7 @@ describe("env vars", () => {
 	it("env or var or literal finds env", async () => {
 		const feature = { path: "/features/test.feature", content: `set x to $what$` };
 		const envVariables = { what: "env" };
-		const { world } = await passWithDefaults([feature], varsStepper, { options: { DEST: DEFAULT_DEST, envVariables }, moduleOptions: {} });
+		const { world } = await passWithDefaults([feature], varsStepper, { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(await world.shared.get("x")).toBe("env");
 	});
 	it("env or var or literal finds var", async () => {

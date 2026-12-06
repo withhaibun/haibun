@@ -10,11 +10,12 @@ import { writeAll } from "./write-many.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";
 
-/** The units that record what an assertor states of a subject, and the index of each assertion's unit among them. */
-function earlUnits({ assertor, subject, mode, step, results }: TEarlAssertions): { units: TUnitWrite[]; assertionIndices: number[] } {
+/** The units that record what an assertor states of a subject at `generatedAtTime` (an ISO time), each record stating that time,
+ *  and the index of each assertion's unit among them. */
+function earlUnits({ assertor, subject, mode, step, results }: TEarlAssertions, generatedAtTime: string): { units: TUnitWrite[]; assertionIndices: number[] } {
 	const units: TUnitWrite[] = [
-		{ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.assertor, ...assertor } },
-		{ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testSubject, ...subject } },
+		{ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.assertor, ...assertor, generatedAtTime } },
+		{ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testSubject, ...subject, generatedAtTime } },
 	];
 	const assertionIndices: number[] = [];
 	for (const {
@@ -24,7 +25,7 @@ function earlUnits({ assertor, subject, mode, step, results }: TEarlAssertions):
 		// One assertion states one subject's result against one test case in one step.
 		const id = `${step} ${subject.id} ${test.id}`;
 		// The assertion owns its result, so it is written with it in one unit, after the test case it names.
-		units.push({ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testCase, ...test } });
+		units.push({ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testCase, ...test, generatedAtTime } });
 		assertionIndices.push(units.length);
 		units.push({
 			verb: WRITE_VERB.create,
@@ -32,14 +33,16 @@ function earlUnits({ assertor, subject, mode, step, results }: TEarlAssertions):
 				"@type": EARL_LABEL.assertion,
 				id,
 				mode,
+				generatedAtTime,
 				[EARL_ASSERTION_EDGE.assertedBy]: referenceTo(EARL_LABEL.assertor, assertor.id),
 				[EARL_ASSERTION_EDGE.subject]: referenceTo(EARL_LABEL.testSubject, subject.id),
 				[EARL_ASSERTION_EDGE.test]: referenceTo(EARL_LABEL.testCase, test.id),
 				[EARL_ASSERTION_EDGE.result]: {
 					...resultFields,
 					id: `${id} result`,
+					generatedAtTime,
 					...(pointers && pointers.length > 0
-						? { [EARL_RESULT_EDGE.pointer]: pointers.map((expression, p) => ({ "@type": EARL_LABEL.pointer, id: `${id} pointer ${p}`, expression })) }
+						? { [EARL_RESULT_EDGE.pointer]: pointers.map((expression, p) => ({ "@type": EARL_LABEL.pointer, id: `${id} pointer ${p}`, expression, generatedAtTime })) }
 						: {}),
 				},
 				[EARL_ASSERTION_EDGE.wasGeneratedBy]: referenceTo(SEQ_PATH_LABEL, step),
@@ -49,27 +52,27 @@ function earlUnits({ assertor, subject, mode, step, results }: TEarlAssertions):
 	return { units, assertionIndices };
 }
 
-/** Records what each assertor states of each subject in one batch, in one transaction where the store offers one: each result as an
- *  assertion the step made, linked to the assertor, the subject, the test case and the result. Returns the assertions' ids of each
- *  set of assertions, in their order, each of the step, the subject and the test case. */
-export async function writeEachEarlAssertions(store: Pick<IQuadStore, "writeMany">, sets: readonly TEarlAssertions[]): Promise<string[][]> {
-	const made = sets.map(earlUnits);
+/** Records what each assertor states of each subject at `at` (an ISO time) in one batch, in one transaction where the store offers
+ *  one: each result as an assertion the step made, linked to the assertor, the subject, the test case and the result. Returns the
+ *  assertions' ids of each set of assertions, in their order, each of the step, the subject and the test case. */
+export async function writeEachEarlAssertions(store: Pick<IQuadStore, "writeMany">, sets: readonly TEarlAssertions[], at: string): Promise<string[][]> {
+	const made = sets.map((set) => earlUnits(set, at));
 	const ids = await writeAll(
 		store,
 		made.flatMap(({ units }) => units),
 	);
 	let offset = 0;
 	return made.map(({ units, assertionIndices }) => {
-		const at = offset;
+		const start = offset;
 		offset += units.length;
-		return assertionIndices.map((index) => itemAt(ids, at + index));
+		return assertionIndices.map((index) => itemAt(ids, start + index));
 	});
 }
 
-/** Records what an assertor states of a subject: each result as an assertion the step made, linked to the assertor, the
- *  subject, the test case and the result. Returns the assertions' ids, each of the step, the subject and the test case. */
-export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany">, assertions: TEarlAssertions): Promise<string[]> {
-	return itemAt(await writeEachEarlAssertions(store, [assertions]), 0);
+/** Records what an assertor states of a subject at `at` (an ISO time): each result as an assertion the step made, linked to the
+ *  assertor, the subject, the test case and the result. Returns the assertions' ids, each of the step, the subject and the test case. */
+export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany">, assertions: TEarlAssertions, at: string): Promise<string[]> {
+	return itemAt(await writeEachEarlAssertions(store, [assertions], at), 0);
 }
 
 /** The assertor of the claims about the records a step whose products are assumed wrote: actuality's reasoner. */

@@ -25,7 +25,7 @@ import { pageContext, pageStatus, pageTrail } from "../controllers/page-cell-con
 import { STOPPED_BY_THE_READER, conversationState, dispatchConversationEvent } from "../ask/controllers/conversation-controller.js";
 import { commandList } from "../derivations/step-input.js";
 import { aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { carryAnActuality, persistedTypeDefinition, setupShuTest } from "../../test/setup.js";
+import { carryAnActuality, persistedTypeDefinition, serveThePage, setupShuTest } from "../../test/setup.js";
 import { CHAT_STEP, MODEL_TYPE_DEFINITION, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -77,8 +77,8 @@ describe("the actions bar reads the page's state", () => {
 	let teardown: () => void;
 	beforeEach(() => {
 		teardown = setupShuTest({ dispatch: AN_ASK_AND_A_TYPE }).teardown;
-		// The page is a record of actuality, so the bar doesn't send its reports to a server.
-		carryAnActuality();
+		// A deployment served the page, so the bar offers the ask its steps declare.
+		serveThePage();
 		document.body.innerHTML = "";
 		pageContext.set(null);
 		pageTrail.set("All");
@@ -112,6 +112,15 @@ describe("the actions bar reads the page's state", () => {
 		await bar.updateComplete;
 		expect(bar.state.mode).toBe("ask");
 		expect(bar.shadowRoot?.querySelector<HTMLSelectElement>(".mode-select")?.value, "the mode control shows the mode").toBe("ask");
+	});
+
+	it("doesn't offer the ask on a page that carries a record of actuality, which has no deployment to send a turn to", async () => {
+		carryAnActuality();
+		const bar = await openBar();
+		await settle();
+		await bar.updateComplete;
+		const modes = [...(bar.shadowRoot?.querySelector<HTMLSelectElement>(".mode-select")?.options ?? [])].map((option) => option.value);
+		expect(modes).toEqual(["search", "step"]);
 	});
 
 	it("focuses the input line of the mode a reader chooses: the question draft, the step selector, then the search text", async () => {

@@ -4,7 +4,7 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
-import { RpcCallFailed, RpcClient } from "@haibun/core/lib/rpc-client.js";
+import { HOST_CALL_TIMING, RpcCallFailed, RpcClient } from "@haibun/core/lib/rpc-client.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { rpcRefusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -60,8 +60,7 @@ class StoreDelegationProbeStepper extends AStepper {
 				const asDelegate = new RpcClient({
 					baseUrl: `http://localhost:${PEER_PORT}`,
 					sign: new FakeInvoker(SATELLITE).sign,
-					timeoutMs: 2_000,
-					retry: { maxAttempts: 1 },
+					timing: { ...HOST_CALL_TIMING, timeoutMs: 2_000, maxAttempts: 1 },
 					fetchImpl: fetch,
 				});
 				const held = await asDelegate.call(
@@ -72,7 +71,7 @@ class StoreDelegationProbeStepper extends AStepper {
 					{ action: "store.read" },
 				);
 				heldByMain = held.result.vertices;
-				const stranger = new RpcClient({ baseUrl: `http://localhost:${PEER_PORT}`, timeoutMs: 2_000, retry: { maxAttempts: 1 }, fetchImpl: fetch });
+				const stranger = new RpcClient({ baseUrl: `http://localhost:${PEER_PORT}`, timing: { ...HOST_CALL_TIMING, timeoutMs: 2_000, maxAttempts: 1 }, fetchImpl: fetch });
 				deniedRead = await reasonRefused(stranger.call("store.readRecords", { query: { label: PRINCIPAL_LABEL } }, z.unknown(), undefined));
 				deniedWrite = await reasonRefused(stranger.call("store.write", { unit: { label: PRINCIPAL_LABEL, record: { id: "intruder" } } }, z.unknown(), undefined));
 				return OK;

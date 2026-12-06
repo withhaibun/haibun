@@ -365,7 +365,8 @@ async function reported(executorResult: TExecutorResult, world: TWorld, protoOpt
 function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts, records: IQuadLayer | undefined): TWorld {
 	const { KEY: keyIn } = protoOptions.options;
 	const tag = getDefaultTag();
-	Timer.key = keyIn || Timer.key;
+	// An actuality's key is the time the process started, which Timer holds, where the KEY option doesn't state one.
+	if (keyIn !== undefined) Timer.key = keyIn;
 
 	const world: Partial<TWorld> = {
 		tag,

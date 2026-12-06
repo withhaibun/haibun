@@ -20,6 +20,7 @@ import { individualAsQuads } from "../derivations/quads.js";
 import { asRendered, renderedAt } from "../derivations/rendered-rows.js";
 import { INITIAL_READING, READING_EVENT, READING_STATUS, readingStatus, readingTransition, type TReadingEvent, type TReadingState } from "../machines/reading.js";
 import { actualityExtent, actualityWindow } from "./actuality-window.js";
+import { CachedRecordRefused, type TPageRefusal } from "../../domains/refusal.js";
 import { ACTUALITY_DIVISIONS, actualityShape } from "./actuality-shape.js";
 
 /** The level an event reports at, as the protocol reads it. */
@@ -138,6 +139,7 @@ export function makeGraphActualitySource(
 	let rows: TEventRecord[] = [];
 	let extent: TActualityExtent = { total: 0 };
 	let loaded = false;
+	let refused: TPageRefusal | null = null;
 	// The moment the page reads actuality around: a source made while a reader is reading the past starts where they are
 	// rather than at the newest records, so two views of one actuality cannot show two moments of it.
 	let at: number | undefined = actualityReadingAt(scope.registry);
@@ -205,7 +207,19 @@ export function makeGraphActualitySource(
 		const actualityFeature = scope.actualities.chosen();
 		const of = { size, minLevel: level, substeps, ...(actualityFeature === undefined ? {} : { actuality: actualityFeature }) };
 		const following = at === undefined && window.length > 0;
-		const answer = await actualityWindow(scope.graph(), following ? { ...of, since: recordedThrough(window) } : { ...of, ...(at === undefined ? {} : { at }) });
+		let answer: Awaited<ReturnType<typeof actualityWindow>>;
+		try {
+			answer = await actualityWindow(scope.graph(), following ? { ...of, since: recordedThrough(window) } : { ...of, ...(at === undefined ? {} : { at }) });
+		} catch (err) {
+			// A record this device holds that doesn't read is refused with the remedy that deletes the device's cache of
+			// actuality, and the views that read actuality show that refusal in place of a window.
+			if (!(err instanceof CachedRecordRefused)) throw err;
+			refused = err.refusal;
+			loaded = true;
+			done();
+			return notify();
+		}
+		refused = null;
 		if (following) {
 			// A record read again replaces the one held under its name; one not held before is new. Either way the
 			// window is what it held and what has changed, in the order actuality put them.
@@ -354,8 +368,8 @@ export function makeGraphActualitySource(
 		get loaded() {
 			return loaded;
 		},
-		get unavailable() {
-			return null;
+		get refused() {
+			return refused;
 		},
 		get ended() {
 			return actualityEnded(actuality.state.get());

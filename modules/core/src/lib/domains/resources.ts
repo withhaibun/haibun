@@ -36,10 +36,10 @@ export * from "./web-annotation.js";
 export * from "./record-history.js";
 export * from "./discourse-writes.js";
 
-/** The time a record was generated, which a record written without one takes as the time it is written: as a date, and as
- *  the ISO text a type declared by its context holds. */
-export const GeneratedAtTimeSchema = z.coerce.date().default(() => new Date());
-export const GeneratedAtTimeTextSchema = z.string().default(() => new Date().toISOString());
+/** The time a record was generated (`prov:generatedAtTime`): as a date, and as the ISO text a type declared by its context holds.
+ *  Every record states it. A store refuses a write or a stored record without it. */
+export const GeneratedAtTimeSchema = z.coerce.date();
+export const GeneratedAtTimeTextSchema = z.string();
 
 /** The field a type's records are sorted by where a query doesn't state one: the field it declares, or the time each was generated. */
 export const sortFieldOf = (topology: { defaultSort?: string }): string => topology.defaultSort ?? LinkRelations.GENERATED_AT_TIME.rel;

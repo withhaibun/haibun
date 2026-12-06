@@ -14,7 +14,7 @@ import { DataFactory, Parser, Store, Writer } from "n3";
 import type { Literal, NamedNode, Quad, Quad_Object, Quad_Predicate, Quad_Subject, Term, Variable } from "@rdfjs/types";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { REL_CONTEXT, type TRecordNamespace, type TRegisteredDomain, type TRel } from "@haibun/core/lib/domains/resources.js";
+import { HAIBUN_NS, REL_CONTEXT, type TRecordNamespace, type TRegisteredDomain, type TRel } from "@haibun/core/lib/domains/resources.js";
 import { buildConcernCatalog, getJsonLdContext, isVocabularyEdge, type TConcernCatalog, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
 import { LOG, RDF, XSD } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordIri, recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
@@ -166,7 +166,7 @@ export function recordTermsOf(domains: Readonly<Record<string, TRegisteredDomain
 	const key = `${records.prefix} ${records.namespace}`;
 	const made = byNamespace.get(key);
 	if (made !== undefined) return made;
-	const terms = recordTerms(buildConcernCatalog(domains, []), getJsonLdContext(domains, undefined, records)["@context"], records);
+	const terms = recordTerms(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS, records)["@context"], records);
 	byNamespace.set(key, terms);
 	return terms;
 }

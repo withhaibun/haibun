@@ -305,7 +305,11 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record.
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;
 	if (claims !== undefined)
-		await writeEachEarlAssertions(world.shared.defaultStore(), claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims));
+		await writeEachEarlAssertions(
+			world.shared.defaultStore(),
+			claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims),
+			recordTime(world),
+		);
 	return lastStepResult;
 }
 
@@ -353,7 +357,7 @@ async function assertProducts(world: TWorld, stepName: TRecordName, step: TStepp
 	// Actuality holds a fact for as long as it runs, so the fact holds only what the step retains, as the step's end event does.
 	const products = retainedProducts(actionResult.products, productsRetained(world, step));
 	if (!products) return;
-	await assertFacts(world.shared.defaultStore(), stepName, productFacts(world, step, products));
+	await assertFacts(world.shared.defaultStore(), stepName, productFacts(world, step, products), recordTime(world));
 }
 
 /** The products of a step its facts record: its products in the domain it declares, or each field it returns in the domain it

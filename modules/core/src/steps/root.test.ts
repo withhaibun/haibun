@@ -16,6 +16,7 @@ import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
 import { declareDomain, ORIGIN_IN } from "../lib/domains/declared-at.js";
 import { resolveOrigin } from "../lib/adapters/source-files.js";
 import { buildConcernCatalog, getJsonLdContext } from "../lib/domains/hypermedia.js";
+import { HAIBUN_NS } from "../lib/domains/resources.js";
 import { domainRecords } from "../lib/records/derivations/domain-records.js";
 
 /** Each stepper of core's steps directory, constructed. */
@@ -109,7 +110,7 @@ describe("the source that declares a step", () => {
 			stepDefinitions(world, new StepRegistry([stepper], world), RUN_AUTHORITY),
 			buildConcernCatalog(world.domains, []),
 			domainRecords(world.domains),
-			getJsonLdContext(world.domains),
+			getJsonLdContext(world.domains, HAIBUN_NS),
 		]);
 		expect(read, "step definitions, the catalog, the Domain records and the context don't state an origin").not.toContain('"in":"module"');
 	});

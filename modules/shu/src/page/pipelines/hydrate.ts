@@ -34,6 +34,5 @@ export function readHydration(element: THydrationElement): THydrationRead {
 		carriedProducts: (method) => hydration?.viewProducts?.[method],
 		labelFont: () => hydration?.labelFont,
 		settings: served,
-		askToolLimit: () => hydration?.settings?.askToolLimit,
 	};
 }

@@ -156,7 +156,6 @@ export type THydrationRead = {
 	settings(): TDeploymentSettings;
 	/** Returns the rounds of tool calls an ask starts with, or undefined where the deployment doesn't set them or a site
 	 *  didn't serve the page, as for a page that carries a record of actuality, whose ask doesn't send a turn. */
-	askToolLimit(): number | undefined;
 };
 
 /** The page's clipboard. */

@@ -8,10 +8,9 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
@@ -51,7 +50,7 @@ describe("HTTP requests without a browser", () => {
 		];
 		try {
 			const result = await passWithDefaults([{ path: "/features/request.feature", content: lines.join("\n") }], [WebPlaywright, VariablesStepper, StorageMem, LogicStepper], {
-				options: { DEST: DEFAULT_DEST },
+				options: TEST_BASE_OPTIONS,
 				moduleOptions,
 			});
 			expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults?.filter((step) => !step.ok))).toBe(true);
@@ -110,7 +109,7 @@ describe("HTTP requests without a browser", () => {
 			const result = await passWithDefaults(
 				[{ path: "/features/binary-links.feature", content: lines.join("\n") }],
 				[WebPlaywright, VariablesStepper, StorageMem, LogicStepper, WayfareStepper],
-				{ options: { DEST: DEFAULT_DEST }, moduleOptions },
+				{ options: TEST_BASE_OPTIONS, moduleOptions },
 			);
 			expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults?.filter((step) => !step.ok))).toBe(true);
 		} finally {
@@ -120,7 +119,7 @@ describe("HTTP requests without a browser", () => {
 
 	it("reads with a safe method, and leaves a method that changes to the request step", { timeout: 20_000 }, async () => {
 		const result = await passWithDefaults([{ path: "/features/none.feature", content: "" }], [WebPlaywright, VariablesStepper, StorageMem, LogicStepper], {
-			options: { DEST: DEFAULT_DEST },
+			options: TEST_BASE_OPTIONS,
 			moduleOptions,
 		});
 		const resolver = new Resolver(result.world.runtime.steppers ?? [], []);
@@ -136,7 +135,7 @@ describe("HTTP requests without a browser", () => {
 		const endpoint = `http://127.0.0.1:${port}/`;
 		const feature = [wayfareHeading("The endpoint responds"), `waypoint the endpoint responds with make an HTTP GET to "${endpoint}"`, "ensure the endpoint responds"].join("\n");
 		const result = await passWithDefaults([{ path: "/features/answers.feature", content: feature }], [WebPlaywright, VariablesStepper, StorageMem, LogicStepper, WayfareStepper], {
-			options: { DEST: DEFAULT_DEST },
+			options: TEST_BASE_OPTIONS,
 			moduleOptions,
 		});
 		const failed = result.featureResults?.[0]?.stepResults?.find((step) => !step.ok);

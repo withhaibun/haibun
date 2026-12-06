@@ -23,6 +23,10 @@ export type TPageBuild = z.infer<typeof PageBuildSchema>;
  */
 export const RESPONSE_TIMEOUT_MS = 20_000;
 
+/** The rounds of tool calls an ask starts with, before the reader chooses, and the most a deployment sets. */
+export const ASK_TOOL_LIMIT = 5;
+export const ASK_TOOL_LIMIT_MOST = 99;
+
 /** A count of milliseconds above zero. */
 const MillisecondsSchema = z.number().positive();
 
@@ -39,13 +43,13 @@ const DeploymentSettingsSchema = z
 		verifiesDelegations: z.boolean(),
 		/** The build that produced the page's code. */
 		build: PageBuildSchema,
-		/** How long after the stream breaks the page opens it again, where the deployment sets it. */
-		streamReconnectAfterMs: MillisecondsSchema.optional(),
+		/** How long after the stream breaks the page opens it again. */
+		streamReconnectAfterMs: MillisecondsSchema,
 		/** The origin of a page that embeds shu in a frame and posts it the page the reader has open, where the deployment
 		 *  lets one embed shu. */
 		embedderOrigin: z.string().optional(),
-		/** The rounds of tool calls an ask starts with, before the reader chooses, where the deployment sets them. */
-		askToolLimit: z.number().int().positive().optional(),
+		/** The rounds of tool calls an ask starts with, before the reader chooses. */
+		askToolLimit: z.number().int().min(0).max(ASK_TOOL_LIMIT_MOST),
 	})
 	.strict();
 export type TDeploymentSettings = z.infer<typeof DeploymentSettingsSchema>;

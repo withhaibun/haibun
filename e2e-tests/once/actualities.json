@@ -32,6 +32,50 @@
 					"text": "/features/second",
 					"status": "passed",
 					"tookMs": 0,
+					"digest": {},
+					"steps": 1,
+					"sources": {
+						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
+						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
+						"Haibun": "9379f7c89939697a71e7f713931482b656a551dc432be51f240f69cd5c5f62e5"
+					},
+					"used": {},
+					"generated": [],
+					"recorded": true
+				}
+			}
+		},
+		"a01b27e3a63c7da4": {
+			"filter": "",
+			"actuality": {
+				"text": "e2e-tests/once",
+				"status": "passed",
+				"tookMs": 100
+			},
+			"features": {
+				"/features/once.feature": {
+					"text": "/features/once",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "bf628e10c2086cbedfe7d9f7028c4e0f1f821b7b"
+					},
+					"steps": 1,
+					"sources": {
+						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
+						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
+						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
+						"Haibun": "db22d29cbf72e9dc7ea8dfe20b1a9b10467e61f7f88aa632138d84414af94f2e"
+					},
+					"used": {},
+					"generated": [],
+					"recorded": true
+				},
+				"/features/second.feature": {
+					"text": "/features/second",
+					"status": "passed",
+					"tookMs": 0,
 					"digest": {
 						"source": "9ae7d46174210f50ff07afb78597b79a11ec05b9"
 					},
@@ -40,7 +84,7 @@
 						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
 						"modules/core/src": "570f891020ca1d3c0c02c8b785f49b94a5a46a6f90d474e5960233e0f7923501",
 						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"Haibun": "9379f7c89939697a71e7f713931482b656a551dc432be51f240f69cd5c5f62e5"
+						"Haibun": "db22d29cbf72e9dc7ea8dfe20b1a9b10467e61f7f88aa632138d84414af94f2e"
 					},
 					"used": {},
 					"generated": [],

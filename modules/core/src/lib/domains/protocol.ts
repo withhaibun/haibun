@@ -17,8 +17,7 @@ export const HaibunLogLevelSchema = z.enum(HAIBUN_LOG_LEVELS);
 export type THaibunLogLevel = z.infer<typeof HaibunLogLevelSchema>;
 /** Each log level by its name. */
 export const LOG_LEVEL = HaibunLogLevelSchema.enum;
-/** The level of an ordinary step and of an event that doesn't state one, and the least level a monitor shows where its
- *  `LOG_LEVEL` option isn't set. */
+/** The level of an ordinary step and of an event that doesn't state one, and the `LOG_LEVEL` option's default. */
 export const LOG_LEVEL_INFO = "info" satisfies THaibunLogLevel;
 /** The kinds of event a monitor reads by name, and the stages of a lifecycle event. */
 export const EVENT_KIND = { lifecycle: "lifecycle", log: "log" } as const;
@@ -28,8 +27,6 @@ export const SHOWN_LOG_LEVELS = [...HAIBUN_LOG_LEVELS, "none"] as const;
 /** The schema of actuality's `LOG_LEVEL` option. BaseOptionsSchema validates the option with it. */
 export const ShownLogLevelSchema = z.enum(SHOWN_LOG_LEVELS);
 export type TShownLogLevel = z.infer<typeof ShownLogLevelSchema>;
-/** Returns actuality's `LOG_LEVEL` option, or `info` where the option isn't set. A monitor shows each event at or above this level. */
-export const shownLogLevel = (options: { LOG_LEVEL?: TShownLogLevel }): TShownLogLevel => options.LOG_LEVEL ?? LOG_LEVEL_INFO;
 
 /**
  * The marks form one related set. A mark varies in two visual properties, and each property carries one kind of information.
@@ -210,6 +207,16 @@ export const CAPTURE = "capture";
 // Utilities
 // ============================================================================
 
+/** The mark of a log event at each level: a mark of its own at info, warn and error, the default mark below. */
+const LOG_LEVEL_ICONS: Record<THaibunLogLevel, string> = {
+	debug: ICON_DEFAULT,
+	trace: ICON_DEFAULT,
+	log: ICON_DEFAULT,
+	info: ICON_LOG_INFO,
+	warn: ICON_LOG_WARN,
+	error: ICON_LOG_ERROR,
+};
+
 export class Timer {
 	static startTime = new Date();
 	static key = `${Timer.startTime.getTime()}`;
@@ -315,8 +322,7 @@ export class EventFormatter {
 				if (event.error) message += ` (${event.error})`;
 			}
 		} else if (event.kind === EVENT_KIND.log) {
-			const levelIcons: Record<string, string> = { info: ICON_LOG_INFO, warn: ICON_LOG_WARN, error: ICON_LOG_ERROR };
-			icon = levelIcons[event.level] || ICON_DEFAULT;
+			icon = LOG_LEVEL_ICONS[event.level];
 			id = event.id ? `${event.id}` : "";
 			message = event.message;
 		}

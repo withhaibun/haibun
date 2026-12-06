@@ -6,7 +6,7 @@ import { useState } from "react";
 import { render, Text, Box, Static, useInput } from "ink";
 import { AStepper, IHasCycles, StepperKinds, TStartFeature } from "@haibun/core/lib/astepper.js";
 import { TWorld } from "@haibun/core/lib/world.js";
-import { shownLogLevel, type THaibunEvent, type TShownLogLevel } from "@haibun/core/lib/domains/protocol.js";
+import { LOG_LEVEL_INFO, type THaibunEvent, type TShownLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import { EventFormatter } from "@haibun/core/lib/domains/protocol.js";
 import type { IPrompter, TPrompt, TPromptResponse } from "@haibun/core/lib/prompts/ports.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -89,7 +89,7 @@ export default class TuiMonitorStepper extends AStepper implements IHasCycles, I
 
 	private lines: string[] = [];
 	private lastLevel: string = "";
-	private minLevel: TShownLogLevel = shownLogLevel({});
+	private minLevel: TShownLogLevel = LOG_LEVEL_INFO;
 	private running = new Map<string, string>();
 	private finished = false;
 	private currentPrompt?: TPrompt;
@@ -147,7 +147,7 @@ export default class TuiMonitorStepper extends AStepper implements IHasCycles, I
 
 	cycles = {
 		startActuality: () => {
-			this.minLevel = shownLogLevel(this.getWorld().options);
+			this.minLevel = this.getWorld().options.LOG_LEVEL;
 			if (!this.terminal) return;
 			const onResolve = (val: string) => {
 				if (this.promptResolver) {

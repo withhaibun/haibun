@@ -21,6 +21,14 @@ export const SPA_PROPS = new Set([STORED_TYPE_PROP]);
  *  result's rows don't. */
 export const persistedTypeOf = (v: Record<string, unknown>): string | undefined => (typeof v["@type"] === "string" && v["@type"] !== "" ? v["@type"] : undefined);
 
+/** The type of a row a reader opens: the type the row states, else the type the view lists. A row whose type neither states
+ *  isn't opened as a record of another type, so it is refused. */
+export function rowTypeOf(id: string, stated: string | undefined, listed: string | undefined): string {
+	const type = stated ?? listed;
+	if (type === undefined) throw new Error(`the row ${id} doesn't state its type, and the view doesn't list one type, so it doesn't open as a record`);
+	return type;
+}
+
 /** Returns the record a typed reference or JSON-LD node names, or undefined for a literal. */
 export function referenceOf(value: unknown): { name: TRecordName; text: string } | undefined {
 	const reference = referencedName(value);

@@ -34,7 +34,7 @@
  */
 
 import { MEDIA_TYPE } from "../../domains/media-types.js";
-import { backoffMs } from "../../domains/pacing.js";
+import { backoffMs, RECONNECT_DELAY_MS } from "../../domains/pacing.js";
 import { ACTUALITY_HEADER, type TActualityId } from "../domains/rpc-wire.js";
 import * as z from "zod";
 import { HaibunEvent, type THaibunEvent } from "../../domains/protocol.js";
@@ -56,8 +56,8 @@ type SseSubscriberConfig = {
 	url: string;
 	/** The id of the actuality the stream follows, as the host's handshake returns it. */
 	actualityId: TActualityId;
-	/** The delay before a broken stream connects again, in ms. A subscriber that doesn't state it waits `RECONNECT_DELAY_MS`. */
-	reconnectDelayMs?: number;
+	/** The delay before a broken stream connects again, in ms, which doubles after each break that follows a break. */
+	reconnectDelayMs: number;
 	/** Returns the headers of each connection request. It runs for each request, since a proof covers one request. A
 	 *  request carries only the accept and actuality headers where this is absent. */
 	headers?: (url: string) => Promise<Record<string, string>>;
@@ -66,12 +66,15 @@ type SseSubscriberConfig = {
 	fetchImpl: typeof fetch;
 	/** A short tag in log lines that distinguishes this subscriber from others. A subscriber that isn't given one takes a random tag. */
 	clientId?: string;
-	/** How many events the replay buffer holds. A subscriber that doesn't state it holds `REPLAY_BUFFER_LIMIT`. */
-	replayBufferLimit?: number;
+	/** How many events the replay buffer holds. */
+	replayBufferLimit: number;
 };
 
-/** The delay before a broken stream connects again, where its subscriber doesn't state it. */
-const RECONNECT_DELAY_MS = 2000;
+/** The reconnect delay and replay bound of a subscriber that follows a host's stream as the product reads it. */
+export const STREAM_FOLLOWING = { reconnectDelayMs: RECONNECT_DELAY_MS, replayBufferLimit: REPLAY_BUFFER_LIMIT } as const satisfies Pick<
+	SseSubscriberConfig,
+	"reconnectDelayMs" | "replayBufferLimit"
+>;
 
 export class SseSubscriber {
 	private readonly url: string;
@@ -93,11 +96,11 @@ export class SseSubscriber {
 		this.url = config.url;
 		this.actualityId = config.actualityId;
 		const { reconnectDelayMs, clientId, replayBufferLimit } = config;
-		this.reconnectDelayMs = reconnectDelayMs === undefined ? RECONNECT_DELAY_MS : reconnectDelayMs;
+		this.reconnectDelayMs = reconnectDelayMs;
 		this.headers = config.headers;
 		this.fetchImpl = config.fetchImpl;
 		this.clientId = clientId === undefined ? `sse-${Math.random().toString(36).slice(2, 8)}` : clientId;
-		this.followers = new StreamListeners<THaibunEvent>(`SseSubscriber[${this.clientId}]`, replayBufferLimit === undefined ? REPLAY_BUFFER_LIMIT : replayBufferLimit, false);
+		this.followers = new StreamListeners<THaibunEvent>(`SseSubscriber[${this.clientId}]`, replayBufferLimit, false);
 	}
 
 	/** Sends a request through the fetch this subscriber was given, called without a receiver, since a browser's fetch refuses one. */

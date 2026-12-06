@@ -13,6 +13,7 @@ import type { TWorld } from "@haibun/core/lib/world.js";
 import { EndpointLabels } from "../domains/web-server.js";
 import type { TCapabilityVerifier } from "../ports.js";
 import { ServerHono } from "../adapters/server-hono.js";
+import { systemClock } from "@haibun/core/lib/actuality/adapters/system-clock.js";
 import { SSETransport } from "./event-stream.js";
 import { callFailed } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
@@ -67,7 +68,14 @@ describe("the event stream's followers", () => {
 	beforeEach(() => {
 		world = getDefaultWorld();
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: {} });
-		server = new ServerHono(eventHubOfTest(), "/tmp", () => store, { origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined }, refusedComponent);
+		server = new ServerHono(
+			eventHubOfTest(),
+			"/tmp",
+			() => store,
+			systemClock,
+			{ origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined },
+			refusedComponent,
+		);
 		transport = new SSETransport({ webserver: server, eventLogger: eventHubOfTest(), runtime: world.runtime, verifier: following, writesInFlight: WRITES_IN_FLIGHT });
 	});
 	afterEach(() => server.close());
@@ -110,6 +118,7 @@ describe("a follower confined to an audience", () => {
 			eventHubOfTest(),
 			"/tmp",
 			() => store,
+			systemClock,
 			{ origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined },
 			refusedComponent,
 		);
@@ -137,7 +146,14 @@ describe("the calls served under a scoped path", () => {
 	beforeEach(() => {
 		const world = getDefaultWorld();
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: {} });
-		server = new ServerHono(eventHubOfTest(), "/tmp", () => store, { origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined }, refusedComponent);
+		server = new ServerHono(
+			eventHubOfTest(),
+			"/tmp",
+			() => store,
+			systemClock,
+			{ origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined },
+			refusedComponent,
+		);
 		transport = new SSETransport({ webserver: server, eventLogger: eventHubOfTest(), runtime: world.runtime, verifier: following, writesInFlight: WRITES_IN_FLIGHT });
 		dispatched.length = 0;
 		transport.onMessage(

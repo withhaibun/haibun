@@ -53,11 +53,12 @@ const selectorOf = (part: TPart): { label: string; fields: Record<string, string
  *  is the name a reader gave this part where it was referenced, so it reads as more than its selector, and `generatedBy` names the
  *  record that generated the anchor, such as the reading of a text. Both ids are content addresses of what the anchor states, its source's
  *  digest among it, so anchoring the same part of the same text again writes the same records, and anchoring it after an edit of
- *  the source writes a new anchor beside the stale one. */
+ *  the source writes a new anchor beside the stale one. Both records state `at` (an ISO time) as their `generatedAtTime`. */
 export async function anchorPart(
 	store: TAnchorStore,
 	source: TAnchorSource,
 	part: TPart,
+	at: string,
 	stated?: { label?: string; generatedBy?: TRecordName },
 ): Promise<{ specificResourceId: string; selectorId: string; selectorLabel: string }> {
 	const selector = selectorOf(part);
@@ -75,7 +76,8 @@ export async function anchorPart(
 		"@type": SPECIFIC_RESOURCE_LABEL,
 		id: specificResourceId,
 		...anchor,
-		[LinkRelations.HAS_SELECTOR.rel]: { "@type": selector.label, id: selectorId, ...selector.fields },
+		[LinkRelations.GENERATED_AT_TIME.rel]: at,
+		[LinkRelations.HAS_SELECTOR.rel]: { "@type": selector.label, id: selectorId, ...selector.fields, [LinkRelations.GENERATED_AT_TIME.rel]: at },
 	});
 	return { specificResourceId, selectorId, selectorLabel: selector.label };
 }
@@ -89,13 +91,13 @@ export const EVIDENCE_EDGE = { rel: LinkRelations.CITES_AS_EVIDENCE.rel, range: 
  *  occurrence it read. Each anchor
  *  states what is around the passage, up to its length, so it resolves to its one occurrence, and names the step in progress as
  *  what generated it, the store's own provenance stamp, so each extracted passage names the call that extracted it. A value the
- *  Body doesn't quote isn't anchored. */
-export async function quotedEvidence(store: TAnchorStore, body: TQuotedBody, values: readonly (string | undefined)[]) {
+ *  Body doesn't quote isn't anchored. Each anchor states `at` (an ISO time) as its `generatedAtTime`. */
+export async function quotedEvidence(store: TAnchorStore, body: TQuotedBody, values: readonly (string | undefined)[], at: string) {
 	const parts = values.flatMap((exact) => {
 		const form = exact === undefined || exact === "" ? undefined : body.forms.find((text) => text.includes(exact));
 		return exact === undefined || form === undefined ? [] : apart(quoteOccurrences(form, exact), PASSAGES_OF_A_VALUE).map((at) => ({ exact, ...surround(form, at) }));
 	});
-	const passages = await Promise.all(parts.map(async (part) => (await anchorPart(store, body, part)).specificResourceId));
+	const passages = await Promise.all(parts.map(async (part) => (await anchorPart(store, body, part, at)).specificResourceId));
 	return passages.length === 0 ? {} : { [EVIDENCE_EDGE.rel]: passages.map((id) => referenceTo(SPECIFIC_RESOURCE_LABEL, id)) };
 }
 

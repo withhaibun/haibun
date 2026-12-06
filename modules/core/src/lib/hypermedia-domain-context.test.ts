@@ -8,6 +8,8 @@ import { resolveOrigin } from "./adapters/source-files.js";
 import { declareDomain } from "./domains/declared-at.js";
 
 const iri = (rel: keyof typeof REL_CONTEXT) => REL_CONTEXT[rel];
+/** The time a record a test parses states it was generated. */
+const AT = "2026-07-01T00:00:00.000Z";
 
 describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-LD @context", () => {
 	it("builds the Ingredient topology + raw schema (recipe model)", () => {
@@ -25,9 +27,10 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 		expect(topology.properties.generatedAtTime).toBe(LinkRelations.GENERATED_AT_TIME.rel); // auto-injected
 		expect(topology.edges?.usedIn).toEqual({ range: "Recipe", rel: LinkRelations.PART_OF.rel });
 		expect(topology.sortColumns).toEqual({ name: "TEXT" });
-		// raw create data validates; generatedAtTime defaults; extras rejected (strict)
-		expect(schema.safeParse({ id: "chickpeas", name: "Chickpeas" }).success).toBe(true);
-		expect(schema.safeParse({ id: "x", name: "X", bogus: 1 }).success).toBe(false);
+		// raw create data validates with the time it states; a record without its time, and extras, are refused (strict)
+		expect(schema.safeParse({ id: "chickpeas", name: "Chickpeas", generatedAtTime: AT }).success).toBe(true);
+		expect(schema.safeParse({ id: "chickpeas", name: "Chickpeas" }).success, "a record states the time it was generated").toBe(false);
+		expect(schema.safeParse({ id: "x", name: "X", generatedAtTime: AT, bogus: 1 }).success).toBe(false);
 		// round-trips through the concern catalog (identifier + single-generatedAtTime invariants hold)
 		const cat = buildConcernCatalog(
 			{
@@ -52,8 +55,8 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 			"@queryable": ["qty"],
 			"@accessLevel": Access.private,
 		});
-		expect(schema.safeParse({ id: "a", qty: 3 }).success).toBe(true);
-		expect(schema.safeParse({ id: "a", qty: "three" }).success).toBe(false);
+		expect(schema.safeParse({ id: "a", qty: 3, generatedAtTime: AT }).success).toBe(true);
+		expect(schema.safeParse({ id: "a", qty: "three", generatedAtTime: AT }).success).toBe(false);
 		expect(topology.sortColumns?.qty).toBe("BIGINT");
 	});
 

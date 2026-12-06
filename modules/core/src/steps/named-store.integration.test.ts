@@ -39,7 +39,7 @@ describe("named stores and at store combinator", () => {
 			undefined,
 			new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false, bound: 1_000 }),
 		);
-		await archive.create({ "@type": PRINCIPAL_LABEL, id: "did:example:arch-1", accessLevel: Access.private });
+		await archive.create({ "@type": PRINCIPAL_LABEL, id: "did:example:arch-1", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 
 		world.shared.registerNamedStore("archive", archive);
 		expect(world.shared.storeNames()).toEqual(["archive"]);

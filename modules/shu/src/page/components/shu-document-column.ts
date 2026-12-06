@@ -96,7 +96,7 @@ function markersOf(rows: ReadonlyArray<{ index: number; event: TEventRecord }>):
 		// A step is one row, so a failed step marks the rail where that row is.
 		if (event.kind !== EVENT_KIND.lifecycle || event.status !== RECORDED_STATUS.failed) continue;
 		const { icon, color } = eventMarkerStyle(event);
-		markers.push({ index, id: String(event.id ?? ""), icon, color, label: `${String(event.in ?? "")} failed` });
+		markers.push({ index, id: event.id, icon, color, label: `${String(event.in ?? "")} failed` });
 	}
 	return markers;
 }
@@ -357,7 +357,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 		return true;
 	}
 
-	#rawTimeOf = (row: TDocRow): number => (Number(row.event.timestamp) || 0) - this.#first;
+	#rawTimeOf = (row: TDocRow): number => row.event.timestamp - this.#first;
 
 	/** Scrub to a row and scroll it into view: the one deliberate scroll. */
 	#revealRow(row: TDocRow, position: "start" | "center"): void {
@@ -375,8 +375,8 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	private jumpToRow(row: Element): void {
 		const named = row.getAttribute("data-step-id") ?? row.getAttribute("data-id") ?? "";
 		const rows = named === "" ? [] : this.#builtRows().filter((r) => r.blocks.length > 0);
-		const id = stepAncestors(named).find((a) => rows.some((r) => String(r.event.id ?? "") === a));
-		const hit = rows.find((r) => String(r.event.id ?? "") === id);
+		const id = stepAncestors(named).find((a) => rows.some((r) => r.event.id === a));
+		const hit = rows.find((r) => r.event.id === id);
 		if (!hit) return;
 		// An expanded frame covers the column and is shown already, so its step's row is scrubbed to and not scrolled to: a
 		// scroll would take the frame's own row out of the rendered window, and the frame with it.
@@ -447,9 +447,9 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	#renderRow = (i: number, row: unknown): TemplateResult => {
 		const r = row as TDocRow | undefined;
 		if (!r) return html`<div class="doc-block doc-skeleton" aria-hidden="true"></div>`;
-		const id = String(r.event.id ?? "");
+		const id = r.event.id;
 		if (r.blocks.length === 0) return html`<div class="doc-block doc-empty" data-id=${id}></div>`;
-		const ts = Number(r.event.timestamp) || 0;
+		const ts = r.event.timestamp;
 		const t = rowTimeClass(ts, i, this.#timeline.cursor, this.#currentIdx);
 		const cls = `doc-block ${MOMENT_CLASS}${t === "future" ? ` ${TIME_SYNC_CLASS.FUTURE}` : t === "current" ? ` ${TIME_SYNC_CLASS.CURRENT}` : ""}`;
 		const rawTime = ts - this.#first;

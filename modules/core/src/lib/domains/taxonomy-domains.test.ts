@@ -30,7 +30,7 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 		const store = storeOfTags();
 		const note = await inTestStep("0.1", async () => {
 			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.public });
-			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, accessLevel: Access.opened, body: "the tagged note" });
+			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.opened, body: "the tagged note" });
 		});
 		const first = await as(TAGGER, () => store.create(tagging(note, Access.private)));
 		expect(await as(TAGGER, () => store.merge(tagging(note, Access.private))), "the same tagger, record and concept name one tagging").toBe(first);
@@ -41,7 +41,7 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 		const store = storeOfTags();
 		const tagged = await inTestStep("0.1", async () => {
 			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.public });
-			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, accessLevel: Access.opened, body: "the tagged note" });
+			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.opened, body: "the tagged note" });
 		}).then((note) => as(TAGGER, () => store.create(tagging(note, Access.private))));
 		const removal = { label: TAGGING_LABEL, id: tagged };
 		await expect(as("did:example:other", () => store.remove(removal))).rejects.toThrow("Recall it by stating its invalidatedAtTime");
@@ -57,7 +57,7 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 		const store = storeOfTags();
 		const note = await inTestStep("0.1", async () => {
 			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.public });
-			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, accessLevel: Access.opened, body: "the tagged note" });
+			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.opened, body: "the tagged note" });
 		});
 		const tagged = await as(TAGGER, () => store.create(tagging(note, Access.private)));
 		const removal = { label: TAGGING_LABEL, id: tagged };
@@ -72,7 +72,7 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 		const store = storeOfTags();
 		const note = await inTestStep("0.1", async () => {
 			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.public });
-			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, accessLevel: Access.opened, body: "the tagged note" });
+			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.opened, body: "the tagged note" });
 		});
 		const { [LinkRelations.ATTRIBUTED_TO.rel]: _stated, ...unattributed } = tagging(note, Access.private);
 		const tagged = await as(TAGGER, () => store.create(unattributed));

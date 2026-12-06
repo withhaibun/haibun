@@ -33,7 +33,7 @@ declare module "@haibun/core/lib/domains/domains.js" {
 }
 const DELEGATION_DOMAIN = "rpc-contract-delegation";
 /** The grants a call states, by name. */
-const GRANTS: Record<string, z.input<typeof GrantSchema>> = { revoked: { id: "urn:grant:revoked", revoked: "2026-11-01T00:00:00Z" } };
+const GRANTS: Record<string, z.input<typeof GrantSchema>> = { revoked: { id: "urn:grant:revoked", generatedAtTime: "2026-10-01T00:00:00Z", revoked: "2026-11-01T00:00:00Z" } };
 const METHOD = "Delegating-delegate";
 
 /** Delegates from a grant under a contract that requires the grant isn't revoked. */

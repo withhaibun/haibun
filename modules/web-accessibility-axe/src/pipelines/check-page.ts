@@ -7,6 +7,7 @@ import { axeAssertions, evalSeverity, type TSeverity } from "../derivations/axe-
 import { axeReportHtml } from "../derivations/report.js";
 import type { TAxe, TEarlPorts } from "../ports.js";
 import { writeEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 
 /** A check's outcome: the page's violations against the counts accepted, and the report a reviewer reads. */
 type TPageCheck = { evaluation: ReturnType<typeof evalSeverity>; report: string };
@@ -15,6 +16,6 @@ type TPageCheck = { evaluation: ReturnType<typeof evalSeverity>; report: string 
  *  page's violations against `accepted`. */
 export async function checkPage(ports: TEarlPorts & { axe: TAxe }, page: Page, accepted: TSeverity, step: string): Promise<TPageCheck> {
 	const results = await ports.axe.results(page);
-	await writeEarlAssertions(ports.store, axeAssertions(results, step));
+	await writeEarlAssertions(ports.store, axeAssertions(results, step), recordTime(ports));
 	return { evaluation: evalSeverity(results, accepted), report: axeReportHtml(results) };
 }

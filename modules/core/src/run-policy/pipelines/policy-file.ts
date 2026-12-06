@@ -15,7 +15,7 @@ const DenyRuleSchema = z.object({ place: z.string().optional(), dir: z.string().
  */
 const PolicyFileSchema = z.looseObject({
 	$schema: z.string().optional(),
-	type: z.literal("object").default("object"),
+	type: z.literal("object").optional(),
 	properties: z.looseObject({}).optional(),
 	definitions: z.looseObject({}).optional(),
 	$defs: z.looseObject({}).optional(),

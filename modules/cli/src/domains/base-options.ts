@@ -8,6 +8,7 @@ import {
 	INHERITED_OPTIONS,
 	MODULE_OPTION_PREFIX,
 	ONCE,
+	LOG_LEVEL_INFO,
 	PORT_OFFSET,
 	SHOWN_LOG_LEVELS,
 	STAY_ALWAYS,
@@ -35,7 +36,7 @@ export class BaseOptions implements IHasOptions {
 			parse: (input: string) => (input === "" ? { parseError: `${INHERITED_OPTIONS} lists the module options a supervisor passed, and is empty` } : { result: input.split(",") }),
 		},
 		// A run applies its log level to each process it starts.
-		LOG_LEVEL: { desc: SHOWN_LOG_LEVELS.join(", "), inherited: true, parse: (result: string) => optionOrError(result, [...SHOWN_LOG_LEVELS]) },
+		LOG_LEVEL: { desc: SHOWN_LOG_LEVELS.join(", "), default: LOG_LEVEL_INFO, inherited: true, parse: (result: string) => optionOrError(result, [...SHOWN_LOG_LEVELS]) },
 		ENV: {
 			desc: "pass variables: var=value[,var2=value]",
 			parse: (input: string, cur: TEnvVariables) => {

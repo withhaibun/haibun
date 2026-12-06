@@ -108,16 +108,17 @@ export class UrakataRegistry implements IUrakataRegistry {
 		}
 		const targetCollection = requireTargetTypes(spec.targetCollection, this.world.domains, spec.id);
 		const seqPath = allocateSyntheticSeqPath(this.world);
+		const now = new Date(this.world.clock.now());
 		const urakata: TUrakata = {
 			id: spec.id,
 			description: spec.description,
 			actuality: this.world.tag.key,
 			actionStatus: RECORDED_STATUS.running,
 			seqPath,
-			startedAt: new Date().toISOString(),
+			startedAt: now.toISOString(),
 			tickIndex: 0,
 			errorCount: 0,
-			generatedAtTime: new Date(),
+			generatedAtTime: now,
 			startedBy: inCall()?.principal,
 			holds: [...spec.needs],
 			targetCollection,

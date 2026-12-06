@@ -6,5 +6,8 @@ export type TBackoff = { readonly firstMs: number; readonly mostMs: number };
 /** How many items run at once: in all, and for the items of one key, which `of` returns. */
 export type TTogether<T> = { readonly most: number; readonly perKey?: { readonly of: (item: T) => string; readonly most: number } };
 
+/** The delay, in ms, before a broken event stream connects again, as the product reads a host's stream. */
+export const RECONNECT_DELAY_MS = 2000;
+
 /** The wait after `failures` failures in a row: `firstMs` after the first, twice that after the second, and at most `mostMs`. */
 export const backoffMs = ({ firstMs, mostMs }: TBackoff, failures: number): number => Math.min(mostMs, firstMs * 2 ** Math.max(0, failures - 1));

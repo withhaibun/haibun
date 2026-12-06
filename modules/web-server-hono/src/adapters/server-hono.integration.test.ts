@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ServerHono } from "./server-hono.js";
+import { systemClock } from "@haibun/core/lib/actuality/adapters/system-clock.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { EndpointLabels, misdirected, PRESENTED_AUTHORITY_HEADER, REQUEST_BODY_LIMIT_BYTES, UNPROVED_BODY_LIMIT_BYTES } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
@@ -39,7 +40,7 @@ describe("ServerHono", () => {
 
 	beforeEach(() => {
 		store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } }, TEST_LEVELS);
-		server = new ServerHono(mockLogger, "/tmp", () => store, OPEN, componentCallOf);
+		server = new ServerHono(mockLogger, "/tmp", () => store, systemClock, OPEN, componentCallOf);
 	});
 
 	afterEach(async () => {
@@ -234,7 +235,7 @@ describe("ServerHono", () => {
 
 		it("on any interface, serves a request addressed to a loopback name in development or to a named origin's host, and refuses a name that rebinds to the machine", async () => {
 			const port = await freePort();
-			const named = new ServerHono(mockLogger, "/tmp", () => store, { ...OPEN, origins: [NAMED] }, componentCallOf);
+			const named = new ServerHono(mockLogger, "/tmp", () => store, systemClock, { ...OPEN, origins: [NAMED] }, componentCallOf);
 			named.addRoute("get", "/here", P, (c) => c.text("here"));
 			await named.listen("test", port, "0.0.0.0");
 			const addressedTo = async (host: string) => (await named.app.request(`http://${host}/here`)).status;
@@ -252,7 +253,7 @@ describe("ServerHono", () => {
 		it("in production, serves a request addressed to a named origin's host and not one addressed to a loopback name", async () => {
 			vi.stubEnv("NODE_ENV", PRODUCTION);
 			try {
-				const named = new ServerHono(mockLogger, "/tmp", () => store, { ...OPEN, origins: [NAMED] }, componentCallOf);
+				const named = new ServerHono(mockLogger, "/tmp", () => store, systemClock, { ...OPEN, origins: [NAMED] }, componentCallOf);
 				named.addRoute("get", "/here", P, (c) => c.text("here"));
 				const addressedTo = async (host: string) => (await named.app.request(`http://${host}/here`)).status;
 				expect([await addressedTo("example.org"), await addressedTo("localhost:8123")]).toEqual([200, 421]);
@@ -284,7 +285,7 @@ describe("ServerHono", () => {
 			const base = testTempDir("served-");
 			mkdirSync(join(base, "shown"));
 			writeFileSync(join(base, "shown", "<b>named.txt"), "");
-			const held = new ServerHono(mockLogger, base, () => store, OPEN, componentCallOf);
+			const held = new ServerHono(mockLogger, base, () => store, systemClock, OPEN, componentCallOf);
 			expect(() => held.checkAddStaticFolder("../..", "/out", P)).toThrow(`ServerHono: ../.. leads out of ${base}`);
 			expect(() => held.checkAddIndexFolder("..", "/out", P)).toThrow(`ServerHono: .. leads out of ${base}`);
 			held.checkAddIndexFolder("shown", "/listing", P);
@@ -297,7 +298,7 @@ describe("ServerHono", () => {
 		it("gates the files a folder at the root holds, and passes a request for a route beside it to that route", async () => {
 			const base = testTempDir("rooted-");
 			writeFileSync(join(base, "page.html"), "a page");
-			const rooted = new ServerHono(mockLogger, base, () => store, OPEN, componentCallOf);
+			const rooted = new ServerHono(mockLogger, base, () => store, systemClock, OPEN, componentCallOf);
 			rooted.checkAddStaticFolder(".", "/", P, (c) => Promise.resolve(c.text("held back", 403)));
 			rooted.addRoute("get", "/beside", P, (c) => c.text("beside"));
 			expect((await rooted.app.request("/page.html")).status, "a file the folder holds").toBe(403);
@@ -321,7 +322,14 @@ describe("a server that admits people by basic auth", () => {
 	const SITE = "https://site.test";
 	const signIn = (entry: string) => ({ authorization: `Basic ${Buffer.from(entry).toString("base64")}` });
 	const serving = () => {
-		const server = new ServerHono(mockLogger, "/tmp", () => new QuadStore(newStoreChain()), { ...OPEN, origins: [SITE], admitted: basicAuthUsers(ADMITTED) }, componentCallOf);
+		const server = new ServerHono(
+			mockLogger,
+			"/tmp",
+			() => new QuadStore(newStoreChain()),
+			systemClock,
+			{ ...OPEN, origins: [SITE], admitted: basicAuthUsers(ADMITTED) },
+			componentCallOf,
+		);
 		server.addRoute("get", "/held", { description: "a route every feature might add" }, (c) => c.text("held"));
 		return server.app;
 	};
@@ -337,7 +345,7 @@ describe("a server that admits people by basic auth", () => {
 	});
 
 	it("still requires a sign-in after a feature's routes are cleared, since the next feature's routes are as held", async () => {
-		const server = new ServerHono(mockLogger, "/tmp", () => new QuadStore(newStoreChain()), { ...OPEN, admitted: basicAuthUsers(ADMITTED) }, componentCallOf);
+		const server = new ServerHono(mockLogger, "/tmp", () => new QuadStore(newStoreChain()), systemClock, { ...OPEN, admitted: basicAuthUsers(ADMITTED) }, componentCallOf);
 		server.clearMounted();
 		expect((await server.app.request("/held")).status).toBe(401);
 	});
@@ -345,7 +353,7 @@ describe("a server that admits people by basic auth", () => {
 	it("passes the check that an address requires every visitor to sign in, which an open server fails with what to change", async () => {
 		const asking = serving();
 		expect(await whyNotSignedInOnly("https://site.test/held", (at) => Promise.resolve(asking.request(at)))).toBeUndefined();
-		const open = new ServerHono(mockLogger, "/tmp", () => new QuadStore(newStoreChain()), { ...OPEN, origins: [SITE] }, componentCallOf);
+		const open = new ServerHono(mockLogger, "/tmp", () => new QuadStore(newStoreChain()), systemClock, { ...OPEN, origins: [SITE] }, componentCallOf);
 		open.addRoute("get", "/held", { description: "a route anyone reaches" }, (c) => c.text("held"));
 		expect(await whyNotSignedInOnly("https://site.test/held", (at) => Promise.resolve(open.app.request(at)))).toBe(
 			"https://site.test/held returned 200 without a sign-in; it must return 401. Put basic auth on its proxy, or set the web server's BASIC_AUTH option.",
@@ -378,7 +386,7 @@ describe("global middleware order across every mounting method", () => {
 		writeFileSync(join(baseDir, "indexed", "page.txt"), "indexed");
 		writeFileSync(join(baseDir, "known", "page.txt"), "known");
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } }, TEST_LEVELS);
-		const server = new ServerHono(mockLogger, baseDir, () => store, options, componentCallOf);
+		const server = new ServerHono(mockLogger, baseDir, () => store, systemClock, options, componentCallOf);
 		server.addRoute("post", "/by-route", P, (c) => c.text("ok"));
 		server.addRouteIfAbsent("post", "/by-route-if-absent", P, (c) => c.text("ok"));
 		server.addAll("/by-all", P, (c) => c.text("ok"));

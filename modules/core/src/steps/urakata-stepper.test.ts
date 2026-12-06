@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getDefaultWorld, passWithDefaults } from "../lib/test/lib.js";
+import { getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS } from "../lib/test/lib.js";
 import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
 import { urakataTaskDomainDefinition } from "../lib/domains/urakata.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
@@ -77,7 +77,7 @@ class DeclaringStepper extends AStepper implements IHasCycles {
 describe("a ticker a stepper declares", () => {
 	it("registers once each stepper's startFeature has returned, and runs during the feature", async () => {
 		const result = await passWithDefaults([{ path: "/features/main.feature", content: 'urakata is running "declared.tick"' }], [Haibun, UrakataStepper, DeclaringStepper], {
-			options: { DEST: "default" },
+			options: TEST_BASE_OPTIONS,
 			moduleOptions: {},
 		});
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
@@ -85,7 +85,7 @@ describe("a ticker a stepper declares", () => {
 
 	it("is refused before a feature runs where actuality doesn't load urakata-stepper", async () => {
 		const result = await passWithDefaults([{ path: "/features/main.feature", content: 'urakata is running "declared.tick"' }], [Haibun, DeclaringStepper], {
-			options: { DEST: "default" },
+			options: TEST_BASE_OPTIONS,
 			moduleOptions: {},
 		});
 		expect(result.ok).toBe(false);
@@ -101,7 +101,7 @@ describe("urakata-stepper", () => {
 		const result = await passWithDefaults(
 			[{ path: "/features/main.feature", content: lines.join("\n") }],
 			[VariablesStepper, Haibun, UrakataStepper, TickHarnessStepper, LogicStepper],
-			{ options: { DEST: "default" }, moduleOptions: {} },
+			{ options: TEST_BASE_OPTIONS, moduleOptions: {} },
 		);
 		expect(result.ok).toBe(true);
 		const harness = result.world.runtime.steppers?.find((s): s is TickHarnessStepper => s instanceof TickHarnessStepper);
@@ -116,7 +116,7 @@ describe("urakata-stepper", () => {
 		const result = await passWithDefaults(
 			[{ path: "/features/main.feature", content: ["set t from start tick", "forget urakata t.id"].join("\n") }],
 			[VariablesStepper, Haibun, UrakataStepper, TickHarnessStepper, LogicStepper],
-			{ options: { DEST: "default" }, moduleOptions: {} },
+			{ options: TEST_BASE_OPTIONS, moduleOptions: {} },
 		);
 		expect(result.ok).toBe(true);
 	});
@@ -125,7 +125,7 @@ describe("urakata-stepper", () => {
 		const result = await passWithDefaults(
 			[{ path: "/features/main.feature", content: ["set t from start tick", "show urakata"].join("\n") }],
 			[VariablesStepper, Haibun, UrakataStepper, TickHarnessStepper, LogicStepper],
-			{ options: { DEST: "default" }, moduleOptions: {} },
+			{ options: TEST_BASE_OPTIONS, moduleOptions: {} },
 		);
 		expect(result.ok).toBe(true);
 		const showResult = (result.world.runtime.stepResults as TStepResult[]).find((sr) => sr.products?.[HYPERMEDIA.VIEW] === "urakata-list");
@@ -145,7 +145,7 @@ describe("urakata-stepper", () => {
 		const result = await passWithDefaults(
 			[{ path: "/features/main.feature", content: "set t from start tick" }],
 			[VariablesStepper, Haibun, UrakataStepper, TickHarnessStepper, LogicStepper],
-			{ options: { DEST: "default" }, moduleOptions: {} },
+			{ options: TEST_BASE_OPTIONS, moduleOptions: {} },
 		);
 		expect(result.ok).toBe(true);
 		const harness = result.world.runtime.steppers?.find((s): s is TickHarnessStepper => s instanceof TickHarnessStepper);

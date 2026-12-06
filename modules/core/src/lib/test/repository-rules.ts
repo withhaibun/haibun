@@ -14,7 +14,6 @@ import { describe, expect, it } from "vitest";
 import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../adapters/schema-href.js";
 import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
-import { defaultFindings } from "./default-rules.js";
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { compactIriFindings } from "./literal-rules.js";
@@ -237,11 +236,6 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`", () => {
 				const fix = "parse the value with its domain's schema, as core's json-text.ts parses a stored record, and use the parsed value";
 				expect(described(adapterAssertionFindings(sources)), fix).toEqual([]);
-			});
-
-			it("doesn't state a default value, apart from what defaults.baseline.json records (CR8)", async () => {
-				const fix = "refuse the absent value with a message that names what supplies it, or type it as optional and read its absence by name";
-				await expectWithinBaseline({ baselineFile: baseline("defaults"), found: defaultFindings(sources), testFile, fix, ...scopedOpt });
 			});
 
 			it("writes declarations only from a compile that passed, through noEmitOnError in each composite config that emits", () => {

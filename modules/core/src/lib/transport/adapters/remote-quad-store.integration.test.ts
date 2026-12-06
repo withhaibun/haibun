@@ -12,6 +12,7 @@ import { FakeInvoker } from "../../test/fake-authority.js";
 import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles } from "../../steps/domains/stepper.js";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, openWorld } from "../../domains/resources.js";
+import { recordTime } from "../../actuality/domains/record-time.js";
 import { ASSUMED_CHECK, CHECK_NAMESPACE, field } from "../../steps/domains/contract.js";
 import { actionOK } from "../../domains/util.js";
 import { passWithDefaults } from "../../test/lib.js";
@@ -176,7 +177,8 @@ describe("RemoteQuadStore", () => {
 					gwta: "read a widget",
 					contract: { assumed: true, changes: [field(WIDGET, "colour")] },
 					action: async () => {
-						await this.getWorld().shared.getStore().merge({ "@type": "Widget", id: "w-7", colour: "red" });
+						const world = this.getWorld();
+						await world.shared.getStore().merge({ "@type": "Widget", id: "w-7", colour: "red", generatedAtTime: recordTime(world) });
 						return actionOK();
 					},
 				},

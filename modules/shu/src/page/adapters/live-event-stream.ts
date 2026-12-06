@@ -3,13 +3,13 @@
  * `connect`. A subscriber added after `connect` receives the events the replay buffer holds, then each new event. The
  * adapter reports each opening, break and close of the connection.
  */
-import { SseSubscriber } from "@haibun/core/lib/sse-subscriber.js";
+import { SseSubscriber, STREAM_FOLLOWING } from "@haibun/core/lib/sse-subscriber.js";
 import type { TActualityId } from "@haibun/core/lib/rpc-wire.js";
 import type { TEventFilter, TEvent, TEventStream, TStreamReports } from "../ports.js";
 
 /** What the connection reads: the stream's address, the actuality it follows, the headers of its request, and the delay
- *  before it opens again after a break, where the deployment states one. */
-export type TLiveStreamSource = { url: string; actualityId: TActualityId; headers: (url: string) => Promise<Record<string, string>>; reconnectDelayMs: number | undefined };
+ *  before it opens again after a break, which the deployment states. */
+export type TLiveStreamSource = { url: string; actualityId: TActualityId; headers: (url: string) => Promise<Record<string, string>>; reconnectDelayMs: number };
 
 export function liveEventStream(source: () => TLiveStreamSource, reports: TStreamReports): TEventStream {
 	let subscriber: SseSubscriber | undefined;
@@ -17,7 +17,7 @@ export function liveEventStream(source: () => TLiveStreamSource, reports: TStrea
 		if (subscriber) return subscriber;
 		const { url, actualityId, headers, reconnectDelayMs } = source();
 		// The page's own fetch reads its stream from the page's origin.
-		const made = new SseSubscriber({ url, actualityId, headers, fetchImpl: fetch, ...(reconnectDelayMs === undefined ? {} : { reconnectDelayMs }) });
+		const made = new SseSubscriber({ url, actualityId, headers, fetchImpl: fetch, reconnectDelayMs, replayBufferLimit: STREAM_FOLLOWING.replayBufferLimit });
 		made.opened(() => reports.opened());
 		made.disconnected(() => reports.broke());
 		subscriber = made;

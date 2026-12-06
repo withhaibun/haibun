@@ -15,6 +15,8 @@ import type { IQuadStore } from "../ports.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
 
 const NOTE = "Note";
+/** The time each Note a test writes is generated at. */
+const AT = "2026-07-01T00:00:00.000Z";
 const edge = (ranges: string[], kind: { owns?: true; functional?: true; reference?: true; boundsLevel?: true } = {}) => ({
 	ranges,
 	owns: kind.owns === true,
@@ -42,7 +44,7 @@ const edgesOf = async (store: QuadStore, label: string, id: string, rel: string)
 describe("a unit the in-memory store writes", () => {
 	it("holds the text of a content field as a Body its record owns, its record and its edge to the Body, and returns the id of its record", async () => {
 		const store = storeOfDomains([noteDomainDefinition, bodyDomainDefinition], TEST_LEVELS);
-		const id = await inTestStep("0.1", () => store.create({ "@type": NOTE_LABEL, author: "did:example:a", accessLevel: Access.private, body: "the note" }));
+		const id = await inTestStep("0.1", () => store.create({ "@type": NOTE_LABEL, author: "did:example:a", generatedAtTime: AT, accessLevel: Access.private, body: "the note" }));
 		const edges = await edgesOf(store, NOTE_LABEL, id, LinkRelations.HAS_BODY.rel);
 		expect(
 			edges.map(([, label]) => label),
@@ -61,6 +63,7 @@ describe("a unit the in-memory store writes", () => {
 		const note = (body: string, accessLevel: AccessLevel, target?: string) => ({
 			"@type": NOTE_LABEL,
 			author: "did:example:a",
+			generatedAtTime: AT,
 			accessLevel,
 			body,
 			...(target === undefined ? {} : { [LinkRelations.TARGET.rel]: referenceTo(NOTE_LABEL, target) }),
@@ -87,7 +90,9 @@ describe("a unit the in-memory store writes", () => {
 	it("refuses a unit whose owned record its type's schema refuses, and doesn't hold the record that owns it", async () => {
 		const store = storeOfDomains([noteDomainDefinition, bodyDomainDefinition], TEST_LEVELS);
 		await expect(
-			inTestStep("0.1", () => store.create({ "@type": NOTE_LABEL, author: "did:example:a", body: "the note", [LinkRelations.HAS_BODY.rel]: { id: "body-c1", content: 7 } })),
+			inTestStep("0.1", () =>
+				store.create({ "@type": NOTE_LABEL, author: "did:example:a", generatedAtTime: AT, body: "the note", [LinkRelations.HAS_BODY.rel]: { id: "body-c1", content: 7 } }),
+			),
 		).rejects.toThrow();
 		expect(await store.query({ namedGraph: NOTE_LABEL }), "the Note").toEqual([]);
 	});

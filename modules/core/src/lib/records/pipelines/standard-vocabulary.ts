@@ -8,7 +8,7 @@ import * as z from "zod";
 import { jsonld as jsonldRaw, documentLoader } from "../../domains/jsonld-loader.js";
 import { getJsonLdContext, JSON_LD_KEYWORD } from "../../domains/hypermedia.js";
 import { errorDetail } from "../../domains/util.js";
-import { isPersisted, type TRegisteredDomain } from "../../domains/resources.js";
+import { HAIBUN_NS, isPersisted, type TRegisteredDomain } from "../../domains/resources.js";
 import type { TStandardTerm } from "../derivations/ontology.js";
 
 /** A context jsonld has processed: each term with its definition. */
@@ -71,7 +71,7 @@ function scopedTermsOf(url: string, classLabel: string, base: TActiveContext, wa
 /** Returns each persisted type's standard terms that the type doesn't model, by the type. A type that doesn't reference a
  *  standard context isn't in the map. */
 export async function enumerateStandardVocab(domains: Record<string, TRegisteredDomain>, warn: TVocabularyWarning): Promise<Map<string, TStandardTerm[]>> {
-	const context = getJsonLdContext(domains)["@context"];
+	const context = getJsonLdContext(domains, HAIBUN_NS)["@context"];
 	// Only a prefix bound to an absolute IRI seeds the base context, since jsonld rejects a relative binding such as haibun's "/ns/".
 	const prefixes: TContext = Object.fromEntries(Object.entries(context).filter(([, v]) => typeof v === "string" && /^[a-z][a-z0-9+.-]*:/i.test(v)));
 	const base = await baseContext(JSON.stringify(prefixes), prefixes);

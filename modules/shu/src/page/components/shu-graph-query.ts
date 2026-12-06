@@ -3,16 +3,7 @@
  * read a window at a time, and selected one or several at a time.
  */
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
-import {
-	firstDeclaredType,
-	getConcernCatalog,
-	getSelectValues,
-	getTypes,
-	hasCatalog,
-	hasSelectValues,
-	hasUsableSelectValues,
-	setSelectValues,
-} from "../controllers/catalog-controller.js";
+import { getConcernCatalog, getSelectValues, getTypes, hasCatalog, hasSelectValues, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
@@ -45,6 +36,7 @@ import { DEFAULT_INDEX_LAYOUT, INDEX_LAYOUT, type TIndexLayout } from "@haibun/c
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
+import { rowTypeOf } from "../derivations/record-fields.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import type { ShuResultTable } from "./shu-result-table.js";
@@ -547,7 +539,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** A row selects its record, a press with ctrl adds it to the selection, and a press on a selected row alone clears it.
 	 *  A selection opens its record beside the query's pane. */
 	private onRowClick = (e: Event): void => {
-		const { individualId: vid, deselect, ctrlKey } = (e as CustomEvent<{ individualId: string | null; deselect?: boolean; ctrlKey?: boolean }>).detail;
+		const { individualId: vid, label, deselect, ctrlKey } = (e as CustomEvent<{ individualId: string | null; label?: string; deselect?: boolean; ctrlKey?: boolean }>).detail;
 		if (deselect === true) {
 			this.selectedIds.clear();
 			this.dispatchContextChange();
@@ -558,7 +550,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		this.dispatchContextChange();
 		// The result table is the source, since the pruning of the columns starts from the query's pane.
 		if (this.selectedIds.size > 0)
-			openRef(e.target as Element, { kind: REF_DENOTES.individual, target: { persistedAs: this.qLabel ?? firstDeclaredType(), id: vid } }, ctrlKey === true);
+			openRef(e.target as Element, { kind: REF_DENOTES.individual, target: { persistedAs: rowTypeOf(vid, label, this.qLabel), id: vid } }, ctrlKey === true);
 	};
 
 	/** Shows why the query wasn't sent, with its remedy, and clears the rows. */

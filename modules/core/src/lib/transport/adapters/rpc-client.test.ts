@@ -4,7 +4,7 @@ import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
 import { CALL_TIMEOUT_MS, postRpc } from "./rpc-call.js";
 import * as z from "zod";
-import { RpcCallFailed, RpcClient } from "./rpc-client.js";
+import { HOST_CALL_TIMING, RpcCallFailed, RpcClient } from "./rpc-client.js";
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
 import { itemAt } from "../../domains/item-at.js";
 import { callerAt, runInCall } from "../../domains/capability-context.js";
@@ -45,7 +45,7 @@ function makeFakeFetch(responses: Scripted[]): { fetchImpl: typeof fetch; calls:
 describe("RpcClient.call", () => {
 	it("posts a JSON-RPC 2.0 body with the method, its params and the path of the step it acts under", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ ok: true, bodyText: JSON.stringify({ result: 42 }) }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		const out = await client.call("Stepper-echo", { message: "hi" }, z.object({ result: z.number() }), [0, 1, 2, 3]);
 		expect(out.result).toBe(42);
 		const body = JSON.parse(String(itemAt(calls, 0).init?.body));
@@ -62,7 +62,7 @@ describe("RpcClient.call", () => {
 			if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
 			return fetchImpl(input, init);
 		};
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl: browserLike });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl: browserLike });
 		expect((await client.call("Stepper-echo", {}, z.object({ result: z.number() }), [0])).result).toBe(1);
 	});
 
@@ -88,7 +88,7 @@ describe("RpcClient.call", () => {
 			{ ok: true, bodyText: "{}" },
 			{ ok: true, bodyText: "{}" },
 		]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, remoteAsk: "turn-1" });
 		await runInCall(confined, () => client.call("Stepper-read", {}, z.object({}), undefined));
 		await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => client.call("Stepper-read", {}, z.object({}), undefined));
@@ -103,7 +103,7 @@ describe("RpcClient.call", () => {
 			signed.push({ request, action });
 			return Promise.resolve({ ...request.headers, "capability-invocation": `signed action="${action}"` });
 		};
-		const client = new RpcClient({ baseUrl: "http://host", sign, fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", sign, timing: HOST_CALL_TIMING, fetchImpl });
 		await client.call("m", {}, z.unknown(), [0], { action: "Stepper:act" });
 		expect(signed).toEqual([
 			{
@@ -117,14 +117,14 @@ describe("RpcClient.call", () => {
 	it("sends a call that doesn't invoke an action unsigned", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ ok: true, bodyText: "{}" }]);
 		const sign: TRequestSigner = () => Promise.reject(new Error("a call that doesn't invoke an action isn't signed"));
-		const client = new RpcClient({ baseUrl: "http://host", sign, fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", sign, timing: HOST_CALL_TIMING, fetchImpl });
 		await client.call("m", {}, z.unknown(), [0]);
 		expect(itemAt(calls, 0).init?.headers).toEqual({ "content-type": "application/json", host: "host" });
 	});
 
 	it("refuses a call invoking an action when it doesn't hold a signer, before sending a request", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ ok: true, bodyText: "{}" }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		await expect(client.call("m", {}, z.unknown(), [0], { action: "Stepper:act" })).rejects.toThrow(
 			"a call invoking Stepper:act must be signed, and this client doesn't hold a signer",
 		);
@@ -138,21 +138,21 @@ describe("RpcClient.call", () => {
 			asked++;
 			return Promise.reject(new Error("the signer doesn't hold a delegation that allows Stepper:act"));
 		};
-		const client = new RpcClient({ baseUrl: "http://host", sign, fetchImpl, retry: { maxAttempts: 3, baseDelayMs: 0 } });
+		const client = new RpcClient({ baseUrl: "http://host", sign, timing: { ...HOST_CALL_TIMING, maxAttempts: 3, baseDelayMs: 0 }, fetchImpl });
 		await expect(client.call("m", {}, z.unknown(), [0], { action: "Stepper:act" })).rejects.toThrow("the signer doesn't hold a delegation that allows Stepper:act");
 		expect([asked, calls.length]).toEqual([1, 0]);
 	});
 
 	it("refuses the text response a server returns for a path it doesn't serve and names its status and body", async () => {
 		const fetchImpl: typeof fetch = () => Promise.resolve(new Response("404 Not Found", { status: 404, headers: { "Content-Type": "text/plain" } }));
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl: answeringTheHandshake(fetchImpl) });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl: answeringTheHandshake(fetchImpl) });
 		const notFound = notFromActuality("Stepper-echo", 404, "text/plain", "404 Not Found");
 		await expect(client.call("Stepper-echo", {}, z.unknown(), [0])).rejects.toThrow(new RpcCallFailed("Stepper-echo", "http://host", notFound.error, true, notFound));
 	});
 
 	it("throws an application error (HTTP 422 with an error body) unchanged", async () => {
 		const { fetchImpl } = makeFakeFetch([{ ok: false, status: 422, bodyText: JSON.stringify({ error: "capability Foo required" }) }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl, retry: { maxAttempts: 1 } });
+		const client = new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, maxAttempts: 1 }, fetchImpl });
 		const refused = client.call("m", {}, z.unknown(), [0]);
 		await expect(refused).rejects.toThrow(new RpcCallFailed("m", "http://host", "capability Foo required", true, { error: "capability Foo required" }));
 		await expect(refused, "the host responded with the refusal").rejects.toMatchObject({ answered: true });
@@ -161,13 +161,13 @@ describe("RpcClient.call", () => {
 	it("states a refusal's remedy in words beside its cause", async () => {
 		const refusal = unprovenRefusal("m");
 		const { fetchImpl } = makeFakeFetch([{ ok: false, status: 422, bodyText: JSON.stringify(refusal) }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl, retry: { maxAttempts: 1 } });
+		const client = new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, maxAttempts: 1 }, fetchImpl });
 		await expect(client.call("m", {}, z.unknown(), [0])).rejects.toMatchObject({ reason: rpcRefusalSaid(refusal) });
 	});
 
 	it("retries on network error and succeeds on a later attempt", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ throwError: new Error("ECONNREFUSED") }, { ok: true, bodyText: JSON.stringify({ ok: true }) }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl, retry: { maxAttempts: 3, baseDelayMs: 0 } });
+		const client = new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, maxAttempts: 3, baseDelayMs: 0 }, fetchImpl });
 		const out = await client.call("m", {}, z.object({ ok: z.boolean() }), [0]);
 		expect(out.ok).toBe(true);
 		expect(calls.length).toBe(2);
@@ -175,7 +175,7 @@ describe("RpcClient.call", () => {
 
 	it("throws an RpcCallFailed that names the attempt count once every retry fails", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ throwError: new Error("boom") }, { throwError: new Error("boom") }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl, retry: { maxAttempts: 2, baseDelayMs: 0 } });
+		const client = new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, maxAttempts: 2, baseDelayMs: 0 }, fetchImpl });
 		const failed = client.call("m", {}, z.unknown(), [0]);
 		await expect(failed).rejects.toThrow(/m at http:\/\/host: rpc failed after 2 attempts/);
 		await expect(failed, "the host didn't respond, so the message names the call and the host").rejects.toMatchObject({ answered: false });
@@ -184,14 +184,14 @@ describe("RpcClient.call", () => {
 
 	it("URL-encodes the method name", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ ok: true, bodyText: "{}" }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		await client.call("Stepper/odd name", {}, z.unknown(), [0]);
 		expect(itemAt(calls, 0).url).toMatch(/Stepper%2Fodd%20name/);
 	});
 
 	it("refuses a value its caller's schema doesn't read, naming the method, the site and the field", async () => {
 		const { fetchImpl } = makeFakeFetch([{ ok: true, bodyText: JSON.stringify({ result: "forty-two" }) }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		await expect(client.call("Stepper-echo", {}, z.object({ result: z.number() }), [0])).rejects.toThrow(
 			/Stepper-echo at http:\/\/host returned a value its caller's schema refuses:[\s\S]*result/,
 		);
@@ -199,7 +199,7 @@ describe("RpcClient.call", () => {
 
 	it("removes a trailing slash from baseUrl", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ ok: true, bodyText: "{}" }]);
-		const client = new RpcClient({ baseUrl: "http://host/", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host/", timing: HOST_CALL_TIMING, fetchImpl });
 		await client.call("m", {}, z.unknown(), [0]);
 		expect(itemAt(calls, 0).url).toBe("http://host/rpc/m");
 	});
@@ -208,7 +208,7 @@ describe("RpcClient.call", () => {
 describe("RpcClient.stream", () => {
 	it("yields one parsed object per NDJSON line", async () => {
 		const { fetchImpl } = makeFakeFetch([{ ok: true, bodyStream: ['{"chunk":1}\n', '{"chunk":2}\n{"chunk":3}\n'] }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		const out: unknown[] = [];
 		for await (const chunk of client.stream<{ chunk: number }>("m", {}, [0])) out.push(chunk);
 		expect(out).toEqual([{ chunk: 1 }, { chunk: 2 }, { chunk: 3 }]);
@@ -216,7 +216,7 @@ describe("RpcClient.stream", () => {
 
 	it("yields a final chunk that doesn't end in a newline", async () => {
 		const { fetchImpl } = makeFakeFetch([{ ok: true, bodyStream: ['{"a":1}\n{"b":2}'] }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		const out: unknown[] = [];
 		for await (const chunk of client.stream("m", {}, [0])) out.push(chunk);
 		expect(out).toEqual([{ a: 1 }, { b: 2 }]);
@@ -224,7 +224,7 @@ describe("RpcClient.stream", () => {
 
 	it("sets stream:true in the request body", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ ok: true, bodyStream: [] }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		for await (const _ of client.stream("m", {}, [0])) {
 			/* empty */
 		}
@@ -234,7 +234,7 @@ describe("RpcClient.stream", () => {
 
 	it("throws with the response status when the server returns a non-OK status", async () => {
 		const { fetchImpl } = makeFakeFetch([{ ok: false, status: 500, bodyStream: [] }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		await expect(async () => {
 			for await (const _ of client.stream("m", {}, [0])) {
 				/* empty */
@@ -246,7 +246,7 @@ describe("RpcClient.stream", () => {
 	// would drop part of a response without an error, so the stream throws instead.
 	it("throws on a malformed line and names the line it read", async () => {
 		const { fetchImpl } = makeFakeFetch([{ ok: true, bodyStream: ['{"ok":1}\n', "not-json\n", '{"ok":2}\n'] }]);
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		const out: unknown[] = [];
 		await expect(async () => {
 			for await (const chunk of client.stream("m", {}, [0])) out.push(chunk);
@@ -278,12 +278,12 @@ const unanswered: typeof fetch = (_input, init) =>
 
 describe("RpcClient's handshake", () => {
 	it("aborts after the client's timeout where its caller states a signal that doesn't abort", async () => {
-		const client = new RpcClient({ baseUrl: "http://host", timeoutMs: 20, fetchImpl: unanswered });
+		const client = new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, timeoutMs: 20 }, fetchImpl: unanswered });
 		await expect(client.handshake(new AbortController().signal)).rejects.toThrow(/timeout/);
 	});
 
 	it("aborts once its caller's signal aborts, before the client's timeout", async () => {
-		const client = new RpcClient({ baseUrl: "http://host", timeoutMs: CALL_TIMEOUT_MS, fetchImpl: unanswered });
+		const client = new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, timeoutMs: CALL_TIMEOUT_MS }, fetchImpl: unanswered });
 		const caller = new AbortController();
 		const handshake = client.handshake(caller.signal);
 		caller.abort(new Error("the caller stopped"));
@@ -302,7 +302,7 @@ describe("RpcClient's handshake", () => {
 			}
 			return rpcAnswer({ result: 1 }, 200);
 		};
-		const client = new RpcClient({ baseUrl: "http://host", fetchImpl });
+		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		const first = new AbortController();
 		const aborted = client.call("Stepper-one", {}, z.object({ result: z.number() }), undefined, { signal: first.signal });
 		const waiting = client.call("Stepper-two", {}, z.object({ result: z.number() }), undefined);

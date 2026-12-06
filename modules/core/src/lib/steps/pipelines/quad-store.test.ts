@@ -1,13 +1,13 @@
 import * as z from "zod";
 import { QuadStore, newStoreChain } from "./quad-store.js";
-import { heldRecordIri, storeDeclaring } from "../../test/declared-types.js";
+import { heldRecordIri, OPEN_TEST_LEVELS, storeDeclaring } from "../../test/declared-types.js";
 import { bucketOf } from "../derivations/quad-sample.js";
 import { GraphQuerySchema, PAGE_ROWS, pageBound } from "../domains/quad-types.js";
 import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
 import { accessBound, runAuthorizedWith, runReadingAt, writeBound } from "../../domains/capability-context.js";
 import { readAction, readCeilingOf, writeAction } from "../../domains/actions.js";
-import { Access, LinkRelations, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
+import { Access, GeneratedAtTimeTextSchema, LinkRelations, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { NotUnique, referenceTo } from "../../records/domains/unit.js";
@@ -365,14 +365,32 @@ describe("the provenance a store states for each record a unit writes", () => {
 		expect(await generatedBy(store, NOTICE, "notice-1")).toEqual([]);
 	});
 
-	it("stamps the time of the write where the type's time is the time of its write, and not where the type declares a domain time field", async () => {
+	it("holds the time a record states as its generatedAtTime, and doesn't state a time the writer doesn't state", async () => {
 		const store = storeDeclaring({ [NOTICE]: {}, [MESSAGE]: { time: "receivedAt" } }, levels);
-		await store.merge({ "@type": NOTICE, id: "notice-1", text: "stamped" });
+		await store.merge({ "@type": NOTICE, id: "notice-1", text: "unstated" });
 		await store.merge({ "@type": NOTICE, id: "notice-2", text: "stated", generatedAtTime: "2026-01-01T00:00:00.000Z" });
 		await store.merge({ "@type": MESSAGE, id: "message-1", receivedAt: "2026-02-01T00:00:00.000Z" });
-		expect(await store.get("notice-1", LinkRelations.GENERATED_AT_TIME.rel, NOTICE), "the time of the write").toEqual(expect.any(String));
+		expect(await store.get("notice-1", LinkRelations.GENERATED_AT_TIME.rel, NOTICE), "a time the writer doesn't state").toBeUndefined();
 		expect(await store.get("notice-2", LinkRelations.GENERATED_AT_TIME.rel, NOTICE), "the time the record states").toBe("2026-01-01T00:00:00.000Z");
 		expect(await store.get("message-1", LinkRelations.GENERATED_AT_TIME.rel, MESSAGE), "a record placed in time by its domain time field").toBeUndefined();
+	});
+});
+
+describe("the time a record states it was generated", () => {
+	const SCHEMA = z.object({ id: z.string(), title: z.string(), generatedAtTime: GeneratedAtTimeTextSchema, accessLevel: z.string().optional() });
+	const DATED = { Dated: { schema: SCHEMA } };
+	it("refuses a write of a type whose schema holds generatedAtTime where the record doesn't state it", async () => {
+		const store = storeDeclaring(DATED, OPEN_TEST_LEVELS);
+		await expect(store.merge({ "@type": "Dated", id: "d1", title: "undated" })).rejects.toThrow("A write of a Dated record is refused: generatedAtTime is an absent value");
+		await store.merge({ "@type": "Dated", id: "d2", title: "dated", generatedAtTime: "2026-07-01T00:00:00.000Z" });
+		expect(await store.get("d2", LinkRelations.GENERATED_AT_TIME.rel, "Dated")).toBe("2026-07-01T00:00:00.000Z");
+	});
+	it("refuses a stored record without it on read", async () => {
+		const undeclared = new QuadStore(newStoreChain());
+		await undeclared.merge({ "@type": "Dated", id: "d1", title: "undated" });
+		const store = storeDeclaring(DATED, OPEN_TEST_LEVELS);
+		undeclared.carryNonVariableQuadsTo(store);
+		await expect(readUpTo(store, { label: "Dated" }, MAX_PAGE_ROWS)).rejects.toThrow("A stored Dated record is refused on read: generatedAtTime is an absent value");
 	});
 });
 

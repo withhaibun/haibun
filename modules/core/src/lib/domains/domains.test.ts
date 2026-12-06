@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { failWithDefaults, getDefaultWorld, passWithDefaults } from "../test/lib.js";
+import { failWithDefaults, getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS } from "../test/lib.js";
 import { LogicStepper } from "../test/logic-stepper.js";
 import VariablesStepper from "../../steps/variables-stepper.js";
 import Haibun from "../../steps/haibun-stepper.js";
@@ -99,10 +99,10 @@ describe("domains", () => {
 	describe("$ENV$ vars", () => {
 		it("substitutes $TEST_VALUE$", async () => {
 			const feature = { path: "/features/b.feature", content: "set fromEnv to $TEST_VALUE$" };
-			const res = await passWithDefaults([feature], steppers, { options: { DEST: "default", envVariables: { TEST_VALUE: "ok" } }, moduleOptions: {} });
+			const res = await passWithDefaults([feature], steppers, { options: { ...TEST_BASE_OPTIONS, envVariables: { TEST_VALUE: "ok" } }, moduleOptions: {} });
 			expect(res.ok).toBe(true);
 			const check = await passWithDefaults([{ path: "/features/c.feature", content: 'set fromEnv to $TEST_VALUE$\nvariable "fromEnv" is "ok"' }], steppers, {
-				options: { DEST: "default", envVariables: { TEST_VALUE: "ok" } },
+				options: { ...TEST_BASE_OPTIONS, envVariables: { TEST_VALUE: "ok" } },
 				moduleOptions: {},
 			});
 			expect(check.ok).toBe(true);

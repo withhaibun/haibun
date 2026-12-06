@@ -6,7 +6,7 @@
 import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { holdSignIn, releaseSignIn } from "@haibun/core/lib/transport/adapters/rpc-call.js";
-import { RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
+import { HOST_CALL_TIMING, RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
 import { remoteSteps } from "@haibun/core/lib/transport/root.js";
 import { getSteppers } from "@haibun/core/lib/adapters/workspace-lib.js";
 import { actualityClock, declarationOrigins, featureSource } from "@haibun/core/lib/actuality/root.js";
@@ -50,8 +50,7 @@ const hosts: THosts = {
 	begin: (origin) =>
 		new RpcClient({
 			baseUrl: origin,
-			timeoutMs: BEGIN_TIMEOUT_MS,
-			retry: { maxAttempts: 1 },
+			timing: { ...HOST_CALL_TIMING, timeoutMs: BEGIN_TIMEOUT_MS, maxAttempts: 1 },
 			fetchImpl: endpointFetch(origin, "the port of an instance the supervisor launched"),
 		}).handshake(),
 	steps: remoteSteps,

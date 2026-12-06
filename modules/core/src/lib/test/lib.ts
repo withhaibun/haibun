@@ -1,7 +1,7 @@
-import { proverOf, type TWorld, type TProtoOptions } from "../actuality/domains/world.js";
+import { proverOf, type TWorld, type TProtoOptions, type TBaseOptions } from "../actuality/domains/world.js";
 import { newActualityId } from "../transport/domains/rpc-wire.js";
 import { CStepper } from "../steps/domains/stepper.js";
-import { DEFAULT_DEST, LOGIC_STEPPER, TExecutorResult } from "../domains/protocol.js";
+import { DEFAULT_DEST, LOG_LEVEL_INFO, LOGIC_STEPPER, TExecutorResult } from "../domains/protocol.js";
 import { getRunTag } from "../domains/ttag.js";
 import { DEFAULT_HOST_ID } from "../domains/host-id.js";
 import { resolveSitePrincipal } from "../domains/host-id.js";
@@ -27,8 +27,9 @@ import { eventSink } from "../steps/root.js";
 import { listenOn } from "../adapters/listen.js";
 import { LOOPBACK_INTERFACE } from "../domains/local-origin.js";
 
-const DEF_PROTO_DEFAULT_OPTIONS = { DEST: DEFAULT_DEST };
-export const DEF_PROTO_OPTIONS = { options: DEF_PROTO_DEFAULT_OPTIONS, moduleOptions: {} };
+/** The base options a test world states: the options the cli states where a run doesn't set them. */
+export const TEST_BASE_OPTIONS: TBaseOptions = { DEST: DEFAULT_DEST, LOG_LEVEL: LOG_LEVEL_INFO };
+export const DEF_PROTO_OPTIONS: TProtoOptions = { options: TEST_BASE_OPTIONS, moduleOptions: {} };
 
 export const HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS = "HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS";
 
@@ -166,7 +167,7 @@ export function getDefaultWorld(env: NodeJS.ProcessEnv = process.env): TWorld {
 			keys: { principal: resolveSitePrincipal() },
 			prover: testProver(),
 		},
-		options: { DEST: DEFAULT_DEST, envVariables: Object.fromEntries(Object.entries(env).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]]))) },
+		options: { ...TEST_BASE_OPTIONS, envVariables: Object.fromEntries(Object.entries(env).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]]))) },
 		moduleOptions: {},
 		bases: ["/features/"],
 	};

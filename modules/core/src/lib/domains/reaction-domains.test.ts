@@ -16,7 +16,7 @@ const as = <T>(principal: string, write: () => Promise<T>) => runInCall(callerAt
 describe("a Like on a record", () => {
 	const storeOfLikes = async () => {
 		const store = storeOfDomains([noteDomainDefinition, bodyDomainDefinition, likeDomainDefinition], OPEN_TEST_LEVELS);
-		const note = await inTestStep("0.1", () => store.create({ "@type": NOTE_LABEL, author: READER, accessLevel: Access.opened, body: "the liked note" }));
+		const note = await inTestStep("0.1", () => store.create({ "@type": NOTE_LABEL, author: READER, generatedAtTime: AT, accessLevel: Access.opened, body: "the liked note" }));
 		return { store, like: { "@type": LIKE_LABEL, generatedAtTime: AT, accessLevel: Access.opened, [REACTION_EDGE.object]: referenceTo(NOTE_LABEL, note) } };
 	};
 

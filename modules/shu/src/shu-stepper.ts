@@ -7,10 +7,11 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import * as z from "zod";
 import { AStepper, type IHasOptions } from "@haibun/core/lib/astepper.js";
 import { actionOK, actionNotOK, actionOKWithProducts, errorDetail, getFromRuntime, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
-import { RESPONSE_TIMEOUT_MS, type TDeploymentSettings, type TServedHydration } from "./domains/hydration.js";
+import { ASK_TOOL_LIMIT, ASK_TOOL_LIMIT_MOST, RESPONSE_TIMEOUT_MS, type TDeploymentSettings, type TServedHydration } from "./domains/hydration.js";
 import { counted, getJsonLdContext } from "@haibun/core/lib/domains/hypermedia.js";
 import { Access, haibunNsForHost } from "@haibun/core/lib/domains/resources.js";
 import { requestBaseIri } from "@haibun/core/lib/request-context.js";
+import { RECONNECT_DELAY_MS } from "@haibun/core/lib/domains/pacing.js";
 import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { IWebServer, Context } from "@haibun/web-server-hono/defs.js";
@@ -92,21 +93,15 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 
 	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		await super.setWorld(world, steppers);
-		const timing = (option: keyof ShuStepper["options"]): number | undefined => {
-			const set = getStepperOption(this, option, world.moduleOptions);
-			return set === undefined ? undefined : Number(set);
-		};
-		const streamReconnectAfterMs = timing("STREAM_RECONNECT_AFTER_MS");
-		const responseTimeoutMs = timing("RESPONSE_TIMEOUT_MS");
+		const count = (option: "STREAM_RECONNECT_AFTER_MS" | "RESPONSE_TIMEOUT_MS" | "ASK_TOOL_LIMIT"): number => Number(getStepperOption(this, option, world.moduleOptions));
 		const embedderOrigin = getStepperOption(this, "EMBEDDER_ORIGIN", world.moduleOptions);
-		const askToolLimit = timing("ASK_TOOL_LIMIT");
 		// A served page loads the page's bundle, so a stepper without a built bundle refuses to start.
 		servedBuild(servedBundles, servedVersion);
 		this.settings = {
-			responseTimeoutMs: responseTimeoutMs === undefined ? RESPONSE_TIMEOUT_MS : responseTimeoutMs,
-			...(streamReconnectAfterMs === undefined ? {} : { streamReconnectAfterMs }),
+			responseTimeoutMs: count("RESPONSE_TIMEOUT_MS"),
+			streamReconnectAfterMs: count("STREAM_RECONNECT_AFTER_MS"),
+			askToolLimit: count("ASK_TOOL_LIMIT"),
 			...(embedderOrigin === undefined ? {} : { embedderOrigin }),
-			...(askToolLimit === undefined ? {} : { askToolLimit }),
 		};
 	}
 
@@ -186,19 +181,22 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 	/** What a deployment sets for the app this stepper serves: the timings its page applies. */
 	options = {
 		RESPONSE_TIMEOUT_MS: {
-			desc: `How long a call to this site may take before the page reads it as not responding and reads what the device holds, in milliseconds. Unset, the page allows ${RESPONSE_TIMEOUT_MS}`,
+			desc: "How long a call to this site may take before the page reads it as not responding and reads what the device holds, in milliseconds",
+			default: String(RESPONSE_TIMEOUT_MS),
 			parse: (input: string) => intOrError(input),
 		},
 		STREAM_RECONNECT_AFTER_MS: {
-			desc: "How long after the event stream breaks the page opens it again, in milliseconds. Unset, the page opens it on the interval the subscriber carries",
+			desc: "How long after the event stream breaks the page opens it again, in milliseconds",
+			default: String(RECONNECT_DELAY_MS),
 			parse: (input: string) => intOrError(input),
 		},
 		ASK_TOOL_LIMIT: {
-			desc: "The rounds of tool calls an ask starts with, from 0 to 99, before the reader chooses. Unset, an ask starts with 5",
+			desc: `The rounds of tool calls an ask starts with, from 0 to ${ASK_TOOL_LIMIT_MOST}, before the reader chooses`,
+			default: String(ASK_TOOL_LIMIT),
 			parse: (input: string) => {
 				const parsed = intOrError(input);
 				const rounds = parsed.result;
-				return rounds !== undefined && (rounds < 0 || rounds > 99) ? { parseError: `${input} isn't from 0 to 99` } : parsed;
+				return rounds !== undefined && (rounds < 0 || rounds > ASK_TOOL_LIMIT_MOST) ? { parseError: `${input} isn't from 0 to ${ASK_TOOL_LIMIT_MOST}` } : parsed;
 			},
 		},
 		EMBEDDER_ORIGIN: {

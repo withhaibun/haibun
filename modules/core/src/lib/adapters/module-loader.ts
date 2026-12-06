@@ -34,6 +34,8 @@ function resolveModulePath(module: string): string {
 		const pkgPath = path.join(module, "package.json");
 		if (nodeFS.existsSync(pkgPath)) {
 			const pkg = JSON.parse(nodeFS.readFileSync(pkgPath, "utf-8"));
+			// X-DECISION: a package.json without `main` resolves to index.js, as Node's module resolution states for a package
+			// directory; the value is that external contract's default, not a precondition of haibun's.
 			const main = pkg.main || "index.js";
 			return path.join(module, main);
 		}

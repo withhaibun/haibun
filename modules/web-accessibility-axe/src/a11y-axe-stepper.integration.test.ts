@@ -1,9 +1,8 @@
 import { describe, it, expect, afterAll } from "vitest";
 
-import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import A11yAxe from "./a11y-axe-stepper.js";
-import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { BrowserFactory } from "@haibun/web-playwright/BrowserFactory.js";
 
@@ -18,7 +17,7 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 const PASSES_URI = new URL("../files/test/passes.html", import.meta.url);
 const FAILS_URI = new URL("../files/test/fails.html", import.meta.url);
 
-const options = { DEST: DEFAULT_DEST };
+const options = TEST_BASE_OPTIONS;
 const moduleOptions = {
 	[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
 	[getStepperOptionName(A11yAxe, "STORAGE")]: "StorageMem",

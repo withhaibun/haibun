@@ -8,6 +8,7 @@
 import { RPC_ROUTE, SSE_ROUTE } from "../transport/domains/rpc-wire.js";
 import * as z from "zod";
 import type { TWorld } from "../actuality/domains/world.js";
+import { recordTime } from "../actuality/domains/record-time.js";
 import { ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_CLIENT_LABEL, HTTP_HOST_LABEL, HTTP_REQUEST_BLIP, HTTP_REQUEST_LABEL, LinkRelations } from "../domains/resources.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
 import { declareBlips } from "../domains/blips.js";
@@ -114,7 +115,7 @@ export async function trackHttpRequest(world: TWorld, observation: THttpRequestO
 		let count = memo.counts.get(id);
 		if (count === undefined) count = HostCountSchema.parse((await recordOf(store, HTTP_HOST_LABEL, id)) ?? {}).requestCount;
 		memo.counts.set(id, count + delta);
-		await store.merge({ "@type": HTTP_HOST_LABEL, id, name: id === site ? SITE_NAME : id, requestCount: count + delta });
+		await store.merge({ "@type": HTTP_HOST_LABEL, id, name: id === site ? SITE_NAME : id, requestCount: count + delta, generatedAtTime: recordTime(world) });
 	};
 	const once = async (key: string, write: () => Promise<unknown>) => {
 		if (memo.ensured.has(key)) return;
@@ -126,7 +127,7 @@ export async function trackHttpRequest(world: TWorld, observation: THttpRequestO
 	await Promise.all([
 		upsertHost(hostId, 1),
 		origin === "client"
-			? once(CLIENT_ID, () => store.merge({ "@type": HTTP_CLIENT_LABEL, id: CLIENT_ID, name: "Client" }))
+			? once(CLIENT_ID, () => store.merge({ "@type": HTTP_CLIENT_LABEL, id: CLIENT_ID, name: "Client", generatedAtTime: recordTime(world) }))
 			: hostId === site
 				? Promise.resolve()
 				: once(`host:${site}`, () => upsertHost(site, 0)),
@@ -144,6 +145,7 @@ export async function trackHttpRequest(world: TWorld, observation: THttpRequestO
 		durationMs: observation.durationMs,
 		url: observation.url,
 		endpointClass,
+		generatedAtTime: recordTime(world),
 		[LinkRelations.PERFORMED_BY.rel]: referenceTo(sourceLabel, sourceId),
 		[LinkRelations.AS_TARGET.rel]: referenceTo(targetLabel, targetId),
 	});

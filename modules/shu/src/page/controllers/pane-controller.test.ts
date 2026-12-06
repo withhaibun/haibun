@@ -23,6 +23,9 @@ import type { TStripElement } from "../ports.js";
 import { activePane } from "../root.js";
 import { LAYOUT_KEY, PANE_CONTEXT, paneOfEntry, activatePane, dismissPane, openStrip, relabelPane, requestPane, requestPaneFrom, restorePanes } from "./pane-controller.js";
 import { columnEntryOf, DesiredPaneSchema, paneIdOf, tagOf, labelOf } from "../derivations/pane-kinds.js";
+import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
+import { pageConcern } from "../../domains/concern-targets.js";
+import "../components/shu-refusal.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import "../graph/components/shu-graph-source.js";
 
@@ -128,6 +131,21 @@ describe("a column entry", () => {
 		expect(paneOfEntry("e:")).toBeNull();
 		expect(paneOfEntry("Bad Tag")).toBeNull();
 		expect(paneOfEntry("step:not.a.number")).toBeNull();
+	});
+
+	it("refuses a record's entry that names an id without its type, with the index and the view of each type the page reads as its remedy", () => {
+		declareSpec({ ...emptyMeta(), types: ["Email"] });
+		const refused = paneOfEntry("e:m-1");
+		if (refused?.paneType !== "refused") throw new Error(`the entry is refused as a pane, and parses as ${JSON.stringify(refused)}`);
+		expect(tagOf(refused, PANE_CONTEXT)).toBe(SHU_TAG.REFUSAL);
+		expect(refused.refusal.remedy).toEqual({
+			do: OPEN_ADDRESS,
+			addresses: [
+				{ label: "Open the index", href: Address.hashWithColumns([]), concern: pageConcern("address-index") },
+				{ label: "Type: Email", href: Address.hashWithColumns([columnEntryOf({ paneType: "type", persistedAs: "Email" })]), concern: pageConcern("address-type", "Email") },
+			],
+		});
+		declareSpec(emptyMeta());
 	});
 
 	it("rejects components with uppercase or whitespace", () => {
@@ -338,6 +356,15 @@ describe("the page's panes", () => {
 		await flush();
 		const cols = new URLSearchParams(getHash().slice(2)).getAll("col");
 		expect(cols).toEqual(["shu-polymorphic-graph-view"]);
+	});
+
+	it("shows a record's entry that names an id without its type as its refusal, which keeps the entry in the address", async () => {
+		writeHash("#?col=e:m-1", HASH_WRITE.replacement);
+		restorePanes();
+		await flush();
+		const shown = document.querySelector<HTMLElement & { refusal?: TPageRefusal }>(SHU_TAG.REFUSAL);
+		expect(shown?.refusal?.remedy?.do, "the refusal's view is given the refusal and its remedy").toBe(OPEN_ADDRESS);
+		expect(new URLSearchParams(getHash().slice(2)).getAll("col")).toEqual(["e:m-1"]);
 	});
 
 	it("dismiss after open rewrites the hash so the closed pane's col= entry is gone", async () => {

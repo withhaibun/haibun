@@ -17,7 +17,7 @@ import { itemAt } from "./item-at.js";
 import { contentHash } from "./content-address.js";
 import type { TDomainDefinition, THypermediaTopology, TIncomingTally } from "./resources.js";
 import { mapDefinitionsToDomains } from "./domains.js";
-import { Access, isPersisted, LinkRelations, MAX_CARD_PREVIEW_CHARS, noteDomainDefinition } from "./resources.js";
+import { Access, GeneratedAtTimeSchema, GeneratedAtTimeTextSchema, isPersisted, LinkRelations, MAX_CARD_PREVIEW_CHARS, noteDomainDefinition } from "./resources.js";
 import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, principalDomainDefinition } from "./resource-domains.js";
 import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT } from "./vocabularies.js";
 import { resolveOrigin } from "../adapters/source-files.js";
@@ -188,7 +188,7 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 
 describe("validTimeField: the catalog names the field that places a type's individuals in time", () => {
 	it("is the declared defaultSort when present, and generatedAtTime otherwise", () => {
-		const schema = z.object({ id: z.string(), receivedAt: z.coerce.date(), generatedAtTime: z.coerce.date().default(() => new Date()) });
+		const schema = z.object({ id: z.string(), receivedAt: z.coerce.date(), generatedAtTime: z.coerce.date() });
 		const make = (persistedAs: string, defaultSort?: string): TDomainDefinition =>
 			declareDomain({
 				selectors: [persistedAs.toLowerCase()],
@@ -206,6 +206,26 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 		expect(cat.persisted.Message?.validTimeField).toBe("receivedAt");
 		expect(cat.persisted.Note?.validTimeField).toBe(LinkRelations.GENERATED_AT_TIME.rel);
 	});
+
+	it("refuses a type whose generatedAtTime field takes an absent value, through .optional() or .default()", () => {
+		const typed = (generatedAtTime: z.ZodType): TDomainDefinition =>
+			declareDomain({
+				selectors: ["dated"],
+				schema: z.object({ id: z.string(), generatedAtTime }),
+				description: "Dated",
+				topology: {
+					persistedAs: "Dated",
+					accessLevel: Access.private,
+					id: "id",
+					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
+				},
+			});
+		const catalogOf = (generatedAtTime: z.ZodType) => () => buildConcernCatalog(mapDefinitionsToDomains([typed(generatedAtTime)], resolveOrigin), []);
+		expect(catalogOf(z.string().optional())).toThrow("takes an absent value");
+		expect(catalogOf(z.string().default("2026-07-01T00:00:00.000Z"))).toThrow("takes an absent value");
+		expect(catalogOf(GeneratedAtTimeSchema)).not.toThrow();
+		expect(catalogOf(GeneratedAtTimeTextSchema)).not.toThrow();
+	});
 });
 
 describe("the sort contract: the catalog states the fields a read orders a type by and its default order", () => {
@@ -217,7 +237,7 @@ describe("the sort contract: the catalog states the fields a read orders a type 
 			size: z.number(),
 			weight: z.number(),
 			urgent: z.boolean(),
-			generatedAtTime: z.coerce.date().default(() => new Date()),
+			generatedAtTime: z.coerce.date(),
 		});
 		const message = declareDomain({
 			selectors: ["message"],

@@ -42,6 +42,7 @@ import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, CHECK_NO, CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
 import { launchReadOf, OPTION_ONCE, runCommandOf, type TRunCommand } from "./pipelines/run-command.js";
@@ -499,7 +500,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			levels: new Map(),
 			writing: Promise.resolve(),
 		};
-		this.thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject));
+		this.thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld())));
 		const take = (data: Buffer): void => this.take(held, data.toString());
 		child.stdout?.on("data", take);
 		child.stderr?.on("data", take);
@@ -546,7 +547,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const wasFinished = actualityEnded(held.outcome.actuality);
 		const { moved, reached } = readRunOutput(held.outcome, text);
 		for (const level of moved) this.writeLevel(held, level);
-		if (reached.length > 0) this.thenWrite(held, () => writeWaypointAssertions(this.getWorld().shared.getStore(), held.subject, held.naming, reached));
+		if (reached.length > 0) this.thenWrite(held, () => writeWaypointAssertions(this.getWorld().shared.getStore(), held.subject, held.naming, reached, recordTime(this.getWorld())));
 		if (!wasFinished && actualityEnded(held.outcome.actuality)) for (const wake of held.waiters.splice(0)) wake();
 	}
 
@@ -556,7 +557,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private writeLevel(held: TRun, moved: TLevelMoved): void {
 		const stated = moved.move.type === EVENT_TYPE.actuality ? held.stated : undefined;
 		const store = this.getWorld().shared.getStore();
-		this.thenWrite(held, async () => writeFeatureAssertion(store, held.subject, moved, await writeLevelRecord(store, held.levels, moved, held.naming, stated)));
+		this.thenWrite(held, async () =>
+			writeFeatureAssertion(store, held.subject, moved, await writeLevelRecord(store, held.levels, moved, held.naming, stated), recordTime(this.getWorld())),
+		);
 	}
 
 	/** Writes after the earlier writes of `held`, as the instance's own act (`runAsInstance`), whatever the caller that started it holds. A read of a run awaits its writes and fails with the first that failed, and the writes

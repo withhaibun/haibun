@@ -26,6 +26,7 @@ export function newServer(world: TWorld, serving: TServing): IWebServer {
 		world.eventLogger,
 		path.join(process.cwd(), SERVED_FILES),
 		() => world.shared.getStore(),
+		world.clock,
 		serving,
 		(component) => heldAuthority(world.runtime, `a route of ${component}`).componentCall(component, undefined),
 	);

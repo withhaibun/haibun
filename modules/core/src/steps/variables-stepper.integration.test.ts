@@ -2,10 +2,10 @@ import v8 from "node:v8";
 import { runInNewContext } from "node:vm";
 import { it, expect, describe } from "vitest";
 
-import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults } from "../lib/test/lib.js";
+import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults, TEST_BASE_OPTIONS } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
-import { DEFAULT_DEST, Origin } from "../lib/domains/protocol.js";
+import { Origin } from "../lib/domains/protocol.js";
 import Haibun from "./haibun-stepper.js";
 import { OBSCURED_VALUE } from "../lib/steps/domains/secrets.js";
 import { STORAGE_FILES } from "../lib/domains/storage-port.js";
@@ -64,7 +64,7 @@ describe("vars", () => {
 	it('does not obscure variable by name when only its value contains "secret"', async () => {
 		const content = 'set snake value/path to "ISECRET_snake"\nshow var snake value/path';
 		const envVariables = { SNAKE_CASE_PASSWORD: "ISECRET_snake" };
-		const res = await passWithDefaults(content, [EventCollectorStepper, ...steppers], { options: { DEST: DEFAULT_DEST, envVariables }, moduleOptions: {} });
+		const res = await passWithDefaults(content, [EventCollectorStepper, ...steppers], { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(res.ok).toBe(true);
 		const showStep = res.featureResults?.[0]?.stepResults?.find((s) => s.in?.includes("show var"));
 		expect(showStep?.products?._summary).toContain("ISECRET_snake");
@@ -74,7 +74,7 @@ describe("vars", () => {
 	it('does not obscure variable when only its value contains "password"', async () => {
 		const content = 'set login hint to "Enter password"\nshow var login hint';
 		const envVariables = { DATABASE_PASSWORD: "db-secret-123" };
-		const res = await passWithDefaults(content, [EventCollectorStepper, ...steppers], { options: { DEST: DEFAULT_DEST, envVariables }, moduleOptions: {} });
+		const res = await passWithDefaults(content, [EventCollectorStepper, ...steppers], { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(res.ok).toBe(true);
 		const showStep = res.featureResults?.[0]?.stepResults?.find((s) => s.in?.includes("show var"));
 		expect(showStep?.products?._summary).toContain("Enter password");
@@ -107,7 +107,7 @@ describe("random vars", () => {
 	it("masks stored variable copied from env secret name unless secure flag is used", async () => {
 		const content = "set apiPassword to API_PASSWORD\nvariable apiPassword is API_PASSWORD";
 		const envVariables = { API_PASSWORD: "secret-123" };
-		const res = await passWithDefaults(content, steppers, { options: { DEST: DEFAULT_DEST, envVariables }, moduleOptions: {} });
+		const res = await passWithDefaults(content, steppers, { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(res.ok).toBe(true);
 		expect(await res.world.shared.get("apiPassword", true)).toBe("secret-123");
 		expect(await res.world.shared.get("apiPassword")).toBe(OBSCURED_VALUE);
@@ -116,7 +116,7 @@ describe("random vars", () => {
 	it("propagates secret flag through compose", async () => {
 		const content = "set apiPassword to API_PASSWORD\ncompose token with {apiPassword}\nshow var token";
 		const envVariables = { API_PASSWORD: "secret-123" };
-		const res = await passWithDefaults(content, [EventCollectorStepper, ...steppers], { options: { DEST: DEFAULT_DEST, envVariables }, moduleOptions: {} });
+		const res = await passWithDefaults(content, [EventCollectorStepper, ...steppers], { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(res.ok).toBe(true);
 		expect(await res.world.shared.get("token", true)).toBe("secret-123");
 		expect(await res.world.shared.get("token")).toBe(OBSCURED_VALUE);
@@ -153,13 +153,13 @@ describe("variable name literal handling", () => {
 	it("set fails if literal name collides with env", async () => {
 		const content = 'set what to "value"';
 		const envVariables = { what: "ENV" };
-		const { ok } = await failWithDefaults(content, steppers, { options: { DEST: DEFAULT_DEST, envVariables }, moduleOptions: {} });
+		const { ok } = await failWithDefaults(content, steppers, { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(ok).toBe(false);
 	});
 	it("compose fails if literal name collides with env", async () => {
 		const content = 'set a to "A"\nset b to "B"\ncompose what with {a}{b}';
 		const envVariables = { what: "ENV" };
-		const { ok } = await failWithDefaults(content, steppers, { options: { DEST: DEFAULT_DEST, envVariables }, moduleOptions: {} });
+		const { ok } = await failWithDefaults(content, steppers, { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(ok).toBe(false);
 	});
 });
@@ -213,7 +213,7 @@ describe("vars between features", () => {
 	it("sees env vars between features", async () => {
 		const content = 'variable b is "1"\nvariable b is "1"';
 		const envVariables = { b: "1" };
-		const res = await passWithDefaults(content, steppers, { options: { envVariables, DEST: DEFAULT_DEST }, moduleOptions: {} });
+		const res = await passWithDefaults(content, steppers, { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(res.ok).toBe(true);
 	});
 });
@@ -487,14 +487,14 @@ variable quoted is "snap.hilighted"`;
 	it("passes when variable is in env", async () => {
 		const content = `variable "fromenv" exists`;
 		const envVariables = { fromenv: "1" };
-		const res = await passWithDefaults(content, steppers, { options: { DEST: DEFAULT_DEST, envVariables }, moduleOptions: {} });
+		const res = await passWithDefaults(content, steppers, { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(res.ok).toBe(true);
 	});
 	it("set uses env variable value when available", async () => {
 		const content = `set x to fromenv
 variable x is "1"`;
 		const envVariables = { fromenv: "1" };
-		const res = await passWithDefaults(content, steppers, { options: { DEST: DEFAULT_DEST, envVariables }, moduleOptions: {} });
+		const res = await passWithDefaults(content, steppers, { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(res.ok).toBe(true);
 	});
 });

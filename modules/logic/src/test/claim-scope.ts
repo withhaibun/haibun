@@ -52,8 +52,9 @@ export const SHARED_MAILBOX = "alice@example.org";
 export async function scopeWith(reasoner: TReasoner, ...declared: TDomainDefinition[]): Promise<TClaimScope> {
 	const typed = [...definitions, ...declared];
 	const store = storeOfDomains(typed);
-	await store.merge({ "@type": STEP, id: "s1", accessLevel: Access.private });
-	await store.merge({ "@type": NOTE, id: "n1", accessLevel: Access.private, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(STEP, "s1") });
-	for (const id of ["p1", "p2"]) await store.merge({ "@type": PERSON, id, email: SHARED_MAILBOX, accessLevel: Access.private });
+	const generatedAtTime = "2026-07-01T00:00:00.000Z";
+	await store.merge({ "@type": STEP, id: "s1", generatedAtTime, accessLevel: Access.private });
+	await store.merge({ "@type": NOTE, id: "n1", generatedAtTime, accessLevel: Access.private, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(STEP, "s1") });
+	for (const id of ["p1", "p2"]) await store.merge({ "@type": PERSON, id, email: SHARED_MAILBOX, generatedAtTime, accessLevel: Access.private });
 	return { reasoner, store, domains: mapDefinitionsToDomains(typed, resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
 }

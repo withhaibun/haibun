@@ -16,10 +16,15 @@ export type TRemedyAddress = z.infer<typeof RemedyAddressSchema>;
  *  part replaced, such as the index of each type actuality holds. */
 export const OPEN_ADDRESS = "open-address";
 
+/** The remedy of a record the device cached that doesn't state what every row of actuality states: the page deletes what the
+ *  device caches of the actuality it reads, and reads actuality from the site again. */
+export const FORGET_CACHED = "forget-cached";
+
 const PageRemedySchema = z.union([
 	RemedySchema,
 	z.object({ do: z.literal("read-again") }),
 	z.object({ do: z.literal(OPEN_ADDRESS), addresses: z.array(RemedyAddressSchema).min(1) }),
+	z.object({ do: z.literal(FORGET_CACHED) }),
 ]);
 export type TPageRemedy = z.infer<typeof PageRemedySchema>;
 
@@ -29,3 +34,14 @@ export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 
 /** The remedy of a read that didn't reach the site. */
 export const READ_AGAIN = { do: "read-again" } as const satisfies TPageRemedy;
+
+/** A record the device cached that a row of actuality doesn't read, refused with the remedy that deletes the device's cache of
+ *  the actuality, since the record stays cached until the cache is deleted. */
+export class CachedRecordRefused extends Error {
+	readonly refusal: TPageRefusal;
+	constructor(error: string) {
+		super(error);
+		this.name = "CachedRecordRefused";
+		this.refusal = { error, remedy: { do: FORGET_CACHED } };
+	}
+}

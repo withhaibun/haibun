@@ -7,12 +7,11 @@ import type { AddressInfo } from "node:net";
 import { afterAll, describe, expect, it } from "vitest";
 import { chromium } from "playwright";
 
-import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
-import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareTargets } from "@haibun/core/lib/domains/declared-at.js";
@@ -78,7 +77,7 @@ describe("a declared page target", () => {
 			`wait for ${targets["held-note"]}`,
 		];
 		try {
-			const res = await passWithDefaults([{ path: "/features/targets.feature", content: lines.join("\n") }], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
+			const res = await passWithDefaults([{ path: "/features/targets.feature", content: lines.join("\n") }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
 			expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 		} finally {
 			server.close();

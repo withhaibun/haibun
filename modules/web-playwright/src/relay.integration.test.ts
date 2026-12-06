@@ -8,11 +8,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
-import { failWithDefaults, freePort, passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, freePort, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, errorDetail, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
-import { DEFAULT_DEST, OK } from "@haibun/core/lib/domains/protocol.js";
+import { OK } from "@haibun/core/lib/domains/protocol.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import FakeAuthorityStepper, { FakeInvoker, fakeGrant, DOMAIN_FAKE_HOLDER } from "@haibun/core/lib/test/fake-authority.js";
@@ -98,7 +98,7 @@ class PersonsExtension extends AStepper {
 
 const steppers = [WebServerStepper, WebPlaywright, VariablesStepper, StorageMem, AuthorityStepper, FakeAuthorityStepper, PersonsExtension, LogicStepper];
 const options = (port: number) => ({
-	options: { DEST: DEFAULT_DEST },
+	options: TEST_BASE_OPTIONS,
 	moduleOptions: {
 		[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
 		[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",

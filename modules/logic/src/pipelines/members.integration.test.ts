@@ -46,7 +46,8 @@ const FACTS: [string, string, string, string][] = [
 
 async function storeWith(): Promise<IQuadStore> {
 	const store = storeOfDomains(definitions);
-	for (const [subject, predicate, object, namedGraph] of FACTS) await store.merge({ "@type": namedGraph, "@id": subject, [predicate]: object, accessLevel: Access.private });
+	for (const [subject, predicate, object, namedGraph] of FACTS)
+		await store.merge({ "@type": namedGraph, "@id": subject, [predicate]: object, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 	return store;
 }
 /** A store that refuses a read of quads without a key, as a store that indexes its records by key does, and serves reads of records. */
@@ -128,7 +129,7 @@ describe("a record query's expression", () => {
 			["id", "n2"],
 			["kind", "kept"],
 		] as const)
-			await store.merge({ "@type": NOTE, "@id": "n2", [predicate]: object, accessLevel: Access.private });
+			await store.merge({ "@type": NOTE, "@id": "n2", [predicate]: object, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 		const read = (text: string) => readRecordQuery(worldOver(store), { label: NOTE, expression: text, bound: pageBound(PAGE_ROWS) }, (query) => store.readRecords(query));
 		expect(await read('kind value "kept"')).toMatchObject({ vertices: [{ id: "n2" }], ran: { index: 'kind value "kept"' } });
 		expect(await read("about some Step")).toMatchObject({ vertices: [{ id: "n1" }], ran: { reasoner: "about some Step" } });

@@ -8,6 +8,7 @@ import * as z from "zod";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, GeneratedAtTimeSchema, GeneratedAtTimeTextSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations, openWorld } from "@haibun/core/lib/domains/resources.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { actionOK } from "@haibun/core/lib/domains/util.js";
@@ -63,7 +64,7 @@ describe("the claims about the records an assumed step wrote", () => {
 
 	it("refutes a record whose type is a member of two classes a standard states disjoint, with the axioms of the contradiction", { timeout: 60_000 }, async () => {
 		const store = storeOfDomains([hybridType]);
-		await store.merge({ "@type": HYBRID, id: "h1", accessLevel: Access.private });
+		await store.merge({ "@type": HYBRID, id: "h1", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([hybridType], resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
 		const {
 			claims: [claim],
@@ -81,7 +82,8 @@ describe("the claims about the records an assumed step wrote", () => {
 
 	it("doesn't read a record of what actuality did as an individual a written record is the same as", { timeout: 60_000 }, async () => {
 		const store = storeOfDomains([MEMBER, OBSERVATION]);
-		for (const type of [MEMBER, OBSERVATION]) await store.merge({ "@type": type.topology.persistedAs, id: "x1", email: SHARED_MAILBOX, accessLevel: Access.private });
+		for (const type of [MEMBER, OBSERVATION])
+			await store.merge({ "@type": type.topology.persistedAs, id: "x1", email: SHARED_MAILBOX, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([MEMBER, OBSERVATION], resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
 		const { claims } = await assumedClaims(scope, [{ label: MEMBER.topology.persistedAs, id: "x1" }], UNCALLED_CHECK);
 		expect(claims.map(({ test }) => test)).toEqual([`the ${MEMBER.topology.persistedAs} is consistent with the ontology`]);
@@ -132,7 +134,8 @@ class ReadsWidgets extends AStepper implements IHasCycles {
 			gwta: "read a widget",
 			contract: { assumed: true, changes: [field(WIDGET, "colour")] },
 			action: async () => {
-				await this.getWorld().shared.getStore().merge({ "@type": "Widget", id: "w-1", colour: "red" });
+				const world = this.getWorld();
+				await world.shared.getStore().merge({ "@type": "Widget", id: "w-1", colour: "red", generatedAtTime: recordTime(world) });
 				return actionOK();
 			},
 		},

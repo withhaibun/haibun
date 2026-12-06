@@ -58,6 +58,7 @@ describe("statementsWith", () => {
 			vocab,
 			{ label: SEQ_PATH_LABEL, id: STEP },
 			"This scenario [the clause it exercises:citesAsEvidence](#FieldReport:spec-1:~:text=shall%20be%20signed).",
+			"2026-07-01T00:00:00.000Z",
 			{ seqPath: STEP },
 		);
 	});

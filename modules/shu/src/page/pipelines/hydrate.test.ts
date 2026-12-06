@@ -87,10 +87,9 @@ describe("what a deployment sets", () => {
 		expect(deploymentAskToolLimit()).toBe(7);
 	});
 
-	it("returns undefined for an optional setting the deployment didn't set", () => {
+	it("returns undefined for the embedding page's origin where the deployment doesn't let a page embed shu", () => {
 		setHydration({ actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS });
 		hydrateFromDom();
-		expect(deploymentStreamReconnectMs()).toBeUndefined();
 		expect(deploymentEmbedderOrigin()).toBeUndefined();
 	});
 

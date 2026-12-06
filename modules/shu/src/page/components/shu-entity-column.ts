@@ -46,7 +46,6 @@ import {
 	refContext,
 	roleEdgeLabelSet,
 	getDeclaredEdgeLabel,
-	firstDeclaredType,
 	fromActorEdgeLabels,
 	toActorEdgeLabels,
 	declaresEdge,
@@ -76,7 +75,7 @@ import { recordRef, refTpl } from "./shu-ref.js";
 import { recordAccessTpl } from "./shu-access-level.js";
 import { buildBodyIframeDoc } from "../derivations/body-frame.js";
 import { idOf, instanceLabel, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields, recordTime } from "../controllers/record-controller.js";
-import { isReferenceEdge, isReferenceList, referenceOf } from "../derivations/record-fields.js";
+import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -413,7 +412,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** Open an individual by ID through the entity handle: it serves a cached copy at once, else fetches (then falls back
 	 *  to the persisted browser store when offline), and resolves the annotations anchored in it: one path, one shared
 	 *  copy and one live subscription per individual. `applyView` projects each resolved state onto the render fields. */
-	async open(id: string, label: string = firstDeclaredType(), selector?: TPart): Promise<void> {
+	async open(id: string, label: string, selector?: TPart): Promise<void> {
 		this.fragment = null;
 		if (selector) this.revealPart(selector);
 		this.#refusal = undefined;
@@ -645,10 +644,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return linkTpl(this.edgeTargetHref(edgeType, target), instanceLabel(target), { concern: pageConcern("edge", edgeType) });
 	}
 
-	/** The address of an edge's target, typed by the edge's range where it names one type and by the target otherwise. */
+	/** The address of an edge's target, typed by the edge's range where it names one type and by the target otherwise. A target
+	 *  whose type neither states isn't addressed, so it shows without a link rather than as a record of another type. */
 	private edgeTargetHref(edgeType: string, target: VertexData): string | undefined {
-		const persistedAs = edgeRecordType(this.state.persistedAs, edgeType) ?? (target["@type"] as string) ?? firstDeclaredType();
-		return refHref({ kind: REF_DENOTES.individual, target: { persistedAs, id: idOf(target) } });
+		const persistedAs = edgeRecordType(this.state.persistedAs, edgeType) ?? persistedTypeOf(target);
+		return persistedAs === undefined ? undefined : refHref({ kind: REF_DENOTES.individual, target: { persistedAs, id: idOf(target) } });
 	}
 
 	/** Plain-language names for the roles CORE's own general rels name. A consumer edge's phrase comes from its declared

@@ -13,9 +13,9 @@ import { writeAll } from "./write-many.js";
 /** One product of a step: its domain, its value, and the field of the product where the step declares a domain for each field. */
 export type TProduct = { domain: string; value: unknown; field?: string };
 
-/** The unit that writes the fact of one product of a step with its edge to the step's record. The fact is actuality's record of
- *  the step, and the store states when it was produced. */
-const factWrite = (step: TRecordName, product: TProduct): TUnitWrite => ({
+/** The unit that writes the fact of one product of a step, produced at `at` (an ISO time), with its edge to the step's record.
+ *  The fact is actuality's record of the step. */
+const factWrite = (step: TRecordName, product: TProduct, at: string): TUnitWrite => ({
 	verb: WRITE_VERB.merge,
 	node: {
 		"@type": FACT_LABEL,
@@ -23,19 +23,21 @@ const factWrite = (step: TRecordName, product: TProduct): TUnitWrite => ({
 		[FACT_FIELD.domain]: product.domain,
 		[FACT_FIELD.value]: product.value,
 		[FACT_FIELD.actuality]: step.actuality,
+		[FACT_FIELD.generatedAtTime]: at,
 		[EDGE.wasGeneratedBy]: referenceTo(SEQ_PATH_LABEL, formatRecordName(step)),
 	},
 });
 
-/** Writes the fact of one product of a step with its edge to the step's record, in one unit, and returns the fact's id. */
-export async function assertFact(store: Pick<IQuadStore, "merge">, step: TRecordName, product: TProduct): Promise<string> {
-	return await store.merge(factWrite(step, product).node);
+/** Writes the fact of one product of a step, produced at `at`, with its edge to the step's record, in one unit, and returns the
+ *  fact's id. */
+export async function assertFact(store: Pick<IQuadStore, "merge">, step: TRecordName, product: TProduct, at: string): Promise<string> {
+	return await store.merge(factWrite(step, product, at).node);
 }
 
-/** Writes the fact of each product of a step in one batch, in one transaction where the store offers one, and returns the facts'
- *  ids in their order. Throws with the refusal of each fact the store refused. */
-export const assertFacts = (store: Pick<IQuadStore, "writeMany">, step: TRecordName, products: readonly TProduct[]): Promise<string[]> =>
+/** Writes the fact of each product of a step, produced at `at`, in one batch, in one transaction where the store offers one, and
+ *  returns the facts' ids in their order. Throws with the refusal of each fact the store refused. */
+export const assertFacts = (store: Pick<IQuadStore, "writeMany">, step: TRecordName, products: readonly TProduct[], at: string): Promise<string[]> =>
 	writeAll(
 		store,
-		products.map((product) => factWrite(step, product)),
+		products.map((product) => factWrite(step, product, at)),
 	);

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { Access, fieldIri, GeneratedAtTimeSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, fieldIri, GeneratedAtTimeSchema, HAIBUN_NS, HAIBUN_RECORD_NAMESPACE, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { heldRecordIri, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { BOUND_PER, type TGraphQuery } from "@haibun/core/lib/steps/domains/quad-types.js";
@@ -36,7 +36,7 @@ const typeOf = (persistedAs: string, complete: boolean) =>
 	});
 const definitions = [typeOf(STEP, true), typeOf(NOTE, false)];
 const domains = mapDefinitionsToDomains(definitions, resolveOrigin);
-const context = getJsonLdContext(domains)["@context"];
+const context = getJsonLdContext(domains, HAIBUN_NS)["@context"];
 const iri = (term: string): string => iriIn(context, term);
 const [stepClass, outcome, content, about] = [
 	iri(STEP),
@@ -55,6 +55,8 @@ const QUERY = `{ ?s <${MISSING}> ?o } => { ?s <${MISSING}> ?o } .`;
 /** A step in the complete graph that doesn't state an outcome. */
 const WITHOUT_OUTCOME = `{ <${stepClass}> <${COMPLETE_GRAPH}> ?g . ?g <${LOG}includes> { ?s a <${stepClass}> } . ?g <${LOG}notIncludes> { ?s <${outcome}> ?o } } => { ?s <${MISSING}> "outcome" } .`;
 
+/** The time each record the store holds was generated. */
+const WRITTEN = "2026-07-01T00:00:00.000Z";
 /** The facts the store holds, each at its level: a step with an outcome, a step without one, a step whose outcome only a
  *  private reader reads, and a note about the second step. */
 const FACTS: [string, string, string, string, AccessLevel][] = [
@@ -70,7 +72,8 @@ const FACTS: [string, string, string, string, AccessLevel][] = [
 
 async function storeWith(): Promise<IQuadStore> {
 	const store = storeOfDomains(definitions);
-	for (const [subject, predicate, object, namedGraph, accessLevel] of FACTS) await store.merge({ "@type": namedGraph, "@id": subject, [predicate]: object, accessLevel });
+	for (const [subject, predicate, object, namedGraph, accessLevel] of FACTS)
+		await store.merge({ "@type": namedGraph, "@id": subject, [predicate]: object, generatedAtTime: WRITTEN, accessLevel });
 	return store;
 }
 

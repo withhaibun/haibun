@@ -7,6 +7,7 @@ import type { TWorld } from "../actuality/domains/world.js";
 import type { TQuad } from "../steps/domains/quad-types.js";
 import type { QuadStore } from "../steps/pipelines/quad-store.js";
 import { storeDeclaring } from "../test/declared-types.js";
+import { systemClock } from "../actuality/adapters/system-clock.js";
 
 const MOUNTED: IRouteRegistry = {
 	mounted: { get: { "/app": "1", "/.well-known/did.json": "1", "/status/:purpose": "1", "/sse": "1" }, post: { "/rpc/:_method": "1", "/reports/check": "1" } },
@@ -19,6 +20,7 @@ function mockWorld(): { world: TWorld; store: QuadStore } {
 		runtime: { stepResults: [], keys: {} },
 		eventLogger: { emit: () => undefined, hasSubscribers: () => false },
 		shared: { getStore: () => store },
+		clock: systemClock,
 	} as unknown as TWorld;
 	return { world, store };
 }

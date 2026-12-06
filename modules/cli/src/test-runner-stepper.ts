@@ -35,6 +35,7 @@ import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-i
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { RECORDED_STATUS, type TRecordedStatus } from "@haibun/core/lib/domains/protocol.js";
 import { StepFailureSchema } from "@haibun/core/lib/actuality/domains/step-failure.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
 import { RUN_DOMAIN, SUPERVISOR_CAPABILITIES, TEST_RUN, runDomainDefinitions, runReadSchema, runStartedSchema } from "./domains/run.js";
@@ -545,7 +546,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			id: TEST_RUNNER_AUTHOR,
 			name: "test runner agent",
 			controller: TEST_RUNNER_AUTHOR,
-			generatedAtTime: new Date().toISOString(),
+			generatedAtTime: recordTime(this.getWorld()),
 		});
 	}
 

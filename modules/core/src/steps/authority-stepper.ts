@@ -3,6 +3,7 @@ import * as z from "zod";
 import { fromJsonText } from "../lib/domains/json-text.js";
 import { persistPrincipalIndividual } from "../lib/domains/principal-individual.js";
 import { proverOf, type TWorld } from "../lib/actuality/domains/world.js";
+import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { AStepper, READING, type IHasCycles, type IStepperCycles, type TStepContext, type TContextRefusal, type TEndFeature, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOKWithProducts, isRefusal } from "../lib/domains/util.js";
 import { counted, CountedFields } from "../lib/domains/hypermedia.js";
@@ -124,7 +125,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				if (ids.saturated) return actionNotOK(`the store holds more than ${ids.total} principals, so a principal number isn't assigned from a list that stops at ${ids.total}`);
 				const taken = ids.values.filter((id) => id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length))).map((id) => Number(id.slice(prefix.length)));
 				const assigned = `${prefix}${taken.length === 0 ? 1 : Math.max(...taken) + 1}`;
-				const now = new Date().toISOString();
+				const now = recordTime(world);
 				await persistPrincipalIndividual(world, { id: myId, controller: myId, generatedAtTime: now });
 				await persistPrincipalIndividual(world, { id: assigned, controller: assigned, generatedAtTime: now });
 				return actionOKWithProducts({ site: assigned });

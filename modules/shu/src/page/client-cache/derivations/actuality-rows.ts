@@ -9,6 +9,7 @@ import { RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL, RunArtifactSchema } from "@haib
 import { SEQ_PATH_FIELD, SeqPathSchema, compareSeqPath, parseRecordName, type TRecordName } from "@haibun/core/lib/seq-path.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { CachedRecordRefused } from "../../domains/refusal.js";
 
 /** How many records a reader is shown around where they are. */
 export const ACTUALITY_WINDOW_SIZE = 10000;
@@ -83,6 +84,14 @@ export function inActualityOrder(a: TActualityRow, b: TActualityRow): number {
 
 export const instant = (value: unknown): number => (typeof value === "string" ? Date.parse(value) : typeof value === "number" ? value : Number.NaN);
 
+/** The instant a record states it happened at. A record whose time doesn't read as an instant is refused, since a row's
+ *  instant orders it and places the cursor. */
+function happenedAt(value: unknown, id: string): number {
+	const at = instant(value);
+	if (Number.isNaN(at)) throw new CachedRecordRefused(`the record ${id} states its time as ${JSON.stringify(value)}, which doesn't read as an instant`);
+	return at;
+}
+
 /** When a record was written, where it states. */
 const recorded = (at: string | undefined): { recordedAt?: number } => {
 	const instantOf = instant(at);
@@ -129,7 +138,7 @@ function stepRow(record: Record<string, unknown>): TActualityRow {
 		...(name === undefined ? {} : { name }),
 		under,
 		step: step.id,
-		at: instant(step[SEQ_PATH_FIELD.generatedAtTime]),
+		at: happenedAt(step[SEQ_PATH_FIELD.generatedAtTime], step.id),
 		...recorded(step[SEQ_PATH_FIELD.recordedAtTime]),
 		level,
 		...(partOf === undefined ? {} : { partOf }),
@@ -156,7 +165,7 @@ function saidRow(record: Record<string, unknown>): TActualityRow {
 		...(name === undefined ? {} : { name }),
 		under,
 		step,
-		at: instant(said[LOG_MESSAGE_FIELD.generatedAtTime]),
+		at: happenedAt(said[LOG_MESSAGE_FIELD.generatedAtTime], id),
 		...recorded(said[LOG_MESSAGE_FIELD.recordedAtTime]),
 		level: said[LOG_MESSAGE_FIELD.level],
 		text: said[LOG_MESSAGE_FIELD.message],
@@ -181,7 +190,7 @@ function producedRow(record: Record<string, unknown>): TActualityRow {
 		...(name === undefined ? {} : { name }),
 		under,
 		step,
-		at: instant(made[RUN_ARTIFACT_FIELD.generatedAtTime]),
+		at: happenedAt(made[RUN_ARTIFACT_FIELD.generatedAtTime], id),
 		...recorded(made[RUN_ARTIFACT_FIELD.recordedAtTime]),
 		level: made[RUN_ARTIFACT_FIELD.level],
 		text: made[RUN_ARTIFACT_FIELD.artifactType],

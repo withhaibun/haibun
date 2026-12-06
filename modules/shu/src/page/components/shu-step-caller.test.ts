@@ -156,6 +156,7 @@ describe("shu-step-caller", () => {
 		await caller.updateComplete;
 		expect(shown(caller), "the chosen type's fields").toContain('name="data.title"');
 		expect(shown(caller)).toContain('name="data.id"');
+		expect(shown(caller), "the step that writes the record states its time").not.toContain('name="data.generatedAtTime"');
 	});
 
 	it("starts its inputs with the values it is given, which a reader changes before the call", async () => {

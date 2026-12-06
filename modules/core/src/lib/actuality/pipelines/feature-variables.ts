@@ -597,6 +597,7 @@ export class FeatureVariables {
 			[VARIABLE_FIELD.origin]: sv.origin,
 			[VARIABLE_FIELD.readonly]: sv.readonly ? true : null,
 			[VARIABLE_FIELD.secret]: secret ? true : null,
+			[VARIABLE_FIELD.generatedAtTime]: recordTime(this.world),
 			[EDGE.wasGeneratedBy]: generatedBy.map((step) => referenceTo(SEQ_PATH_LABEL, step)),
 		});
 	}

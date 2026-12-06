@@ -107,7 +107,7 @@ export const runEnvEntries = (world: TWorld): [string, string][] => (world.optio
 export const BaseOptionsSchema = z.strictObject({
 	DEST: z.string(),
 	KEY: z.string().optional(),
-	LOG_LEVEL: ShownLogLevelSchema.optional(),
+	LOG_LEVEL: ShownLogLevelSchema,
 	STAY: z.string().optional(),
 	STEP_DELAY: z.number().optional(),
 	/** How far each port actuality's steppers open is moved, so two runs of one config on one host open different ports. */

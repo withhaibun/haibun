@@ -445,9 +445,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 						unheld: (part) => ({ part, held: false }),
 						at: () => levels.recordTime(),
 					});
-		const provenance: TProvenance | undefined = this.levels && { generatedAtTime: this.levels.recordTime(), step: this.levels.currentStep() };
+		const provenance: TProvenance | undefined = this.levels && { step: this.levels.currentStep() };
 		const changes = edited.map(({ part, held }) => {
-			const stated = provenance === undefined ? part : withProvenance(part, held, this.timeFieldOf(part.label), provenance);
+			const stated = provenance === undefined ? part : withProvenance(part, held, provenance);
 			return { name: { label: part.label, id: part.id }, changes: this.changesOf(stated, held) };
 		});
 		for (const { name, changes: of } of changes) this.assertUnique(name, of);

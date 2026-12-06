@@ -37,6 +37,7 @@ import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, SHOW_STEPS_METHOD, rea
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { streamContext, type TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import { inCall, readingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { Access, LinkRelations, NOTE_LABEL, PersistedVertexSchema, SEQ_PATH_LABEL, noteDomainDefinition, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { SEQ_PATH_EDGE } from "@haibun/core/lib/seq-path.js";
@@ -259,6 +260,7 @@ class RpcVerifyStepper extends AStepper {
 					"@type": NOTE_LABEL,
 					author: "another-key",
 					body: "another key's question",
+					generatedAtTime: recordTime(this.getWorld()),
 					accessLevel: Access.public,
 					[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "asked.1"),
 				});
@@ -285,6 +287,7 @@ class RpcVerifyStepper extends AStepper {
 						"@type": NOTE_LABEL,
 						author,
 						body: `written by ${author}`,
+						generatedAtTime: recordTime(this.getWorld()),
 						accessLevel: Access.public,
 						[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "asked.0"),
 					});

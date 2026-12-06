@@ -135,9 +135,9 @@ export const testCurrentStep = (): string | undefined => stepRecordInFlight(TEST
 export const testStepRecord = (seqPath: string): string => formatRecordName({ actuality: TEST_ACTUALITY, path: seqPath.split(".").map(Number) });
 
 /** The levels of a test's store that holds what a writer writes, as actuality's store does: it reads and writes within the call in
- *  progress, holds a record that doesn't state its level at private, checks each write against the step in progress, and states
- *  each record's provenance on the system clock. A store without levels holds a copy of what a site served, which the site
- *  stamped. */
+ *  progress, holds a record that doesn't state its level at private, checks each write against the step in progress, links each
+ *  record to the step that generated it, and stamps an edit on the system clock. A store without levels holds a copy of what a
+ *  site served. */
 export const TEST_LEVELS: TStoreLevels = {
 	bound: accessBound,
 	writeBound,

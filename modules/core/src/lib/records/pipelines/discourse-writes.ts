@@ -38,6 +38,9 @@ import { referenceTo } from "../domains/unit.js";
 /** The store a reading writes and reads: the discourse writes and the read of records. */
 type TReadingStore = TDiscourseStore & TRecordReader & Pick<IQuadStore, "readRecord">;
 
+/** Who writes a note: its author, the record name of the step that writes it, and the time it is written at (an ISO time). */
+export type TNoteWriter = { readonly author: string; readonly step: string; readonly at: string };
+
 /** Returns a stable reading id per source, so reading the source again replaces the previous reading and doesn't add one per run. */
 export function readingIdFor(sourceLabel: string, sourceId: string): string {
 	return `reading:${sourceLabel}:${sourceId}`;
@@ -66,13 +69,14 @@ async function retractReading(store: TReadingStore, readingId: string): Promise<
  *
  * A Reading records what it read (`prov:used`), the step that read it and every statement it made, and each anchor it wrote
  * links it through `prov:wasGeneratedBy`. Reading a rewritten text then undoes the previous reading and leaves statements
- * asserted by hand unchanged.
+ * asserted by hand unchanged. The Reading and each anchor state `at` (an ISO time) as their `generatedAtTime`.
  */
 export async function readTypedLinks(
 	store: TReadingStore,
 	vocab: TLinkVocabulary,
 	source: { label: string; id: string },
 	markdown: string | undefined,
+	at: string,
 	provenance?: { seqPath?: string; facts?: TTypedLinkFact[] },
 ): Promise<{ readingId: string; statements: number } | undefined> {
 	const readingId = readingIdFor(source.label, source.id);
@@ -94,7 +98,7 @@ export async function readTypedLinks(
 		return reading;
 	};
 	const anchored = async (base: { label: string; id: string }, part: TPart, linkText?: string): Promise<{ label: string; id: string }> => {
-		const { specificResourceId } = await anchorPart(store, anchorSourceOf(base, await bodiesOf(base), part), part, {
+		const { specificResourceId } = await anchorPart(store, anchorSourceOf(base, await bodiesOf(base), part), part, at, {
 			...(linkText ? { label: linkText } : {}),
 			generatedBy: reading,
 		});
@@ -119,6 +123,7 @@ export async function readTypedLinks(
 	await store.create({
 		"@type": READING_LABEL,
 		id: readingId,
+		[LinkRelations.GENERATED_AT_TIME.rel]: at,
 		...(provenance?.seqPath ? { seqPath: provenance.seqPath } : {}),
 		stated: stated.map((record) => JSON.stringify(record)),
 		[LinkRelations.USED.rel]: referenceTo(source.label, source.id),
@@ -126,22 +131,23 @@ export async function readTypedLinks(
 	return { readingId, statements: stated.filter((d) => d.kind === "edge").length };
 }
 
-/** Reads a feature's prose line as a text: its links become facts about the prose step, whose record `step` names. Prose without
- *  a fact leaves the records as they are, and the facts parsed here pass to `readTypedLinks`, so the text is parsed once. */
-export async function readProseLinks(store: TReadingStore, vocab: TLinkVocabulary, source: { label: string; id: string }, prose: string, step: string): Promise<void> {
+/** Reads a feature's prose line as a text at `at` (an ISO time): its links become facts about the prose step, whose record `step`
+ *  names. Prose without a fact leaves the records as they are, and the facts parsed here pass to `readTypedLinks`, so the text is
+ *  parsed once. */
+export async function readProseLinks(store: TReadingStore, vocab: TLinkVocabulary, source: { label: string; id: string }, prose: string, step: string, at: string): Promise<void> {
 	const facts = typedLinkFacts(prose, vocab);
 	if (facts.length === 0) return;
-	await readTypedLinks(store, vocab, source, prose, { seqPath: step, facts });
+	await readTypedLinks(store, vocab, source, prose, at, { seqPath: step, facts });
 }
 
 /** Creates a Note individual that owns its markdown body as a Body, with the period it describes and the edges `stated` adds,
  *  and returns its id. `step` is the record name of the step that writes it, which with its author and its text is the Note's
- *  key. The `note` and `annotate` acts both call it. `name` titles the node by the truncated note text and not by its id. The
+ *  key, and `at` (an ISO time) is the Note's `generatedAtTime`. The `note` and `annotate` acts both call it. `name` titles the node by the truncated note text and not by its id. The
  *  note is markdown, so readTypedLinks derives the facts its links state with the Note as their subject. */
 export async function createNote(
 	store: TReadingStore,
 	vocab: TLinkVocabulary,
-	written: { author: string; step: string },
+	written: TNoteWriter,
 	text: string,
 	stated?: { start?: string; end?: string; edges?: Readonly<Record<string, unknown>> },
 	provenance?: { seqPath?: string },
@@ -149,13 +155,14 @@ export async function createNote(
 	const noteId = await store.create({
 		"@type": NOTE_LABEL,
 		author: written.author,
+		[LinkRelations.GENERATED_AT_TIME.rel]: written.at,
 		[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, written.step),
 		body: text,
 		...(stated?.start ? { startedAtTime: stated.start } : {}),
 		...(stated?.end ? { endedAtTime: stated.end } : {}),
 		...stated?.edges,
 	});
-	await readTypedLinks(store, vocab, { label: NOTE_LABEL, id: noteId }, text, provenance);
+	await readTypedLinks(store, vocab, { label: NOTE_LABEL, id: noteId }, text, written.at, provenance);
 	return noteId;
 }
 
@@ -185,13 +192,14 @@ async function audienceOfAnnotated(
  *  it showed one. */
 type TAnnotatedPassage = { label: string; id: string; exact: string; prefix?: string; suffix?: string; quoted?: TAnchorSource };
 
-/** Anchors the passage `a` quotes, titled `label` where one is stated, and each further passage of the record `links` names, each in the
- *  Body of the record that quotes it, and returns the ids of the anchors, the passage's first. Every annotation of a passage anchors it
- *  here. */
+/** Anchors the passage `a` quotes at `at` (an ISO time), titled `label` where one is stated, and each further passage of the record
+ *  `links` names, each in the Body of the record that quotes it, and returns the ids of the anchors, the passage's first. Every
+ *  annotation of a passage anchors it here. */
 async function anchorPassages(
 	store: TReadingStore,
 	a: TAnnotatedPassage,
 	links: readonly TQuoteAnchor[],
+	at: string,
 	label?: string,
 ): Promise<{ specificResourceId: string; linkedSpecificResourceIds: string[] }> {
 	// A part's own fields, without the annotation's, are what its anchor's selector states.
@@ -199,12 +207,12 @@ async function anchorPassages(
 	const bodies = await quotedBodiesOf(store, a);
 	const [source, ...linked] = [part, ...links].map((quoted) => anchorSourceOf(a, bodies, quoted, a.quoted));
 	if (source === undefined) throw new Error(`the annotation of ${a.label} "${a.id}" doesn't state the passage it anchors`);
-	const { specificResourceId } = await anchorPart(store, source, part, label === undefined ? undefined : { label });
+	const { specificResourceId } = await anchorPart(store, source, part, at, label === undefined ? undefined : { label });
 	const linkedSpecificResourceIds: string[] = [];
-	for (const [at, link] of links.entries()) {
-		const linkSource = linked[at];
-		if (linkSource === undefined) throw new Error(`the annotation of ${a.label} "${a.id}" doesn't read the Body of its link ${at}`);
-		linkedSpecificResourceIds.push((await anchorPart(store, linkSource, link)).specificResourceId);
+	for (const [index, link] of links.entries()) {
+		const linkSource = linked[index];
+		if (linkSource === undefined) throw new Error(`the annotation of ${a.label} "${a.id}" doesn't read the Body of its link ${index}`);
+		linkedSpecificResourceIds.push((await anchorPart(store, linkSource, link, at)).specificResourceId);
 	}
 	return { specificResourceId, linkedSpecificResourceIds };
 }
@@ -215,7 +223,7 @@ async function anchorPassages(
 export async function writeAnnotation(
 	store: TReadingStore,
 	vocab: TLinkVocabulary,
-	written: { author: string; step: string },
+	written: TNoteWriter,
 	a: TAnnotatedPassage & { text: string; at?: string; until?: string; links?: TQuoteAnchor[]; audience?: string },
 ): Promise<{ noteId: string; specificResourceId: string; linkedSpecificResourceIds?: string[] }> {
 	// `at` and `until` bound the period the note describes, such as a milestone's week. They are stored as
@@ -223,7 +231,7 @@ export async function writeAnnotation(
 	// holds the time the record was written. The two are different facts.
 	// The anchored passage is titled by the note's text, by the same rule that titles a Note. Every view then shows
 	// the anchor as the note's statement and not as the bare quote.
-	const { specificResourceId, linkedSpecificResourceIds } = await anchorPassages(store, a, a.links === undefined ? [] : a.links, textName(a.text));
+	const { specificResourceId, linkedSpecificResourceIds } = await anchorPassages(store, a, a.links === undefined ? [] : a.links, written.at, textName(a.text));
 	const reference = (id: string) => referenceTo(SPECIFIC_RESOURCE_LABEL, id);
 	const links = linkedSpecificResourceIds.length === 0 ? {} : { [LinkRelations.LINKS_TO.rel]: linkedSpecificResourceIds.map(reference) };
 	const posted = a.audience === undefined ? undefined : await audienceOfAnnotated(store, a.label, a.id, a.audience);
@@ -235,17 +243,18 @@ export async function writeAnnotation(
 	return { noteId, specificResourceId, ...(linkedSpecificResourceIds.length > 0 ? { linkedSpecificResourceIds } : {}) };
 }
 
-/** Writes a Tagging (`oa:tagging`) of the passage of (label, id) that `a` quotes with the Concept `a.concept` names, which the store holds,
- *  and returns its id and its anchor's. The anchor and the tagging take the level of the record, as a tag of the record does, and the store
+/** Writes a Tagging (`oa:tagging`) at `at` (an ISO time) of the passage of (label, id) that `a` quotes with the Concept `a.concept`
+ *  names, which the store holds, and returns its id and its anchor's. The anchor and the tagging take the level of the record, as a tag of the record does, and the store
  *  states the tagging's maker, the caller, so a reader tags a passage with a concept once. Refuses a record the store doesn't hold. */
-export async function writeTagging(store: TReadingStore, a: TAnnotatedPassage & { concept: string }): Promise<{ taggingId: string; specificResourceId: string }> {
+export async function writeTagging(store: TReadingStore, a: TAnnotatedPassage & { concept: string }, at: string): Promise<{ taggingId: string; specificResourceId: string }> {
 	const record = await recordOf(store, a.label, a.id);
 	if (record === undefined) throw new Error(`the tag of a passage of ${a.label} "${a.id}" names a record the store doesn't hold. Write the record first`);
 	const level = statedLevel(record[LinkRelations.ACCESS_LEVEL.rel]);
 	return runWritingAt(level, async () => {
-		const { specificResourceId } = await anchorPassages(store, a, []);
+		const { specificResourceId } = await anchorPassages(store, a, [], at);
 		const taggingId = await store.merge({
 			"@type": TAGGING_LABEL,
+			[LinkRelations.GENERATED_AT_TIME.rel]: at,
 			motivatedBy: OA_TAGGING,
 			[LinkRelations.ACCESS_LEVEL.rel]: level,
 			[LinkRelations.TARGET.rel]: referenceTo(SPECIFIC_RESOURCE_LABEL, specificResourceId),

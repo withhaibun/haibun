@@ -4,9 +4,9 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { actionOK, actionNotOK, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
-import { failWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { DEFAULT_DEST, type TStepResult } from "@haibun/core/lib/domains/protocol.js";
+import { type TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import { validatedFeatureStep } from "@haibun/core/lib/call-step.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -66,7 +66,7 @@ describe("an action a model calls", () => {
 		const content = [`go to the "http://127.0.0.1:${port}/" webpage`, CALLS_THE_PAGE].join("\n");
 		try {
 			const res = await failWithDefaults([{ path: "/features/caller.feature", content }], [WebPlaywright, CallerProbe, StorageMem, LogicStepper], {
-				options: { DEST: DEFAULT_DEST },
+				options: TEST_BASE_OPTIONS,
 				moduleOptions,
 			});
 			expect(res.ok, JSON.stringify(res.failure ?? res.featureResults?.[0]?.stepResults.filter((step) => !step.ok)).slice(0, 600)).toBe(true);

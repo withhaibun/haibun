@@ -8,7 +8,6 @@ import {
 	LIFECYCLE_STAGE,
 	LOG_LEVEL_INFO,
 	LogEvent,
-	shownLogLevel,
 	type THaibunEvent,
 	type TShownLogLevel,
 } from "../lib/domains/protocol.js";
@@ -46,7 +45,7 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 	private showLogEvents: boolean = true;
 	private showLifecycleEvents: boolean = true;
 	private lastLevel: string = "";
-	private minLevel: TShownLogLevel = shownLogLevel({});
+	private minLevel: TShownLogLevel = LOG_LEVEL_INFO;
 	/** The steps in flight, by their seqPath, the latest log of a step in flight, and when the console last showed a line. */
 	private readonly inFlight = new Map<string, TInFlight>();
 	private latestLog: { id: string; message: string } | undefined;
@@ -59,7 +58,7 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 			this.verbose = getStepperOption(this, "CONSOLE_MONITOR_VERBOSE", moduleOptions) === "true";
 			this.showLogEvents = getStepperOption(this, "CONSOLE_MONITOR_LOGS", moduleOptions) === "true";
 			this.showLifecycleEvents = getStepperOption(this, "CONSOLE_MONITOR_LIFECYCLE", moduleOptions) === "true";
-			this.minLevel = shownLogLevel(options);
+			this.minLevel = options.LOG_LEVEL;
 			this.lastShown = this.getWorld().clock.now();
 			this.readQuiet();
 		},

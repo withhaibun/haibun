@@ -5,9 +5,10 @@
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TDensityResult, TGraphQueryResult, TQuad, TQuadPattern } from "@haibun/core/lib/quad-types.js";
 import type { TPageDensity, TPageQuery } from "../pipelines/read-records.js";
-import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
+import type { THaibunEvent, THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import type { WindowedSource } from "../derivations/windowed-source.js";
 import type { Range } from "../derivations/rail.js";
+import type { TPageRefusal } from "../domains/refusal.js";
 
 /**
  * What reading an actuality needs of the graph. An actuality is read three ways: the records of one type by time, how many
@@ -83,8 +84,9 @@ export interface TDeviceStore {
 	clear(): Promise<void>;
 }
 
-/** A row of actuality as a view renders it. */
-export type TEventRecord = Record<string, unknown>;
+/** A row of actuality as a view renders it: the event's id, instant, level and kind, which every row states, and what its kind
+ *  carries beside them. */
+export type TEventRecord = Pick<THaibunEvent, "id" | "timestamp" | "level" | "kind"> & Record<string, unknown>;
 
 /** What actuality spans at one level: how many rows, when it began, and the instant of its newest. */
 export type TActualityExtent = { total: number; first?: number; last?: number };
@@ -103,8 +105,8 @@ export interface ActualitySource extends WindowedSource<TEventRecord> {
 	readonly pageSize: number;
 	/** Whether the extent has been read. */
 	readonly loaded: boolean;
-	/** Why actuality could not be read, or null. */
-	readonly unavailable: string | null;
+	/** The refusal of a record this device holds that the reading couldn't read, with its remedy, or null. */
+	readonly refused: TPageRefusal | null;
 	/** Whether actuality is finished. */
 	readonly ended: boolean;
 	/** Whether the stream is down, so what actuality has done since the last read is absent from this page. */

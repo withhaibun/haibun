@@ -83,10 +83,9 @@ import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
 import { AnnounceController } from "../../controllers/announce-controller.js";
 import { POLITENESS } from "../../../domains/announcement.js";
+import { ASK_TOOL_LIMIT_MOST } from "../../../domains/hydration.js";
 
-const STANDING_TOOL_LIMIT = 5;
 const TOOL_LIMIT_MIN = 0;
-const TOOL_LIMIT_MAX = 99;
 /** The attach icon's glyph and its title, which names what it does. */
 const ATTACH_GLYPH = "📎";
 const ATTACH_TITLE = "Add files to the question";
@@ -146,7 +145,7 @@ function readAsDataUrl(file: Blob): Promise<string> {
 const ChatSchema = z.object({
 	/** The model the reader chose; unset until the reader or the catalog names one. */
 	model: z.string().optional().describe("Model"),
-	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(TOOL_LIMIT_MAX).describe("Tool calls"),
+	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(ASK_TOOL_LIMIT_MOST).describe("Tool calls"),
 	showControls: z.boolean(),
 });
 
@@ -267,8 +266,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	constructor() {
 		// A deployment sets the tool limit an ask starts with, and a limit the reader chose is remembered over it.
-		const deployed = deploymentAskToolLimit();
-		super(ChatSchema, { toolLimit: deployed === undefined ? STANDING_TOOL_LIMIT : deployed, showControls: false });
+		super(ChatSchema, { toolLimit: deploymentAskToolLimit(), showControls: false });
 	}
 
 	protected override onConnected(): void {
@@ -617,7 +615,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				}
 				${this.providersWithoutTemplate()}
 				<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails, and 0 doesn't offer the model a tool.">
-					<input class="tool-limit" type="number" aria-label=${TOOL_CALLS_LABEL} min=${TOOL_LIMIT_MIN} max=${TOOL_LIMIT_MAX} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
+					<input class="tool-limit" type="number" aria-label=${TOOL_CALLS_LABEL} min=${TOOL_LIMIT_MIN} max=${ASK_TOOL_LIMIT_MOST} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
 				</shu-field>
 				${this.authorityTemplate(conversation.asked)}
 		`;
@@ -633,7 +631,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const el = e.target as HTMLInputElement;
 		const raw = Number.parseInt(el.value, 10);
 		// An entry that isn't a number leaves the limit the reader last stated.
-		const clamped = Number.isFinite(raw) ? Math.max(TOOL_LIMIT_MIN, Math.min(TOOL_LIMIT_MAX, raw)) : this.state.toolLimit;
+		const clamped = Number.isFinite(raw) ? Math.max(TOOL_LIMIT_MIN, Math.min(ASK_TOOL_LIMIT_MOST, raw)) : this.state.toolLimit;
 		this.setState({ toolLimit: clamped });
 		el.value = String(clamped);
 	};

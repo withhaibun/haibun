@@ -20,25 +20,28 @@ export type TRunSubject = ReturnType<typeof configSubject>;
 /** Returns the test subject of a run of the config file `config`, by its absolute path. */
 export const runSubjectOf = (config: string): TRunSubject => configSubject(pathToFileURL(config).href);
 
-/** Writes the record of the config a run executes, as the test subject each of its assertions names. */
-export const writeRunSubject = async (store: IQuadStore, subject: TRunSubject): Promise<void> => void (await store.merge({ "@type": EARL_LABEL.testSubject, ...subject }));
+/** Writes the record of the config a run executes at `at` (an ISO time), as the test subject each of its assertions names. */
+export const writeRunSubject = async (store: IQuadStore, subject: TRunSubject, at: string): Promise<void> =>
+	void (await store.merge({ "@type": EARL_LABEL.testSubject, ...subject, generatedAtTime: at }));
 
 /** A feature's level record, as an assertion names the feature: its id, the feature's path, and its heading, which is the feature's name. */
 const FeatureLevelSchema = z.object({ [SEQ_PATH_FIELD.id]: z.string(), [SEQ_PATH_FIELD.path]: z.string(), [SEQ_PATH_FIELD.stepText]: z.string() });
 
-/** Writes the assertion of how a feature ended where `moved` ends a feature, made by `written`, the feature's level record, which names
- *  the feature. Throws where the record doesn't state its path and name, or the end doesn't state how the feature ended. */
-export async function writeFeatureAssertion(store: IQuadStore, subject: TRunSubject, { move }: TLevelMoved, written: TStepRecord | undefined): Promise<void> {
+/** Writes the assertion of how a feature ended at `at` (an ISO time) where `moved` ends a feature, made by `written`, the feature's
+ *  level record, which names the feature. Throws where the record doesn't state its path and name, or the end doesn't state how the
+ *  feature ended. */
+export async function writeFeatureAssertion(store: IQuadStore, subject: TRunSubject, { move }: TLevelMoved, written: TStepRecord | undefined, at: string): Promise<void> {
 	if (move.type !== EVENT_TYPE.feature || move.stage !== LIFECYCLE_STAGE.end || written === undefined) return;
 	const level = FeatureLevelSchema.safeParse(written);
 	const status = z.enum(FEATURE_ENDS).safeParse(move.status);
 	if (!level.success || !status.success) throw new Error(`the end of feature ${move.id} doesn't state the feature's path and name, and how it ended`);
 	const { [SEQ_PATH_FIELD.id]: record, [SEQ_PATH_FIELD.path]: path, [SEQ_PATH_FIELD.stepText]: name } = level.data;
-	await writeEachEarlAssertions(store, [featureAssertions(subject, { record, path, name, status: status.data })]);
+	await writeEachEarlAssertions(store, [featureAssertions(subject, { record, path, name, status: status.data })], at);
 }
 
-/** Writes the assertion of each waypoint a line of a run reached, made by the record of that line in the actuality `naming` names. */
-export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSubject, naming: TLevelNaming, reached: readonly TWaypointReached[]): Promise<void> {
+/** Writes the assertion of each waypoint a line of a run reached at `at` (an ISO time), made by the record of that line in the
+ *  actuality `naming` names. */
+export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSubject, naming: TLevelNaming, reached: readonly TWaypointReached[], at: string): Promise<void> {
 	if (reached.length === 0) return;
 	const recordOf = (seqPath: string): string => {
 		const path = parseSeqPath(seqPath);
@@ -49,5 +52,6 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSu
 	await writeEachEarlAssertions(
 		store,
 		reached.map((one) => waypointAssertions(subject, one, recordOf(one.seqPath))),
+		at,
 	);
 }

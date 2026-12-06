@@ -103,6 +103,8 @@ export const {
 	"query-row": plain("A row of the index's table"),
 	"query-total": plain("The index's count of the records it found, a link to the collection it counts"),
 	"query-results": plain("The index's results"),
+	"address-index": plain("A link to the index, offered where the address names a record without its type"),
+	"address-type": keyed("A link to the view of a type the page reads, by the type, offered where the address names a record without its type"),
 	"query-held-type": keyed("A link to the query of a type actuality holds, by the type, offered where the address names a type it doesn't hold"),
 	"query-layout": keyed("The control or the link that shows the index in a layout, by the layout"),
 	"query-stream": plain("The cards or the threads of the index, which a card or thread layout shows in place of the table"),

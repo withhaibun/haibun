@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { getJsonLdContext, iriIn } from "../../domains/hypermedia.js";
-import { Access, LinkRelations } from "../../domains/resources.js";
+import { Access, HAIBUN_NS, LinkRelations } from "../../domains/resources.js";
 import { ontologyToQuads } from "./ontology.js";
 import { ontologyOwl } from "./owl.js";
 import { DataFactory, Parser, Store } from "n3";
@@ -34,7 +34,7 @@ const typeOf = (persistedAs: string, extra: { subClassOf?: string }) =>
 		},
 	});
 const domains = mapDefinitionsToDomains([typeOf("Note", {}), typeOf("Memo", { subClassOf: PROV_AGENT })], resolveOrigin);
-const context = getJsonLdContext(domains)["@context"];
+const context = getJsonLdContext(domains, HAIBUN_NS)["@context"];
 const owl = new Store(new Parser().parse(ontologyOwl(ontologyToQuads(domains), context)));
 const ref = (term: string) => namedNode(iriIn(context, term));
 const [note, memo, entity, agent, content] = [ref("Note"), ref("Memo"), ref(PROV_ENTITY), ref(PROV_AGENT), ref(LinkRelations.CONTENT.uri)];
@@ -56,7 +56,7 @@ describe("ontologyOwl", () => {
 			topology: { ...typeOf(persistedAs, {}).topology, edges: { inReplyTo: { range: "Note" }, follows: { rel: LinkRelations.IN_REPLY_TO.rel, range: "Note" } } },
 		});
 		const declared = mapDefinitionsToDomains([replies("Note"), replies("Memo")], resolveOrigin);
-		const replyContext = getJsonLdContext(declared)["@context"];
+		const replyContext = getJsonLdContext(declared, HAIBUN_NS)["@context"];
 		const exported = new Store(new Parser().parse(ontologyOwl(ontologyToQuads(declared), replyContext)));
 		const inReplyTo = namedNode(iriIn(replyContext, LinkRelations.IN_REPLY_TO.uri));
 		const lists = exported.extractLists();
@@ -89,7 +89,7 @@ describe("ontologyOwl", () => {
 	it("writes a disjointness a type's declaration states as owl:disjointWith, annotated with the declaring type's origin", () => {
 		const memo = { ...typeOf("Memo", {}), origin: MEMO_ORIGIN };
 		const declared = mapDefinitionsToDomains([typeOf("Note", {}), { ...memo, topology: { ...memo.topology, disjointWith: ["Note"] } }], resolveOrigin);
-		const declaredContext = getJsonLdContext(declared)["@context"];
+		const declaredContext = getJsonLdContext(declared, HAIBUN_NS)["@context"];
 		const exported = new Store(new Parser().parse(ontologyOwl(ontologyToQuads(declared), declaredContext)));
 		const [memoClass, noteClass] = [namedNode(iriIn(declaredContext, "Memo")), namedNode(iriIn(declaredContext, "Note"))];
 		expect(exported.has(quad(memoClass, namedNode(OWL.disjointWith), noteClass))).toBe(true);

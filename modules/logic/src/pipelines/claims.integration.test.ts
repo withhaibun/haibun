@@ -44,7 +44,7 @@ const keyedType = (persistedAs: string) =>
 async function keyedScope() {
 	const definitions = [keyedType(MEMBER), keyedType(HOLDER)];
 	const store = storeOfDomains(definitions);
-	for (const label of [MEMBER, HOLDER]) await store.merge({ "@type": label, holderDid: SHARED_DID, accessLevel: Access.private });
+	for (const label of [MEMBER, HOLDER]) await store.merge({ "@type": label, holderDid: SHARED_DID, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 	return { reasoner: reasoner(), store, domains: mapDefinitionsToDomains(definitions, resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
 }
 /** The axioms that refute a Note's membership of Step: PROV-O's disjointness, and the superclass each type declares. */

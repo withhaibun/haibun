@@ -58,7 +58,8 @@ import {
 } from "../lib/domains/resource-domains.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { readAnnotations } from "../lib/records/pipelines/annotation-reads.js";
-import { createNote, readProseLinks, writeAnnotation, writeTagging } from "../lib/records/pipelines/discourse-writes.js";
+import { createNote, readProseLinks, writeAnnotation, writeTagging, type TNoteWriter } from "../lib/records/pipelines/discourse-writes.js";
+import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { DOMAIN_LINK_REL, DOMAIN_RECORD_ID, DOMAIN_TEXT, linkVocabularyFor } from "../lib/domains/domains.js";
 import { actualityFeatureOf, formatRecordName } from "../lib/actuality/domains/seq-path.js";
 import { stepRecordWriting } from "../lib/actuality/domains/step-in-flight.js";
@@ -179,20 +180,21 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		const text = featureStep.in;
 		// The prose step's record id: its path within its actuality feature.
 		const named = formatRecordName({ actuality: actualityFeatureOf(this.getWorld().tag), path: featureStep.seqPath });
-		await readProseLinks(this.getWorld().shared.getStore(), this.linkVocabulary, { label: SEQ_PATH_LABEL, id: named }, text, named);
+		await readProseLinks(this.getWorld().shared.getStore(), this.linkVocabulary, { label: SEQ_PATH_LABEL, id: named }, text, named, recordTime(this.getWorld()));
 	}
 
-	/** Returns who writes a note of a step in progress: the instance's principal, and the record name of the step. */
-	private noteWriter(): { author: string; step: string } {
+	/** Returns who writes a note of a step in progress: the instance's principal, the record name of the step, and the time on
+	 *  actuality's clock. */
+	private noteWriter(): TNoteWriter {
 		const world = this.getWorld();
-		return { author: requirePrincipal(world), step: stepRecordWriting(actualityFeatureOf(world.tag), "A note") };
+		return { author: requirePrincipal(world), step: stepRecordWriting(actualityFeatureOf(world.tag), "A note"), at: recordTime(world) };
 	}
 
 	/** Writes the annotation of every `annotate` step, a note or a tagging of a passage, resolves its conversation root, and returns
 	 *  both. Each step only shapes the passage and link argument. The principal, store and threading are the same for each step. */
 	private async runAnnotate(a: Parameters<typeof writeAnnotation>[3] | Parameters<typeof writeTagging>[1]) {
 		const store = this.getWorld().shared.getStore();
-		const written = "concept" in a ? await writeTagging(store, a) : await writeAnnotation(store, this.linkVocabulary, this.noteWriter(), a);
+		const written = "concept" in a ? await writeTagging(store, a, recordTime(this.getWorld())) : await writeAnnotation(store, this.linkVocabulary, this.noteWriter(), a);
 		const contextRoot = await conversationRoot(store, a.id);
 		return actionOKWithProducts({ ...written, contextRoot });
 	}

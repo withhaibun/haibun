@@ -227,6 +227,7 @@ describe("the staleness engine", () => {
 				store.create({
 					[NODE_KEY.type]: NOTE_LABEL,
 					author: AUTHOR,
+					generatedAtTime: AT.toISOString(),
 					accessLevel: Access.public,
 					body,
 					...(replyTo === undefined ? {} : { [LinkRelations.NARRATE.rel]: referenceTo(NOTE_LABEL, replyTo) }),
@@ -257,7 +258,7 @@ describe("the staleness engine", () => {
 		const TAGGER = "did:example:reader";
 		const note = await inTestStep("0.1", async () => {
 			await store.create({ [NODE_KEY.type]: CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT.toISOString(), accessLevel: Access.public });
-			return await store.create({ [NODE_KEY.type]: NOTE_LABEL, author: TAGGER, accessLevel: Access.public, body: "the tagged note" });
+			return await store.create({ [NODE_KEY.type]: NOTE_LABEL, author: TAGGER, generatedAtTime: AT.toISOString(), accessLevel: Access.public, body: "the tagged note" });
 		});
 		const tagging = await runInCall(callerAt({ held: [EVERY_ACTION], principal: TAGGER }), () =>
 			store.create({

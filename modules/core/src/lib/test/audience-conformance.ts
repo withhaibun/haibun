@@ -59,7 +59,7 @@ export const AUDIENCE_DOMAINS: Record<string, TRegisteredDomain> = mapDefinition
 const CIRCLE = "https://a.example/actors/circle";
 const OTHER = "https://a.example/actors/other";
 const SECRET = "secret";
-/** The time each Ledger states it was written. */
+/** The time each Ledger and each Note states it was written. */
 const WRITTEN = "2026-11-27T08:00:00.000Z";
 
 /** Runs `within` as a caller that reads private records and writes at each level, confined to `audience` where it is stated. */
@@ -79,6 +79,7 @@ const noteOf = (body: string, accessLevel: AccessLevel, audience: string | undef
 	author: "https://a.example/actors/alice",
 	body,
 	accessLevel,
+	generatedAtTime: WRITTEN,
 	[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, `audience.0.${body.length}`),
 	...(audience === undefined ? {} : { [LinkRelations.AUDIENCE.rel]: referenceTo(LEDGER, audience) }),
 	...extra,

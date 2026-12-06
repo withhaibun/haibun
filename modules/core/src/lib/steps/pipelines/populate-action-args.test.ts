@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
-import { getDefaultWorld, getTestWorldWithOptions } from "../../test/lib.js";
+import { getDefaultWorld, getTestWorldWithOptions, TEST_BASE_OPTIONS } from "../../test/lib.js";
 import { populateActionArgs } from "./populate-action-args.js";
 import { Origin, type TOrigin } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../domains/stepper.js";
@@ -40,7 +40,7 @@ describe("populateActionArgs integration", () => {
 
 	it("resolves env origin", async () => {
 		const step = makeStep("foo", "ENV_VAR", "string", Origin.env);
-		const world = getTestWorldWithOptions({ options: { DEST: "test", envVariables: { ENV_VAR: "envval" } }, moduleOptions: {} });
+		const world = getTestWorldWithOptions({ options: { ...TEST_BASE_OPTIONS, DEST: "test", envVariables: { ENV_VAR: "envval" } }, moduleOptions: {} });
 		const args = await populateActionArgs(step, world);
 		expect(args.foo).toBe("envval");
 	});

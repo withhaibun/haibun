@@ -5,9 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright";
 
-import { failWithDefaults, freePort, getDefaultWorld, passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, freePort, getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ROLE_NAMED } from "./domains/web-playwright.js";
@@ -52,7 +51,7 @@ afterAll(async () => {
 describe("connect to the browser at {endpoint}", () => {
 	it("acts on the one page the connected browser holds open, doesn't record its browsing, and leaves it open", { timeout: 30_000 }, async () => {
 		const feature = `connect to the browser at "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\nset web page target as page-locator to "body"\nvariable web page target.text contains "pressed"\ntake an accessibility snapshot\nset the button as page-locator to "button"\nin the button, take an accessibility snapshot\nset the pressed button as page-role to "button${ROLE_NAMED}pressed"\nvariable the pressed button.text is "pressed"\nvariable the pressed button.focused is "true"\nset the last element as page-locator to "last of body > *"\nvariable the last element.text is "pressed"\n`;
-		const res = await passWithDefaults([{ path: "/features/connect.feature", content: feature }], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
+		const res = await passWithDefaults([{ path: "/features/connect.feature", content: feature }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
 		expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 
 		expect(ownersPage.isClosed(), "the owner's page is still open after the feature ends").toBe(false);
@@ -105,7 +104,7 @@ describe("connect to the browser at {endpoint}", () => {
 			{ path: "/features/first.feature", content: feature },
 			{ path: "/features/second.feature", content: feature },
 		];
-		const res = await passWithDefaults(features, steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
+		const res = await passWithDefaults(features, steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
 		expect(res.ok).toBe(true);
 		expect(res.featureResults?.map((result) => result.ok)).toEqual([true, true]);
 		expect(ownersPage.isClosed()).toBe(false);
@@ -114,7 +113,7 @@ describe("connect to the browser at {endpoint}", () => {
 	it("refuses an option that configures a browser actuality launches", { timeout: 30_000 }, async () => {
 		const options = { ...moduleOptions, [getStepperOptionName(WebPlaywright, WebPlaywright.PERSISTENT_DIRECTORY)]: profile };
 		const res = await failWithDefaults([{ path: "/features/refused.feature", content: `connect to the browser at "${endpoint}"\n` }], steppers, {
-			options: { DEST: DEFAULT_DEST },
+			options: TEST_BASE_OPTIONS,
 			moduleOptions: options,
 		});
 		const failed = res.featureResults?.[0]?.stepResults.find((step) => !step.ok);
@@ -123,7 +122,7 @@ describe("connect to the browser at {endpoint}", () => {
 
 	it("refuses to connect once a step has opened a page of a launched browser", { timeout: 30_000 }, async () => {
 		const res = await failWithDefaults([{ path: "/features/late.feature", content: `go to the "${siteUrl}" webpage\nconnect to the browser at "${endpoint}"\n` }], steppers, {
-			options: { DEST: DEFAULT_DEST },
+			options: TEST_BASE_OPTIONS,
 			moduleOptions,
 		});
 		const failed = res.featureResults?.[0]?.stepResults.find((step) => !step.ok);

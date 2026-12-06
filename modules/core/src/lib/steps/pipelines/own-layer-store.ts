@@ -120,21 +120,13 @@ export abstract class OwnLayerStore {
 		return declaration === undefined ? undefined : partDeclarationOf(declaration);
 	};
 
-	/** Returns the field that places a type's records in time where its schema holds it, or undefined for a type that doesn't
-	 *  declare its schema's time field. */
-	protected timeFieldOf(label: string): string | undefined {
-		const declaration = this.partDeclaration(label);
-		const field = this.declarations?.().of(label)?.defaultSort;
-		return field === undefined || declaration?.fields?.has(field) === false ? undefined : field;
-	}
-
 	/** Returns the fields and relations a part changes in this store's own layer: each field whose value differs from the held
 	 *  value, and each relation of an edge the layer doesn't hold. */
 	protected partChanges(part: TPart): TPartChanges {
 		const held = [...this.quads.ofSubject(part.label, part.id)];
 		const fields = this.heldFields(part);
 		const edges = part.edges.filter(({ rel, id }) => !held.some((q) => q.objectType !== undefined && q.predicate === rel && q.object === id)).map(({ rel }) => rel);
-		return contractChangesOf(part, [...changedFields(part, held.length === 0 ? undefined : fields, this.idFieldOf(part.label)), ...edges], this.partDeclaration);
+		return contractChangesOf(part, [...changedFields(part, held.length === 0 ? undefined : fields, this.idFieldOf(part.label)), ...edges], this.partDeclaration, held.length === 0);
 	}
 
 	/** Returns the level of the record `name` that this store's own layer holds, or undefined where it doesn't hold the record. */

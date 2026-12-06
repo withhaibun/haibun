@@ -12,6 +12,7 @@ import {
 	declareSteps,
 } from "../lib/steps/domains/stepper.js";
 import { runSteppers, type TWorld } from "../lib/actuality/domains/world.js";
+import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { OK } from "../lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
 import { holdParsedRule, parsedRule, unresolvedParsedAgain } from "../lib/actuality/pipelines/stated-rules.js";
@@ -367,7 +368,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		// registerSavedWaypoints throws for every other outcome that is already a rule's, before the record is written.
 		const held = await world.shared.getStore().readRecord({ label: SAVED_WAYPOINT_LABEL, schema: SavedWaypointSchema }, outcome);
 		if (held && held.lines.length === lines.length && held.lines.every((line, at) => line === lines[at])) return held;
-		const saved = { id: outcome, lines, source, generatedAtTime: new Date(world.clock.now()).toISOString() };
+		const saved = { id: outcome, lines, source, generatedAtTime: recordTime(world) };
 		this.registerSavedWaypoints([saved]);
 		return saved;
 	}

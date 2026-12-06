@@ -11,12 +11,15 @@ import type { TPart, TUnitParts } from "./unit-parts.js";
 import { BodyTextSchema } from "../domains/body.js";
 
 /** Returns the Bodies of a part, then the part. Each Body holds the forms of one kind that the part states as text. The part
- *  returned doesn't hold those content fields, and holds an edge to each Body. A Body states the level its record states, and its
- *  text is the form `bodyOfForms` chooses. A content field that doesn't hold text stays a field. */
+ *  returned doesn't hold those content fields, and holds an edge to each Body. A Body states the level and the `generatedAtTime`
+ *  its record states, and its text is the form `bodyOfForms` chooses. A content field that doesn't hold text stays a field. */
 function withBodiesOf(part: TPart, declaration: TPartDeclaration | undefined): TPart[] {
 	if (part.label === BODY_LABEL) return [withDigest(part)];
 	if (declaration?.contents === undefined) return [part];
 	const level = part.fields[LinkRelations.ACCESS_LEVEL.rel];
+	// A Body's type holds the time as ISO text, which a record whose type holds it as a date states as a Date.
+	const time = part.fields[LinkRelations.GENERATED_AT_TIME.rel];
+	const generated = time instanceof Date ? time.toISOString() : time;
 	const fields: Record<string, unknown> = { ...part.fields };
 	const bodies = [...formsByKind(part.label, declaration.contents)].flatMap(([kind, declared]): TPart[] => {
 		const stated = declared.filter(({ field }) => typeof fields[field] === "string" && fields[field] !== "");
@@ -24,7 +27,12 @@ function withBodiesOf(part: TPart, declaration: TPartDeclaration | undefined): T
 		const forms = stated.map(({ field, mediaType }) => ({ mediaType, content: String(fields[field]) }));
 		for (const { field } of stated) delete fields[field];
 		const text = bodyOfForms(forms, `${part.label} "${part.id}"'s Body "${kind}"`);
-		const body = { ...text, [BODY_DIGEST]: bodyDigestOf(text), ...(level === undefined ? {} : { [LinkRelations.ACCESS_LEVEL.rel]: level }) };
+		const body = {
+			...text,
+			[BODY_DIGEST]: bodyDigestOf(text),
+			...(level === undefined ? {} : { [LinkRelations.ACCESS_LEVEL.rel]: level }),
+			...(generated === undefined ? {} : { [LinkRelations.GENERATED_AT_TIME.rel]: generated }),
+		};
 		const contentOf = { label: part.label, id: part.id, changed: stated.map(({ field }) => field) };
 		return [{ label: BODY_LABEL, id: bodyIdOf(part.id, kind, declared), fields: body, edges: [], contentOf }];
 	});

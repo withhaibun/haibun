@@ -23,7 +23,8 @@ import { vi } from "vitest";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { HYDRATION_ID, RPC_METHOD } from "../domains/elements.js";
-import { RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydration.js";
+import { ASK_TOOL_LIMIT, RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydration.js";
+import { RECONNECT_DELAY_MS } from "@haibun/core/lib/domains/pacing.js";
 import { installAuthority, installConduit, installHydration, installCarriedEventStream, pagePreferences } from "../page/root.js";
 import { readHydration } from "../page/pipelines/hydrate.js";
 import type { TConduit, TEvent, TClock } from "../page/ports.js";
@@ -418,6 +419,8 @@ export function hydrate(payload: unknown): HTMLScriptElement {
 /** The settings a deployment writes into a test page it serves. */
 export const SERVED_SETTINGS: TDeploymentSettings = {
 	responseTimeoutMs: RESPONSE_TIMEOUT_MS,
+	streamReconnectAfterMs: RECONNECT_DELAY_MS,
+	askToolLimit: ASK_TOOL_LIMIT,
 	allowedWithoutDelegation: [],
 	verifiesDelegations: false,
 	build: { version: "test", builtAt: "2026-01-01T00:00:00.000Z" },

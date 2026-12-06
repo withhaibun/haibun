@@ -362,7 +362,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		await source.ready();
 		expect(source.cachedRanges()).toEqual([{ from: 0, to: 4 }]);
 		expect(source.loaded).toBe(true);
-		expect(source.unavailable).toBeNull();
+		expect(source.refused).toBeNull();
 	});
 
 	describe("the rail of actuality's rows", () => {

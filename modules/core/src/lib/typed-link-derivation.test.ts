@@ -51,6 +51,8 @@ const DECLARED = Object.fromEntries([
 	],
 ]);
 /** The text each report holds as its Body, which the links' quotes read. */
+/** The time each record a test writes is generated at. */
+const READ_AT = "2026-07-01T00:00:00.000Z";
 const REPORT_BODY = "A report shall be signed. It holds a clause, and then a later clause.";
 /** The Body that holds the text of the report `id`. */
 const reportBody = (id: string): string => bodyIdOf(id, DEFAULT_BODY_KIND, [REPORT_TEXT]);
@@ -69,17 +71,16 @@ describe("readTypedLinks", () => {
 	beforeEach(async () => {
 		store = storeDeclaring(DECLARED, TEST_LEVELS);
 		// A statement is made about a record that exists, so every record a test's text refers to is here first.
-		for (const id of [source.id, "spec-1", "gone-1", "stays-1", "by-hand-1"])
-			await store.merge({ "@type": REPORT, id, generatedAtTime: "2026-07-01T00:00:00.000Z", text: REPORT_BODY });
+		for (const id of [source.id, "spec-1", "gone-1", "stays-1", "by-hand-1"]) await store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: REPORT_BODY });
 	});
 
 	it("states a link between two records as an edge", async () => {
-		await readTypedLinks(store, vocab, source, "See [the specification](#FieldReport:spec-1).");
+		await readTypedLinks(store, vocab, source, "See [the specification](#FieldReport:spec-1).", READ_AT);
 		expect(await edgesOf(store, source.id, LinkRelations.MENTIONS.rel)).toEqual(["spec-1"]);
 	});
 
 	it("makes a typed citation an edge to the passage's anchor, labelled by the link text", async () => {
-		await readTypedLinks(store, vocab, source, "This [the signing rule:citesAsEvidence](#FieldReport:spec-1:~:text=shall%20be%20signed).");
+		await readTypedLinks(store, vocab, source, "This [the signing rule:citesAsEvidence](#FieldReport:spec-1:~:text=shall%20be%20signed).", READ_AT);
 		const cited = await edgesOf(store, source.id, LinkRelations.CITES_AS_EVIDENCE.rel);
 		expect(cited).toHaveLength(1);
 		const anchor = await recordOf(store, SPECIFIC_RESOURCE_LABEL, itemAt(cited, 0));
@@ -91,7 +92,7 @@ describe("readTypedLinks", () => {
 	});
 
 	it("makes a typed citation of a page an edge to the page's anchor, located by a FragmentSelector", async () => {
-		await readTypedLinks(store, vocab, source, "This [the table:cites](#FieldReport:spec-1:~:page=12).");
+		await readTypedLinks(store, vocab, source, "This [the table:cites](#FieldReport:spec-1:~:page=12).", READ_AT);
 		const cited = itemAt(await edgesOf(store, source.id, LinkRelations.CITES.rel), 0);
 		const selectorId = itemAt(await edgesOf(store, cited, LinkRelations.HAS_SELECTOR.rel), 0);
 		const selector = await recordOf(store, FRAGMENT_SELECTOR_LABEL, selectorId);
@@ -100,7 +101,7 @@ describe("readTypedLinks", () => {
 	});
 
 	it("records the reading, what it read, and the step that read it", async () => {
-		await readTypedLinks(store, vocab, source, "See [the specification](#FieldReport:spec-1).", { seqPath: "0.1.2" });
+		await readTypedLinks(store, vocab, source, "See [the specification](#FieldReport:spec-1).", READ_AT, { seqPath: "0.1.2" });
 		const derivationId = readingIdFor(REPORT, source.id);
 		const reading = await recordOf(store, READING_LABEL, derivationId);
 		expect(reading?.seqPath).toBe("0.1.2");
@@ -110,22 +111,22 @@ describe("readTypedLinks", () => {
 	});
 
 	it("doesn't derive an anchor for an untyped reference to a passage: navigation stays in the link, the edge is record-level", async () => {
-		await readTypedLinks(store, vocab, source, "Also [§12.1.2](#FieldReport:spec-1:~:text=a%20clause).");
+		await readTypedLinks(store, vocab, source, "Also [§12.1.2](#FieldReport:spec-1:~:text=a%20clause).", READ_AT);
 		expect(await edgesOf(store, source.id, LinkRelations.MENTIONS.rel)).toEqual(["spec-1"]);
 		expect(await readUpTo(store, { label: SPECIFIC_RESOURCE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 		expect(await readUpTo(store, { label: TEXT_QUOTE_SELECTOR_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
 
 	it("marks the anchors it writes with the reading that generated them", async () => {
-		await readTypedLinks(store, vocab, source, "[that clause:cites](#FieldReport:spec-1:~:text=a%20clause)");
+		await readTypedLinks(store, vocab, source, "[that clause:cites](#FieldReport:spec-1:~:text=a%20clause)", READ_AT);
 		const anchorId = itemAt(await edgesOf(store, source.id, LinkRelations.CITES.rel), 0);
 		expect(await edgesOf(store, anchorId, LinkRelations.WAS_GENERATED_BY.rel)).toEqual([readingIdFor(REPORT, source.id)]);
 	});
 
 	it("retracts exactly the previous reading when the text is rewritten", async () => {
-		await readTypedLinks(store, vocab, source, "[the old one:cites](#FieldReport:gone-1) and [that clause:cites](#FieldReport:spec-1:~:text=a%20clause)");
+		await readTypedLinks(store, vocab, source, "[the old one:cites](#FieldReport:gone-1) and [that clause:cites](#FieldReport:spec-1:~:text=a%20clause)", READ_AT);
 		await store.merge({ "@type": REPORT, "@id": source.id, [LinkRelations.MENTIONS.rel]: referenceTo(REPORT, "by-hand-1") });
-		await readTypedLinks(store, vocab, source, "[the one that stays:cites](#FieldReport:stays-1)");
+		await readTypedLinks(store, vocab, source, "[the one that stays:cites](#FieldReport:stays-1)", READ_AT);
 		expect(await edgesOf(store, source.id, LinkRelations.CITES.rel)).toEqual(["stays-1"]);
 		expect(await edgesOf(store, source.id, LinkRelations.MENTIONS.rel)).toEqual(["by-hand-1"]);
 		expect(await readUpTo(store, { label: SPECIFIC_RESOURCE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
@@ -134,29 +135,29 @@ describe("readTypedLinks", () => {
 
 	it("states the same facts when the same text is read again", async () => {
 		const text = "[the specification:cites](#FieldReport:spec-1)";
-		await readTypedLinks(store, vocab, source, text);
-		await readTypedLinks(store, vocab, source, text);
+		await readTypedLinks(store, vocab, source, text, READ_AT);
+		await readTypedLinks(store, vocab, source, text, READ_AT);
 		expect(await edgesOf(store, source.id, LinkRelations.CITES.rel)).toEqual(["spec-1"]);
 	});
 
 	it("doesn't leave a reading for a text that doesn't state a fact", async () => {
-		await readTypedLinks(store, vocab, source, "Plain prose with no links.");
+		await readTypedLinks(store, vocab, source, "Plain prose with no links.", READ_AT);
 		expect(await readUpTo(store, { label: READING_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
 
 	it("doesn't state a fact for an untyped link to a record that is not here; a typed link fails", async () => {
-		await readTypedLinks(store, vocab, source, "See [an absent one](#FieldReport:absent-1).");
+		await readTypedLinks(store, vocab, source, "See [an absent one](#FieldReport:absent-1).", READ_AT);
 		expect(await edgesOf(store, source.id, LinkRelations.MENTIONS.rel)).toEqual([]);
-		await expect(readTypedLinks(store, vocab, source, "[an absent one:cites](#FieldReport:absent-1)")).rejects.toThrow(/a record that exists/);
+		await expect(readTypedLinks(store, vocab, source, "[an absent one:cites](#FieldReport:absent-1)", READ_AT)).rejects.toThrow(/a record that exists/);
 	});
 });
 
 describe("a note's own links", () => {
 	it("states a cross-record link from the note that made it", async () => {
 		const store = storeDeclaring(DECLARED, TEST_LEVELS);
-		await store.merge({ "@type": REPORT, id: "spec-1", generatedAtTime: "2026-07-01T00:00:00.000Z", text: REPORT_BODY });
+		await store.merge({ "@type": REPORT, id: "spec-1", generatedAtTime: READ_AT, text: REPORT_BODY });
 		const link = "Contradicts [a later clause:linksTo](#FieldReport:spec-1:~:text=a%20later%20clause).";
-		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1") }, link);
+		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1"), at: READ_AT }, link);
 		const anchorId = itemAt(await edgesOf(store, noteId, LinkRelations.LINKS_TO.rel), 0);
 		expect(await edgesOf(store, anchorId, LinkRelations.HAS_SOURCE.rel)).toEqual([reportBody("spec-1")]);
 	});
@@ -165,7 +166,7 @@ describe("a note's own links", () => {
 describe("a Note's Body", () => {
 	it("is named by the rule that names a record's Body from its declaration", async () => {
 		const store = storeDeclaring(DECLARED, TEST_LEVELS);
-		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1") }, "A *note*.");
+		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1"), at: READ_AT }, "A *note*.");
 		const bodyId = `body-${noteId}-${DEFAULT_BODY_KIND}-text-markdown`;
 		expect(await edgesOf(store, noteId, LinkRelations.HAS_BODY.rel)).toEqual([bodyId]);
 		expect(await recordOf(store, BODY_LABEL, bodyId)).toMatchObject({ content: "A *note*.", mediaType: MEDIA_TYPE.markdown });

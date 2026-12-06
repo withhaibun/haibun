@@ -9,6 +9,8 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ShuMonitorColumn } from "./shu-monitor-column.js";
 import { ShuDocumentColumn } from "./shu-document-column.js";
 import type { ShuArtifactFrame } from "./shu-artifact-frame.js";
+import type { ShuRefusal } from "./shu-refusal.js";
+import { FORGET_CACHED } from "../domains/refusal.js";
 import { WINDOW_CHANGED, ShuVirtualColumn } from "./shu-virtual-column.js";
 import { SCROLL_TO_INDEX } from "./shu-scrollbar.js";
 import type { WindowedSource } from "../derivations/windowed-source.js";
@@ -93,6 +95,16 @@ describe("the views of a run, over the records it wrote", () => {
 		await flush();
 		return view;
 	};
+
+	it("shows a record this device holds whose time doesn't read as an instant as a refusal whose remedy deletes the device's cache", async () => {
+		await anActuality([stepRecord(1, { generatedAtTime: "not an instant" })]);
+		const mon = await open(ShuMonitorColumn);
+		const shown = mon.shadowRoot?.querySelector<ShuRefusal>(SHU_TAG.REFUSAL);
+		expect(shown?.refusal?.remedy, "the refusal carries the remedy that deletes the cache").toEqual({ do: FORGET_CACHED });
+		expect(shown?.refusal?.error).toBe('the record 0.1 states its time as "not an instant", which doesn\'t read as an instant');
+		await shown?.updateComplete;
+		expect(shown?.shadowRoot?.querySelector("button")?.textContent, "and shows the remedy as its control").toBe("Delete this device's cache of actuality");
+	});
 
 	it("shows what a step produced on that step's own row, rather than as a row of its own", async () => {
 		// The shot was taken by a step of the machinery, under the step a reader is reading. A record names its run, which

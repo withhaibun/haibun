@@ -7,7 +7,7 @@
  */
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { getJsonLdContext, iriIn, nameIn } from "@haibun/core/lib/domains/hypermedia.js";
-import { CLASS_LABEL, PROPERTY_LABEL, isPersisted, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
+import { CLASS_LABEL, HAIBUN_NS, PROPERTY_LABEL, isPersisted, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import type { TEntailed } from "@haibun/core/lib/actuality/ports.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { ancestorsWith, ontologyToQuads } from "@haibun/core/lib/records/derivations/ontology.js";
@@ -72,7 +72,7 @@ export function queryBasis(domains: Record<string, TRegisteredDomain>): TQueryBa
 
 /** Derives what a query over the declarations reads. */
 function derivedBasis(domains: Record<string, TRegisteredDomain>): TQueryBasis {
-	const context = getJsonLdContext(domains)["@context"];
+	const context = getJsonLdContext(domains, HAIBUN_NS)["@context"];
 	const ontology = withVocabularyAxioms(ontologyToQuads(domains));
 	const stated = (label: string, field: string) => ontology.quads.filter((q) => q.namedGraph === label && q.predicate === field);
 	const declared = (field: string, name: string): string[] =>

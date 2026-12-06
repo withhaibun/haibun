@@ -11,12 +11,12 @@ import { verdictStatusTpl } from "./verdict-status.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
-import { OPEN_ADDRESS, READ_AGAIN, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
+import { FORGET_CACHED, OPEN_ADDRESS, READ_AGAIN, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
 import { OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { openAuthority, reloadFor } from "../controllers/remedy-controller.js";
+import { forgetCached, openAuthority, reloadFor } from "../controllers/remedy-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { refTpl, sourceRef } from "./shu-ref.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
@@ -75,6 +75,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 			return html`${remedy.addresses.map(({ label, href, concern }) => html`<a href=${href} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing}>${label}</a>`)}`;
 		if (remedy.do === "sign-in") return html`<a href=${remedy.at} data-concern=${concern.concern}>Sign in</a>`;
 		if (remedy.do === "reload") return html`<button type="button" data-concern=${concern.concern} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
+		if (remedy.do === FORGET_CACHED)
+			return html`<button type="button" data-concern=${concern.concern} @click=${() => void forgetCached()}>Delete this device's cache of actuality</button>`;
 		if (remedy.do === READ_AGAIN.do) {
 			const readAgain = this.readAgain;
 			if (readAgain === undefined) throw new Error("<shu-refusal> offers a read again, and isn't given the read");
@@ -97,7 +99,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	// U-DECISION: the detail reads core's `remedySaid`, the text a log states for the same remedy, so the page doesn't hold a
 	// second wording of a remedy.
 	private detailTpl({ remedy, statement }: TPageRefusal): TemplateResult | typeof nothing {
-		const said = remedy === undefined || remedy.do === READ_AGAIN.do || remedy.do === OPEN_ADDRESS ? undefined : remedySaid(remedy);
+		const said = remedy === undefined || remedy.do === READ_AGAIN.do || remedy.do === OPEN_ADDRESS || remedy.do === FORGET_CACHED ? undefined : remedySaid(remedy);
 		if (said === undefined && statement === undefined) return nothing;
 		return html`<details class="detail"><summary>Detail</summary>
 			${said === undefined ? nothing : html`<p>Remedy: ${said}.</p>`}

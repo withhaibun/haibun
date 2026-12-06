@@ -7,10 +7,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import path from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
-import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
@@ -21,7 +20,7 @@ const steppers = [WebPlaywright, VariablesStepper, StorageMem, LogicStepper];
 /** The profile the browser keeps, given here so the test removes it: a run not given one makes one, removed as it exits. */
 const profile = mkdtempSync(path.join(tmpdir(), "haibun-load-extension-"));
 const options = {
-	options: { DEST: DEFAULT_DEST },
+	options: TEST_BASE_OPTIONS,
 	moduleOptions: {
 		[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
 		[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",

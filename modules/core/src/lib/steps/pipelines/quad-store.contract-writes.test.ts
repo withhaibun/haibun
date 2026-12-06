@@ -93,6 +93,14 @@ describe("a unit written in a step with a contract", () => {
 		expect(await store.get("n-2", "says", NOTE)).toBe("kept");
 	});
 
+	it("doesn't count the time a record's first write states, and refuses a change of a held record's time the contract doesn't list", async () => {
+		const [GENERATED, first, later] = [LinkRelations.GENERATED_AT_TIME.rel, "2026-11-08T00:00:00.000Z", "2026-11-09T00:00:00.000Z"];
+		await inStepAt("0.1", DELEGATES, () => store.merge({ "@type": NOTE, id: "n-10", revoked: "2026-11-08", [GENERATED]: first }));
+		expect(await store.get("n-10", GENERATED, NOTE)).toBe(first);
+		await expect(inStepAt("0.1", DELEGATES, () => store.merge({ "@type": NOTE, "@id": "n-10", [GENERATED]: later }))).rejects.toThrow(`${NOTE}.${GENERATED}`);
+		expect(DELEGATES.refused).toEqual([`${NOTE}.${GENERATED}`]);
+	});
+
 	it("writes an edge of a relation the contract's changes list for a record of any type, and refuses another field of that record", async () => {
 		const mentioning: TStepWrites = { ...DELEGATES, changes: [relationChange(MENTIONS_REL)] };
 		await store.merge({ "@type": NOTE, id: "n-9", says: "kept" });

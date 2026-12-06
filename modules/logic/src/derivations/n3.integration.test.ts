@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { buildConcernCatalog, getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
-import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, HAIBUN_NS, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { DataFactory } from "n3";
 import { LOG } from "@haibun/core/lib/domains/vocabularies.js";
@@ -29,7 +29,7 @@ const ID = "work/INBOX é";
 describe("recordTerms", () => {
 	it("names a record by its record IRI under an HTTP namespace, and reads its address back from it", () => {
 		const domains = mapDefinitionsToDomains([typeOf("Mailbox")], resolveOrigin);
-		const context = getJsonLdContext(domains, undefined, RECORDS)["@context"];
+		const context = getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"];
 		const terms = recordTerms(buildConcernCatalog(domains, []), context, RECORDS);
 		const individual = terms.individualAt(`Mailbox:${ID}`);
 		expect(individual.value).toBe(iriIn(context, recordIri(RECORDS.prefix, "Mailbox", ID)));
@@ -40,8 +40,8 @@ describe("recordTerms", () => {
 
 	it("refuses a context that doesn't bind the records' prefix, and two types whose labels are one label in lower case", () => {
 		const domains = mapDefinitionsToDomains([typeOf("Mailbox"), typeOf("MailBox")], resolveOrigin);
-		expect(() => recordTerms(buildConcernCatalog(domains, []), getJsonLdContext(domains)["@context"], RECORDS)).toThrow(/doesn't bind the records' prefix record/);
-		expect(() => recordTerms(buildConcernCatalog(domains, []), getJsonLdContext(domains, undefined, RECORDS)["@context"], RECORDS)).toThrow(/share a label in lower case/);
+		expect(() => recordTerms(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS)["@context"], RECORDS)).toThrow(/doesn't bind the records' prefix record/);
+		expect(() => recordTerms(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"], RECORDS)).toThrow(/share a label in lower case/);
 	});
 });
 

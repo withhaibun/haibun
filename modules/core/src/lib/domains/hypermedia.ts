@@ -21,7 +21,6 @@ import {
 	edgeRelOf,
 	GeneratedAtTimeTextSchema,
 	getRelRange,
-	HAIBUN_NS,
 	IncomingTallySchema,
 	AccessLevelSchema,
 	IndexViewSchema,
@@ -348,9 +347,10 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		assertTagUnclaimed(label, domainKey, topology);
 		const fieldSchema = shape[generatedField];
 		if (!fieldSchema) throw new Error(`persisted domain "${label}" (${domainKey}) maps generatedAtTime rel to "${generatedField}" but the schema doesn't have that field`);
-		const probe = fieldSchema.safeParse(undefined);
-		if (probe.success && probe.data === undefined)
-			throw new Error(`persisted domain "${label}" (${domainKey}) generatedAtTime field "${generatedField}" is .optional(), must be required or have a default`);
+		if (fieldSchema.safeParse(undefined).success)
+			throw new Error(
+				`persisted domain "${label}" (${domainKey}) generatedAtTime field "${generatedField}" takes an absent value; declare it required, without .optional() or .default()`,
+			);
 
 		const properties: Record<string, TPropertyConcern> = {};
 		for (const [field, propDef] of Object.entries(topology.properties)) {
@@ -753,7 +753,7 @@ type TJsonLdContextDocument = { "@context": Record<string, unknown>; "@graph": R
 /** Build JSON-LD context from domain topology. Derives URI mappings from domain property rels. A context that states records
  *  binds the records' prefix to their namespace, so a record's `@id` expands through it; haibun's own prefix keeps the
  *  namespace of the serving host. */
-export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, haibunNs: string = HAIBUN_NS, records?: TRecordNamespace): TJsonLdContextDocument {
+export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, haibunNs: string, records?: TRecordNamespace): TJsonLdContextDocument {
 	const context: Record<string, unknown> = { "@version": 1.1, ...STANDARD_NAMESPACES, hbn: haibunNs };
 	if (records !== undefined) context[records.prefix] ??= records.namespace;
 	// JSON-LD 1.1 type-scoped context. Each @type carries a nested @context mapping ITS field/edge terms to the genuine

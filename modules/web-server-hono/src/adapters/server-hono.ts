@@ -16,6 +16,8 @@ import { existsSync, statSync, readdirSync } from "fs";
 import { resolve, sep } from "path";
 import { esc } from "@haibun/core/lib/domains/document-content.js";
 import type { IEventLogger, IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import type { TClock } from "@haibun/core/lib/actuality/ports.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
 import { COMPONENTS_PATH, isUnderComponents } from "@haibun/core/lib/domains/authority-types.js";
@@ -54,6 +56,8 @@ export class ServerHono implements IWebServer {
 		private readonly eventLogger: IEventLogger,
 		private readonly base: string,
 		private readonly getStore: () => IQuadStore,
+		/** The clock that dates each record the server writes. */
+		private readonly clock: TClock,
 		/** The origins the server is reached at, what every caller may do without a delegation, and the people every route
 		 *  admits by HTTP basic auth before anything else reads a request: empty, the server admits every visitor. */
 		private readonly serving: TServing,
@@ -343,6 +347,7 @@ export class ServerHono implements IWebServer {
 				endpointClass: purpose.service ? ENDPOINT_CLASS.service : ENDPOINT_CLASS.route,
 				reads: purpose.reads,
 				component: purpose.component,
+				generatedAtTime: recordTime({ clock: this.clock }),
 			})
 			.catch((e) => this.eventLogger.error(`persistEndpoint ${type} ${path}: ${String(e)}`));
 	}

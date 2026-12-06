@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { SseSubscriber } from "./sse-subscriber.js";
+import { SseSubscriber, STREAM_FOLLOWING } from "./sse-subscriber.js";
 import type { THaibunEvent } from "../../domains/protocol.js";
 import { newActualityId } from "../domains/rpc-wire.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -32,7 +32,7 @@ const wire = (event: Record<string, unknown>): string => JSON.stringify({ type: 
 describe("SseSubscriber delivery", () => {
 	it("unwraps each message's envelope and dispatches the event", async () => {
 		const { host, fetchImpl } = hostStreams();
-		const sub = new SseSubscriber({ url: "/sse", actualityId: ACTUALITY, fetchImpl });
+		const sub = new SseSubscriber({ ...STREAM_FOLLOWING, url: "/sse", actualityId: ACTUALITY, fetchImpl });
 		const received: THaibunEvent[] = [];
 		sub.subscribe((e) => received.push(e));
 		sub.connect();
@@ -47,6 +47,7 @@ describe("SseSubscriber delivery", () => {
 		const { host, fetchImpl } = hostStreams();
 		let made = 0;
 		const sub = new SseSubscriber({
+			...STREAM_FOLLOWING,
 			url: "/sse",
 			actualityId: ACTUALITY,
 			reconnectDelayMs: 0,
@@ -66,7 +67,7 @@ describe("SseSubscriber delivery", () => {
 describe("SseSubscriber reconnection after a break", () => {
 	it("doesn't call a reconnected listener on the first open, and calls it once on a re-open after the stream drops", async () => {
 		const { host, fetchImpl } = hostStreams();
-		const sub = new SseSubscriber({ url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 0, fetchImpl });
+		const sub = new SseSubscriber({ ...STREAM_FOLLOWING, url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 0, fetchImpl });
 		let caughtUp = 0;
 		let opened = 0;
 		sub.reconnected(() => caughtUp++);
@@ -82,7 +83,7 @@ describe("SseSubscriber reconnection after a break", () => {
 
 	it("doesn't call a reconnected listener after its unsubscribe runs", async () => {
 		const { host, fetchImpl } = hostStreams();
-		const sub = new SseSubscriber({ url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 0, fetchImpl });
+		const sub = new SseSubscriber({ ...STREAM_FOLLOWING, url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 0, fetchImpl });
 		let caughtUp = 0;
 		let opened = 0;
 		const stop = sub.reconnected(() => caughtUp++);
@@ -104,7 +105,7 @@ describe("SseSubscriber reconnection after a break", () => {
 			asked++;
 			return fetchImpl(url, init);
 		};
-		const sub = new SseSubscriber({ url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 0, fetchImpl: counting });
+		const sub = new SseSubscriber({ ...STREAM_FOLLOWING, url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 0, fetchImpl: counting });
 		let down = 0;
 		sub.disconnected(() => down++);
 		sub.connect();
@@ -119,7 +120,7 @@ describe("SseSubscriber reconnection after a break", () => {
 		const { host, fetchImpl } = hostStreams();
 		let failing = true;
 		const flaky: typeof fetch = (url, init) => (failing ? Promise.reject(new TypeError("fetch failed")) : fetchImpl(url, init));
-		const sub = new SseSubscriber({ url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 0, fetchImpl: flaky });
+		const sub = new SseSubscriber({ ...STREAM_FOLLOWING, url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 0, fetchImpl: flaky });
 		let down = 0;
 		sub.disconnected(() => down++);
 		sub.connect();
@@ -136,7 +137,7 @@ describe("SseSubscriber's delay before it connects again", () => {
 		const timer = vi.spyOn(globalThis, "setTimeout");
 		try {
 			const { host, fetchImpl } = hostStreams();
-			const sub = new SseSubscriber({ url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 100, fetchImpl });
+			const sub = new SseSubscriber({ ...STREAM_FOLLOWING, url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 100, fetchImpl });
 			sub.connect();
 			for (const [at, delay] of [
 				[0, 100],

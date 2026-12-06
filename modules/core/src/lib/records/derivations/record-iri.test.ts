@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { getJsonLdContext, iriIn } from "../../domains/hypermedia.js";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
-import { Access, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "../../domains/resources.js";
+import { Access, HAIBUN_NS, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "../../domains/resources.js";
 import { recordIri, recordOfIri } from "./record-iri.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { declareDomain } from "../../domains/declared-at.js";
@@ -30,7 +30,7 @@ describe("recordIri", () => {
 
 	it("expands through the context that binds its prefix, and an HTTP origin as the namespace round-trips", () => {
 		const records = { prefix: PREFIX, namespace: "https://records.example:8443/records/" };
-		const context = getJsonLdContext({}, undefined, records)["@context"];
+		const context = getJsonLdContext({}, HAIBUN_NS, records)["@context"];
 		const expanded = iriIn(context, recordIri(records.prefix, "Mailbox", RESERVED_ID));
 		expect(expanded).toBe(`${records.namespace}mailbox/work%2FINBOX%20%3F%23%5B%5D%40%21%24%26%27%28%29%2A%2B%2C%3B%3D%25%20%C3%A9`);
 		expect(new URL(expanded).pathname.split("/").length, "the id is one path segment").toBe(4);
@@ -55,7 +55,7 @@ describe("recordIri", () => {
 			],
 			resolveOrigin,
 		);
-		expect(() => getJsonLdContext(domains, undefined, { prefix: PREFIX, namespace: "urn:records:" })).toThrow(
+		expect(() => getJsonLdContext(domains, HAIBUN_NS, { prefix: PREFIX, namespace: "urn:records:" })).toThrow(
 			/Note binds record to https:\/\/vocabulary.example\/, which the records' @ids name/,
 		);
 	});

@@ -59,8 +59,8 @@ export type TStepRan = { ranVia: string; ranOn?: string };
 /** A step's record as its start writes it, and as its end writes it again with how it ended. */
 export type TStepRecord = Record<string, unknown>;
 
-/** A step's record at its start, written at `at` (an ISO time). It states every field the SeqPath schema requires besides the
- *  time the store states as its provenance, so a reader that reads the record during the step reads a whole record. */
+/** A step's record at its start, written at `at` (an ISO time), which is also its `generatedAtTime`. It states every field the
+ *  SeqPath schema requires, so a reader that reads the record during the step reads a whole record. */
 export function startRecord(actualityFeature: string, featureStep: TFeatureStep, authorization: TStepAuthorization, ran: TStepRan, call: TStepCall, at: string): TStepRecord {
 	const params = paramsOf(featureStep);
 	const record: TStepRecord = {
@@ -68,6 +68,7 @@ export function startRecord(actualityFeature: string, featureStep: TFeatureStep,
 		// The actuality feature that contains this step, as a field as well as the leading part of its id. A store filters on a
 		// field, so the steps of one feature of an actuality can be read, counted and spanned together.
 		[SEQ_PATH_FIELD.actuality]: actualityFeature,
+		[SEQ_PATH_FIELD.generatedAtTime]: at,
 		[SEQ_PATH_FIELD.recordedAtTime]: at,
 		[SEQ_PATH_FIELD.stepText]: featureStep.in,
 		// The stepper and action that ran, beside the line's text. Without this field a step's record states only the

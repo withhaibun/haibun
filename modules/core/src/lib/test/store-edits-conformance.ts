@@ -57,8 +57,8 @@ export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsTo
 );
 
 const DRAFT_TYPE = { label: DRAFT, schema: DraftSchema };
-/** The author of a Note the suite writes, and the step that writes it, which its key reads. */
-export const WRITER = { author: "did:example:a", [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "actuality-1:0.1") };
+/** The author of a Note the suite writes, the step that writes it, which its key reads, and the time it is written at. */
+export const WRITER = { author: "did:example:a", generatedAtTime: WRITTEN, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "actuality-1:0.1") };
 
 /** The clock of a store under the suite, whose time a case sets. */
 export type TEditClock = { now: string };
@@ -92,7 +92,7 @@ export function describeStoreEdits(
 
 		it("doesn't stamp a write that restates what the store holds, or changes the record's level alone", async () => {
 			const { store } = await opened();
-			await store.create({ "@type": DRAFT, id: "d1", title: "Held" });
+			await store.create({ "@type": DRAFT, id: "d1", title: "Held", generatedAtTime: WRITTEN });
 			await store.merge({ "@type": DRAFT, id: "d1", title: "Held" });
 			await store.merge({ "@type": DRAFT, id: "d1", accessLevel: Access.public });
 			expect((await store.readRecord(DRAFT_TYPE, "d1"))?.updated).toBeUndefined();
@@ -102,7 +102,7 @@ export function describeStoreEdits(
 
 		it("keeps each earlier state of a type that keeps its revisions, at the record's level, naming the record", async () => {
 			const { clock, store } = await opened();
-			await store.create({ "@type": DRAFT, id: "d1", title: "First" });
+			await store.create({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN });
 			clock.now = EDITED;
 			await store.merge({ "@type": DRAFT, id: "d1", title: "Second" });
 			const revisions = await revisionsIn(store);

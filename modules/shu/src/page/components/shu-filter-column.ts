@@ -16,7 +16,8 @@ import type { DesiredPane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { FilterColumnSchema } from "../../domains/schemas.js";
 import { aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { getIdField, getQueryableFields, firstDeclaredType } from "../controllers/catalog-controller.js";
+import { getIdField, getQueryableFields } from "../controllers/catalog-controller.js";
+import { rowTypeOf } from "../derivations/record-fields.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import { readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
@@ -61,7 +62,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		super(FilterColumnSchema, {});
 	}
 
-	async openFiltered(property: string, value: string, label: string = firstDeclaredType()): Promise<void> {
+	async openFiltered(property: string, value: string, label: string): Promise<void> {
 		// A read refuses a filter on the id field, which isn't in the type's filter surface. A filter on the id names one
 		// record, so the column opens that record in the entity column and doesn't run a graph query.
 		if (property === getIdField(label)) {
@@ -72,7 +73,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		await this.fetchResults({ label, expression: hasValue(property, value), sortOrder: "desc", bound: pageBound(PAGE_ROWS), offset: 0, accessLevel: appAccessLevel() });
 	}
 
-	async openProperty(property: string, label: string = firstDeclaredType()): Promise<void> {
+	async openProperty(property: string, label: string): Promise<void> {
 		this.setState({ property, value: undefined, persistedAs: label, incoming: undefined });
 		// Sort by the clicked property only when the topology declares it sortable; otherwise (the idField, or any field
 		// not in sortColumns, e.g. a SeqPath's id) fall back to the default sort so browsing all of this type still works
@@ -125,8 +126,8 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	}
 
 	private onRowClick = (e: Event): void => {
-		const { individualId: vid, label: rowLabel, ctrlKey } = (e as CustomEvent).detail;
-		if (vid) openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: rowLabel || this.state.persistedAs || firstDeclaredType(), id: vid } }, ctrlKey);
+		const { individualId: vid, label: rowLabel, ctrlKey } = (e as CustomEvent<{ individualId: string | null; label?: string; ctrlKey?: boolean }>).detail;
+		if (vid) openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: rowTypeOf(vid, rowLabel, this.state.persistedAs), id: vid } }, ctrlKey === true);
 	};
 
 	private onSortChange = (e: Event): void => {

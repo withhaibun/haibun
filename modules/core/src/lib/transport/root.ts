@@ -4,7 +4,7 @@
 import type { TRequestSigner } from "../domains/authority-types.js";
 import type { TRemoteCall } from "./domains/rpc-wire.js";
 import type { TRemoteSteps } from "./ports.js";
-import { RpcCallFailed, RpcClient } from "./adapters/rpc-client.js";
+import { HOST_CALL_TIMING, RpcCallFailed, RpcClient } from "./adapters/rpc-client.js";
 import { endpointFetch } from "./adapters/endpoint-fetch.js";
 import { refusalCarried, rpcRefusalSaid } from "./domains/rpc-wire.js";
 
@@ -12,7 +12,7 @@ import { refusalCarried, rpcRefusalSaid } from "./domains/rpc-wire.js";
  *  or one that didn't reach the host after every attempt, is the failure of its step, with the refusal where one was stated;
  *  every other failure throws. */
 export function remoteSteps(baseUrl: string, sign: TRequestSigner): TRemoteSteps {
-	const rpc = new RpcClient({ baseUrl, sign, fetchImpl: endpointFetch(baseUrl, "a remote host's address") });
+	const rpc = new RpcClient({ baseUrl, sign, timing: HOST_CALL_TIMING, fetchImpl: endpointFetch(baseUrl, "a remote host's address") });
 	const failed = (e: unknown): TRemoteCall<never> => {
 		if (e instanceof RpcCallFailed) return { served: false, reason: e.answered ? e.reason : e.message, ...(e.refusal === undefined ? {} : { refusal: e.refusal }) };
 		const refused = refusalCarried(e);

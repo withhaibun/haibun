@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { CHECK_NAMESPACE, CONTRACT_CHECK, derived, doesntHold, field, holds, parameter, PRODUCTS } from "@haibun/core/lib/steps/domains/contract.js";
 import { refDomainKey } from "@haibun/core/lib/domains/domains.js";
@@ -30,8 +31,8 @@ import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The grants a line names, by name. */
 const GRANTS: Record<string, Record<string, string>> = {
-	held: { id: "urn:grant:held", allowedAction: "read" },
-	revoked: { id: "urn:grant:revoked", allowedAction: "read", revoked: "2026-11-01T00:00:00Z" },
+	held: { id: "urn:grant:held", generatedAtTime: "2026-10-01T00:00:00Z", allowedAction: "read" },
+	revoked: { id: "urn:grant:revoked", generatedAtTime: "2026-10-01T00:00:00Z", allowedAction: "read", revoked: "2026-11-01T00:00:00Z" },
 };
 const GRANT_DOMAIN = "contract-grant";
 const HELD_GRANT_DOMAIN = "contract-held-grant";
@@ -104,7 +105,7 @@ class Delegating extends AStepper implements IHasCycles {
 			},
 			action: ({ action }) => {
 				this.ran.push(action);
-				return Promise.resolve(actionOKWithProducts({ id: `urn:delegation:${action}`, allowedAction: "read" }));
+				return Promise.resolve(actionOKWithProducts({ id: `urn:delegation:${action}`, allowedAction: "read", generatedAtTime: recordTime(this.getWorld()) }));
 			},
 		},
 		delegateFromNamed: {
@@ -118,7 +119,7 @@ class Delegating extends AStepper implements IHasCycles {
 			},
 			action: ({ action }) => {
 				this.ran.push(action);
-				return Promise.resolve(actionOKWithProducts({ id: `urn:delegation:named:${action}`, allowedAction: "read" }));
+				return Promise.resolve(actionOKWithProducts({ id: `urn:delegation:named:${action}`, allowedAction: "read", generatedAtTime: recordTime(this.getWorld()) }));
 			},
 		},
 	});

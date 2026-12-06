@@ -75,7 +75,8 @@ export interface IEventLogger {
 
 /** What a store reads of each write's call: the read bound and the write bound, the levels each type declares, the writes the
  *  contract of the step in progress allows, the record name of the step in progress, which each record's first write links through
- *  `prov:wasGeneratedBy`, and the time on actuality's clock, which each record's first write states as its `generatedAtTime`. */
+ *  `prov:wasGeneratedBy`, and the time on actuality's clock, which a store states on an edit's `updated` stamp and on the Revision
+ *  it writes. */
 export type TStoreLevels = {
 	bound: () => TAccessBound;
 	writeBound: () => TAccessBound;

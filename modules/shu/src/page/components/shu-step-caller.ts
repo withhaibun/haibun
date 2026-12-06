@@ -49,6 +49,7 @@ import { whyOfPathTpl } from "./why.js";
 import "./shu-refusal.js";
 import "./shu-record-steps.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { filledCall, oneOpenInput } from "../derivations/record-steps.js";
 import type { TWaypointFills } from "@haibun/core/lib/domains/call-links.js";
 
@@ -246,7 +247,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	/** The step's input schema, where a parameter taking a record's fields takes those the chosen type's schema states, as the
-	 *  catalog carries it, so the form renders each field and validates it as the server does. */
+	 *  catalog carries it, so the form renders each field and validates it as the server does. The step that writes the record
+	 *  states the time it was generated, so the form doesn't take the field that holds it. */
 	#inputSchemaOf(desc: TStepDefinition): TInputSchema {
 		const schema = desc.inputSchema as TInputSchema;
 		const properties = { ...schema.properties };
@@ -254,11 +256,15 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		for (const [data, typeParam] of desc.recordData === undefined ? [] : Object.entries(desc.recordData)) {
 			const chosen = typeParam in fixed ? fixed[typeParam] : this.formValues[typeParam];
 			if (typeof chosen !== "string" || chosen === "") continue;
-			const typeSchema = getConcernCatalog().persisted[chosen]?.jsonSchema as TInputProperty | undefined;
-			if (typeSchema === undefined) throw new Error(`<shu-step-caller> offers the type ${chosen}, which the catalog doesn't declare`);
+			const concern = getConcernCatalog().persisted[chosen];
+			if (concern === undefined) throw new Error(`<shu-step-caller> offers the type ${chosen}, which the catalog doesn't declare`);
+			const typeSchema = concern.jsonSchema as TInputProperty;
+			const generated = Object.entries(concern.properties).flatMap(([field, { rel }]) => (rel === LinkRelations.GENERATED_AT_TIME.rel ? [field] : []));
+			const fields = Object.entries(typeSchema.properties ?? {}).filter(([field]) => !generated.includes(field));
 			// The catalog states what a record holds, so a field its schema fills by default is one a caller may leave out.
-			const defaulted = new Set((typeSchema.properties === undefined ? [] : Object.entries(typeSchema.properties)).flatMap(([field, prop]) => ("default" in prop ? [field] : [])));
-			properties[data] = { ...typeSchema, required: (typeSchema.required ?? []).filter((field) => !defaulted.has(field)) };
+			const defaulted = new Set(fields.flatMap(([field, prop]) => ("default" in prop ? [field] : [])));
+			const required = (typeSchema.required ?? []).filter((field) => !defaulted.has(field) && !generated.includes(field));
+			properties[data] = { ...typeSchema, properties: Object.fromEntries(fields), required };
 		}
 		return { ...schema, properties };
 	}

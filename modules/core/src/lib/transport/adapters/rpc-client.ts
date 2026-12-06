@@ -32,20 +32,18 @@ type RpcClientConfig = {
 	baseUrl: string;
 	/** Signs a call that invokes an action with the authority this process holds at the host. */
 	sign?: TRequestSigner;
-	/** How long a call waits, in ms, before it aborts. A client that doesn't state it waits `CALL_TIMEOUT_MS`. */
-	timeoutMs?: number;
-	/** How often a call is sent, and the delay before the first retry. A client that doesn't state them sends a call
-	 *  `CALL_ATTEMPTS` times, `RETRY_DELAY_MS` apart at first. */
-	retry?: { maxAttempts?: number; baseDelayMs?: number };
+	/** How long a call waits, how often it is sent, and the delay before its first retry. */
+	timing: TCallTiming;
 	/** The fetch a call is sent through: the composition root's, or a test's. A client is given one, so the caller chooses the path of
 	 *  its requests (review C13). */
 	fetchImpl: typeof fetch;
 };
 
-/** How often a call is sent, where its client doesn't state it. */
-const CALL_ATTEMPTS = 3;
-/** The delay before a call's first retry, where its client doesn't state it; each later retry waits twice as long, up to the longest. */
-const RETRY_DELAY_MS = 250;
+/** How long a call waits, in ms, before it aborts; how often a call is sent; and the delay, in ms, before its first retry, which
+ *  each later retry doubles up to `RETRY_MOST_MS`. */
+export type TCallTiming = { timeoutMs: number; maxAttempts: number; baseDelayMs: number };
+/** The timing of a call to a host: `CALL_TIMEOUT_MS` before it aborts, and three attempts, the first retry 250 ms after the first. */
+export const HOST_CALL_TIMING: TCallTiming = { timeoutMs: CALL_TIMEOUT_MS, maxAttempts: 3, baseDelayMs: 250 };
 const RETRY_MOST_MS = 30_000;
 
 type RpcCallOptions = {
@@ -107,11 +105,8 @@ export class RpcClient {
 	constructor(config: RpcClientConfig) {
 		this.baseUrl = stripTrailingSlash(config.baseUrl);
 		this.sign = config.sign;
-		const { timeoutMs, retry, fetchImpl } = config;
-		this.timeoutMs = timeoutMs === undefined ? CALL_TIMEOUT_MS : timeoutMs;
-		this.maxAttempts = retry?.maxAttempts === undefined ? CALL_ATTEMPTS : retry.maxAttempts;
-		this.baseDelayMs = retry?.baseDelayMs === undefined ? RETRY_DELAY_MS : retry.baseDelayMs;
-		this.fetchImpl = fetchImpl;
+		({ timeoutMs: this.timeoutMs, maxAttempts: this.maxAttempts, baseDelayMs: this.baseDelayMs } = config.timing);
+		this.fetchImpl = config.fetchImpl;
 	}
 
 	/** Sends a request through the fetch this client was given, called without a receiver, since a browser's fetch refuses one. */
@@ -266,7 +261,7 @@ export class RemoteInstance {
 		sign: TRequestSigner,
 		fetchImpl: typeof fetch,
 	) {
-		this.rpc = new RpcClient({ baseUrl: url, sign, fetchImpl });
+		this.rpc = new RpcClient({ baseUrl: url, sign, timing: HOST_CALL_TIMING, fetchImpl });
 	}
 
 	/** Performs the handshake and returns the site principal the instance reports. Calls through this connection address that site. */

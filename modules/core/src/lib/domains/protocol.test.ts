@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { EventFormatter, HaibunEvent, shownLogLevel, type THaibunEvent, type THaibunLogLevel } from "./protocol.js";
+import { EventFormatter, HaibunEvent, LOG_LEVEL_INFO, type THaibunEvent, type THaibunLogLevel } from "./protocol.js";
 import { BaseOptionsSchema } from "../actuality/domains/world.js";
 
 describe("Haibun Event Schemas", () => {
@@ -51,14 +51,14 @@ describe("Haibun Event Schemas", () => {
 describe("the minimum level of the events a monitor shows", () => {
 	const logged = (level: THaibunLogLevel): THaibunEvent => HaibunEvent.parse({ id: `log-${level}`, timestamp: 1, kind: "log", level, message: level });
 
-	it("is actuality's LOG_LEVEL option or info where the option isn't set, and a monitor shows each event at or above it", () => {
-		expect(shownLogLevel({})).toBe("info");
-		expect(EventFormatter.shouldDisplay(logged("warn"), shownLogLevel({ LOG_LEVEL: "info" }))).toBe(true);
-		expect(EventFormatter.shouldDisplay(logged("debug"), shownLogLevel({ LOG_LEVEL: "info" }))).toBe(false);
+	it("is actuality's LOG_LEVEL option, which actuality's options require, and a monitor shows each event at or above it", () => {
+		expect(BaseOptionsSchema.shape.LOG_LEVEL.safeParse(undefined).success, "actuality's options require it").toBe(false);
+		expect(EventFormatter.shouldDisplay(logged("warn"), LOG_LEVEL_INFO)).toBe(true);
+		expect(EventFormatter.shouldDisplay(logged("debug"), LOG_LEVEL_INFO)).toBe(false);
 	});
 
 	it("a monitor set to `none` doesn't show an event, and actuality's options reject an unlisted level", () => {
-		expect(EventFormatter.shouldDisplay(logged("error"), shownLogLevel({ LOG_LEVEL: "none" }))).toBe(false);
+		expect(EventFormatter.shouldDisplay(logged("error"), "none")).toBe(false);
 		expect(BaseOptionsSchema.shape.LOG_LEVEL.safeParse("inof").success, "actuality's options reject it").toBe(false);
 	});
 });

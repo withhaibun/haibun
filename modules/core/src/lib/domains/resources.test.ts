@@ -87,7 +87,7 @@ describe("LinkRelations extensions", () => {
 	});
 
 	it("every rel has a uri under a prefix the published context declares", () => {
-		const ctx = (getJsonLdContext({}) as { "@context": Record<string, unknown> })["@context"];
+		const ctx = (getJsonLdContext({}, HAIBUN_NS) as { "@context": Record<string, unknown> })["@context"];
 		for (const entry of Object.values(LinkRelations)) {
 			expect(entry.uri, entry.rel).toMatch(/^[a-z]+:\S+$/);
 			const prefix = entry.uri.slice(0, entry.uri.indexOf(":"));
@@ -210,7 +210,7 @@ describe("EdgePredicates PROV and SOSA entries", () => {
 
 describe("getJsonLdContext prefix declarations", () => {
 	it("declares the prov, sosa, schema, otel and hbn prefixes", () => {
-		const out = getJsonLdContext({}) as { "@context": Record<string, unknown> };
+		const out = getJsonLdContext({}, HAIBUN_NS) as { "@context": Record<string, unknown> };
 		const ctx = out["@context"];
 		expect(ctx.prov).toBe("http://www.w3.org/ns/prov#");
 		expect(ctx.sosa).toBe("http://www.w3.org/ns/sosa/");
@@ -220,7 +220,7 @@ describe("getJsonLdContext prefix declarations", () => {
 	});
 
 	it("declares the as, foaf and dcterms prefixes and doesn't declare a haibun prefix", () => {
-		const out = getJsonLdContext({}) as { "@context": Record<string, unknown> };
+		const out = getJsonLdContext({}, HAIBUN_NS) as { "@context": Record<string, unknown> };
 		const ctx = out["@context"];
 		expect(ctx.as).toBe("https://www.w3.org/ns/activitystreams#");
 		expect(ctx.foaf).toBe("http://xmlns.com/foaf/0.1/");
@@ -230,11 +230,11 @@ describe("getJsonLdContext prefix declarations", () => {
 
 	it("binds hbn under a given host, or under the canonical stem without one", () => {
 		expect((getJsonLdContext({}, haibunNsForHost("https://192.0.2.9:8223"))["@context"] as Record<string, unknown>).hbn).toBe("https://192.0.2.9:8223/ns/");
-		expect((getJsonLdContext({})["@context"] as Record<string, unknown>).hbn).toBe(HAIBUN_NS);
+		expect((getJsonLdContext({}, HAIBUN_NS)["@context"] as Record<string, unknown>).hbn).toBe(HAIBUN_NS);
 	});
 
 	it("doesn't declare a consumer vocabulary, because a consumer declares its prefixes in topology.namespaces", () => {
-		const out = getJsonLdContext({}) as { "@context": Record<string, unknown> };
+		const out = getJsonLdContext({}, HAIBUN_NS) as { "@context": Record<string, unknown> };
 		const ctx = out["@context"];
 		expect(ctx.cred).toBeUndefined();
 		expect(ctx.vcstatus).toBeUndefined();
@@ -244,7 +244,7 @@ describe("getJsonLdContext prefix declarations", () => {
 				schema: { parse: (v: unknown) => v },
 			},
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
-		const withConsumer = (getJsonLdContext(domains) as { "@context": Record<string, unknown> })["@context"];
+		const withConsumer = (getJsonLdContext(domains, HAIBUN_NS) as { "@context": Record<string, unknown> })["@context"];
 		expect(withConsumer.exv).toBe("https://vocab.example/ns#");
 	});
 
@@ -261,7 +261,7 @@ describe("getJsonLdContext prefix declarations", () => {
 				schema: { parse: (v: unknown) => v },
 			},
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
-		expect(getJsonLdContext(domains)["@context"].Shipment).toMatchObject({
+		expect(getJsonLdContext(domains, HAIBUN_NS)["@context"].Shipment).toMatchObject({
 			"@context": { trackingIndex: { "@id": "exv:trackingIndex" }, shipmentStatus: { "@id": "exv:shipmentStatus" } },
 		});
 	});
@@ -273,7 +273,7 @@ describe("getJsonLdContext prefix declarations", () => {
 				schema: { parse: (v: unknown) => v },
 			},
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
-		const ctx = (getJsonLdContext(domains) as { "@context": Record<string, unknown> })["@context"];
+		const ctx = (getJsonLdContext(domains, HAIBUN_NS) as { "@context": Record<string, unknown> })["@context"];
 		expect(ctx.ex).toBe(`${HAIBUN_NS}ex#`);
 	});
 
@@ -295,14 +295,17 @@ describe("getJsonLdContext top-level term fallback", () => {
 	it("emits a top-level term when every domain maps it to the same @id", () => {
 		const name = { rel: LinkRelations.NAME.rel, iri: SCHEMA_NAME };
 		const domains = { a: persistedDomain("A", "ex:A", { name }), b: persistedDomain("B", "ex:B", { name }) } as unknown as Parameters<typeof getJsonLdContext>[0];
-		expect(getJsonLdContext(domains)["@context"].name).toMatchObject({ "@id": SCHEMA_NAME });
+		expect(getJsonLdContext(domains, HAIBUN_NS)["@context"].name).toMatchObject({ "@id": SCHEMA_NAME });
 	});
 
 	it("gives each type's field its own term, a subproperty of its rel, so two fields that share a rel stay apart", () => {
 		const domains = { a: persistedDomain("Email", "ex:Email", { folder: LinkRelations.CONTEXT.rel, account: LinkRelations.CONTEXT.rel }) } as unknown as Parameters<
 			typeof getJsonLdContext
 		>[0];
-		const out = getJsonLdContext(domains) as { "@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }>; "@graph": Array<Record<string, unknown>> };
+		const out = getJsonLdContext(domains, HAIBUN_NS) as {
+			"@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }>;
+			"@graph": Array<Record<string, unknown>>;
+		};
 		expect(out["@context"].Email?.["@context"]?.folder).toEqual({ "@id": "hbn:Email.folder" });
 		expect(out["@context"].Email?.["@context"]?.account).toEqual({ "@id": "hbn:Email.account" });
 		expect(out["@graph"].find((n) => n["@id"] === "hbn:Email.folder")?.[RDFS_SUB_PROPERTY_OF]).toEqual({ "@id": REL_CONTEXT[LinkRelations.CONTEXT.rel] });
@@ -311,10 +314,10 @@ describe("getJsonLdContext top-level term fallback", () => {
 	it("names an application type's own field in the vocabulary the type defines its terms in, and refuses one its namespaces don't bind", () => {
 		const topology = { persistedAs: "Email", type: "app:Email", id: "id", vocabulary: "app", properties: { id: LinkRelations.IDENTIFIER.rel, folder: LinkRelations.CONTEXT.rel } };
 		const bound = { a: { topology: { ...topology, namespaces: { app: "urn:app#" } }, schema: { parse: (v: unknown) => v } } } as unknown as Parameters<typeof getJsonLdContext>[0];
-		const out = getJsonLdContext(bound) as { "@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }> };
+		const out = getJsonLdContext(bound, HAIBUN_NS) as { "@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }> };
 		expect(out["@context"].Email?.["@context"]?.folder).toEqual({ "@id": "app:Email.folder" });
 		const unbound = { a: { topology, schema: { parse: (v: unknown) => v } } } as unknown as Parameters<typeof getJsonLdContext>[0];
-		expect(() => getJsonLdContext(unbound)).toThrow(/defines its terms in the vocabulary "app", which its namespaces don't bind/);
+		expect(() => getJsonLdContext(unbound, HAIBUN_NS)).toThrow(/defines its terms in the vocabulary "app", which its namespaces don't bind/);
 	});
 
 	it("omits a top-level term that maps to differing @ids across domains", () => {
@@ -322,7 +325,7 @@ describe("getJsonLdContext top-level term fallback", () => {
 			a: persistedDomain("Article", "ex:Article", { author: LinkRelations.AUTHOR.rel }),
 			list: persistedDomain("TrustedList", "ex:TrustedList", { author: LinkRelations.TAG.rel }),
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
-		const ctx = (getJsonLdContext(domains) as { "@context": Record<string, unknown> })["@context"];
+		const ctx = (getJsonLdContext(domains, HAIBUN_NS) as { "@context": Record<string, unknown> })["@context"];
 		expect(ctx.author).toBeUndefined();
 		// each type's scoped @context still resolves it
 		expect(ctx.Article).toMatchObject({ "@context": { author: { "@id": SCHEMA_AUTHOR } } });
@@ -338,7 +341,7 @@ describe("getJsonLdContext ontology @graph: each type's own class, with its decl
 	type TOut = { "@context": Record<string, Record<string, unknown>>; "@graph": Array<Record<string, unknown>> };
 
 	it("maps the type's term to its class, and states the declared IRI and each superclass on the class node", () => {
-		const out = getJsonLdContext(domainsOf({ persistedAs: "P", type: SEC_CONTROLLER, subClassOf: PROV_AGENT })) as TOut;
+		const out = getJsonLdContext(domainsOf({ persistedAs: "P", type: SEC_CONTROLLER, subClassOf: PROV_AGENT }), HAIBUN_NS) as TOut;
 		expect(out["@context"].P?.["@id"]).toBe("hbn:P");
 		expect(out["@context"].P).not.toHaveProperty(RDFS_SUB_CLASS_OF); // an ontology keyword would make the term definition invalid
 		const classNode = out["@graph"].find((n) => n["@id"] === "hbn:P");
@@ -347,19 +350,19 @@ describe("getJsonLdContext ontology @graph: each type's own class, with its decl
 	});
 
 	it("keeps the axioms of two types that declare one IRI on their own class nodes", () => {
-		const out = getJsonLdContext(domainsOf({ persistedAs: "A", type: PROV_ENTITY, subClassOf: OA_ANNOTATION }, { persistedAs: "B", type: PROV_ENTITY })) as TOut;
+		const out = getJsonLdContext(domainsOf({ persistedAs: "A", type: PROV_ENTITY, subClassOf: OA_ANNOTATION }, { persistedAs: "B", type: PROV_ENTITY }), HAIBUN_NS) as TOut;
 		expect(out["@graph"].find((n) => n["@id"] === "hbn:A")?.[RDFS_SUB_CLASS_OF]).toEqual([{ "@id": PROV_ENTITY }, { "@id": OA_ANNOTATION }]);
 		expect(out["@graph"].find((n) => n["@id"] === "hbn:B")?.[RDFS_SUB_CLASS_OF]).toEqual([{ "@id": PROV_ENTITY }]);
 		expect(out["@graph"].find((n) => n["@id"] === PROV_ENTITY)).toBeUndefined();
 	});
 
 	it("omits rdfs:subClassOf from the class node when a type doesn't declare a type or a superclass", () => {
-		const out = getJsonLdContext(domainsOf({ persistedAs: "A" })) as TOut;
+		const out = getJsonLdContext(domainsOf({ persistedAs: "A" }), HAIBUN_NS) as TOut;
 		expect(out["@graph"].find((n) => n["@id"] === "hbn:A")).not.toHaveProperty(RDFS_SUB_CLASS_OF);
 	});
 
 	it("declares the Principal's class a sec:Controller and a prov:Agent, so the wasAttributedTo target is well-formed", () => {
-		const out = getJsonLdContext(mapDefinitionsToDomains([principalDomainDefinition], resolveOrigin)) as TOut;
+		const out = getJsonLdContext(mapDefinitionsToDomains([principalDomainDefinition], resolveOrigin), HAIBUN_NS) as TOut;
 		expect(out["@context"][PRINCIPAL_LABEL]?.["@id"]).toBe(`hbn:${PRINCIPAL_LABEL}`);
 		expect(out["@graph"].find((n) => n["@id"] === `hbn:${PRINCIPAL_LABEL}`)?.[RDFS_SUB_CLASS_OF]).toEqual([{ "@id": SEC_CONTROLLER }, { "@id": PROV_AGENT }]);
 	});
@@ -429,7 +432,10 @@ describe("getJsonLdContext ontology @graph: rdfs:subPropertyOf as an RDF stateme
 				schema: { parse: (v: unknown) => v },
 			},
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
-		const out = getJsonLdContext(domains) as { "@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }>; "@graph": Array<Record<string, unknown>> };
+		const out = getJsonLdContext(domains, HAIBUN_NS) as {
+			"@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }>;
+			"@graph": Array<Record<string, unknown>>;
+		};
 		expect(out["@context"].C?.["@context"]?.performedBy).not.toHaveProperty(RDFS_SUB_PROPERTY_OF); // an ontology keyword would make the term definition invalid
 		// performedBy declares fromActor as its parent on its property node. fromActor is a sub-property of inRoleOf.
 		const performedByNode = out["@graph"].find((n) => n["@id"] === REL_CONTEXT[LinkRelations.PERFORMED_BY.rel]);
@@ -450,7 +456,7 @@ describe("getJsonLdContext ontology @graph: rdfs:subPropertyOf as an RDF stateme
 				schema: { parse: (v: unknown) => v },
 			},
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
-		const out = getJsonLdContext(domains) as { "@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }> };
+		const out = getJsonLdContext(domains, HAIBUN_NS) as { "@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }> };
 		const scoped = out["@context"].C?.["@context"];
 		expect(scoped?.issuer?.["@id"]).toBe("ex:issuer"); // the consumer's own term, not the upper pointer's IRI
 		expect((out["@context"] as Record<string, unknown>).ex).toBe("https://vocab.example/ns#");
@@ -460,7 +466,7 @@ describe("getJsonLdContext ontology @graph: rdfs:subPropertyOf as an RDF stateme
 		const domains = {
 			a: { topology: { persistedAs: "A", id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel } }, schema: { parse: (v: unknown) => v } },
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
-		const out = getJsonLdContext(domains) as { "@graph": Array<Record<string, unknown>> };
+		const out = getJsonLdContext(domains, HAIBUN_NS) as { "@graph": Array<Record<string, unknown>> };
 		expect(out["@graph"].find((n) => n["@id"] === REL_CONTEXT[LinkRelations.NAME.rel])).not.toHaveProperty(RDFS_SUB_PROPERTY_OF);
 	});
 });
@@ -539,7 +545,7 @@ describe("noteDomainDefinition", () => {
 
 	it("declares Note a subclass of oa:Annotation: it carries oa:hasBody and oa:hasTarget", () => {
 		const domains = mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin);
-		const out = getJsonLdContext(domains) as { "@graph": Array<Record<string, unknown>> };
+		const out = getJsonLdContext(domains, HAIBUN_NS) as { "@graph": Array<Record<string, unknown>> };
 		const classNode = out["@graph"].find((n) => n[RDFS_SUB_CLASS_OF] !== undefined && JSON.stringify(n).includes(OA_ANNOTATION));
 		expect(classNode?.[RDFS_SUB_CLASS_OF]).toContainEqual({ "@id": OA_ANNOTATION });
 	});
@@ -779,7 +785,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		return store;
 	};
 	const note = { label: BODY_LABEL, id: DOC.id, exact: "a passage", suffix: " of the document", text: "A note." };
-	const written = { author: "did:site:0", step: testStepRecord("0.1") };
+	const written = { author: "did:site:0", step: testStepRecord("0.1"), at: DOC.generatedAtTime };
 	const edgeOf = async (store: QuadStore, label: string, subject: string, predicate: string) => (await store.query({ subject, predicate, namedGraph: label })).at(0)?.object;
 
 	it("writes a grounded Note, hasTarget→ SpecificResource, hasSource→ the Body and hasSelector→ TextQuoteSelector without editing the Body", async () => {
@@ -865,7 +871,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const repeated = { ...DOC, id: "doc-repeated", content: "a ".repeat(20) };
 		await store.merge(repeated);
 		const digest = String((await recordOf(store, BODY_LABEL, repeated.id))?.[BODY_DIGEST]);
-		const evidence = await quotedEvidence(store, { id: repeated.id, digest, forms: [repeated.content] }, ["a"]);
+		const evidence = await quotedEvidence(store, { id: repeated.id, digest, forms: [repeated.content] }, ["a"], DOC.generatedAtTime);
 		expect(evidence[EVIDENCE_EDGE.rel], "a passage for each of the first eight occurrences").toHaveLength(8);
 	});
 
@@ -874,7 +880,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const part = { exact: "a passage" };
 		// The refusal names the anchor and the Body, which differ between the two writes, so each name is read as a placeholder.
 		const refusalOf = (source: TAnchorSource) =>
-			anchorPart(store, source, part).then(
+			anchorPart(store, source, part, DOC.generatedAtTime).then(
 				() => "written",
 				(e: unknown) => errorDetail(e).replaceAll(/"[^"]*"/g, '"{name}"'),
 			);

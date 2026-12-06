@@ -11,11 +11,20 @@ import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { eventMarkerStyle, markFor } from "../derivations/event-marker.js";
 import type { TEventMarkerStyle } from "../derivations/status-mark.js";
-import { HAIBUN_LOG_LEVELS, LOG_LEVEL_INFO, ICON_DEFAULT, ICON_LOG_ERROR, ICON_LOG_INFO, ICON_LOG_WARN, RECORDED_STATUS, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
+import {
+	HAIBUN_LOG_LEVELS,
+	ICON_DEFAULT,
+	ICON_LOG_ERROR,
+	ICON_LOG_INFO,
+	ICON_LOG_WARN,
+	RECORDED_STATUS,
+	EVENT_KIND,
+	type THaibunLogLevel,
+} from "@haibun/core/lib/domains/protocol.js";
 import "./shu-virtual-column.js";
 import "./shu-spinner.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
-import { atLiveEdge, ActualityController, type ActualitySource } from "../client-cache/controllers/actuality-controller.js";
+import { atLiveEdge, ActualityController, type ActualitySource, type TEventRecord } from "../client-cache/controllers/actuality-controller.js";
 import { SCROLL_TO_INDEX, type TSeekBy, type TSeekEdge } from "./shu-scrollbar.js";
 import { SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -103,7 +112,7 @@ function producedName(e: Record<string, unknown>): string {
 	return at === undefined ? artifact.kind : `${artifact.kind} ${at}`;
 }
 
-const LEVEL_ICONS: Record<string, string> = { error: ICON_LOG_ERROR, warn: ICON_LOG_WARN, info: ICON_LOG_INFO, debug: "💬", trace: "🔍" };
+const LEVEL_ICONS: Record<THaibunLogLevel, string> = { error: ICON_LOG_ERROR, warn: ICON_LOG_WARN, info: ICON_LOG_INFO, log: ICON_DEFAULT, debug: "💬", trace: "🔍" };
 const LEVEL_ORDER: readonly string[] = HAIBUN_LOG_LEVELS;
 
 // Tail retention while following the live edge: the shared log caches only events within this span of the newest one, so a
@@ -242,7 +251,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		// the column tails again.
 		if (edge === "end") return this.#timeline.movePage(null), this.#onGoLive();
 		const event = typeof index === "number" ? this.#run.rowAt(index) : undefined;
-		if (event) this.#cursorTo((event.timestamp as number) || 0); // a cached row is a moment; a page not yet landed lands first
+		if (event) this.#cursorTo(event.timestamp); // a cached row is a moment; a page not yet landed lands first
 	};
 
 	/** Read actuality as it is now shown: one source per reading, shared across views, swapped when the reader changes
@@ -270,12 +279,12 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 	}
 
 	/** The row for one event, derived once: its time relative to actuality's start, level, step, message and mark. */
-	#rowOf(e: Record<string, unknown>): TLogRow {
+	#rowOf(e: TEventRecord): TLogRow {
 		const cached = this.#rowCache.get(e);
 		if (cached) return cached;
-		const ts = (e.timestamp as number) || 0;
+		const ts = e.timestamp;
 		const first = this.#run.extent().first ?? ts;
-		const level = String(e.level ?? LOG_LEVEL_INFO);
+		const { level } = e;
 		// The step's own words. What was logged during a step, or produced by one, doesn't have its own words: the path beside it indicates the
 		// step that contains it, and a raw id in its place isn't readable to a reader.
 		const step = String(e.in ?? "");
@@ -284,7 +293,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		const message = e.kind === EVENT_KIND.log ? String((e as { message?: string }).message || "") : said;
 		// One glyph per row, and the one that indicates something: how a step went, and the level at which a message reports. Every
 		// step of a run reports at the same level, so a level glyph on a step row doesn't separate the rows.
-		const icon = e.kind === EVENT_KIND.log ? (LEVEL_ICONS[level] ?? ICON_DEFAULT) : eventMarkerStyle(e).icon;
+		const icon = e.kind === EVENT_KIND.log ? LEVEL_ICONS[level] : eventMarkerStyle(e).icon;
 		const path = stepPathOfEvent(e);
 		// What the step produced, as images a reader can see: a produced thing that is not an image is named by actuality's
 		// own document rather than drawn here.

@@ -11,6 +11,7 @@ import { PART_DIRECTIVE, partDirectiveFor, splitPart } from "@haibun/core/lib/do
 import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { splitPaneEntry } from "./address.js";
 import { objectId } from "./record-fields.js";
+import { PageRefusalSchema, type TPageRefusal } from "../domains/refusal.js";
 
 const FlagSchema = z.enum(["min", "max"]).optional();
 /** Where a pane stands: minimized or maximized, and docked along the bottom of the page or a column, and the label its view
@@ -42,6 +43,8 @@ export const DesiredPaneSchema = z.discriminatedUnion("paneType", [
 	z.object({ paneType: z.literal("step"), method: StepMethodSchema, ...PLACEMENT }),
 	/** An action a caller holds, by what it allows. */
 	z.object({ paneType: z.literal("action"), action: ActionSchema, ...PLACEMENT }),
+	/** A record's entry the page refuses, by the entry as the address states it, with the refusal and its remedy. */
+	z.object({ paneType: z.literal("refused"), entry: z.string().min(1), refusal: PageRefusalSchema, ...PLACEMENT }),
 ]);
 
 export type DesiredPane = z.infer<typeof DesiredPaneSchema>;
@@ -56,8 +59,9 @@ export type TPaneOpen = z.infer<typeof PaneOpenSchema>;
  *  panes to the right of the pane where it was made. */
 export const addsToSelection = (e?: Pick<MouseEvent, "ctrlKey" | "shiftKey" | "metaKey">): boolean => Boolean(e && (e.ctrlKey || e.shiftKey || e.metaKey));
 
-/** What a pane's kind reads from the catalog: the component a type's records open in, and a component's title. */
-export type TPaneContext = { recordComponent(type: string): string | undefined; componentTitle(tag: string): string };
+/** What a pane's kind reads from the page: the component a type's records open in, a component's title, and the refusal of a
+ *  record's entry that names an id without its type. */
+export type TPaneContext = { recordComponent(type: string): string | undefined; componentTitle(tag: string): string; idWithoutType(id: string): TPageRefusal };
 
 /** A view that shows a component pane's data. */
 type TProductsView = HTMLElement & { products?: Record<string, unknown> };
@@ -100,6 +104,10 @@ const byId = (_d: DesiredPane, id: string): string => id;
 /** Gives a component pane's view the data its pane carries. */
 const giveData = (d: TPaneOf<"component">, view: HTMLElement): void => {
 	if (d.data) (view as TProductsView).products = d.data;
+};
+/** Gives a refusal's view the refusal its pane carries. */
+const giveRefusal = (d: TPaneOf<"refused">, view: HTMLElement): void => {
+	(view as HTMLElement & { refusal?: TPageRefusal }).refusal = d.refusal;
 };
 /** Gives a record's view the products about the record its pane carries. */
 const presentAbout = (d: TPaneOf<"entity">, view: HTMLElement): void => {
@@ -206,6 +214,17 @@ export const PANE_KINDS = {
 		column: () => "action",
 		parse: (action) => ({ action }),
 	},
+	// A record's entry that the entity kind refuses keeps its entry, so the address the reader followed stays as they wrote it.
+	refused: {
+		prefix: "e:",
+		address: (d) => d.entry,
+		entry: byId,
+		tag: () => SHU_TAG.REFUSAL,
+		label: (d) => `Refused: ${d.entry}`,
+		column: () => "refused",
+		seed: giveRefusal,
+		update: giveRefusal,
+	},
 } satisfies { [K in DesiredPaneType]: TPaneKind<K> };
 
 /** A kind's entry, read for any pane, as its method signatures allow. */
@@ -246,14 +265,17 @@ export const seedView = (d: DesiredPane, view: HTMLElement): void => kindOf(d).s
 export const updateView = (d: DesiredPane, view: HTMLElement): void => kindOf(d).update?.(d, view);
 
 /** Returns the pane a column entry names, or null for an entry that doesn't name one, which a restore skips. The prefix names
- *  the kind, an entry without a kind's prefix is a component's tag, and the entry's endings state where the pane stands. */
+ *  the kind, an entry without a kind's prefix is a component's tag, and the entry's endings state where the pane stands. A
+ *  record's entry that names an id without its type is a refused pane, whose refusal the context states with its remedy. */
 export function parseColEntry(raw: string, context: TPaneContext): DesiredPane | null {
 	const { id: body, endings } = splitPaneEntry(raw);
 	const placement = { flag: endings.has("max") ? ("max" as const) : endings.has("min") ? ("min" as const) : undefined, docked: endings.has("dock") || undefined };
 	for (const [paneType, kind] of Object.entries(PANE_KINDS) as [DesiredPaneType, TAnyPaneKind][]) {
 		if (!kind.prefix || !kind.parse || !body.startsWith(kind.prefix)) continue;
-		const parsed = kind.parse(body.slice(kind.prefix.length));
-		return parsed ? parsedPane({ paneType, ...parsed, ...placement }) : null;
+		const stated = body.slice(kind.prefix.length);
+		const parsed = kind.parse(stated);
+		if (parsed !== null) return parsedPane({ paneType, ...parsed, ...placement });
+		return paneType === "entity" ? parsedPane({ paneType: "refused", entry: stated, refusal: context.idWithoutType(stated), ...placement }) : null;
 	}
 	return parsedPane({ paneType: "component", tag: body, label: context.componentTitle(body), ...placement });
 }

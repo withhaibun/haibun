@@ -80,10 +80,10 @@ function featureBeingRead(sources: ActualitySource[]): string {
 /** How far into an actuality feature its feature declaration is looked for: an actuality feature declares it at its start. */
 const FEATURE_WITHIN_ROWS = 20;
 
-/** What a source is doing, one word a reader waits for: not yet read, cut off from actuality, behind what actuality has
- *  announced, or read and current. Each is a fact of the reading, so a state isn't inferred from what happens to arrive. */
+/** What a source is doing, one word a reader waits for: refused a record this device holds, not yet read, cut off from actuality,
+ *  behind what actuality has announced, or read and current. Each is a fact of the reading, so a state isn't inferred from what happens to arrive. */
 const stateOf = (source: ActualitySource): string =>
-	source.unavailable ? "unavailable" : source.ended ? "ended" : !source.loaded ? "loading" : source.disconnected ? "disconnected" : source.behind ? "behind" : "loaded";
+	source.refused !== null ? "refused" : source.ended ? "ended" : !source.loaded ? "loading" : source.disconnected ? "disconnected" : source.behind ? "behind" : "loaded";
 const spans = (ranges: Range[]): string => (ranges.length === 0 ? "none" : ranges.map((r) => `${r.from}..${r.to - 1}`).join(", "));
 const cachedRows = (ranges: Range[]): number => ranges.reduce((n, r) => n + (r.to - r.from), 0);
 
@@ -460,7 +460,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 								return html`<tr>
 								<td>${s.level}</td>
 								${cell(id("events"), e.total)}${this.#instant(id("first"), e.first)}${this.#instant(id("newest"), e.last)}${cell(id("page"), s.pageSize)}
-								${this.#spans(s, id("cached"))}${cell(id("cached-rows"), cachedRows(cached))}${cell(id("cursor"), row < 0 ? "" : row)}${cell(id(stateOf(s)), s.unavailable ?? stateOf(s))}
+								${this.#spans(s, id("cached"))}${cell(id("cached-rows"), cachedRows(cached))}${cell(id("cursor"), row < 0 ? "" : row)}${cell(id(stateOf(s)), s.refused === null ? stateOf(s) : html`<shu-refusal .refusal=${s.refused}></shu-refusal>`)}
 							</tr>`;
 							})}
 						</table>`

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { passWithDefaults } from "../test/lib.js";
+import { passWithDefaults, TEST_BASE_OPTIONS } from "../test/lib.js";
 import { LogicStepper } from "../test/logic-stepper.js";
 import VariablesStepper from "../../steps/variables-stepper.js";
 import Haibun from "../../steps/haibun-stepper.js";
@@ -21,7 +21,7 @@ describe("variables integration", () => {
 
 	it("resolves env variables", async () => {
 		const feature = { path: "/features/test.feature", content: "" };
-		const res = await passWithDefaults([feature], steppers, { options: { DEST: "default", envVariables: { TEST_ENV: "val" } }, moduleOptions: {} });
+		const res = await passWithDefaults([feature], steppers, { options: { ...TEST_BASE_OPTIONS, envVariables: { TEST_ENV: "val" } }, moduleOptions: {} });
 		expect(res.ok).toBe(true);
 		const world = res.world;
 
@@ -31,7 +31,7 @@ describe("variables integration", () => {
 
 	it("resolves defined origin", async () => {
 		const feature = { path: "/features/test.feature", content: 'set x to "stored"' };
-		const res = await passWithDefaults([feature], steppers, { options: { DEST: "default", envVariables: { ENV_VAR: "env" } }, moduleOptions: {} });
+		const res = await passWithDefaults([feature], steppers, { options: { ...TEST_BASE_OPTIONS, envVariables: { ENV_VAR: "env" } }, moduleOptions: {} });
 		const world = res.world;
 
 		// Prioritizes Env
